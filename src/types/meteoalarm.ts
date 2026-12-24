@@ -10,6 +10,8 @@ import type { CapReference } from '../utils/capActiveFilter.js';
  * `alert` is a CAP 1.2-shaped object whose `info[]` entries are duplicated
  * per language (Germany carries up to 8 language variants per warning).
  *
+ * The CAP documents of a short list (`source: 'atom'`) are parsed into the same `alert` shape.
+ *
  * Fields are optional wherever presence is not guaranteed by observation —
  * feeds differ per national service.
  */
@@ -126,8 +128,31 @@ export interface MeteoAlarmWarning {
  * number of feed entries that hold a warning but no identifier, or a status
  * that cannot be read. Those entries are not in the array. The property is absent when there are none. Array
  * methods that return a new array (`filter`, `slice`) drop it.
+ *
+ * `listUpdated` and `documentOutcomes` are set only for a country read from MeteoAlarm's short list
+ * (`source: 'atom'`): the `updated` time of that list as published, and what became of its documents.
  */
-export type MeteoAlarmWarningList = MeteoAlarmWarning[] & { unreadableCount?: number };
+export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
+  unreadableCount?: number;
+  listUpdated?: string;
+  documentOutcomes?: MeteoAlarmDocumentOutcomes;
+};
+
+/**
+ * The outcome of each document of a short list, with the meanings of `NationalCapResult.documentOutcomes`.
+ * `loaded`: read, or taken from the document cache. `unusable`: a body arrived and gave no warning record, or
+ * the record is not the warning that the entry names (it is still in the list).
+ * `refused`: a definitive HTTP refusal, or an entry of the list that names no usable document.
+ * `unreachable`: any other failed request. `unsettled`: not requested, because the time or the number of
+ * documents was at its limit. All but `loaded` add up to the entries that could not be read. Never printed.
+ */
+export interface MeteoAlarmDocumentOutcomes {
+  loaded: number;
+  unusable: number;
+  refused: number;
+  unreachable: number;
+  unsettled: number;
+}
 
 /** An entry in the MeteoAlarm membership map (country → feed). */
 export interface MeteoAlarmCountryFeed {
@@ -137,4 +162,14 @@ export interface MeteoAlarmCountryFeed {
   name: string;
   /** National meteorological service, for the attribution footer, where known. */
   service?: string;
+  /**
+   * `'atom'`: read MeteoAlarm's short Atom list and the CAP documents it names, not the JSON feed. That
+   * list leaves out some warnings, so an answer made from it never has an all-clear. Absent: the JSON feed.
+   */
+  source?: 'atom';
+  /**
+   * The public warning pages of the national service, as the answer prints them. Every error for this
+   * country then names them. Name each page that is needed to see all warnings.
+   */
+  officialPages?: string;
 }

@@ -137,6 +137,42 @@ describe('MeteoAlarm transport classifier (real service, stubbed adapter)', () =
   });
 });
 
+describe('MeteoAlarm transport classifier, the Netherlands (short list, real service)', () => {
+  const ENDING =
+    '. This is not an all-clear. See the official warnings of KNMI: https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) ' +
+  'and https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)';
+  const OLD_LIST =
+    '<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:meteoalarm.org,2021-02-19:NL</id><title>MeteoAlarm</title>' +
+    '<updated>2026-01-01T00:00:00Z</updated></feed>';
+
+  it.each<Row>([
+    { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: MA.timeout, transport: true },
+    { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: MA.connect, transport: true },
+    { label: '429', reply: { status: 429, data: '' }, message: MA.rate, transport: true },
+    { label: '503', reply: { status: 503, data: '' }, message: 'MeteoAlarm API server error (status 503)', transport: true },
+    { label: '404 (regression)', reply: { status: 404, data: '' }, message: 'MeteoAlarm API returned status 404', transport: false },
+    { label: '406 (regression)', reply: { status: 406, data: '' }, message: 'MeteoAlarm API returned status 406', transport: false },
+    { label: '200 wrong body', reply: { status: 200, data: '<html></html>' }, message: MA.shape, transport: false },
+    { label: '200 old list', reply: { status: 200, data: OLD_LIST }, message: "MeteoAlarm's list for the Netherlands is out of date", transport: false },
+  ])('$label', async ({ reply, message, transport }) => {
+    const svc = meteoAlarm();
+    const { error, requests } = await drive(clientOf(svc), reply, () => svc.getWarnings('nl'));
+    expect((error as Error).message).toBe(message + ENDING);
+    expect(requests).toBe(1);
+    expect(isMeteoAlarmTransportFailure(error)).toBe(transport);
+  });
+
+  it.each([
+    ['the ending in the middle', `${MA.timeout}${ENDING} (retry 2)`],
+    ['the ending twice', `${MA.timeout}${ENDING}${ENDING}`],
+    ['the ending alone', ENDING],
+    ['another page', `${MA.timeout}${ENDING}/x`],
+    ['text before the message', `Error: ${MA.timeout}${ENDING}`],
+  ])('is not a transport failure: %s', (_label, message) => {
+    expect(isMeteoAlarmTransportFailure(new Error(message))).toBe(false);
+  });
+});
+
 describe('GeoMet transport classifier (real service, stubbed adapter)', () => {
   it.each(GEOMET_ROWS)('$label', async ({ reply, message, transport }) => {
     const { error, requests } = await captureGeoMet(reply);

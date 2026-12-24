@@ -38,7 +38,10 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize';
+/** The Dutch short list of MeteoAlarm: the list or its first document is over its limit, or is moved. */
+type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-oversize' | 'nl-document-redirect';
+
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | ShortListMode;
 
 interface Fixture {
   server: http.Server;
@@ -56,6 +59,39 @@ let savedLevel: LogLevel;
 function jsonPadded(totalBytes: number): string {
   const head = '{"pad":0}';
   return head + ' '.repeat(totalBytes - head.length);
+}
+
+/** Three made warnings and their list, stamped now. Links name the real host; the service asks by path. */
+function dutchList(): string {
+  const entries = [0, 1, 2]
+    .map(i => `<entry><cap:identifier>doc-${i}</cap:identifier><link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/doc-${i}"/><id>doc-${i}</id></entry>`)
+    .join('');
+  return `<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:meteoalarm.org,2021-02-19:NL</id><title>MeteoAlarm</title><updated>${new Date().toISOString()}</updated>${entries}</feed>`;
+}
+
+function dutchDocument(name: string): string {
+  const expires = new Date(Date.now() + 3_600_000).toISOString();
+  return `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${name}</identifier><status>Actual</status><msgType>Alert</msgType><info><language>en</language><event>Wind</event><expires>${expires}</expires></info></alert>`;
+}
+
+function answerShortList(path: string, answer: ShortListMode, res: http.ServerResponse): void {
+  const isList = path === '/feeds/meteoalarm-legacy-atom-netherlands';
+  const isFirst = path === '/api/v1/warnings/feeds-netherlands/doc-0';
+  if ((answer === 'nl-list-redirect' && isList) || (answer === 'nl-document-redirect' && isFirst)) {
+    res.writeHead(301, { location: `${target.url}${path}` });
+    res.end();
+    return;
+  }
+  const body = isList ? dutchList() : dutchDocument(path.slice(path.lastIndexOf('/') + 1));
+  res.writeHead(200, { 'content-type': 'application/xml' });
+  if (answer === 'nl-list-oversize' && isList) {
+    res.end(body.padEnd(4 * 1024 * 1024 + 1));
+  } else if (answer === 'nl-document-oversize' && isFirst) {
+    // One byte over and then no end: only the limit of the request can finish this one.
+    res.write(body.padEnd(2_000_001));
+  } else {
+    res.end(body);
+  }
 }
 
 async function listen(handler: http.RequestListener): Promise<Fixture> {
@@ -105,7 +141,11 @@ beforeAll(async () => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{}');
   });
-  origin = await listen((_req, res) => {
+  origin = await listen((req, res) => {
+    if (mode === 'nl-list-oversize' || mode === 'nl-list-redirect' || mode === 'nl-document-oversize' || mode === 'nl-document-redirect') {
+      answerShortList(req.url ?? '', mode, res);
+      return;
+    }
     if (mode === 'redirect') {
       res.writeHead(301, { location: `${target.url}/points/39.7456,-97.0892` });
       res.end();
@@ -446,5 +486,42 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'ECCC city forecast returned status 301');
+  });
+
+  const DUTCH_ENDING =
+    ' This is not an all-clear. See the official warnings of KNMI: https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) ' +
+  'and https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)';
+
+  it('(ae) MeteoAlarm rejects a Dutch list one byte over its cap, once', async () => {
+    mode = 'nl-list-oversize';
+    const service = new MeteoAlarmService({ baseURL: `${origin.url}/api/v1/warnings` });
+    const error = await rejection(service.getWarnings('nl'));
+    expect(error.message).toBe(`MeteoAlarm response too large.${DUTCH_ENDING}`);
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'MeteoAlarm response too large');
+  });
+
+  it('(af) MeteoAlarm does not follow a 301 of the Dutch list', async () => {
+    mode = 'nl-list-redirect';
+    const service = new MeteoAlarmService({ baseURL: `${origin.url}/api/v1/warnings` });
+    const error = await rejection(service.getWarnings('nl'));
+    expect(error.message).toBe(`MeteoAlarm API returned status 301.${DUTCH_ENDING}`);
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'MeteoAlarm API returned status 301');
+  });
+
+  it.each([
+    ['(ag) one byte over its cap', 'nl-document-oversize', 'unusable'],
+    ['(ah) moved with a 301', 'nl-document-redirect', 'refused']
+  ] as const)('%s: a Dutch document is counted, and the others are shown', async (_label, answer, fault) => {
+    mode = answer;
+    const service = new MeteoAlarmService({ baseURL: `${origin.url}/api/v1/warnings` });
+    const list = await service.getWarnings('nl');
+    expect(list.map(warning => warning.identifier)).toEqual(['doc-1', 'doc-2']);
+    expect(list.unreadableCount).toBe(1);
+    expect(list.documentOutcomes).toMatchObject({ loaded: 2, [fault]: 1 });
+    expect(origin.hits).toBe(4);
+    expect(target.hits).toBe(0);
   });
 });

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Weather warnings for the Netherlands.** `get_alerts` failed for every point in the Netherlands, because MeteoAlarm's feed for that country had grown to 38 MB and could not be read in time. The server now reads MeteoAlarm's short list and the warnings that it names, which takes about a second. That list leaves out warnings that start after tomorrow and warnings with no end time. So an answer for the Netherlands says this, gives the time of the list, and never gives an all-clear, even when nothing is in force. When the list cannot be read or is more than three hours old, the answer is an error that names the warning pages of KNMI. The answer also carries MeteoAlarm's link and its notice about delays. The other countries are unchanged.
+
 ## [1.102.1] - 2026-12-24
 
 ### Fixed

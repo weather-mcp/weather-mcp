@@ -23,7 +23,7 @@
  * thrown error against the dummy rather than silently passing.
  *
  * Block 2 makes **live** network calls — a small MeteoAlarm country feed
- * (`gb`) and a live MSC GeoMet bbox query (Toronto) — with no mocking
+ * (`gb`), MeteoAlarm's short list for the Netherlands with its documents, and a live MSC GeoMet bbox query (Toronto) — with no mocking
  * applied at all, so it is unaffected by Block 1's instance-scoped spies.
  * The `live` project's timeout governs, and the assertions are shape-only
  * (array-ness and element field types — never a specific warning, count, or
@@ -51,7 +51,8 @@ import type {
   MeteoAlarmCapAlert,
   MeteoAlarmCapInfo,
   MeteoAlarmFeedResponse,
-  MeteoAlarmWarning
+  MeteoAlarmWarning,
+  MeteoAlarmWarningList
 } from '../../src/types/meteoalarm.js';
 import type {
   GeoMetAlertFeature,
@@ -59,6 +60,7 @@ import type {
   GeoMetMarineFeature
 } from '../../src/types/geomet.js';
 import { isGeoMetTransportFailure, isMeteoAlarmTransportFailure } from '../helpers/liveAlertTransport.js';
+import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
 // Private members reached by name through the class, so a rename fails the typecheck.
@@ -352,6 +354,42 @@ describe('International alerts — live smoke test (tolerant of network flake)',
     }
     for (const warning of warnings) {
       expect(typeof warning.identifier).toBe('string');
+      expect(warning.identifier.length).toBeGreaterThan(0);
+      expect(Array.isArray(warning.areaDesc)).toBe(true);
+    }
+  });
+
+  it('reads the Dutch short list and its documents', async (ctx) => {
+    const service = new MeteoAlarmService();
+    let list: MeteoAlarmWarningList | undefined;
+    try {
+      list = await service.getWarnings('nl');
+    } catch (error) {
+      if (isMeteoAlarmTransportFailure(error)) {
+        skipUnverified(ctx, `MeteoAlarm list (nl): transport failure (${error instanceof Error ? error.message : String(error)})`);
+      }
+      throw error;
+    }
+
+    console.log('\n=== Live MeteoAlarm smoke test: nl short list ===');
+    const unread = list.unreadableCount ?? 0;
+    const outcomeText = `${JSON.stringify(list.documentOutcomes)}, unread=${unread}, updated=${list.listUpdated}`;
+    console.log(`${list.length} warning(s) in force; ${outcomeText}`);
+
+    const age = Date.now() - Date.parse(list.listUpdated ?? '');
+    expect(age).toBeLessThan(3 * 3_600_000);
+
+    // One bad document is the publisher's and is already counted in the answer (G33); none loaded is ours.
+    const verdict = capDocumentSmokeVerdict(list.documentOutcomes, unread);
+    if (verdict === 'transport') {
+      skipUnverified(ctx, `MeteoAlarm list (nl): no document loaded (${outcomeText})`);
+    }
+    expect(verdict, outcomeText).toBe('pass');
+
+    if (list.length === 0) {
+      console.log('Empty upstream: no active warnings, so the per-warning field checks did not run.');
+    }
+    for (const warning of list) {
       expect(warning.identifier.length).toBeGreaterThan(0);
       expect(Array.isArray(warning.areaDesc)).toBe(true);
     }

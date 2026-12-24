@@ -219,7 +219,13 @@ describe('places that keep their answer', () => {
 
     expect(meteoAlarm.getWarnings).toHaveBeenCalledExactlyOnceWith(code);
     expect(google.getPublicAlerts).not.toHaveBeenCalled();
-    expect(textOf(result)).toContain('✅');
+    if (code === 'nl') {
+      // The Netherlands is read from MeteoAlarm's short list, which never supports an all-clear.
+      expect(textOf(result)).not.toContain('✅');
+      expect(textOf(result)).toContain('This is not an all-clear.');
+    } else {
+      expect(textOf(result)).toContain('✅');
+    }
   });
 
   it('Sydney with an empty Google answer keeps its all-clear', async () => {
