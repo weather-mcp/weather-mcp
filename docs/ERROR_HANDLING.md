@@ -194,7 +194,7 @@ shown. It is written to the log only when `LOG_PII=true`.
 
 NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
 as a failed forecast: no period in the answer has a temperature that can be read, or no period in the days you
-asked for holds any value. With
+asked for holds a value that your call prints. The hourly forecast does not print the long text, for example. With
 `source: "noaa"` the tool's error result is:
 
 ```
@@ -209,8 +209,8 @@ names what is not shown and says that this is not an all-clear:
 *There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*
 ```
 
-The line always names the snow and ice amounts. It names the severe weather chances, the CPC outlook and the
-solar section when the page would have had them. The same text stands above the error when NOAA was empty on
+The line always names the snow and ice amounts. It names the severe weather chances and the CPC
+outlook when the page would have had them, and the solar section, which comes from Open-Meteo, when you asked for it. The same text stands above the error when NOAA was empty on
 `auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
 
 On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not

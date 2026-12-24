@@ -485,7 +485,7 @@ export class NOAAService {
     const body = await this.productRequest<unknown>(url);
     const properties = isPlainObject(body) ? body.properties : undefined;
     const periods = isPlainObject(properties) ? properties.periods : undefined;
-    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(hasPeriodValue)) {
+    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(period => hasPeriodValue(period))) {
       return body as ForecastResponse;
     }
     logger.warn('NOAA forecast has no usable period; not cached', {

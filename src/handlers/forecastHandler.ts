@@ -112,7 +112,8 @@ import {
   hasReadableTemperature,
   hasText,
   isPeriodObject,
-  selectPeriods
+  selectPeriods,
+  type PeriodView
 } from '../utils/noaaForecastPeriod.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
@@ -197,10 +198,28 @@ const SEVERE_NOT_NOAA_NOTE =
 /**
  * Stands above the error when NOAA's forecast is empty and no other forecast replaced it. The
  * sections named in `parts` went with the forecast, and their absence must not read as "no risk".
+ * The solar section has a sentence of its own: it is Open-Meteo's, not from NWS.
  */
-function notShownWithoutNoaaLine(parts: string[]): string {
+function notShownWithoutNoaaLine(parts: string[], solar: boolean): string {
   const names = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`;
+  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`;
+}
+
+/** Stands where the astronomy lines end when one of them had to be left out. */
+const ASTRONOMY_INCOMPLETE_LINE =
+  '*Some moon and twilight lines can be missing, because a date or time in this forecast cannot be read.*\n\n';
+
+/**
+ * Astronomy text, or `null` when it cannot be computed. `astronomy-engine` throws a plain string
+ * for a date that cannot be read, and only an object can carry the alert banner, so nothing it
+ * throws may leave this garnish.
+ */
+function astronomyText(render: () => string): string | null {
+  try {
+    return render();
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1056,8 +1075,7 @@ export async function handleGetForecast(
       const notShown = ['snow and ice amounts'];
       if (include_severe_weather) notShown.push('severe weather chances');
       if (cpcOutlookPromise && (await cpcOutlookPromise)) notShown.push('the CPC 6-10 and 8-14 day outlook');
-      if (include_solar) notShown.push('the solar section');
-      above += `${notShownWithoutNoaaLine(notShown)}\n\n`;
+      above += `${notShownWithoutNoaaLine(notShown, include_solar)}\n\n`;
       above += discussionPromise ? `${(await discussionPromise).trimStart()}\n` : '';
     }
     throw carryCriticalAlertBannerOnError(error, above);
@@ -1259,14 +1277,52 @@ async function formatNOAAForecast(
     : await noaaService.getForecast(gridId, gridX, gridY, noaaUnits);
 
   // The entries to show: hourly output is capped by verbosity (see hourlyEntryCap) unless
-  // full, daily shows up to days * 2 (day/night periods). When not one of them holds a value,
-  // the forecast is empty for this request, whatever comes after it: refused before `onCore`,
-  // so another source can still answer.
+  // full, daily shows up to days * 2 (day/night periods). When not one of them holds a value
+  // that this call prints, the forecast is empty for this request, whatever comes after it:
+  // refused before `onCore`, so another source can still answer. The NWS prose under a period
+  // is printed for daily only, and not at `summary`.
+  const showsProse = granularity === 'daily' && detail !== 'summary';
+  const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
   const { shown: periods, leftOut } = selectPeriods(
     forecast.properties.periods,
     granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2
   );
-  if (leftOut + periods.length > 0 && !periods.some(hasPeriodValue)) {
+  // One gridpoint read for the period amounts, the severe section and the winter
+  // section (the same cached key the thermal resolver reads). Settled here and
+  // never rethrown: a failure must not reach the caller's catch, which would turn it
+  // into a false Open-Meteo fallback. A falsy body counts as a failure. The helper
+  // holds the only service call, so the winter section can repeat it below.
+  const readGridpoint = async (): Promise<GridpointRead> => {
+    try {
+      const data = await noaaService.getGridpointData(gridId, gridX, gridY, 0);
+      return data ? { ok: true, data } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  // Garnish: liquid amount per rendered daily period, mapped by index. The
+  // allocator is total; the catch is defense in depth for the outer catch above.
+  const periodAmounts = (read: GridpointRead): (number | null)[] => {
+    if (!periodPrecipitation || granularity !== 'daily' || !read.ok) {
+      return [];
+    }
+    try {
+      return allocatePeriodPrecipitationMm(read.data.properties?.quantitativePrecipitation, periods);
+    } catch {
+      return [];
+    }
+  };
+  const isPrintedAmount = (mm: number | null | undefined): mm is number =>
+    mm != null && precipitationDisplayValue(mm, prefs) > 0;
+
+  // The rain amounts come from the gridpoint, so they are asked for here only when the
+  // forecast itself prints nothing.
+  if (
+    leftOut + periods.length > 0 &&
+    !periods.some(period => hasPeriodValue(period, view)) &&
+    !periodAmounts(await readGridpoint()).some(isPrintedAmount)
+  ) {
     throw noaaEmptyForecastError();
   }
   onCore?.();
@@ -1300,31 +1356,9 @@ async function formatNOAAForecast(
     : new Map<string, string>();
   const thermalDatesRendered = new Set<string>();
 
-  // One gridpoint read for the period amounts, the severe section and the winter
-  // section (the same cached key the thermal resolver read above). Settled here and
-  // never rethrown: a failure must not reach the caller's catch, which would turn it
-  // into a false Open-Meteo fallback. A falsy body counts as a failure. The helper
-  // holds the only service call, so the winter section can repeat it below.
-  const readGridpoint = async (): Promise<GridpointRead> => {
-    try {
-      const data = await noaaService.getGridpointData(gridId, gridX, gridY, 0);
-      return data ? { ok: true, data } : { ok: false };
-    } catch {
-      return { ok: false };
-    }
-  };
   const gridpointRead = await readGridpoint();
 
-  // Garnish: liquid amount per rendered daily period, mapped by index. The
-  // allocator is total; the catch is defense in depth for the outer catch above.
-  let amounts: (number | null)[] = [];
-  if (periodPrecipitation && granularity === 'daily' && gridpointRead.ok) {
-    try {
-      amounts = allocatePeriodPrecipitationMm(gridpointRead.data.properties?.quantitativePrecipitation, periods);
-    } catch {
-      amounts = [];
-    }
-  }
+  const amounts = periodAmounts(gridpointRead);
 
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -1404,6 +1438,7 @@ async function formatNOAAForecast(
   // emitted at the end of the first period belonging to that date (which
   // handles a "Tonight"-first response cleanly).
   const astronomyDatesRendered = new Set<string>();
+  let astronomyIncomplete = false;
 
   if (leftOut > 0) {
     output += `*${leftOut} ${leftOut === 1 ? 'entry' : 'entries'} of NOAA's forecast held nothing that can be read, so ${leftOut === 1 ? 'it is' : 'they are'} not shown.*\n\n`;
@@ -1426,7 +1461,6 @@ async function formatNOAAForecast(
   );
   // The NWS prose under a daily period names the wind in the unit NWS wrote, and stays
   // verbatim. When a wind line above it was converted, say so once, above the periods.
-  const showsProse = granularity === 'daily' && detail !== 'summary';
   const convertedFrom = winds.find(wind => wind?.convertedFrom)?.convertedFrom;
   if (convertedFrom && showsProse && periods.some(period => hasText(period.detailedForecast))) {
     output += `*The wind lines are converted to ${windSpeedLabel(prefs)}. The text under each period is as NWS wrote it, in ${convertedFrom}.*\n\n`;
@@ -1461,8 +1495,8 @@ async function formatNOAAForecast(
 
     // NWS liquid amount (QPF) for the period. Gated on the number the reader sees, so a
     // period that displays as zero gets no line; no line never means "no rain".
-    const periodMm = amounts[periodIndex] ?? null;
-    if (periodMm !== null && precipitationDisplayValue(periodMm, prefs) > 0) {
+    const periodMm = amounts[periodIndex];
+    if (isPrintedAmount(periodMm)) {
       output += `**Precipitation:** ${formatPrecipFromMm(periodMm, prefs)}\n`;
     }
 
@@ -1497,25 +1531,26 @@ async function formatNOAAForecast(
     }
 
     // Astronomy block: once per calendar date, after the date's first period
-    if (include_astronomy && granularity === 'daily' && period.startTime) {
+    if (include_astronomy && granularity === 'daily') {
       const periodDate = DateTime.fromISO(period.startTime, { zone: timezone });
       const isoDate = periodDate.toISODate();
-      if (isoDate && !astronomyDatesRendered.has(isoDate)) {
+      if (!isoDate) {
+        astronomyIncomplete = true;
+      } else if (!astronomyDatesRendered.has(isoDate)) {
         astronomyDatesRendered.add(isoDate);
-        output += formatAstronomyBlock(
-          computeDayAstronomy(latitude, longitude, periodDate),
-          prefs
-        );
-        output += `\n`;
+        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, periodDate), prefs));
+        output += day === null ? '' : `${day}\n`;
+        astronomyIncomplete ||= day === null;
       }
     }
   }
 
   // Next full/new moon: once per response, anchored at the first forecast day
-  if (include_astronomy && granularity === 'daily' && periods[0]?.startTime) {
+  if (include_astronomy && granularity === 'daily' && periods.length > 0) {
     const firstDay = DateTime.fromISO(periods[0].startTime, { zone: timezone });
-    output += formatNextQuarters(nextMoonQuarters(firstDay), timezone);
-    output += `\n`;
+    const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), timezone));
+    output += quarters === null ? '' : `${quarters}\n`;
+    output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
   }
 
   if (granularity === 'hourly') {
@@ -2310,6 +2345,7 @@ async function formatOpenMeteoForecast(
     const daily = forecast.daily;
     const numDays = Math.min(daily.time.length, days);
 
+    let astronomyIncomplete = false;
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
@@ -2351,7 +2387,9 @@ async function formatOpenMeteoForecast(
 
       // Astronomy block: moon phase/rise/set and twilight, right after the sun lines
       if (include_astronomy) {
-        output += formatAstronomyBlock(computeDayAstronomy(latitude, longitude, dt), prefs);
+        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, dt), prefs));
+        output += day ?? '';
+        astronomyIncomplete ||= day === null;
       }
 
       const daylightDuration = daily.daylight_duration?.[i];
@@ -2408,10 +2446,11 @@ async function formatOpenMeteoForecast(
     }
 
     // Next full/new moon: once per response, anchored at the first forecast day
-    if (include_astronomy && numDays > 0 && daily.time[0]) {
+    if (include_astronomy && numDays > 0) {
       const firstDay = DateTime.fromISO(daily.time[0], { zone: forecast.timezone });
-      output += formatNextQuarters(nextMoonQuarters(firstDay), forecast.timezone);
-      output += `\n`;
+      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), forecast.timezone));
+      output += quarters === null ? '' : `${quarters}\n`;
+      output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
     }
   }
 

@@ -22,15 +22,25 @@ export function hasReadableTemperature(period: ForecastPeriod): boolean {
   return Number.isFinite(period.temperature) && (period.temperatureUnit === 'F' || period.temperatureUnit === 'C');
 }
 
-/** True when the entry holds at least one value to print. A name or a time is not a value. */
-export function hasPeriodValue(value: unknown): boolean {
+/** The fields that only some views of a forecast print. */
+export interface PeriodView {
+  /** The long text: daily, except at `detail: "summary"`. */
+  prose: boolean;
+  rainChance: boolean;
+}
+
+/**
+ * True when the entry holds at least one value to print, in the given view or, without one, in any.
+ * A name or a time is not a value.
+ */
+export function hasPeriodValue(value: unknown, view: PeriodView = { prose: true, rainChance: true }): boolean {
   return (
     isPeriodObject(value) &&
     (hasReadableTemperature(value) ||
       hasText(value.windSpeed) ||
       hasText(value.shortForecast) ||
-      hasText(value.detailedForecast) ||
-      Number.isFinite(value.probabilityOfPrecipitation?.value) ||
+      (view.prose && hasText(value.detailedForecast)) ||
+      (view.rainChance && Number.isFinite(value.probabilityOfPrecipitation?.value)) ||
       Number.isFinite(value.relativeHumidity?.value))
   );
 }
