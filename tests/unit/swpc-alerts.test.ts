@@ -1004,3 +1004,45 @@ describe('a repeated message is read once (RF-59)', () => {
     expect(parseSwpcAlerts([other, other, OLD_ALERT]).ignored).toBe(1);
   });
 });
+
+describe('a corrected extension names its own serial (live 2026-12-24)', () => {
+  /** Verbatim from the live log of 2026-12-24T06:10Z: WARK05 2280 and WARK04 5472, each issued twice. */
+  const CORRECTED = JSON.parse(
+    readFileSync(join(here, '../fixtures/swpc-alerts-20261224-corrected.json'), 'utf8')
+  ) as SwpcAlertEntry[];
+  const now = Date.UTC(2026, 11, 24, 6, 10);
+  const inEffect = (entries: SwpcAlertEntry[], nowMs = now): Array<[string, number, number]> =>
+    swpcInEffect(parseSwpcAlerts([...entries, OLD_ALERT]), nowMs).warnings.map((w) => [w.code, w.serial, w.endMs]);
+  const T21 = Date.UTC(2026, 11, 24, 21, 0);
+  const T2359 = Date.UTC(2026, 11, 24, 23, 59);
+
+  it('the correction stays in effect and replaces the first issue, whose end time was wrong', () => {
+    expect(render(parseSwpcAlerts(CORRECTED), now)).toBe(
+      `${HEADING}\n\n**Geomagnetic storm watch:** none in effect.\n**Warnings in effect:**\n` +
+        '- Valid 2026-12-23 13:32Z to 2026-12-24 23:59Z (extended): WARNING: Geomagnetic K-index of 4 expected\n' +
+        '- Valid 2026-12-23 17:13Z to 2026-12-24 21:00Z (extended): WARNING: Geomagnetic K-index of 5 expected'
+    );
+    // In any file order.
+    expect(inEffect([...CORRECTED].reverse())).toEqual([['WARK04', 5472, T2359], ['WARK05', 2280, T21]]);
+  });
+
+  it('two corrections in one minute: the newest in file order stays', () => {
+    const fix = (until: string): SwpcAlertEntry =>
+      extension('WARK04', 50, '2026 Dec 24 0500 UTC', 50, '2026 Dec 24 0400 UTC', until);
+    expect(inEffect([fix('2026 Dec 24 2359 UTC'), fix('2026 Dec 24 2100 UTC')])).toEqual([['WARK04', 50, T2359]]);
+  });
+
+  it('a later extension or a cancellation of that serial removes every issue of it', () => {
+    const next = extension('WARK05', 2281, '2026 Dec 24 0600 UTC', 2280, '2026 Dec 23 1713 UTC', '2026 Dec 24 2359 UTC');
+    expect(inEffect([next, ...CORRECTED])).toEqual([['WARK04', 5472, T2359], ['WARK05', 2281, T2359]]);
+    const cxl = cancel('WARK05', 2281, '2026 Dec 24 0600 UTC', 2280, 'CANCEL WARNING: Geomagnetic K-index of 5 expected');
+    expect(inEffect([cxl, ...CORRECTED])).toEqual([['WARK04', 5472, T2359]]);
+  });
+
+  it('a corrected extension that has not started is listed as coming', () => {
+    const fix = extension('WARK04', 50, '2026 Dec 24 0500 UTC', 50, '2026 Dec 24 0900 UTC', '2026 Dec 24 2100 UTC');
+    const v = swpcInEffect(parseSwpcAlerts([fix]), now);
+    expect(v.warnings).toEqual([]);
+    expect(v.upcoming?.map((w) => w.serial)).toEqual([50]);
+  });
+});

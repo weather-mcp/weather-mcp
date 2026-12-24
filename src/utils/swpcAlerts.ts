@@ -21,6 +21,10 @@
  * A warning that is issued and not started is `upcoming`: it is never in effect, and it is listed
  * with its start time, so its absence from "in effect" is not its absence from the answer.
  *
+ * An extension can name its own serial: NOAA corrects one by issuing the same serial again with
+ * `CORRECTED` (`WARK05` 2280 and `WARK04` 5472, 2026-12-24). It then replaces only the earlier
+ * messages with that serial, never itself, or the warning in force would leave the answer.
+ *
  * NOAA's log can hold one message several times, with the same `message` text and another
  * `issue_datetime` (`WARK04` 5466, three times). A repeat is read once; two messages with the same
  * serial and any difference in the text both stay.
@@ -457,10 +461,21 @@ function laterWatch(a: SwpcWatch, b: SwpcWatch): boolean {
   return a.order < b.order;
 }
 
+/**
+ * True when an extension replaces `w`. Under another serial it always does; under the same serial
+ * (a corrected extension) only when it is the later of the two, so none replaces itself.
+ */
+function isReplaced(w: SwpcWarning, extensions: SwpcWarning[] | undefined): boolean {
+  return (extensions ?? []).some(
+    (e) => e.serial !== w.serial || e.issueMs > w.issueMs || (e.issueMs === w.issueMs && e.order < w.order)
+  );
+}
+
 /** What is in effect at `nowMs`, computed from the whole log on every call (G6). */
 export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
   const cancelled = new Set<string>();
-  const superseded = new Set<string>();
+  /** The extensions by the key of the warning they name. */
+  const extensionsOf = new Map<string, SwpcWarning[]>();
   const warnings: SwpcWarning[] = [];
   const watches: SwpcWatch[] = [];
   const events: SwpcEvent[] = [];
@@ -473,7 +488,10 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
       if (m.family === 'alert' || m.family === 'summary') cancels.push(m);
     } else if (m.kind === 'warning') {
       warnings.push(m);
-      if (m.extendsSerial !== undefined) superseded.add(idKey(m.code, m.extendsSerial));
+      if (m.extendsSerial !== undefined) {
+        const key = idKey(m.code, m.extendsSerial);
+        extensionsOf.set(key, [...(extensionsOf.get(key) ?? []), m]);
+      }
     } else if (m.kind === 'watch') watches.push(m);
     else events.push(m);
   }
@@ -481,7 +499,7 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
   const standing = warnings
     .filter((w) => {
       const key = idKey(w.code, w.serial);
-      return !superseded.has(key) && !cancelled.has(key);
+      return !isReplaced(w, extensionsOf.get(key)) && !cancelled.has(key);
     })
     .sort(
       (a, b) =>
