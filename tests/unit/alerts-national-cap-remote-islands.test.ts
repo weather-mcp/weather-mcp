@@ -203,7 +203,7 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       COCO_HEAD +
         'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against IMN's public CAP feed — no active warnings nationwide. " +
-        'This server has seen no warning that names Isla del Coco in this feed, so a warning for this place may be missing here.*\n\n' +
+        'In an earlier check of this feed, no warning named Isla del Coco, so a warning for this place may be missing here.*\n\n' +
         CR_FOOTER
     ],
     [
@@ -351,7 +351,7 @@ describe('national CAP: the answers that had no ✅ keep their text at Fernando 
       NORONHA_HEAD +
         UNREAD_LINE +
         'ℹ️ **No alert covering your location among those that could be read.**\n\n' +
-        "*Checked against INMET's public CAP feed — 1 active warning elsewhere in Brazil. The 1 alert above could not be read, so this is not a full all-clear.*\n\n" +
+        "*Checked against INMET's public CAP feed — 1 active warning in Brazil, none drawn over this point. The 1 alert above could not be read, so this is not a full all-clear.*\n\n" +
         BR_FOOTER
     );
   });
@@ -363,6 +363,46 @@ describe('national CAP: the answers that had no ✅ keep their text at Fernando 
         'ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n' +
         "*Checked against INMET's public CAP feed — no active warnings among the first 200 entries within the index window; the rest of the window was not checked.*\n\n" +
         BR_FOOTER
+    );
+  });
+});
+
+describe('national CAP: a listed place on a partial read and on a cut index', () => {
+  const UNREAD_CLOSING = ' The 1 alert above could not be read, so this is not a full all-clear.*';
+  const PLACES: Array<[string, string, Point, Point, string]> = [
+    ['Fernando de Noronha', 'br', NORONHA, RECIFE, 'Brazil'],
+    ['Raoul Island', 'nz', RAOUL, CHATHAM, 'New Zealand'],
+    ['Ushuaia', 'ar', USHUAIA, RIO_GALLEGOS, 'Argentina']
+  ];
+
+  it.each(PLACES)('%s: never "elsewhere", and no ✅', async (_place, code, point, ringPoint, country) => {
+    for (const [count, words] of [
+      [1, '1 active warning'],
+      [2, '2 active warnings']
+    ] as const) {
+      const partial = textOf(await askCap(point, code, nationalFake(elsewhere(code, ringPoint, count), { unavailableCount: 1 })));
+      expect(partial).toContain('ℹ️ **No alert covering your location among those that could be read.**\n\n');
+      expect(partial).toContain(` — ${words} in ${country}, none drawn over this point.${UNREAD_CLOSING}\n\n`);
+
+      const cut = textOf(await askCap(point, code, nationalFake(elsewhere(code, ringPoint, count), { indexTrimmed: true })));
+      expect(cut).toContain('ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n');
+      expect(cut).toMatch(
+        new RegExp(` — ${words} in ${country}, none drawn over this point; alerts beyond the first \\d+ [a-z ]+ were not checked\\.\\*\\n\\n`)
+      );
+
+      for (const text of [partial, cut]) {
+        expect(text).not.toContain('elsewhere');
+        expect(text).not.toContain('✅');
+      }
+    }
+  });
+
+  it('Recife keeps "elsewhere" in both', async () => {
+    const partial = textOf(await askCap(RECIFE, 'br', nationalFake(elsewhere('br', NORONHA, 2), { unavailableCount: 1 })));
+    expect(partial).toContain(` — 2 active warnings elsewhere in Brazil.${UNREAD_CLOSING}\n\n`);
+    const cut = textOf(await askCap(RECIFE, 'br', nationalFake(elsewhere('br', NORONHA, 1), { indexTrimmed: true })));
+    expect(cut).toContain(
+      ' — 1 active warning elsewhere in Brazil; alerts beyond the first 200 entries within the index window were not checked.*\n\n'
     );
   });
 });

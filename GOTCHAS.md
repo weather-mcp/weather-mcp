@@ -274,6 +274,10 @@ and `NationalCapService.readView`; the resurrection and derived-count tests in
 it do not show that the notice survives a cache hit: the cached read expects it to be gone. Read the cache once more before the limit
 (2026-12-19, cap-impossible-expiry diff review).
 
+**A list can also be older than its publisher allows while it sits in our cache** (2026-12-24, meteoalarm-large-feed). MeteoAlarm's short list carries
+its own `updated`, and the service refuses one over 3 hours old. The age is tested on every read, not only at the fetch, and the count that depends on
+the clock is made at the read too.
+
 **Evidence:** established by MeteoAlarm; re-confirmed 2026-08-23 (`0918007`,
 `17b403b`) where the count half was raised as a major plan-review finding (R2)
 before implementation.
@@ -4268,6 +4272,9 @@ rejects anything older than 6 hours (`EA_STAGE_STALE_CUTOFF_MINUTES = 360`).
 Caught during the task, not after, and fixed by pinning the clock to
 `2026-09-02T19:20:00Z`. Had it shipped, the file would have started failing the
 same evening.
+
+**A replay outside Vitest needs the service's own `now`** (2026-12-24, alert-safety-leftovers), set inside the life of the documents: on the default clock
+the five recorded SMN warnings are expired, and the answer looks right and is empty.
 
 **Status:** active. Lint candidate — a rule flagging a `tests/fixtures` read in a
 file that neither calls `setSystemTime` nor injects a clock. Related: [G48] (the
@@ -9122,6 +9129,10 @@ Rennell, Pemba, Unguja and Mafia, Farasan; Natuna by its province only.
 No sign: Brazil's ocean islands (89 INMET documents), the Kermadec and subantarctic islands (212 MetService polygons), Guadalupe and
 Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tierra del Fuego (469 SMN documents and the warnings in force on 2026-12-24: no polygon south of −52.40°, one text names the province), and Alert, Eureka and Sable Island (no zone among ECCC's 419 public forecast zones).
 
+**Canada, extended 2026-12-24** (alert-safety-leftovers). Environment Canada's public forecast zones (419, version 6.15.0) leave out 38 % of the land: 1 %
+south of 50° N, 16 % at 50-60°, 63 % at 60-64°, 91 % at 64-70°, over 99 % at 70-84°. Public alerts stay in the zones (501 of 503 areas in force), so an empty
+answer outside them is no all-clear: `src/utils/ecccForecastZones.ts`.
+
 **Rule:** before a feed chosen by country code gives a ✅, look for a document that draws or names the remote place. No sign is not proof
 that the place is left out, so keep reading the feed and take away only the ✅. The list, its evidence and the proof that removes a
 row are in `src/utils/unservedAlertPlaces.ts`.
@@ -11935,6 +11946,45 @@ driver keeps the paths of the checkout it was written for: print the commit of e
 two only (G10).
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/river-ea-reading-checks.test.ts`. Related: [G10], [G162], [G272].
+
+---
+
+## G342 — MeteoAlarm's short Atom list is not the country feed in a smaller size
+
+**Found:** 2026-12-24, meteoalarm-large-feed. **Trigger:** reading `meteoalarm-legacy-atom-<country>` in place of `feeds-<country>`, or a check of the
+two against each other.
+
+**What differs:** the list leaves out warnings that start after tomorrow and warnings with no end time, so an empty list is never an all-clear. It answers
+406 to a JSON `Accept`. The RSS lists beside it are dead and still answer 200. An entry's Atom `id` is not the CAP `identifier`. An old warning can come back
+under a new document link.
+
+**And the national page:** KNMI's land page can say that there are no warnings while its coast page lists some. Name both, and compare with both.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/meteoalarm-index.test.ts`. Related: [G6], [G72], [G207], [G336].
+
+---
+
+## G343 — An NWS `next` link is no sign of a cut list
+
+**Found:** 2026-12-24, alert-safety-leftovers. **Trigger:** deciding from `pagination.next` whether an `/alerts` answer is whole.
+
+**Rule:** count the messages. `/alerts?point=` gives at most 500, the newest first, and it sent a `next` link with 23.
+
+**In tests:** give the short fixture a getter for `next` that counts its reads, and expect none (G180): a read that is thrown away changes no answer.
+
+**Status:** active. Related: [G76], [G179], [G180].
+
+---
+
+## G344 — A claim from a simplified outline needs a margin wider than its error, and longitude has its own
+
+**Found:** 2026-12-24, alert-safety-leftovers. **Trigger:** "no zone reaches this point", said from simplified geometry.
+
+**Rule:** measure the largest distance between the table and the source, and make the margin wider than that (1.43 km and 5 km here). Where a box is tested
+first, widen it by the margin in latitude, and by the margin over the cosine of the latitude in longitude. Test one point due east or west of an edge
+(G269): with north and south points only, a box with no cosine stays green. Pin the margin itself with one point on each side of it.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/eccc-forecast-zones.test.ts`. Related: [G53], [G207], [G269].
 
 ---
 

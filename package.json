@@ -45,6 +45,7 @@
     "examples": "node scripts/capture-examples.mjs",
     "generate:jma-areas": "node scripts/generate-jma-areas.mjs",
     "generate:malaysia-districts": "node scripts/generate-malaysia-districts.mjs",
+    "generate:eccc-zones": "node scripts/generate-eccc-zones.mjs",
     "pack:mcpb": "bash scripts/pack-mcpb.sh"
   },
   "keywords": [

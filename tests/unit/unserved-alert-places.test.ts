@@ -32,7 +32,7 @@ const REASONS: Record<string, string> = {
   [REVILLAGIGEDO]:
     'In an earlier check of this feed, no warning area was drawn over the Revillagigedo Islands, so a warning for this place may be missing here.',
   [COCO]:
-    'This server has seen no warning that names Isla del Coco in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning named Isla del Coco, so a warning for this place may be missing here.',
   [FUEGO]:
     "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.",
   Alert:
@@ -106,7 +106,11 @@ const EDGES: Array<[string, string, number, number, number, number]> = [
 
 describe('unservedAlertPlace', () => {
   it.each(LISTED)('%s: name and reason', (_place, code, latitude, longitude, name) => {
-    expect(unservedAlertPlace(code, latitude, longitude)).toEqual({ name, reason: REASONS[name] });
+    expect(unservedAlertPlace(code, latitude, longitude)).toEqual({
+      name,
+      reason: REASONS[name],
+      ...(code === 'ar' ? { namedAs: FUEGO } : {})
+    });
   });
 
   it.each(NOT_LISTED)('%s is not listed', (_place, code, latitude, longitude) => {
