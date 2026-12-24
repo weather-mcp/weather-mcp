@@ -166,6 +166,11 @@ export interface ObservationCollectionResponse {
   '@context'?: unknown;
   type: string;
   features: ObservationResponse[];
+  /**
+   * Set by this server, not by NWS, on a copy that is never cached: the point's own station list was
+   * empty, and these rows are from this station of its forecast office.
+   */
+  officeStation?: { name: string; stationIdentifier: string; distanceKm: number };
 }
 
 /**

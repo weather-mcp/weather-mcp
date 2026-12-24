@@ -34,16 +34,19 @@ import {
   markNoaaProductFailure,
   noaaEmptyForecastError,
   noNearbyStationError,
+  noOfficeReadingError,
+  officeStationsUnreadableError,
   unreadableStationListError
 } from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { isUsableObservationMember } from '../utils/observationCore.js';
+import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import {
   OFFICE_STATION_BUDGET_MS,
   OFFICE_STATION_RESERVE_MS,
   nearestOfficeStations,
+  stationDistanceKm,
   parseOfficeStationCodes,
   parseOfficeStations
 } from '../utils/officeStations.js';
@@ -71,6 +74,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /** A forecast period that says something: an object with a finite temperature. */
 function isUsableForecastPeriod(value: unknown): boolean {
   return isPlainObject(value) && typeof value.temperature === 'number' && Number.isFinite(value.temperature);
+}
+
+/** An observation that the past-weather rows can show with a temperature. */
+function hasTemperature(member: unknown): boolean {
+  if (!isUsableObservationMember(member)) return false;
+  const value = readableObservation(member).observation.properties.temperature?.value;
+  return value != null && Number.isFinite(value);
 }
 
 /** A list member carrying every field the river handler reads without a guard. */
@@ -959,7 +969,11 @@ export class NOAAService {
   }
 
   /**
-   * Get historical observations for a location (convenience method)
+   * Get historical observations for a location (convenience method), from its nearest station.
+   *
+   * With an empty station list the rows come from the nearest station of the forecast office within
+   * 25 km, named in `officeStation`. Rows of which none has a temperature are refused there, because
+   * the caller's archive has one; so is a point with no such station, or whose office list failed.
    */
   async getHistoricalObservations(
     latitude: number,
@@ -985,7 +999,7 @@ export class NOAAService {
     const stations = await this.getStations(latitude, longitude);
 
     if (stations.features.length === 0) {
-      throw noNearbyStationError();
+      return this.getOfficeStationObservations(latitude, longitude, startTime, endTime, limit);
     }
     // The rows name no station and no distance, so a farther one must not stand in unsaid
     if (stations.nearestUnusable) {
@@ -995,6 +1009,31 @@ export class NOAAService {
     // Get observations from the nearest station
     const stationId = stations.features[0].properties.stationIdentifier;
     return this.getObservations(stationId, startTime, endTime, limit);
+  }
+
+  private async getOfficeStationObservations(
+    latitude: number,
+    longitude: number,
+    startTime: Date,
+    endTime: Date,
+    limit?: number
+  ): Promise<ObservationCollectionResponse> {
+    const office = await this.getOfficeStations(latitude, longitude);
+    const station = office.stations.at(0);
+    const distanceKm = station ? stationDistanceKm(station, latitude, longitude) : null;
+    if (!station || distanceKm === null) {
+      throw office.failed ? officeStationsUnreadableError() : noNearbyStationError();
+    }
+    const { name, stationIdentifier } = station.properties;
+    const rows = await this.getObservations(stationIdentifier, startTime, endTime, limit);
+
+    // The body is NWS's, whatever its declared type (G197). No row at all is the caller's to say
+    const features: unknown = (rows as { features?: unknown } | null | undefined)?.features;
+    if (Array.isArray(features) && features.length > 0 && !(features as unknown[]).some(hasTemperature)) {
+      throw noOfficeReadingError();
+    }
+    // A copy: the cached rows must not say how this point came to them (G7)
+    return { ...rows, officeStation: { name, stationIdentifier, distanceKm } };
   }
 
   /**

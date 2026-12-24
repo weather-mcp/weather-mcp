@@ -47,6 +47,7 @@ vi.mock('axios', async (importOriginal) => {
 import { NOAAService } from '../../src/services/noaa.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { logger } from '../../src/utils/logger.js';
@@ -283,6 +284,11 @@ const MODEL = {
   daily: { time: ['2026-12-24'], temperature_2m_max: [30], temperature_2m_min: [20] },
 };
 
+const ARCHIVE = {
+  latitude: 61.22, longitude: -149.9, utc_offset_seconds: -32400, timezone: 'America/Anchorage', elevation: 30,
+  hourly: { time: ['2026-12-22T00:00'], temperature_2m: [7] },
+};
+
 /** A report `minutes` old. -4 °C is 25°F, which no other number here is. */
 function report(station: string, minutes: number, fields: Record<string, unknown> = {}) {
   return {
@@ -317,6 +323,7 @@ function fakes() {
     openMeteo: {
       getCurrentConditions: vi.fn().mockResolvedValue(MODEL),
       getWeatherDescription: vi.fn(() => 'Overcast'),
+      getHistoricalWeather: vi.fn().mockResolvedValue(ARCHIVE),
       getMarine: vi.fn().mockRejectedValue(new Error('not asked here')),
     },
   };
@@ -490,5 +497,94 @@ describe('what never asks the office', () => {
     ).catch(() => undefined);
     expect(urls()).toContain(GRID_LIST_URL);
     expect(officeRequests()).toEqual([]);
+  });
+});
+
+// --- get_historical_weather --------------------------------------------------
+
+describe('recent past weather from the nearest office station', () => {
+  const ARCHIVE_NOTE =
+    '*NOAA could not provide its observations for this location; showing Open-Meteo model data instead.*';
+  const RANGE = { start_date: '2026-12-23', end_date: '2026-12-23' };
+  const DAY = 24 * 60;
+  const ROWS = (...rows: unknown[]) => ({ type: 'FeatureCollection', features: rows });
+  const TWO = ROWS(report('PAMR', DAY), report('PAMR', DAY + 60, NO_TEMPERATURE));
+  const observed = (answer: Answer, id = 'PAMR'): Table => [[new RegExp(`^/stations/${id}/observations\\?`), answer]];
+
+  const callPast = async (f: Fakes, args: Record<string, unknown> = {}): Promise<string> =>
+    textOf(await handleGetHistoricalWeather(
+      { ...ANCHORAGE, ...RANGE, ...args }, f.noaa, f.openMeteo as unknown as OpenMeteoService,
+      none as LocationStore, none as GeocodingService
+    ));
+
+  it.each([
+    ['imperial', NOTE_PAMR_MI, '25°F'],
+    ['metric', NOTE_PAMR_KM, '-4°C'],
+  ])('%s: the rows, and the station with its distance under the heading', async (units, note, temperature) => {
+    route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ body: TWO })]);
+    const f = fakes();
+
+    for (const text of [await callPast(f, { units }), await callPast(f, { units })]) {
+      expect(lines(text).slice(0, 5)).toEqual([
+        '# Historical Weather Observations', '', note, '', '- **Period:** 2026-12-23 to 2026-12-23',
+      ]);
+      expect(text.split(NO_LIST)).toHaveLength(2);
+      expect(text).toContain('- **Number of observations:** 2\n');
+      expect(text).toContain(`- **Temperature:** ${temperature}`);
+    }
+    expect(f.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
+    expect(urls().filter(url => url.includes('/observations'))).toHaveLength(1);
+  });
+
+  it('the kept rows do not say how a point came to them (G7)', async () => {
+    const noaa = fakes().noaa;
+    route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ body: TWO })]);
+    const from = new Date('2026-12-23T09:00:00Z');
+    const to = new Date('2026-12-24T08:59:59.999Z');
+    const first = await noaa.getHistoricalObservations(ANCHORAGE.latitude, ANCHORAGE.longitude, from, to, 168);
+    expect(first.officeStation).toMatchObject({ stationIdentifier: 'PAMR' });
+    expect(first.officeStation?.distanceKm).toBeCloseTo(2.69, 1);
+    expect(await noaa.getObservations('PAMR', from, to, 168)).not.toHaveProperty('officeStation');
+    expect(TWO).not.toHaveProperty('officeStation');
+    expect(urls().filter(url => url.includes('/observations'))).toHaveLength(1);
+  });
+
+  it('a full station list gives no note, and the office is not asked', async () => {
+    route([
+      [/^\/points\//, { body: POINTS }], [GRID_LIST_URL, { body: STATIONS }], ...OFFICE_OK,
+      ...observed({ body: ROWS(report('PAAK', DAY)) }, 'PAAK'),
+    ]);
+    const text = await callPast(fakes());
+    expect(text).toContain('**Data source:** NOAA Real-time API');
+    expect(stationNotes(text)).toEqual([]);
+    expect(officeRequests()).toEqual([]);
+  });
+
+  it.each([
+    ['the rows answer 404', [...OFFICE_OK, ...observed({ status: 404 })], ANCHORAGE],
+    ['no row has a temperature', [...OFFICE_OK, ...observed({ body: ROWS(report('PAMR', DAY, NO_TEMPERATURE)) })], ANCHORAGE],
+    [
+      'the only temperature has no unit',
+      [...OFFICE_OK, ...observed({ body: ROWS(report('PAMR', DAY, { temperature: { value: -4 } })) })], ANCHORAGE,
+    ],
+    ['nothing within 25 km', [...OFFICE_OK, ...observed({ body: TWO }, 'PATO')], GIRDWOOD],
+    ...FAILURES.map(([name, table]) => [name, [...table, ...OFFICE_OK, ...observed({ body: TWO })], ANCHORAGE]),
+  ] as Array<[string, Table, typeof ANCHORAGE]>)('%s: the archive with its note', async (_name, table, place) => {
+    route([...EMPTY_GRID, ...table]);
+    const f = fakes();
+    const text = await callPast(f, { ...place, units: 'imperial' });
+    expect(f.openMeteo.getHistoricalWeather).toHaveBeenCalledOnce();
+    expect(lines(text)[2]).toBe(ARCHIVE_NOTE);
+    expect(text).toContain('- **Temperature:** 7°F');
+    expect(stationNotes(text)).toEqual([]);
+  });
+
+  it('no row at all, and a 503 on the rows, are as at every US point (D8)', async () => {
+    route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ body: ROWS() })]);
+    const f = fakes();
+    expect(await callPast(f)).toContain('No historical observations found');
+    route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ status: 503 })]);
+    await expect(callPast(fakes())).rejects.toThrow();
+    expect(f.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
   });
 });

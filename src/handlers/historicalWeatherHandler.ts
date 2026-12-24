@@ -18,7 +18,9 @@ import {
   formatWindSpeedQV,
   formatPressureFromPa,
   snowfallToPrecipUnit,
+  formatDistanceFromKm,
 } from '../utils/unitFormat.js';
+import { officeStationNote } from '../utils/officeStations.js';
 import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/displayThresholds.js';
 import { isInUS } from '../utils/geography.js';
 import type { SpcService } from '../services/spc.js';
@@ -684,6 +686,15 @@ export async function handleGetHistoricalWeather(
         output += `*Observations end ${formatNamedDateTimeInZone(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
 
+      // The point's own station list was empty: say whose rows these are, and from how far
+      const { officeStation } = observations;
+      if (officeStation) {
+        output = insertNoteAfterHeading(
+          output,
+          officeStationNote(officeStation, formatDistanceFromKm(officeStation.distanceKm, prefs))
+        );
+      }
+
       return prependLocationLine({
         content: [
           {
@@ -703,7 +714,8 @@ export async function handleGetHistoricalWeather(
       //
       // An error NOAAService marked (`isNoaaProductFailure`) is a product
       // failure, not a coverage rejection: the point resolved and the
-      // observations request failed, or its station list was damaged or empty. It falls back the same way, but its note
+      // observations request failed, its station list was damaged, or the list was empty and its
+      // forecast office's stations had nothing to show. It falls back the same way, but its note
       // says NOAA could not provide its observations (G53), and the log line
       // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
       if (!(error instanceof DataNotFoundError || error instanceof InvalidLocationError)) {
