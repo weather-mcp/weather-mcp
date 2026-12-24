@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An all-clear at remote places that the national alert source may not serve.** `get_alerts` could say "No active weather alerts" with a ✅ at places that the national source has not been seen to serve. They are Fernando de Noronha and the other ocean islands of Brazil, the Kermadec and subantarctic islands of New Zealand, Guadalupe and the Revillagigedo Islands of Mexico, Isla del Coco of Costa Rica, Tierra del Fuego in Argentina with Ushuaia and Río Grande, and Alert, Eureka and Sable Island in Canada. The answer there now says that this is not an all-clear, and why. The source is still read, and a warning that covers the place is still shown.
+
 ## [1.101.3] - 2026-12-24
 
 ### Fixed
