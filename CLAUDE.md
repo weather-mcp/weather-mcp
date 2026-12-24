@@ -342,7 +342,7 @@ WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals and climate-trend 
                                # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
                                # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
-                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, the SMHI and MeteoSwiss station-file caches at 32 each, the national CAP document cache at 1000 or more, and GIBS base-map and satellite tiles above 32 KiB are not cached
+                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, the SMHI and MeteoSwiss station-file caches at 32 each, the two national CAP document caches (Argentina's own, and the one the other feeds share) at 1000 or more each, and GIBS base-map and satellite tiles above 32 KiB are not cached
 
 # API Configuration
 API_TIMEOUT_MS=30000           # API timeout in milliseconds (5000-120000, default: 30000; a whole number, else warn + default) — the requests of one tool call share max(API_TIMEOUT_MS, 55 s); a direct connection that does not open fails at 5 s
@@ -738,7 +738,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.101.0 — Production Ready ✅
-- **Test Coverage:** 24,854 tests, 100% pass rate
+- **Test Coverage:** 24,888 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

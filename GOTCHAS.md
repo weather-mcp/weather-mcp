@@ -11385,7 +11385,8 @@ is remembered only in an LRU cache whose size an operator can set.
 
 **Rule:** Give that cache a minimum size above the largest list, in a named
 constant, and keep it apart from caches that other keys fill. Test it at the
-smallest size the setting allows.
+smallest size the setting allows. Other feeds are other keys: a feed that limits its
+requests has a cache of its own (`documentCacheFor`, 2026-12-24).
 
 **Why:** Below the list length, each part evicts the one before. No call fails
 and each answer honestly says that some are missing, but the list is never
@@ -11530,6 +11531,22 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-24, space-weather-rest-of-today: `WARK05` 2280 and `WARK04` 5472. Over 4,727 clock times of one saved log, v1.100.20 disagreed with a hand-made ledger at 141 and the fix at none.
 
 **Status:** active. Related: [G6], [G203].
+
+---
+
+## G322 — A file can declare UTF-8 and hold Latin-1 bytes, and a repair must never create white space
+
+**Trigger:** an upstream's text shows U+FFFD, or you decode bytes that a declared encoding does not fit.
+
+**Rule:** read the raw bytes before you blame a library. Repair only the bytes that are not valid, because one feed can hold files of both kinds. Never let a repair create a character that a parser reads as white space or a separator: as Latin-1, `0xA0` is a no-break space, and JavaScript's `\s` matches it. Prove it against a real HTTP server, because a string stub is already decoded.
+
+**Why:** SMN Argentina's heat warnings declare UTF-8 and hold a capital `Ñ` as the one byte `0xD1`. The first repair also turned a stray `0xA0` into a space, so one broken CAP reference became two, and the first part ended an unrelated warning: a false all-clear.
+
+**Verify:** `tests/unit/latin1-repair.test.ts`, `tests/unit/national-cap-argentina-encoding.test.ts`, `tests/integration/national-cap-bytes.test.ts`.
+
+**Evidence:** 2026-12-24, argentina-readable-names: SMN files 87148 and 87257; diff review `codex-B1`.
+
+**Status:** active. Related: [G4], [G311].
 
 ---
 
