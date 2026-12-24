@@ -56,12 +56,20 @@ describe('compareBySeverityThenExpiry', () => {
     expect(order(severe(LATE), severe(expires))).toEqual([-1, 1]);
   });
 
+  it.each([['2099-02-30T00:00:00Z'], ['2099-01-01T00:00:00']])(
+    'puts %j, which names no certain moment, after a readable later expiry',
+    expires => {
+      expect(order(severe('2099-12-31T00:00:00Z'), severe(expires))).toEqual([-1, 1]);
+    }
+  );
+
   it.each([
     [EARLY, EARLY],
     [undefined, undefined],
     ['soon', 'later'],
     [undefined, 'soon'],
-    ['', undefined]
+    ['', undefined],
+    ['2099-02-30T00:00:00Z', '2099-01-01T00:00:00']
   ])('gives 0 for expiries %j and %j', (a, b) => {
     expect(compareBySeverityThenExpiry(severe(a), severe(b))).toBe(0);
     expect(compareBySeverityThenExpiry(severe(b), severe(a))).toBe(0);

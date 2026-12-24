@@ -5,6 +5,8 @@
  * comparator never returns NaN.
  */
 
+import { capInstantMs } from './capTime.js';
+
 /** CAP severity, most severe first. */
 const CAP_SEVERITY_ORDER: Record<string, number> = {
   'Extreme': 0,
@@ -23,9 +25,9 @@ export function capSeverityRank(severity: string | undefined): number {
     : UNRANKED;
 }
 
+/** The moment of an expiry, or `Infinity` when it names no certain one (`capInstantMs`). */
 function expiryTime(expires: string | undefined): number {
-  const time = typeof expires === 'string' && expires !== '' ? new Date(expires).getTime() : NaN;
-  return Number.isNaN(time) ? Infinity : time;
+  return capInstantMs(expires) ?? Infinity;
 }
 
 export function compareBySeverityThenExpiry(

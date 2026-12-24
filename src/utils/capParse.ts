@@ -62,6 +62,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
+import { isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -306,25 +307,6 @@ function atomAuthor(value: unknown): string | undefined {
     return asString(value.name);
   }
   return asString(value);
-}
-
-/**
- * Whether an ISO-like stamp's leading `YYYY-MM-DD` names a real calendar date. The digits are
- * rebuilt as a UTC midnight and read back, so the stamp's own offset never enters the check.
- * A stamp with no ISO date prefix (RFC 822) is not this check's concern and passes.
- */
-function isoDatePartRoundTrips(text: string): boolean {
-  const match = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  if (!match) {
-    return true;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const rebuilt = new Date(Date.UTC(year, month - 1, day));
-  return (
-    rebuilt.getUTCFullYear() === year && rebuilt.getUTCMonth() === month - 1 && rebuilt.getUTCDate() === day
-  );
 }
 
 /**
