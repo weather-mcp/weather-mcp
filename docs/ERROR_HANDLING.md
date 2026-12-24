@@ -205,18 +205,35 @@ shown. It is written to the log only when `LOG_PII=true`.
 
 For some places it covers, the National Weather Service answers with a station list
 that has no station in it. In December 2026 this was so for every place tried in the
-area of the Anchorage office, for example Anchorage, Kodiak and Bethel.
-`get_current_conditions` on `"auto"`, the current section of `get_weather_summary`
-and recent dates in `get_historical_weather` then answer from Open-Meteo, with a note
-that NOAA could not provide its observations. With `source: "noaa"`, `get_current_conditions`
-shows an error:
+area of the Anchorage office, for example Anchorage, Kodiak and Bethel. The server then
+asks NWS for the stations of the forecast office and uses the nearest one within 25 km
+(15.5 mi). The answer names that station and its distance.
+
+This step is two small requests with 6 seconds for both and no retry. When a tool call
+has 25 seconds or less left, the step is skipped, so that the fallback keeps its time.
+When it gives no reading, `get_current_conditions` on `"auto"`, the current section of
+`get_weather_summary` and recent dates in `get_historical_weather` answer from
+Open-Meteo, with a note that NOAA could not provide its observations. The note does not
+say why; the log has one line. With `source: "noaa"`, `get_current_conditions` shows an
+error, and its first sentence says what happened:
+
+- The office's list was read, and no station is within 25 km:
 
 ```
 NOAA API Error: NWS gave no weather station near this location. For model data, use source "openmeteo". For the nearest airport report, call get_current_conditions with source "metar".
 ```
 
+- The office's list failed or could not be read whole:
+  `NWS gave no station list for this point, and the station list of its forecast office could not be read.`
+- There are stations near, but none that was asked gave a temperature in the last 6 hours:
+  `NWS gave no station list for this point, and no station of its forecast office near it gave a recent temperature.`
+
 `get_weather_summary` with `source: "noaa"` shows the same sentences, without
 `NOAA API Error:`, under `## current (unavailable)`. The rest of the summary still answers.
+
+For past weather, only the nearest station is asked. A rate limit, a 5xx or a network
+failure on its rows is an error, and no row at all gives "No historical observations
+found", as at every other US point.
 
 When NWS answers with something that is not a station list, or with a list in which no
 entry has a station code, the same tools fall back in the same way. With `source: "noaa"`
@@ -226,8 +243,8 @@ is one of them, `get_current_conditions` says so in its note: `No report could b
 the nearest station (no identifier); showing …`. `get_historical_weather` then answers from
 the Open-Meteo archive with its note, because its rows name no station.
 
-An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
-kept, so the next call asks again.
+An empty list is kept for 15 minutes, a normal one for 24 hours. The stations of an
+office are kept for 24 hours. A damaged list is not kept, so the next call asks again.
 
 #### Empty Forecast (no periods)
 
