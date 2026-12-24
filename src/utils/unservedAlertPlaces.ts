@@ -8,8 +8,8 @@
  *
  * This is a list of exceptions. A place that is not on it keeps the usual answer. The service may
  * serve the place, and this server has no proof that it does not. So a reason states only what was
- * seen: for a drawn feed, "in an earlier check", because a row can hold several places and a warning in
- * the present feed can be drawn over one of them.
+ * seen, and says "in an earlier check" for a feed: a row can hold several places, and a warning in the
+ * present feed can be drawn over one of them, or name it.
  *
  * Evidence, 2026-12-24:
  *   br: 89 INMET documents, 75 with a polygon: none names or draws one of these islands.
@@ -48,7 +48,7 @@ const MAY_BE_MISSING = 'so a warning for this place may be missing here.';
 const notDrawn = (name: string): string =>
   `In an earlier check of this feed, no warning area was drawn over ${name}, ${MAY_BE_MISSING}`;
 const notNamed = (name: string): string =>
-  `This server has seen no warning that names ${name} in this feed, ${MAY_BE_MISSING}`;
+  `In an earlier check of this feed, no warning named ${name}, ${MAY_BE_MISSING}`;
 const namedButNotDrawn = (name: string): string =>
   `SMN's warnings can name ${name} in their text, but in an earlier check of this feed no warning area was drawn over it, ${MAY_BE_MISSING}`;
 const noForecastZone = (name: string): string =>

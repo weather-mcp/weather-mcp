@@ -1310,9 +1310,16 @@ async function handleNationalCapAlerts(
     `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase)}\n`;
   const notDrawnScope = `${undrawn.length} active warning${undrawn.length > 1 ? 's' : ''} in ${countryPhrase}, none drawn over this point`;
 
+  // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
+  const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
+
   // Printed only where nothing covers the point, so there it is the number of warnings elsewhere. It
   // is counted apart from the two lists, whose translations must not change.
   const elsewhere = joinsTranslations ? groupCapTranslations(warnings, languages).length : warnings.length;
+  // Not "elsewhere" at a listed place: a warning can name the place in its text and draw another one (G337).
+  const othersScope = unserved
+    ? notDrawnScope
+    : `${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}`;
 
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1393,7 +1400,7 @@ async function handleNationalCapAlerts(
       output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
-      output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
+      output += `*Checked against ${checkedAgainst} — ${othersScope}. `;
       output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
     }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
@@ -1408,7 +1415,7 @@ async function handleNationalCapAlerts(
       output += undrawnBlock('In force in');
     } else {
       output += warnings.length > 0
-        ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}; ${beyondCap} were not checked.*\n\n`
+        ? `*Checked against ${checkedAgainst} — ${othersScope}; ${beyondCap} were not checked.*\n\n`
         : hasEditions
           ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts of each edition; the rest was not checked.*\n\n`
           : windowed
@@ -1427,17 +1434,13 @@ async function handleNationalCapAlerts(
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*\n\n`;
       output += undrawnBlock('In force in');
     } else {
-      const count = `${elsewhere} active warning${elsewhere > 1 ? 's' : ''}`;
       const quiet = 'no active warnings nationwide';
-      // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
-      const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
       if (unserved) {
-        // Not "elsewhere": a warning can name this place in its text and draw another one.
-        const scope = warnings.length > 0 ? `${count} in ${countryPhrase}, none drawn over this point` : quiet;
+        const scope = warnings.length > 0 ? notDrawnScope : quiet;
         output += unservedPlaceHeadline('weather alert');
         output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
       } else {
-        const scope = warnings.length > 0 ? `${count} elsewhere in ${countryPhrase}, none covering this point` : quiet;
+        const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
         output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
         output += `*Checked against ${checkedAgainst} — ${scope}.*\n\n`;
       }
