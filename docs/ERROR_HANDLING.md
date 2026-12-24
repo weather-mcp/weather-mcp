@@ -779,6 +779,25 @@ Unknown error occurred while contacting MeteoAlarm
 MeteoAlarm feed returned an unexpected shape
 ```
 
+**The Netherlands.** This country is read from MeteoAlarm's short list and the warning documents that it
+names, not from the country feed, which is too large to read in time. Every message for the Netherlands
+ends by saying where to look:
+
+```
+MeteoAlarm request timed out. This is not an all-clear. See the official warnings of KNMI: https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) and https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)
+```
+
+One more message exists for this country, with the same ending. The list is then more than 3 hours old:
+
+```
+MeteoAlarm's list for the Netherlands is out of date.
+```
+
+The retries above are for the list. A document is asked for once. One that fails, is refused, is too large
+or holds no warning does not fail the call: it adds 1 to the number of entries that could not be read. The
+list is then not kept, and the next call asks for the list and for that document again. The server does not
+fall back to the large feed.
+
 `get_alerts` fails with the message. `get_weather_summary` keeps its other sections and renders
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised fetch is always an error and never an empty "no alerts" answer.
@@ -1138,7 +1157,8 @@ One exception is `get_wildfire_info`'s second NIFC list, the incident locations:
 there gives the partial answer described in [Wildfire (NIFC) Errors](#wildfire-nifc-errors), which says
 that fires may be missing and is not an all-clear. One language feed of a country that has several
 (the Turks and Caicos Islands, Qatar, Bahrain, Tanzania) that is too large also gives a partial answer, described under [NOAA API Errors](#noaa-api-errors): it names the
-language and is not an all-clear.
+language and is not an all-clear. For the Netherlands, a short list that is too large is an error, and one warning
+document that is too large adds 1 to the number of entries that could not be read.
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
 themselves out, exactly as they do on any other failure. The EFFIS fire danger section has its own
 limit and treats an oversize answer as a failed day
