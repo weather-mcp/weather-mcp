@@ -193,6 +193,7 @@ describe('LocationStore file modes', () => {
     expect(readFileSync(storePath, 'utf-8')).toBe('{}');
     expect(modeOf(storePath)).toBe(0o644);
     expect(readdirSync(tempDir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
-    expect(openSync).not.toHaveBeenCalled();
+    // The read opens the store file; a write would open a temp file with 'wx'.
+    expect(vi.mocked(openSync).mock.calls.filter(([, flags]) => flags === 'wx')).toEqual([]);
   });
 });

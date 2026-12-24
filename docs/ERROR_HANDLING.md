@@ -452,9 +452,21 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
-response is unaffected. When the fetch works but NWS sends no value for a chance,
-the answer names that chance as unknown. That is not an error, and it is not an
-all-clear.
+response is unaffected. When the fetch works but NWS sends no value for a
+chance, the answer names that chance as unknown. A value outside 0 to 100, or
+one whose time cannot be read, is not used. The highest readable chance then
+shows as a lower bound, such as `at least 90% chance`, with this sentence:
+`Where it says "at least", one or more NWS values could not be read, so the
+chance can be higher.` With no readable chance above 0, the chance is named as
+unknown, and so is a chance in a unit other than percent. A lightning level that
+is not a whole number from 0 to 6, or whose time cannot be read, is reported in
+its own sentence: `At least one NWS lightning activity level could not be read.`
+None of these is an error, and none is an all-clear.
+
+When the forecast is not from NOAA, the option adds one line and no chances:
+`Severe weather chances (include_severe_weather) come only with a NOAA forecast,
+and this forecast is not from NOAA, so none are shown. That is not an all-clear.
+Call get_alerts for official warnings.` That is not an error either.
 
 ### Open-Meteo API Errors
 
@@ -2069,7 +2081,8 @@ Every saved-locations tool — and every weather tool called with `location_name
 `~/.weather-mcp/locations.json` cannot be read. The first line is always the same, with the path.
 The rest depends on the cause:
 
-- **The content is not a JSON object** (the file was read, and it is bad JSON, an array, or empty):
+- **The content cannot be used** (the file was read and is not a JSON object: it is bad JSON, an array,
+  or empty; or the file is larger than 16 MiB, and then the server does not read it):
 
 ```
 Saved locations file could not be read: /home/you/.weather-mcp/locations.json
@@ -2086,7 +2099,7 @@ and the permissions of the file and of the folder that holds it: the account tha
 be able to open the folder, and to read and write both. No restart is needed.
 ```
 
-- **Another read failure** (for example, a directory at that path). Below the path line:
+- **Another read failure** (for example, a directory or a named pipe at that path). Below the path line:
 
 ```
 The file was not modified. To recover, check that the path is an ordinary file that can be opened.
@@ -2138,18 +2151,22 @@ file is unreadable like any other: a new instance that caught an older one mid-w
 otherwise read "empty", save, and replace the whole file with one entry.
 
 **What triggers it:** the file is not valid JSON (truncated, or edited by hand into a syntax
-error); the top level is not a JSON object (an array, `null`, a string, a number); or the path
-cannot be read at all (it is a directory, or permissions deny it). The underlying cause is written
+error); the top level is not a JSON object (an array, `null`, a string, a number); the file is larger
+than 16 MiB; or the path cannot be read at all (it is not an ordinary file, such as a directory or a
+named pipe, or permissions deny it). The server never waits for a named pipe. The underlying cause is written
 to the **stderr log** with the path. It is deliberately kept out of the message, which stays
 fixed apart from the path and these three forms. For a file that is not valid JSON, the log names only the error type
 (`SyntaxError`) and the path, never the parser's message, because that message can quote your saved
-locations. This holds even with `LOG_PII=true`. A read-permission or directory failure logs the
-system error, which names the path and never the file's contents.
+locations. This holds even with `LOG_PII=true`. A read-permission failure logs the system error, which
+names the path and never the file's contents. A directory, a named pipe or a device logs
+`Not a regular file`, a socket logs the system error `ENXIO`, and a file over the limit logs `File is larger than the limit of 16777216 bytes`,
+each with the path beside it.
 
 **Two remedies for a content error, both yours to choose:**
 
 1. **Repair it.** Open the file and make it a valid JSON object — `{}` is a valid empty store.
-   Your saved locations come back as soon as the JSON parses.
+   Your saved locations come back as soon as the JSON parses. If the log reports the size limit, also
+   bring the file down to 16 MiB or less. The server's own files stay far below that.
 2. **Move it aside.** Rename or delete it and start with an empty list.
 
 **For a permission error, change the permissions, and do not delete the file:** its content may be
@@ -2159,7 +2176,8 @@ permission on the folder (execute is what lets it open the folder). The server i
 file with mode `0600` and the folder with `0700`. Each folder above it also needs execute permission.
 In a container, see the notes in [Client Setup](./CLIENT_SETUP.md#option-3-docker-or-podman).
 
-**For another read failure,** look in the stderr log. It names the path and the system error.
+**For another read failure,** look in the stderr log. It names the path and the cause: the system error,
+or `Not a regular file`.
 
 **None of these needs a restart,** unless you change how a container starts (another `--user`, or a
 `:z` mount): that starts the container again in any case. The server reads the file on every operation rather than caching it,
@@ -2424,7 +2442,19 @@ Invalid date range: 2023-01-01 to 2024-01-02 is 367 days; get_historical_weather
 
 Send one call per year, or per shorter period.
 
-Every date refusal above, and the order and future-date refusals, is made before the location is
+**Start date that has not begun at the location.** A date is a day at the location. In a US evening
+the UTC date is already tomorrow, so tomorrow's date passes the checks above. For a point inside the
+US routing box it is then refused:
+
+```
+Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).
+```
+
+Ask for a date that has begun there. In a US evening tomorrow's date is still accepted as `end_date`, and
+the rows end now.
+
+This one refusal needs the location, so it comes after the lookup, and before any weather request.
+Every other date refusal above, and the order and future-date refusals, is made before the location is
 looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
 
 **Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One

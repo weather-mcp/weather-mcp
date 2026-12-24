@@ -230,6 +230,12 @@ describe('tools/list guidance lock (full payload)', () => {
     expect(countOccurrences(FULL_PAYLOAD, phrase)).toBeGreaterThanOrEqual(1);
   });
 
+  it('get_historical_weather says that dates are days at the location', () => {
+    const { description } = TOOL_DEFINITIONS.get_historical_weather;
+    expect(description).toContain('Dates are calendar days at the location.');
+    expect(description).not.toContain('UTC');
+  });
+
   it('get_historical_weather limit gives the maximum for recent US dates, and calls 168 no week', () => {
     const limit = DEFS.get_historical_weather.inputSchema.properties?.limit;
     // 744 stays valid: the hourly Open-Meteo rows use it.

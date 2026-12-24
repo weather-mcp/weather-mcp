@@ -113,6 +113,7 @@ const VALUE_READ_FIELDS = [
   'relativeHumidity',
   'windDirection',
   'barometricPressure',
+  'seaLevelPressure',
   'visibility',
 ] as const;
 

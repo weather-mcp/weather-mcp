@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.101.0 (Production Ready)
+- **Version:** 1.101.1 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -594,7 +594,10 @@ tools use to skip the reverse-geocode lookup.
   failure, a parse failure, or a top level that is not a plain object throws
   `LocationStoreUnreadableError` from every read and every write, `clear()` included. **The
   invariant, in those words: the store never overwrites a file it could not parse.** A failed save
-  leaves the previous file intact and leaves no temp residue
+  leaves the previous file intact and leaves no temp residue. The file is read through
+  `readRegularFileSync` (`src/utils/regularFile.ts`), which follows a symlink but refuses anything
+  that is not a regular file (a named pipe would block every tool) and a file over 16 MiB; the
+  analytics salt uses it too (64 KiB). New code that reads a file in `~/.weather-mcp/` uses it
 - **Last-writer-wins across processes**: there is no lockfile. The read-modify-write is one
   synchronous run, so the collision window is microseconds between two humans driving two clients;
   the loser loses one update and the file stays valid
@@ -737,15 +740,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.101.0 — Production Ready ✅
-- **Test Coverage:** 24,953 tests, 100% pass rate
+- **Version:** 1.101.1 — Production Ready ✅
+- **Test Coverage:** 25,155 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.101.1:** Severe weather chances and lightning use the words of NWS, names in Argentina are readable, and a pipe in place of a store file no longer stops the server
 - **New in v1.101.0:** Space weather names a corrected warning that is in force, lists warnings that have not started, and shows the rest of today
 - **New in v1.100.20:** The severe weather option names the chances that NWS does not give, as unknown and not zero
-- **New in v1.100.19:** A wide river search in England names the nearest gauges, and two gauges with two positions are placed correctly
 
 ## Useful References
 
@@ -769,7 +772,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-24 (v1.101.0)
+**Last Updated:** 2026-12-24 (v1.101.1)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

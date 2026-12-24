@@ -9,9 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Recent past weather in the US used the wrong day.** For the last 7 days, `get_historical_weather` read a date as a UTC day. So the evening of the day you asked for was missing, and the evening before was in its place. A date now means that day at the location, from midnight to midnight.
+- **The oldest recent day.** In a US evening, the oldest of the last seven days came from model data, although NOAA still had the station's rows. It now comes from the station.
+- **A date that has not begun in the US.** In a US evening, asking for tomorrow gave rows from today. It is now refused, and the error names the current date at the location.
+- **The hour that comes twice.** When clocks go back, 1:05 AM comes twice and both headings were the same. Recent US rows now name the zone in that hour, as in "1:05 AM MDT" and "1:05 AM MST".
+- **Humidity and pressure in recent US rows.** The documentation promised both, but the rows had neither. They now show humidity, and sea-level pressure when the station sends it.
+- **Just after midnight in the US.** When the station had sent no report yet for a day that had just begun, the answer gave reasons that did not apply. It now says that the day began less than 2 hours ago and that there is no report yet.
+- **Current conditions and recent past weather in south and west Alaska.** For Anchorage, Kodiak, Bethel and the other places in the area of the Anchorage office, the National Weather Service now gives a station list with no station in it. `get_current_conditions` and `get_historical_weather` for the last 7 days answered with an error, and the current section of `get_weather_summary` was missing. The answer now comes from Open-Meteo and says so. With `source: "noaa"` it is still an error, and its text names the other sources. An empty list is asked for again after 15 minutes, not 24 hours. A station list that cannot be read gets the same fallback, and is asked for again on the next call; before, it could show a program error for 24 hours.
+
+## [1.101.1] - 2026-12-24
+
+### Fixed
+
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
 - **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
-- **Current conditions and recent past weather in south and west Alaska.** For Anchorage, Kodiak, Bethel and the other places in the area of the Anchorage office, the National Weather Service now gives a station list with no station in it. `get_current_conditions` and `get_historical_weather` for the last 7 days answered with an error, and the current section of `get_weather_summary` was missing. The answer now comes from Open-Meteo and says so. With `source: "noaa"` it is still an error, and its text names the other sources. An empty list is asked for again after 15 minutes, not 24 hours. A station list that cannot be read gets the same fallback, and is asked for again on the next call; before, it could show a program error for 24 hours.
+- **The lightning words in the severe weather section.** `include_severe_weather` on `get_forecast` called NWS lightning level 1 "Low", but NWS defines it as no thunderstorms. Levels 2 to 6 were called "Moderate" to "Very High", which are not NWS's words. The line now says what NWS says, such as "Isolated thunderstorms (NWS level 2 of 6)". Level 1 prints no line, and level 6, dry lightning, has a line of its own and no longer hides a level 5. If a level could not be read, the answer says so.
+- **A severe weather chance that cannot be right.** A chance outside 0 to 100, or in a unit other than percent, was printed as it came, such as "130% chance". Such a value is no longer used. The answer shows the highest chance that can be read as a lower bound, such as "at least 90% chance", and says that it can be higher. If no chance above 0 can be read, or the unit is wrong, it names the chance as unknown. A value whose time cannot be read was left out without a word, and now counts in the same way. No such value has been seen from NWS so far.
+- **Severe weather chances without a NOAA forecast.** They come only from NOAA. Outside the US, in Guam and American Samoa, and for the 15-minute, model comparison and ensemble views, the option was ignored without a word, which could read as no risk. The answer now says that no chances are shown, and that this is not an all-clear.
+- **A named pipe in place of a file of the server.** With a named pipe at `~/.weather-mcp/locations.json`, the first tool that read your saved locations waited for ever, and every other tool with it; with the lightning tool on, the server did not even start. With one at `~/.weather-mcp/analytics-salt` (only when analytics is on at the `detailed` level), the server did not start. The server now refuses the pipe and goes on: a saved-locations tool says that the path must be an ordinary file, and analytics uses a new salt in memory for that run. It also refuses a `locations.json` over 16 MiB and a salt file over 64 KiB. The file is never changed, and a linked `locations.json` still works.
 
 ## [1.101.0] - 2026-12-24
 
@@ -4830,7 +4845,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...HEAD
+[1.101.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...v1.101.1
 [1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
 [1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
 [1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
