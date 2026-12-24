@@ -1,0 +1,273 @@
+/**
+ * Recent US past weather reads a date as a day of the place: the range that NOAA is asked for, the
+ * 7-day rule, the refusal of a date that has not begun there, and the rows that come back.
+ *
+ * Driven through handleGetHistoricalWeather (G45) with only `Date` faked. Every instant is a literal,
+ * never built from the constant that it tests (G160). The section entry points are the real ones behind
+ * a spy: two of them can start without calling their service, so a service spy alone cannot show that a
+ * section did not start.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Settings } from 'luxon';
+
+vi.mock('../../src/handlers/stormReportsSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/stormReportsSection.js')>();
+  return { ...actual, resolveStormReportsSection: vi.fn(actual.resolveStormReportsSection) };
+});
+vi.mock('../../src/handlers/observedDaysSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/observedDaysSection.js')>();
+  return { ...actual, resolveObservedDaysSection: vi.fn(actual.resolveObservedDaysSection) };
+});
+vi.mock('../../src/handlers/smhiSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/smhiSection.js')>();
+  return { ...actual, buildSmhiSection: vi.fn(actual.buildSmhiSection) };
+});
+vi.mock('../../src/handlers/meteoSwissSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/meteoSwissSection.js')>();
+  return { ...actual, startMeteoSwissSection: vi.fn(actual.startMeteoSwissSection) };
+});
+
+import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.js';
+import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js';
+import { resolveObservedDaysSection } from '../../src/handlers/observedDaysSection.js';
+import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
+import { resolveStormReportsSection } from '../../src/handlers/stormReportsSection.js';
+import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
+
+const DENVER = { latitude: 39.7392, longitude: -104.9903 };
+const PHOENIX = { latitude: 33.4484, longitude: -112.074 };
+const HONOLULU = { latitude: 21.3069, longitude: -157.8583 };
+const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+
+const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection];
+
+const REFUSED_24_DECEMBER =
+  'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).';
+
+/** Spaces normalised: ICU can put U+202F before AM and PM (G75). */
+const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
+
+function makeSpies(features: unknown[] = []) {
+  return {
+    noaa: { getHistoricalObservations: vi.fn().mockResolvedValue({ features }) },
+    openMeteo: {
+      getHistoricalWeather: vi.fn().mockResolvedValue({
+        latitude: 39.74, longitude: -104.99, elevation: 1600, hourly: { time: ['2026-12-17T00:00'], temperature_2m: [5] },
+      }),
+      getWeatherDescription: vi.fn(() => 'Clear sky'),
+    },
+    geocode: vi.fn(),
+    spc: { getStormReports: vi.fn().mockResolvedValue({ status: 'not-published' }) },
+    acis: { findObservedStations: vi.fn().mockResolvedValue([]), getObservedDays: vi.fn() },
+    smhi: { getStations: vi.fn(), getFile: vi.fn() },
+    nominatim: { reverseCountry: vi.fn() },
+    swiss: { getStations: vi.fn(), getInventory: vi.fn(), getFile: vi.fn() },
+  };
+}
+type Spies = ReturnType<typeof makeSpies>;
+
+/** One call at `clock`, with every optional service. */
+async function ask(spies: Spies, clock: string, args: Record<string, unknown>): Promise<string> {
+  vi.setSystemTime(new Date(clock));
+  const result = await handleGetHistoricalWeather(
+    args,
+    spies.noaa as never,
+    spies.openMeteo as never,
+    {} as never,
+    { geocode: spies.geocode } as never,
+    spies.spc as never,
+    spies.acis as never,
+    spies.smhi as never,
+    spies.nominatim as never,
+    spies.swiss as never
+  );
+  return norm(result.content.map(block => block.text).join('\n'));
+}
+
+const days = (start_date: string, end_date: string = start_date) => ({ start_date, end_date });
+
+/** The start and end that NOAA was asked for, once. */
+function noaaWindow(spies: Spies): [string, string] {
+  expect(spies.noaa.getHistoricalObservations).toHaveBeenCalledTimes(1);
+  expect(spies.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
+  const call = spies.noaa.getHistoricalObservations.mock.calls[0] as unknown[];
+  return [(call[2] as Date).toISOString(), (call[3] as Date).toISOString()];
+}
+
+function expectNoWeatherCall(spies: Spies): void {
+  for (const service of [spies.noaa, spies.openMeteo, spies.spc, spies.acis, spies.smhi, spies.nominatim, spies.swiss]) {
+    for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  for (const entry of SECTION_ENTRIES) vi.mocked(entry).mockClear();
+  clearCityGeocodeCache();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('D1: the range is made of days of the place', () => {
+  it.each([
+    ['Denver', DENVER, '2026-12-20T07:00:00.000Z', '2026-12-21T06:59:59.999Z'],
+    ['Phoenix', PHOENIX, '2026-12-20T07:00:00.000Z', '2026-12-21T06:59:59.999Z'],
+    ['Honolulu', HONOLULU, '2026-12-20T10:00:00.000Z', '2026-12-21T09:59:59.999Z'],
+  ])('%s, 20 December', async (_name, place, start, end) => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...place, ...days('2026-12-20') });
+    expect(noaaWindow(spies)).toEqual([start, end]);
+  });
+
+  it('a day of 25 hours: 7 November 2027 in Denver', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2027-11-08T18:00:00Z', { ...DENVER, ...days('2027-11-07') });
+    expect(noaaWindow(spies)).toEqual(['2027-11-07T06:00:00.000Z', '2027-11-08T06:59:59.999Z']);
+  });
+
+  it('a day of 23 hours: 14 March 2027 in Denver', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2027-03-15T18:00:00Z', { ...DENVER, ...days('2027-03-14') });
+    expect(noaaWindow(spies)).toEqual(['2027-03-14T07:00:00.000Z', '2027-03-15T05:59:59.999Z']);
+  });
+
+  it('an end date of today ends now', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-22', '2026-12-23') });
+    expect(noaaWindow(spies)).toEqual(['2026-12-22T07:00:00.000Z', '2026-12-24T04:00:00.000Z']);
+  });
+
+  it('an end date that has not begun at the place ends now and is not refused', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-23', '2026-12-24') });
+    expect(noaaWindow(spies)).toEqual(['2026-12-23T07:00:00.000Z', '2026-12-24T04:00:00.000Z']);
+  });
+});
+
+describe('D2: the 7-day rule reads the local start', () => {
+  it.each(['2026-12-24T01:00:00Z', '2026-12-24T06:59:00Z', '2026-12-24T07:00:00Z'])(
+    'Denver, 17 December at %s: NOAA',
+    async clock => {
+      const spies = makeSpies();
+      await ask(spies, clock, { ...DENVER, ...days('2026-12-17') });
+      expect(noaaWindow(spies)[0]).toBe('2026-12-17T07:00:00.000Z');
+    }
+  );
+
+  it('Denver, 17 December at 07:01Z: the archive, by calendar date', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T07:01:00Z', { ...DENVER, ...days('2026-12-17', '2026-12-18') });
+    expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 5)).toEqual(['2026-12-17', '2026-12-18', true]);
+  });
+
+  it('the week when clocks go back: 2 November leaves NOAA at 11 PM on 8 November', async () => {
+    const before = makeSpies();
+    await ask(before, '2027-11-09T05:59:00Z', { ...DENVER, ...days('2027-11-02') });
+    expect(noaaWindow(before)[0]).toBe('2027-11-02T06:00:00.000Z');
+    const after = makeSpies();
+    await ask(after, '2027-11-09T06:01:00Z', { ...DENVER, ...days('2027-11-02') });
+    expect(after.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(after.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('the week after clocks go forward: 14 March is still NOAA until 1 AM on 21 March', async () => {
+    const before = makeSpies();
+    await ask(before, '2027-03-21T06:59:00Z', { ...DENVER, ...days('2027-03-14') });
+    expect(noaaWindow(before)[0]).toBe('2027-03-14T07:00:00.000Z');
+    const after = makeSpies();
+    await ask(after, '2027-03-21T07:01:00Z', { ...DENVER, ...days('2027-03-14') });
+    expect(after.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(after.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('a NOAA 404 falls back to the archive with the calendar dates', async () => {
+    const spies = makeSpies();
+    spies.noaa.getHistoricalObservations.mockRejectedValue(new DataNotFoundError('NOAA', 'no'));
+    await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-20', '2026-12-23') });
+    expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 5)).toEqual(['2026-12-20', '2026-12-23', true]);
+  });
+
+  // 32 dates across a 25-hour day: the count comes from the calendar, not from the local instants.
+  it.each([
+    ['32 dates', '2026-10-15', '2026-11-15', true],
+    ['33 dates', '2026-10-15', '2026-11-16', false],
+  ])('US archive granularity across the autumn clock change: %s', async (_name, start, end, hourly) => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days(start, end) }).catch(() => undefined);
+    expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 5)).toEqual([start, end, hourly]);
+  });
+});
+
+describe('D3: a start date that has not begun at the place', () => {
+  it('is refused before any section or weather request', async () => {
+    const spies = makeSpies();
+    const error: unknown = await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-24') }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CallerInputError);
+    expect((error as Error).message).toBe(REFUSED_24_DECEMBER);
+    for (const entry of SECTION_ENTRIES) expect(entry).not.toHaveBeenCalled();
+    expectNoWeatherCall(spies);
+  });
+
+  it('control: one minute after local midnight the same call is accepted and starts every section', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T07:01:00Z', { ...DENVER, ...days('2026-12-24') });
+    expect(noaaWindow(spies)).toEqual(['2026-12-24T07:00:00.000Z', '2026-12-24T07:01:00.000Z']);
+    for (const entry of SECTION_ENTRIES) expect(entry).toHaveBeenCalledTimes(1);
+    // Their own date rules: the SPC day starts at 12:00 UTC, and the station record ends yesterday UTC.
+    expect(spies.spc.getStormReports).not.toHaveBeenCalled();
+    expect(spies.acis.findObservedStations).not.toHaveBeenCalled();
+  });
+
+  it('control: the day before reaches the storm and station services, by calendar date', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T07:01:00Z', { ...DENVER, ...days('2026-12-23') });
+    expect(spies.spc.getStormReports).toHaveBeenCalledWith('2026-12-23');
+    expect(spies.acis.findObservedStations.mock.calls[0].slice(2, 4)).toEqual(['2026-12-23', '2026-12-23']);
+  });
+
+  it('does not apply outside the US box', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...LONDON, ...days('2026-12-24') });
+    expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the clock after the location resolves', async () => {
+    const spies = makeSpies();
+    spies.geocode.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-12-24T07:00:00.100Z'));
+      return [{ name: 'Denver', ...DENVER, country_code: 'US' }];
+    });
+    await ask(spies, '2026-12-24T06:59:59.900Z', { city_name: 'Denver', ...days('2026-12-24') });
+    expect(noaaWindow(spies)).toEqual(['2026-12-24T07:00:00.000Z', '2026-12-24T07:00:00.100Z']);
+  });
+});
+
+describe('the zone of the host changes nothing', () => {
+  const ORIGINAL_TZ = process.env.TZ;
+  const setHostZone = (zone: string | undefined): void => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+    Settings.resetCaches(); // Luxon keeps the first host zone that it saw (G303).
+  };
+  afterEach(() => setHostZone(ORIGINAL_TZ));
+
+  it('UTC and Pacific/Auckland give the same request, text and refusal', async () => {
+    const answers: unknown[] = [];
+    const hostDates: number[] = [];
+    for (const zone of ['UTC', 'Pacific/Auckland']) {
+      setHostZone(zone);
+      hostDates.push(new Date('2026-12-20T18:00:00Z').getDate());
+      const spies = makeSpies([{ properties: { timestamp: '2026-12-20T18:00:00Z' } }]);
+      const text = await ask(spies, '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-20') });
+      expect(text).toContain('## Dec 20, 2026, 11:00 AM\n');
+      const refusal = await ask(makeSpies(), '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-24') }).catch((e: Error) => e.message);
+      expect(refusal).toBe(REFUSED_24_DECEMBER);
+      answers.push([noaaWindow(spies), text]);
+    }
+    expect(hostDates).toEqual([20, 21]);
+    expect(answers[0]).toEqual(answers[1]);
+  });
+});

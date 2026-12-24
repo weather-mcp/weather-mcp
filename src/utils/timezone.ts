@@ -30,6 +30,24 @@ export function formatNamedDateTime(date: Date, timeFormat: '12h' | '24h' = '12h
 }
 
 /**
+ * The instant at which a calendar date (`YYYY-MM-DD`) starts in `timeZone`. The date is a wall-clock
+ * name, so it is read in that zone and never through `new Date` (G162).
+ */
+export function startOfLocalDay(date: string, timeZone: string): Date {
+  return DateTime.fromISO(date, { zone: timeZone }).startOf('day').toJSDate();
+}
+
+/** The instant at which the day after `date` starts. From the calendar: a local day can have 23 or 25 hours. */
+export function startOfNextLocalDay(date: string, timeZone: string): Date {
+  return DateTime.fromISO(date, { zone: timeZone }).plus({ days: 1 }).startOf('day').toJSDate();
+}
+
+/** The calendar date (`YYYY-MM-DD`) of an instant in `timeZone`. */
+export function localDateOf(date: Date, timeZone: string): string {
+  return DateTime.fromJSDate(date, { zone: timeZone }).toISODate() ?? date.toISOString().slice(0, 10);
+}
+
+/**
  * Format an ISO 8601 datetime string in the specified timezone
  * @param isoString - ISO 8601 datetime string (e.g., "2025-11-07T14:30:00+00:00")
  * @param timezone - IANA timezone identifier (e.g., "America/New_York", "Asia/Tokyo")

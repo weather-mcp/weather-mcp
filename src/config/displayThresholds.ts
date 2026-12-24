@@ -165,7 +165,9 @@ export const DisplayThresholds = {
 export const ApiConstants = {
   /**
    * Historical data threshold (in days)
-   * Data older than this uses archival API instead of recent observations
+   * Data older than this uses archival API instead of recent observations.
+   * Counted as 24-hour days back from now to local midnight of the start date:
+   * NOAA keeps a rolling 7 x 24 hours of station observations.
    */
   historicalDataThresholdDays: 7,
 

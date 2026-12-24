@@ -7,7 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
+import { quoteCallerValue, validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
   temperatureLabel,
@@ -32,8 +32,16 @@ import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
-import { formatNamedDateTime, formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
-import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
+import {
+  formatNamedDateTime,
+  formatWallClockDate,
+  formatWallClockDateTime,
+  guessTimezoneFromCoords,
+  localDateOf,
+  startOfLocalDay,
+  startOfNextLocalDay,
+} from '../utils/timezone.js';
+import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
@@ -105,6 +113,21 @@ function strongestGustHeader(
   return `**Strongest gust:** ${Math.round(best)} ${windU}, ${formatTime(times[bestIndex])} (model value for the grid cell, not a measured peak)\n`;
 }
 
+/** The instants of a range of calendar days in one zone, the end no later than `now`. */
+function localRange(
+  startDate: string,
+  endDate: string,
+  timeZone: string,
+  now: Date
+): { start: Date; end: Date; timeZone: string } {
+  const lastMs = startOfNextLocalDay(endDate, timeZone).getTime() - 1;
+  return {
+    start: startOfLocalDay(startDate, timeZone),
+    end: new Date(Math.min(lastMs, now.getTime())),
+    timeZone,
+  };
+}
+
 /** Format signed coordinates with hemisphere labels (e.g. "32.8647°S, 70.1714°W"). */
 function formatCoordinates(latitude: number, longitude: number): string {
   const lat = `${Math.abs(latitude).toFixed(4)}°${latitude >= 0 ? 'N' : 'S'}`;
@@ -152,13 +175,28 @@ export async function handleGetHistoricalWeather(
   const windU = windSpeedLabel(prefs);
   const precipU = precipitationLabel(prefs);
 
-  // Parse dates
+  // The requested dates as UTC days. They only measure the length of the range
+  // (daysDiff below); a US point's instants come from its own zone.
   const startTime = new Date(start_date);
   const endTime = new Date(end_date);
 
-  // Routing clock: read after resolution, used only for the NOAA end clamp and
-  // the archive threshold. The future refusal already ran on validationNow.
+  // Routing clock: read after resolution, used for the US local range (its refusal,
+  // the NOAA end clamp and the archive threshold). The UTC future refusal already
+  // ran on validationNow.
   const routingNow = new Date();
+
+  // For a point in the US box a date is a day of the place, in the zone that the rows
+  // print in: from its local midnight to 1 ms before the next one, or to now (NOAA
+  // rejects a future end). The box also holds places outside the US (G53), so the
+  // refusal names only the date and the zone. It runs before any weather request.
+  const usRange = isInUS(latitude, longitude)
+    ? localRange(start_date.split('T')[0], end_date.split('T')[0], guessTimezoneFromCoords(latitude, longitude), routingNow)
+    : undefined;
+  if (usRange && usRange.start.getTime() > routingNow.getTime()) {
+    throw new CallerInputError(
+      `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${localDateOf(routingNow, usRange.timeZone)} (${usRange.timeZone}).`
+    );
+  }
 
   // The SPC storm-report section starts now, beside the main lookup, and never
   // rejects; it is appended to a successful result only. No spcService, no section.
@@ -222,23 +260,14 @@ export async function handleGetHistoricalWeather(
   let archiveElevationM: unknown;
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
-    // end_date is a calendar date (YYYY-MM-DD), which parses to midnight UTC and
-    // would make a same-day range (start_date === end_date) a zero-width
-    // observation window on the NOAA path. Extend the end to cover the whole
-    // calendar day, clamped to now (NOAA rejects future end times). Open-Meteo
-    // receives the calendar dates directly and already treats them inclusively.
-    const noaaEndTime = new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), routingNow.getTime()));
-
-    // Determine which API to use based on date range
-    // If start date is older than threshold, use archival API
-    const thresholdDate = new Date(routingNow.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000);
-    const useArchivalData = startTime < thresholdDate;
-
-    // NOAA's observation API only covers US stations, so recent dates route
-    // there only for US points. Everywhere else uses the Open-Meteo archive,
-    // which serves data through yesterday (verified live 2026-07-16 — recent
-    // days blend ERA5T/model data, no 5-day gap).
-    const useNOAA = !useArchivalData && isInUS(latitude, longitude);
+    // NOAA's observation API only covers US stations, so recent dates route there
+    // only for US points. Everywhere else uses the Open-Meteo archive, which serves
+    // data through yesterday (verified live 2026-07-16 — recent days blend
+    // ERA5T/model data, no 5-day gap). NOAA keeps a rolling 7 x 24 hours, so the
+    // rule reads the local start of the range: a day that NOAA still has whole
+    // comes from NOAA, an older one from the archive.
+    const thresholdMs = routingNow.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000;
+    const noaaRange = usRange && usRange.start.getTime() >= thresholdMs ? usRange : undefined;
 
     const fetchFromOpenMeteo = async (
       fallbackNote?: string
@@ -463,7 +492,7 @@ export async function handleGetHistoricalWeather(
       }
     };
 
-    if (!useNOAA) {
+    if (!noaaRange) {
       return fetchFromOpenMeteo();
     }
 
@@ -472,8 +501,8 @@ export async function handleGetHistoricalWeather(
       const observations = await noaaService.getHistoricalObservations(
         latitude,
         longitude,
-        startTime,
-        noaaEndTime,
+        noaaRange.start,
+        noaaRange.end,
         limit
       );
 
@@ -514,7 +543,7 @@ export async function handleGetHistoricalWeather(
 
       // NOAA timestamps are instants: print them in the location's zone. `new Date` is the
       // parse that isUsableObservationMember checked, so formatInTimezone is not used here.
-      const timeZone = guessTimezoneFromCoords(latitude, longitude);
+      const { timeZone } = noaaRange;
 
       // Format the observations
       let output = `# Historical Weather Observations\n\n`;
@@ -574,7 +603,7 @@ export async function handleGetHistoricalWeather(
           newestTimestamp = obsTime;
         }
       }
-      const gapMinutes = (noaaEndTime.getTime() - newestTimestamp.getTime()) / (60 * 1000);
+      const gapMinutes = (noaaRange.end.getTime() - newestTimestamp.getTime()) / (60 * 1000);
       if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
         output += `*Observations end ${formatNamedDateTime(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
