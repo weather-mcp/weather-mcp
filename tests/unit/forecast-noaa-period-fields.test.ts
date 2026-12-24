@@ -1,0 +1,476 @@
+/**
+ * What a NOAA forecast period prints when a field is missing or unreadable, and its wind in the
+ * caller's unit (T3 of .devdocs/plan-noaa-forecast-gaps-impl.md; D3, D4 and D5 of the design).
+ *
+ * Driven through `handleGetForecast` and `handleGetWeatherSummary` with a fake NOAA service.
+ * The US and SI fixtures are separate, as NWS sends them: F with mph, C with km/h, the prose too.
+ * The `BASE` texts are the output of the commit before this change (e70ea339).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import { textOf } from '../helpers/toolResult.js';
+
+const PHOENIX = { latitude: 33.45, longitude: -112.07 };
+const METRIC = { units: 'metric' };
+const KNOTS = { wind_speed_unit: 'kn' };
+
+type Fields = Record<string, unknown>;
+
+/** One 12-hour daily period; `index` 0 is the day of 15 July 2026 in Phoenix. */
+const span = (index: number, hours: number): Fields => {
+  const at = (n: number): string =>
+    `${new Date(Date.UTC(2026, 6, 15, 6) + n * hours * 3_600_000).toISOString().slice(0, 19)}-07:00`;
+  return { number: index + 1, startTime: at(index), endTime: at(index + 1) };
+};
+const percent = (value: unknown): Fields => ({ unitCode: 'wmoUnit:percent', value });
+
+const DAY_US: Fields = {
+  ...span(0, 12), name: 'Wednesday', isDaytime: true, temperature: 101, temperatureUnit: 'F',
+  temperatureTrend: 'falling', probabilityOfPrecipitation: percent(30), windSpeed: '7 to 16 mph',
+  windDirection: 'W', shortForecast: 'Sunny', detailedForecast: 'Sunny. West wind 7 to 16 mph, with gusts as high as 26 mph.',
+};
+const NIGHT_US: Fields = {
+  ...span(1, 12), name: 'Wednesday Night', isDaytime: false, temperature: 58, temperatureUnit: 'F',
+  temperatureTrend: null, probabilityOfPrecipitation: percent(0), windSpeed: '5 mph',
+  windDirection: '', shortForecast: 'Clear', detailedForecast: 'Clear. Light wind around 5 mph.',
+};
+const DAY_SI: Fields = {
+  ...DAY_US, temperature: 38, temperatureUnit: 'C', windSpeed: '11 to 26 km/h',
+  detailedForecast: 'Sunny. West wind 11 to 26 km/h, with gusts as high as 42 km/h.',
+};
+const NIGHT_SI: Fields = {
+  ...NIGHT_US, temperature: 14, temperatureUnit: 'C', windSpeed: '8 km/h',
+  detailedForecast: 'Clear. Light wind around 8 km/h.',
+};
+const hourOf = (period: Fields, index: number): Fields => ({
+  ...period, ...span(index, 1), name: '', detailedForecast: '', temperatureTrend: null, relativeHumidity: percent(20 + index),
+});
+
+/** 5 mm of rain in the first 12 hours, 10 mm in the next. */
+const RAIN = {
+  uom: 'wmoUnit:mm',
+  values: [
+    { validTime: '2026-07-15T13:00:00+00:00/PT12H', value: 5 },
+    { validTime: '2026-07-16T01:00:00+00:00/PT12H', value: 10 },
+  ],
+};
+
+function fakeNoaa(periods: unknown[], rain = false) {
+  const response = {
+    properties: {
+      units: 'us',
+      updateTime: '2026-07-15T00:00:00-07:00',
+      elevation: { unitCode: 'wmoUnit:m', value: 330 },
+      periods,
+    },
+  };
+  return {
+    getPointData: vi.fn().mockResolvedValue({ properties: { gridId: 'PSR', gridX: 159, gridY: 57, timeZone: 'America/Phoenix' } }),
+    getForecast: vi.fn().mockResolvedValue(response),
+    getHourlyForecast: vi.fn().mockResolvedValue(response),
+    getGridpointData: vi.fn().mockResolvedValue({ properties: rain ? { quantitativePrecipitation: RAIN } : {} }),
+  };
+}
+
+const OPEN_METEO = {
+  getForecast: vi.fn().mockRejectedValue(new Error('Open-Meteo must not be called')),
+  // Normals are stored in °F and inches.
+  getClimateNormals: vi.fn().mockResolvedValue({ tempHigh: 95, tempLow: 50, precipitation: 0.1, source: 'Open-Meteo', month: 7, day: 15 }),
+} as unknown as OpenMeteoService;
+const NCEI = { isAvailable: () => false } as unknown as NCEIService;
+
+/** U+202F and U+00A0 before AM / PM become plain spaces (G75, G259). */
+const plain = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
+
+async function render(periods: unknown[], args: Fields = {}, rain = false): Promise<string> {
+  const result = await handleGetForecast(
+    { ...PHOENIX, source: 'noaa', days: 1, ...args },
+    fakeNoaa(periods, rain) as unknown as NOAAService,
+    OPEN_METEO,
+    {} as LocationStore,
+    {} as GeocodingService,
+    NCEI,
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    rain
+  );
+  return plain(textOf(result));
+}
+
+/** One period's block, its heading left out: up to the next heading or the footer (G96). */
+function block(text: string, heading: string): string {
+  const start = text.indexOf(`## ${heading}\n`);
+  expect(start, `heading ${heading}`).toBeGreaterThanOrEqual(0);
+  const rest = text.slice(start + heading.length + 4);
+  return rest.slice(0, rest.search(/## |---\n/));
+}
+
+const without = (period: Fields, field: string): Fields => {
+  const copy = { ...period };
+  delete copy[field];
+  return copy;
+};
+
+function expectClean(text: string): void {
+  expect(text).not.toMatch(/undefined|null|\[object|NaN/);
+}
+
+const CONVERTED = 'The wind lines are converted to';
+const countOf = (text: string, part: string): number => text.split(part).length - 1;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-15T13:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// ---------------------------------------------------------------------------
+// Whole answers, unchanged
+// ---------------------------------------------------------------------------
+
+const BASE = {
+  usDaily: [
+    '# Weather Forecast (Daily)',
+    '',
+    '**Location:** 33.4500, -112.0700',
+    '**Elevation:** 1083ft',
+    '**Timezone:** America/Phoenix',
+    '**Updated:** Jul 15, 2026, 12:00 AM',
+    '**Showing:** 2 periods',
+    '',
+    '## Wednesday',
+    '**Temperature:** 101°F (falling)',
+    '**Precipitation Chance:** 30%',
+    '**Wind:** 7 to 16 mph W',
+    '**Forecast:** Sunny',
+    '',
+    'Sunny. West wind 7 to 16 mph, with gusts as high as 26 mph.',
+    '',
+    '## Wednesday Night',
+    '**Temperature:** 58°F',
+    '**Precipitation Chance:** 0%',
+    '**Wind:** 5 mph ',
+    '**Forecast:** Clear',
+    '',
+    'Clear. Light wind around 5 mph.',
+    '',
+    '---',
+    '*Data source: NOAA National Weather Service (US)*',
+    '',
+  ],
+  siDaily: [
+    '# Weather Forecast (Daily)',
+    '',
+    '**Location:** 33.4500, -112.0700',
+    '**Elevation:** 330m',
+    '**Timezone:** America/Phoenix',
+    '**Updated:** Jul 15, 2026, 00:00',
+    '**Showing:** 2 periods',
+    '',
+    '## Wednesday',
+    '**Temperature:** 38°C (falling)',
+    '**Precipitation Chance:** 30%',
+    '**Wind:** 11 to 26 km/h W',
+    '**Forecast:** Sunny',
+    '',
+    'Sunny. West wind 11 to 26 km/h, with gusts as high as 42 km/h.',
+    '',
+    '## Wednesday Night',
+    '**Temperature:** 14°C',
+    '**Precipitation Chance:** 0%',
+    '**Wind:** 8 km/h ',
+    '**Forecast:** Clear',
+    '',
+    'Clear. Light wind around 8 km/h.',
+    '',
+    '---',
+    '*Data source: NOAA National Weather Service (US)*',
+    '',
+  ],
+  usHourly: [
+    '# Weather Forecast (Hourly)',
+    '',
+    '**Location:** 33.4500, -112.0700',
+    '**Elevation:** 1083ft',
+    '**Timezone:** America/Phoenix',
+    '**Updated:** Jul 15, 2026, 12:00 AM',
+    '**Showing:** 2 hours',
+    '',
+    '*NOAA\'s hourly forecast is a human-adjusted grid product: its precipitation probability is a chance over the whole grid box, republished on the forecaster\'s cadence rather than the model\'s. For a faster-cadence model view use source: "openmeteo".*',
+    '',
+    '*NOAA publishes 2 hours (about 0.1 days) of hourly forecast; showing 2 of the 24 hours requested. For a longer horizon use source: "openmeteo".*',
+    '',
+    '## Jul 15, 2026, 6:00 AM',
+    '**Temperature:** 101°F',
+    '**Precipitation Chance:** 30%',
+    '**Wind:** 7 to 16 mph W',
+    '**Humidity:** 20%',
+    '**Forecast:** Sunny',
+    '',
+    '## Jul 15, 2026, 7:00 AM',
+    '**Temperature:** 58°F',
+    '**Precipitation Chance:** 0%',
+    '**Wind:** 5 mph ',
+    '**Humidity:** 21%',
+    '**Forecast:** Clear',
+    '',
+    '---',
+    '*Data source: NOAA National Weather Service (US)*',
+    '',
+  ],
+  siHourly: [
+    '# Weather Forecast (Hourly)',
+    '',
+    '**Location:** 33.4500, -112.0700',
+    '**Elevation:** 330m',
+    '**Timezone:** America/Phoenix',
+    '**Updated:** Jul 15, 2026, 00:00',
+    '**Showing:** 2 hours',
+    '',
+    '*NOAA\'s hourly forecast is a human-adjusted grid product: its precipitation probability is a chance over the whole grid box, republished on the forecaster\'s cadence rather than the model\'s. For a faster-cadence model view use source: "openmeteo".*',
+    '',
+    '*NOAA publishes 2 hours (about 0.1 days) of hourly forecast; showing 2 of the 24 hours requested. For a longer horizon use source: "openmeteo".*',
+    '',
+    '## Jul 15, 2026, 06:00',
+    '**Temperature:** 38°C',
+    '**Precipitation Chance:** 30%',
+    '**Wind:** 11 to 26 km/h W',
+    '**Humidity:** 20%',
+    '**Forecast:** Sunny',
+    '',
+    '## Jul 15, 2026, 07:00',
+    '**Temperature:** 14°C',
+    '**Precipitation Chance:** 0%',
+    '**Wind:** 8 km/h ',
+    '**Humidity:** 21%',
+    '**Forecast:** Clear',
+    '',
+    '---',
+    '*Data source: NOAA National Weather Service (US)*',
+    '',
+  ],
+};
+
+function expectBase(key: keyof typeof BASE, text: string): void {
+  expect(text).toBe(BASE[key].join('\n'));
+}
+
+describe('a clean NOAA forecast in the units NWS sent is unchanged, byte for byte', () => {
+  it('daily, default units (an empty direction keeps its trailing space)', async () => {
+    expectBase('usDaily', await render([DAY_US, NIGHT_US]));
+  });
+  it('daily, plain metric', async () => {
+    expectBase('siDaily', await render([DAY_SI, NIGHT_SI], METRIC));
+  });
+  it('hourly, default units', async () => {
+    expectBase('usHourly', await render([hourOf(DAY_US, 0), hourOf(NIGHT_US, 1)], { granularity: 'hourly' }));
+  });
+  it('hourly, plain metric', async () => {
+    expectBase('siHourly', await render([hourOf(DAY_SI, 0), hourOf(NIGHT_SI, 1)], { granularity: 'hourly', ...METRIC }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// One bad field at a time
+// ---------------------------------------------------------------------------
+
+const VALUE_OBJECT = { unitCode: 'wmoUnit:km_h-1', value: 11 };
+
+/** [title, field, the bad value (`undefined` deletes the key), the line that goes, or its replacement] */
+const BAD_FIELDS: Array<[string, string, unknown, RegExp, string]> = [
+  ['no wind', 'windSpeed', undefined, /\*\*Wind:\*\*.*\n/, ''],
+  ['an empty wind', 'windSpeed', '', /\*\*Wind:\*\*.*\n/, ''],
+  ['a value object as wind', 'windSpeed', VALUE_OBJECT, /\*\*Wind:\*\*.*\n/, ''],
+  ['no direction', 'windDirection', undefined, /(\*\*Wind:\*\* 7 to 16 mph) W\n/, '$1\n'],
+  ['a direction that is no string', 'windDirection', { value: 270 }, /(\*\*Wind:\*\* 7 to 16 mph) W\n/, '$1\n'],
+  ['a null temperature', 'temperature', null, /\*\*Temperature:\*\*.*\n/, ''],
+  ['a value object as temperature', 'temperature', VALUE_OBJECT, /\*\*Temperature:\*\*.*\n/, ''],
+  ['no temperature unit', 'temperatureUnit', undefined, /\*\*Temperature:\*\*.*\n/, ''],
+  ['an unknown temperature unit', 'temperatureUnit', 'K', /\*\*Temperature:\*\*.*\n/, ''],
+  ['no short forecast', 'shortForecast', undefined, /\*\*Forecast:\*\*.*\n/, ''],
+  ['a value object as short forecast', 'shortForecast', VALUE_OBJECT, /\*\*Forecast:\*\*.*\n/, ''],
+  ['a value object as rain chance', 'probabilityOfPrecipitation', percent(VALUE_OBJECT), /\*\*Precipitation Chance:\*\*.*\n/, ''],
+  ['no rain chance', 'probabilityOfPrecipitation', undefined, /\*\*Precipitation Chance:\*\*.*\n/, ''],
+];
+
+const bad = (period: Fields, field: string, value: unknown): Fields =>
+  value === undefined ? without(period, field) : { ...period, [field]: value };
+
+describe('a field that cannot be read leaves out its own line only', () => {
+  it.each(BAD_FIELDS)('daily: %s', async (_title, field, value, line, instead) => {
+    const good = await render([DAY_US, NIGHT_US]);
+    expect(good).toMatch(line);
+
+    const text = await render([bad(DAY_US, field, value), NIGHT_US]);
+
+    // The first match is in the first period; everything else is as in the good answer.
+    expect(text).toBe(good.replace(line, instead));
+    expectClean(text);
+  });
+
+  it.each([...BAD_FIELDS, ['a value object as humidity', 'relativeHumidity', percent(VALUE_OBJECT), /\*\*Humidity:\*\*.*\n/, ''] as const])(
+    'hourly: %s', async (_title, field, value, line, instead) => {
+      const hours = [hourOf(DAY_US, 0), hourOf(NIGHT_US, 1)];
+      const good = await render(hours, { granularity: 'hourly' });
+      expect(good).toMatch(line);
+
+      const text = await render([bad(hours[0], field, value), hours[1]], { granularity: 'hourly' });
+
+      expect(text).toBe(good.replace(line, instead));
+      expectClean(text);
+      expect(text).toContain('**Precipitation Chance:** 0%');
+    }
+  );
+
+  it('an object as trend: the temperature stays, without it', async () => {
+    const text = await render([{ ...DAY_US, temperatureTrend: VALUE_OBJECT }, NIGHT_US]);
+    expect(block(text, 'Wednesday')).toMatch(/^\*\*Temperature:\*\* 101°F\n/);
+    expectClean(text);
+  });
+
+  it('an object as prose: only the prose goes', async () => {
+    const good = await render([DAY_US, NIGHT_US]);
+    const text = await render([{ ...DAY_US, detailedForecast: VALUE_OBJECT }, NIGHT_US]);
+    expect(text).toBe(good.replace(`${String(DAY_US.detailedForecast)}\n\n`, ''));
+    expectClean(text);
+  });
+
+  it.each([undefined, '', VALUE_OBJECT])('a daily period with the name %j is headed by its start time', async name => {
+    const good = await render([DAY_US, NIGHT_US]);
+    const text = await render([bad(DAY_US, 'name', name), NIGHT_US]);
+    expect(text).toBe(good.replace('## Wednesday\n', '## Jul 15, 2026, 6:00 AM\n'));
+  });
+
+  it('entries that are no object: the others are shown and counted, each with its own rain', async () => {
+    const good = await render([DAY_US, NIGHT_US], {}, true);
+    expect(block(good, 'Wednesday')).toContain('**Precipitation:** 0.20 in');
+    expect(block(good, 'Wednesday Night')).toContain('**Precipitation:** 0.39 in');
+
+    const text = await render([null, DAY_US, 'x', NIGHT_US], {}, true);
+
+    expect(text).toContain('**Showing:** 2 periods');
+    expect(text).toBe(good);
+  });
+
+  it('hourly, entries that are no object do not count as published hours', async () => {
+    const hours = [hourOf(DAY_US, 0), hourOf(NIGHT_US, 1)];
+    expect(await render([null, ...hours], { granularity: 'hourly' })).toBe(await render(hours, { granularity: 'hourly' }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The comparison with the climate normals
+// ---------------------------------------------------------------------------
+
+describe('include_normals compares only a temperature in the unit of the normals', () => {
+  const NORMALS = { include_normals: true };
+
+  it('control: both departures', async () => {
+    const text = await render([DAY_US, NIGHT_US], NORMALS);
+    expect(text).toContain('**High Departure:** +6°F');
+    expect(text).toContain('**Low Departure:** +8°F');
+  });
+
+  it.each([null, VALUE_OBJECT])('a day with the temperature %j: no high departure', async temperature => {
+    const text = await render([{ ...DAY_US, temperature }, NIGHT_US], NORMALS);
+    expect(text).toContain('**Normal High:** 95°F');
+    expect(text).not.toContain('**High Departure:**');
+    expect(text).toContain('**Low Departure:** +8°F');
+    expectClean(text);
+  });
+
+  it('a metric request with a low in °F: that departure alone is left out', async () => {
+    const text = await render([DAY_SI, { ...NIGHT_SI, temperature: 58, temperatureUnit: 'F' }], { ...NORMALS, ...METRIC });
+    expect(block(text, 'Wednesday Night')).toContain('**Temperature:** 58°F');
+    expect(text).toContain('**Normal Low:** 10°C');
+    expect(text).not.toContain('**Low Departure:**');
+    expect(text).toContain('**High Departure:** +3°C');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The wind in the caller's unit
+// ---------------------------------------------------------------------------
+
+describe('the wind line follows wind_speed_unit', () => {
+  const KN_LINE = '*The wind lines are converted to kn. The text under each period is as NWS wrote it, in mph.*';
+
+  it.each(['standard', 'full'])('knots, daily, detail %s: converted lines, the prose as sent, one line above', async detail => {
+    const text = await render([DAY_US, NIGHT_US], { ...KNOTS, detail });
+    expect(block(text, 'Wednesday')).toContain('**Wind:** 6 to 14 kn W\n');
+    expect(block(text, 'Wednesday')).toContain(`\n${String(DAY_US.detailedForecast)}\n`);
+    expect(block(text, 'Wednesday Night')).toContain('**Wind:** 4 kn \n');
+    expect(countOf(text, CONVERTED)).toBe(1);
+    expect(text).toContain(`\n\n${KN_LINE}\n\n## Wednesday\n`);
+  });
+
+  it('Celsius with mph: the line names km/h, the unit NWS sent', async () => {
+    const text = await render([DAY_SI, NIGHT_SI], { temperature_unit: 'C', wind_speed_unit: 'mph' });
+    expect(block(text, 'Wednesday')).toContain('**Wind:** 7 to 16 mph W\n');
+    expect(text).toContain('*The wind lines are converted to mph. The text under each period is as NWS wrote it, in km/h.*');
+  });
+
+  it('one readable wind is enough for the line, wherever it stands', async () => {
+    const text = await render([{ ...DAY_US, windSpeed: 'Calm' }, NIGHT_US], KNOTS);
+    expect(block(text, 'Wednesday')).toContain('**Wind:** Calm W\n');
+    expect(countOf(text, KN_LINE)).toBe(1);
+  });
+
+  it('hourly: converted, and no line, because no prose is shown', async () => {
+    const text = await render(
+      [{ ...hourOf(DAY_US, 0), detailedForecast: 'West wind 7 to 16 mph.' }], { ...KNOTS, granularity: 'hourly' });
+    expect(text).toContain('**Wind:** 6 to 14 kn W\n');
+    expect(text).not.toContain(CONVERTED);
+  });
+
+  it('detail "summary": converted, and no line', async () => {
+    const text = await render([DAY_US, NIGHT_US], { ...KNOTS, detail: 'summary' });
+    expect(text).toContain('**Wind:** 6 to 14 kn W\n');
+    expect(text).not.toContain(CONVERTED);
+  });
+
+  it.each<[string, Fields[], Fields]>([
+    ['default units', [DAY_US, NIGHT_US], {}],
+    ['plain metric', [DAY_SI, NIGHT_SI], METRIC],
+    ['a wind that cannot be read', [{ ...DAY_US, windSpeed: 'Calm' }], KNOTS],
+    ['no prose', [{ ...DAY_US, detailedForecast: '' }, without(NIGHT_US, 'detailedForecast')], KNOTS],
+  ])('no line: %s', async (_title, periods, args) => {
+    const text = await render(periods, args);
+    expect(text).toContain('**Wind:** ');
+    expect(text).not.toContain(CONVERTED);
+  });
+
+  it('only shown periods count: a converted wind past the range gives no line', async () => {
+    const calm = { windSpeed: 'Calm' };
+    const text = await render([{ ...DAY_US, ...calm }, { ...NIGHT_US, ...calm }, { ...DAY_US, ...span(2, 12) }], KNOTS);
+    expect(text).toContain('**Showing:** 2 periods');
+    expect(text).not.toContain(CONVERTED);
+  });
+});
+
+describe('get_weather_summary', () => {
+  const summary = async (args: Fields): Promise<string> =>
+    textOf(await handleGetWeatherSummary(
+      { ...PHOENIX, include: ['forecast'], ...KNOTS, ...args },
+      fakeNoaa([DAY_US, NIGHT_US]) as unknown as NOAAService,
+      OPEN_METEO, NCEI, {} as LocationStore, {} as GeocodingService
+    ));
+
+  it('converts the wind; its default detail is "summary", so no line', async () => {
+    const text = await summary({});
+    expect(block(text, 'Wednesday')).toContain('**Wind:** 6 to 14 kn W\n');
+    expect(text).not.toContain(CONVERTED);
+  });
+
+  it('detail "standard" shows the prose, so the line too', async () => {
+    const text = await summary({ detail: 'standard' });
+    expect(text).toContain(String(DAY_US.detailedForecast));
+    expect(countOf(text, CONVERTED)).toBe(1);
+  });
+});

@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
+import type { ForecastPeriod, GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -107,6 +107,7 @@ import {
 import { remainingToolBudgetMs, skippedBackoffMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { noaaWindText } from '../utils/noaaWindText.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
   NOWCAST_MODELS,
@@ -1198,6 +1199,16 @@ type GridpointRead =
   | { ok: true; data: GridpointResponse }
   | { ok: false };
 
+/** A string with something in it. The NWS types promise more than an answer may hold. */
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** A forecast entry whose fields can be read at all. */
+function isPeriodObject(value: unknown): value is ForecastPeriod {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * Format NOAA forecast data for display
  */
@@ -1250,7 +1261,9 @@ async function formatNOAAForecast(
   // `days` accepts — so a request can exceed the source's horizon, and the
   // disclosure line below reports that from the response rather than from a
   // constant. `isDaytime` is required on ForecastPeriod, so no null guard.
-  const publishedPeriods = forecast.properties.periods;
+  // An entry that is no object is dropped here, once: every count, slice and
+  // index below reads this one list, so no period can take its neighbour's rain.
+  const publishedPeriods = forecast.properties.periods.filter(isPeriodObject);
   const deliveredDays = publishedPeriods.filter(p => p.isDaytime).length;
   const deliveredHours = publishedPeriods.length;
 
@@ -1258,10 +1271,10 @@ async function formatNOAAForecast(
   let periods;
   if (granularity === 'hourly') {
     // Hourly output is capped by verbosity (see hourlyEntryCap) unless full
-    periods = forecast.properties.periods.slice(0, hourlyEntryCap(detail, days));
+    periods = publishedPeriods.slice(0, hourlyEntryCap(detail, days));
   } else {
     // For daily, show up to days * 2 (day/night periods)
-    periods = forecast.properties.periods.slice(0, days * 2);
+    periods = publishedPeriods.slice(0, days * 2);
   }
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
@@ -1372,7 +1385,7 @@ async function formatNOAAForecast(
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
   }
-  if (granularity === 'hourly' && detail !== 'full' && forecast.properties.periods.length > periods.length) {
+  if (granularity === 'hourly' && detail !== 'full' && publishedPeriods.length > periods.length) {
     // When the horizon line rendered, the cap note must not promise a full
     // `days`-day hourly forecast NOAA never published.
     const remedy = hourlyHorizonShort
@@ -1387,22 +1400,40 @@ async function formatNOAAForecast(
   // handles a "Tonight"-first response cleanly).
   const astronomyDatesRendered = new Set<string>();
 
-  for (const [periodIndex, period] of periods.entries()) {
-    // For hourly forecasts, use the start time as the header since period names are empty
-    const periodHeader = granularity === 'hourly' && !period.name
-      ? formatInTimezone(period.startTime, timezone, 'medium', prefs.timeFormat)
-      : period.name;
-    output += `## ${periodHeader}\n`;
-    output += `**Temperature:** ${period.temperature}°${period.temperatureUnit}`;
+  // The wind of every shown period in the caller's unit, or null where NWS sent no text.
+  const winds = periods.map(period =>
+    hasText(period.windSpeed) ? noaaWindText(period.windSpeed, prefs) : null
+  );
+  // The NWS prose under a daily period names the wind in the unit NWS wrote, and stays
+  // verbatim. When a wind line above it was converted, say so once, above the periods.
+  const showsProse = granularity === 'daily' && detail !== 'summary';
+  const convertedFrom = winds.find(wind => wind?.convertedFrom)?.convertedFrom;
+  if (convertedFrom && showsProse && periods.some(period => hasText(period.detailedForecast))) {
+    output += `*The wind lines are converted to ${windSpeedLabel(prefs)}. The text under each period is as NWS wrote it, in ${convertedFrom}.*\n\n`;
+  }
 
-    // Add temperature trend if available
-    if (period.temperatureTrend && period.temperatureTrend.trim()) {
-      output += ` (${period.temperatureTrend})`;
+  // Each line below prints only what its field holds: a missing or unreadable field
+  // leaves out its own line, never `undefined` or `[object Object]` in it.
+  for (const [periodIndex, period] of periods.entries()) {
+    // Hourly periods have an empty name, so their start time is the header
+    const periodHeader = hasText(period.name)
+      ? period.name
+      : formatInTimezone(period.startTime, timezone, 'medium', prefs.timeFormat);
+    output += `## ${periodHeader}\n`;
+
+    // A number with no readable unit could be wrong by a whole scale, so it is left out (G242)
+    if (Number.isFinite(period.temperature) && (period.temperatureUnit === 'F' || period.temperatureUnit === 'C')) {
+      output += `**Temperature:** ${period.temperature}°${period.temperatureUnit}`;
+
+      // Add temperature trend if available
+      if (hasText(period.temperatureTrend)) {
+        output += ` (${period.temperatureTrend})`;
+      }
+      output += `\n`;
     }
-    output += `\n`;
 
     // Add precipitation probability if requested and available
-    if (include_precipitation_probability && period.probabilityOfPrecipitation?.value !== null && period.probabilityOfPrecipitation?.value !== undefined) {
+    if (include_precipitation_probability && Number.isFinite(period.probabilityOfPrecipitation?.value)) {
       output += `**Precipitation Chance:** ${period.probabilityOfPrecipitation.value}%\n`;
     }
 
@@ -1413,17 +1444,23 @@ async function formatNOAAForecast(
       output += `**Precipitation:** ${formatPrecipFromMm(periodMm, prefs)}\n`;
     }
 
-    output += `**Wind:** ${period.windSpeed} ${period.windDirection}\n`;
+    // An empty direction keeps its space, as it always printed
+    const wind = winds[periodIndex];
+    if (wind) {
+      const direction: unknown = period.windDirection;
+      output += `**Wind:** ${wind.text}${typeof direction === 'string' ? ` ${direction}` : ''}\n`;
+    }
 
     // Add humidity if available (more common in hourly forecasts)
-    if (period.relativeHumidity?.value !== null && period.relativeHumidity?.value !== undefined) {
+    if (Number.isFinite(period.relativeHumidity?.value)) {
       output += `**Humidity:** ${period.relativeHumidity.value}%\n`;
     }
 
-    output += `**Forecast:** ${period.shortForecast}\n\n`;
+    // The empty line after the block stays without the line itself (G233)
+    output += hasText(period.shortForecast) ? `**Forecast:** ${period.shortForecast}\n\n` : `\n`;
 
     // For daily forecasts, include the long detailed forecast (omitted at summary)
-    if (granularity === 'daily' && detail !== 'summary' && period.detailedForecast) {
+    if (showsProse && hasText(period.detailedForecast)) {
       output += `${period.detailedForecast}\n\n`;
     }
 
@@ -1536,10 +1573,15 @@ async function formatNOAAForecast(
       let forecastLow: number | undefined;
 
       // NOAA gives day/night periods, so we need to find high (day) and low (night)
+      // The normals are in the caller's unit, so a temperature that is not readable in that
+      // same unit gives no departure.
       for (const period of periods.slice(0, 2)) { // Check first 2 periods (day + night)
-        if (period.isDaytime && period.temperature !== undefined) {
+        if (!Number.isFinite(period.temperature) || period.temperatureUnit !== prefs.temperature) {
+          continue;
+        }
+        if (period.isDaytime) {
           forecastHigh = period.temperature;
-        } else if (!period.isDaytime && period.temperature !== undefined) {
+        } else {
           forecastLow = period.temperature;
         }
       }
