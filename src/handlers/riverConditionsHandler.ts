@@ -41,7 +41,8 @@ import {
   selectStageMeasure,
   formatStageLevel,
   bandRiverLevel,
-  selectStationsWithinRadius
+  selectStationsWithinRadius,
+  stationPlaceName
 } from '../utils/eaGauges.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
@@ -999,7 +1000,7 @@ async function formatEARiverConditions(
   );
 
   for (const { station, selected, distance } of gaugesToShow) {
-    const label = typeof station.label === 'string' ? station.label : station.riverName;
+    const label = stationPlaceName(station);
     output += `### ${station.riverName}${label && label !== station.riverName ? ` — ${label}` : ''}\n`;
     if (distance !== undefined) {
       // Both units unconditionally, matching the NWPS gauge block below.

@@ -34,6 +34,7 @@ import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAge
 import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
 import { metersToFeet } from './units.js';
+import { singleLineText } from './upstreamText.js';
 import type { UnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
@@ -77,6 +78,9 @@ export const EA_STAGE_DISPLAY_DECIMALS = 2;
 /** Most values read from a station's `lat` or `long` array; more is no usable position. Live arrays hold 2. */
 export const EA_MAX_POSITION_VALUES = 10;
 
+/** Most members read from a station's `label` array. Live arrays hold 2. */
+export const EA_MAX_LABEL_VALUES = 10;
+
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
@@ -93,6 +97,27 @@ export const EA_MAX_POSITION_VALUES = 10;
  */
 export function filterStationsWithRiverName(stations: readonly EAStation[]): EAStation[] {
   return stations.filter((station) => typeof station.riverName === 'string' && station.riverName.trim().length > 0);
+}
+
+/**
+ * The place a station names in its `label`, or `undefined` when it names none.
+ *
+ * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
+ * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published, each cleaned to one
+ * line (G203), without repeats and without the river's own name, which the heading already holds.
+ * A string label is returned as it is.
+ */
+export function stationPlaceName(station: EAStation): string | undefined {
+  const label: unknown = station.label;
+  if (typeof label === 'string') return label;
+  if (!Array.isArray(label)) return undefined;
+  const riverName = singleLineText(station.riverName);
+  const names = new Set<string>();
+  for (const member of label.slice(0, EA_MAX_LABEL_VALUES)) {
+    const name = singleLineText(member);
+    if (name !== undefined && name !== riverName) names.add(name);
+  }
+  return names.size > 0 ? [...names].join(' / ') : undefined;
 }
 
 // ---------------------------------------------------------------------------

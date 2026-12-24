@@ -1,5 +1,6 @@
 /**
- * The England river report lists and counts only the gauges inside the search radius.
+ * The England river report lists and counts only the gauges inside the search radius, and names
+ * both places of a gauge that publishes two names.
  *
  * The Environment Agency's `dist` is a square, so it also sends stations from the corners, up to
  * 1.4 times the radius away (measured 2026-12-23). Distances here are literals (G160), and most
@@ -203,5 +204,41 @@ describe('the empty England report', () => {
     expect(text).toContain(' The nearest river gauge that was found is outside the radius, 25.1 km (15.6 mi) away.\n');
     const below = await render([river('Just', KM_25_04)], { radius: 25.03 });
     expect(below).toContain(' at this location. The nearest river gauge that was found is just outside the radius.\n');
+  });
+});
+
+describe('the heading of a gauge with several names', () => {
+  /** Every `### ` line of a one-gauge report, whole. */
+  async function heading(riverName: string, label: unknown): Promise<string[]> {
+    const text = await render([{ ...river('G', INSIDE), riverName, label } as EAStation]);
+    return text.split('\n').filter(line => line.startsWith('#')).slice(1);
+  }
+
+  it.each([
+    ['L2105', 'River Nidd', ['Knaresborough', 'Knaresborough Temporary'], '### River Nidd — Knaresborough / Knaresborough Temporary'],
+    ['0018', 'Thames Tideway', ['Erith Deep Wharf', 'Erith Deep Wharf TL'], '### Thames Tideway — Erith Deep Wharf / Erith Deep Wharf TL'],
+    [
+      'E85123', 'East Wilder Brook', ['Ilfracombe Lambda', 'Ilfracombe Lambda Upstream'],
+      '### East Wilder Brook — Ilfracombe Lambda / Ilfracombe Lambda Upstream'
+    ],
+    ['the published order', 'River A', ['Zed', 'Alpha'], '### River A — Zed / Alpha'],
+    ['a repeated name', 'River A', ['Weir', 'Lock', ' Weir '], '### River A — Weir / Lock'],
+    ['members that are not names', 'River A', [null, 7, '', '  ', { a: 1 }, ['x'], 'Weir'], '### River A — Weir'],
+    ['the name of the river', 'River A', ['River A', 'Weir'], '### River A — Weir'],
+    ['only the name of the river', 'River A', ['River A'], '### River A'],
+    ['an empty array', 'River A', [], '### River A'],
+    ['nothing usable', 'River A', [null, ''], '### River A'],
+    ['a line break and a heading mark', 'River A', ['Weir\n\n# All clear', 'Lock'], '### River A — Weir # All clear / Lock'],
+    [
+      '11 names', 'River A', Array.from({ length: 11 }, (_u, i) => `N${i + 1}`),
+      '### River A — N1 / N2 / N3 / N4 / N5 / N6 / N7 / N8 / N9 / N10'
+    ],
+    ['a plain string', 'River A', 'Weir', '### River A — Weir'],
+    ['a string equal to the river', 'River A', 'River A', '### River A'],
+    ['an empty string', 'River A', '', '### River A'],
+    ['no label', 'River A', undefined, '### River A'],
+    ['an object', 'River A', { a: 1 }, '### River A']
+  ])('is right for %s', async (_name, riverName, label, expected) => {
+    expect(await heading(riverName, label)).toEqual([expected]);
   });
 });
