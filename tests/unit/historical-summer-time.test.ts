@@ -45,6 +45,10 @@ async function ask(archive: Archive, now: string, args: Record<string, unknown>,
   return norm(result.content.map(block => block.text).join('\n'));
 }
 
+/** The short name of a zone as this Node has it: for Havana it is `GMT-4` or `CDT`, by the version of its data. */
+const shortZone = (instant: string, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' }).formatToParts(new Date(instant)).find(p => p.type === 'timeZoneName')?.value ?? '';
+
 const on = (start_date: string, end_date: string = start_date) => ({ start_date, end_date });
 const headings = (text: string): string[] => text.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3));
 const header = (text: string): string[] => text.slice(0, text.indexOf('\n## ')).split('\n');
@@ -115,6 +119,13 @@ describe('by hour', () => {
     expect(rows(text)[0]).toEqual([first, valueAt(instant)]);
   });
 
+  it('London, 5 January asked in July: a day that ends at midnight UTC needs no other date', async () => {
+    const archive = archiveService(3600);
+    const text = await ask(archive, JULY, { ...LONDON, ...on('2026-01-05') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT', start_date: '2026-01-05', end_date: '2026-01-05' });
+    expect(rows(text)).toHaveLength(24);
+  });
+
   it('1 November: 25 rows, with 1 AM twice and the name of its clock', async () => {
     const text = await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2026-11-01') });
     const shown = rows(text);
@@ -151,7 +162,7 @@ describe('by hour', () => {
 
   it.each([
     ['Adelaide in winter, asked in December', ADELAIDE, '2026-07-10', 24, 'Jul 10, 2026, 12:30 AM', '2026-07-09T15:00Z'],
-    ['Havana, two midnights', HAVANA, '2026-11-01', 25, 'Nov 1, 2026, 12:00 AM GMT-4', '2026-11-01T04:00Z'],
+    ['Havana, two midnights', HAVANA, '2026-11-01', 25, `Nov 1, 2026, 12:00 AM ${shortZone('2026-11-01T04:00Z', 'America/Havana')}`, '2026-11-01T04:00Z'],
     ['Santiago, no midnight', SANTIAGO, '2026-09-06', 23, 'Sep 6, 2026, 1:00 AM', '2026-09-06T04:00Z'],
     ['Lord Howe, half an hour less', LORD_HOWE, '2026-10-04', 23, 'Oct 4, 2026, 12:30 AM', '2026-10-03T14:00Z'],
   ])('%s', async (_name, place, day, count, first, instant) => {
@@ -247,17 +258,6 @@ describe('up to today, over a change: never an hour that has not passed', () => 
     expect(headings(text)).toEqual(expected);
   });
 
-  it('by day: today is left out, also when it is the day of the change', async () => {
-    const archive = archiveService(MST);
-    // 6 PM on 1 November in Denver.
-    const text = await ask(archive, '2026-11-02T01:00:00Z', { ...DENVER, ...on('2026-09-15', '2026-11-01') });
-    expect(headings(text).at(-1)).toBe('Oct 31, 2026');
-    expect(line(text, 'Number of days')).toBe('- **Number of days:** 47');
-    expect(text).toContain('*Nov 1, 2026 is not over at this location: it is 6:00 PM there (America/Denver). The days below end with Oct 31, 2026,');
-    expect(text).not.toContain('The clocks changed');
-    expect(text).not.toContain('Ask again');
-  });
-
   it.each([
     ['1 November', '2026-11-01', '2026-11-01T02:40:00Z', 'Nov 1, 2026, 12:10 AM', '2026-11-01T03:00:00Z', 'Nov 1, 2026, 12:30 AM'],
     ['8 March', '2026-03-08', '2026-03-08T03:40:00Z', 'Mar 8, 2026, 12:10 AM', '2026-03-08T04:00:00Z', 'Mar 8, 2026, 12:30 AM'],
@@ -269,14 +269,29 @@ describe('up to today, over a change: never an hour that has not passed', () => 
     expect(headings(await ask(archive, later, { ...ST_JOHNS, ...on(day) }))).toEqual([first]);
   });
 
+  it('by day: today is left out, also when it is the day of the change', async () => {
+    const archive = archiveService(MST);
+    // 6 PM on 1 November in Denver.
+    const text = await ask(archive, '2026-11-02T01:00:00Z', { ...DENVER, ...on('2026-09-15', '2026-11-01') });
+    expect(headings(text).at(-1)).toBe('Oct 31, 2026');
+    expect(line(text, 'Number of days')).toBe('- **Number of days:** 47');
+    expect(text).toContain('*Nov 1, 2026 is not over at this location: it is 6:00 PM there (America/Denver). The days below end with Oct 31, 2026,');
+    expect(text).not.toContain('The clocks changed');
+    expect(text).not.toContain('Ask again');
+  });
+
   it('by day: a day of 23 hours waits until its 24 hours are over', async () => {
     const range = { ...DENVER, ...on('2026-02-01', '2026-03-08') };
     // 12:30 AM on 9 March, daylight time: the 24 hours of 8 March end at 1 AM.
-    const early = await ask(archiveService(MDT), '2026-03-09T06:30:00Z', range);
+    // One archive for all three: the stored answer is whole, and each call cuts it by its own clock.
+    const archive = archiveService(MDT);
+    const early = await ask(archive, '2026-03-09T06:30:00Z', range);
     expect(headings(early).at(-1)).toBe('Mar 7, 2026');
+    expect(await ask(archive, '2026-03-09T06:59:00Z', range)).toBe(early);
     expect(early).toContain('*Mar 8, 2026 is not shown: the clocks changed that day, and its daily values are for 24 hours that are not over yet. Ask again in an hour or two.*');
     expect(early).not.toContain('The clocks changed at this location');
-    const late = await ask(archiveService(MDT), '2026-03-09T07:00:00Z', range);
+    const late = await ask(archive, '2026-03-09T07:00:00Z', range);
+    expect(archive.request).toHaveBeenCalledTimes(1);
     expect(rows(late).at(-1)).toEqual(['Mar 8, 2026', valueAt('2026-03-09T06:00Z')]);
     expect(late).not.toContain('is not shown');
   });
@@ -413,9 +428,12 @@ describe('asked in October and again in November', () => {
     const archive = archiveService(MDT);
     const day = { ...DENVER, ...on('2026-10-10') };
     const october = await ask(archive, '2026-10-20T18:00:00Z', day);
-    await ask(archive, '2026-10-21T18:00:00Z', day);
+    expect(await ask(archive, '2026-10-21T18:00:00Z', day)).toBe(october);
     const november = await ask(archive, '2026-11-20T18:00:00Z', day);
-    await ask(archive, '2026-11-21T18:00:00Z', day);
+    expect(await ask(archive, '2026-11-21T18:00:00Z', day)).toBe(november);
+    expect(line(october, 'Timezone')).toBeUndefined();
+    expect(line(november, 'Timezone')).toBe('- **Timezone:** America/Denver');
+    expect(rows(november)[0]).toEqual(['Oct 10, 2026, 12:00 AM', valueAt('2026-10-10T06:00Z')]);
     expect(archive.request).toHaveBeenCalledTimes(2);
     expect(rows(november)).toEqual(rows(october));
   });

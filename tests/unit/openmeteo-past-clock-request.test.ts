@@ -192,6 +192,7 @@ describe.each([['with the cache', true], ['without it', false]])('an answer that
     await expect(days(archive)).rejects.toThrow(new Error(MISMATCH));
     expect(seen).toEqual([]);
     expect((await days(archive)).daily?.time).toHaveLength(37);
+    expect(seen).toHaveLength(cached ? 1 : 0);
   });
 
   const timesOf = (b: Record<string, unknown>): string[] => (b.hourly as { time: string[] }).time;
@@ -218,6 +219,7 @@ describe.each([['with the cache', true], ['without it', false]])('an answer that
     await expect(hours(archive)).rejects.toThrow(new Error(text));
     expect(seen).toEqual([]);
     expect((await hours(archive)).hourly?.time).toHaveLength(48);
+    expect(seen).toHaveLength(cached ? 1 : 0);
   });
 
   it('hours: no rows give the error of a range with no data, with the dates asked for', async () => {
