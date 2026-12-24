@@ -27,8 +27,8 @@ export interface PastWeatherBody {
 
 const MAX_OFFSET_SECONDS = 86_400;
 
-/** The one text for a time list that cannot be read. */
-const UNREADABLE_TIMES = 'The times in the answer of the weather archive could not be read, so none of it is shown.';
+/** The one text for a time list that cannot be read. `pastClock.ts` and the archive client use it too. */
+export const UNREADABLE_TIMES = 'The times in the answer of the weather archive could not be read, so none of it is shown.';
 
 /** `UTC-05:00` for -18000. */
 function offsetLabel(seconds: number): string {
@@ -65,7 +65,7 @@ export function placeClock(nowMs: number, offsetSeconds: unknown, answerZone: un
 }
 
 /** Whether a time of the answer has exactly the length of `form` and names a real date (and minute). */
-function isReadable(entry: unknown, form: 'YYYY-MM-DDTHH:MM' | 'YYYY-MM-DD'): entry is string {
+export function isReadable(entry: unknown, form: 'YYYY-MM-DDTHH:MM' | 'YYYY-MM-DD'): entry is string {
   if (typeof entry !== 'string' || entry.length !== form.length) return false;
   // Read as UTC and written back: a form or a date that does not exist does not come back the same.
   const ms = Date.parse(entry.length === 10 ? `${entry}T00:00Z` : `${entry}Z`);
