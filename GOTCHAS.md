@@ -455,6 +455,12 @@ a quiet sensor with a normal `no-data` (or an empty `data` array), not an error,
 empty or a reading the selector refuses advances; transport strings skip; parser errors rethrow;
 assert after the loop and name the ids and outcome kinds tried.
 
+**A wrong query and a bad spell can give the same body** (extended 2026-12-24, steady-tests). NOAA's
+CPC map server answers HTTP 200 with `error 400 "Failed to execute query."` in both cases. So such an
+answer is never transport and never a skip: ask again, count only a good answer, and stay red without
+one (`tests/helpers/liveCpcAsk.ts`). And no setup file may import a module that reads a server setting:
+it would read the shell's value before `tests/setup/clean-env.ts` clears it.
+
 **Status:** active.
 
 ---
@@ -9793,6 +9799,10 @@ from the last uncached call. Never run base and branch live probes of that reque
 again inside the same minute, which spends most of the window twice and can push the run into a 429. A 429 swallowed
 by the transport-failure skip reads like an upstream outage, so a suite where the contract was never checked looks
 green.
+
+**Extension (2026-12-24, steady-tests).** The project's retry also starts a test's own counter again: a
+loop of "at most 5 asks" is 10 at worst. A pass on the retry shows as `(retry x1)` and can hide a real
+mismatch, so a test that looks for a difference between two answers has `{ retry: 0 }`.
 
 **Verify:** `tests/live/climate-trend.test.ts` declares `{ retry: 0 }` and checks `RateLimitError` before
 `isOpenMeteoTransportFailure`.

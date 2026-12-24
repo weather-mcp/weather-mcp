@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 25,481 |
+| **Total Tests** | 25,511 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -43,13 +43,21 @@ npx vitest run tests/unit/cache.test.ts
 scripts/lib/collect-test-count.sh
 ```
 
-| Project | Directory | Guard | Network |
-|---|---|---|---|
-| `unit` | `tests/unit/` | `tests/setup/no-network.ts` | none (`EUNITNET`) |
-| `integration` | `tests/integration/` | `tests/setup/loopback-only.ts` | loopback only (`ENONLOOPBACK` otherwise) |
-| `live` | `tests/live/` | none | real upstreams |
+| Project | Directory | Setup files | Network | Server settings of the shell |
+|---|---|---|---|---|
+| `unit` | `tests/unit/` | `tests/setup/clean-env.ts`, `tests/setup/no-network.ts` | none (`EUNITNET`) | cleared |
+| `integration` | `tests/integration/` | `tests/setup/clean-env.ts`, `tests/setup/loopback-only.ts` | loopback only (`ENONLOOPBACK` otherwise) | cleared |
+| `live` | `tests/live/` | none | real upstreams | kept (its optional keys come from there) |
 
 The `integration` guard is in-process. A child process a test spawns is not covered.
+
+Offline tests give the same result in any shell. Before each test file,
+`tests/setup/clean-env.ts` deletes `ENABLED_TOOLS` and every variable whose name starts with
+`CACHE_`, `WEATHER_`, `API_TIMEOUT_`, `LOG_`, `ANALYTICS_`, `BLITZORTUNG_`, `NCEI_`, `FIRMS_`,
+`GOOGLE_POLLEN_`, `GOOGLE_WEATHER_` or `DOTENV_`. A test that needs a setting sets it itself. When
+the server starts to read a variable that this list does not cover, `tests/unit/clean-env.test.ts`
+fails: add its prefix. No setup file may import from `src/`, because the config modules read the
+environment when they load.
 
 ---
 
@@ -77,6 +85,8 @@ tests/
 │   ├── great-lakes-marine.test.ts
 │   ├── safety-hazards.test.ts
 │   ├── imagery.test.ts
+│   ├── cpc-outlook.test.ts           (asks again after an unusable answer)
+│   ├── marine-wave-maximum.test.ts   (a day's highest hour is its wave maximum)
 │   └── lightning-broker-smoke.test.ts
 │
 └── helpers/                 shared test helpers (toolResult.ts: textOf for tool results)
@@ -124,6 +134,17 @@ its skip path; read the skip notes before calling an upstream healthy (G175).
 `tests/unit/live-verdict-wiring.test.ts` pins this wiring offline in `npm test`: no live file
 logs a skip, every file that imports a transport classifier calls `skipUnverified`, and no live
 file calls `ctx.skip` directly.
+
+`cpc-outlook` can be red because of a bad spell of NOAA's map server. The server then answers
+HTTP 200 with an error body (`error 400 "Failed to execute query."`), and a broken query of ours
+gets the same body. So the test asks a layer again, at most five times in one attempt, 3 seconds apart, and
+prints a `NOTE` line when a good answer came late. A layer with no good answer is red, not skipped.
+Vitest tries a red test once more, with five new asks; a pass then shows as `(retry x1)`, with no `NOTE`.
+To tell the two causes apart, run the file again some minutes later: a bad spell passes, a broken
+query stays red.
+
+`marine-wave-maximum` has no retry, because a second fetch that agrees would hide the difference
+that it looks for. If it is red, a day can print two different wave maxima: do not widen the test.
 
 ---
 
@@ -267,7 +288,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 25,481 total tests
+- ✅ 25,511 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals
