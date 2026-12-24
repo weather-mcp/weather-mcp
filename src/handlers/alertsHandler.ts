@@ -104,7 +104,7 @@ import { validateOptionalBoolean, validateDetail } from '../utils/validation.js'
 import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
-import { unservedAlertPlace, type UnservedAlertPlace } from '../utils/unservedAlertPlaces.js';
+import { unservedAlertPlace } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
@@ -1066,9 +1066,12 @@ function notFullAllClearSentence(
   return `${capitalize(joinWithAnd(reasons))}, so this is not a full all-clear.`;
 }
 
-/** The headline at a remote place that the alert source is not seen to serve: never a ✅. */
-function unservedPlaceHeadline(place: UnservedAlertPlace): string {
-  return `ℹ️ **No active weather alert found for ${place.name}. This is not an all-clear.**\n\n`;
+/**
+ * The headline at a remote place that the alert source is not seen to serve: never a ✅. It speaks for
+ * the requested point only, because a warning can be in force over another part of the same place.
+ */
+function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather alert'): string {
+  return `ℹ️ **No active ${alertKind} found for this point. This is not an all-clear.**\n\n`;
 }
 
 /**
@@ -1325,15 +1328,17 @@ async function handleNationalCapAlerts(
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*\n\n`;
       output += undrawnBlock('In force in');
     } else {
-      const scope = warnings.length > 0
-        ? `${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point`
-        : 'no active warnings nationwide';
+      const count = `${elsewhere} active warning${elsewhere > 1 ? 's' : ''}`;
+      const quiet = 'no active warnings nationwide';
       // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
       const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
       if (unserved) {
-        output += unservedPlaceHeadline(unserved);
+        // Not "elsewhere": a warning can name this place in its text and draw another one.
+        const scope = warnings.length > 0 ? `${count} in ${countryPhrase}, none drawn over this point` : quiet;
+        output += unservedPlaceHeadline('weather alert');
         output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
       } else {
+        const scope = warnings.length > 0 ? `${count} elsewhere in ${countryPhrase}, none covering this point` : quiet;
         output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
         output += `*Checked against ${checkedAgainst} — ${scope}.*\n\n`;
       }
@@ -2078,8 +2083,9 @@ async function handleGeoMetAlerts(
       // NO-CHECK: the marine read failed, so the public-alert answer earns no ✅ (D5).
       output += `No active weather alerts were found in Environment Canada's public weather alerts.\n\n`;
     } else if (unserved) {
-      // No public forecast zone here, so an empty list is no all-clear.
-      output += unservedPlaceHeadline(unserved);
+      // No public forecast zone here, so an empty list is no all-clear. "public", because a marine
+      // warning can follow in its own section.
+      output += unservedPlaceHeadline('public weather alert');
       output += `*Checked against Environment Canada's public weather alerts. ${unserved.reason}*\n\n`;
       if (marineResult.zones.length > 0) {
         output += `Marine warnings are listed separately below.\n\n`;

@@ -41,6 +41,8 @@ const ALERT: Point = { latitude: 82.5, longitude: -62.35 };
 const SABLE: Point = { latitude: 43.93, longitude: -59.91 };
 
 const RECIFE: Point = { latitude: -8.05, longitude: -34.9 };
+const ROCAS: Point = { latitude: -3.86, longitude: -33.8 };
+const RIO_GRANDE: Point = { latitude: -53.79, longitude: -67.7 };
 const CHATHAM: Point = { latitude: -43.95, longitude: -176.55 };
 const GALAPAGOS: Point = { latitude: -0.74, longitude: -90.31 };
 const SAN_ANDRES: Point = { latitude: 12.58, longitude: -81.7 };
@@ -75,9 +77,9 @@ const COCO_HEAD = '# Weather Alerts — Costa Rica\n\n**Location:** 5.5300, -87.
 const SOCORRO_HEAD = '# Weather Alerts — Mexico\n\n**Location:** 18.7900, -110.9700\n\n';
 
 const NORONHA_LINE =
-  'ℹ️ **No active weather alert found for Fernando de Noronha and the Rocas Atoll. This is not an all-clear.**\n\n';
+  'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n';
 const NORONHA_REASON =
-  'This server has seen no warning area drawn over Fernando de Noronha and the Rocas Atoll in this feed, so a warning for this place may be missing here.*\n\n';
+  'In an earlier check of this feed, no warning area was drawn over Fernando de Noronha and the Rocas Atoll, so a warning for this place may be missing here.*\n\n';
 const NORONHA_QUIET =
   NORONHA_HEAD +
   NORONHA_LINE +
@@ -161,6 +163,12 @@ async function askCap(
 
 const textOf = (result: Result): string => result.content.map(block => block.text).join('');
 
+/** The feed was read once, for this country, and the answer is a disclosure, not an error. */
+function expectOneRead(result: Result, national: NationalFake, country: string): void {
+  expect(national.getWarnings.mock.calls).toEqual([[country]]);
+  expect('isError' in result).toBe(false);
+}
+
 // ---------------------------------------------------------------------------
 // National CAP feeds
 // ---------------------------------------------------------------------------
@@ -173,9 +181,9 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       'nz',
       RAOUL,
       '# Weather Alerts — New Zealand\n\n**Location:** -29.2700, -177.9200\n\n' +
-        'ℹ️ **No active weather alert found for the Kermadec Islands. This is not an all-clear.**\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against MetService's public CAP feed — no active warnings nationwide. " +
-        'This server has seen no warning area drawn over the Kermadec Islands in this feed, so a warning for this place may be missing here.*\n\n' +
+        'In an earlier check of this feed, no warning area was drawn over the Kermadec Islands, so a warning for this place may be missing here.*\n\n' +
         NZ_FOOTER
     ],
     [
@@ -183,9 +191,9 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       'mx',
       SOCORRO,
       SOCORRO_HEAD +
-        'ℹ️ **No active weather alert found for the Revillagigedo Islands. This is not an all-clear.**\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against SMN-CONAGUA's public CAP feed — no active warnings nationwide. " +
-        'This server has seen no warning area drawn over the Revillagigedo Islands in this feed, so a warning for this place may be missing here.*\n\n' +
+        'In an earlier check of this feed, no warning area was drawn over the Revillagigedo Islands, so a warning for this place may be missing here.*\n\n' +
         MX_FOOTER
     ],
     [
@@ -193,7 +201,7 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       'cr',
       COCO,
       COCO_HEAD +
-        'ℹ️ **No active weather alert found for Isla del Coco. This is not an all-clear.**\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against IMN's public CAP feed — no active warnings nationwide. " +
         'This server has seen no warning that names Isla del Coco in this feed, so a warning for this place may be missing here.*\n\n' +
         CR_FOOTER
@@ -203,9 +211,9 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
       'ar',
       USHUAIA,
       USHUAIA_HEAD +
-        'ℹ️ **No active weather alert found for Tierra del Fuego. This is not an all-clear.**\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against SMN Argentina's public CAP feed — no active warnings nationwide. " +
-        "SMN's warnings can name Tierra del Fuego in their text, but this server has seen no warning area drawn over it in this feed, so a warning for this place may be missing here.*\n\n" +
+        "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.*\n\n" +
         AR_FOOTER
     ]
   ];
@@ -224,42 +232,51 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
 
 describe('national CAP: a remote place with warnings elsewhere in the country', () => {
   it('Fernando de Noronha, 12 warnings and one warning', async () => {
-    const twelve = await askCap(NORONHA, 'br', nationalFake(elsewhere('br', RECIFE, 12)));
+    const twelveFeed = nationalFake(elsewhere('br', RECIFE, 12));
+    const twelve = await askCap(NORONHA, 'br', twelveFeed);
+    expectOneRead(twelve, twelveFeed, 'br');
     expect(textOf(twelve)).toBe(
       NORONHA_HEAD +
         NORONHA_LINE +
-        "*Checked against INMET's public CAP feed — 12 active warnings elsewhere in Brazil, none covering this point. " +
+        "*Checked against INMET's public CAP feed — 12 active warnings in Brazil, none drawn over this point. " +
         NORONHA_REASON +
         BR_FOOTER
     );
-    expect('isError' in twelve).toBe(false);
 
-    const one = await askCap(NORONHA, 'br', nationalFake(elsewhere('br', RECIFE, 1)));
+    const oneFeed = nationalFake(elsewhere('br', RECIFE, 1));
+    const one = await askCap(NORONHA, 'br', oneFeed);
+    expectOneRead(one, oneFeed, 'br');
     expect(textOf(one)).toBe(
       NORONHA_HEAD +
         NORONHA_LINE +
-        "*Checked against INMET's public CAP feed — 1 active warning elsewhere in Brazil, none covering this point. " +
+        "*Checked against INMET's public CAP feed — 1 active warning in Brazil, none drawn over this point. " +
         NORONHA_REASON +
         BR_FOOTER
     );
   });
 
   it('Raoul Island', async () => {
-    expect(textOf(await askCap(RAOUL, 'nz', nationalFake(elsewhere('nz', CHATHAM, 2))))).toBe(
+    const national = nationalFake(elsewhere('nz', CHATHAM, 2));
+    const result = await askCap(RAOUL, 'nz', national);
+    expectOneRead(result, national, 'nz');
+    expect(textOf(result)).toBe(
       '# Weather Alerts — New Zealand\n\n**Location:** -29.2700, -177.9200\n\n' +
-        'ℹ️ **No active weather alert found for the Kermadec Islands. This is not an all-clear.**\n\n' +
-        "*Checked against MetService's public CAP feed — 2 active warnings elsewhere in New Zealand, none covering this point. " +
-        'This server has seen no warning area drawn over the Kermadec Islands in this feed, so a warning for this place may be missing here.*\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
+        "*Checked against MetService's public CAP feed — 2 active warnings in New Zealand, none drawn over this point. " +
+        'In an earlier check of this feed, no warning area was drawn over the Kermadec Islands, so a warning for this place may be missing here.*\n\n' +
         NZ_FOOTER
     );
   });
 
   it('Ushuaia', async () => {
-    expect(textOf(await askCap(USHUAIA, 'ar', nationalFake(elsewhere('ar', RIO_GALLEGOS, 3))))).toBe(
+    const national = nationalFake(elsewhere('ar', RIO_GALLEGOS, 3));
+    const result = await askCap(USHUAIA, 'ar', national);
+    expectOneRead(result, national, 'ar');
+    expect(textOf(result)).toBe(
       USHUAIA_HEAD +
-        'ℹ️ **No active weather alert found for Tierra del Fuego. This is not an all-clear.**\n\n' +
-        "*Checked against SMN Argentina's public CAP feed — 3 active warnings elsewhere in Argentina, none covering this point. " +
-        "SMN's warnings can name Tierra del Fuego in their text, but this server has seen no warning area drawn over it in this feed, so a warning for this place may be missing here.*\n\n" +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
+        "*Checked against SMN Argentina's public CAP feed — 3 active warnings in Argentina, none drawn over this point. " +
+        "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.*\n\n" +
         AR_FOOTER
     );
   });
@@ -347,6 +364,70 @@ describe('national CAP: the answers that had no ✅ keep their text at Fernando 
         "*Checked against INMET's public CAP feed — no active warnings among the first 200 entries within the index window; the rest of the window was not checked.*\n\n" +
         BR_FOOTER
     );
+  });
+});
+
+describe('a listed place with two points: a warning over one of them only', () => {
+  // Half-side 0.5 degrees, so that the ring over Rocas leaves Noronha out, 1.4 degrees away.
+  const smallRing = ({ latitude, longitude }: Point): Array<[number, number]> => [
+    [latitude - 0.5, longitude - 0.5],
+    [latitude - 0.5, longitude + 0.5],
+    [latitude + 0.5, longitude + 0.5],
+    [latitude + 0.5, longitude - 0.5],
+    [latitude - 0.5, longitude - 0.5]
+  ];
+  const overRocas = (): NationalFake => nationalFake([warning('br', [smallRing(ROCAS)])]);
+  const NORONHA_BODY =
+    NORONHA_LINE +
+    "*Checked against INMET's public CAP feed — 1 active warning in Brazil, none drawn over this point. " +
+    NORONHA_REASON;
+
+  it('a ring over Rocas: Noronha speaks for its own point, and Rocas lists the warning', async () => {
+    expect(textOf(await askCap(NORONHA, 'br', overRocas()))).toBe(NORONHA_HEAD + NORONHA_BODY + BR_FOOTER);
+    expect(textOf(await askCap(ROCAS, 'br', overRocas()))).toBe(
+      '# Weather Alerts — Brazil\n\n**Location:** -3.8600, -33.8000\n\n' +
+        '⚠️ **1 active warning matched to your location**\n\n' +
+        WARNING_BLOCK +
+        STANDARD_HINT +
+        BR_FOOTER
+    );
+  });
+
+  it('the same through get_weather_summary', async () => {
+    const summary = async (point: Point): Promise<string> => {
+      const out = await handleGetWeatherSummary(
+        { ...point, include: ['alerts'] },
+        noaa,
+        {} as unknown as OpenMeteoService,
+        {} as unknown as NCEIService,
+        emptyStore,
+        geocoding,
+        undefined,
+        undefined,
+        nominatimAnswering('br'),
+        undefined,
+        overRocas()
+      );
+      return out.content[0].text;
+    };
+    const noronha = await summary(NORONHA);
+    expect(noronha).toContain(NORONHA_BODY);
+    expect(noronha).not.toContain('✅');
+    expect(await summary(ROCAS)).toContain(
+      '⚠️ **1 active warning matched to your location**\n\n**Matched to your location:** Severe: 1\n'
+    );
+  });
+
+  it('a ring over Río Grande: Ushuaia speaks for its own point', async () => {
+    const feed = nationalFake([warning('ar', [smallRing(RIO_GRANDE)])]);
+    expect(textOf(await askCap(USHUAIA, 'ar', feed))).toBe(
+      USHUAIA_HEAD +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
+        "*Checked against SMN Argentina's public CAP feed — 1 active warning in Argentina, none drawn over this point. " +
+        "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.*\n\n" +
+        AR_FOOTER
+    );
+    expect(textOf(await askCap(RIO_GRANDE, 'ar', feed))).toContain('⚠️ **1 active warning matched to your location**');
   });
 });
 
@@ -528,14 +609,14 @@ describe('Environment Canada: a place without a public forecast zone', () => {
       'Alert',
       ALERT,
       '# Weather Alerts — Canada\n\n**Location:** 82.5000, -62.3500\n\n',
-      'ℹ️ **No active weather alert found for Alert. This is not an all-clear.**\n\n' +
+      'ℹ️ **No active public weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against Environment Canada's public weather alerts. Environment Canada has no public forecast zone for Alert, so a warning for this place may be missing here.*\n\n"
     ],
     [
       'Sable Island',
       SABLE,
       '# Weather Alerts — Canada\n\n**Location:** 43.9300, -59.9100\n\n',
-      'ℹ️ **No active weather alert found for Sable Island. This is not an all-clear.**\n\n' +
+      'ℹ️ **No active public weather alert found for this point. This is not an all-clear.**\n\n' +
         "*Checked against Environment Canada's public weather alerts. Environment Canada has no public forecast zone for Sable Island, so a warning for this place may be missing here.*\n\n"
     ]
   ];

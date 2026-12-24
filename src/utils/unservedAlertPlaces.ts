@@ -6,9 +6,10 @@
  * sends the point to a national source that may not cover it (GOTCHAS G207). The source is still
  * read, and a warning that it holds for the place is still listed: only the all-clear goes away.
  *
- * This is a list of exceptions. A place that is not on it keeps the usual answer. The texts say
- * "has seen" on purpose: the service may serve the place, and this server has no proof that it
- * does not.
+ * This is a list of exceptions. A place that is not on it keeps the usual answer. The service may
+ * serve the place, and this server has no proof that it does not. So a reason states only what was
+ * seen: for a drawn feed, "in an earlier check", because a row can hold several places and a warning in
+ * the present feed can be drawn over one of them.
  *
  * Evidence, 2026-12-24:
  *   br: 89 INMET documents, 75 with a polygon: none names or draws one of these islands.
@@ -28,7 +29,7 @@
  */
 
 export interface UnservedAlertPlace {
-  /** The place as the answer names it, article included. */
+  /** The place as the reason names it, article included. */
   name: string;
   /** The finished last sentence of the answer: why an empty list is no all-clear here. */
   reason: string;
@@ -45,11 +46,11 @@ interface PlaceRow {
 const MAY_BE_MISSING = 'so a warning for this place may be missing here.';
 
 const notDrawn = (name: string): string =>
-  `This server has seen no warning area drawn over ${name} in this feed, ${MAY_BE_MISSING}`;
+  `In an earlier check of this feed, no warning area was drawn over ${name}, ${MAY_BE_MISSING}`;
 const notNamed = (name: string): string =>
   `This server has seen no warning that names ${name} in this feed, ${MAY_BE_MISSING}`;
 const namedButNotDrawn = (name: string): string =>
-  `SMN's warnings can name ${name} in their text, but this server has seen no warning area drawn over it in this feed, ${MAY_BE_MISSING}`;
+  `SMN's warnings can name ${name} in their text, but in an earlier check of this feed no warning area was drawn over it, ${MAY_BE_MISSING}`;
 const noForecastZone = (name: string): string =>
   `Environment Canada has no public forecast zone for ${name}, ${MAY_BE_MISSING}`;
 

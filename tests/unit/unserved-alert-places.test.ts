@@ -18,23 +18,23 @@ const FUEGO = 'Tierra del Fuego';
 
 const REASONS: Record<string, string> = {
   [NORONHA]:
-    'This server has seen no warning area drawn over Fernando de Noronha and the Rocas Atoll in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over Fernando de Noronha and the Rocas Atoll, so a warning for this place may be missing here.',
   [PETER_PAUL]:
-    'This server has seen no warning area drawn over the Saint Peter and Saint Paul Archipelago in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over the Saint Peter and Saint Paul Archipelago, so a warning for this place may be missing here.',
   [TRINDADE]:
-    'This server has seen no warning area drawn over Trindade and Martim Vaz in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over Trindade and Martim Vaz, so a warning for this place may be missing here.',
   [KERMADEC]:
-    'This server has seen no warning area drawn over the Kermadec Islands in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over the Kermadec Islands, so a warning for this place may be missing here.',
   [SUBANTARCTIC]:
-    "This server has seen no warning area drawn over New Zealand's subantarctic islands in this feed, so a warning for this place may be missing here.",
+    "In an earlier check of this feed, no warning area was drawn over New Zealand's subantarctic islands, so a warning for this place may be missing here.",
   [GUADALUPE]:
-    'This server has seen no warning area drawn over Guadalupe Island in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over Guadalupe Island, so a warning for this place may be missing here.',
   [REVILLAGIGEDO]:
-    'This server has seen no warning area drawn over the Revillagigedo Islands in this feed, so a warning for this place may be missing here.',
+    'In an earlier check of this feed, no warning area was drawn over the Revillagigedo Islands, so a warning for this place may be missing here.',
   [COCO]:
     'This server has seen no warning that names Isla del Coco in this feed, so a warning for this place may be missing here.',
   [FUEGO]:
-    "SMN's warnings can name Tierra del Fuego in their text, but this server has seen no warning area drawn over it in this feed, so a warning for this place may be missing here.",
+    "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.",
   Alert:
     'Environment Canada has no public forecast zone for Alert, so a warning for this place may be missing here.',
   Eureka:
