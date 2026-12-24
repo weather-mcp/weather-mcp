@@ -23,15 +23,14 @@
  * **One request at a time.** SMHI asks for few parallel requests, so each `await` below is
  * deliberate: no two requests of one section overlap.
  *
- * **The wait.** The clock decides; the timer only wakes the wait. Steps 2-5 race one ref'd timer
- * of `SMHI_SECTION_WAIT_MS` (G114), cleared in a `finally`, its callback bound to the scheduling
- * context (G201). A timer callback cannot run during a synchronous parse, and the parse sits
- * inside the service call, so a step can overrun the limit with no timer having fired. So the
- * instant the wait ends is kept (`performance.now()` at arming, plus the limit), and `waitIsOver`
- * answers from the flag or from that clock. `ask` and the other reads call it before each request,
- * so nothing new starts after expiry, and the result is tested once more after the race, so a
- * section that finished late is left out. The request in flight finishes and is cached for the
- * next call. Nothing runs after this section on the tool budget, so it reserves none (G220).
+ * **The wait.** Steps 2-5 run under `runBoundedSection` with `SMHI_SECTION_WAIT_MS`, started after step 1.
+ * The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. The helper would return a text that is finished late, and
+ * this section does not show one, so the work tests `isOver()` once more after the render.
+ * `ask` tests it before each request, so nothing new starts after expiry. A failed part tests it before
+ * its warning, and does not use `omit`: the other parts go on, and a later expiry still has its line.
+ * The request in flight finishes and is cached for the next call. Nothing runs after this section on
+ * the tool budget, so it reserves none (G220).
  *
  * **Clock.** Read once for each call and passed down, so midnight cannot split a section.
  *
@@ -40,7 +39,6 @@
  * coordinate, station name, station number or URL in any log line.
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { NominatimService } from '../services/nominatim.js';
 import type { SmhiListElement, SmhiService } from '../services/smhi.js';
@@ -65,29 +63,13 @@ import {
   type SmhiSectionParts,
   type SmhiSectionProduct
 } from '../utils/smhiObserved.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
 /** The two readers the section uses; a test hands in a plain fake. */
 export type SmhiSource = Pick<SmhiService, 'getStations' | 'getFile'>;
-
-/** Shared between the race and the work: once true, the work asks for nothing and logs nothing. */
-interface WaitState {
-  expired: boolean;
-  /** The `performance.now()` instant at which the wait ends; absent until the timer is armed. */
-  endsAtMs?: number;
-}
-
-/** True once the flag is set or the clock has reached the end of the wait; sets the flag. No log. */
-function waitIsOver(state: WaitState): boolean {
-  if (state.expired) return true;
-  if (state.endsAtMs !== undefined && performance.now() >= state.endsAtMs) {
-    state.expired = true;
-    return true;
-  }
-  return false;
-}
 
 /** What one call works on. `usable` holds the dates of the range whose value is due. */
 interface SectionContext {
@@ -112,8 +94,8 @@ interface FoundProduct {
   readings: SmhiReadings;
 }
 
-function warnOmitted(state: WaitState, error: unknown): void {
-  if (waitIsOver(state) || wasLogged(error)) return;
+function warnOmitted(error: unknown): void {
+  if (wasLogged(error)) return;
   const described = describeErrorForLogging(error);
   logger.warn('Swedish station section omitted', {
     service: 'SMHI',
@@ -125,7 +107,7 @@ function warnOmitted(state: WaitState, error: unknown): void {
 
 /** One SMHI request, unless the wait has expired. */
 async function ask<T>(state: WaitState, request: () => Promise<T>): Promise<T> {
-  if (waitIsOver(state)) throw new Error('Swedish station section wait expired');
+  if (state.isOver()) throw new Error('Swedish station section wait expired');
   return await request();
 }
 
@@ -134,7 +116,7 @@ async function partOrNothing<T>(state: WaitState, part: () => Promise<T | undefi
   try {
     return await part();
   } catch (error) {
-    warnOmitted(state, error);
+    if (!state.isOver()) warnOmitted(error);
     return undefined;
   }
 }
@@ -212,7 +194,7 @@ async function smhiWork(
   // 2. The lists, one after the other.
   const highCandidates = (await partOrNothing(state, () => candidatesFor(context, 'high'))) ?? [];
   const precipCandidates = (await partOrNothing(state, () => candidatesFor(context, 'precip'))) ?? [];
-  if (waitIsOver(state) || (highCandidates.length === 0 && precipCandidates.length === 0)) return '';
+  if (state.isOver() || (highCandidates.length === 0 && precipCandidates.length === 0)) return '';
 
   // 3. Country is `se`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(suppliedCountryCode, latitude, longitude, nominatimService);
@@ -235,7 +217,11 @@ async function smhiWork(
   if (precip !== undefined) parts.precip = precip.product;
 
   // 5. Render. The table runs through yesterday, which is the high's last usable day.
-  return formatSmhiSection(parts, { tableDates: context.usable.high, requestedDays: context.requestedDays }, prefs);
+  const range = { tableDates: context.usable.high, requestedDays: context.requestedDays };
+  const text = formatSmhiSection(parts, range, prefs);
+  // A text that is finished late is not shown; the helper would return it.
+  if (state.isOver()) return '';
+  return text;
 }
 
 /**
@@ -257,24 +243,21 @@ export async function buildSmhiSection(
   resolvedCountryCode: string | undefined,
   prefs: UnitPreferences
 ): Promise<string> {
-  const state: WaitState = { expired: false };
-
   // 1. The gates before the timer. They are outside the catch of the work, so none may throw:
   // the code is tested by type (G261), and the date reader has its own catch.
   if (!isInSmhiBox(latitude, longitude)) return '';
   const supplied =
     typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' ? resolvedCountryCode : undefined;
-  if (supplied !== undefined && supplied.toLowerCase() !== 'se') return '';
+  if (isKnownOtherCountry(supplied, 'se')) return '';
 
-  let context: SectionContext;
+  let gated: Omit<SectionContext, 'state'>;
   try {
     const nowMs = Date.now();
     const usableDates = (element: SmhiElement): string[] => smhiUsableDates(element, startDate, endDate, nowMs);
     const usable = { high: usableDates('high'), low: usableDates('low'), precip: usableDates('precip') };
     if (usable.high.length === 0 && usable.precip.length === 0) return '';
-    context = {
+    gated = {
       service,
-      state,
       latitude,
       longitude,
       startDate,
@@ -283,39 +266,14 @@ export async function buildSmhiSection(
       usable,
     };
   } catch (error) {
-    warnOmitted(state, error);
+    warnOmitted(error);
     return '';
   }
 
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>((resolve) => {
-    // Set in the same run as the arming, so the instant and the timer start together.
-    state.endsAtMs = performance.now() + SMHI_SECTION_WAIT_MS;
-    timer = setTimeout(
-      AsyncResource.bind(() => {
-        state.expired = true;
-        resolve(EXPIRED);
-      }),
-      SMHI_SECTION_WAIT_MS
-    );
-  });
-
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = smhiWork(context, nominatimService, supplied, prefs).catch((error: unknown) => {
-    warnOmitted(state, error);
-    return '';
-  });
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED || waitIsOver(state)) {
-      logger.info('Swedish station section omitted: wait expired', { service: 'SMHI' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
+  return runBoundedSection(
+    SMHI_SECTION_WAIT_MS,
+    (state) => smhiWork({ ...gated, state }, nominatimService, supplied, prefs),
+    warnOmitted,
+    () => logger.info('Swedish station section omitted: wait expired', { service: 'SMHI' })
+  );
 }

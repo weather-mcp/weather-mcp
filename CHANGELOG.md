@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A long range that ends today.** With 32 days or more, the row of today mixed past hours and forecast. Today is now left out, and a note says so. Ask for today alone to see its hours so far.
 - **A start date that has not begun, outside the US.** Asking for tomorrow, by the clock of the place, was refused only in the US. It is now refused everywhere, and the error names the current date at the location.
 - **The "5-day delay" in the rest of the documentation.** v1.102.1 corrected the error text and the client guide. The other pages now also say that it has values up to the present hour, and that the newest can still change.
+- **One request fewer near the Canadian border.** `get_air_quality` no longer asks Environment Canada for its list of communities when a saved or geocoded place is known to be outside Canada, such as Detroit. The answer does not change.
 
 ## [1.102.2] - 2026-12-24
 

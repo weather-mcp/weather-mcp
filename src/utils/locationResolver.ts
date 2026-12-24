@@ -591,6 +591,18 @@ export async function resolveCountryCode(
 }
 
 /**
+ * True only when a supplied country code names a country other than `expected` (lowercase), in any
+ * casing. Such a place needs no request to a source of `expected`.
+ *
+ * An empty code is no code, and so is anything that is not a string: a saved file can hold either.
+ * The sections call this outside their own `catch`, so it never throws (G261). `false` is no proof
+ * of the country; a section still confirms it with a positive test (G99).
+ */
+export function isKnownOtherCountry(code: unknown, expected: string): boolean {
+  return typeof code === 'string' && code !== '' && code.toLowerCase() !== expected;
+}
+
+/**
  * Thrown when `WEATHER_DEFAULT_LOCATION` cannot be resolved.
  *
  * `message` quotes the configured value, because the machine's owner set it and

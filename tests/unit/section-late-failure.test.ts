@@ -4,11 +4,16 @@
  * source moves the clock, as synchronous work does.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
+import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
+import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
 import { buildSingaporeAirSection } from '../../src/handlers/singaporeAirSection.js';
 import { buildSingaporeSection } from '../../src/handlers/singaporeSection.js';
+import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { logger } from '../../src/utils/logger.js';
@@ -51,7 +56,13 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
   ['canadian stations', 'Canadian station section', 'EcccSwob', 1, read =>
     buildSwobSection({ getReadingsNear: read }, undefined, 43.65, -79.38, 'ca', prefs)],
   ['malaysia', 'Malaysian forecast section', 'MetMalaysia', 1, read =>
-    buildMalaysiaForecastSection({ service: { getDistrictForecasts: read } } as never, 1.553, 110.359, 'my', 7, prefs)]
+    buildMalaysiaForecastSection({ service: { getDistrictForecasts: read } } as never, 1.553, 110.359, 'my', 7, prefs)],
+  ['city forecast', 'Canadian city forecast section', 'EcccCityForecast', 1, read =>
+    buildCityForecastSection({ service: { getForecastsNear: read } } as never, 45.4215, -75.6972, 'ca', 7, prefs)],
+  ['rip current', 'Rip current section', 'NOAA', 1, read =>
+    buildRipCurrentBlock({ getPointData: read } as never, 26.7153, -80.0364, 'us', 'America/New_York')],
+  ['swedish stations', 'Swedish station section', 'SMHI', 2, read =>
+    buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)]
 ];
 
 describe.each(SECTIONS)('%s', (_name, label, service, files, build) => {
@@ -91,5 +102,65 @@ describe('aqhi, a line written on the way', () => {
     // The country resolver's own line, and nothing from the section (G244).
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).not.toContain('AQHI');
+  });
+});
+
+describe('rip current, beyond the shared rows', () => {
+  const expiredLine = [['Rip current section omitted: wait expired', { service: 'NOAA' }]];
+  const points = { properties: { cwa: 'MFL', forecastZone: 'https://api.weather.gov/zones/forecast/FLZ168', timeZone: 'America/New_York' } };
+  const build = (source: object): Promise<string> =>
+    buildRipCurrentBlock(source as never, 26.7153, -80.0364, 'us', 'America/New_York');
+
+  /** `/points` answers 404 after `ms` of clock: the expected answer outside the NWS. */
+  const notFoundAfter = (ms: number) => ({
+    getPointData: async (): Promise<never> => {
+      now += ms;
+      throw new DataNotFoundError('NOAA', 'no such point');
+    }
+  });
+
+  it('a 404 inside the wait writes nothing', async () => {
+    expect(await build(notFoundAfter(0))).toBe('');
+    expect(info).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a 404 past the wait writes the expired line only', async () => {
+    expect(await build(notFoundAfter(60_000))).toBe('');
+    expect(info.mock.calls).toEqual(expiredLine);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  /** The Miami forecast. Reading its text takes `ms` of clock, so that time passes inside the parse. */
+  const parseTaking = (ms: number) => {
+    const { issuanceTime, productText } = JSON.parse(
+      readFileSync(new URL('../fixtures/nws-surf-zone/mfl.json', import.meta.url), 'utf8')
+    ) as { issuanceTime: string; productText: string };
+    vi.setSystemTime(Date.parse(issuanceTime) + 5 * 60_000);
+    const product = { issuanceTime, get productText() { now += ms; return productText; } };
+    return { getPointData: async () => points, getLatestTextProduct: async () => product };
+  };
+
+  it('a text that is finished past the wait is not shown', async () => {
+    expect(await build(parseTaking(60_000))).toBe('');
+    expect(info.mock.calls).toEqual(expiredLine);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('control: the same text inside the wait is shown', async () => {
+    expect(await build(parseTaking(0))).toContain('**Rip current risk');
+    expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe('swedish stations, a line written on the way', () => {
+  it('a list that fails inside the wait has its warn, and a later expiry still has its line', async () => {
+    const getStations = async (element: string): Promise<never> => {
+      if (element === 'precip') now += 60_000;
+      throw new Error('late');
+    };
+    expect(await buildSmhiSection({ getStations } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)).toBe('');
+    expect(warn.mock.calls.map(c => c[0])).toEqual(['Swedish station section omitted']);
+    expect(info.mock.calls).toEqual([['Swedish station section omitted: wait expired', { service: 'SMHI' }]]);
   });
 });

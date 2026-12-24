@@ -183,6 +183,26 @@ describe('buildAqhiSection — routing', () => {
     expect(sectionWarns()).toHaveLength(0);
   });
 
+  it.each(['us', 'US'])('Detroit with a supplied %s: no ECCC request, no lookup, no log line', async (code) => {
+    const service = fakeService();
+    const nominatim = fakeNominatim(async () => 'ca');
+    expect(await build(service, nominatim, DETROIT, code)).toBe('');
+    expect(service.getStations).not.toHaveBeenCalled();
+    expect(partCalls(service)).toBe(0);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(sectionWarns()).toHaveLength(0);
+    expect(sectionInfos()).toHaveLength(0);
+  });
+
+  it.each([['null', null], ['an empty text', '']])('Detroit with %s for a code: one list read and one lookup', async (_name, code) => {
+    const service = fakeService();
+    const nominatim = fakeNominatim(async () => 'us');
+    expect(await build(service, nominatim, DETROIT, code as string | undefined)).toBe('');
+    expect(service.getStations).toHaveBeenCalledTimes(1);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(partCalls(service)).toBe(0);
+  });
+
   it('a lookup answering null or another code gives no section', async () => {
     for (const code of [null, 'fr']) {
       const service = fakeService();

@@ -46,7 +46,7 @@ import {
   type NeaReadings,
 } from '../utils/singaporeReadings.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -141,11 +141,8 @@ export async function buildSingaporeSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInSingaporeBox(latitude, longitude)) return '';
-  // 2. A known country that is not Singapore sends nothing. An empty code is no code, and so is
-  // anything that is not a string: this step is outside the catch below, so it must not throw.
-  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'sg') {
-    return '';
-  }
+  // 2. A known country that is not Singapore sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'sg')) return '';
 
   return runBoundedSection(
     NEA_SECTION_WAIT_MS,

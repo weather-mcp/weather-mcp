@@ -35,7 +35,7 @@ import { SWOB_SECTION_WAIT_MS, formatSwobSection, selectSwobReading } from '../u
 import { runBoundedSection } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -92,11 +92,8 @@ export async function buildSwobSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInCanadaGaugeBox(latitude, longitude)) return '';
-  // 2. A known country that is not Canada sends nothing. An empty code is no code, and so is
-  // anything that is not a string: this step is outside the catch below, so it must not throw.
-  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'ca') {
-    return '';
-  }
+  // 2. A known country that is not Canada sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'ca')) return '';
 
   return runBoundedSection(
     SWOB_SECTION_WAIT_MS,

@@ -17,22 +17,21 @@
  *    `isValidTimezone` is not used: it accepts a missing zone as the server's own. The selection
  *    logs its own oversize warn, so a `null` is not logged again.
  *
- * **The wait.** Steps 2-4 race one ref'd timer of `RIP_CURRENT_SECTION_WAIT_MS` armed after step 1
- * (G114), cleared in a `finally`, its callback bound to the scheduling context (G201). The end
- * instant (`performance.now()`) is kept beside it and read before step 3's request and once after
- * the race, because synchronous work can pass the limit with no timer callback able to run (G293).
- * On expiry: one `info` and `''`. The work is not cancelled; its rejection handler is attached
- * before the race and its omission log is skipped once the wait is over.
+ * **The wait.** Steps 2-4 run under `runBoundedSection` with `RIP_CURRENT_SECTION_WAIT_MS`, started after step 1.
+ * The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. The helper would return a text that is finished late, and
+ * this section does not show one, so the work tests `isOver()` once more after the render. It
+ * also tests it before step 3's request and before the parse.
  *
  * **Logs.** The service logs and marks its request failures (`loggedFailure.ts`); this module warns
  * only for a failure nobody logged, with class and code only. No coordinate, office, zone or URL
  * in any log line (G123).
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import { IANAZone } from 'luxon';
 import { DataNotFoundError } from '../errors/ApiError.js';
 import { NWS_PRODUCT_NOT_PUBLISHED, type NOAAService } from '../services/noaa.js';
+import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { isNwsOfficeCandidate } from '../utils/nwsJurisdiction.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -48,26 +47,7 @@ export type RipCurrentSource = Pick<NOAAService, 'getPointData' | 'getLatestText
 
 const OFFICE_CODE = /^[A-Z]{3}$/;
 
-/** Shared between the race and the work: once over, the work asks for nothing and logs nothing. */
-interface WaitState {
-  expired: boolean;
-  /** The `performance.now()` instant at which the wait ends. */
-  endsAtMs: number;
-}
-
-/** True once the flag is set or the clock has reached the end of the wait; sets the flag. No log. */
-function waitIsOver(state: WaitState): boolean {
-  if (state.expired) return true;
-  if (performance.now() >= state.endsAtMs) {
-    state.expired = true;
-    return true;
-  }
-  return false;
-}
-
-function warnOmitted(state: WaitState, error: unknown): void {
-  // The clock too: a failure can land past the limit before the timer can fire (G293).
-  if (waitIsOver(state)) return;
+function warnOmitted(error: unknown): void {
   // A 404 is the expected answer for a point outside the NWS.
   if (error instanceof DataNotFoundError) return;
   const described = describeErrorForLogging(error);
@@ -100,18 +80,21 @@ async function ripCurrentWork(
   if (zone === null) return '';
 
   // Synchronous work can pass the limit with no timer able to fire (G293).
-  if (waitIsOver(state)) return '';
+  if (state.isOver()) return '';
 
   // 3. The newest surf zone forecast of the office.
   const product = await source.getLatestTextProduct('SRF', office);
   // A late text is not parsed, so it logs nothing either.
-  if (waitIsOver(state) || product === NWS_PRODUCT_NOT_PUBLISHED) return '';
+  if (state.isOver() || product === NWS_PRODUCT_NOT_PUBLISHED) return '';
 
   // 4. The clock as it is now, after the answer, in a zone Luxon knows.
   const pointZone = properties.timeZone;
   const timeZone = typeof pointZone === 'string' && IANAZone.isValidZone(pointZone) ? pointZone : fallbackTimezone;
   const risk = selectRipCurrentRisk(product, zone, timeZone, Date.now());
-  return risk === null ? '' : formatRipCurrentBlock(risk, office);
+  const text = risk === null ? '' : formatRipCurrentBlock(risk, office);
+  // A text that is finished late is not shown; the helper would return it.
+  if (state.isOver()) return '';
+  return text;
 }
 
 /**
@@ -131,29 +114,12 @@ export async function buildRipCurrentBlock(
   // 1. Routing only, never a rendered claim (G53). Before the timer.
   if (!isNwsOfficeCandidate(latitude, longitude, typeof countryCode === 'string' ? countryCode : undefined)) return '';
 
-  const state: WaitState = { expired: false, endsAtMs: performance.now() + RIP_CURRENT_SECTION_WAIT_MS };
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>((resolve) => {
-    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), RIP_CURRENT_SECTION_WAIT_MS);
-  });
-
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = ripCurrentWork(source, state, latitude, longitude, fallbackTimezone).catch((error: unknown) => {
-    if (!wasLogged(error)) warnOmitted(state, error);
-    return '';
-  });
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED || waitIsOver(state)) {
-      state.expired = true;
-      logger.info('Rip current section omitted: wait expired', { service: 'NOAA' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
+  return runBoundedSection(
+    RIP_CURRENT_SECTION_WAIT_MS,
+    (state) => ripCurrentWork(source, state, latitude, longitude, fallbackTimezone),
+    (error) => {
+      if (!wasLogged(error)) warnOmitted(error);
+    },
+    () => logger.info('Rip current section omitted: wait expired', { service: 'NOAA' })
+  );
 }

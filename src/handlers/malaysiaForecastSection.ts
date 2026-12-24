@@ -46,7 +46,7 @@ import {
   type DecodedMalaysiaDistrict
 } from '../utils/malaysiaForecast.js';
 import { runBoundedSection } from '../utils/boundedSection.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -167,11 +167,8 @@ export async function buildMalaysiaForecastSection(
   const district = pickMalaysiaDistrict(latitude, longitude, geometry.districts);
   if (district === undefined) return '';
 
-  // 3. A known country that is not Malaysia sends nothing. An empty code is no code, and so is
-  // anything that is not a string: this step is outside the catch below, so it must not throw.
-  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'my') {
-    return '';
-  }
+  // 3. A known country that is not Malaysia sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'my')) return '';
 
   return runBoundedSection(
     MALAYSIA_SECTION_WAIT_MS,

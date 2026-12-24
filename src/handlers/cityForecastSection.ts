@@ -18,20 +18,17 @@
  *    lookup and step 1 already passed (G99). The resolver logs a failed lookup itself (G244).
  * 6. `formatCityForecastSection` in the point's own time zone.
  *
- * **The wait.** Steps 3-6 race one ref'd timer of `CITY_FORECAST_SECTION_WAIT_MS` armed after
- * steps 1-2 (G114), cleared in a `finally`, its callback bound to the scheduling context (G201).
- * The end instant (`performance.now()`) is kept beside it and read before step 5 and once after
- * the race, because synchronous work can pass the limit with no timer callback able to run (G293).
- * On expiry: one `info` and `''`. The work is not cancelled (a late answer is cached for the next
- * call); its rejection handler is attached before the race and its omission log is skipped once
- * the wait is over, so a call writes one section line at most.
+ * **The wait.** Steps 3-6 run under `runBoundedSection` with `CITY_FORECAST_SECTION_WAIT_MS`, started after the
+ * steps before them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. The helper would return a text that is finished late, and
+ * this section does not show one, so the work tests `isOver()` once more after the render. It
+ * also tests it before step 5. A late answer is still cached for the next call.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module
  * warns only for a failure nobody logged, with class and code only. No coordinate, place, region
  * or URL in any log line.
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import type { NominatimService } from '../services/nominatim.js';
@@ -40,9 +37,10 @@ import {
   formatCityForecastSection,
   selectCityForecast
 } from '../utils/cityForecast.js';
+import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -52,26 +50,7 @@ export interface CityForecastDeps {
   nominatimService: NominatimService;
 }
 
-/** Shared between the race and the work: once over, the work asks for nothing and logs nothing. */
-interface WaitState {
-  expired: boolean;
-  /** The `performance.now()` instant at which the wait ends. */
-  endsAtMs: number;
-}
-
-/** True once the flag is set or the clock has reached the end of the wait; sets the flag. No log. */
-function waitIsOver(state: WaitState): boolean {
-  if (state.expired) return true;
-  if (performance.now() >= state.endsAtMs) {
-    state.expired = true;
-    return true;
-  }
-  return false;
-}
-
-function warnOmitted(state: WaitState, error: unknown): void {
-  // The clock too: a failure can land past the limit before the timer can fire (G293).
-  if (waitIsOver(state)) return;
+function warnOmitted(error: unknown): void {
   const described = describeErrorForLogging(error);
   logger.warn('Canadian city forecast section omitted', {
     service: 'EcccCityForecast',
@@ -98,7 +77,7 @@ async function cityForecastWork(
   if (selected === null) return '';
 
   // Synchronous work can pass the limit with no timer able to fire (G293).
-  if (waitIsOver(state)) return '';
+  if (state.isOver()) return '';
 
   // 5. Country is `ca`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(
@@ -110,7 +89,10 @@ async function cityForecastWork(
   if (countryCode?.toLowerCase() !== 'ca') return '';
 
   // 6. Render.
-  return formatCityForecastSection(selected, prefs, guessTimezoneFromCoords(latitude, longitude));
+  const text = formatCityForecastSection(selected, prefs, guessTimezoneFromCoords(latitude, longitude));
+  // A text that is finished late is not shown; the helper would return it.
+  if (state.isOver()) return '';
+  return text;
 }
 
 /**
@@ -131,37 +113,15 @@ export async function buildCityForecastSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInCanadaGaugeBox(latitude, longitude)) return '';
-  // 2. A known country that is not Canada sends nothing. An empty code is no code, and so is
-  // anything that is not a string: this step is outside the catch below, so it must not throw.
-  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'ca') {
-    return '';
-  }
+  // 2. A known country that is not Canada sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'ca')) return '';
 
-  const state: WaitState = { expired: false, endsAtMs: performance.now() + CITY_FORECAST_SECTION_WAIT_MS };
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>((resolve) => {
-    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), CITY_FORECAST_SECTION_WAIT_MS);
-  });
-
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = cityForecastWork(deps, state, latitude, longitude, resolvedCountryCode, days, prefs).catch(
-    (error: unknown) => {
-      if (!wasLogged(error)) warnOmitted(state, error);
-      return '';
-    }
+  return runBoundedSection(
+    CITY_FORECAST_SECTION_WAIT_MS,
+    (state) => cityForecastWork(deps, state, latitude, longitude, resolvedCountryCode, days, prefs),
+    (error) => {
+      if (!wasLogged(error)) warnOmitted(error);
+    },
+    () => logger.info('Canadian city forecast section omitted: wait expired', { service: 'EcccCityForecast' })
   );
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED || waitIsOver(state)) {
-      state.expired = true;
-      logger.info('Canadian city forecast section omitted: wait expired', { service: 'EcccCityForecast' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
 }
