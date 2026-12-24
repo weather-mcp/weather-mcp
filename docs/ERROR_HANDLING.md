@@ -190,6 +190,29 @@ This location may be outside NOAA's coverage area (US only).
 The text is fixed. The National Weather Service's own wording for the refusal is not
 shown. It is written to the log only when `LOG_PII=true`.
 
+#### Empty Forecast (no periods)
+
+NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
+as a failed forecast: no period in the answer has a temperature that can be read. With
+`source: "noaa"` the tool's error result is:
+
+```
+NOAA API Error: NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".
+```
+
+A life-threatening alert and an SPC outlook for the place still stand above that text. With
+`include_severe_weather` one more line does: no severe weather chances are shown, and that is not an
+all-clear. The same lines stand above the error when NOAA was empty and both fallbacks failed.
+
+On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
+respond, under a note that NOAA could not provide its forecast. The request is not retried and the
+empty answer is not kept, so the next call asks NOAA again. The server logs one warning
+(`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
+
+When only some of a forecast is missing, the rest is shown. A period with no wind, temperature,
+rain chance, humidity or short forecast that can be read leaves out that line. A temperature with no
+unit is left out too. A missing line is not a statement about the weather, and it writes no log line.
+
 #### Invalid Point (400 error)
 
 `get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana

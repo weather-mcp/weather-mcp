@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The hour that comes twice.** When clocks go back, 1:05 AM comes twice and both headings were the same. Recent US rows now name the zone in that hour, as in "1:05 AM MDT" and "1:05 AM MST".
 - **Humidity and pressure in recent US rows.** The documentation promised both, but the rows had neither. They now show humidity, and sea-level pressure when the station sends it.
 - **Just after midnight in the US.** When the station had sent no report yet for a day that had just begun, the answer gave reasons that did not apply. It now says that the day began less than 2 hours ago and that there is no report yet.
+- **The wind unit of a US forecast.** `get_forecast` ignored `wind_speed_unit` in the US and printed the unit of NWS, so a request for knots gave mph. The wind lines now use your unit. The NWS text under each period stays as NWS wrote it, and one line says which unit it is in when the two differ.
+- **A US forecast with nothing in it.** If NOAA sent a forecast with no periods, the answer said "0 periods" as if that were complete, and the server kept it for 2 hours. It now counts as a failed forecast: you get Open-Meteo or MET Norway with a note, or an error with `source: "noaa"`, and the next call asks NOAA again. This has not been seen in a real NOAA answer.
+- **Missing fields in a US forecast.** A period with no wind printed "undefined undefined", and a missing temperature printed "undefined°undefined". A line that cannot be read is now left out. A temperature in a unit that you did not ask for is no longer compared with the climate normals. This has not been seen in a real NOAA answer either.
 
 ## [1.101.1] - 2026-12-24
 
