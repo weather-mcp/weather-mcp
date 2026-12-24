@@ -2027,7 +2027,8 @@ Every saved-locations tool — and every weather tool called with `location_name
 `~/.weather-mcp/locations.json` cannot be read. The first line is always the same, with the path.
 The rest depends on the cause:
 
-- **The content is not a JSON object** (the file was read, and it is bad JSON, an array, or empty):
+- **The content cannot be used** (the file was read and is not a JSON object: it is bad JSON, an array,
+  or empty; or the file is larger than 16 MiB, and then the server does not read it):
 
 ```
 Saved locations file could not be read: /home/you/.weather-mcp/locations.json
@@ -2044,7 +2045,7 @@ and the permissions of the file and of the folder that holds it: the account tha
 be able to open the folder, and to read and write both. No restart is needed.
 ```
 
-- **Another read failure** (for example, a directory at that path). Below the path line:
+- **Another read failure** (for example, a directory or a named pipe at that path). Below the path line:
 
 ```
 The file was not modified. To recover, check that the path is an ordinary file that can be opened.
@@ -2096,18 +2097,22 @@ file is unreadable like any other: a new instance that caught an older one mid-w
 otherwise read "empty", save, and replace the whole file with one entry.
 
 **What triggers it:** the file is not valid JSON (truncated, or edited by hand into a syntax
-error); the top level is not a JSON object (an array, `null`, a string, a number); or the path
-cannot be read at all (it is a directory, or permissions deny it). The underlying cause is written
+error); the top level is not a JSON object (an array, `null`, a string, a number); the file is larger
+than 16 MiB; or the path cannot be read at all (it is not an ordinary file, such as a directory or a
+named pipe, or permissions deny it). The server never waits for a named pipe. The underlying cause is written
 to the **stderr log** with the path. It is deliberately kept out of the message, which stays
 fixed apart from the path and these three forms. For a file that is not valid JSON, the log names only the error type
 (`SyntaxError`) and the path, never the parser's message, because that message can quote your saved
-locations. This holds even with `LOG_PII=true`. A read-permission or directory failure logs the
-system error, which names the path and never the file's contents.
+locations. This holds even with `LOG_PII=true`. A read-permission failure logs the system error, which
+names the path and never the file's contents. A directory, a named pipe or another non-file logs
+`Not a regular file`, and a file over the limit logs `File is larger than the limit of 16777216 bytes`,
+each with the path beside it.
 
 **Two remedies for a content error, both yours to choose:**
 
 1. **Repair it.** Open the file and make it a valid JSON object — `{}` is a valid empty store.
-   Your saved locations come back as soon as the JSON parses.
+   Your saved locations come back as soon as the JSON parses. If the log reports the size limit, also
+   bring the file down to 16 MiB or less. The server's own files stay far below that.
 2. **Move it aside.** Rename or delete it and start with an empty list.
 
 **For a permission error, change the permissions, and do not delete the file:** its content may be
@@ -2117,7 +2122,8 @@ permission on the folder (execute is what lets it open the folder). The server i
 file with mode `0600` and the folder with `0700`. Each folder above it also needs execute permission.
 In a container, see the notes in [Client Setup](./CLIENT_SETUP.md#option-3-docker-or-podman).
 
-**For another read failure,** look in the stderr log. It names the path and the system error.
+**For another read failure,** look in the stderr log. It names the path and the cause: the system error,
+or `Not a regular file`.
 
 **None of these needs a restart,** unless you change how a container starts (another `--user`, or a
 `:z` mount): that starts the container again in any case. The server reads the file on every operation rather than caching it,

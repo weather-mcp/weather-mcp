@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A named pipe in place of a file of the server.** With a named pipe at `~/.weather-mcp/locations.json`, the first tool that read your saved locations waited for ever, and every other tool with it; with the lightning tool on, the server did not even start. With one at `~/.weather-mcp/analytics-salt` (only when analytics is on at the `detailed` level), the server did not start. The server now refuses the pipe and goes on: a saved-locations tool says that the path must be an ordinary file, and analytics uses a new salt in memory for that run. It also refuses a `locations.json` over 16 MiB and a salt file over 64 KiB. The file is never changed, and a linked `locations.json` still works.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed
