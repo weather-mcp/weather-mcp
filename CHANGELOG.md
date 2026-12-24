@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.3] - 2026-12-24
+
 ### Fixed
 
 - **A trace of rain or snow in the US.** When a US station recorded a trace in the last 1, 3 or 6 hours, `get_current_conditions` printed `0.00 in`, which reads as none. It now reads `trace`. So does any amount too small to show in your unit.
@@ -4862,7 +4864,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.3...HEAD
+[1.101.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.2...v1.101.3
 [1.101.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...v1.101.2
 [1.101.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...v1.101.1
 [1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
