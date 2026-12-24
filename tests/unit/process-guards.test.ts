@@ -127,6 +127,24 @@ describe('installProcessGuards', () => {
     expect(logged()).toHaveLength(2);
     expect(consoleError.mock.calls.map((call) => JSON.stringify(call)).join('\n')).not.toContain('zqstring7731');
   });
+
+  it('a failed write to stderr is swallowed: one listener, no log line, no shutdown', () => {
+    const { emitter } = fakeEmitter();
+    const stderr = fakeEmitter();
+    const onFatal = vi.fn();
+    installProcessGuards({
+      emitter: Object.assign(emitter, { stderr: stderr.emitter as unknown as NodeJS.Process['stderr'] }),
+      onFatal
+    });
+
+    expect([...stderr.listeners.keys()]).toEqual(['error']);
+    expect(stderr.listeners.get('error')).toHaveLength(1);
+
+    const failure = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    expect(() => stderr.listeners.get('error')?.[0]?.(failure)).not.toThrow();
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(onFatal).not.toHaveBeenCalled();
+  });
 });
 
 describe('both entries install the guards and own the exit code', () => {
