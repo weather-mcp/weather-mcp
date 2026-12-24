@@ -2,9 +2,11 @@
  * The header of get_historical_weather, and the length of range that still gets hourly rows.
  *
  * Driven through handleGetHistoricalWeather with fake services and only `Date` faked. Every date and
- * every limit is a literal, never read from the constant that it tests (G160).
+ * every limit is a literal, never read from the constant that it tests (G160). The constant itself
+ * has a line of its own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiConstants } from '../../src/config/displayThresholds.js';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { textOf } from '../helpers/toolResult.js';
@@ -63,6 +65,10 @@ afterEach(() => {
 });
 
 describe('hourly rows for up to 31 dates, both included', () => {
+  it('the limit is 31 dates', () => {
+    expect(ApiConstants.maxHourlyHistoricalDays).toBe(31);
+  });
+
   it.each([
     ['31 dates to the end of a year', '2025-12-01', '2025-12-31', true],
     ['32 dates into the next year', '2025-12-01', '2026-01-01', false],
@@ -158,6 +164,29 @@ describe('the archive header is a list', () => {
     ['a limit equal to the number of hours', { limit: 168 }, []],
   ])('the hours shown: %s', async (_name, args, expected) => {
     expect(headerLines(await week(args)).filter(line => line.includes('Rows cover'))).toEqual(expected);
+  });
+
+  it('the hours shown are read from the answer, so a missing hour does not move the end', async () => {
+    const time = ['2025-01-05T01:00', '2025-01-05T03:00', '2025-01-05T04:00'];
+    const gap = { ...PLACE, hourly_units: {}, hourly: { time, wind_speed_10m: [10, 10, 10] } };
+    const args = { ...LONDON, start_date: '2025-01-05', end_date: '2025-01-05', limit: 2, units: 'imperial' };
+    const text = await ask(args, { openMeteo: archive(gap, longDaily) });
+    expect(headings(text)).toEqual(['## Jan 5, 2025, 1:00 AM', '## Jan 5, 2025, 3:00 AM']);
+    expect(headerLines(text)).toContain('- **Rows cover:** Jan 5, 2025, 1:00 AM to Jan 5, 2025, 3:00 AM');
+  });
+
+  it.each([
+    ['the default limit of 168', '2025-01-30', 30, {}, '168 (of 720 available)', 'Jan 7, 2025, 11:00 PM', 168],
+    ['743 of 744', '2025-01-31', 31, { limit: 743 }, '743 (of 744 available)', 'Jan 31, 2025, 10:00 PM', 743],
+  ])('a long hourly answer, cut by %s', async (_name, end_date, days, args, count, last, rows) => {
+    const range = { ...LONDON, start_date: '2025-01-01', end_date, units: 'imperial', ...args };
+    const text = await ask(range, { openMeteo: archive(hourlyBody('2025-01-01', days), longDaily) });
+    const lines = headerLines(text);
+    const at = lines.indexOf(`- **Number of observations:** ${count}`);
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 1]).toBe(`- **Rows cover:** Jan 1, 2025, 12:00 AM to ${last}`);
+    expect(headings(text)).toHaveLength(rows);
+    expect(headings(text).at(-1)).toBe(`## ${last}`);
   });
 
   it.each([
