@@ -38,7 +38,10 @@ of a point is not known and the point is outside the US and NWS territory boxes,
 Google is asked. That answer shows no ✅ and says that the national services were
 not checked. Near Canadian waters (41–84° N, 141–52° W) Environment Canada's
 marine warnings are read as well, and the note says instead that the country is
-unknown and that Google's list may be incomplete.
+unknown and that Google's list may be incomplete. A third exception: the
+overseas places of France, the Netherlands and Norway, such as Réunion, Bonaire
+and Svalbard. The European feeds do not cover them, so Google is asked. That
+answer shows no ✅ and says that the official warnings of the place were not read.
 
 ## Before you start — the honest caveat
 
@@ -196,9 +199,11 @@ fetch would be a dangerous lie about safety data.
 feeds and matches them by **provider polygon**, so — in Google's own words —
 "country and region coverage alignment may not be exact". A location Google
 does not cover answers HTTP 404 and renders an explicit no-coverage note saying
-that **this is not an all-clear**; a covered location with genuinely no active
-alerts renders a ✅ none-found result instead. The two are deliberately
-distinguishable, and the coverage caveat is repeated either way.
+that **this is not an all-clear**. When Google covers a location and lists no
+active alerts, the server shows a ✅ only if the country is known and the point
+is outside the overseas places described above. In those places, or when the
+country is unknown, an ℹ️ message explains why an empty list is not an all-clear.
+The coverage caveat is repeated either way.
 Alert text is shown in the publisher's source language; only the title is
 translated, which is a provider restriction rather than a choice.
 
