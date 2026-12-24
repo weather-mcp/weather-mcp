@@ -177,6 +177,12 @@ const LOOKUP_FAILED_NOTE =
   '*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*';
 
 /**
+ * The headline of an empty NWS answer. Exported because the weather summary puts a line above it when its
+ * banner says something else.
+ */
+export const NOAA_NO_ACTIVE_ALERTS_LINE = '✅ **No active weather alerts for this location.**\n\n';
+
+/**
  * Renders on the Google answer when the country of the point is not known (a failed lookup, a
  * lookup that answered with no country, or the NOAA arm's fall-through): below the "no active
  * alerts listed" headline of a covered-and-empty answer, and directly after the count line of an
@@ -554,7 +560,7 @@ async function handleNoaaAlerts(
     output += `The National Weather Service returned no alerts for this request.\n\n`;
   } else if (alerts.length === 0) {
     if (active_only) {
-      output += `✅ **No active weather alerts for this location.**\n\n`;
+      output += NOAA_NO_ACTIVE_ALERTS_LINE;
     } else {
       output += `✅ **No weather alerts for this location.**\n\n`;
     }

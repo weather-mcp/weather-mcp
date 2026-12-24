@@ -32,13 +32,14 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { ApiError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
-import { handleGetAlerts } from './alertsHandler.js';
+import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
 import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBanner } from './criticalAlertBanner.js';
+import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { remainingToolBudgetMs } from '../utils/toolBudget.js';
@@ -51,6 +52,11 @@ import { remainingToolBudgetMs } from '../utils/toolBudget.js';
  * The wait is also capped by the budget's remainder.
  */
 export const BANNER_COUNTRY_HEAD_START_MS = 1500;
+
+/** Above the ✅ of the alerts section when the banner's own read, a moment earlier, had a real alert. */
+const LOOKS_DISAGREE_LINE =
+  '*The banner above and this list were read a moment apart and do not agree. ' +
+  'Do not take this as an all-clear: ask again.*\n\n';
 
 /**
  * The outcome of the summary's one reverse-country lookup. `failed` keeps the
@@ -438,7 +444,16 @@ export async function handleGetWeatherSummary(
         default:
           continue;
       }
-      body += textOf(sectionResult).trim();
+      let sectionText = textOf(sectionResult).trim();
+      if (section === 'alerts' && sectionAlerts?.features?.length === 0 && isCriticalAlertBanner(firstBanner)) {
+        // The banner stays, so the all-clear must not stand without a word about it. The line that is
+        // looked for is the handler's own constant; with no ✅ there is nothing to add.
+        sectionText = sectionText.replace(
+          NOAA_NO_ACTIVE_ALERTS_LINE,
+          () => `${LOOKS_DISAGREE_LINE}${NOAA_NO_ACTIVE_ALERTS_LINE}`
+        );
+      }
+      body += sectionText;
       body += `\n\n---\n\n`;
     } catch (error) {
       const message = sectionFailureText(error);

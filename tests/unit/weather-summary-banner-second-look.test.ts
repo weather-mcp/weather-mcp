@@ -139,6 +139,31 @@ describe('the first text of the summary after two looks', () => {
     expect(getAlerts.mock.calls.map(call => call[3])).toEqual([0, undefined]);
   });
 
+  const DISAGREE =
+    '*The banner above and this list were read a moment apart and do not agree. Do not take this as an all-clear: ask again.*\n\n';
+  const ALL_CLEAR = '✅ **No active weather alerts for this location.**\n\n';
+
+  it('a banner above an empty list: one line, directly above the ✅, and nothing else changes', async () => {
+    const { text } = await summary({ first: [TORNADO], section: [], flag: true });
+    const agreed = await summary({ first: [], section: [], flag: true });
+    expect(times(text, DISAGREE)).toBe(1);
+    expect(text).toContain(DISAGREE + ALL_CLEAR);
+    expect(text).toBe(BANNER + agreed.text.replace(ALL_CLEAR, DISAGREE + ALL_CLEAR));
+  });
+
+  it.each<[name: string, first: Answer, section: Answer]>([
+    ['two empty lists', [], []],
+    ['a test, then an empty list', [TSUNAMI_TEST], []],
+    ['a failure, then an empty list', outage(), []],
+    ['a banner, then the same warning', [TORNADO], [TORNADO]],
+    ['a banner, then a test', [TORNADO], [TSUNAMI_TEST]],
+    ['a banner, then a failure', [TORNADO], outage()],
+    ['an empty list, then a warning', [], [TORNADO]]
+  ])('no such line: %s', async (_name, first, section) => {
+    const { text } = await summary({ first, section, flag: true });
+    expect(text).not.toContain('do not agree');
+  });
+
   it('the two banners of this file are not equal, so a row can tell them apart', () => {
     expect(OTHER_BANNER).not.toBe(BANNER);
     expect([BANNER, OTHER_BANNER, NOTICE, ''].map(isCriticalAlertBanner)).toEqual([true, true, false, false]);
