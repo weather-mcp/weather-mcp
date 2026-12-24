@@ -956,7 +956,9 @@ Daily median with the p25–p75 ensemble band, in ft³/s, starting today. Member
 <!-- answer-3 -->
 Great Britain gets a third source: the Environment Agency's real gauge network, so these are **observed** levels updated every fifteen minutes, not modeled discharge.
 
-The report found 45 river gauges within 25 km of York. The Ouse at the Viking Recorder, effectively at your feet, reads 1.98 ft, in the lower third of its published typical range of 0.15 to 6.23 ft. Note the units differ by gauge: some report height above the gauge's own datum, others report an elevation above Ordnance Datum, and the server labels which is which rather than leaving you to guess that a "25 ft" reading means a river 25 feet deep. It does not.
+The report found 45 river gauges within 25 km of York. The Ouse at the Viking Recorder, effectively at your feet, reads 3.41 ft, near the middle of its published typical range of 0.15 to 6.23 ft. Note the units differ by gauge: some report height above the gauge's own datum, others report an elevation above Ordnance Datum, and the server labels which is which rather than leaving you to guess that a "25 ft" reading means a river 25 feet deep. It does not.
+
+Five more stations report a level but have no river name, and the server lists them apart. The Environment Agency does not say which water they measure, so I would not read any of them as the level of a river.
 
 There is no forecast here — the Environment Agency's flood-monitoring API publishes observations only — and no flood categories, because it publishes none. The typical range is a normal-conditions reference, not a flood threshold.
 <!-- /answer-3 -->
@@ -985,44 +987,56 @@ get_river_conditions({
 
 📊 **Found 45 river gauges**
 
+Also 5 level stations with no river name that report a level, listed below the river gauges. The nearest is 0.8 km (0.5 mi) away.
+
 ### River Ouse — Viking Recorder
 - **Distance:** 0.4 km (0.2 mi)
-- **Level:** 1.98 ft above the gauge datum
-- **Observed:** 31 minutes ago
+- **Level:** 3.41 ft above the gauge datum
+- **Observed:** 35 minutes ago
 - **Typical range:** 0.15 ft to 6.23 ft
 - **Against typical range:** within the published typical range
 
 ### River Foss — York Castle Mills Sluices
 - **Distance:** 0.6 km (0.4 mi)
-- **Level:** 24.87 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 31 minutes ago
+- **Level:** 24.88 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 35 minutes ago
 - **Typical range:** 24.63 ft to 25.58 ft
 - **Against typical range:** within the published typical range
 
 ### Tang Hall Beck — York James Street Trashscreen
 - **Distance:** 0.7 km (0.5 mi)
-- **Level:** 19.11 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 46 minutes ago
+- **Level:** 19.70 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 50 minutes ago
 - **Typical range:** 17.95 ft to 25.21 ft
 - **Against typical range:** within the published typical range
 
 ### Browney Dyke — York Foss Barrier
 - **Distance:** 0.8 km (0.5 mi)
-- **Level:** 18.23 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 31 minutes ago
+- **Level:** 19.55 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 35 minutes ago
 - **Typical range:** 16.65 ft to 22.81 ft
 - **Against typical range:** within the published typical range
 
 ### River Ouse — York Foss Barrier
 - **Distance:** 0.9 km (0.5 mi)
-- **Level:** 18.23 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 31 minutes ago
+- **Level:** 19.56 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 35 minutes ago
 - **Typical range:** 16.57 ft to 25.92 ft
 - **Against typical range:** within the published typical range
 
 *Note: 40 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*
 
-*Note: 6 more level stations within 25 km have no river name and are not listed. The nearest is York Foss Islands Penstocks, 0.5 km (0.3 mi) away.*
+## Level stations with no river name
+
+The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.
+
+- **Station L2471B:** York Castle Mills Sluices, 0.8 km (0.5 mi) away. Water level 24.93 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
+- **Station L2407:** York Burdyke PS, 1.3 km (0.8 mi) away. Water level downstream of the structure 6.46 ft above the gauge datum, water body not stated, observed 35 minutes ago.
+- **Station L2412:** Selby Wistow Sluices, 17.6 km (10.9 mi) away. Water level 6.91 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
+- **Station L2411:** Selby Wistow Sluices, 17.6 km (10.9 mi) away. Water level 9.44 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
+- **Station L2400:** Barmby, 24.5 km (15.2 mi) away. Water level downstream of the structure 1.82 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
+
+*Note: 1 more level station within 25 km has no river name and is not listed. It is York Foss Islands Penstocks, 0.5 km (0.3 mi) away. This tool found no current stage reading for it that it can show.*
 
 ---
 *this uses Environment Agency flood and river level data from the real-time data API (Beta)*

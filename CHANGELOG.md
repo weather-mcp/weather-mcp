@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Levels of England stations with no river name.** The Environment Agency gives no river name for about a thousand of its level stations, and `get_river_conditions` did not show their levels. About 700 of them report one, such as the River Wey at Unstead Sluice. They are now in a section of their own after the river gauges, with their number, name, distance, level and age. The Agency does not say which water they measure, and some are at pumping stations, boreholes, reservoirs or the coast. So each line says that the water body is not stated, and none is given as a river level. The Agency publishes no typical range for them, so no level there shows whether there is a flood. The river gauges, their order and their count do not change. Where no river gauge is inside the radius, the answer now shows these stations and still says that it is not an all-clear. Stations with no current level that can be shown are counted in a note.
+
 ### Fixed
 
 - **Notes that name a tool which is switched off.** With an `ENABLED_TOOLS` list that leaves out `get_alerts`, seven notes and the server's instructions still told the assistant to call it, and the call was refused. One of them is the life-threatening alert banner. They now name an official website, or the national weather service. The banner still appears. Nothing changes when the tool is on, as it is in every preset.

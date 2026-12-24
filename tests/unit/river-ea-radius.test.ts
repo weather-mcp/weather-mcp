@@ -174,7 +174,7 @@ describe('the England report and the corners of the square', () => {
     const lastGauge = '- **Level:** not currently reported by this gauge\n';
     const afterGauges = text.slice(text.lastIndexOf(lastGauge) + lastGauge.length, text.indexOf('\n---\n'));
     expect(afterGauges).toBe(
-      `\n${notes.join('\n')}\n\n*Note: 1 more level station within 25 km has no river name and is not listed. It is Weir, 17.5 km (10.9 mi) away.*\n`
+      `\n${notes.join('\n')}\n\n*Note: 1 more level station within 25 km has no river name and is not listed. It is Weir, 17.5 km (10.9 mi) away. This tool found no current stage reading for it that it can show.*\n`
     );
   });
 
@@ -242,8 +242,8 @@ This is not an all-clear: rivers here may be in flood.${sentence} ${advice} \`so
 
 const MANY = 'The Environment Agency has level stations within 25 km, but gives no river name for them.';
 const ONE = 'The Environment Agency has a level station within 25 km, but gives no river name for it.';
-const NOT_SHOWN = 'This tool lists only stations with a river name, so their levels are not shown here.';
-const NOT_SHOWN_ONE = 'This tool lists only stations with a river name, so its level is not shown here.';
+const NOT_SHOWN = 'This tool found no current stage reading for them that it can show.';
+const NOT_SHOWN_ONE = 'This tool found no current stage reading for it that it can show.';
 
 describe('level stations with no river name and no tidal measure', () => {
   const WEY = unnamed('River Wey at Unstead Sluice', INSIDE);
@@ -293,10 +293,10 @@ describe('level stations with no river name and no tidal measure', () => {
 
   const NOTE = /^\*Note: \d+ more level station.*$/gm;
   it.each([
-    ['one', [WEY], '*Note: 1 more level station within 25 km has no river name and is not listed. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*'],
-    ['two', [LEE, WEY], '*Note: 2 more level stations within 25 km have no river name and are not listed. The nearest is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*'],
-    ['one and a tidal one', [tide('T', INSIDE), LEE], '*Note: 2 more level stations within 25 km have no river name and are not listed, 1 of them marked as tidal. The other one is RIVER LEE, 23.7 km (14.7 mi) away.*'],
-    ['two and two tidal ones', [tide('T', INSIDE), tide('U', INSIDE), LEE, WEY], '*Note: 4 more level stations within 25 km have no river name and are not listed, 2 of them marked as tidal. The nearest of the others is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*']
+    ['one', [WEY], '*Note: 1 more level station within 25 km has no river name and is not listed. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. This tool found no current stage reading for it that it can show.*'],
+    ['two', [LEE, WEY], '*Note: 2 more level stations within 25 km have no river name and are not listed. The nearest is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. This tool found no current stage reading for them that it can show.*'],
+    ['one and a tidal one', [tide('T', INSIDE), LEE], '*Note: 2 more level stations within 25 km have no river name and are not listed, 1 of them marked as tidal. The other one is RIVER LEE, 23.7 km (14.7 mi) away. This tool found no current stage reading for them that it can show.*'],
+    ['two and two tidal ones', [tide('T', INSIDE), tide('U', INSIDE), LEE, WEY], '*Note: 4 more level stations within 25 km have no river name and are not listed, 2 of them marked as tidal. The nearest of the others is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. This tool found no current stage reading for them that it can show.*']
   ])('get one line beside a listed gauge: %s', async (_name, stations, note) => {
     const text = await render([river('East', EAST), ...stations, unnamed('Corner', CORNER)]);
     expect(text).toContain('Found 1 river gauge**');
