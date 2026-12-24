@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Wide river searches in England.** The Environment Agency does not sort its station list by distance, and the server kept only the first 1,000 stations. So a wide search could name the wrong nearest gauges: with a 200 km radius near Coventry it named one 12.8 km away and left out five that were nearer. The whole list is now read. If the Agency ever sends more than 10,000 stations, the answer says that it cannot name the nearest gauges, and never that there are none.
+- **Two river gauges with two positions.** The gauges at Knaresborough and Ilfracombe each publish two positions, and the server could not place them. Each was missing from the list of nearest gauges, and could put the other gauges in the wrong order. Both are now listed by distance.
+- **A partial station list from Canada.** The server now notices two more signs that Canada's station list is not complete, and then says so and does not name a nearest station. No such list has been seen so far.
+
 ## [1.100.18] - 2026-12-23
 
 ### Fixed
