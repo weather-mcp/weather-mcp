@@ -225,10 +225,12 @@ export function parseReferences(references: string | undefined): string[] {
  *     unique match), whether or not the `Cancel` itself has expired;
  *  2. drop `Cancel` messages and every status but `Actual` and an absent one
  *     (`getWarnings` counts the unreadable ones);
- *  3. drop warnings already expired at `now`;
+ *  3. drop warnings already expired at `now`; an `expires` that names no
+ *     certain moment (30 February, no time zone) never ends a warning;
  *  4. drop the message a *surviving* `Update` names (supersession —
  *     deliberately after expiry, so references held by expired Updates are
- *     inert), and drop the cancelled ones.
+ *     inert; an Update whose own `expires` names no certain moment retires
+ *     nothing), and drop the cancelled ones.
  *
  * Pure and exported for tests; `getWarnings` applies the same rules on every
  * return, cached or fresh (`readView`) — a stale cache entry must never serve
@@ -697,7 +699,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       urgency: info.urgency,
       certainty: info.certainty,
       onset: info.onset,
-      expires: info.expires,
+      // `null` is absent here: no copy signature or render tells the two apart.
+      expires: presentText(info.expires ?? undefined),
       headline: info.headline,
       description: info.description,
       instruction: info.instruction,

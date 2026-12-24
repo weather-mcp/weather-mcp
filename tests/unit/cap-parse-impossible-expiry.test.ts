@@ -130,6 +130,26 @@ describe('countImpossibleExpiries', () => {
     });
   });
 
+  // The clock is just after the date that `Date` makes of 30 February, 2 March (G272).
+  it.each([
+    ['an impossible date', '2026-02-30T10:00:00Z', '2026-03-03T09:00:00Z'],
+    ['a time with no zone', '2026-03-03T01:00:00', '2026-03-03T09:00:00Z']
+  ])('%s in expires counts 0, because the warning is listed', (_name, expires, sent) => {
+    const warning = early({ expires, sent });
+    const now = new Date('2026-03-03T18:00:00Z');
+    expect(countImpossibleExpiries([warning], now)).toBe(0);
+    expect(filterActiveCapWarnings([warning], now)).toEqual([warning]);
+  });
+
+  it('a sent with no zone still counts 1', () => {
+    expect(countImpossibleExpiries([early({ sent: '2026-12-16T10:00:00' })], NOW)).toBe(1);
+  });
+
+  it('a sent on an impossible date still counts 1', () => {
+    const warning = early({ sent: '2026-02-30T10:00:00Z', expires: '2026-02-28T10:00:00Z' });
+    expect(countImpossibleExpiries([warning], new Date('2026-03-02T18:00:00Z'))).toBe(1);
+  });
+
   it('two candidates count 2', () => {
     expect(countImpossibleExpiries([early(), early({ identifier: 'early-2' })], NOW)).toBe(2);
   });

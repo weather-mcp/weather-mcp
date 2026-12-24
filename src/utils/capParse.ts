@@ -62,7 +62,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
-import { isoDatePartRoundTrips } from './capTime.js';
+import { capInstantMs, isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1375,6 +1375,15 @@ function parseAreaArray(value: unknown): CapAlertArea[] {
   }));
 }
 
+/**
+ * The text of an element, or `''` when it is there in a form that has no plain text of its own: with an
+ * attribute, repeated, or with a child. Only an absent element is `undefined`. An `Update` with no
+ * `expires` ends the warning that it names, so an unusual element must not read as none.
+ */
+function presentText(value: unknown): string | undefined {
+  return value === undefined || typeof value === 'string' ? value : '';
+}
+
 function parseInfo(node: RawRecord): CapAlertInfo {
   return {
     language: asString(node.language),
@@ -1385,7 +1394,7 @@ function parseInfo(node: RawRecord): CapAlertInfo {
     certainty: asString(node.certainty),
     effective: asString(node.effective),
     onset: asString(node.onset),
-    expires: asString(node.expires),
+    expires: presentText(node.expires),
     senderName: asString(node.senderName),
     headline: asString(node.headline),
     description: asString(node.description),
@@ -1823,9 +1832,10 @@ export function flattenCapAlert(
  *     message each reference names, expired or not; then drop the statuses
  *     `Test`, `Exercise`, `System` and `Draft`, put an unreadable status in the
  *     `unread` list (`judgeActiveCapWarnings`), drop `msgType === 'Cancel'`, drop expired `expires`
- *     (unparseable/missing → keep), build the superseded set from every
- *     *surviving* `msgType === 'Update'` — including `AllClear` ones — and
- *     drop superseded and cancelled;
+ *     (missing, or no certain moment → keep), build the superseded set from every
+ *     *surviving* `msgType === 'Update'` — including `AllClear` ones, but not
+ *     one whose own `expires` names no certain moment — and drop superseded
+ *     and cancelled;
  *  6. **last**, drop `responseType` containing `'AllClear'`.
  *
  * Supersession and step 6 must run in this order: dropping AllClear before building the
@@ -1873,9 +1883,13 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  * earlier one, so the place may be under a warning that `filterActiveCapWarnings` has dropped, and
  * the caller must not read the empty list as an all-clear.
  *
- * A record is a candidate when `sent` and `expires` both parse, `expires <= sent`, `expires <= now`
- * (a future `expires` is still in force and already listed) and `now` is less than
+ * A record is a candidate when `sent` and `expires` can both be read, `expires <= sent`,
+ * `expires <= now` (a future `expires` is still in force and already listed) and `now` is less than
  * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
+ *
+ * `expires` is read as the lifecycle filter reads it (`capInstantMs`): one that names no certain moment
+ * hides nothing, so its warning is listed and must not be counted too. `sent` is read more loosely, by
+ * `Date`: it only decides whether the count applies, and a stricter reading could remove the count.
  *
  * A candidate counts when it would be in force without its expiry: that one record is replaced by a
  * copy with no `expires`, and `judgeActiveCapWarnings` judges the whole list. So a `Test`, a
@@ -1892,12 +1906,12 @@ export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Dat
   const nowMs = now.getTime();
   let count = 0;
   warnings.forEach((warning, index) => {
-    if (!warning.sent || !warning.expires) {
+    const expiresMs = capInstantMs(warning.expires);
+    if (!warning.sent || expiresMs === undefined) {
       return;
     }
-    // Read as the lifecycle filter reads `expires`. An unparseable time is NaN and fails every test.
+    // An unparseable `sent` is NaN and fails every test.
     const sentMs = new Date(warning.sent).getTime();
-    const expiresMs = new Date(warning.expires).getTime();
     const isCandidate =
       expiresMs <= sentMs && expiresMs <= nowMs && nowMs < sentMs + IMPOSSIBLE_EXPIRY_NOTICE_MS;
     if (!isCandidate) {
