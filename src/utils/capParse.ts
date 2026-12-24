@@ -60,8 +60,8 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { capTextSignature, filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
-import type { CapReference } from './capActiveFilter.js';
+import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1836,10 +1836,11 @@ export function flattenCapAlert(
 
 /**
  * Read-time filter pipeline, in this exact order:
- *  1-5. the shared CAP lifecycle core, `filterCapLifecycle`
+ *  1-5. the shared CAP lifecycle core, `judgeCapLifecycle`
  *     (`src/utils/capActiveFilter.ts`): an `Actual` `Cancel` retires the
- *     message each reference names, expired or not; then drop `status` present
- *     and ≠ `'Actual'`, drop `msgType === 'Cancel'`, drop expired `expires`
+ *     message each reference names, expired or not; then drop the statuses
+ *     `Test`, `Exercise`, `System` and `Draft`, put an unreadable status in the
+ *     `unread` list (`judgeActiveCapWarnings`), drop `msgType === 'Cancel'`, drop expired `expires`
  *     (unparseable/missing → keep), build the superseded set from every
  *     *surviving* `msgType === 'Update'` — including `AllClear` ones — and
  *     drop superseded and cancelled;
@@ -1863,9 +1864,22 @@ export function flattenCapAlert(
  * a warning that was ended shows until it expires.
  */
 export function filterActiveCapWarnings(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
-  return filterCapLifecycle(warnings, now, capTextSignature).filter(
-    warning => !(warning.responseType ?? []).includes('AllClear')
-  );
+  return judgeActiveCapWarnings(warnings, now).active;
+}
+
+/**
+ * The two lists of the pipeline above, both without `AllClear`. `active` is what
+ * `filterActiveCapWarnings` returns. `unread` holds the warnings that would be in it if their
+ * unreadable status were `Actual` (`judgeCapLifecycle`). They are not shown, because the word can be a
+ * damaged `Test`. A caller counts them as not loaded and gives no all-clear.
+ */
+export function judgeActiveCapWarnings(
+  warnings: NationalCapWarning[],
+  now: Date
+): CapLifecycleView<NationalCapWarning> {
+  const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
+  const isWarning = (warning: NationalCapWarning): boolean => !(warning.responseType ?? []).includes('AllClear');
+  return { active: active.filter(isWarning), unread: unread.filter(isWarning) };
 }
 
 /** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */
@@ -1882,9 +1896,11 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
  *
  * A candidate counts when it would be in force without its expiry: that one record is replaced by a
- * copy with no `expires`, and `filterActiveCapWarnings` judges the whole list. So a `Test`, a
+ * copy with no `expires`, and `judgeActiveCapWarnings` judges the whole list. So a `Test`, a
  * `Cancel`, an all-clear, and a message that a `Cancel` or a surviving `Update` retires never count,
- * by the same rules that decide what is shown. Candidates are tested one at a time, with every other
+ * by the same rules that decide what is shown. A copy with an unreadable status lands in `unread`, and
+ * counts too: a warning with both faults must not vanish. Nothing is counted twice, because the record
+ * as published has ended and so is not in `unread`. Candidates are tested one at a time, with every other
  * record as published, so an `Update` that has itself expired still retires nothing.
  *
  * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
@@ -1907,7 +1923,8 @@ export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Dat
     }
     const withoutExpiry: NationalCapWarning = { ...warning, expires: undefined };
     const list = warnings.map((other, position) => (position === index ? withoutExpiry : other));
-    if (filterActiveCapWarnings(list, now).includes(withoutExpiry)) {
+    const { active, unread } = judgeActiveCapWarnings(list, now);
+    if (active.includes(withoutExpiry) || unread.includes(withoutExpiry)) {
       count += 1;
     }
   });

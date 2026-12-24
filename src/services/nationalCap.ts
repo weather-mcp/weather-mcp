@@ -130,6 +130,11 @@
  * count depends on the clock, so `unavailableAt` adds it on every read, cached or
  * fresh, and it is never written into the cached list or the refresh's progress.
  *
+ * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
+ * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
+ * (`judgeActiveCapWarnings`). `unavailableAt` adds this count in the same way. Its document is not
+ * cached, so a corrected file is read at the next refresh.
+ *
  * **References that leave out an ending.** A feed may set `referenceIdentifierSuffix`. The
  * publisher's edition then names the message that it replaces without the ending that the
  * edition's own identifiers carry, so the old warning would stay beside the new one until it
@@ -181,6 +186,7 @@ import {
   MAX_INDEX_ITEMS,
   countImpossibleExpiries,
   filterActiveCapWarnings,
+  judgeActiveCapWarnings,
   flattenCapAlert,
   isAllowedFeedUrl,
   isHtmlIndexBody,
@@ -197,6 +203,7 @@ import {
   collapseEqualCapCopies,
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
+import { readCapStatus } from '../utils/capStatus.js';
 import { correctMislabelledUtc } from '../utils/capMislabelledUtc.js';
 import { decodeUtf8WithLatin1Bytes } from '../utils/latin1Repair.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
@@ -1762,7 +1769,8 @@ export class NationalCapService {
    * empties when that warning expires inside the TTL.
    *
    * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
-   * impossible expiry, one warn gives their number and no upstream text.
+   * impossible expiry or an unreadable status, one warn for each fault gives their number and no
+   * upstream text.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
     const active = filterActiveCapWarnings(cached.warnings, now);
@@ -1775,12 +1783,20 @@ export class NationalCapService {
       });
       throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
     }
-    const impossibleExpiries = unavailableCount - cached.unavailableCount;
-    if (impossibleExpiries > 0) {
+    const withheld = withheldAt(cached, now, feed);
+    if (withheld.impossibleExpiry > 0) {
       logger.warn('National CAP warnings with an impossible expiry not shown', {
         country: countryCode,
-        count: impossibleExpiries,
+        count: withheld.impossibleExpiry,
         reason: 'impossible-expiry',
+        securityEvent: true
+      });
+    }
+    if (withheld.unreadableStatus > 0) {
+      logger.warn('National CAP warnings with an unreadable status not shown', {
+        country: countryCode,
+        count: withheld.unreadableStatus,
+        reason: 'unreadable-status',
         securityEvent: true
       });
     }
@@ -2218,7 +2234,9 @@ export class NationalCapService {
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
     }
 
-    if (CacheConfig.enabled) {
+    // A document with an unreadable status is read again at the next refresh, so a corrected file does
+    // not wait for the document TTL. It stays `loaded`: the read view counts it (`withheldAt`).
+    if (CacheConfig.enabled && readCapStatus(record.status) !== 'unreadable') {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
       const documentCache = this.documentCacheFor(countryCode, feed);
       documentCache.set(key, fetched, this.documentTtl(entry, feed));
@@ -2513,15 +2531,30 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
 }
 
 /**
- * The unavailable total of a list at `now`: what the refresh could not read, plus, for a feed that
- * sets `discloseImpossibleExpiry`, the warnings whose impossible expiry hides them at that instant.
+ * The loaded warnings that are not shown at `now` and may be in force, by fault: an unreadable status,
+ * on every feed, and an impossible expiry, on a feed that sets `discloseImpossibleExpiry`. No warning
+ * is in both numbers: the first needs an expiry that has not ended, the second one that has.
+ */
+function withheldAt(
+  list: CachedList,
+  now: Date,
+  feed: NationalCapFeed
+): { impossibleExpiry: number; unreadableStatus: number } {
+  return {
+    impossibleExpiry: feed.discloseImpossibleExpiry === true ? countImpossibleExpiries(list.warnings, now) : 0,
+    unreadableStatus: judgeActiveCapWarnings(list.warnings, now).unread.length
+  };
+}
+
+/**
+ * The unavailable total of a list at `now`: what the refresh could not read, plus the loaded warnings
+ * that a fault hides at that instant (`withheldAt`).
  * Every reader of the total uses this one function with the instant it filters at, so the count, the
  * empty-view refusal and the cache decision agree. Computed on each read and never stored (G6).
  */
 function unavailableAt(list: CachedList, now: Date, feed: NationalCapFeed): number {
-  return feed.discloseImpossibleExpiry === true
-    ? list.unavailableCount + countImpossibleExpiries(list.warnings, now)
-    : list.unavailableCount;
+  const { impossibleExpiry, unreadableStatus } = withheldAt(list, now, feed);
+  return list.unavailableCount + impossibleExpiry + unreadableStatus;
 }
 
 /**
