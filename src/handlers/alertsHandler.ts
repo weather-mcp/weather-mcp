@@ -66,6 +66,7 @@ import {
   isMeteoAlarmCountry,
   isMeteoAlarmNonWarning
 } from '../services/meteoalarm.js';
+import type { MeteoAlarmCountryFeed } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
@@ -775,6 +776,26 @@ function appendedMarineSection(marine: MarineReadResult): string {
 }
 
 /**
+ * The link and the disclaimer that MeteoAlarm's terms ask of every redistributor (section 5, read
+ * 2026-12-24). The quoted part is MeteoAlarm's own text: do not reword it. Printed for a short-list country
+ * only; the other countries' answers have neither.
+ */
+const METEOALARM_DELAY_NOTICE =
+  '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org."*';
+
+/** What MeteoAlarm's short list leaves out, on every answer made from it, with or without warnings. */
+function shortListNote(feed: MeteoAlarmCountryFeed, listUpdated: string | undefined): string {
+  const updated = formatPublishedTime(listUpdated);
+  const page = feed.officialPages
+    ? ` For all warnings, see ${feed.service ?? 'the national weather service'}: ${feed.officialPages}`
+    : '';
+  return (
+    `*This answer uses MeteoAlarm's short list for ${withArticle(feed.name)}${updated ? ` (updated ${updated})` : ''}. ` +
+    `The list leaves out warnings that start after tomorrow and warnings with no end time.${page}*\n\n`
+  );
+}
+
+/**
  * MeteoAlarm (Europe) renderer — CAP-shaped, so visually close to the NOAA
  * blocks. Licence terms honoured here: CAP text verbatim, the issue time
  * always shown, EUMETNET – MeteoAlarm + national service attribution.
@@ -798,6 +819,11 @@ function appendedMarineSection(marine: MarineReadResult): string {
  * neither count. One line above the verdict states how many there were, at
  * every detail level, and an answer that lists nothing then has ℹ️ and never
  * ✅. It is a disclosure on an answer, so there is no `isError`.
+ *
+ * A country read from MeteoAlarm's short list (`feed.source === 'atom'`, the Netherlands) **never has a
+ * ✅**: that list leaves out some warnings. Each such answer says so above the verdict, with the time of the
+ * list and the warning pages of the national service. The test is on `feed.source`, never on `listUpdated`, so a
+ * missing time cannot bring the ✅ back.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -819,6 +845,7 @@ async function handleMeteoAlarmAlerts(
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
   const unreadableCount = warnings.unreadableCount ?? 0;
+  const shortList = feed?.source === 'atom';
 
   // Partition once, before any cap: only warnings are listed or counted. The
   // service keeps every active entry (its cache stays unfiltered, G6), so the
@@ -858,8 +885,14 @@ async function handleMeteoAlarmAlerts(
     output += `⚠️ *${unreadableCount} ${unreadableCount === 1 ? 'entry' : 'entries'} in the MeteoAlarm feed could not be read and ${unreadableCount === 1 ? 'is' : 'are'} not shown — this is not an all-clear.*\n\n`;
   }
 
+  if (shortList) {
+    output += shortListNote(feed, warnings.listUpdated);
+  }
+
   if (listed.length === 0) {
-    if (floods !== undefined) {
+    if (shortList && unreadableCount === 0) {
+      output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n\n`;
+    } else if (floods !== undefined) {
       output += unreadableCount > 0
         ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
         : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
@@ -979,6 +1012,9 @@ async function handleMeteoAlarmAlerts(
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
   output += `---\n`;
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
+  if (shortList) {
+    output += `${METEOALARM_DELAY_NOTICE}\n`;
+  }
   if (floods) {
     output += `${EA_FLOOD_FOOTER}\n`;
   }
