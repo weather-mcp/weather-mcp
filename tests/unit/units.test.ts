@@ -6,19 +6,13 @@ import {
   kphToMph,
   knotsToMph,
   pascalsToInHg,
-  pascalsToMb,
   metersToMiles,
   mpsToMph,
   cubicMetersPerSecondToCubicFeetPerSecond,
   extractValue,
   formatTemperature,
   formatWindSpeed,
-  formatVisibility,
   formatPressure,
-  formatPercentage,
-  formatWindDirection,
-  formatDateTime,
-  formatDate,
   windDirectionFromDegrees,
   relativeHumidityFromDewpoint,
 } from '../../src/utils/units.js';
@@ -164,20 +158,6 @@ describe('Unit Conversions', () => {
         expect(pascalsToInHg(100000)).toBeCloseTo(29.53, 2);
       });
     });
-
-    describe('pascalsToMb', () => {
-      it('should convert 100000 Pa to 1000 mb', () => {
-        expect(pascalsToMb(100000)).toBe(1000);
-      });
-
-      it('should convert 101325 Pa to 1013.25 mb', () => {
-        expect(pascalsToMb(101325)).toBe(1013.25);
-      });
-
-      it('should convert 0 Pa to 0 mb', () => {
-        expect(pascalsToMb(0)).toBe(0);
-      });
-    });
   });
 
   describe('Value Extraction', () => {
@@ -252,23 +232,6 @@ describe('Unit Conversions', () => {
       });
     });
 
-    describe('formatVisibility', () => {
-      it('should format meters to miles', () => {
-        const qv = { value: 16093.4, unitCode: 'wmoUnit:m' };
-        expect(formatVisibility(qv)).toContain('10.0 miles');
-      });
-
-      it('should return N/A for null values', () => {
-        expect(formatVisibility(undefined)).toBe('N/A');
-      });
-
-      it('should format to one decimal place', () => {
-        const qv = { value: 8046.7, unitCode: 'wmoUnit:m' };
-        const result = formatVisibility(qv);
-        expect(result).toMatch(/\d+\.\d miles/);
-      });
-    });
-
     describe('formatPressure', () => {
       it('should format Pascals to inHg', () => {
         const qv = { value: 101325, unitCode: 'wmoUnit:Pa' };
@@ -285,61 +248,6 @@ describe('Unit Conversions', () => {
         const qv = { value: 100000, unitCode: 'wmoUnit:Pa' };
         const result = formatPressure(qv);
         expect(result).toMatch(/\d+\.\d{2} inHg/);
-      });
-    });
-
-    describe('formatPercentage', () => {
-      it('should format percentage values', () => {
-        const qv = { value: 75.5, unitCode: 'wmoUnit:percent' };
-        expect(formatPercentage(qv)).toBe('76%');
-      });
-
-      it('should return N/A for null values', () => {
-        expect(formatPercentage(undefined)).toBe('N/A');
-      });
-
-      it('should round to nearest whole number', () => {
-        expect(formatPercentage({ value: 33.3, unitCode: 'wmoUnit:percent' })).toBe('33%');
-        expect(formatPercentage({ value: 66.7, unitCode: 'wmoUnit:percent' })).toBe('67%');
-      });
-    });
-
-    describe('formatWindDirection', () => {
-      it('should convert 0 degrees to N', () => {
-        const qv = { value: 0, unitCode: 'wmoUnit:degree_(angle)' };
-        expect(formatWindDirection(qv)).toBe('N');
-      });
-
-      it('should convert 90 degrees to E', () => {
-        const qv = { value: 90, unitCode: 'wmoUnit:degree_(angle)' };
-        expect(formatWindDirection(qv)).toBe('E');
-      });
-
-      it('should convert 180 degrees to S', () => {
-        const qv = { value: 180, unitCode: 'wmoUnit:degree_(angle)' };
-        expect(formatWindDirection(qv)).toBe('S');
-      });
-
-      it('should convert 270 degrees to W', () => {
-        const qv = { value: 270, unitCode: 'wmoUnit:degree_(angle)' };
-        expect(formatWindDirection(qv)).toBe('W');
-      });
-
-      it('should handle intermediate directions', () => {
-        expect(formatWindDirection({ value: 45, unitCode: 'wmoUnit:degree_(angle)' })).toBe('NE');
-        expect(formatWindDirection({ value: 135, unitCode: 'wmoUnit:degree_(angle)' })).toBe('SE');
-        expect(formatWindDirection({ value: 225, unitCode: 'wmoUnit:degree_(angle)' })).toBe('SW');
-        expect(formatWindDirection({ value: 315, unitCode: 'wmoUnit:degree_(angle)' })).toBe('NW');
-      });
-
-      it('should return Variable for null values', () => {
-        expect(formatWindDirection(undefined)).toBe('Variable');
-        expect(formatWindDirection({ value: null, unitCode: 'wmoUnit:degree_(angle)' })).toBe('Variable');
-      });
-
-      it('should handle 360 degrees (wraps to N)', () => {
-        const qv = { value: 360, unitCode: 'wmoUnit:degree_(angle)' };
-        expect(formatWindDirection(qv)).toBe('N');
       });
     });
 
@@ -382,43 +290,6 @@ describe('Unit Conversions', () => {
         expect(relativeHumidityFromDewpoint(10, 20)).toBe(100);
       });
     });
-
-    describe('formatDateTime', () => {
-      it('should format ISO string to readable date/time', () => {
-        const result = formatDateTime('2024-01-15T12:00:00Z');
-        expect(result).toContain('Jan');
-        expect(result).toContain('15');
-      });
-
-      it('should include time components', () => {
-        const result = formatDateTime('2024-06-20T14:30:00Z');
-        expect(result).toMatch(/\d{1,2}:\d{2}/); // Contains time
-      });
-
-      it('should handle different ISO formats', () => {
-        expect(() => formatDateTime('2024-01-15T12:00:00.000Z')).not.toThrow();
-        expect(() => formatDateTime('2024-01-15T12:00:00+00:00')).not.toThrow();
-      });
-    });
-
-    describe('formatDate', () => {
-      it('should format ISO string to readable date only', () => {
-        const result = formatDate('2024-01-15T12:00:00Z');
-        expect(result).toContain('January');
-        expect(result).toContain('15');
-        expect(result).toContain('2024');
-      });
-
-      it('should include day of week', () => {
-        const result = formatDate('2024-01-15T00:00:00Z');
-        expect(result).toMatch(/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/);
-      });
-
-      it('should not include time components', () => {
-        const result = formatDate('2024-06-20T14:30:00Z');
-        expect(result).not.toMatch(/\d{1,2}:\d{2}/);
-      });
-    });
   });
 
   describe('Edge Cases', () => {
@@ -438,7 +309,6 @@ describe('Unit Conversions', () => {
     it('should handle zero in formatters', () => {
       expect(formatTemperature({ value: 0, unitCode: 'wmoUnit:degC' })).toBe('32°F');
       expect(formatWindSpeed({ value: 0, unitCode: 'wmoUnit:m_s-1' })).toBe('0 mph');
-      expect(formatPercentage({ value: 0, unitCode: 'wmoUnit:percent' })).toBe('0%');
     });
 
     it('should handle undefined unitCode in formatters', () => {
@@ -453,7 +323,6 @@ describe('Unit Conversions', () => {
       expect(metersToFeet(0)).toBe(0);
       expect(kphToMph(0)).toBe(0);
       expect(pascalsToInHg(0)).toBe(0);
-      expect(pascalsToMb(0)).toBe(0);
     });
 
     it('should handle typical weather values', () => {

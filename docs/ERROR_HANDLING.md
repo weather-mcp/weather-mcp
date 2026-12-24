@@ -111,6 +111,10 @@ have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
+A warning from any national feed whose CAP `status` cannot be read is counted in the same way for as
+long as it would be in force, because it can be a real warning or a test. The answer shows no ✅, and
+it is not an error result. The file is read again at the next refresh, so a corrected one is shown.
+
 They also cover warnings that SMN Argentina refuses because of its request limit. After
 a refusal the server asks for no warning document for 11 minutes, because each request
 during a refusal makes it last longer. The warnings that it did not ask for are counted
@@ -217,6 +221,42 @@ the Open-Meteo archive with its note, because its rows name no station.
 
 An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
 kept, so the next call asks again.
+
+#### Empty Forecast (no periods)
+
+NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
+as a failed forecast: no period in the answer has a temperature that can be read, or no period in the days you
+asked for holds a value that your call prints. The hourly forecast does not print the long text, for example. With
+`source: "noaa"` the tool's error result is:
+
+```
+NOAA API Error: NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".
+```
+
+What the empty page could still show stands above that text: a life-threatening alert, the SPC outlook
+lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. One line
+names what is not shown and says that this is not an all-clear:
+
+```
+*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*
+```
+
+The line always names the snow and ice amounts. It names the severe weather chances and the CPC
+outlook when the page would have had them, and the solar section, which comes from Open-Meteo, when you asked for it. The same text stands above the error when NOAA was empty on
+`auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
+
+On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
+respond, under a note that NOAA could not provide its forecast. The request is not retried. An
+answer with no usable period at all is not kept, so the next call asks NOAA again. The server then logs one warning
+(`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
+
+When only some of a forecast is missing, the rest is shown. A period with no wind, temperature,
+rain chance, humidity or short forecast that can be read leaves out that line. A temperature with no
+unit is left out too. A missing line is not a statement about the weather, and it writes no log line, with
+one exception: when no period has a wind that can be read, the server logs one warning
+(`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
+has the heading `Time not given`. A time with no date, or a date that the calendar does not have, such as 30 February, counts
+as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
 
 #### Invalid Point (400 error)
 
@@ -790,7 +830,9 @@ omitted: wait expired`. No line carries a coordinate, a region or a request URL.
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
-there, read EUMETNET's MeteoAlarm country feed. Each MeteoAlarm call retries a rate limit (429), a
+there, read EUMETNET's MeteoAlarm country feed. The overseas places of France, the Netherlands and
+Norway (Réunion, Bonaire, Svalbard and others) do not read it: without a Google key they get a
+not-covered answer, which is not an error and not an all-clear. Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
 either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
@@ -819,6 +861,10 @@ MeteoAlarm feed returned an unexpected shape
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised fetch is always an error and never an empty "no alerts" answer.
 
+An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
+call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
+MeteoAlarm.
+
 **Environment Agency flood warnings (Great Britain).** For a point in Great Britain, the
 Environment Agency flood warnings request starts beside the MeteoAlarm request. It is not retried.
 Its failure does not fail the call: the `## Flood warnings — Environment Agency (England)` section
@@ -839,9 +885,11 @@ With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless 
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
 that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
-all-clear, and it says so. When that point is also within 41–84° N, 141–52° W, Environment Canada's
-marine zones are read as well and their section follows Google's answer; a failed marine read there
-is the failure line above, not an error result, and a Google failure still fails the call. No call is retried.
+all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway,
+where an empty answer is not an all-clear either. When a point with no known country is also
+within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
+follows Google's answer; a failed marine read there is the failure line above, not an error result,
+and a Google failure still fails the call. No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert
@@ -2006,8 +2054,10 @@ is not an all-clear.*` A list with no usable row is an error. A reading counts a
 The Environment Agency can also answer with status 200 and no usable list, for example a maintenance
 page. For the station list and the readings, that is an error response:
 `Environment Agency flood-monitoring response is not usable`. It covers an empty body, an answer with no list, a list in
-which no entry is usable, and a station list with unreadable entries in which no readable station is a
-river gauge. Such an answer is not kept, so the next call asks again. An empty station list is still a
+which no entry is usable, and a station list with unreadable entries in which no readable river gauge
+is inside the search radius (a gauge with no position counts as inside). A station that sends a river name which
+cannot be read is an unreadable entry too, and so is one whose published position cannot be right (outside
+Great Britain and the Channel Islands, or more than twice the radius away). Such an answer is not kept, so the next call asks again. An empty station list is still a
 real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render.
 
 ### German River Gauge Section Failures

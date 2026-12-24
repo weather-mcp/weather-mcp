@@ -125,13 +125,13 @@ function service(feed: NationalCapFeed): NationalCapService {
   return new NationalCapService({ feeds: { nz: feed }, now: () => new Date(clock) });
 }
 
-async function alerts(cap: NationalCapService): Promise<{ text: string; isError: unknown }> {
+async function alerts(cap: NationalCapService, point = POINT): Promise<{ text: string; isError: unknown }> {
   const google = {
     isKeyAvailable: vi.fn(() => true),
     getPublicAlerts: vi.fn(async () => ({ alerts: [], covered: true }))
   };
   const out = await handleGetAlerts(
-    { ...POINT },
+    { ...point },
     { getAlerts: vi.fn(async () => ({ features: [] })) } as unknown as NOAAService,
     { get: vi.fn(() => undefined), getAll: vi.fn(() => ({})) } as unknown as LocationStore,
     { search: vi.fn(async () => []) } as unknown as GeocodingService,
@@ -163,6 +163,8 @@ function impossibleWarns(): unknown[] {
 
 const COUNT_LINE =
   '⚠️ *1 alert in the MetService feed could not be loaded and is not shown — this is not an all-clear for those alerts.*';
+const UNCERTAIN_LINE =
+  '⚠️ *The end time of 1 warning in the MetService feed is not certain, so the warning counts as still in force — this is not an all-clear.*';
 const NONE_IN_FORCE = 'ℹ️ **No alert in force among those that could be read.**';
 const ALL_CLEAR = '✅ **No active weather alerts for your location in New Zealand.**';
 const SHAPE_ERROR = 'MetService alert feed index has an unexpected shape';
@@ -306,6 +308,34 @@ describe('under an index envelope that is not quiet', () => {
 
     expect(await rejection(alerts(cap))).toBe(SHAPE_ERROR);
     expect(indexRequests()).toBe(2);
+  });
+});
+
+// 30 February: `Date` reads 2 March, which is before the `sent` of 3 March. The warning is listed,
+// because its expiry names no certain moment, and a sentence of its own takes the all-clear away.
+describe('a warning whose expiry is no certain moment', () => {
+  const doc = capDoc('early-1', { sent: '2026-03-03T09:00:00+00:00', expires: '2026-02-30T10:00:00+00:00' });
+  beforeEach(() => {
+    clock = Date.parse('2026-03-03T12:00:00Z');
+  });
+
+  it('elsewhere in the country: the line that names it, the uncertain end and no all-clear', async () => {
+    serve({ 'early-1': doc });
+    const { text } = await alerts(service(WITH_SETTING), { latitude: -36.85, longitude: 174.76 });
+    expect(text).toContain('1 active warning elsewhere in New Zealand');
+    expect(text).toContain(UNCERTAIN_LINE);
+    expect(text).not.toContain('could not be loaded');
+    expect(text).not.toContain('✅');
+    expect(impossibleWarns()).toEqual([]);
+  });
+
+  it('at the place: the warning is listed, with no all-clear', async () => {
+    serve({ 'early-1': doc });
+    const { text } = await alerts(service(WITH_SETTING));
+    expect(text).toContain('Early expiry headline');
+    expect(text).toContain(UNCERTAIN_LINE);
+    expect(text).not.toContain('could not be loaded');
+    expect(text).not.toContain('✅');
   });
 });
 

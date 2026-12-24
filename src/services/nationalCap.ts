@@ -129,6 +129,13 @@
  * (`countImpossibleExpiries`), so the answer says that it is not an all-clear. The
  * count depends on the clock, so `unavailableAt` adds it on every read, cached or
  * fresh, and it is never written into the cached list or the refresh's progress.
+ * On such a feed a warning whose `expires` names no certain moment is listed, and `readView` counts it in
+ * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
+ *
+ * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
+ * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
+ * (`judgeActiveCapWarnings`). `unavailableAt` adds this count in the same way. Its document is not
+ * cached, so a corrected file is read at the next refresh.
  *
  * **References that leave out an ending.** A feed may set `referenceIdentifierSuffix`. The
  * publisher's edition then names the message that it replaces without the ending that the
@@ -181,6 +188,7 @@ import {
   MAX_INDEX_ITEMS,
   countImpossibleExpiries,
   filterActiveCapWarnings,
+  judgeActiveCapWarnings,
   flattenCapAlert,
   isAllowedFeedUrl,
   isHtmlIndexBody,
@@ -195,8 +203,10 @@ import {
   capIdentityKey,
   capMessageSignature,
   collapseEqualCapCopies,
+  hasUncertainExpiry,
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
+import { readCapStatus } from '../utils/capStatus.js';
 import { correctMislabelledUtc } from '../utils/capMislabelledUtc.js';
 import { decodeUtf8WithLatin1Bytes } from '../utils/latin1Repair.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
@@ -215,22 +225,9 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, each set only on the entries that name it (`ph` sets only
- * `polygonSource: 'none'` and `hostPathPrefixes`, the paths of its second host, `id` sets `strictIndexShape` and `appendAccessDate`, and `in` sets only `htmlIndexFallback`, so
- * PH's Atom index and IN's RSS index are read by the default rules):
- * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
- * `indexMaxAgeDays` (drop index entries provably older than the
- * window, before the item cap; a missing stamp is kept), `maxIndexItems` (the item cap itself,
- * default `MAX_INDEX_ITEMS`, 200; set on `ar` only), `documentRefusalPauseMinutes` (request no
- * document for this long after the last HTTP 429 on one; set on `ar` only), `interleaveSeries` (read one
- * document of each series in turn, not in index order; set on `ar` only), `maxPointsPerRing`
- * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
- * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
- * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `utcStampedAs` (the local label that the publisher puts on UTC times; each document must prove the fault before its times are corrected) is set on `ar` only. `repairLatin1Bytes` (read each byte that is not valid UTF-8 as Latin-1) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh`. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb`, `ng` and `tz`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc`, `qa`, `bh` and `tz`. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` and `bh`. `documentFetchConcurrency` (default
- * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
- * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
- * cap (the raw text one refresh holds in flight) stays bounded.
+ * The comment of each field in `NationalCapFeed` (`src/types/cap.ts`) says what the setting does and
+ * when to set it. The entries below show which feed sets it. A setting that an entry leaves out has its
+ * default.
  *
  * `allowedHosts`/`allowedPathPrefixes` are required by the type, so a feed
  * cannot be added without an allowlist. The path prefixes are deliberately
@@ -1650,6 +1647,7 @@ export class NationalCapService {
     let unavailableCount = 0;
     let polygonUnavailableCount = 0;
     let limitedCount = 0;
+    let uncertainEndCount = 0;
     let indexTrimmed = false;
 
     outcomes.forEach((outcome, index) => {
@@ -1673,6 +1671,7 @@ export class NationalCapService {
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;
+      uncertainEndCount += result.uncertainEndCount ?? 0;
       // A trimmed index in one language can have lost a warning, so it holds for the whole answer.
       indexTrimmed = indexTrimmed || result.indexTrimmed;
       documentOutcomes.loaded += result.documentOutcomes?.loaded ?? 0;
@@ -1689,6 +1688,7 @@ export class NationalCapService {
       indexTrimmed,
       documentOutcomes,
       ...(limitedCount > 0 ? { limitedCount } : {}),
+      ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
   }
@@ -1762,7 +1762,9 @@ export class NationalCapService {
    * empties when that warning expires inside the TTL.
    *
    * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
-   * impossible expiry, one warn gives their number and no upstream text.
+   * impossible expiry or an unreadable status, one warn for each fault gives their number and no
+   * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in `active`, so
+   * they never decide the refusal or the caching of an empty view.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
     const active = filterActiveCapWarnings(cached.warnings, now);
@@ -1775,12 +1777,30 @@ export class NationalCapService {
       });
       throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
     }
-    const impossibleExpiries = unavailableCount - cached.unavailableCount;
-    if (impossibleExpiries > 0) {
+    const withheld = withheldAt(cached, now, feed);
+    if (withheld.impossibleExpiry > 0) {
       logger.warn('National CAP warnings with an impossible expiry not shown', {
         country: countryCode,
-        count: impossibleExpiries,
+        count: withheld.impossibleExpiry,
         reason: 'impossible-expiry',
+        securityEvent: true
+      });
+    }
+    if (withheld.unreadableStatus > 0) {
+      logger.warn('National CAP warnings with an unreadable status not shown', {
+        country: countryCode,
+        count: withheld.unreadableStatus,
+        reason: 'unreadable-status',
+        securityEvent: true
+      });
+    }
+    const uncertainEndCount =
+      feed.discloseImpossibleExpiry === true ? active.filter(hasUncertainExpiry).length : 0;
+    if (uncertainEndCount > 0) {
+      logger.warn('National CAP warnings with an uncertain expiry listed as in force', {
+        country: countryCode,
+        count: uncertainEndCount,
+        reason: 'uncertain-expiry',
         securityEvent: true
       });
     }
@@ -1803,7 +1823,8 @@ export class NationalCapService {
       polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
       // A copy: the cached counts are never handed to a caller to mutate.
       documentOutcomes: { ...cached.documentOutcomes },
-      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {})
+      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {}),
+      ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
     };
   }
 
@@ -2218,7 +2239,9 @@ export class NationalCapService {
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
     }
 
-    if (CacheConfig.enabled) {
+    // A document with an unreadable status is read again at the next refresh, so a corrected file does
+    // not wait for the document TTL. It stays `loaded`: the read view counts it (`withheldAt`).
+    if (CacheConfig.enabled && readCapStatus(record.status) !== 'unreadable') {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
       const documentCache = this.documentCacheFor(countryCode, feed);
       documentCache.set(key, fetched, this.documentTtl(entry, feed));
@@ -2513,15 +2536,31 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
 }
 
 /**
- * The unavailable total of a list at `now`: what the refresh could not read, plus, for a feed that
- * sets `discloseImpossibleExpiry`, the warnings whose impossible expiry hides them at that instant.
+ * The loaded warnings that are not shown at `now` and may be in force, by fault: an unreadable status,
+ * on every feed, and an impossible expiry, on a feed that sets `discloseImpossibleExpiry`. No warning
+ * is in both numbers, and none of them is in the active view: `countImpossibleExpiries` takes only a
+ * record that the list as published neither shows nor counts for its status.
+ */
+function withheldAt(
+  list: CachedList,
+  now: Date,
+  feed: NationalCapFeed
+): { impossibleExpiry: number; unreadableStatus: number } {
+  return {
+    impossibleExpiry: feed.discloseImpossibleExpiry === true ? countImpossibleExpiries(list.warnings, now) : 0,
+    unreadableStatus: judgeActiveCapWarnings(list.warnings, now).unread.length
+  };
+}
+
+/**
+ * The unavailable total of a list at `now`: what the refresh could not read, plus the loaded warnings
+ * that a fault hides at that instant (`withheldAt`).
  * Every reader of the total uses this one function with the instant it filters at, so the count, the
  * empty-view refusal and the cache decision agree. Computed on each read and never stored (G6).
  */
 function unavailableAt(list: CachedList, now: Date, feed: NationalCapFeed): number {
-  return feed.discloseImpossibleExpiry === true
-    ? list.unavailableCount + countImpossibleExpiries(list.warnings, now)
-    : list.unavailableCount;
+  const { impossibleExpiry, unreadableStatus } = withheldAt(list, now, feed);
+  return list.unavailableCount + impossibleExpiry + unreadableStatus;
 }
 
 /**

@@ -272,23 +272,6 @@ export function formatPressureQV(
 // ---------------------------------------------------------------------------
 
 /**
- * Format the time-of-day portion of a Date according to the preferred clock
- * format (12h vs 24h), optionally in a specific IANA timezone.
- */
-export function formatClockTime(
-  date: Date,
-  prefs: UnitPreferences,
-  timeZone?: string
-): string {
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: prefs.timeFormat === '12h',
-    ...(timeZone ? { timeZone } : {}),
-  });
-}
-
-/**
  * Format a Luxon DateTime's time-of-day honoring the 12h/24h preference.
  * Used for sunrise/sunset lines that are parsed with an explicit zone.
  */

@@ -60,8 +60,9 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { capTextSignature, filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
-import type { CapReference } from './capActiveFilter.js';
+import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
+import { isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -306,25 +307,6 @@ function atomAuthor(value: unknown): string | undefined {
     return asString(value.name);
   }
   return asString(value);
-}
-
-/**
- * Whether an ISO-like stamp's leading `YYYY-MM-DD` names a real calendar date. The digits are
- * rebuilt as a UTC midnight and read back, so the stamp's own offset never enters the check.
- * A stamp with no ISO date prefix (RFC 822) is not this check's concern and passes.
- */
-function isoDatePartRoundTrips(text: string): boolean {
-  const match = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  if (!match) {
-    return true;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const rebuilt = new Date(Date.UTC(year, month - 1, day));
-  return (
-    rebuilt.getUTCFullYear() === year && rebuilt.getUTCMonth() === month - 1 && rebuilt.getUTCDate() === day
-  );
 }
 
 /**
@@ -1393,6 +1375,15 @@ function parseAreaArray(value: unknown): CapAlertArea[] {
   }));
 }
 
+/**
+ * The text of an element, or `''` when it is there in a form that has no plain text of its own: with an
+ * attribute, repeated, or with a child. Only an absent element is `undefined`. An `Update` with no
+ * `expires` ends the warning that it names, so an unusual element must not read as none.
+ */
+function presentText(value: unknown): string | undefined {
+  return value === undefined || typeof value === 'string' ? value : '';
+}
+
 function parseInfo(node: RawRecord): CapAlertInfo {
   return {
     language: asString(node.language),
@@ -1403,7 +1394,7 @@ function parseInfo(node: RawRecord): CapAlertInfo {
     certainty: asString(node.certainty),
     effective: asString(node.effective),
     onset: asString(node.onset),
-    expires: asString(node.expires),
+    expires: presentText(node.expires),
     senderName: asString(node.senderName),
     headline: asString(node.headline),
     description: asString(node.description),
@@ -1421,11 +1412,42 @@ function parseInfoArray(value: unknown): CapAlertInfo[] {
   return value.filter(isPlainObject).map(parseInfo);
 }
 
+/** The one text of an element that has attributes or is repeated, or `''` when there is none. */
+function sharedText(value: unknown): string {
+  if (Array.isArray(value)) {
+    const texts = new Set(value.map(sharedText));
+    return texts.size === 1 ? [...texts][0] : '';
+  }
+  if (isPlainObject(value)) {
+    return isStructuredMember(value) ? '' : asString(value['#text']) ?? '';
+  }
+  return asString(value) ?? '';
+}
+
+/**
+ * The text of the `status` element. The parser gives a string for a plain element, an object for one
+ * with an attribute or a child, and an array for one that is repeated. `asString` would read the last
+ * two as absent, and an absent status is `Actual`: a `Test` with an attribute would then print as a
+ * real warning, and a `Test` cancellation in that form would end one.
+ *
+ * Absent stays `undefined`, and a plain element is its text. An element in an unusual form is read
+ * only when its one text is `Actual`. Every other one gives `''`, which `readCapStatus` calls
+ * unreadable, so the message is counted as not loaded. That holds for `Test` too: a message in this
+ * form printed before, so it does not vanish without a count.
+ */
+function statusText(value: unknown): string | undefined {
+  if (value === undefined || typeof value === 'string') {
+    return value;
+  }
+  return sharedText(value) === 'Actual' ? 'Actual' : '';
+}
+
 /**
  * Parse a CAP alert document. Root must be `alert` (any namespace prefix
  * already stripped) — else throws. `info[]`/`area[]`/`parameter[]`/
  * `polygon[]` are always arrays, never `undefined`, whether the source XML
- * had zero, one, or many.
+ * had zero, one, or many. `status` is read by `statusText`: absent only when
+ * the element is absent.
  */
 export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
@@ -1438,7 +1460,7 @@ export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocume
     identifier: asString(alert.identifier),
     sender: asString(alert.sender),
     sent: asString(alert.sent),
-    status: asString(alert.status),
+    status: statusText(alert.status),
     msgType: asString(alert.msgType),
     scope: asString(alert.scope),
     references: asString(alert.references),
@@ -1805,13 +1827,15 @@ export function flattenCapAlert(
 
 /**
  * Read-time filter pipeline, in this exact order:
- *  1-5. the shared CAP lifecycle core, `filterCapLifecycle`
+ *  1-5. the shared CAP lifecycle core, `judgeCapLifecycle`
  *     (`src/utils/capActiveFilter.ts`): an `Actual` `Cancel` retires the
- *     message each reference names, expired or not; then drop `status` present
- *     and ≠ `'Actual'`, drop `msgType === 'Cancel'`, drop expired `expires`
- *     (unparseable/missing → keep), build the superseded set from every
- *     *surviving* `msgType === 'Update'` — including `AllClear` ones — and
- *     drop superseded and cancelled;
+ *     message each reference names, expired or not; then drop the statuses
+ *     `Test`, `Exercise`, `System` and `Draft`, put an unreadable status in the
+ *     `unread` list (`judgeActiveCapWarnings`), drop `msgType === 'Cancel'`, drop expired `expires`
+ *     (missing, or no certain moment → keep), build the superseded set from every
+ *     *surviving* `msgType === 'Update'` — including `AllClear` ones, but not
+ *     one whose own `expires` names no certain moment — and drop superseded
+ *     and cancelled;
  *  6. **last**, drop `responseType` containing `'AllClear'`.
  *
  * Supersession and step 6 must run in this order: dropping AllClear before building the
@@ -1832,9 +1856,22 @@ export function flattenCapAlert(
  * a warning that was ended shows until it expires.
  */
 export function filterActiveCapWarnings(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
-  return filterCapLifecycle(warnings, now, capTextSignature).filter(
-    warning => !(warning.responseType ?? []).includes('AllClear')
-  );
+  return judgeActiveCapWarnings(warnings, now).active;
+}
+
+/**
+ * The two lists of the pipeline above, both without `AllClear`. `active` is what
+ * `filterActiveCapWarnings` returns. `unread` holds the warnings that would be in it if their
+ * unreadable status were `Actual` (`judgeCapLifecycle`). They are not shown, because the word can be a
+ * damaged `Test`. A caller counts them as not loaded and gives no all-clear.
+ */
+export function judgeActiveCapWarnings(
+  warnings: NationalCapWarning[],
+  now: Date
+): CapLifecycleView<NationalCapWarning> {
+  const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
+  const isWarning = (warning: NationalCapWarning): boolean => !(warning.responseType ?? []).includes('AllClear');
+  return { active: active.filter(isWarning), unread: unread.filter(isWarning) };
 }
 
 /** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */
@@ -1846,14 +1883,21 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  * earlier one, so the place may be under a warning that `filterActiveCapWarnings` has dropped, and
  * the caller must not read the empty list as an all-clear.
  *
- * A record is a candidate when `sent` and `expires` both parse, `expires <= sent`, `expires <= now`
- * (a future `expires` is still in force and already listed) and `now` is less than
+ * A record is a candidate when `sent` and `expires` can both be read, `expires <= sent`,
+ * `expires <= now` (a future `expires` is still in force and already listed) and `now` is less than
  * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
  *
+ * Both times are read by `Date`, more loosely than the lifecycle filter reads `expires`
+ * (`capInstantMs`), so a record with an uncertain `expires` can pass this test and still be in one of
+ * the two lists. The list as published is therefore judged first, and only a record in neither list is
+ * a candidate. One in `active` is shown, and its uncertain end has a count of its own
+ * (`hasUncertainExpiry`). One in `unread` is already counted for its status. Nothing is counted twice.
+ *
  * A candidate counts when it would be in force without its expiry: that one record is replaced by a
- * copy with no `expires`, and `filterActiveCapWarnings` judges the whole list. So a `Test`, a
+ * copy with no `expires`, and `judgeActiveCapWarnings` judges the whole list. So a `Test`, a
  * `Cancel`, an all-clear, and a message that a `Cancel` or a surviving `Update` retires never count,
- * by the same rules that decide what is shown. Candidates are tested one at a time, with every other
+ * by the same rules that decide what is shown. A copy with an unreadable status lands in `unread`, and
+ * counts too: a warning with both faults must not vanish. Candidates are tested one at a time, with every other
  * record as published, so an `Update` that has itself expired still retires nothing.
  *
  * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
@@ -1861,12 +1905,14 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  */
 export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Date): number {
   const nowMs = now.getTime();
+  const published = judgeActiveCapWarnings(warnings, now);
+  const placed = new Set([...published.active, ...published.unread]);
   let count = 0;
   warnings.forEach((warning, index) => {
-    if (!warning.sent || !warning.expires) {
+    if (!warning.sent || !warning.expires || placed.has(warning)) {
       return;
     }
-    // Read as the lifecycle filter reads `expires`. An unparseable time is NaN and fails every test.
+    // An unparseable time is NaN and fails every test.
     const sentMs = new Date(warning.sent).getTime();
     const expiresMs = new Date(warning.expires).getTime();
     const isCandidate =
@@ -1876,7 +1922,8 @@ export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Dat
     }
     const withoutExpiry: NationalCapWarning = { ...warning, expires: undefined };
     const list = warnings.map((other, position) => (position === index ? withoutExpiry : other));
-    if (filterActiveCapWarnings(list, now).includes(withoutExpiry)) {
+    const { active, unread } = judgeActiveCapWarnings(list, now);
+    if (active.includes(withoutExpiry) || unread.includes(withoutExpiry)) {
       count += 1;
     }
   });

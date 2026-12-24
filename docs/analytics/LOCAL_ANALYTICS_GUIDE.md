@@ -139,7 +139,7 @@ ANALYTICS_LEVEL=detailed
 - Hashed session ID (16 hex characters, salted SHA-256 of a per-process ID)
 - Sequence number for workflow tracking
 
-The event schema reserves further fields (service, cache hit, retry count, country, parameters) that the server does not currently fill at any level.
+The event schema reserves further fields (service, cache hit, retry count, country) that the server does not currently fill at any level.
 
 ## Privacy Guarantees
 

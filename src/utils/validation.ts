@@ -122,25 +122,6 @@ export function validateLongitude(lon: unknown): asserts lon is number {
 }
 
 /**
- * Validate coordinate pair
- * @param args - Arguments object potentially containing coordinates
- * @returns Validated coordinates
- * @throws {Error} If coordinates are invalid
- */
-export function validateCoordinates(args: unknown): { latitude: number; longitude: number } {
-  if (typeof args !== 'object' || args === null) {
-    throw new Error('Invalid arguments: expected object with latitude and longitude');
-  }
-
-  const { latitude, longitude } = args as Record<string, unknown>;
-
-  validateLatitude(latitude);
-  validateLongitude(longitude);
-
-  return { latitude, longitude };
-}
-
-/**
  * Validate a positive integer within optional range
  * @param value - Value to validate
  * @param name - Parameter name for error messages

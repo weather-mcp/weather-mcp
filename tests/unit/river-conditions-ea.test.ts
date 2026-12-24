@@ -429,7 +429,7 @@ describe('handleGetRiverConditions — measure selection on the real L2402 fixtu
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-09-02T19:20:00Z')); // 5 minutes after both readings
-      const result = await callRiverConditions({ ...LONDON, source: 'ea', units: 'metric' }, fakes);
+      const result = await callRiverConditions({ latitude: 53.9, longitude: -1.1, source: 'ea', units: 'metric' }, fakes);
       const text = textOf(result);
 
       expect(text).toContain('**Level:** 0.56 m');
@@ -510,8 +510,8 @@ describe('handleGetRiverConditions — two distinct empty renders (G47)', () => 
 
   it('renders "no river gauges" (tidal/coastal note) when stations exist but none carry a riverName', async () => {
     const stations = [
-      makeStation('T1', undefined, [makeMeasure('https://x/T1-m')]),
-      makeStation('T2', undefined, [makeMeasure('https://x/T2-m')])
+      makeStation('T1', undefined, [makeMeasure('https://x/T1-m', { qualifier: 'Tidal Level' })]),
+      makeStation('T2', undefined, [makeMeasure('https://x/T2-m', { qualifier: 'Tidal Level' })])
     ];
     const fakes = buildFakes();
     fakes.ea = buildEaFake();
@@ -543,7 +543,7 @@ describe('handleGetRiverConditions — the detail fan-out bound is enrichment-on
         makeStation(`G${i}`, `River Test ${i}`, [makeMeasure(id)], {
           // Ascending distance from LONDON by index, so the nearest 5 are
           // deterministic (G0..G4).
-          latitude: LONDON.latitude + i * 0.05,
+          latitude: LONDON.latitude + i * 0.03,
           longitude: LONDON.longitude
         })
       );

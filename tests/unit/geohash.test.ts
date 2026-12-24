@@ -5,137 +5,11 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  calculateBoundingBox,
-  getGeohashNeighbors,
   computeGeohashTiles,
   calculateGeohashSubscriptions
 } from '../../src/utils/geohash.js';
 
 describe('Geohash Utilities', () => {
-  describe('calculateBoundingBox', () => {
-    it('should calculate bounding box for a point with given radius', () => {
-      const bbox = calculateBoundingBox(40.7128, -74.006, 100);
-
-      expect(bbox.minLat).toBeLessThan(40.7128);
-      expect(bbox.maxLat).toBeGreaterThan(40.7128);
-      expect(bbox.minLon).toBeLessThan(-74.006);
-      expect(bbox.maxLon).toBeGreaterThan(-74.006);
-
-      // Verify approximate symmetry
-      const latRange = bbox.maxLat - bbox.minLat;
-      const expectedLatRange = (100 * 360) / 40000 * 2;
-      expect(latRange).toBeCloseTo(expectedLatRange, 2);
-    });
-
-    it('should handle equator location (no cosine adjustment needed)', () => {
-      const bbox = calculateBoundingBox(0, 0, 100);
-
-      const latDelta = bbox.maxLat - 0;
-      const lonDelta = bbox.maxLon - 0;
-
-      // At equator, lat and lon deltas should be equal
-      expect(Math.abs(latDelta - lonDelta)).toBeLessThan(0.1);
-    });
-
-    it('should handle polar regions (large longitude delta)', () => {
-      const bbox = calculateBoundingBox(85, 0, 100);
-
-      const latDelta = bbox.maxLat - 85;
-      const lonDelta = bbox.maxLon - 0;
-
-      // Near poles, longitude delta should be much larger
-      expect(lonDelta).toBeGreaterThan(latDelta * 5);
-    });
-
-    it('should handle small radius', () => {
-      const bbox = calculateBoundingBox(40.7128, -74.006, 1);
-
-      const latRange = bbox.maxLat - bbox.minLat;
-      const lonRange = bbox.maxLon - bbox.minLon;
-
-      expect(latRange).toBeLessThan(0.02);
-      expect(lonRange).toBeLessThan(0.025); // Slightly larger due to longitude correction at this latitude
-    });
-
-    it('should handle large radius', () => {
-      const bbox = calculateBoundingBox(40.7128, -74.006, 500);
-
-      const latRange = bbox.maxLat - bbox.minLat;
-      const lonRange = bbox.maxLon - bbox.minLon;
-
-      expect(latRange).toBeGreaterThan(4);
-      expect(lonRange).toBeGreaterThan(4);
-    });
-
-    it('should handle negative coordinates', () => {
-      const bbox = calculateBoundingBox(-33.8688, 151.2093, 100);
-
-      expect(bbox.minLat).toBeLessThan(-33.8688);
-      expect(bbox.maxLat).toBeGreaterThan(-33.8688);
-      expect(bbox.minLon).toBeLessThan(151.2093);
-      expect(bbox.maxLon).toBeGreaterThan(151.2093);
-    });
-
-    it('should handle date line crossing', () => {
-      const bbox = calculateBoundingBox(0, 179, 200);
-
-      // Should cross date line
-      expect(bbox.minLon).toBeLessThan(179);
-      expect(bbox.maxLon).toBeGreaterThan(179);
-    });
-  });
-
-  describe('getGeohashNeighbors', () => {
-    it('should return 8 neighbors for valid geohash', () => {
-      const neighbors = getGeohashNeighbors('dr5r');
-
-      expect(neighbors.length).toBe(8);
-      expect(neighbors).toContain('dr5x'); // N
-      expect(neighbors).toContain('dr5p'); // S
-      expect(neighbors).toContain('dr5w'); // E
-      expect(neighbors).toContain('dr5q'); // W
-    });
-
-    it('should return neighbors for short geohash', () => {
-      const neighbors = getGeohashNeighbors('d');
-
-      expect(neighbors.length).toBe(8);
-      neighbors.forEach(neighbor => {
-        expect(neighbor).toBeDefined();
-        expect(neighbor.length).toBe(1);
-      });
-    });
-
-    it('should return neighbors for long geohash', () => {
-      const neighbors = getGeohashNeighbors('dr5ru7n2qq');
-
-      expect(neighbors.length).toBe(8);
-      neighbors.forEach(neighbor => {
-        expect(neighbor).toBeDefined();
-        expect(neighbor.length).toBe(10);
-      });
-    });
-
-    it('should handle edge case geohashes gracefully', () => {
-      // Edge case that might fail neighbor calculation
-      const neighbors = getGeohashNeighbors('z');
-
-      // Should return array (possibly empty if edge case fails)
-      expect(Array.isArray(neighbors)).toBe(true);
-      expect(neighbors.length).toBeLessThanOrEqual(8);
-    });
-
-    it('should handle potentially invalid geohash gracefully', () => {
-      // Some invalid inputs might not throw errors in the underlying library
-      const neighbors = getGeohashNeighbors('!@#$');
-
-      expect(Array.isArray(neighbors)).toBe(true);
-      // May return neighbors (if library doesn't validate) or empty array (if it throws)
-      expect(neighbors.length).toBeGreaterThanOrEqual(0);
-      expect(neighbors.length).toBeLessThanOrEqual(8);
-    });
-  });
-
   describe('computeGeohashTiles', () => {
     it('should compute tiles for small area', () => {
       const tiles = computeGeohashTiles(40.7128, -74.006, 10, 4);
@@ -288,17 +162,6 @@ describe('Geohash Utilities', () => {
   });
 
   describe('Edge Cases and Error Handling', () => {
-    it('should handle extreme latitude values', () => {
-      const bbox = calculateBoundingBox(89.9, 0, 100);
-      expect(bbox).toBeDefined();
-      expect(bbox.maxLat).toBeLessThanOrEqual(90);
-    });
-
-    it('should handle extreme longitude values', () => {
-      const bbox = calculateBoundingBox(0, 179.9, 100);
-      expect(bbox).toBeDefined();
-    });
-
     it('should handle very small precision in geohash computation', () => {
       const tiles = computeGeohashTiles(40.7128, -74.006, 100, 1);
       expect(tiles.size).toBeGreaterThan(0);

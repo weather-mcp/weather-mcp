@@ -2,7 +2,7 @@
  * The waves through the day in the get_marine_conditions forecast: which days get the list,
  * where it stands, and the one caveat after the last list. The ranges themselves are tested in
  * waves-through-day.test.ts. Expected text is written as literals, except the day heading,
- * which follows the host locale.
+ * which Luxon builds here as in the handler, in US English on every computer.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -132,7 +132,7 @@ function forecastSection(text: string): string {
   return match[0];
 }
 
-/** The heading as the handler makes it: the day name follows the host locale. */
+/** The heading as the handler makes it: US English, whatever the language of the computer. */
 function heading(day: number): string {
   const name = DateTime.fromISO(DATES[day], { zone: ZONE }).toLocaleString({ weekday: 'short', month: 'short', day: 'numeric' });
   return `**${name}:**\n`;

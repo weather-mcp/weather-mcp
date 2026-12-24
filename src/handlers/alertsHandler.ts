@@ -5,7 +5,9 @@
  *   US, Puerto Rico, Guam, the Northern Mariana Islands, the US Virgin Islands
  *     and American Samoa → NOAA (the original path, byte-identical output),
  *   Canada → MSC GeoMet (Environment and Climate Change Canada),
- *   MeteoAlarm member countries → the country's MeteoAlarm feed,
+ *   MeteoAlarm member countries → the country's MeteoAlarm feed, except a point that shares the
+ *     code of France, the Netherlands or Norway but lies outside the area their feed covers
+ *     (Réunion, Bonaire, Svalbard; `overseasArea`), which takes the "elsewhere" route,
  *   Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand / Brazil /
  *     Argentina / Thailand → their national CAP feeds (BMKG, SMN-CONAGUA, IDEAM,
  *     NCM, MetService, INMET, SMN, TMD), matched to the requested point by the alert's own polygon;
@@ -32,7 +34,9 @@
  * The branch order is the invariant: a US (including its territories), Canadian, MeteoAlarm-country,
  * national-CAP-country, or Japanese request never contacts Google, key or no
  * key — those
- * are jurisdictional authorities and stay first-choice. One exception: when the
+ * are jurisdictional authorities and stay first-choice. Two exceptions. An overseas
+ * place outside its parent's MeteoAlarm feed is asked of Google when a key is set, and
+ * neither that answer nor the not-covered one carries an all-clear there. And when the
  * country lookup failed, the bounding-box fallback sent the point to NOAA, and NWS
  * refused it as outside its alert area, a configured Google key is asked — the
  * country is unknown and the refused point is most likely across a border. Without
@@ -55,6 +59,11 @@
  * only for its own feed: on the GeoMet arm the ✅ is scoped (or dropped on a failed marine read), and
  * on the unknown-country arms the lines that would claim the area is clear, or that nothing else
  * was checked, are reworded whenever the marine read ran.
+ *
+ * A few remote places carry the code of a country whose source is not seen to serve them (Fernando de
+ * Noronha, Tierra del Fuego, Alert and others: `src/utils/unservedAlertPlaces.ts`). On the
+ * national CAP and GeoMet arms the source is still asked and its warnings are still listed; an empty
+ * answer there gives no ✅.
  */
 
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
@@ -98,7 +107,9 @@ import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
+import { overseasArea, type OverseasArea } from '../utils/meteoAlarmArea.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
+import { unservedAlertPlace } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
@@ -307,7 +318,12 @@ export async function handleGetAlerts(
     return handleGeoMetAlerts(resolved, geoMetService, active_only, detail);
   }
 
-  if (countryCode && isMeteoAlarmCountry(countryCode) && meteoAlarmService) {
+  // A place that shares its parent state's code but lies outside the area the parent's MeteoAlarm
+  // feed covers. Read whether or not that service was passed, because the answers below need it.
+  // No arm between here and Google serves one of these codes, so it takes the "elsewhere" route.
+  const overseas = countryCode ? overseasArea(countryCode, latitude, longitude) : undefined;
+
+  if (countryCode && isMeteoAlarmCountry(countryCode) && !overseas && meteoAlarmService) {
     return handleMeteoAlarmAlerts(
       resolved,
       meteoAlarmService,
@@ -354,8 +370,8 @@ export async function handleGetAlerts(
   // 4. Elsewhere (D1): the optional keyed Google Weather API fallback. No
   //    client-side country allowlist — Google answers the coverage question
   //    per request, and a hardcoded list would drift and mis-gate border
-  //    regions. Reaching this line already proves the point is not US,
-  //    Canadian, or MeteoAlarm-covered.
+  //    regions. Reaching this line already proves the point is not US or
+  //    Canadian, and not in an area a MeteoAlarm feed covers.
   if (googleWeatherService && googleWeatherService.isKeyAvailable()) {
     return handleGoogleAlerts(
       resolved,
@@ -365,7 +381,8 @@ export async function handleGetAlerts(
       detail,
       reverseLookupFailed,
       undefined,
-      marine
+      marine,
+      overseas
     );
   }
 
@@ -374,7 +391,8 @@ export async function handleGetAlerts(
     resolved,
     countryCode,
     reverseLookupFailed,
-    marine ? await readMarine(resolved, marine) : undefined
+    marine ? await readMarine(resolved, marine) : undefined,
+    overseas
   );
 }
 
@@ -673,7 +691,9 @@ async function handleNoaaAlerts(
  * Render a source-published ISO 8601 timestamp in the offset it was
  * published with (`2026-08-13T09:21:00+02:00` → `2026-08-13 09:21 (+02:00)`)
  * — the licence terms favour times as issued, and it skips the NOAA
- * station-timezone side-call entirely. Unparseable strings render raw.
+ * station-timezone side-call entirely. `Z` prints as UTC. A time with no
+ * offset prints `(time zone not given)`, never a zone that nobody stated.
+ * Unparseable strings render raw.
  */
 function formatPublishedTime(iso: string | undefined): string | undefined {
   if (!iso) {
@@ -684,7 +704,7 @@ function formatPublishedTime(iso: string | undefined): string | undefined {
     return singleLineText(iso);
   }
   const [, date, time, offset] = match;
-  const zone = !offset || offset === 'Z' ? 'UTC' : offset;
+  const zone = offset === undefined ? 'time zone not given' : offset === 'Z' ? 'UTC' : offset;
   return `${date} ${time} (${zone})`;
 }
 
@@ -696,6 +716,25 @@ function regionDisplayName(countryCode: string): string {
   } catch {
     return singleLineText(countryCode.toUpperCase()) ?? '';
   }
+}
+
+/** Where the official warnings of an overseas place are, with a leading space; empty when no service is known. */
+function officialWarningsSentence(overseas: OverseasArea): string {
+  if (!overseas.service) {
+    return '';
+  }
+  // No full stop after a link: it would read as part of the address.
+  return overseas.url
+    ? ` Official warnings: ${overseas.service}, ${overseas.url}`
+    : ` Official warnings: ${overseas.service}.`;
+}
+
+/** The note on every Google answer for an overseas place. */
+function overseasGoogleNote(overseas: OverseasArea, placeName: string): string {
+  return (
+    `*This server does not read the official warnings for ${placeName} itself, so this is not an all-clear.` +
+    `${officialWarningsSentence(overseas)}*`
+  );
 }
 
 function capSeverityEmoji(severity: string | undefined): string {
@@ -1033,19 +1072,28 @@ function editionsPhrase(languages: readonly string[]): string {
   return `${joinWithAnd(languages)} edition${languages.length > 1 ? 's' : ''}`;
 }
 
+/** "the end time of 1 warning is not certain", "the end times of 2 warnings are not certain". */
+function uncertainEndClause(count: number, where: string): string {
+  return count > 1
+    ? `the end times of ${count} warnings${where} are not certain`
+    : `the end time of 1 warning${where} is not certain`;
+}
+
 /**
  * The closing sentence of a national CAP answer that shows no warning while
  * something could not be read: a language edition, some alerts, or the part of
- * the index past the item cap. One sentence carries every reason, rather than
- * lines that restate each other. `trimmedPart` says what was not checked, and is
- * absent when the index was read whole. Shared by the two branches that print
- * it, so they cannot drift. Each caller has an unread edition or an unread
- * alert, so there is always a reason to name.
+ * the index past the item cap; or while the end of a warning elsewhere is not
+ * certain. One sentence carries every reason, rather than lines that restate
+ * each other. `trimmedPart` says what was not checked, and is absent when the
+ * index was read whole. Shared by the two branches that print
+ * it, so they cannot drift. Each caller has an unread edition, an unread
+ * alert or an uncertain end, so there is always a reason to name.
  */
 function notFullAllClearSentence(
   unavailableCount: number,
   trimmedPart: string | undefined,
-  unreadLanguages: readonly string[]
+  unreadLanguages: readonly string[],
+  uncertainEndCount: number
 ): string {
   const reasons: string[] = [];
   if (unreadLanguages.length > 0) {
@@ -1054,10 +1102,21 @@ function notFullAllClearSentence(
   if (unavailableCount > 0) {
     reasons.push(`the ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read`);
   }
+  if (uncertainEndCount > 0) {
+    reasons.push(uncertainEndClause(uncertainEndCount, ''));
+  }
   if (trimmedPart !== undefined) {
     reasons.push(`${trimmedPart} were not checked`);
   }
   return `${capitalize(joinWithAnd(reasons))}, so this is not a full all-clear.`;
+}
+
+/**
+ * The headline at a remote place that the alert source is not seen to serve: never a ✅. It speaks for
+ * the requested point only, because a warning can be in force over another part of the same place.
+ */
+function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather alert'): string {
+  return `ℹ️ **No active ${alertKind} found for this point. This is not an all-clear.**\n\n`;
 }
 
 /**
@@ -1097,6 +1156,10 @@ function notFullAllClearSentence(
  * whose times were corrected (`utcStampedAs`): its `issued` is printed in place of `sent`, one line
  * above the warnings says that the times are corrected, and the footer says the same.
  *
+ * At a remote place that the feed is not seen to serve (`unservedAlertPlace`), the
+ * feed is read and its warnings are listed as anywhere else, but an answer with
+ * nothing for the point gives no ✅: it says that this is not an all-clear, and why.
+ *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
  * on safety data.
@@ -1127,6 +1190,7 @@ async function handleNationalCapAlerts(
     warnings,
     unavailableCount,
     limitedCount = 0,
+    uncertainEndCount = 0,
     indexTrimmed,
     documentOutcomes,
     unreadLanguages = []
@@ -1240,6 +1304,12 @@ async function handleNationalCapAlerts(
       ? ` Ask again in about ${LIMITED_FEED_RETRY_MINUTES} minutes to read the rest.*\n\n`
       : '*\n\n';
   }
+  if (uncertainEndCount > 0) {
+    // These warnings are in the list, so the line above about alerts that are not shown is not for
+    // them. It stands here also when their drawn areas leave out this point.
+    output += `⚠️ *${capitalize(uncertainEndClause(uncertainEndCount, ` in the ${publisher} feed`))}, `;
+    output += `so the ${uncertainEndCount > 1 ? 'warnings count' : 'warning counts'} as still in force — this is not an all-clear.*\n\n`;
+  }
 
   if (
     warnings.length === 0 &&
@@ -1255,7 +1325,7 @@ async function handleNationalCapAlerts(
     // edition, may be in force.
     output += `ℹ️ **No alert in force among those that could be read.**\n\n`;
     output += `*Checked against ${checkedAgainst}. `;
-    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
   } else if (warnings.length === 0 && unavailableCount > 0) {
     // Nothing loaded at all. A ✅ here would be a green check contradicted by
     // the caveat directly above it, so there is deliberately no ✅.
@@ -1263,21 +1333,24 @@ async function handleNationalCapAlerts(
   } else if (
     matched.length === 0 &&
     countryLevel.length === 0 &&
-    (unavailableCount > 0 || unreadLanguages.length > 0)
+    (unavailableCount > 0 || unreadLanguages.length > 0 || uncertainEndCount > 0)
   ) {
     // A *partial* load with nothing covering this point. The alerts that
     // could not be read (those of an unread language edition included) have
     // unknown areas, so a green check would claim an all-clear the feed never
     // supported — the same contradiction the nothing-loaded branch above avoids,
-    // one threshold further along.
-    output += `ℹ️ **No alert covering your location among those that could be read.**\n\n`;
+    // one threshold further along. The same holds when everything was read and the end of a warning
+    // elsewhere is not certain; then the headline does not say that something was not read.
+    output += unavailableCount > 0 || unreadLanguages.length > 0
+      ? `ℹ️ **No alert covering your location among those that could be read.**\n\n`
+      : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
       output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
     }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
@@ -1300,8 +1373,9 @@ async function handleNationalCapAlerts(
     }
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
-    // every language edition), nothing covers this point. The
-    // scope line says what was actually checked.
+    // every language edition, no uncertain end), nothing covers this point. The
+    // scope line says what was actually checked. The ✅ still goes at a
+    // place that the feed is not seen to serve (`unservedAlertPlace`).
     if (showUndrawn) {
       // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
       // apply here: no ✅ while any is in force, and each is listed.
@@ -1309,10 +1383,20 @@ async function handleNationalCapAlerts(
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*\n\n`;
       output += undrawnBlock('In force in');
     } else {
-      output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
-      output += warnings.length > 0
-        ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point.*\n\n`
-        : `*Checked against ${checkedAgainst} — no active warnings nationwide.*\n\n`;
+      const count = `${elsewhere} active warning${elsewhere > 1 ? 's' : ''}`;
+      const quiet = 'no active warnings nationwide';
+      // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
+      const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
+      if (unserved) {
+        // Not "elsewhere": a warning can name this place in its text and draw another one.
+        const scope = warnings.length > 0 ? `${count} in ${countryPhrase}, none drawn over this point` : quiet;
+        output += unservedPlaceHeadline('weather alert');
+        output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
+      } else {
+        const scope = warnings.length > 0 ? `${count} elsewhere in ${countryPhrase}, none covering this point` : quiet;
+        output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
+        output += `*Checked against ${checkedAgainst} — ${scope}.*\n\n`;
+      }
     }
   } else {
     if (matched.length > 0) {
@@ -2010,15 +2094,17 @@ function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
  * and invents nothing (no severity/urgency/certainty lines). `alert_text_en`
  * renders verbatim — an ECCC licence term.
  *
- * The ✅ all-clear is earned only by a complete, empty read. When the service
- * marks the read `incomplete` (it stopped short of the whole collection), an
+ * The ✅ all-clear is earned only by a complete, empty read, and never at a place without a public
+ * forecast zone (`unservedAlertPlace`): there the same read prints that it is not an all-clear, and
+ * why. When the service marks the read `incomplete` (it stopped short of the whole collection), an
  * empty list renders as unconfirmed — not an all-clear — and a non-empty list
  * renders its alerts with one note that the rest were not read.
  *
  * Environment Canada's marine zones are read beside the alerts (started before the alert read is
  * awaited) and render as their own section before the footer. The unscoped ✅ line prints only when
  * there is no marine section (a successful read with no zone within `MARINE_ZONE_MATCH_KM`), so a
- * Canadian land point is byte-identical to before. With a matched zone the ✅ gains the SCOPE line;
+ * Canadian land point is byte-identical to before. With a matched zone the ✅ gains the SCOPE line
+ * (at a place without a forecast zone there is no ✅, and only the marine half of that line prints);
  * with a failed marine read the ✅ is replaced by the NO-CHECK line and the section states the
  * failure (contract, not `isError`, not cached). A failed alert read still fails the call,
  * whatever the marine read gave.
@@ -2045,11 +2131,20 @@ async function handleGeoMetAlerts(
   }
 
   if (alerts.length === 0) {
+    const unserved = unservedAlertPlace('ca', resolved.latitude, resolved.longitude);
     if (incomplete) {
       output += geoMetIncompleteEmptyText(incomplete);
     } else if (!marineResult.ok) {
       // NO-CHECK: the marine read failed, so the public-alert answer earns no ✅ (D5).
       output += `No active weather alerts were found in Environment Canada's public weather alerts.\n\n`;
+    } else if (unserved) {
+      // No public forecast zone here, so an empty list is no all-clear. "public", because a marine
+      // warning can follow in its own section.
+      output += unservedPlaceHeadline('public weather alert');
+      output += `*Checked against Environment Canada's public weather alerts. ${unserved.reason}*\n\n`;
+      if (marineResult.zones.length > 0) {
+        output += `Marine warnings are listed separately below.\n\n`;
+      }
     } else if (marineResult.zones.length > 0) {
       // SCOPE: the ✅ speaks for the public-alert feed only; the marine section follows (D4).
       output += `✅ **No active weather alerts for this area.**\n\n`;
@@ -2327,8 +2422,13 @@ function formatGoogleAlertTime(
  *
  * `countryCode` is read for the claim as well as the header name: `null` (country not known, for
  * any reason) means the national services were not checked, so a covered-and-empty answer prints
- * no all-clear and an answer with alerts carries one fixed note after its count line. A known
- * country renders exactly as before; the not-covered answer is unchanged for every country state.
+ * no all-clear and an answer with alerts carries one fixed note after its count line. The
+ * not-covered answer has no such note.
+ *
+ * `overseas` is set for a place outside the feed of its parent state (`overseasArea`). The country is
+ * known, but this server does not read the official warnings there and Google may treat the point as the
+ * parent state, so every answer names the place and carries `overseasGoogleNote`, and none has a ✅.
+ * Any other known country keeps the ✅ on a covered, empty answer and carries no note.
  */
 async function handleGoogleAlerts(
   resolved: ResolvedLocation,
@@ -2338,7 +2438,8 @@ async function handleGoogleAlerts(
   detail: Detail,
   reverseLookupFailed: boolean,
   nwsRefused?: boolean,
-  marine?: PendingMarine
+  marine?: PendingMarine,
+  overseas?: OverseasArea
 ): Promise<HandlerResult> {
   const { alerts, covered } = await googleWeatherService.getPublicAlerts(
     resolved.latitude,
@@ -2350,8 +2451,14 @@ async function handleGoogleAlerts(
   const marineShown = marineResult !== undefined && hasMarineSection(marineResult);
   const unknownCountryNote = marineResult ? UNKNOWN_COUNTRY_MARINE_CHECKED_NOTE : UNKNOWN_COUNTRY_GOOGLE_NOTE;
 
-  const regionName = countryCode ? regionDisplayName(countryCode) : null;
+  const regionName = countryCode ? (overseas?.name ?? regionDisplayName(countryCode)) : null;
   const countryUnknown = countryCode === null;
+  // Why this answer earns no all-clear; absent when it earns one.
+  const noAllClearNote = countryUnknown
+    ? unknownCountryNote
+    : overseas
+      ? overseasGoogleNote(overseas, regionName ?? '')
+      : undefined;
 
   let output = regionName ? `# Weather Alerts — ${regionName}\n\n` : `# Weather Alerts\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -2381,20 +2488,23 @@ async function handleGoogleAlerts(
     output += `The Google Weather API does not cover this area, so **this is not an all-clear** — `;
     output += `no check for active weather could be made here. A national or local weather service `;
     output += `may still be issuing warnings.\n\n`;
+    if (overseas) {
+      output += `${noAllClearNote}\n\n`;
+    }
   } else if (alerts.length === 0) {
     // Honest empty (D6): a covered region with nothing active. The message
     // still credits the source rather than claiming a bare all-clear — the
     // FIRMS empty-result framing.
-    if (countryUnknown) {
+    if (noAllClearNote) {
       output += `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n`;
-      output += `${unknownCountryNote}\n\n`;
+      output += `${noAllClearNote}\n\n`;
     } else {
       output += `✅ **No active weather alerts found for this location via the Google Weather API.**\n\n`;
     }
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
-    if (countryUnknown) {
-      output += `${unknownCountryNote}\n\n`;
+    if (noAllClearNote) {
+      output += `${noAllClearNote}\n\n`;
     }
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
@@ -2552,16 +2662,21 @@ async function handleGoogleAlerts(
  * coverage, and never surfaces a wrong-country upstream error. The one-line
  * note appears only when a real reverse lookup *failed* — an absent lookup
  * service falls back silently.
+ *
+ * `overseas` (a place outside the feed of its parent state) gives the place its own name and adds
+ * one paragraph: what that feed covers, that nothing was checked here, and the official service.
+ * Absent ⇒ no such paragraph.
  */
 function notCoveredResult(
   resolved: ResolvedLocation,
   countryCode: string | null,
   reverseLookupFailed: boolean,
-  marine?: MarineReadResult
+  marine?: MarineReadResult,
+  overseas?: OverseasArea
 ): HandlerResult {
   // A whitespace-only code (a hand-edited saved `country_code`) is truthy but has no
   // display name; it falls back rather than reading "not yet available for .".
-  const displayName = countryCode ? regionDisplayName(countryCode) : '';
+  const displayName = countryCode ? (overseas?.name ?? regionDisplayName(countryCode)) : '';
   const region = displayName.length > 0 ? displayName : 'this location';
 
   let output = `# Weather Alerts\n\n`;
@@ -2571,6 +2686,10 @@ function notCoveredResult(
     marine !== undefined && hasMarineSection(marine)
       ? `Public weather alerts are unavailable for ${region}.\n\n`
       : `Weather alerts are not yet available for ${region}.\n\n`;
+  if (overseas) {
+    output += `The MeteoAlarm feed for ${overseas.parentName} covers only ${overseas.feedCovers}, so no warnings `;
+    output += `were checked here. **This is not an all-clear.**${officialWarningsSentence(overseas)}\n\n`;
+  }
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;

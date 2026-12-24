@@ -455,6 +455,12 @@ a quiet sensor with a normal `no-data` (or an empty `data` array), not an error,
 empty or a reading the selector refuses advances; transport strings skip; parser errors rethrow;
 assert after the loop and name the ids and outcome kinds tried.
 
+**A wrong query and a bad spell can give the same body** (extended 2026-12-24, steady-tests). NOAA's
+CPC map server answers HTTP 200 with `error 400 "Failed to execute query."` in both cases. So such an
+answer is never transport and never a skip: ask again, count only a good answer, and stay red without
+one (`tests/helpers/liveCpcAsk.ts`). And no setup file may import a module that reads a server setting:
+it would read the shell's value before `tests/setup/clean-env.ts` clears it.
+
 **Status:** active.
 
 ---
@@ -1583,7 +1589,7 @@ Not lintable: only a human can tell a live reference from a frozen record.
 
 ---
 
-## G30 — The first lightning probe of any point always reports zero strikes
+## G30 — A zero from the first lightning probe of a point is no evidence of a quiet sky
 
 **Trigger:** writing a live probe, QA driver, or smoke test that calls
 `get_lightning_activity` (or `get_weather_summary` with `include: ['lightning']`)
@@ -1633,6 +1639,10 @@ the relay proves nothing (0 SUBSCRIBE packets through it is the tell). (2) Use `
 60-minute window cannot show full coverage within one run, so the base never reproduces the defect.
 (3) Pause a few seconds after stopping the relay before the outage query, or the query beats the
 `close` event, takes the mid-query loss path ([G44]), and base opens no second client.
+**Corrected 2026-12-24** (unused-code, plan review `codex-R2`): the old title said "always reports
+zero strikes". A first call listens for up to 10 seconds before it reads the buffer
+(`src/services/blitzortung.ts`), so it can report strikes, and a fixture broker gets 3. Compare two
+builds on the fields both have, never on a zero. The rule stays: a zero there says nothing.
 
 ---
 
@@ -2866,6 +2876,10 @@ start 11 / end 10 days ago is final whichever is read), so reverting to the star
 one case that discriminates is start outside the window, end inside it. When a plan's mutation is
 "read A instead of B", list the cases by whether A and B give different answers, and require at
 least one that does.
+
+**Extended 2026-12-24** (plan review of meteoalarm-overseas, codex-R3) — **a fallback may already print the name you expect.** A routing test proved a new
+territory table by the name "Bouvet Island", but `Intl.DisplayNames` gives that name for `BV` with no table at all. Check what the old route prints for the
+raw code, and assert a sentence that only the new branch supplies.
 
 **Status:** active, **extended 2026-08-29, twice on 2026-09-01, 2026-09-03, 2026-09-24, 2026-11-09, 2026-11-10, and 2026-11-25**. Related: [G13] (a fixture that cannot discriminate),
 [G32] (mutating to every *rejected implementation* — this entry is about the
@@ -5109,6 +5123,14 @@ only because the description bounds itself in its first clause, `Check whether
 the upstream weather APIs (NOAA, Open-Meteo) are reachable`. `docs/TOOLS.md` §7
 was still describing the pre-move wording at release and was corrected there
 (`226eb27`).
+
+2026-12-24 (alerts-tool-off-wording): the pointer need not stand in a tool
+description. Seven notes inside answers, and the server `instructions`, said to
+call `get_alerts` in an install without it; the life-threatening alert banner was
+one. A pointer can also travel on an error text, which no search of the render
+code finds. `src/utils/alertsToolPointer.ts` now holds both forms of each
+sentence, and `tests/unit/alerts-tool-off-wording.test.ts` counts the places in
+`src/` that name the tool.
 
 **Status:** active. Related: [G81], [G82] (the same release's other two), [G12]
 (one edit, every site). Lintable: partly — reach is mechanically checkable by
@@ -9082,6 +9104,28 @@ at three points). Greenland returns `gl`; US territories return `us` ([G53]). Wh
 code is OSM's choice, not ISO's, so it cannot be predicted from the code list. A test row that injects `pm` passes,
 but production never sends that code ([G48]).
 
+**Extended 2026-12-24** (meteoalarm-overseas). 59 points asked at zoom 3. `fr`: Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, French Guiana,
+Saint-Pierre, Réunion, Mayotte, New Caledonia, French Polynesia, Wallis, Clipperton, the southern lands. `nl`: Aruba, Curaçao, Bonaire, Saba, Sint
+Eustatius, Sint Maarten. `no`: Svalbard, Bear Island, Jan Mayen, Bouvet. `es`, `pt`, `fi`, `it` for their islands, whose feeds do name them. Greenland, the
+Faroes, Gibraltar, the Crown dependencies and the UK territories have their own codes. **A source picked by country is right only where its publisher
+serves the place:** Réunion got the warnings of mainland France, and would have got its ✅ in a cyclone. Compare the area names or polygons of the feed
+with the parts of the country, and test the point against the area the feed covers (`src/utils/meteoAlarmArea.ts`).
+
+**Remote islands too (62 spaced lookups, 2026-12-24).** A remote island of the same state also gets the parent's code: Fernando
+de Noronha `br`, the Kermadec Islands `nz`, Socorro `mx`, Isla del Coco `cr`, Tierra del Fuego `ar`, Alert `ca`. A feed
+chosen by country code is then asked for a place that it may not serve, and its empty list gave a ✅.
+
+Seen to be served (documents read up to 2026-12-24): Galápagos (305 of 827 INAMHI documents name it), the Chatham Islands (two MetService
+polygons), San Andrés, Providencia and Malpelo (IDEAM sea warnings only), the Andamans and Lakshadweep, Batanes, Palawan and Kalayaan, Temotu and
+Rennell, Pemba, Unguja and Mafia, Farasan; Natuna by its province only.
+
+No sign: Brazil's ocean islands (89 INMET documents), the Kermadec and subantarctic islands (212 MetService polygons), Guadalupe and
+Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tierra del Fuego (469 SMN documents and the warnings in force on 2026-12-24: no polygon south of −52.40°, one text names the province), and Alert, Eureka and Sable Island (no zone among ECCC's 419 public forecast zones).
+
+**Rule:** before a feed chosen by country code gives a ✅, look for a document that draws or names the remote place. No sign is not proof
+that the place is left out, so keep reading the feed and take away only the ✅. The list, its evidence and the proof that removes a
+row are in `src/utils/unservedAlertPlaces.ts`.
+
 **Rule:** take a territory's code from a live `reverse` call at the zoom the service uses, and record the call
 beside the test row. A routing decision that needs one country (`=== 'ca'`) is safe whatever a neighbour
 resolves to. A decision that lists neighbours' codes is not. Related: [G53], [G48].
@@ -9793,6 +9837,10 @@ from the last uncached call. Never run base and branch live probes of that reque
 again inside the same minute, which spends most of the window twice and can push the run into a 429. A 429 swallowed
 by the transport-failure skip reads like an upstream outage, so a suite where the contract was never checked looks
 green.
+
+**Extension (2026-12-24, steady-tests).** The project's retry also starts a test's own counter again: a
+loop of "at most 5 asks" is 10 at worst. A pass on the retry shows as `(retry x1)` and can hide a real
+mismatch, so a test that looks for a difference between two answers has `{ retry: 0 }`.
 
 **Verify:** `tests/live/climate-trend.test.ts` declares `{ retry: 0 }` and checks `RateLimitError` before
 `isOpenMeteoTransportFailure`.
@@ -11738,6 +11786,121 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-24, past-weather-small-faults: all 304 rows of the test drive had `UNK` (`55e22e73`).
 
 **Status:** active. Related: [G4].
+
+---
+
+## G333 — When a success page becomes an error, the safety lines it carried go with it
+
+**Found:** 2026-12-24, noaa-forecast-gaps. **Trigger:** turning an empty or damaged answer into a failure, or rejecting an answer after a check.
+
+**Rule:** list what the old page printed besides its main data (the alert banner, the SPC outlook, the line that says "not an all-clear") and keep each of
+them on the error. The plan would have dropped the SPC lines, and the test drive found the discussion and the hazardous weather outlook gone in silence.
+
+**Print the same read that decided the result.** A check that reads the grid once and a render that reads it again can accept a forecast for its rain and
+then print none, when the second read fails (diff review DR-3).
+
+**Check the calendar before you use a date.** `Date.parse('2026-02-30T06:00')` rolls to 2 March, and Luxon reads `"12:30"` as a time today: both give a
+heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaForecastPeriod.ts`) is the test.
+
+**Status:** active. Related: [G11], [G45].
+
+---
+
+## G334 — Luxon and `toLocaleString` write in the language of the computer
+
+**Found:** 2026-12-24, host-locale. **Trigger:** formatting a date, a time or a number for an answer, or testing one.
+
+**Rule:** name the locale (`en-US`) at every call. Without it, `12h` gives 24-hour times on a German or British computer, and a language setting that is
+not valid turns the answer into an error. A test that compares dates passes on an en-US computer whatever the code does, so run the date tests under
+`de_DE` and `en_GB` too.
+
+**A source scan can miss the call that it looks for.** One that strips strings first hides a call inside a template literal, and a comment between the
+name and the bracket hides one too. Give the scan a fixture of each form.
+
+**A local `--import` preload needs a file URL,** not a path (codex, plan review).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/host-locale-calls.test.ts`. Evidence: 169 of 169 answers equal in every language tested, 77
+different on the old code under `de_DE`.
+
+---
+
+## G335 — The Environment Agency's `dist` is a square, and a filter at read time needs its own check on a damaged list
+
+**Found:** 2026-12-23, england-gauge-radius. **Trigger:** using a radius parameter of an upstream, or adding a filter after a list was fetched and
+checked.
+
+**Rule:** filter by your own unrounded distance at read time, and take every count from the filtered list. Never write that every gauge inside the radius
+is listed: the square seems to be measured on the British grid and can miss a station at the edge. When entries of the list could not be read, the check
+that accepts the rest must ask what the last filter asks (`usableAfterDrop` in `getStationsNear`), or the new filter turns a damaged list into "none found".
+
+**A row can be readable while the field that decides its eligibility is not.** Count it as unreadable, never as not eligible (`hasUnreadableRiverName`).
+
+**Why:** the corners reach 1.4 times the radius. At York, 68 gauges were counted "within 25 km" when 45 were. At 200 km, one station of 4,254
+(`E23361`, 199.44 km) was inside the radius and not sent.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/river-ea-radius.test.ts`, and the corner rows in `environment-agency-service.test.ts` and
+`river-ea-bad-body-dispatch.test.ts`. Related: [G4], [G6], [G208], [G238], [G283], [G320].
+
+---
+
+## G336 — A filter may drop a record only for a value that is known to mean "drop"
+
+**Found:** 2026-12-24, cap-expiry-reading. **Trigger:** a rule that leaves out a warning by its status, its expiry or another published field.
+
+**Rule:** name the values that mean "drop" and count every other value as not loaded. An unknown word, a damaged one, an XML attribute on the element or a
+repeated element all read as "not the value I know", and each of them hid a warning. An expiry that names no certain moment (30 February, no time zone)
+never ends a warning.
+
+**Two counts overlap when their clocks use different readers.** One warning was in the list and also in "not shown", because one side read its expiry with
+`Date.parse` and the other with the strict reader (`src/utils/capTime.ts`). Use one reader for both.
+
+**`JSON.stringify` writes `null` and `undefined` alike in an array,** so a signature built that way merges two copies that differ.
+
+**A replay of recorded 429 answers is not deterministic.** Compare only answers that were HTTP 200.
+
+**Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
+
+---
+
+## G337 — A warning in a point answer can cover a different place
+
+**Found:** 2026-12-24, cap-remote-islands. **Trigger:** a listed warning at a point is taken as proof that the feed serves the point.
+
+**Rule:** look at the warning's own polygon or text. Mexico lists each warning in force that is drawn elsewhere, a feed with
+`polygonSource: 'none'` lists every warning in the country, and near Alert and Sable Island the marine section is not the public feed.
+
+**Evidence:** 2026-12-24, `codex-R1` on the impl plan. Live at Socorro on that day: two warnings listed, both for mainland states.
+
+**Status:** active. Related: [G207].
+
+---
+
+## G338 — A local day is not 24 hours, and it can start at two midnights
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** searching for an event (moonrise, twilight, a high) inside a local date.
+
+**Rule:** the day runs from the earliest instant of its date to the earliest instant of the next date, never "start plus 24 hours" and never one plain
+`startOf('day')`. Where midnight comes twice (Havana, the Azores), take the smallest instant from `getPossibleOffsets()`, or the answer changes after the clock does.
+Where a date has no midnight (Beirut, Asunción), `startOf('day')` is already right. A test in a zone with a one-hour change can pass by luck: Lord Howe
+(30 minutes, 2035-04-01) shows the fault.
+
+**A single missing twilight half is not a polar day or night.** Dawn can fall on this date and dusk on the next. Only both halves missing allow the polar label.
+
+**Evidence:** New York 2026-03-08 gave a moonrise of 9 March, and 2026-11-01 gave none although the moon rose at 11:14 PM. Havana 2026-11-01 missed 12:18 AM (`DR-1`).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/astronomy.test.ts`. Related: [G297], [G303].
+
+---
+
+## G339 — "More with `detail: full`" counts what `full` shows, not what was received
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** a note that offers more rows at another detail level.
+
+**Rule:** run the same selection that the other level runs, and take the number from its result. An entry that the renderer leaves out is in the received
+count and not in the answer (`DR-3`: "all 50 hours" where `full` showed 49). The same holds for a line on why a list ends: "no values" is false when the
+row holds a value that the list never prints, such as a gust with no wind speed.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/forecast-noaa-period-fields.test.ts`. Related: [G226], [G323].
 
 ---
 

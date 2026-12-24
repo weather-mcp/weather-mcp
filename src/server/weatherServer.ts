@@ -10,7 +10,8 @@
  * What this module deliberately does NOT do: it does not load `.env` (only the
  * entries do, through src/config/envFile.ts, and never from the caller's cwd),
  * it constructs no transport, and it registers no process signal handler and
- * calls no process.exit. Importing it is therefore inert, with one exception:
+ * calls no process.exit. Importing it is therefore inert, with two exceptions:
+ * src/config/locale.ts sets Luxon's default language for the process, and
  * `withAnalytics` pulls in the analytics singleton that reads the analytics
  * environment at module load (via loadAnalyticsConfig). A test that imports
  * this module pins ANALYTICS_ENABLED and ANALYTICS_SALT for that reason and no
@@ -23,6 +24,8 @@
  * published API.
  */
 
+// First: it sets the language of every date and time that the modules below print.
+import '../config/locale.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
@@ -32,7 +35,7 @@ import {
   McpError,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { PROMPT_NAMES, SERVER_INSTRUCTIONS, getPrompt, listPrompts, promptArgNames } from './prompts.js';
+import { PROMPT_NAMES, getPrompt, listPrompts, promptArgNames, serverInstructions } from './prompts.js';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import type { ArchiveTableStore } from '../services/archiveTableStore.js';
@@ -1117,7 +1120,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         tools: {},
         prompts: {},
       },
-      instructions: SERVER_INSTRUCTIONS,
+      instructions: serverInstructions(toolConfig.getEnabledTools()),
     }
   );
 

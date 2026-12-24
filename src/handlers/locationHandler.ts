@@ -94,7 +94,7 @@ export async function handleSearchLocation(
     }
 
     if (location.population != null && location.population > 0) {
-      output += `**Population:** ${location.population.toLocaleString()}\n`;
+      output += `**Population:** ${location.population.toLocaleString('en-US')}\n`;
     }
 
     if (location.feature_code) {

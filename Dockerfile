@@ -8,7 +8,7 @@
 #   Chosen over slim (61 MB more), Node 26 (LTS only since late 2026) and distroless (no shell).
 # Dependabot moves both digests (.github/dependabot.yml); keep them equal.
 
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -20,7 +20,7 @@ RUN npm run build \
 
 # The final stage only copies, so an arm64 image needs no emulator.
 # No VOLUME, HEALTHCHECK or EXPOSE: the default command serves no port and a VOLUME leaves an unnamed volume behind each run.
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 ENV NODE_ENV=production \
     WEATHER_HTTP_HOST=0.0.0.0 \
     HOME=/home/node
