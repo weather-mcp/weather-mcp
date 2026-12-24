@@ -34,6 +34,7 @@ import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAge
 import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
 import { metersToFeet } from './units.js';
+import { singleLineText } from './upstreamText.js';
 import type { UnitPreferences } from '../config/units.js';
 
 // ---------------------------------------------------------------------------
@@ -77,22 +78,84 @@ export const EA_STAGE_DISPLAY_DECIMALS = 2;
 /** Most values read from a station's `lat` or `long` array; more is no usable position. Live arrays hold 2. */
 export const EA_MAX_POSITION_VALUES = 10;
 
+/** Most members read from a station's `label` or `riverName` array. Live `label` arrays hold 2. */
+export const EA_MAX_NAME_VALUES = 10;
+
+/**
+ * How far from the point, in radii, a sent station can be. The Agency's square reaches 1.45 radii
+ * (measured on 72 live lists, 2026-12-24); the rest is margin for a station's own position error.
+ */
+export const EA_SQUARE_REACH = 2;
+
+/**
+ * Where a station of this network can be: Great Britain with the Channel Islands (Jersey is in the
+ * list) and Shetland, in degrees. It only refuses a position and is never a coverage claim (G53).
+ */
+const EA_STATION_EXTENT = { south: 49, north: 61.5, west: -9, east: 2.5 };
+
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
 
+/** The distinct names in a name field, a string or an array, each cleaned to one line (G203). */
+function publishedNames(field: unknown): string[] {
+  const members: unknown[] = Array.isArray(field) ? field.slice(0, EA_MAX_NAME_VALUES) : [field];
+  return [...new Set(members.map(singleLineText).filter((name) => name !== undefined))];
+}
+
 /**
- * Keep only stations carrying a non-empty `riverName`.
+ * The river a station is on, or `undefined` when it names none. A string is returned as it is. An
+ * array is joined with ` / `: none was seen live (2026-12-24), but the Agency sends an array for
+ * each field in which one station record has two values, `label` and `lat` among them, and a gauge
+ * must not disappear for that.
+ */
+export function stationRiverName(station: EAStation): string | undefined {
+  const riverName: unknown = station.riverName;
+  if (typeof riverName === 'string') return riverName.trim().length > 0 ? riverName : undefined;
+  if (!Array.isArray(riverName)) return undefined;
+  const names = publishedNames(riverName);
+  return names.length > 0 ? names.join(' / ') : undefined;
+}
+
+/**
+ * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
+ * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
+ * or blank name is the Agency's way to say that there is none.
+ */
+export function hasUnreadableRiverName(station: EAStation): boolean {
+  const riverName: unknown = station.riverName;
+  if (riverName === undefined || riverName === null || typeof riverName === 'string') return false;
+  return stationRiverName(station) === undefined;
+}
+
+/**
+ * Keep only stations that name a river (`stationRiverName`).
  *
  * This is what makes the tool's rendered coverage claim true by
- * construction. Measured at York (2026-09-02): of 80 stations returned by a
+ * construction. Measured at York (2026-09-02): of 80 stations sent for a
  * 25 km search, 68 carry `riverName` and the same 68 carry `stageScale`;
  * every tidal hit in Wales, Scotland and Northern Ireland carries neither.
  * Sprouston on the Tweed (55.611 N, -2.395, in Scotland) is correctly kept
  * by this filter; Leith is correctly dropped.
  */
 export function filterStationsWithRiverName(stations: readonly EAStation[]): EAStation[] {
-  return stations.filter((station) => typeof station.riverName === 'string' && station.riverName.trim().length > 0);
+  return stations.filter((station) => stationRiverName(station) !== undefined);
+}
+
+/**
+ * The place a station names in its `label`, or `undefined` when it names none.
+ *
+ * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
+ * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published, each cleaned to one
+ * line (G203), without repeats and without the river's own names, which the heading already holds.
+ * A string label is returned as it is.
+ */
+export function stationPlaceName(station: EAStation): string | undefined {
+  const label: unknown = station.label;
+  if (typeof label === 'string') return label;
+  const rivers = new Set(publishedNames(station.riverName));
+  const names = publishedNames(label).filter((name) => !rivers.has(name));
+  return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +193,118 @@ export function stationDistanceKm(station: EAStation, latitude: number, longitud
     }
   }
   return nearest;
+}
+
+/**
+ * Whether a station publishes a position that cannot be right for this request: none of its
+ * positions is both in Great Britain and within `EA_SQUARE_REACH` radii. The Agency placed the
+ * station near the point, so "outside the radius" would be a guess from a bad position. A station
+ * with no usable position is not one of these: it stays in the search (`selectStationsWithinRadius`).
+ */
+export function hasImpossiblePosition(
+  station: EAStation,
+  latitude: number,
+  longitude: number,
+  radiusKm: number
+): boolean {
+  const latitudes = positionValues(station.lat, 90);
+  const longitudes = positionValues(station.long, 180);
+  if (latitudes.length === 0 || longitudes.length === 0) return false;
+  const { south, north, west, east } = EA_STATION_EXTENT;
+  return !latitudes.some((lat) =>
+    longitudes.some(
+      (long) =>
+        lat >= south && lat <= north && long >= west && long <= east &&
+        calculateDistance(latitude, longitude, lat, long) <= EA_SQUARE_REACH * radiusKm
+    )
+  );
+}
+
+/** A station the search keeps, with its distance; `undefined` when it publishes no usable position. */
+export interface EAStationInRadius {
+  station: EAStation;
+  distanceKm: number | undefined;
+}
+
+export interface EARadiusSelection {
+  /** The stations the search keeps, in the order sent. */
+  stations: EAStationInRadius[];
+  /** Distance to the nearest **river gauge** that was sent and left out; absent when none was. */
+  nearestRiverGaugeOutsideKm?: number;
+}
+
+/**
+ * The stations inside the search circle, from the unfiltered list the Agency sent (G6).
+ *
+ * The Agency's `dist` is a square: it also sends stations from the corners, up to 1.4 times the
+ * radius away (measured 2026-12-23). A station whose unrounded distance is above the radius is left
+ * out. A station with no usable position stays, because the Agency placed it in the square and it
+ * may be inside.
+ *
+ * This says nothing about a gauge the Agency did not send: at 200 km one station just inside the
+ * radius was missing, so no text may claim that every gauge inside the radius is listed.
+ */
+export function selectStationsWithinRadius(
+  stations: readonly EAStation[],
+  latitude: number,
+  longitude: number,
+  radiusKm: number
+): EARadiusSelection {
+  const kept: EAStationInRadius[] = [];
+  let nearestRiverGaugeOutsideKm: number | undefined;
+  for (const station of stations) {
+    const distanceKm = stationDistanceKm(station, latitude, longitude);
+    if (distanceKm === undefined || distanceKm <= radiusKm) {
+      kept.push({ station, distanceKm });
+    } else if (
+      filterStationsWithRiverName([station]).length > 0 &&
+      (nearestRiverGaugeOutsideKm === undefined || distanceKm < nearestRiverGaugeOutsideKm)
+    ) {
+      nearestRiverGaugeOutsideKm = distanceKm;
+    }
+  }
+  return nearestRiverGaugeOutsideKm === undefined
+    ? { stations: kept }
+    : { stations: kept, nearestRiverGaugeOutsideKm };
+}
+
+/** The level stations in a search for which the Agency gives no river name. */
+export interface EAUnnamedStations {
+  total: number;
+  /** How many of them have a tidal measure. */
+  tidal: number;
+  /** The nearest one with no tidal measure; absent when each has one. */
+  nearestOther?: { name: string; distanceKm: number | undefined };
+}
+
+/**
+ * Whether a station has a tidal measure. This, and not a missing river name, makes a station tidal:
+ * of 1,067 live stations with no river name, 142 have one (2026-12-24). The River Wey at Unstead
+ * Sluice has none.
+ */
+function hasTidalMeasure(station: EAStation): boolean {
+  return normalizeMeasures(station.measures).some(
+    ({ qualifier }: { qualifier?: unknown }) => typeof qualifier === 'string' && /tidal/i.test(qualifier)
+  );
+}
+
+/** What a station calls itself, on one line (G203), or its identifier when it publishes no name. */
+function stationOwnName(station: EAStation): string {
+  const names = publishedNames(station.label);
+  if (names.length > 0) return names.join(' / ');
+  const id = singleLineText(station.notation) ?? singleLineText(station.stationReference);
+  return id === undefined ? 'a station with no name' : `a station with no name (${id})`;
+}
+
+/** Count the stations of a selection that name no river, and find the nearest one that is not tidal. */
+export function summarizeUnnamedStations(stations: readonly EAStationInRadius[]): EAUnnamedStations {
+  const unnamed = stations.filter(({ station }) => stationRiverName(station) === undefined);
+  const others = unnamed.filter(({ station }) => !hasTidalMeasure(station));
+  const [nearest] = [...others].sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  const counts = { total: unnamed.length, tidal: unnamed.length - others.length };
+  return nearest === undefined
+    ? counts
+    : { ...counts, nearestOther: { name: stationOwnName(nearest.station), distanceKm: nearest.distanceKm } };
 }
 
 /**

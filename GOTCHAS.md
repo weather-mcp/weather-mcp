@@ -11797,6 +11797,25 @@ different on the old code under `de_DE`.
 
 ---
 
+## G335 — The Environment Agency's `dist` is a square, and a filter at read time needs its own check on a damaged list
+
+**Found:** 2026-12-23, england-gauge-radius. **Trigger:** using a radius parameter of an upstream, or adding a filter after a list was fetched and
+checked.
+
+**Rule:** filter by your own unrounded distance at read time, and take every count from the filtered list. Never write that every gauge inside the radius
+is listed: the square seems to be measured on the British grid and can miss a station at the edge. When entries of the list could not be read, the check
+that accepts the rest must ask what the last filter asks (`usableAfterDrop` in `getStationsNear`), or the new filter turns a damaged list into "none found".
+
+**A row can be readable while the field that decides its eligibility is not.** Count it as unreadable, never as not eligible (`hasUnreadableRiverName`).
+
+**Why:** the corners reach 1.4 times the radius. At York, 68 gauges were counted "within 25 km" when 45 were. At 200 km, one station of 4,254
+(`E23361`, 199.44 km) was inside the radius and not sent.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/river-ea-radius.test.ts`, and the corner rows in `environment-agency-service.test.ts` and
+`river-ea-bad-body-dispatch.test.ts`. Related: [G4], [G6], [G208], [G238], [G283], [G320].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

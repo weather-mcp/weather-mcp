@@ -120,7 +120,7 @@ function measureId(ref: string, kind: string): string {
 
 /** Point `index` steps north of LONDON, so distance order equals index order. */
 function nthPoint(index: number) {
-  return { latitude: LONDON.latitude + index * 0.05, longitude: LONDON.longitude };
+  return { latitude: LONDON.latitude + index * 0.03, longitude: LONDON.longitude };
 }
 
 /**

@@ -256,6 +256,40 @@ describe('selectNearestStations', () => {
     expect(r.stations).toEqual([]);
     expect(r.inRadiusCount).toBe(3);
   });
+
+  describe('a station number that repeats', () => {
+    const pick = (rows: EcccStation[], max: number) => {
+      const r = selectNearestStations(rows, 51, -114, 25, max);
+      return { listed: r.stations.map((s) => [s.stationNumber, s.longitude]), count: r.inRadiusCount };
+    };
+
+    it('is one station at its nearest row, whichever row comes first', () => {
+      const farther = st('A', 51.05, -114.2);
+      const nearer = st('A', 51.05, -114.1);
+      expect(pick([farther, nearer], 5)).toEqual({ listed: [['A', -114.1]], count: 1 });
+      expect(pick([nearer, farther], 5)).toEqual({ listed: [['A', -114.1]], count: 1 });
+    });
+    it('is one station when one row is outside the radius', () => {
+      expect(pick([st('A', 51.05, -115), st('A', 51.05, -114.1)], 5)).toEqual({ listed: [['A', -114.1]], count: 1 });
+    });
+    it('counts once when max trims the list', () => {
+      const rows = [st('A', 51.05, -114.2), st('A', 51.05, -114.1), st('B', 51.05, -114.25)];
+      expect(pick(rows, 1)).toEqual({ listed: [['A', -114.1]], count: 2 });
+    });
+    it('does not use up a place in the list', () => {
+      const rows = [st('A', 51, -114.01), st('A', 51, -114.02), st('A', 51, -114.03)];
+      const others = ['B', 'C', 'D', 'E', 'F'].map((n, i) => st(n, 51, -114.1 - i * 0.01));
+      const r = pick([...rows, ...others], 5);
+      expect(r.listed.map(([n]) => n)).toEqual(['A', 'B', 'C', 'D', 'E']);
+      expect(r.count).toBe(6);
+    });
+    it('leaves two numbers at one position apart', () => {
+      expect(pick([st('B', 51.05, -114.1), st('A', 51.05, -114.1)], 5)).toEqual({
+        listed: [['A', -114.1], ['B', -114.1]],
+        count: 2
+      });
+    });
+  });
 });
 
 describe('parseEcccLatestReading', () => {
