@@ -107,12 +107,19 @@ describe('the clean test environment', () => {
     expect(env).toEqual(kept);
   });
 
-  it('no setup file imports from src/', () => {
+  it('no setup file imports from src/, except the language of dates', () => {
     const files = tsFiles('tests/setup');
-    expect(files.length).toBeGreaterThanOrEqual(3);
-    const importers = files.filter((file) =>
-      /(?:from|import)\s*\(?\s*['"][^'"]*\/src\//.test(readFileSync(ROOT + file, 'utf8'))
+    expect(files.length).toBeGreaterThanOrEqual(4);
+    const imports = files.flatMap((file) =>
+      [...readFileSync(ROOT + file, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]*\/src\/[^'"]*)['"]/g)].map(
+        (match) => `${file} imports ${match[1]}`
+      )
     );
-    expect(importers).toEqual([]);
+    // The config modules read the environment when they load, perhaps before clean-env.ts has run.
+    // src/config/locale.ts may be imported, because it imports only Luxon and reads no setting.
+    expect(imports).toEqual(['tests/setup/locale.ts imports ../../src/config/locale.js']);
+    const locale = readFileSync(`${ROOT}src/config/locale.ts`, 'utf8');
+    expect([...locale.matchAll(/^import .*$/gm)].map(([line]) => line)).toEqual(["import { Settings } from 'luxon';"]);
+    expect(locale).not.toMatch(/process\.env/);
   });
 });
