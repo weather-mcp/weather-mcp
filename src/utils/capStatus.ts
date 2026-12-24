@@ -1,0 +1,22 @@
+/**
+ * How the `status` of a CAP message reads. Pure; the four words that say "not real" come from
+ * `capTestWord.ts`, which the NWS path can use without this module.
+ */
+
+import { capTestWord } from './capTestWord.js';
+
+/**
+ * How a CAP `status` reads.
+ *  - `'actual'`: absent (`undefined`) or the exact word `Actual`.
+ *  - `'not-actual'`: one of the four other words (`CAP_TEST_WORDS`).
+ *  - `'unreadable'`: anything else, `null`, `''` and `actual` in lower case included.
+ *
+ * Only the four exact words may drop a message in silence. A damaged word can be `Actual` or `Test`,
+ * so such a message is neither shown as real nor forgotten: the caller counts it as not loaded.
+ */
+export function readCapStatus(status: unknown): 'actual' | 'not-actual' | 'unreadable' {
+  if (status === undefined || status === 'Actual') {
+    return 'actual';
+  }
+  return capTestWord(status) === undefined ? 'unreadable' : 'not-actual';
+}

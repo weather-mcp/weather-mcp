@@ -1,8 +1,9 @@
 /**
  * The CAP lifecycle filter shared by MeteoAlarm (`filterActiveWarnings`,
  * `src/services/meteoalarm.ts`) and the national CAP feeds
- * (`filterActiveCapWarnings`, `src/utils/capParse.ts`). Pure, zero imports:
- * it reads the alert-level fields both record types carry, by structural
+ * (`filterActiveCapWarnings`, `src/utils/capParse.ts`). Pure, and it imports
+ * only the pure readers of a status word (`capStatus.ts`) and of a time
+ * (`capTime.ts`): it reads the alert-level fields both record types carry, by structural
  * typing, so neither caller is imported and no cycle forms.
  *
  * A CAP `references` entry names a **message** — `sender,identifier,sent` —
@@ -42,6 +43,9 @@
  * compared by the signature or joined by the merge. A field that is neither
  * takes the first copy's value, and that value can hide a live warning.
  */
+
+import { readCapStatus } from './capStatus.js';
+import { capInstantMs } from './capTime.js';
 
 /**
  * One parsed CAP `references` entry. `identifier` is always present and
@@ -123,12 +127,36 @@ export interface CapLifecycleFields {
   referenceIdentities?: CapReference[];
 }
 
-/**
- * The existing status test: an absent `status` reads as `Actual`, any other
- * value is a `Test`, `Exercise`, `System` or `Draft` message and is inert.
- */
+/** Whether a record has power over other records: only an `Actual` or an absent status gives it. */
 function isActual(record: CapLifecycleFields): boolean {
-  return record.status === undefined || record.status === 'Actual';
+  return readCapStatus(record.status) === 'actual';
+}
+
+/**
+ * Whether a record's `expires` is at or before `now`. One that is missing, or that names no certain
+ * moment (`capInstantMs`), never ends a warning: it stands until the publisher takes it off the list.
+ */
+function isExpired(record: CapLifecycleFields, now: Date): boolean {
+  const expires = capInstantMs(record.expires);
+  return expires !== undefined && expires <= now.getTime();
+}
+
+/**
+ * Whether a record has an `expires` that names no certain moment. Absent is `undefined` or `null`;
+ * an empty text is present. Such a warning stays in the list, so a caller can say that its end is not
+ * certain.
+ */
+export function hasUncertainExpiry(record: CapLifecycleFields): boolean {
+  const expires: unknown = record.expires;
+  return expires !== undefined && expires !== null && capInstantMs(expires) === undefined;
+}
+
+/** The two lists of `judgeCapLifecycle`. */
+export interface CapLifecycleView<T> {
+  /** The messages in force: what `filterCapLifecycle` returns. */
+  active: T[];
+  /** The messages that would be in `active` if their unreadable status were `Actual`. */
+  unread: T[];
 }
 
 /**
@@ -230,14 +258,27 @@ function retiredBy<T extends CapLifecycleFields>(
  *     it on its own `expires` would resurrect the cancelled alert until the
  *     original's expiry. A non-`Actual` `Cancel` retires nothing: a `Test` or
  *     `Exercise` cancellation that silenced a real warning would be a
- *     fabricated all-clear. A status-less `Cancel` retires, consistent with
- *     the status test treating an absent status as `Actual`.
- *  2. **Current.** Drop non-`Actual` status, drop every `Cancel` (it never
- *     renders), drop expired `expires` (unparseable or missing → keep).
- *  3. **Superseded set** from every *surviving* `msgType === 'Update'` —
- *     after expiry, so the references of an expired `Update` stay inert. A
- *     reference with a `from` time is inert until then.
- *  4. Return current minus superseded minus cancelled.
+ *     fabricated all-clear. So would one with an unreadable status, which can
+ *     be a `Test`. A status-less `Cancel` retires, consistent with the status
+ *     test treating an absent status as `Actual`.
+ *  2. **Current.** Drop every `Cancel` (it never renders), drop expired
+ *     `expires` (missing, or no certain moment → keep), drop the four CAP words that
+ *     are not `Actual` (`readCapStatus`). A message with an unreadable status
+ *     goes to a second list, `unread`.
+ *  3. **Superseded set** from every *surviving* `msgType === 'Update'` of the
+ *     current list — after expiry, so the references of an expired `Update`
+ *     stay inert. A reference with a `from` time is inert until then. An
+ *     `Update` in `unread` retires nothing. Neither does one whose own
+ *     `expires` is present and names no certain moment: it stays in the list
+ *     without end, so it would hide the older warning without end, and an
+ *     all-clear `Update` is not shown itself. At worst both are shown. A
+ *     `Cancel` ends its warning whatever its `expires` says.
+ *  4. Return both lists minus superseded minus cancelled.
+ *
+ * `unread` is not for display. Each of its records can be a warning in force,
+ * so the caller counts them as not loaded and gives no all-clear. A record
+ * leaves it as a warning leaves `active`: when it expires, or when a readable
+ * `Cancel` or a current `Update` names it.
  *
  * A reference names a message, not an identifier, and the sets hold
  * records. Targets are drawn from the whole input array, so an expired or
@@ -253,11 +294,11 @@ function retiredBy<T extends CapLifecycleFields>(
  * messages gives many entries with different text, and a `Cancel` must end
  * them all.
  */
-export function filterCapLifecycle<T extends CapLifecycleFields>(
+export function judgeCapLifecycle<T extends CapLifecycleFields>(
   warnings: T[],
   now: Date,
   textOf?: (record: T) => string
-): T[] {
+): CapLifecycleView<T> {
   const cancelled = new Set<T>();
   for (const warning of warnings) {
     if (warning.msgType === 'Cancel' && isActual(warning)) {
@@ -269,25 +310,23 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(
     }
   }
 
-  const current = warnings.filter(warning => {
-    if (!isActual(warning)) {
-      return false;
+  const current: T[] = [];
+  const unreadCurrent: T[] = [];
+  for (const warning of warnings) {
+    if (warning.msgType === 'Cancel' || isExpired(warning, now)) {
+      continue;
     }
-    if (warning.msgType === 'Cancel') {
-      return false;
+    const status = readCapStatus(warning.status);
+    if (status === 'actual') {
+      current.push(warning);
+    } else if (status === 'unreadable') {
+      unreadCurrent.push(warning);
     }
-    if (warning.expires) {
-      const expires = new Date(warning.expires);
-      if (!isNaN(expires.getTime()) && expires.getTime() <= now.getTime()) {
-        return false;
-      }
-    }
-    return true;
-  });
+  }
 
   const superseded = new Set<T>();
   for (const warning of current) {
-    if (warning.msgType === 'Update') {
+    if (warning.msgType === 'Update' && !hasUncertainExpiry(warning)) {
       for (const reference of referencesOf(warning).filter(r => hasStarted(r, now))) {
         for (const record of retiredBy(warning, reference, warnings, textOf)) {
           superseded.add(record);
@@ -296,7 +335,20 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(
     }
   }
 
-  return current.filter(warning => !superseded.has(warning) && !cancelled.has(warning));
+  const isStanding = (warning: T): boolean => !superseded.has(warning) && !cancelled.has(warning);
+  return { active: current.filter(isStanding), unread: unreadCurrent.filter(isStanding) };
+}
+
+/**
+ * The messages in force at `now`: the `active` list of `judgeCapLifecycle`. It says nothing about the
+ * messages with an unreadable status, so a caller that can answer "no warnings" reads both lists.
+ */
+export function filterCapLifecycle<T extends CapLifecycleFields>(
+  warnings: T[],
+  now: Date,
+  textOf?: (record: T) => string
+): T[] {
+  return judgeCapLifecycle(warnings, now, textOf).active;
 }
 
 /** The CAP 1.2 message-identity fields: the triple a `references` entry names. */

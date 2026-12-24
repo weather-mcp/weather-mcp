@@ -11816,6 +11816,25 @@ that accepts the rest must ask what the last filter asks (`usableAfterDrop` in `
 
 ---
 
+## G336 — A filter may drop a record only for a value that is known to mean "drop"
+
+**Found:** 2026-12-24, cap-expiry-reading. **Trigger:** a rule that leaves out a warning by its status, its expiry or another published field.
+
+**Rule:** name the values that mean "drop" and count every other value as not loaded. An unknown word, a damaged one, an XML attribute on the element or a
+repeated element all read as "not the value I know", and each of them hid a warning. An expiry that names no certain moment (30 February, no time zone)
+never ends a warning.
+
+**Two counts overlap when their clocks use different readers.** One warning was in the list and also in "not shown", because one side read its expiry with
+`Date.parse` and the other with the strict reader (`src/utils/capTime.ts`). Use one reader for both.
+
+**`JSON.stringify` writes `null` and `undefined` alike in an array,** so a signature built that way merges two copies that differ.
+
+**A replay of recorded 429 answers is not deterministic.** Compare only answers that were HTTP 200.
+
+**Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

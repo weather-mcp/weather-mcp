@@ -60,8 +60,10 @@ import {
   capLifecycleBaseFields,
   collapseAgreeingCapCopies,
   filterCapLifecycle,
+  judgeCapLifecycle,
   parseCapReferences
 } from '../utils/capActiveFilter.js';
+import { readCapStatus } from '../utils/capStatus.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
@@ -221,15 +223,18 @@ export function parseReferences(references: string | undefined): string[] {
  *  1. an `Actual` `Cancel` retires the message each of its references names
  *     (sender, identifier, sent; a bare or partial reference retires only a
  *     unique match), whether or not the `Cancel` itself has expired;
- *  2. drop non-`Actual` status and `Cancel` messages;
- *  3. drop warnings already expired at `now`;
+ *  2. drop `Cancel` messages and every status but `Actual` and an absent one
+ *     (`getWarnings` counts the unreadable ones);
+ *  3. drop warnings already expired at `now`; an `expires` that names no
+ *     certain moment (30 February, no time zone) never ends a warning;
  *  4. drop the message a *surviving* `Update` names (supersession —
  *     deliberately after expiry, so references held by expired Updates are
- *     inert), and drop the cancelled ones.
+ *     inert; an Update whose own `expires` names no certain moment retires
+ *     nothing), and drop the cancelled ones.
  *
- * Pure and exported for tests; `getWarnings` applies it on every return,
- * cached or fresh — a stale cache entry must never serve a warning that
- * expired after it was cached.
+ * Pure and exported for tests; `getWarnings` applies the same rules on every
+ * return, cached or fresh (`readView`) — a stale cache entry must never serve
+ * a warning that expired after it was cached.
  */
 export function filterActiveWarnings(warnings: MeteoAlarmWarning[], now: Date): MeteoAlarmWarning[] {
   return filterCapLifecycle(warnings, now);
@@ -346,15 +351,16 @@ export class MeteoAlarmService {
    *
    * The **parsed** (unfiltered) warning list is cached for the alerts TTL —
    * one worst-case country fetch (`feeds-germany`, 8.6 MB decoded on 2026-11-27) per 5 minutes — and
-   * `filterActiveWarnings` runs on every return so expiry and supersession
+   * `readView` runs on every return so expiry and supersession
    * are always evaluated against the caller's `now`. Copies of one CAP message
    * (same `sender`, `identifier`, `sent`) are merged into one record, areas
    * unioned, before caching, only when their lifecycle fields agree; a record
    * missing any part of the triple is never merged. The collapse reads no clock and drops no message.
    *
-   * An entry that holds a warning but no identifier is not in the list. The
-   * returned array carries their number as `unreadableCount`, fresh or cached,
-   * so the caller does not read an empty list as an all-clear.
+   * An entry that holds a warning but no identifier is not in the list, and
+   * neither is a warning whose status cannot be read. The returned array
+   * carries their number as `unreadableCount`, fresh or cached, so the caller
+   * does not read an empty list as an all-clear.
    *
    * @param countryCode Lowercase ISO 3166-1 alpha-2 code of a member country
    * @throws {Error} If the country is not in the verified membership map, or
@@ -371,7 +377,7 @@ export class MeteoAlarmService {
       const cached = this.cache.get(cacheKey) as MeteoAlarmWarningList | undefined;
       if (cached) {
         logger.info('MeteoAlarm cache hit', { country: countryCode });
-        return withUnreadableCount(filterActiveWarnings(cached, new Date()), cached.unreadableCount);
+        return this.readView(cached, new Date(), countryCode);
       }
     }
 
@@ -400,7 +406,29 @@ export class MeteoAlarmService {
       this.cache.set(cacheKey, warnings, CacheConfig.ttl.alerts);
     }
 
-    return withUnreadableCount(filterActiveWarnings(warnings, new Date()), warnings.unreadableCount);
+    return this.readView(warnings, new Date(), countryCode);
+  }
+
+  /**
+   * The answer from the unfiltered list at `now`: the warnings in force, and in `unreadableCount` the
+   * entries with no identifier plus the warnings that would be in force if their unreadable status were
+   * `Actual`. An unread entry that is green or `AllClear` holds no warning and is not counted. The
+   * second number depends on the clock, so it is made here and never written into the cached list,
+   * whose own `unreadableCount` is the parse-time number only (G6).
+   * @private
+   */
+  private readView(list: MeteoAlarmWarningList, now: Date, countryCode: string): MeteoAlarmWarningList {
+    const { active, unread } = judgeCapLifecycle<MeteoAlarmWarning>(list, now);
+    const unreadWarnings = unread.filter(warning => !isMeteoAlarmNonWarning(warning)).length;
+    if (unreadWarnings > 0) {
+      logger.warn('MeteoAlarm warnings with an unreadable status not shown', {
+        country: countryCode,
+        count: unreadWarnings,
+        reason: 'unreadable-status',
+        securityEvent: true
+      });
+    }
+    return withUnreadableCount(active, (list.unreadableCount ?? 0) + unreadWarnings);
   }
 
   /**
@@ -557,16 +585,29 @@ function isMeteoAlarmFeed(data: unknown): data is MeteoAlarmFeedEnvelope {
 }
 
 /**
- * Whether an alert with no identifier still holds a warning: `Actual` or no
- * status (the rule of `filterCapLifecycle`), not a `Cancel`, and at least one
- * `info` block. Expiry and colour are not read.
+ * Whether an alert with no identifier still holds a warning: any status but
+ * `Test`, `Exercise`, `System` and `Draft`, not a `Cancel`, and at least one
+ * `info` block. An unreadable status can be a damaged `Actual`, so it counts.
+ * Expiry and colour are not read.
  */
 function holdsWarning(alert: MeteoAlarmCapAlert): boolean {
   return (
-    (alert.status === undefined || alert.status === 'Actual') &&
+    readCapStatus(alert.status) !== 'not-actual' &&
     alert.msgType !== 'Cancel' &&
     (alert.info?.length ?? 0) > 0
   );
+}
+
+/**
+ * A field of the unvalidated feed as text: absent stays `undefined`, a string
+ * stays, and any other present value is `''`, which every reader calls
+ * unreadable. `null` must not pass as it is: `JSON.stringify` writes `null` and
+ * `undefined` alike in an array, so the copy signature would merge a copy with
+ * `status: null` and one with no status, and the first copy's `null` would hide
+ * a warning in force.
+ */
+function presentText(value: unknown): string | undefined {
+  return value === undefined || typeof value === 'string' ? value : '';
 }
 
 /**
@@ -592,7 +633,7 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * cancellation stand alone, and its `references` are what
  * `filterActiveWarnings` retires, so it becomes a lifecycle-only record with
  * no area. It never renders: the filter drops every `Cancel`. A record gets no
- * status test here; the filter owns `Actual`/`Test`/`Exercise`.
+ * status test here, only `presentText`; the filter owns `Actual`/`Test`/`Exercise`.
  */
 function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
   const warnings: MeteoAlarmWarning[] = [];
@@ -625,7 +666,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       if (alert.msgType === 'Cancel' && references.length > 0) {
         warnings.push({
           identifier: alert.identifier,
-          status: alert.status,
+          status: presentText(alert.status),
           msgType: alert.msgType,
           references,
           sender,
@@ -647,7 +688,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
 
     warnings.push({
       identifier: alert.identifier,
-      status: alert.status,
+      status: presentText(alert.status),
       msgType: alert.msgType,
       references: parseReferences(rawReferences),
       sender,
@@ -658,7 +699,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       urgency: info.urgency,
       certainty: info.certainty,
       onset: info.onset,
-      expires: info.expires,
+      // `null` is absent here: no copy signature or render tells the two apart.
+      expires: presentText(info.expires ?? undefined),
       headline: info.headline,
       description: info.description,
       instruction: info.instruction,
