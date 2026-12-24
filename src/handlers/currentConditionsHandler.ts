@@ -73,7 +73,8 @@ import {
   type SunExposure
 } from '../utils/thermalStress.js';
 import { isSunUp } from '../utils/astronomy.js';
-import { calculateDistance, milesToKm } from '../utils/distance.js';
+import { milesToKm } from '../utils/distance.js';
+import { stationDistanceKm } from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import {
@@ -595,26 +596,6 @@ function formatThermalStress(
 function hasPropertiesObject(observation: ObservationResponse): boolean {
   const properties: unknown = observation?.properties;
   return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
-}
-
-/**
- * Distance from the requested point to a station, or `null` when the station
- * list gives no usable position. The body is not type-checked (G197), so the
- * `[longitude, latitude]` pair is read as unknown.
- */
-function stationDistanceKm(station: StationResponse, latitude: number, longitude: number): number | null {
-  const coordinates: unknown = station.geometry?.coordinates;
-  if (!Array.isArray(coordinates)) {
-    return null;
-  }
-  const [stationLongitude, stationLatitude] = coordinates as unknown[];
-  if (
-    typeof stationLongitude !== 'number' || !Number.isFinite(stationLongitude) || Math.abs(stationLongitude) > 180 ||
-    typeof stationLatitude !== 'number' || !Number.isFinite(stationLatitude) || Math.abs(stationLatitude) > 90
-  ) {
-    return null;
-  }
-  return calculateDistance(latitude, longitude, stationLatitude, stationLongitude);
 }
 
 /**
