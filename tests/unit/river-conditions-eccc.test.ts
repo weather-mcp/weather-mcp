@@ -810,6 +810,12 @@ describe('formatECCCRiverConditions — unreadable rows of the station list', ()
     }
   });
 
+  it('gives the partial answer, not "no station", for an empty page with a next link', async () => {
+    const text = await render(parseEcccStations({ numberMatched: 0, features: [], links: [{ rel: 'next' }] }));
+    expect(text).toContain(`${SOURCE}\n\n${PARTIAL_HEADLINE}`);
+    expect(text).not.toContain('No ECCC real-time');
+  });
+
   it('leaves the answer for an incomplete list as it is', async () => {
     const text = await render({ stations: [], truncated: true });
     expect(text).toContain(`${SOURCE}\n\n${PARTIAL_HEADLINE}`);

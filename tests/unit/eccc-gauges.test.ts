@@ -172,6 +172,68 @@ describe('parseEcccStations: unreadable rows', () => {
   });
 });
 
+describe('parseEcccStations: a page that says it is not the whole list', () => {
+  const rows = [stationFeature('A', -114, 51), stationFeature('C', -114, 52)];
+  const next = { rel: 'next', href: 'https://example.test/items?offset=5' };
+  const PARTIAL = { stations: [], truncated: true };
+
+  // `numberMatched` equals the rows throughout, so it is never the sign under test.
+  it('is incomplete with a next link, with rows and on an empty page', () => {
+    expect(parseEcccStations({ numberMatched: 2, features: rows, links: [{ rel: 'self' }, next] })).toEqual(PARTIAL);
+    expect(parseEcccStations({ numberMatched: 0, features: [], links: [next] })).toEqual(PARTIAL);
+    expect(parseEcccStations({ features: [], links: [null, next] })).toEqual(PARTIAL);
+  });
+
+  it('is incomplete when numberReturned is above the rows received', () => {
+    expect(parseEcccStations({ numberMatched: 2, numberReturned: 3, features: rows })).toEqual(PARTIAL);
+    expect(parseEcccStations({ numberMatched: 0, numberReturned: 1, features: [] })).toEqual(PARTIAL);
+  });
+
+  it.each([
+    ['a prev link', { links: [{ rel: 'prev' }] }],
+    ['rel as an array', { links: [{ rel: ['next'] }] }],
+    ['rel in capitals', { links: [{ rel: 'NEXT' }] }],
+    ['next in the title', { links: [{ rel: 'self', title: 'next' }] }],
+    ['links as an object', { links: { rel: 'next' } }],
+    ['links as a string', { links: 'next' }],
+    ['links holding null', { links: [null] }],
+    ['numberReturned equal to the rows', { numberReturned: 2 }],
+    ['numberReturned below the rows', { numberReturned: 1 }],
+    ['numberReturned as a string', { numberReturned: '9' }],
+    ['numberReturned NaN', { numberReturned: Number.NaN }],
+    ['numberReturned infinite', { numberReturned: Number.POSITIVE_INFINITY }],
+    ['numberReturned null', { numberReturned: null }]
+  ])('is complete with %s', (_label, extra) => {
+    const list = parseEcccStations({ numberMatched: 2, features: rows, ...extra });
+    expect(list.truncated).toBe(false);
+    expect(list.stations.map((s) => s.stationNumber)).toEqual(['A', 'C']);
+  });
+
+  it('never reads the link target', () => {
+    const link = Object.defineProperty({ rel: 'next' }, 'href', {
+      enumerable: true,
+      get: () => { throw new Error('href was read'); }
+    });
+    expect(parseEcccStations({ numberMatched: 2, features: rows, links: [link] })).toEqual(PARTIAL);
+  });
+
+  it('still throws first on a contradicted empty page and on a page of unreadable rows', () => {
+    expect(() => parseEcccStations({ numberMatched: 5, features: [], links: [next] })).toThrow('unexpected format');
+    expect(() => parseEcccStations({ numberMatched: 2, features: [null, 5], links: [next] })).toThrow('unexpected format');
+  });
+
+  it('leaves a reading page alone: one row and a next link is its normal shape', () => {
+    const page = {
+      numberMatched: 900,
+      numberReturned: 1,
+      links: [next],
+      features: [{ properties: { STATION_NUMBER: 'X', DATETIME: '2026-12-03T03:05:00Z', LEVEL: 1.5, DISCHARGE: null } }]
+    };
+    expect(parseEcccLatestReading(page, 'X')?.level).toBe(1.5);
+    expect(parseEcccLatestReading({ numberMatched: 0, numberReturned: 1, features: [], links: [next] }, 'X')).toBeNull();
+  });
+});
+
 describe('selectNearestStations', () => {
   const st = (n: string, lat: number, lon: number): EcccStation => ({ stationNumber: n, latitude: lat, longitude: lon });
   const list = [st('B', 51.1, -114.0), st('A', 51.1, -114.0), st('NEAR', 51.05, -114.0), st('FAR', 53, -114)];
