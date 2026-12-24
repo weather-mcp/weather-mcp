@@ -361,13 +361,14 @@ describe('resetting proxy: the client settles by itself and the wrapper passes i
   ];
 
   it.each(rows)(
-    '%s: ECONNRESET within 200 ms, exit 0',
+    '%s: ECONNRESET, exit 0',
     async (_name, wrapped, extra) => {
       const running = await run(reset, buildScript(wrapped, extra));
       const code = await running.exited;
       const outcome = parseOutcome(running.stdout());
+      // The code proves that the client settled by itself: the deadline gives ECONNABORTED. A limit in
+      // milliseconds here only measured the load of the computer (370 ms at a load of 65).
       expect(outcome.code).toBe('ECONNRESET');
-      expect(outcome.ms).toBeLessThan(200);
       expect(code).toBe(0);
       expect(reset.connects).toBe(1);
     },
