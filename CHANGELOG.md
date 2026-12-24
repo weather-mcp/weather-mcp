@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
 - **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
 
+### Changed
+
+- **Internal: the tests give the same result in any shell.** The offline tests now ignore the server settings that are set in the shell, such as `WEATHER_TIME_FORMAT`. The live test of NOAA's 6-10 and 8-14 day outlooks asks again when the map server sends an unusable answer, and a new live test compares each day's highest wave with its hours. No change to the published package.
+
 ## [1.101.0] - 2026-12-24
 
 ### Added
