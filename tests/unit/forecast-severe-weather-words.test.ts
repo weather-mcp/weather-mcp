@@ -194,6 +194,15 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
       HEADING + LEVEL_3 + `\n*${BAD_LEVEL}${POINTER}*\n` + LAST_NOTE);
   });
 
+  it.each([[[6, 7]], [[7, 6]], [[6, 7, 2.5]]])(
+    'keeps dry lightning beside an unreadable level, and warns once, for %j', async (levels) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      expect(await tailOf(zeros(of(...levels)))).toBe(
+        HEADING + LEVEL_6 + `\n*${BAD_LEVEL}${POINTER}*\n` + LAST_NOTE);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][1]).toEqual({ field: 'lightningActivityLevel', uom: null });
+    });
+
   it('puts the level sentence after the unknown chances', async () => {
     expect(await tailOf(empties(of(7)))).toBe(
       NOTE_START

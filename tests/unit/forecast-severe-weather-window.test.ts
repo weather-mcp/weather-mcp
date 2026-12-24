@@ -156,4 +156,23 @@ describe('get_forecast include_severe_weather — window and lightning', () => {
     expect(text).toContain('⚡ **Lightning Activity:** Isolated thunderstorms (NWS level 2 of 6)\n');
     expect(text).not.toContain('level 4');
   });
+
+  // The caller, not the reader, sets 48 h: levels between 24 h and 48 h must count.
+  it.each([
+    ['level 5 at exactly 48 h, and leaves out a level 6 just after', 5, 6],
+    ['level 6 at exactly 48 h, and leaves out a level 5 just after', 6, 5],
+  ])('counts %s', async (_label, atEnd, after) => {
+    const text = await callForecast({
+      lightningActivityLevel: {
+        values: [span(-HOUR, 'PT4H', 2), span(48 * HOUR, 'PT3H', atEnd), span(48 * HOUR + 1, 'PT3H', after)]
+      }
+    });
+    const lines = text.split('\n').filter((line) => /Lightning/.test(line));
+    expect(lines).toEqual(atEnd === 5
+      ? ['⚡ **Lightning Activity:** Numerous thunderstorms (NWS level 5 of 6)']
+      : [
+        '⚡ **Lightning Activity:** Isolated thunderstorms (NWS level 2 of 6)',
+        '⚡ **Dry Lightning:** Scattered thunderstorms without the rain (NWS level 6 of 6)',
+      ]);
+  });
 });
