@@ -883,6 +883,8 @@ A range that ended before the present day at the location has the same title, la
 
 **Clock changes.** Days and hours are those of the clock that the location had on that day. This matters when a part of
 the range has another UTC offset than today: a summer range asked for in winter, or the other way round.
+A few border towns are still one hour off: where the server's own zone list names a zone with no clock change in the
+range, the archive is not asked for the zone (Cochrane in Chile, some dates in Ceuta). Such an answer has no `Timezone` line.
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
   for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
