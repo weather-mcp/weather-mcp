@@ -70,16 +70,19 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
 import {
   capLifecycleBaseFields,
+  chooseInfo,
   collapseAgreeingCapCopies,
   countOtherBlocks,
   filterCapLifecycle,
   hasInfoContent,
   judgeCapLifecycle,
   otherInfoBlocks,
-  parseCapReferences
+  parseCapReferences,
+  SKIPPED_EMPTY_BLOCK,
+  type CapOtherBlock
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, parseCapDocument } from '../utils/capParse.js';
-import { readCapStatus } from '../utils/capStatus.js';
+import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
 import {
   isMeteoAlarmIndexStale,
   METEOALARM_DOCUMENT_ROOT,
@@ -679,7 +682,8 @@ export class MeteoAlarmService {
   /**
    * The answer from the unfiltered list at `now`: the warnings in force, and in `unreadableCount` the
    * entries with no identifier plus the warnings that would be in force if their unreadable status were
-   * `Actual`, plus each second text in the chosen language that is in force (`countOtherBlocks`). An
+   * `Actual` (an entry with no content is among them, `statusWithoutContent`), plus each second text in the
+   * chosen language that is in force, or the empty one in its place (`countOtherBlocks`). An
    * unread entry or a second text that is green or `AllClear` holds no warning and is not counted. The
    * last two numbers depend on the clock, so they are made here and never written into the cached list,
    * whose own `unreadableCount` is the parse-time number only (G6).
@@ -848,8 +852,8 @@ function unprovenEntries(record: MeteoAlarmWarning, document: MeteoAlarmListedDo
 
 /**
  * The one record of a CAP document, read with the rules of a JSON entry, or `undefined` when it gives none:
- * not XML, not a CAP alert, no identifier, no `info`, or an `info` with no content. A JSON feed may skip the
- * last three in silence; here the list named a warning, so the caller counts it once (G4).
+ * not XML, not a CAP alert, no identifier, or no `info`. A JSON feed may skip the
+ * last two in silence; here the list named a warning, so the caller counts it once (G4).
  */
 function readDocument(body: unknown): MeteoAlarmWarning | undefined {
   if (typeof body !== 'string') {
@@ -941,10 +945,9 @@ function isMeteoAlarmFeed(data: unknown): data is MeteoAlarmFeedEnvelope {
 }
 
 /**
- * Whether an alert with no identifier, or with an `info` that has no content, still
- * holds a warning: any status but `Test`, `Exercise`, `System` and `Draft`, not a
- * `Cancel`, and at least one `info` block. An unreadable status can be a damaged
- * `Actual`, so it counts. Expiry and colour are not read.
+ * Whether an alert with no identifier still holds a warning: any status but `Test`, `Exercise`,
+ * `System` and `Draft`, not a `Cancel`, and at least one `info` block. An unreadable status can be a
+ * damaged `Actual`, so it counts. Expiry and colour are not read.
  */
 function holdsWarning(alert: MeteoAlarmCapAlert): boolean {
   return (
@@ -991,14 +994,16 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * already passed `isMeteoAlarmFeed`, so a missing list is not tolerated here.
  * An entry whose identifier is absent, empty or only white space never becomes a record, because the cancel and
  * update rules need the identifier; it is counted in `unreadableCount` when it
- * holds a warning (`holdsWarning`). So is one whose chosen `info` has no content
- * and no colour, unless it is a `Cancel`: as a record it would print an empty
- * warning and end the one that it names. Entries are skipped, uncounted, when they
+ * holds a warning (`holdsWarning`). The block is the English or first one, or, when
+ * that one has no content and no colour, the first with some (`chooseInfo`). When none
+ * has, the record of an entry that is no `Cancel` gets the status of `statusWithoutContent`:
+ * `readView` never shows it and counts it, and it still stands for its identifier. Entries are
+ * skipped, uncounted, when they
  * have no `alert`, or no `info` block (nothing to render or track)
  * — except an info-less `Cancel` with references. CAP 1.2 lets a
  * cancellation stand alone, and its `references` are what
  * `filterActiveWarnings` retires, so it becomes a lifecycle-only record with
- * no area. It never renders: the filter drops every `Cancel`. A record gets no
+ * no area. It never renders: the filter drops every `Cancel`. Any other record gets no
  * status test here, only `presentText`; the filter owns `Actual`/`Test`/`Exercise`.
  */
 function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
@@ -1026,7 +1031,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     const sent = typeof alert.sent === 'string' ? alert.sent : undefined;
     const referenceIdentities = parseCapReferences(rawReferences);
 
-    const info = selectEnglishInfo(alert.info);
+    const hasContent = (block: MeteoAlarmCapInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
+    const { info, skippedEmpty } = chooseInfo(alert.info ?? [], selectEnglishInfo, hasContent);
     if (!info) {
       const references = parseReferences(rawReferences);
       if (alert.msgType === 'Cancel' && references.length > 0) {
@@ -1045,28 +1051,25 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     }
 
     const colour = colourOf(info);
-    const hasContent = (block: MeteoAlarmCapInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
-    if (alert.msgType !== 'Cancel' && !hasContent(info)) {
-      if (holdsWarning(alert)) {
-        unreadableCount++;
-      }
-      continue;
-    }
+    const status = presentText(alert.status);
     // Narrowed like `sender` and `sent`: the feed is unvalidated, and the copy
     // signature and `isMeteoAlarmNonWarning` read strings only. Omitted when
     // nothing usable, so a feed that sends none parses as before.
     const responseType = parseResponseType(info.responseType);
-    const otherBlocks = otherInfoBlocks(alert.info ?? [], info)
+    const otherBlocks: CapOtherBlock[] = otherInfoBlocks(alert.info ?? [], info)
       .filter(hasContent)
       .map(block => ({
         expires: presentText(block.expires ?? undefined),
         responseType: parseResponseType(block.responseType),
         colour: colourOf(block)
       }));
+    if (skippedEmpty) {
+      otherBlocks.push(SKIPPED_EMPTY_BLOCK);
+    }
 
     warnings.push({
       identifier: alert.identifier,
-      status: presentText(alert.status),
+      status: alert.msgType === 'Cancel' || hasContent(info) ? status : statusWithoutContent(status),
       msgType: alert.msgType,
       references: parseReferences(rawReferences),
       sender,

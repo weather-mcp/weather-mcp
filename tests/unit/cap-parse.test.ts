@@ -522,14 +522,20 @@ describe('flattenCapAlert edge cases', () => {
     ['blank texts', '<language>en</language><event> </event><headline/>'],
     ['an area with nothing in it', '<language>en</language><area/>'],
     ['an area of empty parts', '<language>en</language><area><areaDesc/><geocode/><polygon/></area>']
-  ])('gives no record for an info with %s, unless it is a Cancel', (_name, inner) => {
+  ])('gives a record that is never shown for an info with %s, unless it is a Cancel', (_name, inner) => {
     const feed = { preferLanguage: 'en', polygonSource: 'inline' } as const;
-    const xml = (msgType: string): string =>
-      `<alert><identifier>EMPTY</identifier><status>Actual</status><msgType>${msgType}</msgType>` +
+    const xml = (msgType: string, status = 'Actual'): string =>
+      `<alert><identifier>EMPTY</identifier><status>${status}</status><msgType>${msgType}</msgType>` +
       `<references>OLD</references><info>${inner}</info></alert>`;
-    expect(flattenCapAlert(parseCapDocument(xml('Update')), feed, 'PH')).toBeUndefined();
-    expect(flattenCapAlert(parseCapDocument(xml('Alert')), feed, 'PH')).toBeUndefined();
-    expect(flattenCapAlert(parseCapDocument(xml('Cancel')), feed, 'PH')?.references).toEqual(['OLD']);
+    const record = (msgType: string, status?: string) =>
+      flattenCapAlert(parseCapDocument(xml(msgType, status)), feed, 'PH');
+    expect(record('Update')).toMatchObject({ identifier: 'EMPTY', status: '', msgType: 'Update' });
+    expect(record('Alert')?.status).toBe('');
+    expect(record('Alert', 'actual')?.status).toBe('');
+    expect(['Test', 'Exercise', 'System', 'Draft'].map(word => record('Alert', word)?.status)).toEqual([
+      'Test', 'Exercise', 'System', 'Draft'
+    ]);
+    expect(record('Cancel')).toMatchObject({ status: 'Actual', references: ['OLD'] });
   });
 
   it('marks polygonUnavailable when every inline ring fails to parse', () => {

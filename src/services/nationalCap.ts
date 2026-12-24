@@ -135,7 +135,8 @@
  * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
  * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
  * (`judgeActiveCapWarnings`). `unavailableAt` adds this count in the same way. Its document is not
- * cached, so a corrected file is read at the next refresh.
+ * cached, so a corrected file is read at the next refresh. The same holds for a message whose `info` has
+ * no content: its record gets such a status (`statusWithoutContent`), so it is never shown and ends nothing.
  *
  * **A second text in one language.** A message can have more than one `info` block in the chosen language,
  * and only the first is shown. Each other one that is in force counts unavailable, on every feed and in
@@ -2238,8 +2239,8 @@ export class NationalCapService {
     }
 
     if (!record) {
-      // A well-formed document with no identifier, or with no info block or an
-      // empty one and not a Cancel (`flattenCapAlert` keeps those for their
+      // A well-formed document with no identifier, or with no info block and
+      // not a Cancel (`flattenCapAlert` keeps those for their
       // references), is a shape failure, not an honest empty: count it, and
       // do not cache it as a successful document.
       logger.warn('National CAP document had an unusable shape', { country: countryCode });
@@ -2252,8 +2253,9 @@ export class NationalCapService {
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
     }
 
-    // A document with an unreadable status is read again at the next refresh, so a corrected file does
-    // not wait for the document TTL. It stays `loaded`: the read view counts it (`withheldAt`).
+    // A document with an unreadable status, or with no content (`statusWithoutContent`), is read again at the
+    // next refresh, so a corrected file does not wait for the document TTL. It stays `loaded`: the read view
+    // counts it (`withheldAt`).
     if (CacheConfig.enabled && readCapStatus(record.status) !== 'unreadable') {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
       const documentCache = this.documentCacheFor(countryCode, feed);

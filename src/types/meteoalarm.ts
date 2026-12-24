@@ -121,7 +121,8 @@ export interface MeteoAlarmWarning {
   /**
    * What the lifecycle needs of each further `info` block in the chosen language that differs from the
    * chosen one. No reader is shown such a block, so one in force counts as an entry that could not be
-   * read (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). Present only when there is one.
+   * read (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). An empty block that was passed over is here
+   * too (`onlyIfNotShown`). Present only when there is one.
    */
   otherBlocks?: CapOtherBlock[];
   /** Affected area descriptions (one per CAP `area` entry). */

@@ -68,13 +68,16 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import {
   capTextSignature,
+  chooseInfo,
   countOtherBlocks,
   hasInfoContent,
   judgeCapLifecycle,
   otherInfoBlocks,
+  SKIPPED_EMPTY_BLOCK,
   parseCapReferences
 } from './capActiveFilter.js';
-import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
+import type { CapLifecycleView, CapOtherBlock, CapReference } from './capActiveFilter.js';
+import { statusWithoutContent } from './capStatus.js';
 import { isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
@@ -1831,11 +1834,17 @@ function lifecycleOnlyCancel(
 
 /**
  * Flatten a parsed CAP document to a single-language-variant warning.
- * Returns `undefined` when there is no identifier, no info block and it is not
- * an info-less `Cancel` (`lifecycleOnlyCancel`), or a chosen info block with no
- * content (`hasInfoContent`) and it is not a `Cancel` — a
+ * Returns `undefined` when there is no identifier, or no info block and it is not
+ * an info-less `Cancel` (`lifecycleOnlyCancel`) — a
  * document-shape failure the caller must count as unavailable, not an
  * honest empty.
+ *
+ * The block is the one of the preferred language, or, when that one has no content
+ * (`hasInfoContent`), the first with some (`chooseInfo`). When none has, the
+ * record of a message that is no `Cancel` carries the status of `statusWithoutContent`:
+ * the filter never shows it, and it still stands for its identifier. When an empty
+ * block was passed over, its area is not known, so the drawn area is marked as
+ * incomplete and never excludes a point.
  *
  * `polygonSource: 'inline'` reads rings from every `area[].polygon[]` in the
  * *selected* info block. `polygonSource: 'linked-parameter'` sets
@@ -1873,14 +1882,15 @@ export function flattenCapAlert(
     return undefined;
   }
 
-  const info =
-    doc.info && doc.info.length > 0 ? selectPreferredInfo(doc.info, feed.preferLanguage) : undefined;
+  const { info, skippedEmpty } = chooseInfo(
+    doc.info ?? [],
+    blocks => selectPreferredInfo(blocks, feed.preferLanguage),
+    hasInfoContent
+  );
   if (!info) {
     return lifecycleOnlyCancel(doc, doc.identifier, countryCode, feed.referenceIdentifierSuffix);
   }
-  if (doc.msgType !== 'Cancel' && !hasInfoContent(info)) {
-    return undefined;
-  }
+  const isPlain = doc.msgType === 'Cancel' || hasInfoContent(info);
 
   const areaDesc = (info.area ?? [])
     .map(area => area.areaDesc)
@@ -1888,7 +1898,7 @@ export function flattenCapAlert(
 
   const warning: NationalCapWarning = {
     identifier: doc.identifier,
-    status: doc.status,
+    status: isPlain ? doc.status : statusWithoutContent(doc.status),
     msgType: doc.msgType,
     references: parseReferences(doc.references),
     referenceIdentities: referencesWithSuffix(doc, feed.referenceIdentifierSuffix, info.effective),
@@ -1913,9 +1923,13 @@ export function flattenCapAlert(
     countryCode
   };
 
-  const otherBlocks = otherInfoBlocks(doc.info ?? [], info)
+  const otherBlocks: CapOtherBlock[] = otherInfoBlocks(doc.info ?? [], info)
     .filter(hasInfoContent)
     .map(({ expires, responseType }) => ({ expires, responseType }));
+  if (skippedEmpty) {
+    otherBlocks.push(SKIPPED_EMPTY_BLOCK);
+    warning.polygonUnavailable = true;
+  }
   if (otherBlocks.length > 0) {
     warning.otherBlocks = otherBlocks;
   }

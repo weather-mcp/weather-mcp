@@ -41,11 +41,12 @@ interface Block {
   /** `null`: no language element. */
   language?: string | null;
   event?: string;
-  expires?: string;
+  /** `null`: no element. */
+  expires?: string | null;
   responseType?: string;
   level?: string;
   area?: string;
-  /** Only the language, nothing else. */
+  /** Only the language, and the level when there is one. */
   empty?: boolean;
 }
 
@@ -54,21 +55,28 @@ interface Message {
   msgType?: string;
   status?: string;
   names?: string;
+  /** The reference is the identifier alone. */
+  bare?: boolean;
+  sent?: string;
   blocks: Block[];
 }
 
 const eventOf = (block: Block): string => block.event ?? 'Storm';
+const referenceOf = (message: Message): string =>
+  message.bare ? `${message.names}` : `${SENDER},${message.names},${SENT}`;
 
 function blockXml(block: Block): string {
   const language = block.language === null ? '' : `<language>${block.language ?? 'en'}</language>`;
+  const level =
+    block.level === undefined ? '' : `<parameter><valueName>awareness_level</valueName><value>${block.level}</value></parameter>`;
   if (block.empty) {
-    return `<info>${language}</info>`;
+    return `<info>${language}${level}</info>`;
   }
   return (
     `<info>${language}<event>${eventOf(block)}</event>` +
     `${block.responseType === undefined ? '' : `<responseType>${block.responseType}</responseType>`}` +
-    `<severity>Severe</severity><expires>${block.expires ?? LATER}</expires><headline>${eventOf(block)}</headline>` +
-    `${block.level === undefined ? '' : `<parameter><valueName>awareness_level</valueName><value>${block.level}</value></parameter>`}` +
+    `<severity>Severe</severity>${block.expires === null ? '' : `<expires>${block.expires ?? LATER}</expires>`}` +
+    `<headline>${eventOf(block)}</headline>${level}` +
     `<area><areaDesc>${block.area ?? 'Zone'}</areaDesc></area></info>`
   );
 }
@@ -76,25 +84,26 @@ function blockXml(block: Block): string {
 function messageXml(message: Message): string {
   return (
     `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${message.id}</identifier><sender>${SENDER}</sender>` +
-    `<sent>${SENT}</sent><status>${message.status ?? 'Actual'}</status><msgType>${message.msgType ?? 'Alert'}</msgType>` +
-    `${message.names === undefined ? '' : `<references>${SENDER},${message.names},${SENT}</references>`}` +
+    `<sent>${message.sent ?? SENT}</sent><status>${message.status ?? 'Actual'}</status><msgType>${message.msgType ?? 'Alert'}</msgType>` +
+    `${message.names === undefined ? '' : `<references>${referenceOf(message)}</references>`}` +
     `${message.blocks.map(blockXml).join('')}</alert>`
   );
 }
 
 function blockJson(block: Block): Record<string, unknown> {
   const language = block.language === null ? {} : { language: block.language ?? 'en' };
+  const level = block.level === undefined ? {} : { parameter: [{ valueName: 'awareness_level', value: block.level }] };
   if (block.empty) {
-    return language;
+    return { ...language, ...level };
   }
   return {
     ...language,
     event: eventOf(block),
     ...(block.responseType === undefined ? {} : { responseType: [block.responseType] }),
     severity: 'Severe',
-    expires: block.expires ?? LATER,
+    ...(block.expires === null ? {} : { expires: block.expires ?? LATER }),
     headline: eventOf(block),
-    ...(block.level === undefined ? {} : { parameter: [{ valueName: 'awareness_level', value: block.level }] }),
+    ...level,
     area: [{ areaDesc: block.area ?? 'Zone' }]
   };
 }
@@ -134,10 +143,10 @@ function german(messages: Message[]): { service: MeteoAlarmService; get: ReturnT
         alert: {
           identifier: message.id,
           sender: SENDER,
-          sent: SENT,
+          sent: message.sent ?? SENT,
           status: message.status ?? 'Actual',
           msgType: message.msgType ?? 'Alert',
-          ...(message.names === undefined ? {} : { references: `${SENDER},${message.names},${SENT}` }),
+          ...(message.names === undefined ? {} : { references: referenceOf(message) }),
           info: message.blocks.map(blockJson)
         }
       }))
@@ -187,6 +196,7 @@ const one = (...blocks: Block[]): Message[] => [{ id: 'A', blocks }];
 
 const ROWS: Array<[name: string, messages: Message[], view: View]> = [
   ['first ended, second in force', one({ ...RAIN, expires: ENDED }, FLOOD), { events: [], count: 1 }],
+  ['first ended, second with no expiry', one({ ...RAIN, expires: ENDED }, { ...FLOOD, expires: null }), { events: [], count: 1 }],
   ['both in force', one(RAIN, FLOOD), { events: ['Rain'], count: 1 }],
   ['second ended', one(RAIN, { ...FLOOD, expires: ENDED }), { events: ['Rain'], count: 0 }],
   ['second an AllClear', one({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), { events: [], count: 0 }],
@@ -214,6 +224,87 @@ const ROWS: Array<[name: string, messages: Message[], view: View]> = [
   ]
 ];
 
+const EMPTY: Block = { empty: true };
+const PLUIE: Block = { event: 'Pluie', language: 'fr' };
+const at = (hour: string): string => `2026-12-24T${hour}:00:00+00:00`;
+
+/** One identifier, C, on an empty message and on a wind warning, and a message that names C and nothing more. */
+const shared = (first: Partial<Message>, last: Partial<Message>): Message[] => [
+  { id: 'C', sent: at('07'), blocks: [EMPTY], ...first },
+  { id: 'C', sent: at('08'), blocks: [{ event: 'Wind' }] },
+  { id: 'X', sent: at('09'), names: 'C', bare: true, blocks: [{ event: 'Newer' }], ...last }
+];
+
+const EMPTY_ROWS: Array<[name: string, messages: Message[], view: View]> = [
+  ['a bare Cancel fits two messages, one an empty Test', shared({ status: 'Test' }, { msgType: 'Cancel' }), { events: ['Wind'], count: 0 }],
+  ['a bare Update fits two messages, one an empty Test', shared({ status: 'Test' }, { msgType: 'Update' }), { events: ['Wind', 'Newer'], count: 0 }],
+  ['a bare Cancel fits two messages, one empty', shared({}, { msgType: 'Cancel' }), { events: ['Wind'], count: 1 }],
+  ['an empty message alone', one(EMPTY), { events: [], count: 1 }],
+  ['an empty message with an unreadable status', [{ id: 'A', status: 'actual', blocks: [EMPTY] }], { events: [], count: 1 }],
+  ['an empty Exercise', [{ id: 'A', status: 'Exercise', blocks: [EMPTY] }], { events: [], count: 0 }],
+  ['an empty message that a Cancel ends', [...one(EMPTY), { id: 'X', msgType: 'Cancel', names: 'A', blocks: [RAIN] }], { events: [], count: 0 }],
+  ['an empty block before a full one in another language', one(EMPTY, PLUIE), { events: ['Pluie'], count: 0 }],
+  ['a full block in another language before an empty one', one(PLUIE, EMPTY), { events: ['Pluie'], count: 0 }],
+  ['an empty block before a full one in the same language', one(EMPTY, RAIN), { events: ['Rain'], count: 0 }],
+  ['an empty block, then two full ones', one(EMPTY, RAIN, FLOOD), { events: ['Rain'], count: 1 }],
+  ['the preferred language first among the full ones', one(EMPTY, PLUIE, { ...RAIN, language: 'en-GB' }), { events: ['Rain'], count: 0 }],
+  ['an empty block and a full one that has ended', one(EMPTY, { ...PLUIE, expires: ENDED }), { events: [], count: 1 }],
+  ['a Test with an empty and a full block', [{ id: 'A', status: 'Test', blocks: [EMPTY, { ...PLUIE, expires: ENDED }] }], { events: [], count: 0 }],
+  ['an unreadable status, an empty and a full block', [{ id: 'A', status: 'actual', blocks: [EMPTY, PLUIE] }], { events: [], count: 1 }],
+  [
+    'an empty and an ended block, ended by a Cancel',
+    [...one(EMPTY, { ...PLUIE, expires: ENDED }), { id: 'X', msgType: 'Cancel', names: 'A', blocks: [RAIN] }],
+    { events: [], count: 0 }
+  ],
+  [
+    'an Update with an empty and a full block ends the old warning',
+    [...one(RAIN), { id: 'U', msgType: 'Update', names: 'A', blocks: [EMPTY, PLUIE] }],
+    { events: ['Pluie'], count: 0 }
+  ]
+];
+
+describe('a message whose chosen block has no content', () => {
+  it.each(EMPTY_ROWS)('national CAP: %s', async (_name, messages, view) => {
+    expect(await nationalView(messages)).toEqual(view);
+  });
+
+  it.each(EMPTY_ROWS)('MeteoAlarm, JSON: %s', async (_name, messages, view) => {
+    expect(await germanView(messages)).toEqual(view);
+  });
+
+  it.each(EMPTY_ROWS)('MeteoAlarm, documents: %s', async (_name, messages, view) => {
+    expect(await dutchView(messages)).toEqual(view);
+  });
+
+  it('an empty block and an AllClear give no all-clear', async () => {
+    const messages = one(EMPTY, { ...PLUIE, responseType: 'AllClear' });
+    expect((await nationalView(messages)).count).toBe(1);
+    expect((await germanView(messages)).count).toBe(1);
+    expect((await dutchView(messages)).count).toBe(1);
+  });
+
+  it('national CAP: the drawn area of the block that is shown never excludes a point', () => {
+    const drawn = (first: string) =>
+      flattenCapAlert(
+        parseCapDocument(
+          `<alert><identifier>A</identifier>${first}<info><language>fr</language><event>Pluie</event>` +
+            '<area><areaDesc>Z</areaDesc><polygon>0,0 0,1 1,1 0,0</polygon></area></info></alert>'
+        ),
+        { preferLanguage: 'en', polygonSource: 'inline' },
+        'ph'
+      );
+    expect(drawn('<info><language>en</language></info>')).toMatchObject({ event: 'Pluie', polygonUnavailable: true });
+    expect(drawn('<info><language>en</language></info>')?.polygons).toHaveLength(1);
+    expect(drawn('')).not.toHaveProperty('polygonUnavailable');
+  });
+
+  it('national CAP: a reference that fits a copy with the empty block and one without it ends neither', async () => {
+    const cancel: Message = { id: 'X', msgType: 'Cancel', names: 'A', blocks: [RAIN] };
+    const messages = [...one(EMPTY, PLUIE), ...one(PLUIE), cancel];
+    expect(await nationalView(messages)).toEqual({ events: ['Pluie', 'Pluie'], count: 0 });
+  });
+});
+
 describe('a second block in the chosen language', () => {
   it.each(ROWS)('national CAP: %s', async (_name, messages, view) => {
     expect(await nationalView(messages)).toEqual(view);
@@ -233,6 +324,9 @@ describe('a second block in the chosen language', () => {
     expect((await germanView(one(yellow, green))).count).toBe(0);
     expect((await dutchView(one(yellow, green))).count).toBe(0);
     expect((await germanView(one(green, yellow))).count).toBe(1);
+    const orangeOnly = { empty: true, level: '3; orange; Severe' };
+    expect(await germanView(one({ ...yellow, expires: ENDED }, orangeOnly))).toEqual({ events: [], count: 1 });
+    expect(await dutchView(one({ ...yellow, expires: ENDED }, orangeOnly))).toEqual({ events: [], count: 1 });
   });
 
   it('MeteoAlarm: a damaged parameter list in the second block does not fail the country', async () => {

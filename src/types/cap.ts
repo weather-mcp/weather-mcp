@@ -185,7 +185,8 @@ export interface NationalCapWarning {
   /**
    * What the lifecycle needs of each further `info` block in the chosen language that differs from the
    * chosen one. No reader is shown such a block, so one in force counts as not loaded
-   * (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). Present only when there is one.
+   * (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). An empty block that was passed over is here too
+   * (`onlyIfNotShown`). Present only when there is one.
    */
   otherBlocks?: CapOtherBlock[];
   /** URL with additional information. */
@@ -460,7 +461,8 @@ export interface NationalCapResult {
   /**
    * Count of alerts that could not be fetched or parsed, plus, for a feed with
    * `discloseImpossibleExpiry`, those whose impossible expiry hides them at the read instant. On every
-   * feed it also takes the warnings in force whose status cannot be read, and each second text in the
+   * feed it also takes the warnings in force whose status cannot be read, the messages with no content
+   * (`statusWithoutContent`, `src/utils/capStatus.ts`), and each second text in the
    * chosen language that is in force (`otherBlocks`).
    */
   unavailableCount: number;
@@ -479,8 +481,8 @@ export interface NationalCapResult {
    * (normalisation drops, SACHET HTML unpaired links, non-element members and unrecognised
    * structured envelope members of a strict or windowed index: index losses that count towards
    * `unavailableCount` without incrementing any document outcome) equals `unavailableCount`, with one
-   * exception: a document that counts for an impossible expiry, an unreadable status or a second text was
-   * read, so it is `loaded` here and also counts in `unavailableCount`. Always set by `NationalCapService`; optional so hand-built
+   * exception: a document that counts for an impossible expiry, an unreadable status, no content or a
+   * second text was read, so it is `loaded` here and also counts in `unavailableCount`. Always set by `NationalCapService`; optional so hand-built
    * results need not carry it. The counts are not printed. `get_alerts` reads `loaded` to tell a
    * list that failed from a list with nothing in force; an absent field reads as nothing loaded.
    */

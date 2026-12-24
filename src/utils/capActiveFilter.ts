@@ -417,9 +417,10 @@ function namesPlace(area: unknown): boolean {
 
 /**
  * Whether a CAP `info` block says anything besides its language. A block with no content is not a
- * message: a record made from it would print an empty warning, and as an `Update` it would end the
- * warning that it names. Both services therefore make no record from one, unless the message is a
- * `Cancel`, and count it as not loaded.
+ * message: as a plain record it would print an empty warning, and as an `Update` it would end the
+ * warning that it names. So both services choose another block when one has content (`chooseInfo`). When
+ * none has, and the message is not a `Cancel`, its record gets the status of `statusWithoutContent`
+ * (`capStatus.ts`): it is never shown, ends nothing, and stays a target of references.
  *
  * It reads unvalidated JSON, so no field is trusted and nothing throws. Blank text, an unreadable
  * `expires` (`''`), an empty area and an empty geocode are no content. Urgency, certainty, the other
@@ -438,15 +439,42 @@ export function hasInfoContent(info: unknown): boolean {
 }
 
 /**
- * What the lifecycle needs of one more `info` block in the language that was chosen for a message. CAP
- * lets a message hold several, each with its own text and times, and a record shows only the first.
- * MeteoAlarm alone has a `colour`.
+ * The block of a message to show: the one that `select` picks, or, when that one has no content, the one
+ * that `select` picks among the blocks that have some. `skippedEmpty` says that the first pick was passed
+ * over. With no content anywhere the first pick stays, and with no block `info` is `undefined`.
+ */
+export function chooseInfo<I>(
+  blocks: readonly I[],
+  select: (blocks: I[]) => I | undefined,
+  hasContent: (block: I) => boolean
+): { info: I | undefined; skippedEmpty: boolean } {
+  const first = select([...blocks]);
+  if (first === undefined || hasContent(first)) {
+    return { info: first, skippedEmpty: false };
+  }
+  const filled = select(blocks.filter(hasContent));
+  return filled === undefined ? { info: first, skippedEmpty: false } : { info: filled, skippedEmpty: true };
+}
+
+/**
+ * What the lifecycle needs of one more `info` block of a message: one in the language that was chosen, or
+ * the empty one that `chooseInfo` passed over. CAP lets a message hold several blocks, each with its own
+ * text and times, and a record shows only one. MeteoAlarm alone has a `colour`.
  */
 export interface CapOtherBlock {
   expires?: string;
   responseType?: string[];
   colour?: string;
+  /**
+   * Set on the empty block that `chooseInfo` passed over. It counts only while the text of its message is
+   * not shown because that text has ended or is an all-clear: what the preferred language has to say is
+   * not known, so the answer is then no all-clear.
+   */
+  onlyIfNotShown?: true;
 }
+
+/** The entry of `otherBlocks` for the empty block that `chooseInfo` passed over. */
+export const SKIPPED_EMPTY_BLOCK: Readonly<CapOtherBlock> = { onlyIfNotShown: true };
 
 /**
  * The blocks of `info` in the language of `chosen` that say something else than it does. The language is
@@ -470,7 +498,8 @@ export const MAX_JUDGED_OTHER_BLOCKS = 200;
  * Each one counts for itself, whatever becomes of the block that is shown, so the caller counts them as
  * not loaded and gives no all-clear.
  *
- * A block that has expired, or that `holdsNoWarning` calls an all-clear, is left out. Every other one is
+ * A block that has expired, or that `holdsNoWarning` calls an all-clear, is left out, and so is one with
+ * `onlyIfNotShown` while the text of its message is neither. Every other one is
  * put in the place of its message, with the message's own status, text and references, and `judge`
  * judges the whole list. So a block goes with its message: a `Test`, a `Cancel`, and a message that a
  * `Cancel` or an `Update` ends never count. One with an unreadable status counts, as its message does.
@@ -491,6 +520,9 @@ export function countOtherBlocks<T extends CapCopyFields>(
   let judged = 0;
   warnings.forEach((warning, index) => {
     for (const block of warning.otherBlocks ?? []) {
+      if (block.onlyIfNotShown === true && !isExpired(warning, now) && !holdsNoWarning(warning)) {
+        continue;
+      }
       // The three fields are written out: one that the block leaves out must not keep the message's value.
       const inPlace: T = {
         ...warning,
@@ -632,10 +664,12 @@ function capTextValues(record: CapTextFields): Array<string | undefined> {
  * What a warning says, as one string. Two records with equal signatures have
  * the same text. Exact string equality: nothing is trimmed and case counts, so
  * a small difference reads as different text. The times, `status`, `msgType`
- * and `responseType` are not text and are left out.
+ * and `responseType` are not text and are left out. A message whose empty block was
+ * passed over (`onlyIfNotShown`) differs from one without such a block.
  */
-export function capTextSignature(record: CapTextFields): string {
-  return JSON.stringify(capTextValues(record));
+export function capTextSignature(record: CapTextFields & Pick<CapCopyFields, 'otherBlocks'>): string {
+  const skippedEmpty = record.otherBlocks?.some(block => block.onlyIfNotShown === true) ?? false;
+  return JSON.stringify([...capTextValues(record), ...(skippedEmpty ? [true] : [])]);
 }
 
 /** The fields `capMessageSignature` compares. */
