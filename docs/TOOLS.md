@@ -842,7 +842,9 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
 **Today.** When the range reaches a day that is not over at the location, an Open-Meteo answer stops at the
 present. The archive also has values for the hours still to come, but they are a forecast, so they are left out.
 
-- **Hourly.** The last row is the running hour at the location. The title is `# Historical Weather (Hourly)`, the
+- **Hourly.** The last row is the running hour at the location. In places ahead of UTC by a part hour, such as India,
+  Nepal and Adelaide, a row holds the value for 30 or 45 minutes after its time, so the running hour is shown only
+  when that moment has passed. The title is `# Historical Weather (Hourly)`, the
   count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
   `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
   values, not measurements, and can still change.

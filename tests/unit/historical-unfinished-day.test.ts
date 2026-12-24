@@ -350,24 +350,56 @@ describe('the clock of the answer', () => {
   });
 });
 
-describe('a damaged time list', () => {
-  const NO_ROW = 'Unable to retrieve historical data: No weather data available in response';
+describe('a place ahead of UTC by a part hour', () => {
+  const DELHI = { latitude: 28.6139, longitude: 77.209 };
+  const recorded = (): unknown =>
+    JSON.parse(readFileSync(new URL('../fixtures/archive-unfinished-day/delhi-hourly-20261224T1156Z.json', import.meta.url), 'utf8'));
+  const TODAY = { ...DELHI, ...days('2026-12-24'), ...METRIC };
 
-  it.each([null, ''])('no row left is an error, not an empty answer: %j first', async bad => {
-    const hourly = hourlyBody(IN_PARIS, ['2026-12-24'], '2026-12-24T16:00');
-    (hourly.hourly.time as unknown[])[0] = bad;
-    await expect(ask(archiveOf(hourly), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-24') })).rejects.toThrow(NO_ROW);
-    const daily = dailyBody(IN_PARIS, datesFrom('2026-11-23', '2026-12-24'));
-    (daily.daily.time as unknown[])[0] = bad;
-    await expect(ask(archiveOf(daily), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-11-23', '2026-12-24') })).rejects.toThrow(NO_ROW);
+  // The recorded row 17:00 holds the value of 12:00Z, which is 17:30 there.
+  it.each([
+    ['2026-12-24T11:59:00Z', '17:29', 17, 'Dec 24, 2026, 16:00'],
+    ['2026-12-24T12:00:00Z', '17:30', 18, 'Dec 24, 2026, 17:00'],
+  ])('at %s, %s there', async (clock, there, count, last) => {
+    const text = await ask(archiveOf(recorded()), clock, TODAY);
+    const rows = rowsOf(text);
+    expect([rows.length, rows[rows.length - 1]]).toEqual([count, last]);
+    expect(headerOf(text)).toContain(hourlyNote('Dec 24, 2026', there, 'Asia/Kolkata'));
   });
 
-  it('a bad time in the middle ends the rows there, and the header names the last one', async () => {
+  // In the first half hour of the day its first row is still ahead, and no call can ask for that day: until UTC
+  // reaches the date, at 05:30 there, every place gets the refusal that needs no location.
+  it('today alone always has a row: the date is refused until UTC reaches it, and then six hours have passed', async () => {
+    await expect(ask(archiveOf(recorded()), '2026-12-23T23:59:59Z', TODAY)).rejects.toThrow('cannot be in the future');
+    const rows = rowsOf(await ask(archiveOf(recorded()), '2026-12-24T00:00:00Z', TODAY));
+    expect([rows.length, rows[5]]).toEqual([6, 'Dec 24, 2026, 05:00']);
+  });
+});
+
+describe('a damaged time list', () => {
+  const UNREADABLE =
+    'Unable to retrieve historical data: The times in the answer of the weather archive could not be read, so none of it is shown.';
+
+  it.each([null, ''])('is an error, not an answer with rows missing: %j first', async bad => {
+    const hourly = hourlyBody(IN_PARIS, ['2026-12-24'], '2026-12-24T16:00');
+    (hourly.hourly.time as unknown[])[0] = bad;
+    await expect(ask(archiveOf(hourly), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-24') })).rejects.toThrow(UNREADABLE);
+    const daily = dailyBody(IN_PARIS, datesFrom('2026-11-23', '2026-12-24'));
+    (daily.daily.time as unknown[])[0] = bad;
+    await expect(ask(archiveOf(daily), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-11-23', '2026-12-24') })).rejects.toThrow(UNREADABLE);
+  });
+
+  it('a bad time in the middle is the same error', async () => {
     const body = hourlyBody(IN_PARIS, ['2026-12-24'], '2026-12-24T16:00');
     body.hourly.time[5] = '';
-    const text = await ask(archiveOf(body), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-24'), ...METRIC });
-    expect(headerOf(text)).toContain('- **Rows cover:** Dec 24, 2026, 00:00 to Dec 24, 2026, 04:00');
-    expect(text).not.toContain('Invalid Date');
+    await expect(ask(archiveOf(body), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-24') })).rejects.toThrow(UNREADABLE);
+  });
+
+  it('an answer for later dates only has no row, and is an error', async () => {
+    const body = hourlyBody(IN_PARIS, ['2026-12-25'], '2026-12-25T16:00');
+    await expect(ask(archiveOf(body), '2026-12-24T11:58:00Z', { ...PARIS, ...days('2026-12-24') })).rejects.toThrow(
+      'Unable to retrieve historical data: No weather data available in response'
+    );
   });
 });
 

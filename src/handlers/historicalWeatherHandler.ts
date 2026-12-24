@@ -317,7 +317,7 @@ export async function handleGetHistoricalWeather(
           throw notBegunError(place.date, place.zone);
         }
         const { body: weatherData, unfinished } = cutToNow(answer, end_date.split('T')[0], place);
-        // Only a damaged time list can leave no row.
+        // Only an answer for other dates than asked can leave no row.
         if (unfinished && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
           throw new Error('No weather data available in response');
         }

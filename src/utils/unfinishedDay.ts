@@ -14,6 +14,8 @@ import { formatWallClockDate, formatWallClockDateTime } from './timezone.js';
 export interface PlaceClock {
   date: string;
   clock: string;
+  /** The latest hourly label whose value is not after now. It is before `clock` ahead of UTC by a part hour. */
+  rowClock: string;
   zone: string;
 }
 
@@ -24,6 +26,9 @@ export interface PastWeatherBody {
 }
 
 const MAX_OFFSET_SECONDS = 86_400;
+
+/** The one text for a time list that cannot be read. */
+const UNREADABLE_TIMES = 'The times in the answer of the weather archive could not be read, so none of it is shown.';
 
 /** `UTC-05:00` for -18000. */
 function offsetLabel(seconds: number): string {
@@ -38,6 +43,11 @@ function offsetLabel(seconds: number): string {
  * the same offset now, else a label made from the offset. Without a usable offset both the clock and the
  * name come from `ownZone`. `offsetSeconds` and `answerZone` are upstream values, so both are checked;
  * Luxon reads `local` and a missing zone as this computer's own, so only an IANA name counts (G297).
+ *
+ * Open-Meteo shifts its rows by the whole hours of the offset, cut toward zero (measured on 2026-12-24, and
+ * `(offset / 3600) * 3600` in its source). At Delhi (UTC+5:30) the row 17:00 is 12:00Z, which is 17:30 there:
+ * ahead of UTC a row stands for a time that is later than its label by the part hour, so `rowClock` takes it
+ * off. Behind UTC the time is earlier than the label, and the label decides.
  */
 export function placeClock(nowMs: number, offsetSeconds: unknown, answerZone: unknown, ownZone: string): PlaceClock {
   const own = DateTime.fromMillis(nowMs, { zone: ownZone });
@@ -49,8 +59,9 @@ export function placeClock(nowMs: number, offsetSeconds: unknown, answerZone: un
     if (typeof answerZone === 'string' && IANAZone.isValidZone(answerZone)) zone = answerZone;
     else if (offset !== ownOffset) zone = offsetLabel(offset);
   }
-  const clock = new Date(nowMs + offset * 1000).toISOString().slice(0, 16);
-  return { date: clock.slice(0, 10), clock, zone };
+  const wallClock = (seconds: number): string => new Date(nowMs + seconds * 1000).toISOString().slice(0, 16);
+  const clock = wallClock(offset);
+  return { date: clock.slice(0, 10), clock, rowClock: wallClock(offset - Math.max(0, offset % 3600)), zone };
 }
 
 /** Whether a time of the answer has exactly the length of `form` and names a real date (and minute). */
@@ -62,8 +73,17 @@ function isReadable(entry: unknown, form: 'YYYY-MM-DDTHH:MM' | 'YYYY-MM-DD'): en
 }
 
 /** One block with every array cut to the leading entries that `isPast` accepts; other members pass through. */
-function cutBlock<T extends { time: readonly unknown[] }>(block: T, isPast: (entry: unknown) => boolean): T {
-  const firstOut = block.time.findIndex(entry => !isPast(entry));
+function cutBlock<T extends { time: readonly unknown[] }>(
+  block: T,
+  form: 'YYYY-MM-DDTHH:MM' | 'YYYY-MM-DD',
+  isPast: (entry: string) => boolean
+): T {
+  if (!Array.isArray(block.time)) throw new Error(UNREADABLE_TIMES);
+  const firstOut = block.time.findIndex(entry => {
+    // Ending the list here would leave out past rows under a note that gives another reason.
+    if (!isReadable(entry, form)) throw new Error(UNREADABLE_TIMES);
+    return !isPast(entry);
+  });
   if (firstOut === -1) return block;
   return Object.fromEntries(
     Object.entries(block).map(([key, value]) => [key, Array.isArray(value) ? value.slice(0, firstOut) : value])
@@ -74,9 +94,9 @@ function cutBlock<T extends { time: readonly unknown[] }>(block: T, isPast: (ent
  * The answer without what is not over at the place. `endDate` is the last date asked for (`YYYY-MM-DD`).
  *
  * - A range that ended before the present date of the place is over: the same object, `unfinished: false`.
- * - Else `unfinished` is true, also when no row goes (from 11 PM on). `hourly` keeps the rows up to the
- *   present minute, the running hour included; `daily` keeps the dates before the present date.
- * - The first time that cannot be read ends the list.
+ * - Else `unfinished` is true, also when no row goes (from 11 PM on). `hourly` keeps the rows up to
+ *   `rowClock`, the running hour included; `daily` keeps the dates before the present date.
+ * - Throws for a time list, or a time before the cut, that cannot be read.
  *
  * The input is never written to.
  */
@@ -90,10 +110,10 @@ export function cutToNow<B extends PastWeatherBody>(
     body: {
       ...body,
       ...(body.hourly && {
-        hourly: cutBlock(body.hourly, entry => isReadable(entry, 'YYYY-MM-DDTHH:MM') && entry <= place.clock),
+        hourly: cutBlock(body.hourly, 'YYYY-MM-DDTHH:MM', entry => entry <= place.rowClock),
       }),
       ...(body.daily && {
-        daily: cutBlock(body.daily, entry => isReadable(entry, 'YYYY-MM-DD') && entry < place.date),
+        daily: cutBlock(body.daily, 'YYYY-MM-DD', entry => entry < place.date),
       }),
     },
     unfinished: true,
