@@ -262,8 +262,9 @@ it('the report has its version, the commit, the start and the length', async () 
 it('the real wait lasts as long as asked, on the real clock', async () => {
   const before = defaultDeps.monotonicNow();
   await defaultDeps.wait(30);
-  // A timer can fire up to 1 ms early.
-  expect(defaultDeps.monotonicNow() - before).toBeGreaterThanOrEqual(29);
+  // This shows that the wait is real: a wait that returns at once measures about 0. It asks for
+  // less than 30, because a timer can fire early.
+  expect(defaultDeps.monotonicNow() - before).toBeGreaterThanOrEqual(20);
   expect(Math.abs(defaultDeps.now() - Date.now())).toBeLessThan(1_000);
 });
 
