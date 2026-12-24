@@ -143,6 +143,12 @@
  * once, before it is cached, because one proof is the time of the read: judged again an hour later, it
  * could fail. `sent` stays as published, because references name a message by it.
  *
+ * **Latin-1 bytes in a UTF-8 file.** A feed may set `repairLatin1Bytes`. Its publisher declares UTF-8, but
+ * some files hold a letter such as `Ñ` as one Latin-1 byte, and the transport's own decode would turn it into
+ * U+FFFD for good. `fetchText` then asks for the bytes and decodes them itself
+ * (`decodeUtf8WithLatin1Bytes`), index and documents alike. Only a byte that is not valid UTF-8 is read
+ * differently. The size limit of the transport counts the same bytes.
+ *
  * **Language editions.** A publisher can send each language through a feed of its own, and a warning
  * can be in force in one of them only. A feed with `languageFeeds` is therefore read once per
  * edition, and `joinEditions` puts the results together. Each edition is read alone, under its own
@@ -189,6 +195,7 @@ import {
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { correctMislabelledUtc } from '../utils/capMislabelledUtc.js';
+import { decodeUtf8WithLatin1Bytes } from '../utils/latin1Repair.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache, type CacheStats } from '../utils/cache.js';
@@ -217,7 +224,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `utcStampedAs` (the local label that the publisher puts on UTC times; each document must prove the fault before its times are corrected) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh`. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb`, `ng` and `tz`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc`, `qa`, `bh` and `tz`. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` and `bh`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `utcStampedAs` (the local label that the publisher puts on UTC times; each document must prove the fault before its times are corrected) is set on `ar` only. `repairLatin1Bytes` (read each byte that is not valid UTF-8 as Latin-1) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh`. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb`, `ng` and `tz`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc`, `qa`, `bh` and `tz`. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` and `bh`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -431,7 +438,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // periods in UTC. A short notice has no `onset` and no `pubDate` in the index, so only the time of the
     // read can prove its fault. One first read more than 2.5 hours after its true issue keeps its
     // published times: it is shown too long, never hidden.
-    utcStampedAs: '-03:00'
+    utcStampedAs: '-03:00',
+    // SMN's files declare UTF-8, but a capital `Ñ` in a heat warning is the one Latin-1 byte 0xD1: 2 of the
+    // 18 heat files on 2026-12-24, one byte each (`AÑatuya`, `Roque Saenz PeÑa`). The short notices are
+    // correct UTF-8, so the feed cannot be read as Latin-1 as a whole.
+    repairLatin1Bytes: true
     // `discloseImpossibleExpiry` is absent on purpose. SMN sends a batch again with every period of the
     // day, and one period had ended before the new send time (3 of 184 documents, read 2026-12-19).
     // Nothing new was hidden, and the setting would take the all-clear from the whole country for 24
@@ -1322,7 +1333,9 @@ export class NationalCapService {
   /**
    * One limited GET returning the response body as text. A feed with `maxDocumentBytes` raises the
    * client's transport bound for its own requests; with none, the request config carries only the
-   * timeout and the signal, so the client's default bound applies.
+   * timeout and the signal, so the client's default bound applies. A feed with `repairLatin1Bytes` gets
+   * the body as bytes and decodes them here; no other feed's request has that key, and a body that is
+   * already text is used as it is.
    *
    * `isDocument` is set for a document or a linked polygon and never for the index. On a feed with
    * `documentRefusalPauseMinutes` such a request is not sent during the pause, and its 429 starts the
@@ -1345,13 +1358,18 @@ export class NationalCapService {
       throw paused;
     }
     try {
-      const response = await this.client.get<string>(url, {
+      const repairs = feed.repairLatin1Bytes === true;
+      const response = await this.client.get<unknown>(url, {
         timeout: options.timeout,
         signal: options.signal,
         ...(feed.maxDocumentBytes !== undefined
           ? { maxContentLength: feed.maxDocumentBytes, maxBodyLength: feed.maxDocumentBytes }
-          : {})
+          : {}),
+        ...(repairs ? { responseType: 'arraybuffer' as const } : {})
       });
+      if (repairs && response.data instanceof Uint8Array) {
+        return decodeUtf8WithLatin1Bytes(response.data);
+      }
       return typeof response.data === 'string' ? response.data : String(response.data);
     } catch (error) {
       const response = pauseMs > 0 && isAxiosLikeError(error) ? error.response : undefined;
