@@ -879,7 +879,7 @@ function shortListNote(feed: MeteoAlarmCountryFeed, listUpdated: string | undefi
     : '';
   return (
     `*This answer uses MeteoAlarm's short list for ${withArticle(feed.name)}${updated ? ` (updated ${updated})` : ''}. ` +
-    `The list leaves out warnings that start after tomorrow and warnings with no end time.${page}*\n\n`
+    `The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it.${page}*\n\n`
   );
 }
 

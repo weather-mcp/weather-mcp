@@ -54,8 +54,8 @@ const HEAD =
   '**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. ' +
   'Warnings below may not affect your exact location.\n\n';
 const NOTE =
-  "*This answer uses MeteoAlarm's short list for the Netherlands (updated 2026-12-24 10:10 (UTC)). The list leaves " +
-  'out warnings that start after tomorrow and warnings with no end time. For all warnings, see KNMI: ' +
+  "*This answer uses MeteoAlarm's short list for the Netherlands (updated 2026-12-24 10:10 (UTC)). The list covers " +
+  'today and normally tomorrow; warnings that start later and warnings with no end time are not in it. For all warnings, see KNMI: ' +
   'https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) and ' +
   'https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)*\n\n';
 const NONE =
