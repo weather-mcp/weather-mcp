@@ -9,11 +9,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { logger } from '../../src/utils/logger.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../fixtures/nws-office/${name}`, import.meta.url), 'utf8'));
@@ -121,5 +127,46 @@ describe('getOfficeStations: 6 s for all its requests together', () => {
     expect(state.at).toBeUndefined();
     await vi.advanceTimersByTimeAsync(60);
     expect(state.value).toEqual(FAILED);
+  });
+});
+
+describe('get_current_conditions: the fallback keeps its time', () => {
+  /** The model answers 15 s after it is asked, which is inside the 25 s that are left for it. */
+  function current(): Promise<string> {
+    const openMeteo = {
+      getCurrentConditions: vi.fn(() => new Promise(resolve => setTimeout(() => resolve({
+        latitude: 61.22, longitude: -149.9, utc_offset_seconds: -32400, timezone: 'America/Anchorage', elevation: 30,
+        current_units: { temperature_2m: '°F' },
+        current: { time: '2026-12-24T09:00', interval: 900, temperature_2m: 28 },
+      }), 15_000))),
+      getWeatherDescription: vi.fn(() => 'Overcast'),
+    };
+    return handleGetCurrentConditions(
+      { ...ANCHORAGE, units: 'imperial' }, noaa, openMeteo as unknown as OpenMeteoService,
+      { isAvailable: () => false } as unknown as NCEIService, {} as LocationStore, {} as GeocodingService
+    ).then(textOf);
+  }
+  const MODEL_NOTE = 'NOAA could not provide its current observations for this location; showing Open-Meteo model data';
+
+  it('both office requests hang: the model answers', async () => {
+    install([[/^\/offices\//, 'hang'], [/^\/stations\?id=/, 'hang']]);
+    const state = start(current, 55_000);
+    await vi.advanceTimersByTimeAsync(21_100);
+    expect(state.error).toBeUndefined();
+    expect(state.value).toContain(MODEL_NOTE);
+  });
+
+  it('every office station hangs: their reads end 25 s before the call does, and the model answers', async () => {
+    install([[/^\/stations\/[A-Z]+\/observations/, 'hang']]);
+    const state = start(current, 55_000);
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(state.at).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(15_200);
+    expect(state.error).toBeUndefined();
+    expect(state.value).toContain(MODEL_NOTE);
+    expect(state.at).toBeLessThanOrEqual(45_100);
+    // One limit for all of them: the first station spent it, so the others were not asked
+    const asked = calls.filter(call => call.url.includes('/observations'));
+    expect(asked.map(call => call.url)).toEqual(['/stations/PAMR/observations/latest']);
   });
 });

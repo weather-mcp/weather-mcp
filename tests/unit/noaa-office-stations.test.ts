@@ -45,8 +45,18 @@ vi.mock('axios', async (importOriginal) => {
 });
 
 import { NOAAService } from '../../src/services/noaa.js';
+import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import { CacheConfig } from '../../src/config/cache.js';
+import { formatErrorForUser } from '../../src/errors/ApiError.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../fixtures/nws-office/${name}`, import.meta.url), 'utf8'));
@@ -243,5 +253,242 @@ describe('NOAAService.getOfficeStations', () => {
     route([...EMPTY_GRID, [OFFICE_URL, { status: 503 }]]);
     expect((await near(noaa, ANCHORAGE)).failed).toBe(true);
     expect(urls()).toHaveLength(3);
+  });
+});
+
+// --- get_current_conditions, get_weather_summary ---------------------------
+
+const NOTE_PAMR_MI =
+  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.*';
+const NOTE_PAMR_KM =
+  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 2.7 km from the requested point.*';
+const NO_LIST = 'NWS gives no station list for this point';
+const MODEL_NOTE =
+  '*NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.*';
+const SOURCES =
+  ' For model data, use source "openmeteo". For the nearest airport report, call get_current_conditions with source "metar".';
+const NONE_NEAR = `NOAA API Error: NWS gave no weather station near this location.${SOURCES}`;
+const LIST_FAILED =
+  `NOAA API Error: NWS gave no station list for this point, and the station list of its forecast office could not be read.${SOURCES}`;
+const NO_READING =
+  `NOAA API Error: NWS gave no station list for this point, and no station of its forecast office near it gave a recent temperature.${SOURCES}`;
+
+const MODEL = {
+  latitude: 61.22, longitude: -149.9, utc_offset_seconds: -32400, timezone: 'America/Anchorage', elevation: 30,
+  current_units: { temperature_2m: '°F' },
+  current: {
+    time: '2026-12-24T09:00', interval: 900, temperature_2m: 28, relative_humidity_2m: 80, weather_code: 3,
+    wind_speed_10m: 5, wind_direction_10m: 200, pressure_msl: 1015, cloud_cover: 90, is_day: 1,
+  },
+  daily: { time: ['2026-12-24'], temperature_2m_max: [30], temperature_2m_min: [20] },
+};
+
+/** A report `minutes` old. -4 °C is 25°F, which no other number here is. */
+function report(station: string, minutes: number, fields: Record<string, unknown> = {}) {
+  return {
+    properties: {
+      station: `https://api.weather.gov/stations/${station}`,
+      timestamp: new Date(FIXED_NOW.getTime() - minutes * 60_000).toISOString(),
+      textDescription: 'Cloudy',
+      temperature: { unitCode: 'wmoUnit:degC', value: -4 },
+      dewpoint: { unitCode: 'wmoUnit:degC', value: -7 },
+      windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 9 },
+      barometricPressure: { unitCode: 'wmoUnit:Pa', value: 100000 },
+      ...fields,
+    },
+  };
+}
+const NO_TEMPERATURE = { temperature: { unitCode: 'wmoUnit:degC', value: null } };
+const NOTHING = {
+  temperature: null, dewpoint: null, windSpeed: null, barometricPressure: null,
+};
+
+/** The latest report of each station; its recent list holds the same report. A station not named answers 404. */
+function reports(table: Record<string, unknown>): Table {
+  return Object.entries(table).flatMap(([id, body]): Table => [
+    [`/stations/${id}/observations/latest`, { body }],
+    [new RegExp(`^/stations/${id}/observations`), { body: { type: 'FeatureCollection', features: [body] } }],
+  ]).concat([[/^\/stations\/[A-Z]+\/observations/, { status: 404 }]]);
+}
+
+function fakes() {
+  return {
+    noaa: new NOAAService({ maxRetries: 0 }),
+    openMeteo: {
+      getCurrentConditions: vi.fn().mockResolvedValue(MODEL),
+      getWeatherDescription: vi.fn(() => 'Overcast'),
+      getMarine: vi.fn().mockRejectedValue(new Error('not asked here')),
+    },
+  };
+}
+type Fakes = ReturnType<typeof fakes>;
+const none = {} as unknown;
+
+const callCurrent = async (args: Record<string, unknown>, f: Fakes): Promise<string> =>
+  textOf(await handleGetCurrentConditions(
+    args, f.noaa, f.openMeteo as unknown as OpenMeteoService, { isAvailable: () => false } as unknown as NCEIService,
+    none as LocationStore, none as GeocodingService
+  ));
+
+async function errorText(run: Promise<unknown>): Promise<string> {
+  try {
+    await run;
+  } catch (error) {
+    return formatErrorForUser(error as Error);
+  }
+  throw new Error('expected a rejection');
+}
+
+const lines = (text: string): string[] => text.split('\n');
+/** All lines that name a station of the walk, a distance or the missing list. */
+const stationNotes = (text: string): string[] =>
+  lines(text).filter(line => line.includes('from the requested point') || line.includes(NO_LIST));
+
+/** `auto` gives the model with its note; `noaa` gives `expected` and asks no model. */
+async function expectNoOfficeReading(table: Table, expected: string, place = ANCHORAGE): Promise<void> {
+  route(table);
+  const auto = fakes();
+  const text = await callCurrent({ ...place, units: 'imperial' }, auto);
+  expect(lines(text)[2]).toBe(MODEL_NOTE);
+  expect(text).toContain('**Temperature:** 28°F');
+  expect(text).not.toContain('**Station:**');
+  expect(stationNotes(text)).toEqual([]);
+
+  const forced = fakes();
+  expect(await errorText(callCurrent({ ...place, source: 'noaa' }, forced))).toBe(expected);
+  expect(forced.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
+}
+
+describe('current conditions from the nearest office station', () => {
+  const GOOD: Table = [...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 20), PALH: report('PALH', 5) })];
+
+  it.each([
+    ['auto', 'imperial', NOTE_PAMR_MI, '25°F'],
+    ['noaa', 'imperial', NOTE_PAMR_MI, '25°F'],
+    ['auto', 'metric', NOTE_PAMR_KM, '-4°C'],
+    ['noaa', 'metric', NOTE_PAMR_KM, '-4°C'],
+  ])('source %s, %s: the station, its time and age, and its distance', async (source, units, note, temperature) => {
+    route(GOOD);
+    const f = fakes();
+
+    const text = await callCurrent({ ...ANCHORAGE, source, units }, f);
+
+    expect(lines(text).slice(0, 7)).toEqual([
+      '# Current Weather Conditions',
+      '',
+      '**Station:** https://api.weather.gov/stations/PAMR',
+      expect.stringMatching(/^\*\*Time:\*\* Dec 24, 2026,? (8:40 AM|08:40) AKST \(20 minutes ago\)$/),
+      '',
+      note,
+      '',
+    ]);
+    expect(text).toContain(`**Temperature:** ${temperature}`);
+    expect(text).not.toContain('Open-Meteo');
+    expect(f.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['stale', report('PAMR', 361), /^\*Nearest station \(PAMR\) has not reported since .*; showing Anchorage.* \(PALH\), 3\.\d mi from the requested point, instead\.\*$/],
+    ['without a temperature', report('PAMR', 5, NO_TEMPERATURE), /^\*Nearest station \(PAMR\) gave no temperature; showing .* \(PALH\), 3\.\d mi/],
+    ['without any reading', report('PAMR', 5, NOTHING), /^\*Nearest station \(PAMR\) gave no temperature, dew point, wind speed or pressure; showing .* \(PALH\), 3\.\d mi/],
+    ['without a time', report('PAMR', 5, { timestamp: null }), /^\*Nearest station \(PAMR\) gave no readable observation time; showing .* \(PALH\), 3\.\d mi/],
+    ['a failed request', null, /^\*No report could be read from the nearest station \(PAMR\); showing .* \(PALH\), 3\.\d mi/],
+  ])('nearest report %s: the next station, with one note that has its distance', async (_name, pamr, note) => {
+    const table: Record<string, unknown> = { PALH: report('PALH', 5, { temperature: { unitCode: 'wmoUnit:degC', value: -9 } }) };
+    route([...EMPTY_GRID, ...OFFICE_OK, ...reports(pamr === null ? table : { PAMR: pamr, ...table })]);
+
+    const text = await callCurrent({ ...ANCHORAGE, units: 'imperial' }, fakes());
+
+    expect(text).toContain('**Station:** https://api.weather.gov/stations/PALH');
+    expect(text).toContain('**Temperature:** 16°F');
+    expect(stationNotes(text)).toHaveLength(1);
+    expect(stationNotes(text)[0]).toMatch(note);
+  });
+
+  it.each([
+    ['too old', (id: string) => report(id, 361)],
+    ['without a temperature', (id: string) => report(id, 5, NO_TEMPERATURE)],
+    ['without any reading', (id: string) => report(id, 5, NOTHING)],
+    ['without a time', (id: string) => report(id, 5, { timestamp: null })],
+  ])('every near station %s: no station is shown', async (_name, make) => {
+    await expectNoOfficeReading(
+      [...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: make('PAMR'), PALH: make('PALH'), PANC: make('PANC') })],
+      NO_READING
+    );
+  });
+
+  it('every near station fails: no station is shown', async () => {
+    await expectNoOfficeReading([...EMPTY_GRID, ...OFFICE_OK, ...reports({})], NO_READING);
+  });
+
+  it('nothing within 25 km: no station is asked', async () => {
+    await expectNoOfficeReading([...EMPTY_GRID, ...OFFICE_OK, ...reports({ PATO: report('PATO', 5) })], NONE_NEAR, GIRDWOOD);
+    expect(urls().filter(url => url.includes('/observations'))).toEqual([]);
+  });
+
+  it.each(FAILURES)('%s: a failure, never "no station"', async (_name, table) => {
+    await expectNoOfficeReading([...EMPTY_GRID, ...table, ...GOOD], LIST_FAILED);
+  });
+
+  it('the summary has the report with its note, and no unavailable section', async () => {
+    route(GOOD);
+    const f = fakes();
+    const text = textOf(await handleGetWeatherSummary(
+      { ...ANCHORAGE, include: ['current'], units: 'imperial' }, f.noaa, f.openMeteo as unknown as OpenMeteoService,
+      { isAvailable: () => false } as unknown as NCEIService, none as LocationStore, none as GeocodingService
+    ));
+    expect(lines(text)).toContain(NOTE_PAMR_MI);
+    expect(text).toContain('**Temperature:** 25°F');
+    expect(text).not.toContain('(unavailable)');
+  });
+});
+
+describe('what never asks the office', () => {
+  const FULL = (ids: string[]): Table => [
+    [/^\/points\//, { body: POINTS }],
+    [GRID_LIST_URL, {
+      body: { features: STATIONS.features.filter(f => ids.includes(f.properties.stationIdentifier)) },
+    }],
+  ];
+
+  it('a full station list, which keeps its last resorts and its old error', async () => {
+    route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 500, NO_TEMPERATURE) })]);
+    const old = await callCurrent({ ...ANCHORAGE }, fakes());
+    expect(old).toContain('stations/PAMR');
+    expect(old).toContain('⚠️ **This observation is');
+    expect(stationNotes(old)).toEqual([]);
+
+    route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 5, NO_TEMPERATURE) })]);
+    const cold = await callCurrent({ ...ANCHORAGE }, fakes());
+    expect(cold).toContain('stations/PAMR');
+    expect(cold).not.toContain('**Temperature:**');
+
+    route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({})]);
+    await expect(callCurrent({ ...ANCHORAGE }, fakes()))
+      .rejects.toThrow('Unable to retrieve current conditions from nearby stations.');
+    expect(officeRequests()).toEqual([]);
+  });
+
+  it.each([
+    ['a 503', { status: 503 }],
+    ['a 404', { status: 404 }],
+    ['a damaged list', { body: { features: [null] } }],
+    ['no list', { body: {} }],
+  ] as Array<[string, Answer]>)('a grid list that failed with %s', async (_name, answer) => {
+    route([[GRID_LIST_URL, answer], ...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: report('PAMR', 5) })]);
+    const text = await callCurrent({ ...ANCHORAGE }, fakes()).catch((error: Error) => error.message);
+    expect(text).not.toContain('PAMR');
+    expect(officeRequests()).toEqual([]);
+  });
+
+  it('get_alerts and get_marine_conditions with an empty list', async () => {
+    route([...EMPTY_GRID, ...OFFICE_OK, [/^\/alerts/, { body: { type: 'FeatureCollection', features: [] } }]]);
+    const f = fakes();
+    await handleGetAlerts({ ...ANCHORAGE }, f.noaa, none as LocationStore, none as GeocodingService);
+    await handleGetMarineConditions(
+      { ...ANCHORAGE }, f.noaa, f.openMeteo as unknown as OpenMeteoService, none as LocationStore, none as GeocodingService
+    ).catch(() => undefined);
+    expect(urls()).toContain(GRID_LIST_URL);
+    expect(officeRequests()).toEqual([]);
   });
 });

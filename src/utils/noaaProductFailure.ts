@@ -10,8 +10,11 @@
  *
  * A station list that arrives with no station in it is the same failure: NWS answers 200 with an
  * empty list for points it covers (both grids of the Anchorage office, December 2026).
- * `noNearbyStationError` builds the marked error for it, and `unreadableStationListError` the one
- * for a 200 answer that holds no usable station and is not an empty list.
+ * The forecast office's own stations are asked for next (`NOAAService.getOfficeStations`);
+ * `noNearbyStationError` builds the marked error when none is near, `officeStationsUnreadableError`
+ * the one when that list could not be read, and `noOfficeReadingError` the one when none of them has
+ * a usable report. `unreadableStationListError` is for a 200 answer that holds no usable station
+ * and is not an empty list.
  *
  * The mark is NOT a field on the error. It lives in a WeakSet keyed by object identity, so
  * `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and serialization cannot see it, and it
@@ -83,6 +86,23 @@ function stationListError(reason: string): DataNotFoundError {
  */
 export function noNearbyStationError(): DataNotFoundError {
   return stationListError('NWS gave no weather station near this location.');
+}
+
+/**
+ * The marked error for a point whose station list is empty and whose forecast office's own list was
+ * not read whole. That is not "no station near": it is not known.
+ */
+export function officeStationsUnreadableError(): DataNotFoundError {
+  return stationListError(
+    'NWS gave no station list for this point, and the station list of its forecast office could not be read.'
+  );
+}
+
+/** The marked error for near office stations of which none gave a temperature that is fresh enough to show. */
+export function noOfficeReadingError(): DataNotFoundError {
+  return stationListError(
+    'NWS gave no station list for this point, and no station of its forecast office near it gave a recent temperature.'
+  );
 }
 
 /** The marked error for a damaged station list. It gives no reason, because none is known. */
