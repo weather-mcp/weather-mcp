@@ -188,7 +188,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
 
   it.each([
     ['alone', [null, CORNER_RIVER]],
-    ['with a tidal station inside the radius', [null, CORNER_RIVER, L2412]]
+    ['with a tidal station inside the radius', [null, CORNER_RIVER, TIDAL]]
   ])('an unreadable entry and a river gauge outside the radius, %s: an error result, not an absence', async (_name, items) => {
     const seen = installInner({ stations: JSON.stringify({ items }) });
     const { isError, text } = await call();
@@ -213,7 +213,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
   it.each([
     ['alone', []],
     ['with a river gauge outside the radius', [CORNER_RIVER]],
-    ['with a tidal station inside the radius', [L2412]]
+    ['with a tidal station inside the radius', [TIDAL]]
   ])('a gauge whose river name is an object, %s: an error result, not an absence or a tidal gauge', async (_name, others) => {
     const bad = { notation: 'BAD', riverName: { name: 'River Ouse' }, label: 'Bad', lat: 53.97, long: -1 };
     const seen = installInner({ stations: JSON.stringify({ items: [bad, ...others] }) });
@@ -229,7 +229,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
   it.each([
     ['alone', []],
     ['with a river gauge outside the radius', [CORNER_RIVER]],
-    ['with a tidal station inside the radius', [L2412]]
+    ['with a tidal station inside the radius', [TIDAL]]
   ])('a gauge whose river name is an array, %s: it is listed', async (_name, others) => {
     const two = { notation: 'TWO', riverName: ['River Ouse', 'River Foss'], label: 'Meeting', lat: 53.97, long: -1 };
     installInner({ stations: JSON.stringify({ items: [two, ...others] }) });
@@ -239,6 +239,8 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(text).toContain('Found 1 river gauge**');
     expect(text.match(/^### .*$/gm)).toEqual(['### River Ouse / River Foss — Meeting']);
     expect(text).toContain('- **Distance:** 5.3 km (3.3 mi)');
+    // A tidal station gets no note; one that is not taken for tidal does.
+    expect(text).not.toContain('more level station');
   });
 
   it('control: a tidal station whose river name is null still gives the tidal answer', async () => {

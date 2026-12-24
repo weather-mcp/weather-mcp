@@ -563,6 +563,11 @@ describe('EnvironmentAgencyService', () => {
     /** 22 km north and 22 km east of the request: in the Agency's square, outside its 25 km circle. */
     const CORNER_RIVER = { notation: 'CORNER', riverName: 'River Corner', lat: 54.16, long: -0.75 };
     const L2412 = (YORK_STATIONS.items as EAStation[]).find(s => s.notation === 'L2412') as EAStation;
+    /** L2412 itself has only a `Stage` measure. */
+    const TIDAL = {
+      ...L2412,
+      measures: [{ '@id': `${MEASURE_ID}-tidal`, qualifier: 'Tidal Level', unitName: 'mAOD', parameter: 'level' }]
+    } as EAStation;
 
     interface RequestCase {
       operation: string;
@@ -637,7 +642,7 @@ describe('EnvironmentAgencyService', () => {
         'getStationsNear',
         'an unreadable entry beside a corner river gauge and a tidal station inside the radius',
         STATIONS,
-        { items: [null, CORNER_RIVER, L2412] }
+        { items: [null, CORNER_RIVER, TIDAL] }
       ],
       // A river name that gives no name: the station may be a river gauge, so it is not a tidal one.
       ...([['an object', { name: 'River Ouse' }], ['a number', 7], ['an array with no name', [null, '']]] as const).flatMap(
@@ -645,7 +650,7 @@ describe('EnvironmentAgencyService', () => {
           const bad = { notation: 'BAD', riverName, lat: 53.97, long: -1 };
           return [
             ['getStationsNear', `a station whose river name is ${name}`, STATIONS, { items: [bad] }],
-            ['getStationsNear', `that beside a tidal station, for ${name}`, STATIONS, { items: [bad, L2412] }],
+            ['getStationsNear', `that beside a tidal station, for ${name}`, STATIONS, { items: [bad, TIDAL] }],
             ['getStationsNear', `that beside a corner river gauge, for ${name}`, STATIONS, { items: [bad, CORNER_RIVER] }]
           ];
         }

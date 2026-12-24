@@ -350,9 +350,9 @@ describe('hasImpossiblePosition', () => {
 });
 
 describe('the empty England report at the 500 km limit', () => {
-  /** 389 km north and 309 km east: in the square of a 500 km search, outside its circle. */
-  const FAR_CORNER = river('Far', { lat: 56, long: 3.5 });
-  const AT_506_7 = ' The nearest river gauge that was found is outside the radius, 506.7 km (314.8 mi) away.';
+  /** 500.4 km north and 1.5 degrees east: outside the circle, at a position that the service accepts. */
+  const FAR_CORNER = river('Far', { lat: 57, long: 0 });
+  const AT_509_5 = ' The nearest river gauge that was found is outside the radius, 509.5 km (316.6 mi) away.';
 
   it.each([
     [499, 499, TRY_LARGER],
@@ -361,9 +361,9 @@ describe('the empty England report at the 500 km limit', () => {
   ])('advises a larger radius only below the limit (%i km asked)', async (asked, searched, advice) => {
     const empty = async (stations: EAStation[]) => body(await render(stations, { radius: asked }));
     expect(await empty([])).toBe(noStations('', searched, advice));
-    expect(await empty([FAR_CORNER])).toBe(noStations(AT_506_7, searched, advice));
+    expect(await empty([FAR_CORNER])).toBe(noStations(AT_509_5, searched, advice));
     expect(await empty([tide('A', INSIDE)])).toBe(onlyTidal(ONE_TIDAL, '', searched, advice));
-    expect(await empty([tide('A', INSIDE), FAR_CORNER])).toBe(onlyTidal(ONE_TIDAL, AT_506_7, searched, advice));
+    expect(await empty([tide('A', INSIDE), FAR_CORNER])).toBe(onlyTidal(ONE_TIDAL, AT_509_5, searched, advice));
   });
 });
 
