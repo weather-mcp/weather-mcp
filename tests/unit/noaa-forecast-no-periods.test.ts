@@ -44,9 +44,12 @@ vi.mock('axios', async (importOriginal) => {
   };
 });
 
+vi.mock('../../src/handlers/cpcOutlookSection.js', () => ({ resolveCpcOutlookSection: vi.fn().mockResolvedValue('') }));
 vi.mock('../../src/handlers/spcOutlookLine.js', () => ({ resolveSpcOutlookLines: vi.fn().mockResolvedValue('') }));
 
 import { resolveSpcOutlookLines } from '../../src/handlers/spcOutlookLine.js';
+import { resolveCpcOutlookSection } from '../../src/handlers/cpcOutlookSection.js';
+import type { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import type { SpcService } from '../../src/services/spc.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { NOAAService } from '../../src/services/noaa.js';
@@ -111,6 +114,7 @@ const EMPTY_BODIES: Array<[string, unknown, number | null]> = [
   ['a list of a list', withPeriods([[]]), 1],
   ['a null temperature', withPeriods([{ ...GOOD_PERIOD, temperature: null }]), 1],
   ['a value object as temperature', withPeriods([{ ...GOOD_PERIOD, temperature: { unitCode: 'wmoUnit:degF', value: 45 } }]), 1],
+  ['only a temperature with no unit', withPeriods([{ temperature: 45 }]), 1],
   ['no properties', {}, null],
   ['a null body', null, null],
   ['an empty string', '', null],
@@ -432,16 +436,30 @@ describe('get_forecast — NOAA answers with no usable period', () => {
     expect(criticalAlertBannerFromError(error)).toContain('Tornado Warning');
   });
 
-  describe('no forecast at all: the safety lines of the page stay above the error', () => {
+  describe('no forecast at all: nothing the empty page carried vanishes without a word', () => {
     const SPC_LINE = '⛈️ **SPC convective outlook:** Enhanced Risk (level 3 of 5), today';
-    const SEVERE_NOTE =
-      '*No severe weather chances are shown, because the NOAA forecast is empty. That is not an all-clear. Call get_alerts for official warnings.*';
+    const END = ' That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*\n\n';
+    const SNOW_ONLY = `*There is no NOAA forecast to show, so any NWS snow and ice amounts are not shown either.${END}`;
 
-    const carried = async (
-      args: Record<string, unknown>, status: number, spcLines: string, fakes = buildFakes()
+    const failed = async (
+      args: Record<string, unknown>, status: number, spcLines = '', fakes = buildFakes(), cpc?: CpcOutlookService
     ): Promise<string> => {
       vi.mocked(resolveSpcOutlookLines).mockResolvedValueOnce(spcLines);
-      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', status, withPeriods([])]]);
+      const id = (type: string): string => `0a0a0a0a-1111-4222-8333-${type === 'AFD' ? '1' : '2'}44444444444`;
+      const product = (type: string): Record<string, unknown> => ({
+        '@graph': [{ id: id(type), issuanceTime: '2026-12-02T07:00:00+00:00', productCode: type }],
+      });
+      const text = (type: string, body: string): Record<string, unknown> => ({
+        id: id(type), issuanceTime: '2026-12-02T07:00:00+00:00', productCode: type, productText: body,
+      });
+      route([
+        ['/points/', 200, { properties: { ...SEATTLE_POINTS.properties, cwa: 'SEW' } }],
+        ['types/AFD', 200, product('AFD')],
+        ['types/HWO', 200, product('HWO')],
+        [`/products/${id('AFD')}`, 200, text('AFD', 'AFD-SENTINEL')],
+        [`/products/${id('HWO')}`, 200, text('HWO', 'HWO-SENTINEL damaging winds are likely')],
+        ['/forecast', status, withPeriods([])],
+      ]);
       const error = await caught(handleGetForecast(
         { ...SEATTLE, source: 'noaa', ...args },
         fakes.noaa,
@@ -449,32 +467,81 @@ describe('get_forecast — NOAA answers with no usable period', () => {
         {} as unknown as LocationStore,
         {} as unknown as GeocodingService,
         undefined, undefined, undefined, fakes.metno as unknown as MetnoService,
-        {} as unknown as SpcService
+        {} as unknown as SpcService,
+        undefined, undefined, undefined,
+        cpc
       ));
       return criticalAlertBannerFromError(error);
     };
-
-    it.each(['daily', 'hourly'])('%s, with include_severe_weather: the SPC line, then the not-an-all-clear line', async granularity => {
-      expect(await carried({ granularity, include_severe_weather: true }, 200, `${SPC_LINE}\n`))
-        .toBe(`${SPC_LINE}\n\n${SEVERE_NOTE}\n\n`);
-    });
-
-    it('auto, when Open-Meteo and MET Norway fail too: the same lines', async () => {
+    const allDown = (): Fakes => {
       const fakes = buildFakes();
       fakes.openMeteo.getForecast.mockRejectedValue(
         new ServiceUnavailableError('OpenMeteo', 'OpenMeteo API is currently unavailable')
       );
       fakes.metno.getForecast.mockRejectedValue(new Error('MET Norway forecast is not available'));
-      expect(await carried({ source: 'auto', include_severe_weather: true }, 200, `${SPC_LINE}\n`, fakes))
-        .toBe(`${SPC_LINE}\n\n${SEVERE_NOTE}\n\n`);
+      return fakes;
+    };
+
+    it.each(['daily', 'hourly'])('%s: the snow and ice amounts are named, with nothing else asked for', async granularity => {
+      expect(await failed({ granularity }, 200)).toBe(SNOW_ONLY);
     });
 
-    it('nothing to keep: the error stands alone', async () => {
-      expect(await carried({}, 200, '')).toBe('');
+    it('include_severe_weather: the SPC line stays, and the chances are named too', async () => {
+      expect(await failed({ include_severe_weather: true }, 200, `${SPC_LINE}\n`)).toBe(
+        `${SPC_LINE}\n\n*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either.${END}`
+      );
+    });
+
+    it.each(['noaa', 'auto'])('source "%s", include_discussion: the outlook and the discussion stay, the error last', async source => {
+      const text = await failed({ source, include_discussion: true }, 200, `${SPC_LINE}\n`, allDown());
+      expect(text.startsWith(`${SPC_LINE}\n\n${SNOW_ONLY}`)).toBe(true);
+      expect(text).toContain('### Hazardous Weather Outlook');
+      expect(text).toContain('HWO-SENTINEL damaging winds are likely');
+      expect(text).toContain('AFD-SENTINEL');
+      // The error text follows on a line of its own, outside the raw-text fence.
+      expect(text.endsWith('\n```\n\n')).toBe(true);
+    });
+
+    it('the CPC outlook and the solar section are named when the page had them', async () => {
+      vi.mocked(resolveCpcOutlookSection).mockResolvedValueOnce('\n## CPC\n');
+      expect(await failed({ include_solar: true, include_severe_weather: true }, 200, '', buildFakes(), {} as unknown as CpcOutlookService)).toBe(
+        `*There is no NOAA forecast to show, so any NWS snow and ice amounts, severe weather chances, the CPC 6-10 and 8-14 day outlook and the solar section are not shown either.${END}`
+      );
+    });
+
+    it('a CPC outlook that had nothing to show is not named', async () => {
+      expect(await failed({}, 200, '', buildFakes(), {} as unknown as CpcOutlookService)).toBe(SNOW_ONLY);
+    });
+
+    it('get_weather_summary: the line stands in the unavailable section', async () => {
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast?', 200, withPeriods([])]]);
+      const text = textOf(await callSummary({ ...SEATTLE, source: 'noaa' }, buildFakes()));
+      expect(text).toContain(`## forecast (unavailable)\n\n${SNOW_ONLY}⚠️ Could not retrieve forecast data for this location: ${NO_PERIODS_TEXT}\n`);
     });
 
     it('control: a 404 carries what it did before, nothing', async () => {
-      expect(await carried({ include_severe_weather: true }, 404, `${SPC_LINE}\n`)).toBe('');
+      expect(await failed({ include_severe_weather: true, include_discussion: true }, 404, `${SPC_LINE}\n`)).toBe('');
+    });
+  });
+
+  describe('the entries of the requested range hold nothing readable', () => {
+    const LATER = { ...GOOD_PERIOD, name: 'Friday' };
+
+    it.each<[string, unknown[]]>([
+      ['empty objects', [{}, {}, {}, {}]],
+      ['a temperature with no unit', [{ temperature: 50 }, {}, {}, {}]],
+      ['headings only', [{ name: 'Today' }, { name: 'Tonight' }, { startTime: GOOD_PERIOD.startTime }, {}]],
+    ])('%s, with a good period after them: a failed forecast', async (_title, blank) => {
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, withPeriods([...blank, LATER])]]);
+      expect((await caught(callForecast({ ...SEATTLE, source: 'noaa', days: 2 }, buildFakes())) as Error).message).toBe(NO_PERIODS_TEXT);
+
+      const text = textOf(await callForecast({ ...SEATTLE, days: 2 }, buildFakes()));
+      expect(lineUnderHeading(text, '# Weather Forecast (Daily)')).toBe(PRODUCT_NOTE);
+    });
+
+    it('a range that reaches the good period is a NOAA forecast', async () => {
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, withPeriods([{}, {}, {}, {}, LATER])]]);
+      expect(textOf(await callForecast({ ...SEATTLE, source: 'noaa', days: 3 }, buildFakes()))).toContain('## Friday\n');
     });
   });
 

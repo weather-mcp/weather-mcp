@@ -27,7 +27,8 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { markNoaaEmptyForecast, markNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { hasPeriodValue } from '../utils/noaaForecastPeriod.js';
+import { markNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -476,7 +477,7 @@ export class NOAAService {
 
   /**
    * The grid forecast or the hourly forecast. An HTTP 200 whose body holds no usable period
-   * (`isUsableForecastPeriod`) is a failed product, not an empty forecast: it is logged once here,
+   * (`isUsableForecastPeriod`), or no value that can be printed (`hasPeriodValue`), is a failed product, not an empty forecast: it is logged once here,
    * marked as a NOAA product failure and thrown, so it never reaches the cache and the next call
    * asks again. The check runs after the retry ladder, so it is never retried.
    */
@@ -484,7 +485,7 @@ export class NOAAService {
     const body = await this.productRequest<unknown>(url);
     const properties = isPlainObject(body) ? body.properties : undefined;
     const periods = isPlainObject(properties) ? properties.periods : undefined;
-    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod)) {
+    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(hasPeriodValue)) {
       return body as ForecastResponse;
     }
     logger.warn('NOAA forecast has no usable period; not cached', {
@@ -493,11 +494,7 @@ export class NOAAService {
       entries: Array.isArray(periods) ? periods.length : null,
       securityEvent: true
     });
-    const error = new DataNotFoundError(
-      'NOAA',
-      'NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".'
-    );
-    markNoaaEmptyForecast(error);
+    const error = noaaEmptyForecastError();
     markLogged(error);
     throw error;
   }

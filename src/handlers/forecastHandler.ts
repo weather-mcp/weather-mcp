@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { ForecastPeriod, GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
+import type { GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -106,7 +106,15 @@ import {
 } from '../errors/ApiError.js';
 import { remainingToolBudgetMs, skippedBackoffMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
-import { isNoaaEmptyForecast, isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import {
+  hasPeriodStart,
+  hasPeriodValue,
+  hasReadableTemperature,
+  hasText,
+  isPeriodObject,
+  selectPeriods
+} from '../utils/noaaForecastPeriod.js';
+import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
@@ -187,12 +195,13 @@ const SEVERE_NOT_NOAA_NOTE =
   '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
 
 /**
- * Stands above the error when NOAA's forecast is empty, no other forecast replaced it and
- * `include_severe_weather` is on: the severe weather section goes with the forecast, and its
- * absence must not read as "no storm risk".
+ * Stands above the error when NOAA's forecast is empty and no other forecast replaced it. The
+ * sections named in `parts` went with the forecast, and their absence must not read as "no risk".
  */
-const SEVERE_EMPTY_NOAA_NOTE =
-  '*No severe weather chances are shown, because the NOAA forecast is empty. That is not an all-clear. Call get_alerts for official warnings.*';
+function notShownWithoutNoaaLine(parts: string[]): string {
+  const names = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`;
+}
 
 /**
  * The handoff offset of an `auto` forecast: MET Norway starts this long before
@@ -1039,12 +1048,17 @@ export async function handleGetForecast(
     // original error untouched and the existing error contract is unchanged.
     let above = bannerPromise ? await bannerPromise : '';
     // NOAA's forecast was empty and nothing replaced it: NOAA was forced, or every fallback
-    // failed too. That used to be an empty page with the SPC lines and the severe weather
-    // section under it, so the error keeps the SPC lines and says that no severe chances are shown.
+    // failed too. That used to be an empty page with sections under it. The error keeps the
+    // SPC lines and the discussion with its Hazardous Weather Outlook, and names the rest.
     if (noaaForecastEmpty) {
       const spcLines = spcPromise ? await spcPromise : '';
       above += spcLines && `${spcLines}\n`;
-      above += include_severe_weather ? `${SEVERE_EMPTY_NOAA_NOTE}\n\n` : '';
+      const notShown = ['snow and ice amounts'];
+      if (include_severe_weather) notShown.push('severe weather chances');
+      if (cpcOutlookPromise && (await cpcOutlookPromise)) notShown.push('the CPC 6-10 and 8-14 day outlook');
+      if (include_solar) notShown.push('the solar section');
+      above += `${notShownWithoutNoaaLine(notShown)}\n\n`;
+      above += discussionPromise ? `${(await discussionPromise).trimStart()}\n` : '';
     }
     throw carryCriticalAlertBannerOnError(error, above);
   }
@@ -1199,16 +1213,6 @@ type GridpointRead =
   | { ok: true; data: GridpointResponse }
   | { ok: false };
 
-/** A string with something in it. The NWS types promise more than an answer may hold. */
-function hasText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '';
-}
-
-/** A forecast entry whose fields can be read at all. */
-function isPeriodObject(value: unknown): value is ForecastPeriod {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Format NOAA forecast data for display
  */
@@ -1253,6 +1257,18 @@ async function formatNOAAForecast(
   const forecast = granularity === 'hourly'
     ? await noaaService.getHourlyForecast(gridId, gridX, gridY, noaaUnits)
     : await noaaService.getForecast(gridId, gridX, gridY, noaaUnits);
+
+  // The entries to show: hourly output is capped by verbosity (see hourlyEntryCap) unless
+  // full, daily shows up to days * 2 (day/night periods). When not one of them holds a value,
+  // the forecast is empty for this request, whatever comes after it: refused before `onCore`,
+  // so another source can still answer.
+  const { shown: periods, leftOut } = selectPeriods(
+    forecast.properties.periods,
+    granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2
+  );
+  if (leftOut + periods.length > 0 && !periods.some(hasPeriodValue)) {
+    throw noaaEmptyForecastError();
+  }
   onCore?.();
 
   // Read what NOAA actually published from the *unsliced* response, before the
@@ -1261,21 +1277,10 @@ async function formatNOAAForecast(
   // `days` accepts — so a request can exceed the source's horizon, and the
   // disclosure line below reports that from the response rather than from a
   // constant. `isDaytime` is required on ForecastPeriod, so no null guard.
-  // An entry that is no object is dropped here, once: every count, slice and
-  // index below reads this one list, so no period can take its neighbour's rain.
+  // An entry that is no object is no period.
   const publishedPeriods = forecast.properties.periods.filter(isPeriodObject);
   const deliveredDays = publishedPeriods.filter(p => p.isDaytime).length;
   const deliveredHours = publishedPeriods.length;
-
-  // Determine how many periods to show
-  let periods;
-  if (granularity === 'hourly') {
-    // Hourly output is capped by verbosity (see hourlyEntryCap) unless full
-    periods = publishedPeriods.slice(0, hourlyEntryCap(detail, days));
-  } else {
-    // For daily, show up to days * 2 (day/night periods)
-    periods = publishedPeriods.slice(0, days * 2);
-  }
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
   // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
@@ -1400,6 +1405,21 @@ async function formatNOAAForecast(
   // handles a "Tonight"-first response cleanly).
   const astronomyDatesRendered = new Set<string>();
 
+  if (leftOut > 0) {
+    output += `*${leftOut} ${leftOut === 1 ? 'entry' : 'entries'} of NOAA's forecast held nothing that can be read, so ${leftOut === 1 ? 'it is' : 'they are'} not shown.*\n\n`;
+  }
+
+  // An absent wind line writes nothing. When every period lacks one, NWS has most likely
+  // changed the field, so say it once in the log, with no upstream text.
+  if (publishedPeriods.length > 0 && !publishedPeriods.some(period => hasText(period.windSpeed))) {
+    logger.warn('NOAA forecast has no readable wind in any period', {
+      service: 'NOAA',
+      product: granularity,
+      periods: publishedPeriods.length,
+      securityEvent: true
+    });
+  }
+
   // The wind of every shown period in the caller's unit, or null where NWS sent no text.
   const winds = periods.map(period =>
     hasText(period.windSpeed) ? noaaWindText(period.windSpeed, prefs) : null
@@ -1418,11 +1438,13 @@ async function formatNOAAForecast(
     // Hourly periods have an empty name, so their start time is the header
     const periodHeader = hasText(period.name)
       ? period.name
-      : formatInTimezone(period.startTime, timezone, 'medium', prefs.timeFormat);
+      : hasPeriodStart(period)
+        ? formatInTimezone(period.startTime, timezone, 'medium', prefs.timeFormat)
+        : 'Time not given';
     output += `## ${periodHeader}\n`;
 
     // A number with no readable unit could be wrong by a whole scale, so it is left out (G242)
-    if (Number.isFinite(period.temperature) && (period.temperatureUnit === 'F' || period.temperatureUnit === 'C')) {
+    if (hasReadableTemperature(period)) {
       output += `**Temperature:** ${period.temperature}°${period.temperatureUnit}`;
 
       // Add temperature trend if available

@@ -193,25 +193,37 @@ shown. It is written to the log only when `LOG_PII=true`.
 #### Empty Forecast (no periods)
 
 NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
-as a failed forecast: no period in the answer has a temperature that can be read. With
+as a failed forecast: no period in the answer has a temperature that can be read, or no period in the days you
+asked for holds any value. With
 `source: "noaa"` the tool's error result is:
 
 ```
 NOAA API Error: NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".
 ```
 
-A life-threatening alert and an SPC outlook for the place still stand above that text. With
-`include_severe_weather` one more line does: no severe weather chances are shown, and that is not an
-all-clear. The same lines stand above the error when NOAA was empty and both fallbacks failed.
+What the empty page could still show stands above that text: a life-threatening alert, the SPC outlook
+lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. One line
+names what is not shown and says that this is not an all-clear:
+
+```
+*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*
+```
+
+The line always names the snow and ice amounts. It names the severe weather chances, the CPC outlook and the
+solar section when the page would have had them. The same text stands above the error when NOAA was empty on
+`auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
 
 On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
-respond, under a note that NOAA could not provide its forecast. The request is not retried and the
-empty answer is not kept, so the next call asks NOAA again. The server logs one warning
+respond, under a note that NOAA could not provide its forecast. The request is not retried. An
+answer with no usable period at all is not kept, so the next call asks NOAA again. The server then logs one warning
 (`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
 
 When only some of a forecast is missing, the rest is shown. A period with no wind, temperature,
 rain chance, humidity or short forecast that can be read leaves out that line. A temperature with no
-unit is left out too. A missing line is not a statement about the weather, and it writes no log line.
+unit is left out too. A missing line is not a statement about the weather, and it writes no log line, with
+one exception: when no period has a wind that can be read, the server logs one warning
+(`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
+has the heading `Time not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
 
 #### Invalid Point (400 error)
 

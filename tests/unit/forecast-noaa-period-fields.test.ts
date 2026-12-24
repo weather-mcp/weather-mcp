@@ -14,6 +14,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
+import { logger } from '../../src/utils/logger.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const PHOENIX = { latitude: 33.45, longitude: -112.07 };
@@ -347,6 +348,76 @@ describe('a field that cannot be read leaves out its own line only', () => {
     expect(text).toBe(good.replace('## Wednesday\n', '## Jul 15, 2026, 6:00 AM\n'));
   });
 
+  describe('a period with no name and no readable start time', () => {
+    const LEFT_OUT = (n: string): string => `*${n} of NOAA's forecast held nothing that can be read, so it is not shown.*`;
+    const untimed = (period: Fields, startTime: unknown): Fields => ({ ...period, name: '', startTime });
+
+    it.each([undefined, '', 'garbage', VALUE_OBJECT])('start time %j: a plain heading over what it holds', async startTime => {
+      const good = await render([DAY_US, NIGHT_US]);
+      expect(await render([untimed(DAY_US, startTime), NIGHT_US])).toBe(good.replace('## Wednesday\n', '## Time not given\n'));
+      const hours = [hourOf(DAY_US, 0), hourOf(NIGHT_US, 1)];
+      const goodHours = await render(hours, { granularity: 'hourly' });
+      expect(await render([untimed(hours[0], startTime), hours[1]], { granularity: 'hourly' }))
+        .toBe(goodHours.replace('## Jul 15, 2026, 6:00 AM\n', '## Time not given\n'));
+    });
+
+    it('a name or a time is enough, for the heading and to be kept', async () => {
+      expect(await render([{ ...DAY_US, startTime: 'garbage' }, NIGHT_US])).toBe(await render([DAY_US, NIGHT_US]));
+      const text = await render([DAY_US, { startTime: NIGHT_US.startTime }]);
+      expect(text).toContain('**Showing:** 2 periods');
+      expect(text).toContain('## Jul 15, 2026, 6:00 PM\n');
+    });
+
+    it.each<[string, unknown]>([['an empty object', {}], ['null', null], ['a temperature with no unit', { temperature: 50 }]])(
+      'and no value (%s): left out, and counted once in one line', async (_title, entry) => {
+        const text = await render([entry, DAY_US, NIGHT_US], { days: 2 });
+        expect(text).toContain('**Showing:** 2 periods\n');
+        expect(countOf(text, LEFT_OUT('1 entry'))).toBe(1);
+        expect(countOf(text, '\n## ')).toBe(2);
+        expect(text).not.toContain('Invalid Date');
+      });
+
+    it('several, hourly', async () => {
+      const text = await render([{}, hourOf(DAY_US, 0), null, {}], { granularity: 'hourly' });
+      expect(text).toContain("*3 entries of NOAA's forecast held nothing that can be read, so they are not shown.*");
+      expect(text).toContain('**Showing:** 1 hours');
+    });
+
+    it('each period keeps its own rain beside one that is left out', async () => {
+      const text = await render([{}, DAY_US, NIGHT_US], { days: 2 }, true);
+      expect(block(text, 'Wednesday')).toContain('**Precipitation:** 0.20 in');
+      expect(block(text, 'Wednesday Night')).toContain('**Precipitation:** 0.39 in');
+    });
+
+    it('an unreadable entry past the shown range is not counted', async () => {
+      expect(await render([DAY_US, NIGHT_US, {}, null])).toBe(await render([DAY_US, NIGHT_US]));
+    });
+  });
+
+  describe('no wind can be read in any period', () => {
+    const WARN = 'NOAA forecast has no readable wind in any period';
+    const warns = async (periods: unknown[], args: Fields = {}): Promise<unknown[][]> => {
+      const spy = vi.spyOn(logger, 'warn');
+      try {
+        await render(periods, args);
+        return spy.mock.calls.filter(call => call[0] === WARN);
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const blown = (period: Fields): Fields => ({ ...period, windSpeed: { value: 'UPSTREAM-SENTINEL' } });
+
+    it.each(['daily', 'hourly'])('%s: one warn, with no upstream text', async granularity => {
+      expect(await warns([blown(DAY_US), blown(NIGHT_US)], { granularity })).toEqual([
+        [WARN, { service: 'NOAA', product: granularity, periods: 2, securityEvent: true }],
+      ]);
+    });
+
+    it('one readable wind in any period, the shown range or not: no warn', async () => {
+      expect(await warns([blown(DAY_US), blown(NIGHT_US), { ...DAY_US, windSpeed: 'Calm' }])).toEqual([]);
+    });
+  });
+
   it('entries that are no object: the others are shown and counted, each with its own rain', async () => {
     const good = await render([DAY_US, NIGHT_US], {}, true);
     expect(block(good, 'Wednesday')).toContain('**Precipitation:** 0.20 in');
@@ -355,12 +426,16 @@ describe('a field that cannot be read leaves out its own line only', () => {
     const text = await render([null, DAY_US, 'x', NIGHT_US], {}, true);
 
     expect(text).toContain('**Showing:** 2 periods');
-    expect(text).toBe(good);
+    const line = "*2 entries of NOAA's forecast held nothing that can be read, so they are not shown.*\n\n";
+    expect(countOf(text, line)).toBe(1);
+    expect(text.replace(line, '')).toBe(good);
   });
 
   it('hourly, entries that are no object do not count as published hours', async () => {
     const hours = [hourOf(DAY_US, 0), hourOf(NIGHT_US, 1)];
-    expect(await render([null, ...hours], { granularity: 'hourly' })).toBe(await render(hours, { granularity: 'hourly' }));
+    const text = await render([null, ...hours], { granularity: 'hourly' });
+    expect(text.replace("*1 entry of NOAA's forecast held nothing that can be read, so it is not shown.*\n\n", ''))
+      .toBe(await render(hours, { granularity: 'hourly' }));
   });
 });
 

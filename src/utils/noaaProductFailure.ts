@@ -16,6 +16,8 @@
  * get_historical_weather's. Pure, zero I/O.
  */
 
+import { DataNotFoundError } from '../errors/ApiError.js';
+
 const productFailures = new WeakSet<object>();
 const emptyForecasts = new WeakSet<object>();
 
@@ -23,12 +25,22 @@ const emptyForecasts = new WeakSet<object>();
  * Record that `error` is a NOAA product failure of one kind: the forecast request answered, and
  * its body held no usable period. get_forecast reads it to keep its safety lines on that error.
  */
-export function markNoaaEmptyForecast(error: object): void {
+function markNoaaEmptyForecast(error: object): void {
   productFailures.add(error);
   emptyForecasts.add(error);
 }
 
-/** True when `error` was passed to `markNoaaEmptyForecast`. False for any non-object. */
+/** The marked error for a NOAA forecast that holds nothing to show. */
+export function noaaEmptyForecastError(): DataNotFoundError {
+  const error = new DataNotFoundError(
+    'NOAA',
+    'NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".'
+  );
+  markNoaaEmptyForecast(error);
+  return error;
+}
+
+/** True when `error` came from `noaaEmptyForecastError`. False for any non-object. */
 export function isNoaaEmptyForecast(error: unknown): boolean {
   return typeof error === 'object' && error !== null && emptyForecasts.has(error);
 }
