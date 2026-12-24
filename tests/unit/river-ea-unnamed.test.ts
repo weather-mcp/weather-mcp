@@ -269,9 +269,9 @@ const stationLines = (text: string) => text.split('\n').filter((line) => line.st
 
 const HEADING = '## Level stations with no river name';
 const INTRO =
-  'The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, reservoirs or the coast. No level here is compared with a typical range, so none of them shows whether there is a flood.';
+  'The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast. No level here is compared with a typical range, so none of them shows whether there is a flood.';
 const INTRO_BESIDE =
-  'The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.';
+  'The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.';
 const CUT_UNNAMED =
   '*Note: the Environment Agency sent more readings than this server reads, so a level station that is not listed may report a level.*';
 const CUT_NAMED =
@@ -529,6 +529,12 @@ describe('the England report with level stations that have no river name', () =>
       expect(answer(await report(listed, { radius }))).toBe(withoutNamed([at(ONE), HEADING, INTRO, LINE_U1], '', advice));
       expect(answer(await report([...listed, named('Far', AT_509_5)], { radius }))).toBe(
         withoutNamed([at(ONE), HEADING, INTRO, LINE_U1], far, advice)
+      );
+      const left = at('*Note: 1 more level station within 25 km has no river name and is not listed. It is S, 23.7 km (14.7 mi) away. This tool found no current stage reading for it that it can show.*');
+      const cut: Sent = [...listed, ['S', silent(AT_23_7)]];
+      expect(answer(await report(cut, { radius }, true))).toBe(withoutNamed([at(ONE), HEADING, INTRO, LINE_U1, left, CUT_UNNAMED], '', advice));
+      expect(answer(await report([...cut, named('Far', AT_509_5)], { radius }, true))).toBe(
+        withoutNamed([at(ONE), HEADING, INTRO, LINE_U1, left, CUT_UNNAMED], far, advice)
       );
     });
 

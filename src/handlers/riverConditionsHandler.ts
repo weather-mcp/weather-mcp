@@ -924,7 +924,7 @@ function appendUnnamedStations(
       output,
       'The Environment Agency gives no river name for these stations, so this tool cannot say which water ' +
         'each one measures, and no level here is given as a river level. Some are at pumping stations, ' +
-        `reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. ` +
+        `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. ` +
         'No level here is compared with a typical range, so none of them shows whether there is a flood.'
     );
     output = appendParagraph(

@@ -1028,7 +1028,7 @@ Also 5 level stations with no river name that report a level, listed below the r
 
 ## Level stations with no river name
 
-The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.
+The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.
 
 - **Station L2471B:** York Castle Mills Sluices, 0.8 km (0.5 mi) away. Water level 24.93 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
 - **Station L2407:** York Burdyke PS, 1.3 km (0.8 mi) away. Water level downstream of the structure 6.46 ft above the gauge datum, water body not stated, observed 35 minutes ago.

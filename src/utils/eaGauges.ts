@@ -332,7 +332,7 @@ export interface EAUnnamedLevel extends EAStationInRadius {
  * Takes the whole radius selection and leaves the named stations out itself. A station is listed
  * when it has a current `Stage` or `Downstream Stage` reading in metres, and no measure that says it
  * measures other water (tidal, groundwater, reservoir, sump). The label never decides, so a listed
- * station can still be at a pumping station, a reservoir or the coast: a render must say that the
+ * station can still be at a pumping station, a borehole, a reservoir or the coast: a render must say that the
  * water is not known. A station whose river name cannot be read may be a river gauge and is not listed.
  *
  * `listed` is sorted nearest first, a station with no position last, ties in the order sent.
