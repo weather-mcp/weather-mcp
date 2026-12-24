@@ -93,6 +93,18 @@ export const EA_SQUARE_REACH = 2;
  */
 const EA_STATION_EXTENT = { south: 49, north: 61.5, west: -9, east: 2.5 };
 
+/** The qualifiers whose level is shown for a station with no river name, compared exactly. */
+const EA_UNNAMED_LEVEL_QUALIFIERS: ReadonlySet<unknown> = new Set(['Stage', 'Downstream Stage']);
+
+/** The units whose level is shown for a station with no river name, compared exactly: all are metres. */
+const EA_UNNAMED_LEVEL_UNITS: ReadonlySet<unknown> = new Set(['m', 'mASD', 'mAOD']);
+
+/** One measure with such a qualifier says that a station with no river name does not measure open, inland surface water. */
+const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set(['Groundwater', 'Reservoir Level', 'Sump Level']);
+
+/** The lowest value of a 16-bit logger, in thousandths. For a station with no river name it is no reading. */
+export const EA_LOGGER_FLOOR_VALUE = -32.768;
+
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
@@ -131,8 +143,10 @@ export function hasUnreadableRiverName(station: EAStation): boolean {
 /**
  * Keep only stations that name a river (`stationRiverName`).
  *
- * This is what makes the tool's rendered coverage claim true by
- * construction. Measured at York (2026-09-02): of 80 stations sent for a
+ * This is what makes the claim about **river gauges** true by construction:
+ * only these stations are listed, counted or named as river gauges. A level
+ * station with no river name can still be shown, in a section of its own
+ * that says so (`splitUnnamedStations`). Measured at York (2026-09-02): of 80 stations sent for a
  * 25 km search, 68 carry `riverName` and the same 68 carry `stageScale`;
  * every tidal hit in Wales, Scotland and Northern Ireland carries neither.
  * Sprouston on the Tweed (55.611 N, -2.395, in Scotland) is correctly kept
@@ -268,7 +282,7 @@ export function selectStationsWithinRadius(
     : { stations: kept, nearestRiverGaugeOutsideKm };
 }
 
-/** The level stations in a search for which the Agency gives no river name. */
+/** Counts over the stations with no river name that `summarizeUnnamedStations` was given: those that are not listed. */
 export interface EAUnnamedStations {
   total: number;
   /** How many of them have a tidal measure. */
@@ -305,6 +319,64 @@ export function summarizeUnnamedStations(stations: readonly EAStationInRadius[])
   return nearest === undefined
     ? counts
     : { ...counts, nearestOther: { name: stationOwnName(nearest.station), distanceKm: nearest.distanceKm } };
+}
+
+/** A station with no river name, and the level it reports. Never a river level: the water is not known. */
+export interface EAUnnamedLevel extends EAStationInRadius {
+  selected: EASelectedMeasure;
+}
+
+/**
+ * Split the stations with no river name into those with a level to show and those without.
+ *
+ * Takes the whole radius selection and leaves the named stations out itself. A station is listed
+ * when it has a current `Stage` or `Downstream Stage` reading in metres, and no measure that says it
+ * measures other water (tidal, groundwater, reservoir, sump). The label never decides, so a listed
+ * station can still be at a pumping station, a reservoir or the coast: a render must say that the
+ * water is not known. A station whose river name cannot be read may be a river gauge and is not listed.
+ *
+ * `listed` is sorted nearest first, a station with no position last, ties in the order sent.
+ * `notListed` keeps the order sent. Together they hold every unnamed station of the selection.
+ */
+export function splitUnnamedStations(
+  stations: readonly EAStationInRadius[],
+  readings: ReadonlyMap<string, EAJoinedReading>,
+  now: Date = new Date()
+): { listed: EAUnnamedLevel[]; notListed: EAStationInRadius[] } {
+  const listed: EAUnnamedLevel[] = [];
+  const notListed: EAStationInRadius[] = [];
+  for (const entry of stations) {
+    if (stationRiverName(entry.station) !== undefined) continue;
+    const selected = selectUnnamedLevel(entry.station, readings, now);
+    if (selected === null) {
+      notListed.push(entry);
+    } else {
+      listed.push({ ...entry, selected });
+    }
+  }
+  listed.sort((a, b) => {
+    const [first, second] = [a.distanceKm ?? Infinity, b.distanceKm ?? Infinity];
+    return first === second ? 0 : first - second;
+  });
+  return { listed, notListed };
+}
+
+/** The level to show for a station with no river name, or `null` when it has none that may be shown. */
+function selectUnnamedLevel(
+  station: EAStation,
+  readings: ReadonlyMap<string, EAJoinedReading>,
+  now: Date
+): EASelectedMeasure | null {
+  if (hasUnreadableRiverName(station) || hasTidalMeasure(station)) return null;
+  const measures = normalizeMeasures(station.measures);
+  if (measures.some(({ qualifier }) => EA_UNNAMED_REFUSED_QUALIFIERS.has(qualifier))) return null;
+  const allowed = measures.filter(
+    (measure) =>
+      EA_UNNAMED_LEVEL_QUALIFIERS.has(measure.qualifier) &&
+      EA_UNNAMED_LEVEL_UNITS.has(measure.unitName) &&
+      resolveMeasureReading(measure, readings)?.value !== EA_LOGGER_FLOOR_VALUE
+  );
+  return selectStageMeasure({ ...station, measures: allowed }, readings, now);
 }
 
 /**
@@ -449,7 +521,8 @@ function unitRank(unitName: string | undefined): number {
  * reproducible; live data never actually needs them to choose (no station
  * observed publishes two readable Stage measures at once).
  *
- * @param station A station from the (already `riverName`-filtered) list.
+ * @param station A station that names a river, or one that `splitUnnamedStations` reduced to the
+ *   measures it allows.
  * @param readings The national bulk latest-readings map, keyed by measure `@id`.
  * @param now Injectable clock, for deterministic tests.
  */
