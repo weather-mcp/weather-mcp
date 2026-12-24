@@ -166,11 +166,6 @@ export interface ObservationCollectionResponse {
   '@context'?: unknown;
   type: string;
   features: ObservationResponse[];
-  /**
-   * Set by this server, not by NWS, on a copy that is never cached: the point's own station list was
-   * empty, and these rows are from this station of its forecast office.
-   */
-  officeStation?: { name: string; stationIdentifier: string; distanceKm: number };
 }
 
 /**
@@ -193,7 +188,7 @@ export type StationResponse = NOAAResponse<StationProperties>;
 /** The part of a station that the readers use. Every `StationResponse` is one. */
 export interface ListedStation {
   geometry?: StationResponse['geometry'];
-  properties: Pick<StationProperties, 'stationIdentifier' | 'name' | 'timeZone'>;
+  properties: Pick<StationProperties, 'stationIdentifier' | 'name' | 'timeZone'> & Partial<Pick<StationProperties, 'elevation'>>;
 }
 
 /**

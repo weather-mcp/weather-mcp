@@ -34,19 +34,16 @@ import {
   markNoaaProductFailure,
   noaaEmptyForecastError,
   noNearbyStationError,
-  noOfficeReadingError,
-  officeStationsUnreadableError,
   unreadableStationListError
 } from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
+import { isUsableObservationMember } from '../utils/observationCore.js';
 import {
   OFFICE_STATION_BUDGET_MS,
   OFFICE_STATION_RESERVE_MS,
   nearestOfficeStations,
-  stationDistanceKm,
   parseOfficeStationCodes,
   parseOfficeStations
 } from '../utils/officeStations.js';
@@ -74,13 +71,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /** A forecast period that says something: an object with a finite temperature. */
 function isUsableForecastPeriod(value: unknown): boolean {
   return isPlainObject(value) && typeof value.temperature === 'number' && Number.isFinite(value.temperature);
-}
-
-/** An observation that the past-weather rows can show with a temperature. */
-function hasTemperature(member: unknown): boolean {
-  if (!isUsableObservationMember(member)) return false;
-  const value = readableObservation(member).observation.properties.temperature?.value;
-  return value != null && Number.isFinite(value);
 }
 
 /** A list member carrying every field the river handler reads without a guard. */
@@ -969,11 +959,7 @@ export class NOAAService {
   }
 
   /**
-   * Get historical observations for a location (convenience method), from its nearest station.
-   *
-   * With an empty station list the rows come from the nearest station of the forecast office within
-   * 25 km, named in `officeStation`. There every failure is a marked one that the caller's archive
-   * answers: no such station, an office list or rows that failed, no row, no row with a temperature.
+   * Get historical observations for a location (convenience method)
    */
   async getHistoricalObservations(
     latitude: number,
@@ -999,7 +985,7 @@ export class NOAAService {
     const stations = await this.getStations(latitude, longitude);
 
     if (stations.features.length === 0) {
-      return this.getOfficeStationObservations(latitude, longitude, startTime, endTime, limit);
+      throw noNearbyStationError();
     }
     // The rows name no station and no distance, so a farther one must not stand in unsaid
     if (stations.nearestUnusable) {
@@ -1009,46 +995,6 @@ export class NOAAService {
     // Get observations from the nearest station
     const stationId = stations.features[0].properties.stationIdentifier;
     return this.getObservations(stationId, startTime, endTime, limit);
-  }
-
-  private async getOfficeStationObservations(
-    latitude: number,
-    longitude: number,
-    startTime: Date,
-    endTime: Date,
-    limit?: number
-  ): Promise<ObservationCollectionResponse> {
-    const office = await this.getOfficeStations(latitude, longitude);
-    const station = office.stations.at(0);
-    const distanceKm = station ? stationDistanceKm(station, latitude, longitude) : null;
-    if (!station || distanceKm === null) {
-      throw office.failed ? officeStationsUnreadableError() : noNearbyStationError();
-    }
-    const { name, stationIdentifier } = station.properties;
-
-    // The archive answers for this point without these rows, so any failure of theirs falls back
-    // too, a 5xx, a 429 and a timeout included, and their request leaves the archive its time
-    const readRows = () => this.getObservations(stationIdentifier, startTime, endTime, limit);
-    const remaining = remainingToolBudgetMs();
-    let rows: ObservationCollectionResponse;
-    try {
-      rows = remaining === undefined
-        ? await readRows()
-        : await runWithToolBudget(Math.max(0, remaining - OFFICE_STATION_RESERVE_MS), readRows);
-    } catch (error) {
-      if (!wasLogged(error)) {
-        logger.info('NWS office station rows not available', { service: 'NOAA', ...describeErrorForLogging(error) });
-      }
-      throw noOfficeReadingError();
-    }
-
-    // The body is NWS's, whatever its declared type (G197)
-    const features: unknown = (rows as { features?: unknown } | null | undefined)?.features;
-    if (!Array.isArray(features) || !(features as unknown[]).some(hasTemperature)) {
-      throw noOfficeReadingError();
-    }
-    // A copy: the cached rows must not say how this point came to them (G7)
-    return { ...rows, officeStation: { name, stationIdentifier, distanceKm } };
   }
 
   /**
