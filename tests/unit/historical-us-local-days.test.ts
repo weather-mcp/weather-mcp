@@ -28,6 +28,7 @@ vi.mock('../../src/handlers/meteoSwissSection.js', async (importOriginal) => {
 });
 
 import { ApiConstants } from '../../src/config/displayThresholds.js';
+import { guessTimezoneFromCoords } from '../../src/utils/timezone.js';
 import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js';
@@ -58,6 +59,7 @@ function makeSpies(features: unknown[] = []) {
       getHistoricalWeather: vi.fn().mockResolvedValue({
         latitude: 39.74, longitude: -104.99, elevation: 1600, hourly: { time: ['2026-12-17T00:00'], temperature_2m: [5] },
       }),
+      getArchiveZone: vi.fn(async (latitude: number, longitude: number) => guessTimezoneFromCoords(latitude, longitude)),
       getWeatherDescription: vi.fn(() => 'Clear sky'),
     },
     geocode: vi.fn(),

@@ -6,8 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IANAZone, Settings } from 'luxon';
 
-import { DataNotFoundError } from '../../src/errors/ApiError.js';
+import { DataNotFoundError, RateLimitError } from '../../src/errors/ApiError.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import { answerTo, archiveService, valueAt } from '../helpers/pastArchive.js';
 
@@ -23,6 +24,12 @@ const SANTIAGO = { latitude: -33.4489, longitude: -70.6693 };
 const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 
 const ST_JOHNS = { latitude: 47.5615, longitude: -52.7126 };
+// Places where the zone that this server finds is not that of the place.
+const YUMA = { latitude: 32.73, longitude: -114.62 };
+const HOPI = { latitude: 35.87, longitude: -110.62 };
+const ATIKOKAN = { latitude: 48.76, longitude: -91.62 };
+const CEUTA = { latitude: 35.89, longitude: -5.31 };
+const JUAREZ = { latitude: 31.69, longitude: -106.42 };
 const WINNIPEG = { latitude: 49.8951, longitude: -97.1384 };
 const EDMONTON = { latitude: 53.5461, longitude: -113.4938 };
 const VANCOUVER = { latitude: 49.2827, longitude: -123.1207 };
@@ -453,6 +460,25 @@ describe('the first hour of a day where the zone data of this Node is too old', 
     expect(archive.request).not.toHaveBeenCalled();
   });
 
+  it('reads the version for the zone that the archive names too', async () => {
+    for (const [version, timezone] of [['2026a', 'auto'], ['2026e', 'GMT']]) {
+      withZoneData(version);
+      const archive = archiveService(-25200, 'America/Vancouver');
+      await ask(archive, DECEMBER, { ...DENVER, ...on('2026-03-08') });
+      expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+      expect(archive.request.mock.calls[0][1].timezone).toBe(timezone);
+    }
+  });
+
+  it('Ceuta: its own clock, an hour from that of Morocco', async () => {
+    // Morocco was on UTC on this day, by old and new zone data.
+    withZoneData('2026e');
+    const archive = archiveService(7200, 'Africa/Ceuta');
+    const text = await ask(archive, JULY, { ...CEUTA, ...on('2026-03-01') });
+    expect(line(text, 'Timezone')).toBe('- **Timezone:** Africa/Ceuta');
+    expect(rows(text)[0]).toEqual(['Mar 1, 2026, 12:00 AM', valueAt('2026-02-28T23:00Z')]);
+  });
+
   it('a range over a clock change keeps the request of today with old zone data', async () => {
     withZoneData('2026a');
     const archive = archiveService(-18000);
@@ -462,6 +488,143 @@ describe('the first hour of a day where the zone data of this Node is too old', 
     withZoneData('2026e');
     await ask(archive, DECEMBER, { ...WINNIPEG, ...on('2026-01-05', '2026-03-20') });
     expect(archive.request.mock.calls[1][1].timezone).not.toBe('auto');
+  });
+});
+
+describe('the zone that the archive names decides', () => {
+  const enabled = CacheConfig.enabled;
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = enabled;
+  });
+
+  /** The keys and values that the service stores. */
+  function stores(archive: Archive): Array<[string, unknown]> {
+    const cache = (archive.service as unknown as { cache: { set: (key: string, value: unknown, ttl: number) => void } }).cache;
+    const seen: Array<[string, unknown]> = [];
+    const set = cache.set.bind(cache);
+    cache.set = (key, value, ttl) => {
+      seen.push([key, value]);
+      set(key, value, ttl);
+    };
+    return seen;
+  }
+
+  it.each([
+    ['Yuma, July in December', YUMA, 'America/Phoenix', -25200, DECEMBER, '2026-07-01', '2026-07-01', '2026-07-01T07:00Z'],
+    ['Hopi lands, July in December', HOPI, 'America/Phoenix', -25200, DECEMBER, '2026-07-01', '2026-07-01', '2026-07-01T07:00Z'],
+    ['Hopi lands, 40 days', HOPI, 'America/Phoenix', -25200, DECEMBER, '2026-06-01', '2026-07-10', '2026-06-02T06:00Z'],
+    ['Atikokan, January in July', ATIKOKAN, 'America/Atikokan', -18000, JULY, '2026-01-10', '2026-01-10', '2026-01-10T05:00Z'],
+    ['Ceuta, July in July', CEUTA, 'Africa/Ceuta', 7200, '2027-07-20T18:00:00Z', '2026-07-01', '2026-07-01', '2026-06-30T22:00Z'],
+  ])('%s: the request, the key and the text of today', async (_name, place, zone, auto, now, start, end, first) => {
+    const archive = archiveService(auto, zone);
+    const seen = stores(archive);
+    const spy = vi.spyOn(archive.service, 'getHistoricalWeather');
+    const text = await ask(archive, now, { ...place, ...on(start, end) });
+    expect(spy.mock.calls[0]).toHaveLength(6);
+    expect(archive.request.mock.calls).toHaveLength(1);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ ...place, timezone: 'auto', start_date: start, end_date: end });
+    expect(seen.at(-1)?.[0]).toBe(
+      `openmeteo-historical:${place.latitude}:${place.longitude}:${start}:${end}:${start === end ? 'hourly' : 'daily'}-snow-depth:C-kmh-mm`
+    );
+    expect(text).not.toContain('Timezone');
+    expect(text).not.toContain('The clocks changed');
+    expect(rows(text)[0][1]).toBe(valueAt(first));
+  });
+
+  it.each([
+    ['July in December', DECEMBER, -25200, '2026-07-01', '2026-07-01T06:00Z', '2026-07-01', '2026-07-02'],
+    ['January in July', JULY, -21600, '2026-01-05', '2026-01-05T07:00Z', '2026-01-05', '2026-01-06'],
+  ])('Ciudad Juárez, %s: its own clock and its own name', async (_name, now, auto, day, first, from, to) => {
+    const archive = archiveService(auto, 'America/Ciudad_Juarez');
+    const text = await ask(archive, now, { ...JUAREZ, ...on(day) });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT', start_date: from, end_date: to });
+    expect(line(text, 'Timezone')).toBe('- **Timezone:** America/Ciudad_Juarez');
+    expect(rows(text)).toHaveLength(24);
+    expect(rows(text)[0]).toEqual([expect.stringContaining(', 12:00 AM'), valueAt(first)]);
+    expect(line(text, 'Degree days')).toMatch(/ over 1 day$/);
+  });
+
+  it('Ciudad Juárez, a long range: periods, name and note are those of its zone', async () => {
+    const archive = archiveService(-25200, 'America/Ciudad_Juarez');
+    const text = await ask(archive, DECEMBER, { ...JUAREZ, ...on('2026-02-15', '2026-04-15') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT-7,GMT-6' });
+    expect(line(text, 'Timezone')).toBe('- **Timezone:** America/Ciudad_Juarez');
+    expect(text).toContain('on Mar 8, 2026 (23 hours)');
+  });
+
+  it('Denver: one small request for the point, and none for a second range', async () => {
+    const archive = archiveService(MST);
+    const seen = stores(archive);
+    await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    await ask(archive, DECEMBER, { ...DENVER, ...on('2026-05-01', '2026-06-20') });
+    expect(archive.zoneRequest.mock.calls).toEqual([
+      ['/archive', { ...DENVER, start_date: '2026-07-01', end_date: '2026-07-01', daily: 'temperature_2m_max', timezone: 'auto' }],
+    ]);
+    expect(seen[0]).toEqual(['openmeteo-archive-zone:39.7392:-104.9903', 'America/Denver']);
+    expect(archive.request).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(new Date('2026-12-25T18:00:01Z'));
+    await ask(archive, '2026-12-25T18:00:01Z', { ...DENVER, ...on('2026-07-02') });
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('with the cache off each call asks, and nothing is stored', async () => {
+    (CacheConfig as { enabled: boolean }).enabled = false;
+    const archive = archiveService(MST);
+    const seen = stores(archive);
+    const first = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    expect(await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') })).toBe(first);
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([]);
+  });
+
+  it('is not asked when our own zone gives the request of today', async () => {
+    const archive = archiveService(MST);
+    await ask(archive, DECEMBER, { ...DENVER, ...on('2026-12-01', '2026-12-05') });
+    expect(archive.zoneRequest).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, unknown]>([
+    ['no name', {}],
+    ['null', { timezone: null }],
+    ['a number', { timezone: 5 }],
+    ['a list', { timezone: ['America/Denver'] }],
+    ['an empty name', { timezone: '' }],
+    ['a name that this Node does not know', { timezone: 'Mars/Olympus' }],
+    ["`local`, which Luxon reads as this computer's zone", { timezone: 'local' }],
+    ['no body', null],
+  ])('%s: the labels of the archive stay, and the next call asks again', async (_name, body) => {
+    const archive = archiveService(MST);
+    const seen = stores(archive);
+    archive.zoneRequest.mockResolvedValueOnce(body);
+    const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'auto', start_date: '2026-07-01', end_date: '2026-07-01' });
+    expect(text).not.toContain('Timezone');
+    expect(rows(text)[0]).toEqual(['Jul 1, 2026, 12:00 AM', valueAt('2026-07-01T07:00Z')]);
+    expect(seen.map(([key]) => key)).toEqual(['openmeteo-historical:39.7392:-104.9903:2026-07-01:2026-07-01:hourly-snow-depth:C-kmh-mm']);
+    expect(line(await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') }), 'Timezone')).toBe('- **Timezone:** America/Denver');
+  });
+
+  it.each([
+    ['a rate limit', new RateLimitError('OpenMeteo'), 'Rate limit exceeded for Open-Meteo'],
+    ['a time-out', new Error('The archive did not answer in time.'), 'Unable to retrieve historical data: The archive did not answer in time.'],
+  ])('%s is the error of the call, with no guess and nothing stored', async (_name, error, shown) => {
+    const archive = archiveService(MST);
+    const seen = stores(archive);
+    archive.zoneRequest.mockRejectedValueOnce(error);
+    await expect(ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') })).rejects.toThrow(shown);
+    expect(archive.request).not.toHaveBeenCalled();
+    expect(seen).toEqual([]);
+    expect(rows(await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') }))).toHaveLength(24);
+  });
+
+  it('a day of the change that has not begun by the zone of the archive is refused, not asked for', async () => {
+    // 12:10 AM on 1 November in Denver, 11:10 PM on 31 October in Los Angeles.
+    const archive = archiveService(-25200, 'America/Los_Angeles');
+    const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
+    await expect(ask(archive, '2026-11-01T06:10:00Z', { ...DENVER, ...on('2026-11-01') }, noaa)).rejects.toThrow(
+      'Start date (2026-11-01) cannot be in the future. The current date at this location is 2026-10-31 (America/Los_Angeles).'
+    );
+    expect(archive.request).not.toHaveBeenCalled();
   });
 });
 

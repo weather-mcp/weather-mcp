@@ -4,6 +4,7 @@
  * wrong value. It knows `auto` (the offset is given), `GMT` and `GMT±H[:MM]`, and lists of periods.
  */
 import { vi } from 'vitest';
+import { guessTimezoneFromCoords } from '../../src/utils/timezone.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 
 const HOUR = 3_600_000;
@@ -65,10 +66,19 @@ export function answerTo(params: Params, auto = 0): unknown {
   return bodies.length === 1 ? bodies[0] : bodies;
 }
 
-/** The real service with its transport replaced. `auto` is the offset of `timezone=auto`, in seconds. */
-export function archiveService(auto = 0) {
+/**
+ * The real service with its transport replaced. `auto` is the offset of `timezone=auto`, in seconds, and `zone`
+ * the name that the archive has for the point (by default the one that the server finds). The small request for
+ * that name goes to `zoneRequest`, every other one to `request`.
+ */
+export function archiveService(auto = 0, zone?: string) {
   const service = new OpenMeteoService();
   const request = vi.fn(async (_path: string, params: Params): Promise<unknown> => answerTo(params, auto));
-  (service as unknown as { makeRequest: unknown }).makeRequest = request;
-  return { service, request };
+  const zoneRequest = vi.fn(async (_path: string, params: Params): Promise<unknown> => ({
+    ...(answerTo(params, auto) as object),
+    timezone: zone ?? guessTimezoneFromCoords(Number(params.latitude), Number(params.longitude)),
+  }));
+  (service as unknown as { makeRequest: unknown }).makeRequest = (path: string, params: Params): Promise<unknown> =>
+    (params.daily === 'temperature_2m_max' ? zoneRequest : request)(path, params);
+  return { service, request, zoneRequest };
 }

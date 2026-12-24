@@ -23,6 +23,7 @@ import type {
   OpenMeteoSeasonalResponse,
   ClimateNormals
 } from '../types/openmeteo.js';
+import { IANAZone } from 'luxon';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
@@ -759,6 +760,28 @@ export class OpenMeteoService {
     const response = await this.makeRequest<OpenMeteoHistoricalResponse>('/archive', params);
     this.validateResponse(response, startDate, endDate, useHourly);
     return response;
+  }
+
+  /**
+   * The IANA zone that the archive itself uses for a point, or `undefined` when its answer names none that
+   * this Node knows. `guessTimezoneFromCoords` is wrong in some areas near a border (Yuma, the Hopi lands,
+   * Ceuta), and a range is only moved to another clock on the archive's word. A failed request throws the
+   * error of the archive. Only a usable name is stored, for the point and not for the date.
+   */
+  async getArchiveZone(latitude: number, longitude: number, date: string): Promise<string | undefined> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+    const cacheKey = Cache.generateKey('openmeteo-archive-zone', latitude, longitude);
+    const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
+    if (cached) return cached as string;
+
+    const response = await this.makeRequest<{ timezone?: unknown } | null>('/archive', {
+      latitude, longitude, start_date: date, end_date: date, daily: 'temperature_2m_max', timezone: 'auto'
+    });
+    const zone = response?.timezone;
+    if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return undefined;
+    if (CacheConfig.enabled) this.cache.set(cacheKey, zone, CacheConfig.ttl.stations);
+    return zone;
   }
 
   /**

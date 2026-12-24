@@ -42,6 +42,7 @@ import {
   localLabel,
   openDayNote,
   planPastRequest,
+  type PastRequest,
 } from '../utils/pastClock.js';
 import {
   formatNamedDateTimeInZone,
@@ -319,9 +320,22 @@ export async function handleGetHistoricalWeather(
         // The archive prints a whole answer in the offset of today. A range that had another one is
         // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
         // the request, its cache key and the text are as ever, when the whole range has today's offset.
-        const plan = planPastRequest(firstDate, lastDate, placeZone, routingNow.getTime(), useHourly, process.versions.tz);
+        // Our zone can be a wrong one near a border, so only the zone that the archive names moves a range to
+        // another clock. With no usable name the archive's own labels stay.
+        const planIn = (zone: string): PastRequest =>
+          planPastRequest(firstDate, lastDate, zone, routingNow.getTime(), useHourly, process.versions.tz);
+        const archiveZone = planIn(placeZone).form === 'today'
+          ? undefined
+          : await openMeteoService.getArchiveZone(latitude, longitude, firstDate);
+        const plan: PastRequest = archiveZone === undefined ? { form: 'today' } : planIn(archiveZone);
+        // The zone of all that the changed form prints. Without a name the plan is `today`, which does not read it.
+        const rangeZone = archiveZone ?? placeZone;
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
         const past = plan.form === 'today' ? undefined : plan;
+        // The refusal above read our zone. Here the archive's zone can still be on the day before.
+        if (past && firstDate > localDateOf(routingNow, rangeZone)) {
+          throw notBegunError(localDateOf(routingNow, rangeZone), rangeZone);
+        }
 
         const received = await openMeteoService.getHistoricalWeather(
           latitude,
@@ -337,9 +351,9 @@ export async function handleGetHistoricalWeather(
         // The archive fills the hours still to come with a forecast. All that follows reads
         // the answer cut at routingNow, on the clock that the rows are printed in; the
         // service's cache keeps the whole answer.
-        // With `past` that clock is our zone's, and the hourly rows are still in UTC, so they are compared with UTC.
+        // With `past` that clock is the archive zone's, and the hourly rows are still in UTC, so they are compared with UTC.
         const place = past
-          ? { ...placeClock(routingNow.getTime(), undefined, undefined, placeZone), rowClock: routingNow.toISOString().slice(0, 16) }
+          ? { ...placeClock(routingNow.getTime(), undefined, undefined, rangeZone), rowClock: routingNow.toISOString().slice(0, 16) }
           : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
         // Only where the answer's own offset disagrees with our zone; else refused above. Never with `past`.
         if (firstDate > place.date) {
@@ -350,16 +364,16 @@ export async function handleGetHistoricalWeather(
           ? dropOpenDays(received, past.periods, routingNow.getTime())
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
-        const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, placeZone) : untilNow;
+        const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, rangeZone) : untilNow;
         // St John's, in the first half hour of a day on which the clocks change: the whole UTC hours fall on
         // the half hour, so the day has begun and none of its rows has passed. Nothing is wrong.
         if (past?.form === 'utc' && unfinished && firstDate === place.date && weatherData.hourly?.time.length === 0) {
-          const clock = formatNamedDateTimeInZone(routingNow, prefs.timeFormat, placeZone);
+          const clock = formatNamedDateTimeInZone(routingNow, prefs.timeFormat, rangeZone);
           return prependLocationLine({
             content: [
               {
                 type: 'text',
-                text: `No hourly values yet for ${firstDate}. That day began less than an hour ago at this location (it is ${clock} there, ${placeZone}), and the weather archive has no value for it yet. Ask again in an hour.`
+                text: `No hourly values yet for ${firstDate}. That day began less than an hour ago at this location (it is ${clock} there, ${rangeZone}), and the weather archive has no value for it yet. Ask again in an hour.`
               }
             ]
           }, resolved);
@@ -371,10 +385,10 @@ export async function handleGetHistoricalWeather(
         const inUtc = past?.form === 'utc';
         /** An hour of the answer on the clock of the place, with the zone's short name in a repeated hour. */
         const hourText = (time: string): string => inUtc
-          ? formatNamedDateTimeInZone(new Date(`${time}Z`), prefs.timeFormat, placeZone)
+          ? formatNamedDateTimeInZone(new Date(`${time}Z`), prefs.timeFormat, rangeZone)
           : formatWallClockDateTime(time, prefs.timeFormat);
         // The clock is not that of today, so the answer names it.
-        const zoneItem = past ? `- **Timezone:** ${placeZone}\n` : '';
+        const zoneItem = past ? `- **Timezone:** ${rangeZone}\n` : '';
 
         // Format the response based on data granularity
         if (useHourly && weatherData.hourly) {
@@ -401,12 +415,12 @@ export async function handleGetHistoricalWeather(
           // From 11 PM on the present day has all its 24 hours, and it is still not over: its
           // temperatures are blanked, so that it counts as a day of the range and never as a complete one.
           // A UTC row is labelled with its local time and offset, so that the two 1 AM hours of autumn differ.
-          const labels = inUtc ? hourlyTimes.map(time => localLabel(time, placeZone)) : hourlyTimes;
+          const labels = inUtc ? hourlyTimes.map(time => localLabel(time, rangeZone)) : hourlyTimes;
           const temperatures = unfinished
             ? labels.map((time, i) => (time.startsWith(place.date) ? null : weatherData.hourly?.temperature_2m?.[i] ?? null))
             : weatherData.hourly.temperature_2m;
           output += headerItem(degreeDaysHeader(
-            dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, placeZone) : undefined),
+            dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, rangeZone) : undefined),
             prefs.temperature
           ));
           output += headerItem(strongestGustHeader(
@@ -530,7 +544,7 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, lastDay, prefs.timeFormat)}\n\n`;
           }
           if (past) {
-            const notes = [openDayNote(open.filter(date => date < place.date)), clockChangeNote(weatherData.daily.time, placeZone)];
+            const notes = [openDayNote(open.filter(date => date < place.date)), clockChangeNote(weatherData.daily.time, rangeZone)];
             for (const note of notes) if (note) output += `${note}\n\n`;
           }
 
