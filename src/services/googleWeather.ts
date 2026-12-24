@@ -10,7 +10,9 @@
  * Nigeria / Costa Rica / Ecuador / Panama / Paraguay / Libya / Qatar / Bahrain /
  * Tanzania → their national CAP feeds, and Japan → JMA's own disaster-prevention XML feed. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities ever
- * contacts Google, key or no key** — with one exception: when the country lookup
+ * contacts Google, key or no key.** An overseas place outside the MeteoAlarm feed of
+ * France, the Netherlands or Norway (Réunion, Bonaire, Svalbard) is in that branch
+ * too. One exception: when the country lookup
  * failed, the bounding-box fallback sent the point to NOAA, and NWS refused it as
  * outside its alert area, a configured key is asked. See
  * `.devdocs/archive/completed/global-alerts-fallback-plan.md` D1/D2. Without a
