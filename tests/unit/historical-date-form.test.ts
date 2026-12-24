@@ -43,7 +43,7 @@ describe('past weather from the archive', () => {
   ])('by hour, %s clock: headings and the strongest gust', async (clock, first, gust) => {
     const text = await past({ ...range, time_format: clock }, {}, archive(hourly));
     expect(linesWith(text, '## ')).toEqual([first, `## ${gust}`]);
-    expect(linesWith(text, '**Strongest gust:**')[0]).toContain(gust);
+    expect(linesWith(text, '- **Strongest gust:**')[0]).toContain(gust);
   });
 
   it('by day', async () => {
@@ -53,7 +53,7 @@ describe('past weather from the archive', () => {
       archive({ daily: { time: ['2024-03-04', '2024-04-03'], temperature_2m_max: [9, 12], temperature_2m_min: [1, 2], wind_gusts_10m_max: [10, 42] } })
     );
     expect(linesWith(text, '## ')).toEqual(['## Mar 4, 2024', '## Apr 3, 2024']);
-    expect(linesWith(text, '**Strongest gust:**')[0]).toContain('Apr 3, 2024');
+    expect(linesWith(text, '- **Strongest gust:**')[0]).toContain('Apr 3, 2024');
   });
 });
 

@@ -204,9 +204,10 @@ describe('D2: the 7-day rule reads the local start', () => {
     expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 5)).toEqual(['2026-12-20', '2026-12-23', true]);
   });
 
-  // 32 dates across a 25-hour day: the count comes from the calendar, not from the local instants.
+  // 31 dates across a 25-hour day: the count comes from the calendar, not from the local instants.
   it.each([
-    ['32 dates', '2026-10-15', '2026-11-15', true],
+    ['31 dates', '2026-10-15', '2026-11-14', true],
+    ['32 dates', '2026-10-15', '2026-11-15', false],
     ['33 dates', '2026-10-15', '2026-11-16', false],
   ])('US archive granularity across the autumn clock change: %s', async (_name, start, end, hourly) => {
     const spies = makeSpies();

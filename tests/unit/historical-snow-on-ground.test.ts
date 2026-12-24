@@ -58,9 +58,9 @@ async function ask(args: Body, body: Body, noaa: () => Promise<unknown> = async 
   return result.content.map(block => block.text).join('\n');
 }
 const header = (text: string): string[] => text.slice(0, text.indexOf('\n## ')).split('\n');
-const snowHeader = (text: string): string[] => header(text).filter(l => l.startsWith('**Snow on the ground:**'));
+const snowHeader = (text: string): string[] => header(text).filter(l => l.startsWith('- **Snow on the ground:**'));
 const sections = (text: string): string[][] => text.split(/^## /m).slice(1).map(s => s.trimEnd().split('\n').slice(1));
-const without = (text: string): string => text.replace(/^(\*\*Snow on the ground:\*\*|- \*\*Snow on Ground:\*\*).*\n/gm, '');
+const without = (text: string): string => text.replace(/^- \*\*Snow (on the ground|on Ground):\*\*.*\n/gm, '');
 
 describe.each([
   ['by hour', HOURLY, 'hours', (s: Series, u: string | undefined) => hourly(s, u, 4)],
@@ -73,23 +73,23 @@ describe.each([
     ['some missing', [null, null, 0.36, 0.4], `14 to 16 in; 2 of 4 ${noun} have a value${MODEL}`, `36 to 40 cm; 2 of 4 ${noun} have a value${MODEL}`],
     ['ice', [33.33, 33.33, 33.33, 33.33], '10 m (33 ft) or more in the model, as on permanent ice; not shown as a depth', '10 m (33 ft) or more in the model, as on permanent ice; not shown as a depth']
   ])('%s', async (_case, series, inches, centimetres) => {
-    expect(snowHeader(await ask({ ...range, ...US }, body(series, 'm')))).toEqual([`**Snow on the ground:** ${inches}`]);
-    expect(snowHeader(await ask({ ...range, ...SI }, body(series, 'm')))).toEqual([`**Snow on the ground:** ${centimetres}`]);
+    expect(snowHeader(await ask({ ...range, ...US }, body(series, 'm')))).toEqual([`- **Snow on the ground:** ${inches}`]);
+    expect(snowHeader(await ask({ ...range, ...SI }, body(series, 'm')))).toEqual([`- **Snow on the ground:** ${centimetres}`]);
   });
 
   it('reads the unit from the answer, and prints by the precipitation unit', async () => {
     const text = await ask({ ...range, ...US, precipitation_unit: 'mm' }, body([1.345, 1.345, 1.345, 1.345], 'ft'));
-    expect(snowHeader(text)).toEqual([`**Snow on the ground:** 41 cm${MODEL}`]);
+    expect(snowHeader(text)).toEqual([`- **Snow on the ground:** 41 cm${MODEL}`]);
   });
 
   it('stands between the gust line and the source, with or without a gust', async () => {
     const labels = (text: string): string[] => header(text).map(l => l.split(':**')[0]).slice(-4).filter(Boolean);
     const withGust = body([0.4, 0.4, 0.4, 0.4], 'm');
-    expect(labels(await ask({ ...range, ...US }, withGust)).slice(-3)).toEqual(['**Strongest gust', '**Snow on the ground', '**Data source']);
+    expect(labels(await ask({ ...range, ...US }, withGust)).slice(-3)).toEqual(['- **Strongest gust', '- **Snow on the ground', '- **Data source']);
     const block = (withGust.hourly ?? withGust.daily) as Body;
     delete block.wind_gusts_10m;
     delete block.wind_gusts_10m_max;
-    expect(labels(await ask({ ...range, ...US }, withGust)).slice(-2)).toEqual(['**Snow on the ground', '**Data source']);
+    expect(labels(await ask({ ...range, ...US }, withGust)).slice(-2)).toEqual(['- **Snow on the ground', '- **Data source']);
   });
 
   it('adds nothing else: the text without the new lines is the text without the series', async () => {
@@ -107,11 +107,11 @@ it.each([
     [
       '# Historical Weather Observations (Hourly)',
       '',
-      '**Period:** 2010-12-24 to 2010-12-26',
-      '**Location:** 60.2000°N, 24.9000°E (36ft elevation)',
-      '**Number of observations:** 2',
-      '**Strongest gust:** 30 mph, Dec 24, 2010, 12:00 AM (model value for the grid cell, not a measured peak)',
-      '**Data source:** Open-Meteo Historical Weather API (Reanalysis)',
+      '- **Period:** 2010-12-24 to 2010-12-26',
+      '- **Location:** 60.2000°N, 24.9000°E (36ft elevation)',
+      '- **Number of observations:** 2',
+      '- **Strongest gust:** 30 mph, Dec 24, 2010, 12:00 AM (model value for the grid cell, not a measured peak)',
+      '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)',
       '',
       '## Dec 24, 2010, 12:00 AM',
       '- **Temperature:** 20°F',
@@ -129,12 +129,12 @@ it.each([
     [
       '# Historical Weather Data (Daily Summaries)',
       '',
-      '**Period:** 2010-12-01 to 2011-01-10',
-      '**Location:** 60.2000°N, 24.9000°E (36ft elevation)',
-      '**Number of days:** 2',
-      '**Degree days (base 65°F, from daily high and low):** 100 heating · 0 cooling over 2 days',
-      '**Strongest gust:** 30 mph, Dec 1, 2010 (model value for the grid cell, not a measured peak)',
-      '**Data source:** Open-Meteo Historical Weather API (Reanalysis)',
+      '- **Period:** 2010-12-01 to 2011-01-10',
+      '- **Location:** 60.2000°N, 24.9000°E (36ft elevation)',
+      '- **Number of days:** 2',
+      '- **Degree days (base 65°F, from daily high and low):** 100 heating · 0 cooling over 2 days',
+      '- **Strongest gust:** 30 mph, Dec 1, 2010 (model value for the grid cell, not a measured peak)',
+      '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)',
       '',
       '## Dec 1, 2010',
       '- **High Temperature:** 20°F',
@@ -158,7 +158,7 @@ it.each([
 it('by hour: the header has the hours that `limit` cuts, and no row has a depth', async () => {
   const series = Array.from({ length: 72 }, (_, h) => (h === 40 ? 0.1 : h === 60 ? 0.9 : 0.4));
   const text = await ask({ ...HOURLY, ...SI, limit: 10 }, hourly(series, 'm', 72));
-  expect(snowHeader(text)).toEqual([`**Snow on the ground:** 10 to 90 cm${MODEL}`]);
+  expect(snowHeader(text)).toEqual([`- **Snow on the ground:** 10 to 90 cm${MODEL}`]);
   expect(sections(text)).toHaveLength(10);
   expect(text).not.toContain('Snow on Ground');
 });
@@ -203,6 +203,6 @@ describe('recent US dates', () => {
 
   it('the archive answer that replaces a failed NOAA read has it', async () => {
     const text = await ask(args, archive, async () => { throw new DataNotFoundError('NOAA', 'no stations'); });
-    expect(snowHeader(text)).toEqual([`**Snow on the ground:** 16 in${MODEL}`]);
+    expect(snowHeader(text)).toEqual([`- **Snow on the ground:** 16 in${MODEL}`]);
   });
 });

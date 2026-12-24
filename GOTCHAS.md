@@ -1103,6 +1103,12 @@ omits it exercises neither, and still passes. The obvious proofs that the banner
 the alerts section itself makes an `/alerts/active` request and calls the lookup once. **Prove it with a count only the
 banner moves** — `getAlerts` called twice (banner, then section) — and run the test once with the argument `false` to
 see it go red. Measured: a subagent's four rows passed with the banner off until the count was added (`93c3a7a7`).
+
+**Extension (2026-12-24, past-weather-small-faults).** A shared helper has the same second path. The
+fix for past weather was one line in `finiteSampleAt` (`src/utils/finiteSample.ts`), which the daily
+forecast also reads, and so does the summary, with marine, normals and solar beside them. Before
+changing a shared helper, list its callers and compare an answer of each.
+
 ---
 
 ## G20 — Never introduce an `await` between a synchronous guard flag and the check that reads it
@@ -11242,6 +11248,10 @@ and New York on 2026-11-01 had no repeated hour, and seven 16-day forecasts step
 
 **Status:** active. Related: [G162], [G215].
 
+**Extension (2026-12-24, past-weather-small-faults).** The same holds for the ends of a period: name the
+first and the last row from the answer's own times, never from the requested start plus a row number.
+A fixture with no missing hour cannot tell the two apart (diff review `codex-M1`).
+
 ---
 
 ## G303 — A test that changes `TZ` can pass because Luxon still has the old zone
@@ -11710,6 +11720,22 @@ kept an old polygon for its undated copy. Related: [G6].
 **Verify:** `tests/unit/` cases with an empty list, a damaged first entry, and a damaged entry before a station with an invalid time zone, each through alerts, current conditions and past weather.
 
 **Evidence:** 2026-12-24, empty-station-list: seen live at Anchorage; diff review `codex-B1` and `codex-B2` (`8a9afa74`).
+
+**Status:** active. Related: [G4].
+
+---
+
+## G332 — The comment of an SPC storm report can hold a rating that its magnitude field lacks
+
+**Trigger:** printing or testing the `F_Scale` field of the SPC preliminary tornado reports.
+
+**Rule:** say only what the field says: with `UNK`, a blank or any other text there is "no rating in the rating field". Never write "not rated".
+
+**Why:** SPC sends `UNK` in the field for nearly every preliminary report, and the free text beside it can already name an EF rating from the survey. "Not rated" would contradict the comment printed on the same line.
+
+**Verify:** read the `Comments` column of a day of `torn.csv` for `EF`, beside its `F_Scale` column.
+
+**Evidence:** 2026-12-24, past-weather-small-faults: all 304 rows of the test drive had `UNK` (`55e22e73`).
 
 **Status:** active. Related: [G4].
 

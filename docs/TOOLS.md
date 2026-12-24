@@ -830,11 +830,15 @@ The server automatically chooses the best data source based on your date range.
   - ✓ No API token required
   - ✓ Global coverage (worldwide)
   - ✓ Historical data from 1940-01-01 to present
-  - ✓ Hourly data for ranges up to 31 days
-  - ✓ Daily summaries for longer periods
+  - ✓ Hourly data for ranges up to 31 days, both dates included
+  - ✓ Daily summaries from 32 days
+  - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ 5-day delay for most recent data
+
+**Header.** The lines under the title (period, location, count, source and so on) are a list, for
+recent US dates too, so a client that renders Markdown shows each on its own line.
 
 **Degree days.** Every Open-Meteo historical response, hourly or daily, carries one totals line
 under its header, for example
@@ -924,7 +928,7 @@ local storm reports (tornado, damaging wind, hail) near the point:
   time in UTC and in the point's local zone.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
   the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
-  or "not yet rated" / "speed not measured" / "size not reported"), the place and distance, and
+  or "no rating in the rating field" / "speed not measured" / "size not reported"), the place and distance, and
   the report's comment on one line.
 - A day with nothing nearby says `No storm reports within 25 miles.` under a fixed caveat: the
   reports are preliminary and not exhaustive, so their absence does not mean no severe weather

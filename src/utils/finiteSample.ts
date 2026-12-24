@@ -15,13 +15,14 @@
  *
  * A JSON `null`, a `NaN`, a missing array and an index past the end all read
  * as "no sample" — the `typeof` plus `Number.isFinite` pair covers all four in
- * one expression.
+ * one expression. A series that is not a list (an object with numeric keys, a
+ * string) also reads as "no sample": the wire type is a declaration, not a check.
  */
 export function finiteSampleAt(
   series: (number | null)[] | undefined,
   index: number
 ): number | undefined {
-  const value = series?.[index];
+  const value: unknown = Array.isArray(series) ? series[index] : undefined;
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
