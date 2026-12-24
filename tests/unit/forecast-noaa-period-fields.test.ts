@@ -7,6 +7,7 @@
  * The `BASE` texts are the output of the commit before this change (e70ea339).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DateTime, Settings } from 'luxon';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -605,10 +606,71 @@ describe('include_normals compares only a temperature in the unit of the normals
       expect(text).toContain('**Low Departure:** +8°F');
     });
 
-    it('control: a forecast that starts at night still compares the day after it', async () => {
+    it('a forecast that starts at night compares the night only', async () => {
       const text = await render([NIGHT_US, NEXT_DAY], NORMALS);
       expect(text).toContain('**Low Departure:** +8°F');
-      expect(text).toContain('**High Departure:** +23°F');
+      expect(text).toContain('**Normal High:** 95°F');
+      expect(text).not.toContain('**High Departure:**');
+    });
+
+    it.each([undefined, null, 'true', 1])('isDaytime %j in every period: no departure', async isDaytime => {
+      const text = await render([DAY_US, NIGHT_US, NEXT_DAY, NEXT_NIGHT].map(p => ({ ...p, isDaytime })), TWO_DAYS);
+      expect(text).toContain('**Normal High:** 95°F');
+      expect(text).toContain('**Normal Low:** 50°F');
+      expect(text).not.toContain('Departure:**');
+    });
+
+    it('two empty entries, then the next night: the high only', async () => {
+      const night = { ...NEXT_NIGHT, temperature: 80 };
+      const text = await render([DAY_US, null, null, night], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).not.toContain('**Low Departure:**');
+    });
+
+    it('a night after midnight and the day after it have one date: both departures, the low of that night', async () => {
+      const overnight = { ...NIGHT_US, name: 'Overnight', startTime: '2026-07-15T02:00:00-07:00', endTime: '2026-07-15T06:00:00-07:00', temperature: 61 };
+      const text = await render([overnight, DAY_US, NIGHT_US], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Low Departure:** +11°F');
+    });
+
+    it('a second period with no start time: no low', async () => {
+      const text = await render([DAY_US, without(NIGHT_US, 'startTime')], NORMALS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Normal Low:** 50°F');
+      expect(text).not.toContain('**Low Departure:**');
+    });
+
+    it('the date is the one at the place: 18:00 in Phoenix is the next day in UTC', async () => {
+      // In UTC the night is of 16 July, as the next day is, and the first day alone is of 15 July.
+      const text = await render([DAY_US, NIGHT_US, NEXT_DAY], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Low Departure:** +8°F');
+    });
+  });
+
+  describe('NWS names a zone that cannot be read, on a computer in UTC', () => {
+    const originalZone = process.env.TZ;
+    afterEach(() => {
+      if (originalZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalZone;
+      Settings.resetCaches();
+    });
+
+    it.each(['local', 'Not/AZone', undefined, 7])('%j: the zone of the place, and the night only', async timeZone => {
+      process.env.TZ = 'UTC';
+      Settings.resetCaches();
+      expect(DateTime.fromISO('2026-07-15T18:00:00-07:00').day).toBe(16); // the switch took effect (G303)
+      const next = { ...DAY_US, ...span(2, 12), name: 'Thursday', temperature: 118 };
+      const noaa = fakeNoaa([NIGHT_US, next]);
+      noaa.getPointData.mockResolvedValue({ properties: { gridId: 'PSR', gridX: 159, gridY: 57, timeZone } });
+      const text = textOf(await handleGetForecast(
+        { ...PHOENIX, source: 'noaa', days: 1, ...NORMALS },
+        noaa as unknown as NOAAService, OPEN_METEO, {} as LocationStore, {} as GeocodingService, NCEI
+      ));
+      expect(text).toContain('**Timezone:** America/Phoenix\n');
+      expect(text).toContain('**Low Departure:** +8°F');
+      expect(text).not.toContain('**High Departure:**');
     });
   });
 

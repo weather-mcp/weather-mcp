@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
+import type { ForecastPeriod, GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -71,7 +71,7 @@ import {
   formatSnowData,
   hasWinterWeather
 } from '../utils/snow.js';
-import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
@@ -1271,7 +1271,7 @@ async function formatNOAAForecast(
   // built without it anyway.
   const points = await (pointsPromise ?? noaaService.getPointData(latitude, longitude));
   const { gridId, gridX, gridY } = points.properties;
-  const timezone = points.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
+  const timezone = readableTimezone(points.properties.timeZone, latitude, longitude);
 
   // Get forecast data based on granularity (units=us|si controls NWS output units)
   const forecast = granularity === 'hourly'
@@ -1639,28 +1639,25 @@ async function formatNOAAForecast(
     if (normalsDay) {
       const { month, day } = normalsDay;
 
-      // Get forecasted high/low for comparison (first day)
-      let forecastHigh: number | undefined;
-      let forecastLow: number | undefined;
-
       // NOAA gives day/night periods, so we need to find high (day) and low (night)
       // The normals are in the caller's unit, so a temperature that is not readable in that
       // same unit gives no departure.
-      // The pair is read in the list as NWS sent it: after an entry left out, or in a list with no
-      // night, the next period shown is of another day.
-      const first = entries.indexOf(firstPeriod);
-      const pair = entries.slice(first, first + 2).filter(isPeriodObject)
-        .filter((period, i) => i === 0 || period.isDaytime !== firstPeriod.isDaytime);
-      for (const period of pair) {
-        if (!Number.isFinite(period.temperature) || period.temperatureUnit !== prefs.temperature) {
-          continue;
-        }
-        if (period.isDaytime) {
-          forecastHigh = period.temperature;
-        } else {
-          forecastLow = period.temperature;
-        }
-      }
+      // A period counts only when it starts on the date of the normals: in the evening the list starts
+      // with tonight, and the next day is of another date. The period is chosen before its temperature
+      // is read, so no later one stands in for a day or a night without a temperature.
+      const localDate = (period: ForecastPeriod): string | null =>
+        period.startTime ? DateTime.fromISO(period.startTime, { zone: timezone }).toISODate() : null;
+      // Never null here: `normalsDay` was read from the same start time in the same zone.
+      const normalsDate = localDate(firstPeriod);
+      const sameDate = entries.filter(isPeriodObject).filter(period => localDate(period) === normalsDate);
+      const temperatureOf = (isDaytime: boolean): number | undefined => {
+        const period = sameDate.find(candidate => candidate.isDaytime === isDaytime);
+        return period && Number.isFinite(period.temperature) && period.temperatureUnit === prefs.temperature
+          ? period.temperature
+          : undefined;
+      };
+      const forecastHigh = temperatureOf(true);
+      const forecastLow = temperatureOf(false);
 
       const normalsSection = await renderNormalsSection(
         openMeteoService,
