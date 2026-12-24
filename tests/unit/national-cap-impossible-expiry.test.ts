@@ -125,13 +125,13 @@ function service(feed: NationalCapFeed): NationalCapService {
   return new NationalCapService({ feeds: { nz: feed }, now: () => new Date(clock) });
 }
 
-async function alerts(cap: NationalCapService): Promise<{ text: string; isError: unknown }> {
+async function alerts(cap: NationalCapService, point = POINT): Promise<{ text: string; isError: unknown }> {
   const google = {
     isKeyAvailable: vi.fn(() => true),
     getPublicAlerts: vi.fn(async () => ({ alerts: [], covered: true }))
   };
   const out = await handleGetAlerts(
-    { ...POINT },
+    { ...point },
     { getAlerts: vi.fn(async () => ({ features: [] })) } as unknown as NOAAService,
     { get: vi.fn(() => undefined), getAll: vi.fn(() => ({})) } as unknown as LocationStore,
     { search: vi.fn(async () => []) } as unknown as GeocodingService,
@@ -306,6 +306,30 @@ describe('under an index envelope that is not quiet', () => {
 
     expect(await rejection(alerts(cap))).toBe(SHAPE_ERROR);
     expect(indexRequests()).toBe(2);
+  });
+});
+
+// 30 February: `Date` reads 2 March, which is before the `sent` of 3 March. The warning is listed,
+// because its expiry names no certain moment, and it is counted too.
+describe('a warning whose expiry is no certain moment', () => {
+  const doc = capDoc('early-1', { sent: '2026-03-03T09:00:00+00:00', expires: '2026-02-30T10:00:00+00:00' });
+  beforeEach(() => {
+    clock = Date.parse('2026-03-03T12:00:00Z');
+  });
+
+  it('elsewhere in the country: the line that names it, the count line and no all-clear', async () => {
+    serve({ 'early-1': doc });
+    const { text } = await alerts(service(WITH_SETTING), { latitude: -36.85, longitude: 174.76 });
+    expect(text).toContain('1 active warning elsewhere in New Zealand');
+    expect(text).toContain(COUNT_LINE);
+    expect(text).not.toContain('✅');
+  });
+
+  it('at the place: the warning is listed, with no all-clear', async () => {
+    serve({ 'early-1': doc });
+    const { text } = await alerts(service(WITH_SETTING));
+    expect(text).toContain('Early expiry headline');
+    expect(text).not.toContain('✅');
   });
 });
 

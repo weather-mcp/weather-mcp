@@ -31,7 +31,8 @@ export function isoDatePartRoundTrips(text: string): boolean {
 /**
  * The moment a CAP time names, in ms, or `undefined` when it does not name exactly one: a date that is
  * not in the calendar, a time with no zone, a date alone, an impossible clock time, other text, or a
- * value that is not a string. `T24:00:00` is the next midnight, as in ISO 8601.
+ * value that is not a string. `T24:00:00` is the next midnight, as in ISO 8601. The years 0000 to 0099
+ * name no moment either, because `Date.UTC` reads them as 1900 to 1999: a warning is then kept.
  */
 export function capInstantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !INSTANT.test(value) || !isoDatePartRoundTrips(value)) {

@@ -133,11 +133,11 @@ describe('countImpossibleExpiries', () => {
   // The clock is just after the date that `Date` makes of 30 February, 2 March (G272).
   it.each([
     ['an impossible date', '2026-02-30T10:00:00Z', '2026-03-03T09:00:00Z'],
-    ['a time with no zone', '2026-03-03T01:00:00', '2026-03-03T09:00:00Z']
-  ])('%s in expires counts 0, because the warning is listed', (_name, expires, sent) => {
+    ['a time with no zone', '2026-03-02T01:00:00', '2026-03-03T09:00:00Z']
+  ])('%s in expires counts 1 although the warning is listed, so no place gets an all-clear', (_name, expires, sent) => {
     const warning = early({ expires, sent });
     const now = new Date('2026-03-03T18:00:00Z');
-    expect(countImpossibleExpiries([warning], now)).toBe(0);
+    expect(countImpossibleExpiries([warning], now)).toBe(1);
     expect(filterActiveCapWarnings([warning], now)).toEqual([warning]);
   });
 

@@ -62,7 +62,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
-import { capInstantMs, isoDatePartRoundTrips } from './capTime.js';
+import { isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1887,9 +1887,10 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  * `expires <= now` (a future `expires` is still in force and already listed) and `now` is less than
  * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
  *
- * `expires` is read as the lifecycle filter reads it (`capInstantMs`): one that names no certain moment
- * hides nothing, so its warning is listed and must not be counted too. `sent` is read more loosely, by
- * `Date`: it only decides whether the count applies, and a stricter reading could remove the count.
+ * Both times are read by `Date`, more loosely than the lifecycle filter reads `expires`
+ * (`capInstantMs`): here they only decide whether the count applies, and a stricter reading could
+ * remove the count. So a warning whose `expires` names no certain moment can be listed and counted.
+ * That is on purpose: without the count, a place outside its drawn area would get an all-clear.
  *
  * A candidate counts when it would be in force without its expiry: that one record is replaced by a
  * copy with no `expires`, and `judgeActiveCapWarnings` judges the whole list. So a `Test`, a
@@ -1906,12 +1907,12 @@ export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Dat
   const nowMs = now.getTime();
   let count = 0;
   warnings.forEach((warning, index) => {
-    const expiresMs = capInstantMs(warning.expires);
-    if (!warning.sent || expiresMs === undefined) {
+    if (!warning.sent || !warning.expires) {
       return;
     }
-    // An unparseable `sent` is NaN and fails every test.
+    // An unparseable time is NaN and fails every test.
     const sentMs = new Date(warning.sent).getTime();
+    const expiresMs = new Date(warning.expires).getTime();
     const isCandidate =
       expiresMs <= sentMs && expiresMs <= nowMs && nowMs < sentMs + IMPOSSIBLE_EXPIRY_NOTICE_MS;
     if (!isCandidate) {
