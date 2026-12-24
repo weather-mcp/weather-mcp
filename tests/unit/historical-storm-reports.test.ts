@@ -132,15 +132,15 @@ describe('get_historical_weather SPC storm-report section', () => {
     const section = text.slice(text.indexOf('## Storm Reports'));
     const rows = section.split('\n').filter((l) => l.startsWith('- **'));
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toMatch(/^- \*\*Tornado\*\* \(rating field empty\) — 12:40 UTC \(7:40 AM CDT\), Nevada, Vernon County, MO · 0\.3 mi E — /);
+    expect(rows[0]).toMatch(/^- \*\*Tornado\*\* \(no rating in the rating field\) — 12:40 UTC \(7:40 AM CDT\), Nevada, Vernon County, MO · 0\.3 mi E — /);
     expect(rows[1]).toMatch(/^- \*\*Damaging wind\*\* \(speed not measured\) — 12:24 UTC \(7:24 AM CDT\), 4 WSW Moundville, Vernon County, MO · 10\.9 mi SW/);
     expect(rows[3]).toMatch(/Arcadia, Crawford County, KS · 20\.0 mi SW/);
     for (const row of rows) expect(row).not.toMatch(/[\u202f\u00a0]/);
   });
 
   it.each([
-    ['UNK', 'rating field empty'],
-    ['', 'rating field empty'],
+    ['UNK', 'no rating in the rating field'],
+    ['', 'no rating in the rating field'],
     ['EF2', 'EF2'],
     ['2', 'EF2'],
   ])('a tornado of magnitude "%s" prints (%s)', async (magnitude, shown) => {

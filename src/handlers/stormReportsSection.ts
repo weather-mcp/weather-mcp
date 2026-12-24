@@ -54,7 +54,7 @@ function magnitudeText(report: NearbyStormReport, prefs: UnitPreferences): strin
   if (report.kind === 'tornado') {
     if (/^E?F[0-5]$/i.test(raw)) return raw.toUpperCase();
     if (/^[0-5]$/.test(raw)) return `EF${raw}`;
-    return 'rating field empty';
+    return 'no rating in the rating field';
   }
   if (report.kind === 'wind') {
     // A whole number of plausible length only: a runaway digit string would be Infinity.
