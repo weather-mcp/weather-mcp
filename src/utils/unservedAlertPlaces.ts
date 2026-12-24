@@ -15,7 +15,8 @@
  *   nz: 212 MetService polygons, 2023 to 2026: none north of -34.37 or south of -46.69.
  *   mx: 118 SMN-CONAGUA polygons: none west of -117.12, and none in the Revillagigedo box.
  *   cr: 173 IMN documents: none names Isla del Coco.
- *   ar: 469 SMN documents, 211 polygons: none south of -52.22, though one text names the province.
+ *   ar: 469 SMN documents, and all 178 warnings in force on 2026-12-24: no polygon south of -52.40,
+ *       though one earlier text names the province.
  *   ca: none of the 419 public forecast zones of Environment Canada holds one of these points.
  *
  * The Argentine box starts south of Cabo Vírgenes (-52.33), so all of Santa Cruz is outside it.
