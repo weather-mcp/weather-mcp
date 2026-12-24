@@ -790,7 +790,9 @@ omitted: wait expired`. No line carries a coordinate, a region or a request URL.
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
-there, read EUMETNET's MeteoAlarm country feed. Each MeteoAlarm call retries a rate limit (429), a
+there, read EUMETNET's MeteoAlarm country feed. The overseas places of France, the Netherlands and
+Norway (Réunion, Bonaire, Svalbard and others) do not read it: without a Google key they get a
+not-covered answer, which is not an error and not an all-clear. Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
 either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
@@ -839,9 +841,11 @@ With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless 
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
 that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
-all-clear, and it says so. When that point is also within 41–84° N, 141–52° W, Environment Canada's
-marine zones are read as well and their section follows Google's answer; a failed marine read there
-is the failure line above, not an error result, and a Google failure still fails the call. No call is retried.
+all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway,
+where an empty answer is not an all-clear either. When a point with no known country is also
+within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
+follows Google's answer; a failed marine read there is the failure line above, not an error result,
+and a Google failure still fails the call. No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert

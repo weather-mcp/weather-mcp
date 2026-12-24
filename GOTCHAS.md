@@ -2873,6 +2873,10 @@ one case that discriminates is start outside the window, end inside it. When a p
 "read A instead of B", list the cases by whether A and B give different answers, and require at
 least one that does.
 
+**Extended 2026-12-24** (plan review of meteoalarm-overseas, codex-R3) — **a fallback may already print the name you expect.** A routing test proved a new
+territory table by the name "Bouvet Island", but `Intl.DisplayNames` gives that name for `BV` with no table at all. Check what the old route prints for the
+raw code, and assert a sentence that only the new branch supplies.
+
 **Status:** active, **extended 2026-08-29, twice on 2026-09-01, 2026-09-03, 2026-09-24, 2026-11-09, 2026-11-10, and 2026-11-25**. Related: [G13] (a fixture that cannot discriminate),
 [G32] (mutating to every *rejected implementation* — this entry is about the
 *entry point*, that one about the *alternative*), [G11] (read the real output),
@@ -9087,6 +9091,13 @@ Saint-Pierre and Miquelon has its own ISO code, `pm`, but Nominatim at country z
 at three points). Greenland returns `gl`; US territories return `us` ([G53]). Which collectivities keep their own
 code is OSM's choice, not ISO's, so it cannot be predicted from the code list. A test row that injects `pm` passes,
 but production never sends that code ([G48]).
+
+**Extended 2026-12-24** (meteoalarm-overseas). 59 points asked at zoom 3. `fr`: Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, French Guiana,
+Saint-Pierre, Réunion, Mayotte, New Caledonia, French Polynesia, Wallis, Clipperton, the southern lands. `nl`: Aruba, Curaçao, Bonaire, Saba, Sint
+Eustatius, Sint Maarten. `no`: Svalbard, Bear Island, Jan Mayen, Bouvet. `es`, `pt`, `fi`, `it` for their islands, whose feeds do name them. Greenland, the
+Faroes, Gibraltar, the Crown dependencies and the UK territories have their own codes. **A source picked by country is right only where its publisher
+serves the place:** Réunion got the warnings of mainland France, and would have got its ✅ in a cyclone. Compare the area names or polygons of the feed
+with the parts of the country, and test the point against the area the feed covers (`src/utils/meteoAlarmArea.ts`).
 
 **Rule:** take a territory's code from a live `reverse` call at the zoom the service uses, and record the call
 beside the test row. A routing decision that needs one country (`=== 'ca'`) is safe whatever a neighbour

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Warnings of the mainland in overseas territories.** In Réunion, the French Caribbean, French Guiana, French Polynesia, New Caledonia, Aruba, Curaçao, Bonaire, Svalbard and the other overseas places of France, the Netherlands and Norway, `get_alerts` and `get_weather_summary` showed the warnings of the European mainland. When the mainland was quiet they showed a ✅, whatever the weather was there. The European feeds do not cover these places. The answer now says that no warnings were checked there and that this is not an all-clear, and for nearly all of these places it names the official warning service. With a `GOOGLE_WEATHER_API_KEY`, Google is asked, and its answer there never shows a ✅.
+- **Google alerts for a neighbouring point.** With a `GOOGLE_WEATHER_API_KEY`, two points less than about 1 km apart shared one answer for 5 minutes. Near a border, or at the edge of a warning area, the second point could miss its own warning or show one that was not for it. Each point now gets its own answer. This can make more requests to Google. The fault was older and could occur in every country that Google answers for.
+- **Internal: the tests give the same result in any shell.** The offline tests now ignore the server settings that are set in the shell, such as `WEATHER_TIME_FORMAT`. The live test of NOAA's 6-10 and 8-14 day outlooks asks again when the map server sends an unusable answer, and a new live test compares each day's highest wave with its hours. No change to the published package.
+
 ## [1.101.3] - 2026-12-24
 
 ### Fixed
@@ -46,10 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A severe weather chance that cannot be right.** A chance outside 0 to 100, or in a unit other than percent, was printed as it came, such as "130% chance". Such a value is no longer used. The answer shows the highest chance that can be read as a lower bound, such as "at least 90% chance", and says that it can be higher. If no chance above 0 can be read, or the unit is wrong, it names the chance as unknown. A value whose time cannot be read was left out without a word, and now counts in the same way. No such value has been seen from NWS so far.
 - **Severe weather chances without a NOAA forecast.** They come only from NOAA. Outside the US, in Guam and American Samoa, and for the 15-minute, model comparison and ensemble views, the option was ignored without a word, which could read as no risk. The answer now says that no chances are shown, and that this is not an all-clear.
 - **A named pipe in place of a file of the server.** With a named pipe at `~/.weather-mcp/locations.json`, the first tool that read your saved locations waited for ever, and every other tool with it; with the lightning tool on, the server did not even start. With one at `~/.weather-mcp/analytics-salt` (only when analytics is on at the `detailed` level), the server did not start. The server now refuses the pipe and goes on: a saved-locations tool says that the path must be an ordinary file, and analytics uses a new salt in memory for that run. It also refuses a `locations.json` over 16 MiB and a salt file over 64 KiB. The file is never changed, and a linked `locations.json` still works.
-
-### Changed
-
-- **Internal: the tests give the same result in any shell.** The offline tests now ignore the server settings that are set in the shell, such as `WEATHER_TIME_FORMAT`. The live test of NOAA's 6-10 and 8-14 day outlooks asks again when the map server sends an unusable answer, and a new live test compares each day's highest wave with its hours. No change to the published package.
 
 ## [1.101.0] - 2026-12-24
 
