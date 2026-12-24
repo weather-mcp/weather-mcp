@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **River gauges outside the search radius in England.** The Environment Agency answers a radius search with a square, and the server listed and counted the gauges in its corners too. A 25 km search at York said 68 gauges when 45 are within 25 km. Gauges outside the radius are now left out of the list and of every count. When none is left, the answer says how far away the nearest one that was found is.
-- **A damaged gauge list from England.** If part of the Agency's list cannot be read and no readable river gauge is inside the radius, the answer is now an error, and never that there are none.
+- **River gauges outside the search radius in England.** The Environment Agency answers a radius search with a square, and the server listed and counted the gauges in its corners too. A 25 km search at York said 68 gauges when 45 are within 25 km. Gauges outside the radius are now left out of the list and of every count. When none is left, the answer says how far away the nearest one that was found is. At the 500 km maximum an empty answer no longer says to try a larger radius.
+- **A damaged gauge list from England.** If part of the Agency's list cannot be read and no readable river gauge is inside the radius, the answer is now an error, and never that there are none. That includes a gauge whose river name cannot be read, which the server took for a tidal gauge. A gauge with two river names is now listed with both. No such gauge has been seen so far.
 - **England gauges with two names.** The gauges at Knaresborough, Erith and Ilfracombe each publish two names, and the heading showed only the river. It now shows both names.
 - **A repeated river station in Canada.** If Canada's station list holds one station number twice, the station is now listed and counted once. No such list has been seen so far.
 

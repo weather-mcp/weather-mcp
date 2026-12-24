@@ -42,7 +42,8 @@ import {
   formatStageLevel,
   bandRiverLevel,
   selectStationsWithinRadius,
-  stationPlaceName
+  stationPlaceName,
+  stationRiverName
 } from '../utils/eaGauges.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
@@ -795,6 +796,9 @@ const EA_TYPICAL_RANGE_NOT_RETRIEVED =
  */
 const EA_DEFAULT_RADIUS_KM = 25;
 
+/** The largest radius the EA path searches, in km; a larger one is reduced to it. */
+const EA_MAX_RADIUS_KM = 500;
+
 /**
  * What an EA level number is measured *from*, in words.
  *
@@ -876,7 +880,7 @@ async function formatEARiverConditions(
   if (typeof radius !== 'number' || isNaN(radius) || !isFinite(radius)) {
     radius = EA_DEFAULT_RADIUS_KM;
   }
-  radius = Math.max(1, Math.min(radius, 500));
+  radius = Math.max(1, Math.min(radius, EA_MAX_RADIUS_KM));
 
   const prefs = resolveUnitPreferences(args as UnitArgs);
 
@@ -933,12 +937,14 @@ async function formatEARiverConditions(
     // this branch looking like an empty result.
     const nearestOutside = eaNearestOutsideSentence(selection.nearestRiverGaugeOutsideKm, radius);
     const tidalCount = selection.stations.length;
+    // At the limit a larger radius cannot be asked for, so the advice is left out.
+    const advice = radius < EA_MAX_RADIUS_KM ? 'Try a larger `radius`, or use' : 'Use';
     if (tidalCount === 0) {
       output += `**No Environment Agency monitoring stations were found within ${radius} km.**\n\n`;
       output += `That is an absence of coverage, not an all-clear. Rivers here may be in `;
       output += `flood; the Environment Agency simply does not monitor them at this `;
       output += `location.${nearestOutside}\n\n`;
-      output += `Try a larger \`radius\`, or use \`source: "openmeteo"\` for Open-Meteo `;
+      output += `${advice} \`source: "openmeteo"\` for Open-Meteo `;
       output += `Flood (GloFAS) modeled river discharge, which is global.\n`;
     } else {
       output += `**No Environment Agency river gauges were found within ${radius} km.**\n\n`;
@@ -947,8 +953,8 @@ async function formatEARiverConditions(
       output += `${tidalCount > 1 ? 'none of them publish' : 'it does not publish'} `;
       output += `a river name — they are tidal or coastal gauges, which this tool does not `;
       output += `report as river levels.\n\n`;
-      output += `That is an absence of river gauging, not an all-clear.${nearestOutside} Try a larger `;
-      output += `\`radius\`, or use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
+      output += `That is an absence of river gauging, not an all-clear.${nearestOutside} ${advice} `;
+      output += `\`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
       output += `modeled river discharge, which is global.\n`;
     }
     output += `\n---\n`;
@@ -1000,8 +1006,9 @@ async function formatEARiverConditions(
   );
 
   for (const { station, selected, distance } of gaugesToShow) {
+    const riverName = stationRiverName(station);
     const label = stationPlaceName(station);
-    output += `### ${station.riverName}${label && label !== station.riverName ? ` — ${label}` : ''}\n`;
+    output += `### ${riverName}${label && label !== riverName ? ` — ${label}` : ''}\n`;
     if (distance !== undefined) {
       // Both units unconditionally, matching the NWPS gauge block below.
       output += `- **Distance:** ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)\n`;

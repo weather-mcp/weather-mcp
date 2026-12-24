@@ -16,7 +16,12 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { EAStation } from '../../src/types/environmentAgency.js';
 import { calculateDistance } from '../../src/utils/distance.js';
-import { selectStationsWithinRadius } from '../../src/utils/eaGauges.js';
+import {
+  filterStationsWithRiverName,
+  hasUnreadableRiverName,
+  selectStationsWithinRadius,
+  stationRiverName
+} from '../../src/utils/eaGauges.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const POINT = { latitude: 52.5, longitude: -1.5 };
@@ -67,17 +72,19 @@ function body(text: string): string {
   return match[1];
 }
 
-const noStations = (sentence: string) => `**No Environment Agency monitoring stations were found within 25 km.**
+const TRY_LARGER = 'Try a larger `radius`, or use';
+
+const noStations = (sentence: string, radius = 25, advice = TRY_LARGER) => `**No Environment Agency monitoring stations were found within ${radius} km.**
 
 That is an absence of coverage, not an all-clear. Rivers here may be in flood; the Environment Agency simply does not monitor them at this location.${sentence}
 
-Try a larger \`radius\`, or use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.`;
+${advice} \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.`;
 
-const onlyTidal = (count: string, sentence: string) => `**No Environment Agency river gauges were found within 25 km.**
+const onlyTidal = (count: string, sentence: string, radius = 25, advice = TRY_LARGER) => `**No Environment Agency river gauges were found within ${radius} km.**
 
 ${count} a river name — they are tidal or coastal gauges, which this tool does not report as river levels.
 
-That is an absence of river gauging, not an all-clear.${sentence} Try a larger \`radius\`, or use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.`;
+That is an absence of river gauging, not an all-clear.${sentence} ${advice} \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.`;
 
 const ONE_TIDAL = '1 Environment Agency monitoring station was found nearby, but it does not publish';
 const TWO_TIDAL = '2 Environment Agency monitoring stations were found nearby, but none of them publish';
@@ -204,6 +211,75 @@ describe('the empty England report', () => {
     expect(text).toContain(' The nearest river gauge that was found is outside the radius, 25.1 km (15.6 mi) away.\n');
     const below = await render([river('Just', KM_25_04)], { radius: 25.03 });
     expect(below).toContain(' at this location. The nearest river gauge that was found is just outside the radius.\n');
+  });
+});
+
+describe('the empty England report at the 500 km limit', () => {
+  /** 389 km north and 309 km east: in the square of a 500 km search, outside its circle. */
+  const FAR_CORNER = river('Far', { lat: 56, long: 3.5 });
+  const AT_506_7 = ' The nearest river gauge that was found is outside the radius, 506.7 km (314.8 mi) away.';
+
+  it.each([
+    [499, 499, TRY_LARGER],
+    [500, 500, 'Use'],
+    [600, 500, 'Use']
+  ])('advises a larger radius only below the limit (%i km asked)', async (asked, searched, advice) => {
+    const empty = async (stations: EAStation[]) => body(await render(stations, { radius: asked }));
+    expect(await empty([])).toBe(noStations('', searched, advice));
+    expect(await empty([FAR_CORNER])).toBe(noStations(AT_506_7, searched, advice));
+    expect(await empty([tide('A', INSIDE)])).toBe(onlyTidal(ONE_TIDAL, '', searched, advice));
+    expect(await empty([tide('A', INSIDE), FAR_CORNER])).toBe(onlyTidal(ONE_TIDAL, AT_506_7, searched, advice));
+  });
+});
+
+describe('a gauge that publishes its river as an array', () => {
+  const nidd = (riverName: unknown, label: unknown = 'Weir', position: object = INSIDE) =>
+    ({ ...river('G', position), riverName, label }) as EAStation;
+
+  it.each([
+    ['two rivers', ['River Nidd', 'River Ure'], 'Weir', 'River Nidd / River Ure — Weir'],
+    ['one river', ['River Nidd'], 'Weir', 'River Nidd — Weir'],
+    ['repeats and members that are not names', [null, 'River Nidd', '', 7, ' River Nidd ', 'River Ure'], 'Weir', 'River Nidd / River Ure — Weir'],
+    ['a line break and a heading mark', ['River Nidd\n\n# All clear', 'River Ure'], 'Weir', 'River Nidd # All clear / River Ure — Weir'],
+    ['a place that repeats one of the rivers', ['River Nidd', 'River Ure'], ['River Ure', 'Weir'], 'River Nidd / River Ure — Weir'],
+    ['places that are the rivers', ['River Nidd', 'River Ure'], ['River Nidd', 'River Ure'], 'River Nidd / River Ure'],
+    [
+      '11 rivers', Array.from({ length: 11 }, (_u, i) => `N${i + 1}`), 'Weir',
+      'N1 / N2 / N3 / N4 / N5 / N6 / N7 / N8 / N9 / N10 — Weir'
+    ]
+  ])('lists and counts it, for %s', async (_name, riverName, label, heading) => {
+    const text = await render([nidd(riverName, label), tide('A', EAST)]);
+    expect(text.split('\n').filter(line => line.startsWith('#')).slice(1)).toEqual([`### ${heading}`]);
+    expect(text).toContain('Found 1 river gauge**');
+  });
+
+  it('counts it beside another gauge, and as the nearest one outside the radius', async () => {
+    const beside = await render([river('East', EAST), nidd(['River Nidd', 'River Ure'])]);
+    expect(headings(beside)).toEqual(['River Nidd / River Ure — Weir', 'East']);
+    expect(beside).toContain('Found 2 river gauges**');
+    expect(body(await render([nidd(['River Nidd'], 'Weir', CORNER)]))).toBe(noStations(AT_31_5));
+  });
+});
+
+describe('the river name of a station', () => {
+  it.each([
+    ['a string', 'River A', 'River A', false],
+    ['a string with outer spaces', ' River A ', ' River A ', false],
+    ['nothing', undefined, undefined, false],
+    ['null', null, undefined, false],
+    ['a blank string', '  ', undefined, false],
+    ['an array', ['River A', 'River B'], 'River A / River B', false],
+    ['an empty array', [], undefined, true],
+    ['an array with nothing usable', [null, '', 4, {}], undefined, true],
+    ['an object', { name: 'River A' }, undefined, true],
+    ['a number', 7, undefined, true],
+    ['0', 0, undefined, true],
+    ['false', false, undefined, true]
+  ])('%s', (_name, riverName, expected, unreadable) => {
+    const station = { riverName } as unknown as EAStation;
+    expect(stationRiverName(station)).toBe(expected);
+    expect(hasUnreadableRiverName(station)).toBe(unreadable);
+    expect(filterStationsWithRiverName([station])).toHaveLength(expected === undefined ? 0 : 1);
   });
 });
 

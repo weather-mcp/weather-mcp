@@ -1952,7 +1952,8 @@ The Environment Agency can also answer with status 200 and no usable list, for e
 page. For the station list and the readings, that is an error response:
 `Environment Agency flood-monitoring response is not usable`. It covers an empty body, an answer with no list, a list in
 which no entry is usable, and a station list with unreadable entries in which no readable river gauge
-is inside the search radius (a gauge with no position counts as inside). Such an answer is not kept, so the next call asks again. An empty station list is still a
+is inside the search radius (a gauge with no position counts as inside). A station that sends a river name which
+cannot be read is an unreadable entry too. Such an answer is not kept, so the next call asks again. An empty station list is still a
 real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render.
 
 ### German River Gauge Section Failures

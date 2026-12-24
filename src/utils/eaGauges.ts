@@ -78,15 +78,46 @@ export const EA_STAGE_DISPLAY_DECIMALS = 2;
 /** Most values read from a station's `lat` or `long` array; more is no usable position. Live arrays hold 2. */
 export const EA_MAX_POSITION_VALUES = 10;
 
-/** Most members read from a station's `label` array. Live arrays hold 2. */
-export const EA_MAX_LABEL_VALUES = 10;
+/** Most members read from a station's `label` or `riverName` array. Live `label` arrays hold 2. */
+export const EA_MAX_NAME_VALUES = 10;
 
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
 
+/** The distinct names in a name field, a string or an array, each cleaned to one line (G203). */
+function publishedNames(field: unknown): string[] {
+  const members: unknown[] = Array.isArray(field) ? field.slice(0, EA_MAX_NAME_VALUES) : [field];
+  return [...new Set(members.map(singleLineText).filter((name) => name !== undefined))];
+}
+
 /**
- * Keep only stations carrying a non-empty `riverName`.
+ * The river a station is on, or `undefined` when it names none. A string is returned as it is. An
+ * array is joined with ` / `: none was seen live (2026-12-24), but the Agency sends an array for
+ * each field in which one station record has two values, `label` and `lat` among them, and a gauge
+ * must not disappear for that.
+ */
+export function stationRiverName(station: EAStation): string | undefined {
+  const riverName: unknown = station.riverName;
+  if (typeof riverName === 'string') return riverName.trim().length > 0 ? riverName : undefined;
+  if (!Array.isArray(riverName)) return undefined;
+  const names = publishedNames(riverName);
+  return names.length > 0 ? names.join(' / ') : undefined;
+}
+
+/**
+ * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
+ * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
+ * or blank name is the Agency's way to say that there is none.
+ */
+export function hasUnreadableRiverName(station: EAStation): boolean {
+  const riverName: unknown = station.riverName;
+  if (riverName === undefined || riverName === null || typeof riverName === 'string') return false;
+  return stationRiverName(station) === undefined;
+}
+
+/**
+ * Keep only stations that name a river (`stationRiverName`).
  *
  * This is what makes the tool's rendered coverage claim true by
  * construction. Measured at York (2026-09-02): of 80 stations sent for a
@@ -96,7 +127,7 @@ export const EA_MAX_LABEL_VALUES = 10;
  * by this filter; Leith is correctly dropped.
  */
 export function filterStationsWithRiverName(stations: readonly EAStation[]): EAStation[] {
-  return stations.filter((station) => typeof station.riverName === 'string' && station.riverName.trim().length > 0);
+  return stations.filter((station) => stationRiverName(station) !== undefined);
 }
 
 /**
@@ -104,20 +135,15 @@ export function filterStationsWithRiverName(stations: readonly EAStation[]): EAS
  *
  * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
  * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published, each cleaned to one
- * line (G203), without repeats and without the river's own name, which the heading already holds.
+ * line (G203), without repeats and without the river's own names, which the heading already holds.
  * A string label is returned as it is.
  */
 export function stationPlaceName(station: EAStation): string | undefined {
   const label: unknown = station.label;
   if (typeof label === 'string') return label;
-  if (!Array.isArray(label)) return undefined;
-  const riverName = singleLineText(station.riverName);
-  const names = new Set<string>();
-  for (const member of label.slice(0, EA_MAX_LABEL_VALUES)) {
-    const name = singleLineText(member);
-    if (name !== undefined && name !== riverName) names.add(name);
-  }
-  return names.size > 0 ? [...names].join(' / ') : undefined;
+  const rivers = new Set(publishedNames(station.riverName));
+  const names = publishedNames(label).filter((name) => !rivers.has(name));
+  return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 // ---------------------------------------------------------------------------

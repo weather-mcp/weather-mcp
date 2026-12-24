@@ -638,7 +638,18 @@ describe('EnvironmentAgencyService', () => {
         'an unreadable entry beside a corner river gauge and a tidal station inside the radius',
         STATIONS,
         { items: [null, CORNER_RIVER, L2412] }
-      ]
+      ],
+      // A river name that gives no name: the station may be a river gauge, so it is not a tidal one.
+      ...([['an object', { name: 'River Ouse' }], ['a number', 7], ['an array with no name', [null, '']]] as const).flatMap(
+        ([name, riverName]): Array<[string, string, RequestCase, unknown]> => {
+          const bad = { notation: 'BAD', riverName, lat: 53.97, long: -1 };
+          return [
+            ['getStationsNear', `a station whose river name is ${name}`, STATIONS, { items: [bad] }],
+            ['getStationsNear', `that beside a tidal station, for ${name}`, STATIONS, { items: [bad, L2412] }],
+            ['getStationsNear', `that beside a corner river gauge, for ${name}`, STATIONS, { items: [bad, CORNER_RIVER] }]
+          ];
+        }
+      )
     ];
 
     async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
@@ -730,6 +741,25 @@ describe('EnvironmentAgencyService', () => {
       expect(await STATIONS.call(service)).toEqual(expected);
       expect(await STATIONS.call(service)).toEqual(expected);
       expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('drops and counts a station whose river name cannot be read when a river gauge is inside', async () => {
+      const bad = { notation: 'BAD', riverName: { name: 'River Ouse' } };
+      mockGet.mockImplementation(() => jsonResponse({ items: [bad, RIVER_STATION] }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [RIVER_STATION], truncated: false });
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'Environment Agency response contained unreadable entries',
+          { service: 'EnvironmentAgency', operation: 'getStationsNear', unreadable: 1 }
+        ]
+      ]);
+    });
+
+    it('keeps an array of river names, and an absent, null or blank one, without a warning', async () => {
+      const items = [['River Ouse', 'River Foss'], undefined, null, ' '].map((riverName, i) => ({ notation: `S${i}`, riverName }));
+      mockGet.mockImplementation(() => jsonResponse({ items }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: items, truncated: false });
       expect(warnSpy).not.toHaveBeenCalled();
     });
 

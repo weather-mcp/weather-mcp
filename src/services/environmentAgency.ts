@@ -81,7 +81,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
-import { filterStationsWithRiverName, selectStationsWithinRadius } from '../utils/eaGauges.js';
+import { filterStationsWithRiverName, hasUnreadableRiverName, selectStationsWithinRadius } from '../utils/eaGauges.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
@@ -187,6 +187,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 interface ReadItemsOptions<T> {
   /** Accept one bare object as `items`, as a single-resource fetch sends it. */
   acceptSingleObject?: boolean;
+  /** An entry for which this is `true` counts as unreadable, as one that is not an object does. */
+  isUnreadable?: (entry: T) => boolean;
   /**
    * Asked only when unreadable entries were dropped: whether the readable ones
    * can still carry the answer. `false` refuses the body.
@@ -280,8 +282,8 @@ export class EnvironmentAgencyService {
    * The readable entries of a 200 body, or a refusal with a fixed message.
    *
    * A body with no `items` is not an empty list: a maintenance page read as one
-   * would say that no gauges exist. An entry that is not an object is dropped
-   * and counted; a list whose entries are all unreadable is refused.
+   * would say that no gauges exist. An entry that is not an object, or that
+   * `isUnreadable` names, is dropped and counted; a list whose entries are all unreadable is refused.
    *
    * Call it inside the pull, so a refusal is never cached, and outside the
    * request's `try`, whose catch would replace the message.
@@ -302,7 +304,7 @@ export class EnvironmentAgencyService {
       this.refuseBody(operation);
     }
 
-    const usable = entries.filter(isPlainObject) as T[];
+    const usable = (entries.filter(isPlainObject) as T[]).filter((entry) => !options.isUnreadable?.(entry));
     const unreadable = entries.length - usable.length;
     if (unreadable > 0) {
       if (usable.length === 0 || options.usableAfterDrop?.(usable) === false) {
@@ -393,6 +395,8 @@ export class EnvironmentAgencyService {
       }
 
       const parsed = this.readItems<EAStation>('getStationsNear', response.data, {
+        // Such a station would read as tidal, and it may be a river gauge.
+        isUnreadable: hasUnreadableRiverName,
         // A list with no river gauge inside the radius reads as "none here". A list with
         // unreadable entries cannot support that: one of them may be such a gauge (G4). So
         // this asks what the reader of the list will ask. A gauge with no position counts,

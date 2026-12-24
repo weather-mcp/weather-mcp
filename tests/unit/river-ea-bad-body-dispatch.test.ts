@@ -207,6 +207,46 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(text).toContain('The nearest river gauge that was found is outside the radius, 31.0 km (19.2 mi) away.');
   });
 
+  it.each([
+    ['alone', []],
+    ['with a river gauge outside the radius', [CORNER_RIVER]],
+    ['with a tidal station inside the radius', [L2412]]
+  ])('a gauge whose river name is an object, %s: an error result, not an absence or a tidal gauge', async (_name, others) => {
+    const bad = { notation: 'BAD', riverName: { name: 'River Ouse' }, label: 'Bad', lat: 53.97, long: -1 };
+    const seen = installInner({ stations: JSON.stringify({ items: [bad, ...others] }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toContain('were found');
+    expect(text).not.toContain('tidal');
+  });
+
+  it.each([
+    ['alone', []],
+    ['with a river gauge outside the radius', [CORNER_RIVER]],
+    ['with a tidal station inside the radius', [L2412]]
+  ])('a gauge whose river name is an array, %s: it is listed', async (_name, others) => {
+    const two = { notation: 'TWO', riverName: ['River Ouse', 'River Foss'], label: 'Meeting', lat: 53.97, long: -1 };
+    installInner({ stations: JSON.stringify({ items: [two, ...others] }) });
+    const { isError, text } = await call();
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain('Found 1 river gauge**');
+    expect(text.match(/^### .*$/gm)).toEqual(['### River Ouse / River Foss — Meeting']);
+    expect(text).toContain('- **Distance:** 5.3 km (3.3 mi)');
+  });
+
+  it('control: a tidal station whose river name is null still gives the tidal answer', async () => {
+    installInner({ stations: JSON.stringify({ items: [{ ...L2412, riverName: null }] }) });
+    const { isError, text } = await call();
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain('1 Environment Agency monitoring station was found nearby');
+    expect(text).toContain('they are tidal or coastal gauges');
+  });
+
   it('bad readings: an error result, with no claim about stations or gauges', async () => {
     const seen = installInner({ readings: HTML });
     const { isError, text } = await call();
