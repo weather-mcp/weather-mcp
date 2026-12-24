@@ -156,15 +156,26 @@ describe('the England report and the corners of the square', () => {
   });
 
   it.each([
-    ['standard', 7, '*Note: 2 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*'],
-    ['standard', 6, '*Note: 1 additional gauge found within radius (showing nearest 5 only — use detail="full" for more)*'],
-    ['full', 28, '*Note: 3 additional gauges found within radius (showing nearest 25)*']
-  ])('counts the additional gauges at %s without the corner ones (%i inside)', async (detail, inside, note) => {
+    ['standard', 7, ['*Note: 2 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*']],
+    ['standard', 6, ['*Note: 1 additional gauge found within radius (showing nearest 5 only — use detail="full" for more)*']],
+    [
+      'full', 28,
+      [
+        '*Note: typical ranges were fetched for the nearest 5 gauges only; the other 20 are listed without one.*',
+        '*Note: 3 additional gauges found within radius (showing nearest 25)*'
+      ]
+    ]
+  ])('counts the additional gauges at %s without the corner ones (%i inside)', async (detail, inside, notes) => {
     const kept = Array.from({ length: inside }, (_u, i) => river(`In ${i}`, { lat: 52.5 + i * 0.001, long: -1.45 }));
     const corners = Array.from({ length: 4 }, (_u, i) => river(`Corner ${i}`, { lat: 52.7, long: -1.17 + i * 0.001 }));
-    const text = await render([...corners, ...kept], { detail });
+    const text = await render([...corners, ...kept, unnamed('Weir', INSIDE)], { detail });
     expect(text).toContain(`Found ${inside} river gauges**`);
-    expect(text.match(/^\*Note: \d+ additional.*$/gm)).toEqual([note]);
+    // The whole text after the last gauge: the unnamed-stations note is a paragraph of its own.
+    const lastGauge = '- **Level:** not currently reported by this gauge\n';
+    const afterGauges = text.slice(text.lastIndexOf(lastGauge) + lastGauge.length, text.indexOf('\n---\n'));
+    expect(afterGauges).toBe(
+      `\n${notes.join('\n')}\n\n*Note: 1 more level station within 25 km has no river name and is not listed. It is Weir, 17.5 km (10.9 mi) away.*\n`
+    );
   });
 
   it('has no additional-gauges note when only corner gauges are past the limit', async () => {
@@ -290,6 +301,7 @@ describe('level stations with no river name and no tidal measure', () => {
     const text = await render([river('East', EAST), ...stations, unnamed('Corner', CORNER)]);
     expect(text).toContain('Found 1 river gauge**');
     expect(text.match(NOTE)).toEqual([note]);
+    expect(text).toContain(`not currently reported by this gauge\n\n${note}\n\n---\n`);
     expect(headings(text)).toEqual(['East']);
   });
 

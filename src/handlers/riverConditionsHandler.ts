@@ -1137,6 +1137,8 @@ async function formatEARiverConditions(
   if (unnamed.nearestOther) {
     // One of these can be nearer than every gauge above, so the list never passes for all of them.
     const { total, tidal } = unnamed;
+    // A paragraph of its own: after another note there is no blank line yet, after a gauge there is.
+    output += output.endsWith('\n\n') ? '' : '\n';
     output += `*Note: ${total} more level station${total > 1 ? 's' : ''} within ${radius} km `;
     output += total > 1 ? 'have no river name and are not listed' : 'has no river name and is not listed';
     output += `${tidal > 0 ? `, ${tidal} of them marked as tidal` : ''}. `;
