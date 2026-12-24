@@ -1,0 +1,551 @@
+/**
+ * A NOAA forecast with no usable period is a failed forecast (T1 of
+ * .devdocs/plan-noaa-forecast-gaps-impl.md; D1 and D2 of the design).
+ *
+ * The real `NOAAService` runs behind a mocked axios seam, so the real check, mark and cache
+ * decide. The helpers are copied from `noaa-product-failure-routing.test.ts`, which is a lock.
+ * One difference: `route` sends the body exactly as given, so a `null` body is tested as `null`
+ * (G268). A fresh service for each test (G166).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
+import { AxiosError, AxiosHeaders } from 'axios';
+import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+
+const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }));
+
+vi.mock('axios', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('axios')>();
+  return {
+    ...actual,
+    default: {
+      ...actual.default,
+      create: vi.fn(() => {
+        let rejected: ((e: unknown) => unknown) | undefined;
+        return {
+          get: async (...args: unknown[]) => {
+            try {
+              return await mockGet(...args);
+            } catch (e) {
+              if (rejected !== undefined) return rejected(e);
+              throw e;
+            }
+          },
+          interceptors: {
+            response: {
+              use: (_ok: unknown, bad: (e: unknown) => unknown) => {
+                rejected = bad;
+              }
+            }
+          }
+        };
+      })
+    }
+  };
+});
+
+vi.mock('../../src/handlers/spcOutlookLine.js', () => ({ resolveSpcOutlookLines: vi.fn().mockResolvedValue('') }));
+
+import { resolveSpcOutlookLines } from '../../src/handlers/spcOutlookLine.js';
+import type { SpcService } from '../../src/services/spc.js';
+import { CacheConfig } from '../../src/config/cache.js';
+import { NOAAService } from '../../src/services/noaa.js';
+import { handleGetForecast, METNO_BUDGET_RESERVE_MS } from '../../src/handlers/forecastHandler.js';
+import { criticalAlertBannerFromError } from '../../src/handlers/criticalAlertBanner.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { logger } from '../../src/utils/logger.js';
+import { isNoaaProductFailure } from '../../src/utils/noaaProductFailure.js';
+import { wasLogged } from '../../src/utils/loggedFailure.js';
+import { remainingToolBudgetMs, runWithToolBudget } from '../../src/utils/toolBudget.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { MetnoService } from '../../src/services/metno.js';
+import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
+import { DataNotFoundError, ServiceUnavailableError, formatErrorForUser } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
+
+const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
+const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
+/** Midnight in Seattle, so the hourly fixture's first hour is still ahead. */
+const FIXED_NOW = new Date('2026-12-02T08:00:00Z');
+
+const NO_PERIODS_TEXT =
+  'NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".';
+const PRODUCT_NOTE =
+  '*NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.*';
+const PRODUCT_METNO_NOTE =
+  '*NOAA could not provide its forecast for this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
+const COVERAGE_NOTE =
+  '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
+const SERVICE_WARN = 'NOAA forecast has no usable period; not cached';
+
+const SEATTLE_POINTS = {
+  properties: { gridId: 'SEW', gridX: 124, gridY: 67, timeZone: 'America/Los_Angeles' },
+};
+
+const GOOD_PERIOD = {
+  number: 1,
+  name: 'Today',
+  startTime: '2026-12-02T06:00:00-08:00',
+  endTime: '2026-12-02T18:00:00-08:00',
+  isDaytime: true,
+  temperature: 45,
+  temperatureUnit: 'F',
+  windSpeed: '5 mph',
+  windDirection: 'N',
+  shortForecast: 'Sunny',
+  detailedForecast: 'Sunny throughout.',
+};
+
+const withPeriods = (periods: unknown): unknown => ({ properties: { units: 'us', periods } });
+
+/** [title, body, the `entries` field of the warn] */
+const EMPTY_BODIES: Array<[string, unknown, number | null]> = [
+  ['an empty list', withPeriods([]), 0],
+  ['no periods', { properties: { units: 'us' } }, null],
+  ['periods that are an object', withPeriods({}), null],
+  ['a list of null', withPeriods([null]), 1],
+  ['a list of a list', withPeriods([[]]), 1],
+  ['a null temperature', withPeriods([{ ...GOOD_PERIOD, temperature: null }]), 1],
+  ['a value object as temperature', withPeriods([{ ...GOOD_PERIOD, temperature: { unitCode: 'wmoUnit:degF', value: 45 } }]), 1],
+  ['no properties', {}, null],
+  ['a null body', null, null],
+  ['an empty string', '', null],
+];
+
+function httpError(status: number): AxiosError {
+  const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig;
+  const data = { title: 'Problem title', detail: 'Problem detail' };
+  const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse;
+  return new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, undefined, response);
+}
+
+/** Route by URL, first match wins. A 200 sends `body` exactly as given: every row names one. */
+function route(table: Array<[string, number, unknown]>): void {
+  mockGet.mockImplementation((url: string) => {
+    for (const [fragment, status, body] of table) {
+      if (url.includes(fragment)) {
+        return status === 200 ? Promise.resolve({ data: body }) : Promise.reject(httpError(status));
+      }
+    }
+    return Promise.reject(new Error(`unrouted ${url}`));
+  });
+}
+
+function buildOpenMeteoForecastResponse(): OpenMeteoForecastResponse {
+  return {
+    latitude: 47.61,
+    longitude: -122.33,
+    generationtime_ms: 0.1,
+    utc_offset_seconds: -28800,
+    timezone: 'America/Los_Angeles',
+    timezone_abbreviation: 'PST',
+    elevation: 56,
+    daily: {
+      time: ['2026-12-02', '2026-12-03'],
+      temperature_2m_max: [48, 47],
+      temperature_2m_min: [39, 38],
+    },
+    // Distinct from the daily block, so an hourly request that is answered daily cannot pass.
+    hourly: {
+      time: ['2026-12-02T00:00', '2026-12-02T01:00'],
+      temperature_2m: [41, 40],
+    },
+  };
+}
+
+function buildMetnoAggregate(dayCount = 9): MetnoDailyAggregate {
+  const days = Array.from({ length: dayCount }, (_, i): MetnoDailyForecast => {
+    const date = `2026-12-${String(2 + i).padStart(2, '0')}`;
+    return {
+      date,
+      startsAt: `${date}T00:00:00.000-08:00`,
+      hoursCovered: 24,
+      complete: true,
+      temperatureMaxC: 9,
+      temperatureMinC: 4,
+      temperatureBasis: 'window',
+      precipitationMm: 0,
+      precipitationProbabilityMaxPct: 10,
+      windSpeedMaxMps: 4,
+      windFromDirectionDeg: 180,
+      symbolCode: 'partlycloudy_day',
+    };
+  });
+  return {
+    timezone: 'America/Los_Angeles',
+    elevationM: 56,
+    days,
+    completeDayCount: days.length,
+    entriesSeen: days.length * 4,
+    entriesAggregated: days.length * 4,
+    entriesTrimmed: false,
+  };
+}
+
+type AsyncMock = Mock<() => Promise<unknown>>;
+
+interface Fakes {
+  noaa: NOAAService;
+  openMeteo: { getForecast: AsyncMock; getWeatherDescription: ReturnType<typeof vi.fn> };
+  ncei: { isAvailable: ReturnType<typeof vi.fn> };
+  metno: { getForecast: AsyncMock };
+}
+
+function buildFakes(): Fakes {
+  return {
+    noaa: new NOAAService({ maxRetries: 0 }),
+    openMeteo: {
+      getForecast: vi.fn<() => Promise<unknown>>().mockResolvedValue(buildOpenMeteoForecastResponse()),
+      getWeatherDescription: vi.fn((code: number) => `TESTWX-${code}`),
+    },
+    ncei: { isAvailable: vi.fn().mockReturnValue(false) },
+    metno: { getForecast: vi.fn<() => Promise<unknown>>().mockResolvedValue(buildMetnoAggregate()) },
+  };
+}
+
+function callForecast(args: Record<string, unknown>, fakes: Fakes) {
+  return handleGetForecast(
+    args,
+    fakes.noaa,
+    fakes.openMeteo as unknown as OpenMeteoService,
+    {} as unknown as LocationStore,
+    {} as unknown as GeocodingService,
+    fakes.ncei as unknown as NCEIService,
+    undefined, // acisService
+    undefined, // criticalAlertBanner
+    fakes.metno as unknown as MetnoService
+  );
+}
+
+function callSummary(args: Record<string, unknown>, fakes: Fakes) {
+  return handleGetWeatherSummary(
+    { ...args, include: ['forecast'] },
+    fakes.noaa,
+    fakes.openMeteo as unknown as OpenMeteoService,
+    fakes.ncei as unknown as NCEIService,
+    {} as unknown as LocationStore,
+    {} as unknown as GeocodingService,
+    undefined, // meteoAlarmService
+    undefined, // geoMetService
+    undefined, // nominatimService
+    undefined, // googleWeatherService
+    undefined, // nationalCapService
+    undefined, // jmaService
+    undefined, // criticalAlertBanner
+    fakes.metno as unknown as MetnoService
+  );
+}
+
+/** The note's own line, two below the heading (G96). */
+function lineUnderHeading(text: string, heading: string): string {
+  const lines = text.split('\n');
+  const idx = lines.findIndex(l => l.startsWith(heading));
+  if (idx === -1) throw new Error(`heading ${heading} not found in render`);
+  expect(lines[idx + 1]).toBe('');
+  return lines[idx + 2] ?? '';
+}
+
+async function caught(p: Promise<unknown>): Promise<unknown> {
+  try {
+    await p;
+  } catch (e) {
+    return e;
+  }
+  throw new Error('expected a rejection');
+}
+
+function warnsOf(spy: { mock: { calls: unknown[][] } }, message: string): unknown[][] {
+  return spy.mock.calls.filter(call => call[0] === message);
+}
+
+beforeEach(() => {
+  mockGet.mockReset();
+  vi.useFakeTimers({ toFake: ['Date'], now: FIXED_NOW });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------------------
+// The service
+// ---------------------------------------------------------------------------
+
+const PRODUCTS = [
+  ['daily', 'getForecast', '/forecast?'],
+  ['hourly', 'getHourlyForecast', '/forecast/hourly?'],
+] as const;
+
+describe.each(PRODUCTS)('NOAAService — the %s forecast with no usable period', (product, method, path) => {
+  it.each(EMPTY_BODIES)('%s: refused, marked, logged once, not retried and not cached', async (_title, body, entries) => {
+    route([[path, 200, body]]);
+    // The service's own retry count, so a retried refusal would show as extra requests.
+    const service = new NOAAService();
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    const error = await caught(service[method]('SEW', 124, 67));
+
+    expect(error).toBeInstanceOf(DataNotFoundError);
+    expect((error as Error).message).toBe(NO_PERIODS_TEXT);
+    expect(isNoaaProductFailure(error)).toBe(true);
+    expect(wasLogged(error)).toBe(true);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    // Exact fields: no office, grid or place.
+    expect(warnSpy.mock.calls).toEqual([
+      [SERVICE_WARN, { service: 'NOAA', product, entries, securityEvent: true }],
+    ]);
+
+    await caught(service[method]('SEW', 124, 67));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('one usable period among bad ones: resolved as sent, and cached', async () => {
+    const body = withPeriods([null, { ...GOOD_PERIOD, temperature: null }, GOOD_PERIOD]);
+    route([[path, 200, body]]);
+    const service = new NOAAService();
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    expect(await service[method]('SEW', 124, 67)).toBe(body);
+    expect(await service[method]('SEW', 124, 67)).toBe(body);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('a temperature of 0 is usable', async () => {
+    const body = withPeriods([{ ...GOOD_PERIOD, temperature: 0 }]);
+    route([[path, 200, body]]);
+    expect(await new NOAAService()[method]('SEW', 124, 67)).toBe(body);
+  });
+
+  it.each(EMPTY_BODIES)('with the cache off, %s: refused too', async (_title, body) => {
+    const config = CacheConfig as { enabled: boolean };
+    const before = config.enabled;
+    config.enabled = false;
+    try {
+      route([[path, 200, body]]);
+      const error = await caught(new NOAAService()[method]('SEW', 124, 67));
+      expect((error as Error).message).toBe(NO_PERIODS_TEXT);
+      expect(isNoaaProductFailure(error)).toBe(true);
+    } finally {
+      config.enabled = before;
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The handler
+// ---------------------------------------------------------------------------
+
+describe('get_forecast — NOAA answers with no usable period', () => {
+  it('auto, daily: Open-Meteo under the product-failure note', async () => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast?', 200, withPeriods([])]]);
+    const fakes = buildFakes();
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    const text = textOf(await callForecast({ ...SEATTLE, days: 2 }, fakes));
+
+    expect(lineUnderHeading(text, '# Weather Forecast (Daily)')).toBe(PRODUCT_NOTE);
+    expect(text).toContain('48°F');
+    expect(text).not.toContain('does not cover');
+    expect(text).not.toContain('0 periods');
+    expect(warnsOf(warnSpy, SERVICE_WARN)).toHaveLength(1);
+    expect(fakes.metno.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('auto, hourly: hourly rows from Open-Meteo under the product-failure note', async () => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast/hourly?', 200, withPeriods({})]]);
+    const fakes = buildFakes();
+
+    const text = textOf(await callForecast({ ...SEATTLE, granularity: 'hourly' }, fakes));
+
+    expect(lineUnderHeading(text, '# Weather Forecast (Hourly)')).toBe(PRODUCT_NOTE);
+    // The body, not only the heading, is hourly (G323).
+    expect(text).toContain('**Temperature:** 41°F');
+    expect(text).not.toContain('does not cover');
+  });
+
+  it.each(['daily', 'hourly'])('auto, %s, with Open-Meteo down too: MET Norway under its product-failure note', async granularity => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, withPeriods([null])]]);
+    const fakes = buildFakes();
+    fakes.openMeteo.getForecast.mockRejectedValue(
+      new ServiceUnavailableError('OpenMeteo', 'OpenMeteo API is currently unavailable')
+    );
+
+    const text = textOf(await callForecast({ ...SEATTLE, days: 5, granularity }, fakes));
+
+    expect(lineUnderHeading(text, '# Weather Forecast (Daily)')).toBe(PRODUCT_METNO_NOTE);
+    expect(text).toContain('*Forecast data by MET Norway (CC BY 4.0)*');
+    expect(text).not.toContain('does not cover');
+  });
+
+  it.each(['daily', 'hourly'])('source "noaa", %s: the error reaches the caller, and nothing else is asked', async granularity => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, null]]);
+    const fakes = buildFakes();
+
+    const error = await caught(callForecast({ ...SEATTLE, source: 'noaa', granularity }, fakes));
+
+    expect(formatErrorForUser(error as Error)).toBe(`NOAA API Error: ${NO_PERIODS_TEXT}`);
+    expect(fakes.openMeteo.getForecast).not.toHaveBeenCalled();
+    expect(fakes.metno.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('source "noaa": a life-threatening alert still stands above the failure', async () => {
+    const alert = {
+      id: 'urn:test:1',
+      properties: {
+        id: 'urn:test:1',
+        event: 'Tornado Warning',
+        severity: 'Extreme',
+        urgency: 'Immediate',
+        certainty: 'Observed',
+        status: 'Actual',
+        messageType: 'Alert',
+        headline: 'Tornado Warning issued',
+        areaDesc: 'King, WA',
+        effective: '2026-12-02T07:55:00Z',
+        expires: '2026-12-02T08:45:00Z',
+      },
+    };
+    route([
+      ['/points/', 200, SEATTLE_POINTS],
+      ['/alerts', 200, { type: 'FeatureCollection', features: [alert] }],
+      ['/forecast', 200, withPeriods([])],
+    ]);
+    const fakes = buildFakes();
+    const error = await caught(handleGetForecast(
+      { ...SEATTLE, source: 'noaa' },
+      fakes.noaa,
+      fakes.openMeteo as unknown as OpenMeteoService,
+      {} as unknown as LocationStore,
+      {} as unknown as GeocodingService,
+      undefined,
+      undefined,
+      true
+    ));
+
+    expect((error as Error).message).toBe(NO_PERIODS_TEXT);
+    expect(criticalAlertBannerFromError(error)).toContain('Tornado Warning');
+  });
+
+  describe('no forecast at all: the safety lines of the page stay above the error', () => {
+    const SPC_LINE = '⛈️ **SPC convective outlook:** Enhanced Risk (level 3 of 5), today';
+    const SEVERE_NOTE =
+      '*No severe weather chances are shown, because the NOAA forecast is empty. That is not an all-clear. Call get_alerts for official warnings.*';
+
+    const carried = async (
+      args: Record<string, unknown>, status: number, spcLines: string, fakes = buildFakes()
+    ): Promise<string> => {
+      vi.mocked(resolveSpcOutlookLines).mockResolvedValueOnce(spcLines);
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', status, withPeriods([])]]);
+      const error = await caught(handleGetForecast(
+        { ...SEATTLE, source: 'noaa', ...args },
+        fakes.noaa,
+        fakes.openMeteo as unknown as OpenMeteoService,
+        {} as unknown as LocationStore,
+        {} as unknown as GeocodingService,
+        undefined, undefined, undefined, fakes.metno as unknown as MetnoService,
+        {} as unknown as SpcService
+      ));
+      return criticalAlertBannerFromError(error);
+    };
+
+    it.each(['daily', 'hourly'])('%s, with include_severe_weather: the SPC line, then the not-an-all-clear line', async granularity => {
+      expect(await carried({ granularity, include_severe_weather: true }, 200, `${SPC_LINE}\n`))
+        .toBe(`${SPC_LINE}\n\n${SEVERE_NOTE}\n\n`);
+    });
+
+    it('auto, when Open-Meteo and MET Norway fail too: the same lines', async () => {
+      const fakes = buildFakes();
+      fakes.openMeteo.getForecast.mockRejectedValue(
+        new ServiceUnavailableError('OpenMeteo', 'OpenMeteo API is currently unavailable')
+      );
+      fakes.metno.getForecast.mockRejectedValue(new Error('MET Norway forecast is not available'));
+      expect(await carried({ source: 'auto', include_severe_weather: true }, 200, `${SPC_LINE}\n`, fakes))
+        .toBe(`${SPC_LINE}\n\n${SEVERE_NOTE}\n\n`);
+    });
+
+    it('nothing to keep: the error stands alone', async () => {
+      expect(await carried({}, 200, '')).toBe('');
+    });
+
+    it('control: a 404 carries what it did before, nothing', async () => {
+      expect(await carried({ include_severe_weather: true }, 404, `${SPC_LINE}\n`)).toBe('');
+    });
+  });
+
+  it('get_weather_summary: the forecast section is there with the note', async () => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast?', 200, withPeriods([])]]);
+
+    const text = textOf(await callSummary({ ...SEATTLE }, buildFakes()));
+
+    expect(lineUnderHeading(text, '# Weather Forecast (Daily)')).toBe(PRODUCT_NOTE);
+    expect(text).not.toContain('forecast (unavailable)');
+  });
+
+  it('control: a 503 still propagates, and Open-Meteo is not asked', async () => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 503, undefined]]);
+    const fakes = buildFakes();
+
+    expect(await caught(callForecast({ ...SEATTLE }, fakes))).toBeInstanceOf(ServiceUnavailableError);
+    expect(fakes.openMeteo.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('control: Toronto keeps the coverage note', async () => {
+    route([['/points/', 404, undefined]]);
+
+    const text = textOf(await callForecast({ ...TORONTO, days: 2 }, buildFakes()));
+
+    expect(lineUnderHeading(text, '# Weather Forecast')).toBe(COVERAGE_NOTE);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The MET Norway handoff
+// ---------------------------------------------------------------------------
+
+describe('get_forecast — an empty NOAA answer does not commit the handoff race', () => {
+  it('NOAA is empty at 10 s and Open-Meteo hangs: MET Norway starts at the handoff point and serves', async () => {
+    const budget = 55_000;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: FIXED_NOW });
+    const base = Date.now();
+    const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+    mockGet.mockImplementation(async (url: string) => {
+      if (url.includes('/points/')) return { data: SEATTLE_POINTS };
+      if (url.includes('/forecast?')) {
+        await sleep(10_000);
+        return { data: withPeriods([]) };
+      }
+      throw new Error(`unrouted ${url}`);
+    });
+    const fakes = buildFakes();
+    fakes.openMeteo.getForecast.mockImplementation(async () => {
+      await sleep(remainingToolBudgetMs() ?? 0);
+      throw new ServiceUnavailableError('OpenMeteo', 'OpenMeteo API is currently unavailable');
+    });
+    let metnoStartedWith: number | undefined;
+    fakes.metno.getForecast.mockImplementation(async () => {
+      metnoStartedWith = remainingToolBudgetMs();
+      await sleep(600);
+      return buildMetnoAggregate();
+    });
+
+    let servedAt = -1;
+    const settled = runWithToolBudget(budget, () => callForecast({ ...SEATTLE }, fakes), { now: () => Date.now() - base })
+      .then(result => {
+        servedAt = Date.now() - base;
+        return textOf(result);
+      });
+    settled.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const text = await settled;
+
+    expect(metnoStartedWith).toBe(METNO_BUDGET_RESERVE_MS);
+    expect(servedAt).toBe(budget - METNO_BUDGET_RESERVE_MS + 600);
+    expect(lineUnderHeading(text, '# Weather Forecast')).toBe(PRODUCT_METNO_NOTE);
+  });
+});

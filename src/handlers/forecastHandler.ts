@@ -106,7 +106,7 @@ import {
 } from '../errors/ApiError.js';
 import { remainingToolBudgetMs, skippedBackoffMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
-import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { isNoaaEmptyForecast, isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
   NOWCAST_MODELS,
@@ -154,8 +154,8 @@ const NOAA_SLOW_METNO_FALLBACK_NOTE =
 
 /**
  * Note shown when an auto-routed point resolved at NOAA (`/points` answered)
- * but its forecast request then failed with a 404 or other 4xx, and Open-Meteo
- * answered instead.
+ * but its forecast request then failed with a 404 or other 4xx, or answered with
+ * no usable period, and Open-Meteo answered instead.
  *
  * The point resolved, so NOAA covers it: the coverage note would be a false
  * claim here (G53). Names who failed and who answered, in the register of the
@@ -184,6 +184,14 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
  */
 const SEVERE_NOT_NOAA_NOTE =
   '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
+
+/**
+ * Stands above the error when NOAA's forecast is empty, no other forecast replaced it and
+ * `include_severe_weather` is on: the severe weather section goes with the forecast, and its
+ * absence must not read as "no storm risk".
+ */
+const SEVERE_EMPTY_NOAA_NOTE =
+  '*No severe weather chances are shown, because the NOAA forecast is empty. That is not an all-clear. Call get_alerts for official warnings.*';
 
 /**
  * The handoff offset of an `auto` forecast: MET Norway starts this long before
@@ -816,6 +824,8 @@ export async function handleGetForecast(
   let metnoHandoffWon = false;
   // True when the forecast served is NOAA's own, not Open-Meteo's or MET Norway's.
   let noaaAnswered = false;
+  // True when NOAA answered with a forecast that holds no usable period.
+  let noaaForecastEmpty = false;
   try {
     if (granularity === 'seasonal') {
       // Seasonal short-circuits routing: ECMWF SEAS5 via Open-Meteo at every point, US
@@ -915,11 +925,13 @@ export async function handleGetForecast(
           //
           // An error NOAAService marked (`isNoaaProductFailure`) is a product
           // failure, not a coverage rejection: `/points` resolved and the
-          // forecast request after it failed with a 404 or other 4xx. It falls
-          // back the same way, under the same gate, but its note says NOAA could
-          // not provide its forecast — the point resolved, so the coverage note
-          // would be false (G53). The log line keeps its text and gains
-          // `noaaStage: 'product'`; an unmarked error logs exactly what it did.
+          // forecast request after it failed with a 404 or other 4xx, or came
+          // back with no usable period. It falls back the same way, under the
+          // same gate, but its note says NOAA could not provide its forecast —
+          // the point resolved, so the coverage note would be false (G53). The
+          // log line keeps its text and gains `noaaStage: 'product'`; an
+          // unmarked error logs exactly what it did.
+          noaaForecastEmpty = isNoaaEmptyForecast(error);
           if (
             requestedSource !== 'auto' ||
             !(error instanceof DataNotFoundError || error instanceof InvalidLocationError)
@@ -1024,7 +1036,16 @@ export async function handleGetForecast(
     // the error so the dispatch's single error-rendering site can show the
     // warning above the failure message; with no banner this rethrows the
     // original error untouched and the existing error contract is unchanged.
-    throw carryCriticalAlertBannerOnError(error, bannerPromise ? await bannerPromise : '');
+    let above = bannerPromise ? await bannerPromise : '';
+    // NOAA's forecast was empty and nothing replaced it: NOAA was forced, or every fallback
+    // failed too. That used to be an empty page with the SPC lines and the severe weather
+    // section under it, so the error keeps the SPC lines and says that no severe chances are shown.
+    if (noaaForecastEmpty) {
+      const spcLines = spcPromise ? await spcPromise : '';
+      above += spcLines && `${spcLines}\n`;
+      above += include_severe_weather ? `${SEVERE_EMPTY_NOAA_NOTE}\n\n` : '';
+    }
+    throw carryCriticalAlertBannerOnError(error, above);
   }
 
   // Appended after the forecast body; the location line and banner below are
