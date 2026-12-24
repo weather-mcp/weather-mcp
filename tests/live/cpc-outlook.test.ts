@@ -34,9 +34,11 @@ import {
  * layer answers 200 with a well-formed body, so only the clock tells it apart (G72).
  *
  * The map server sometimes answers HTTP 200 with an error body, and a wrong query gets the same
- * body. So an unusable answer is asked again (`tests/helpers/liveCpcAsk.ts`, at most 5 asks, 3 s
- * apart), and it never makes the run unverified: a layer with no good answer is red. When that
- * happens, run the file again some minutes later. Red again means that the query is broken.
+ * body. So an unusable answer is asked again (`tests/helpers/liveCpcAsk.ts`, at most 5 asks in one
+ * attempt, 3 s apart), and it never makes the run unverified: a layer with no good answer is red.
+ * Vitest tries a red test once more, with 5 new asks. A pass then shows as `(retry x1)`, with no
+ * `NOTE`. When it stays red, run the file again some minutes later. Red again means that the query
+ * is broken.
  */
 
 const DAY_MS = 86_400_000;

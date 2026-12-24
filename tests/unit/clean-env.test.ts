@@ -96,11 +96,11 @@ describe('the clean test environment', () => {
       LOG_LEVEL: '3',
       ANALYTICS_ENABLED: 'true',
       BLITZORTUNG_MQTT_URL: 'mqtt://broker.example',
-      NCEI_API_TOKEN: 'x',
+      NCEI_TEST: 'x',
       FIRMS_MAP_KEY: 'x',
-      GOOGLE_POLLEN_API_KEY: 'x',
-      GOOGLE_WEATHER_API_KEY: 'x',
-      DOTENV_CONFIG_PATH: '/home/you/.env',
+      GOOGLE_POLLEN_TEST: 'x',
+      GOOGLE_WEATHER_TEST: 'x',
+      DOTENV_CONFIG_PATH: '/opt/app/.env',
       ENABLED_TOOLS: 'basic'
     };
     clearServerSettings(env);

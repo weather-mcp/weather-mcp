@@ -137,8 +137,9 @@ file calls `ctx.skip` directly.
 
 `cpc-outlook` can be red because of a bad spell of NOAA's map server. The server then answers
 HTTP 200 with an error body (`error 400 "Failed to execute query."`), and a broken query of ours
-gets the same body. So the test asks a layer again, at most five times in all, 3 seconds apart, and
+gets the same body. So the test asks a layer again, at most five times in one attempt, 3 seconds apart, and
 prints a `NOTE` line when a good answer came late. A layer with no good answer is red, not skipped.
+Vitest tries a red test once more, with five new asks; a pass then shows as `(retry x1)`, with no `NOTE`.
 To tell the two causes apart, run the file again some minutes later: a bad spell passes, a broken
 query stays red.
 
