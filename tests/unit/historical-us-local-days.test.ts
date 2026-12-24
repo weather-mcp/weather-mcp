@@ -245,6 +245,42 @@ describe('D3: a start date that has not begun at the place', () => {
   });
 });
 
+/** An observation with a time and nothing else. */
+const at = (timestamp: string) => ({ properties: { timestamp } });
+/** The headings of the rows, without those of the sections. */
+const headings = (text: string): string[] => text.split('\n').filter(line => /^## [A-Z][a-z]{2} \d/.test(line));
+
+describe('D4: a repeated hour names its zone', () => {
+  const NOVEMBER = { ...DENVER, ...days('2027-11-07') };
+  const CLOCK = '2027-11-08T18:00:00Z';
+
+  it.each([
+    ['12h', ['12:55 AM', '1:05 AM MDT', '1:05 AM MST', '2:00 AM']],
+    ['24h', ['00:55', '01:05 MDT', '01:05 MST', '02:00']],
+  ])('headings, %s', async (time_format, times) => {
+    const spies = makeSpies(['2027-11-07T06:55:00Z', '2027-11-07T07:05:00Z', '2027-11-07T08:05:00Z', '2027-11-07T09:00:00Z'].map(at));
+    const text = await ask(spies, CLOCK, { ...NOVEMBER, time_format });
+    expect(headings(text)).toEqual(times.map(time => `## Nov 7, 2027, ${time}`));
+  });
+
+  it('the period of a full answer, and the last observation', async () => {
+    const spies = makeSpies(['2027-11-07T08:05:00Z', '2027-11-07T07:55:00Z'].map(at));
+    const lines = (await ask(spies, CLOCK, { ...NOVEMBER, limit: 2 })).split('\n');
+    expect(lines).toContain('**Rows cover:** Nov 7, 2027, 1:55 AM MDT to Nov 7, 2027, 1:05 AM MST');
+    expect(lines).toContain('*Observations end Nov 7, 2027, 1:05 AM MST; the reporting station may have gone offline.*');
+  });
+
+  it('no label where clocks do not change, or in the skipped hour', async () => {
+    const phoenix = makeSpies([at('2027-11-07T08:05:00Z')]);
+    expect(headings(await ask(phoenix, CLOCK, { ...PHOENIX, ...days('2027-11-07') }))).toEqual(['## Nov 7, 2027, 1:05 AM']);
+    const march = makeSpies(['2027-03-14T08:55:00Z', '2027-03-14T09:05:00Z'].map(at));
+    expect(headings(await ask(march, '2027-03-15T18:00:00Z', { ...DENVER, ...days('2027-03-14') }))).toEqual([
+      '## Mar 14, 2027, 1:55 AM',
+      '## Mar 14, 2027, 3:05 AM',
+    ]);
+  });
+});
+
 describe('the zone of the host changes nothing', () => {
   const ORIGINAL_TZ = process.env.TZ;
   const setHostZone = (zone: string | undefined): void => {

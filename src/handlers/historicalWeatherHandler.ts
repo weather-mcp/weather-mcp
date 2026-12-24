@@ -33,7 +33,7 @@ import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import {
-  formatNamedDateTime,
+  formatNamedDateTimeInZone,
   formatWallClockDate,
   formatWallClockDateTime,
   guessTimezoneFromCoords,
@@ -562,7 +562,7 @@ export async function handleGetHistoricalWeather(
       const rowLimit = Math.min(limit, FormatConstants.maxNoaaObservations);
       if (observations.features.length >= rowLimit) {
         const times = usable.map(obs => new Date(obs.properties.timestamp).getTime());
-        const at = (ms: number): string => formatNamedDateTime(new Date(ms), prefs.timeFormat, timeZone);
+        const at = (ms: number): string => formatNamedDateTimeInZone(new Date(ms), prefs.timeFormat, timeZone);
         output += `**Rows cover:** ${at(Math.min(...times))} to ${at(Math.max(...times))}\n\n`;
         output += rowLimit === 1
           ? `*The limit of 1 observation was reached. The newest is shown, so `
@@ -575,7 +575,7 @@ export async function handleGetHistoricalWeather(
 
       for (const obs of usable) {
         const props = obs.properties;
-        output += `## ${formatNamedDateTime(new Date(props.timestamp), prefs.timeFormat, timeZone)}\n`;
+        output += `## ${formatNamedDateTimeInZone(new Date(props.timestamp), prefs.timeFormat, timeZone)}\n`;
 
         if (props.temperature?.value != null) {
           output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
@@ -605,7 +605,7 @@ export async function handleGetHistoricalWeather(
       }
       const gapMinutes = (noaaRange.end.getTime() - newestTimestamp.getTime()) / (60 * 1000);
       if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
-        output += `*Observations end ${formatNamedDateTime(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
+        output += `*Observations end ${formatNamedDateTimeInZone(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
 
       return prependLocationLine({

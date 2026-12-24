@@ -30,6 +30,19 @@ export function formatNamedDateTime(date: Date, timeFormat: '12h' | '24h' = '12h
 }
 
 /**
+ * `formatNamedDateTime` in `timeZone`, with the zone's short name when that wall clock occurs twice:
+ * when daylight time ends, `Nov 7, 2027, 1:05 AM MDT`, then `Nov 7, 2027, 1:05 AM MST`. The label comes
+ * from the instant, never from the wall clock (G182), and is always `en-US` text.
+ */
+export function formatNamedDateTimeInZone(date: Date, timeFormat: '12h' | '24h', timeZone: string): string {
+  const clock = formatNamedDateTime(date, timeFormat, timeZone);
+  const zoned = DateTime.fromJSDate(date, { zone: timeZone }).setLocale('en-US');
+  if (!zoned.isValid || zoned.getPossibleOffsets().length < 2) return clock;
+  const label = zoned.offsetNameShort;
+  return label ? `${clock} ${label}` : clock;
+}
+
+/**
  * The instant at which a calendar date (`YYYY-MM-DD`) starts in `timeZone`. The date is a wall-clock
  * name, so it is read in that zone and never through `new Date` (G162).
  */
