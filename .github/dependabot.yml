@@ -64,6 +64,20 @@ updates:
       prefix: "chore(deps)"
       include: "scope"
 
+  # The tool that packs the Claude Desktop bundle has its own lockfile and an exact pin.
+  - package-ecosystem: "npm"
+    directory: "/tools/mcpb"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "automated"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
   # The workflows pin actions by commit SHA with a version comment; Dependabot updates both.
   - package-ecosystem: "github-actions"
     directory: "/"

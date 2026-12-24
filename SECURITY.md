@@ -116,6 +116,8 @@ We recommend enabling GitHub Dependabot for automated dependency updates:
 2. Configure `.github/dependabot.yml` if you want to customize update frequency
 3. Review and merge Dependabot PRs promptly
 
+This repository's own configuration watches the server's packages, the bundle tool in `tools/mcpb`, the GitHub Actions and the Docker base image.
+
 Example `.github/dependabot.yml`:
 ```yaml
 version: 2

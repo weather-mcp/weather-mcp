@@ -12104,6 +12104,19 @@ two builds that both fail on an unreadable body are equal too.
 
 ---
 
+## G353 — A failed exclusion scan can let a package through
+
+**Found:** 2026-12-24, package-contents (diff review). **Trigger:** a release script with `if grep …; then reject; fi`.
+
+**Rule:** only exit status 1 means "no match". `if` exempts the command from `set -e`, so a scan that fails (status 2, a full disk) reads as "nothing found".
+Use a form whose failure stops the script (`X=$(awk …)`), or test the status.
+
+**Why:** with the scan's output on a full disk, `scripts/smoke-tarball.sh` went on to install a package that held 578 source maps.
+
+**Status:** active. **Verify:** send the scan's output to `/dev/full` and see that no install follows. Related: [G41].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
