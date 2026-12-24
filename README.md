@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-24%2C813%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-24%2C854%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -64,7 +64,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 24,813 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 24,854 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -123,7 +123,7 @@ A prompt is listed only when the tools it uses are enabled. The server also send
 - **Hourly forecasts that start now** — outside the US, an hourly forecast begins at the place's current hour, says whether the sea-level pressure rises or falls over the next 24 hours, names the hours with visibility below 5 km (3.1 mi), and gives the snow on the ground and the freezing level for each day
 - **Real observations worldwide** — ask for what a station is *actually reporting* and `get_current_conditions` will read the nearest airport's METAR (`source="metar"`): a genuine instrument reading anywhere on earth, with the station, its distance, and the observation age always stated. Outside the US this is the difference between a measurement and a model estimate. In Singapore, the answer also ends with measured readings from National Environment Agency stations, with no `source` to set. In Canada, it ends with the latest hourly reading from a nearby Environment and Climate Change Canada station, where there is one within 25 km.
 - **Aviation weather** — ask *"what's the TAF for JFK, and is anyone reporting turbulence?"* and `get_aviation_weather` answers for an airport or any point: SIGMETs and G-AIRMETs whose area contains it, the TAF in raw and decoded form, the airport's METAR, and nearby pilot reports, in knots, statute miles, feet and UTC whatever your unit setting. A hazard feed that failed or could not be checked says so; it is never shown as "none". In the `full` preset. Not an official flight briefing.
-- **Aurora and space weather** — ask *"can I see the northern lights tonight?"* and `get_space_weather` gives NOAA's numbers for any point, in either hemisphere: the current planetary Kp and NOAA's geomagnetic storm, radio blackout and solar radiation storm levels, any SWPC geomagnetic storm watch or warning in effect, the next days' maximum Kp, the chance of aurora overhead at the nearest grid cell, and whether it is dark there now. It does not include cloud cover, and it does not promise you will see anything. In the `full` preset.
+- **Aurora and space weather** — ask *"can I see the northern lights tonight?"* and `get_space_weather` gives NOAA's numbers for any point, in either hemisphere: the current planetary Kp and NOAA's geomagnetic storm, radio blackout and solar radiation storm levels, any SWPC geomagnetic storm watch or warning in effect, warnings that are issued and not started yet, the maximum Kp for the rest of today and the next days, the chance of aurora overhead at the nearest grid cell, and whether it is dark there now. It does not include cloud cover, and it does not promise you will see anything. In the `full` preset.
 - **Farming and soil** — ask *"is the soil warm enough to plant?"* and `get_agricultural_weather` gives the next 7 days of daily mean soil temperature at four depths and soil moisture in five layers, growing degree days for corn, soybean, wheat or cotton (or a base you choose), and reference evapotranspiration (ET0) with precipitation. Give a planting date up to 366 days back and it adds the season-to-date degree-day total. Everything is modelled (DWD ICON via Open-Meteo) for the grid cell, not measured in your field, and the crop bases are project heuristics, not an official rating. In the `full` preset.
 - **Climate trend** — ask *"has it got warmer here since 1950?"* and `get_climate_trend` gives the observed trend per decade in annual mean temperature and annual precipitation for any point, with a 90 % range and a verdict that matches the numbers shown: warming, cooling, wetter, drier, or no clear trend. The data is ERA5 reanalysis (via Open-Meteo) for the grid cell of about 25-30 km, not a station record, and the answer says so, with notes on the years before 1979 and on reanalysis precipitation. It describes the past and is never a projection. In the `full` preset.
 - **Model agreement** — ask *"how confident is this forecast?"* and `compare_models=true` compares five global models (GFS, ECMWF, ICON, GEM, UKMO) in one request, summarizing where they agree and where they split rather than dumping five forecasts. Spread across models is a proxy for uncertainty, not a guarantee — a tight spread can still be wrong, and the output says so.
@@ -518,7 +518,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 24,813 tests
+npm test && npm run test:live   # Run all 24,854 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
