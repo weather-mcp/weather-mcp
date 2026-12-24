@@ -11875,6 +11875,35 @@ never ends a warning.
 
 ---
 
+## G338 — A local day is not 24 hours, and it can start at two midnights
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** searching for an event (moonrise, twilight, a high) inside a local date.
+
+**Rule:** the day runs from the earliest instant of its date to the earliest instant of the next date, never "start plus 24 hours" and never one plain
+`startOf('day')`. Where midnight comes twice (Havana, the Azores), take the smallest instant from `getPossibleOffsets()`, or the answer changes after the clock does.
+Where a date has no midnight (Beirut, Asunción), `startOf('day')` is already right. A test in a zone with a one-hour change can pass by luck: Lord Howe
+(30 minutes, 2035-04-01) shows the fault.
+
+**A single missing twilight half is not a polar day or night.** Dawn can fall on this date and dusk on the next. Only both halves missing allow the polar label.
+
+**Evidence:** New York 2026-03-08 gave a moonrise of 9 March, and 2026-11-01 gave none although the moon rose at 11:14 PM. Havana 2026-11-01 missed 12:18 AM (`DR-1`).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/astronomy.test.ts`. Related: [G297], [G303].
+
+---
+
+## G339 — "More with `detail: full`" counts what `full` shows, not what was received
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** a note that offers more rows at another detail level.
+
+**Rule:** run the same selection that the other level runs, and take the number from its result. An entry that the renderer leaves out is in the received
+count and not in the answer (`DR-3`: "all 50 hours" where `full` showed 49). The same holds for a line on why a list ends: "no values" is false when the
+row holds a value that the list never prints, such as a gust with no wind speed.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/forecast-noaa-period-fields.test.ts`. Related: [G226], [G323].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

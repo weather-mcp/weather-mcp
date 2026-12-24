@@ -72,13 +72,23 @@ export function withReadableTimes(entry: unknown): unknown {
   return startTime === entry.startTime && endTime === entry.endTime ? entry : { ...entry, startTime, endTime };
 }
 
+/** What `selectPeriods` made of the entries it passed. */
+export interface PeriodSelection {
+  shown: ForecastPeriod[];
+  /** Entries that held nothing that can be read, those that are no object included. */
+  leftOut: number;
+  /** Entries with no name and no time, whose only values are ones that this view does not print. */
+  notPrinted: number;
+}
+
 /**
- * The entries to show, in order: the first `limit` objects, less those with neither a value nor a
- * heading. `leftOut` counts what was passed over on the way, entries that are no object included.
+ * The entries to show, in order: the first `limit` objects, less those with neither a heading nor a
+ * value that `view` prints. An entry with a name or a time stays without a value, so that a gap is seen.
  */
-export function selectPeriods(entries: readonly unknown[], limit: number): { shown: ForecastPeriod[]; leftOut: number } {
+export function selectPeriods(entries: readonly unknown[], limit: number, view: PeriodView): PeriodSelection {
   const shown: ForecastPeriod[] = [];
   let leftOut = 0;
+  let notPrinted = 0;
   let objects = 0;
   for (const entry of entries) {
     if (objects >= limit) {
@@ -89,11 +99,13 @@ export function selectPeriods(entries: readonly unknown[], limit: number): { sho
       continue;
     }
     objects++;
-    if (hasPeriodValue(entry) || hasText(entry.name) || hasPeriodStart(entry)) {
+    if (hasPeriodValue(entry, view) || hasText(entry.name) || hasPeriodStart(entry)) {
       shown.push(entry);
+    } else if (hasPeriodValue(entry)) {
+      notPrinted++;
     } else {
       leftOut++;
     }
   }
-  return { shown, leftOut };
+  return { shown, leftOut, notPrinted };
 }

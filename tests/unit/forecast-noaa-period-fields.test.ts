@@ -7,6 +7,7 @@
  * The `BASE` texts are the output of the commit before this change (e70ea339).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DateTime, Settings } from 'luxon';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -427,6 +428,100 @@ describe('a field that cannot be read leaves out its own line only', () => {
     });
   });
 
+  describe('an entry with no name, no time and only a value that this request does not print', () => {
+    const CHANCE: Fields = { name: '', probabilityOfPrecipitation: percent(70) };
+    const PROSE: Fields = { name: '', detailedForecast: 'Sunny throughout.' };
+    const NO_CHANCE = { include_precipitation_probability: false };
+    const ONE = "*1 entry of NOAA's forecast has no name, no time and no value that this request shows, so it is left out.*\n\n";
+    const TWO = "*2 entries of NOAA's forecast have no name, no time and no value that this request shows, so they are left out.*\n\n";
+    const UNREADABLE = "*1 entry of NOAA's forecast held nothing that can be read, so it is not shown.*\n\n";
+    const headings = (text: string): number => countOf(text, '\n## ');
+
+    const HIDDEN: [string, Fields, Fields][] = [
+      ['a rain chance that is off', CHANCE, NO_CHANCE],
+      ['the long text at "summary"', PROSE, { detail: 'summary' }],
+    ];
+
+    it.each(HIDDEN)('%s: left out, with one line of its own', async (_title, entry, args) => {
+      const text = await render([entry, DAY_US, NIGHT_US], { days: 2, ...args });
+      expect(text).toContain('**Showing:** 2 periods\n');
+      expect(countOf(text, ONE)).toBe(1);
+      expect(text).not.toContain('Time not given');
+      expect(text).not.toContain('held nothing that can be read');
+      expect(text.replace(ONE, '')).toBe(await render([DAY_US, NIGHT_US], { days: 2, ...args }));
+    });
+
+    it.each(HIDDEN)('%s: a name or a time keeps the heading', async (_title, entry, args) => {
+      const named = await render([{ ...entry, name: 'Tonight' }, DAY_US], { days: 2, ...args });
+      expect(named).toContain('## Tonight\n');
+      const timed = await render([{ ...entry, startTime: DAY_US.startTime }, NIGHT_US], { days: 2, ...args });
+      expect(timed).toContain('## Jul 15, 2026, 6:00 AM\n');
+      for (const text of [named, timed]) {
+        expect(headings(text)).toBe(2);
+        expect(text).not.toContain('left out');
+      }
+    });
+
+    it('two such entries: the plural', async () => {
+      const text = await render([CHANCE, DAY_US, CHANCE, NIGHT_US], { days: 2, ...NO_CHANCE });
+      expect(countOf(text, TWO)).toBe(1);
+      expect(headings(text)).toBe(2);
+    });
+
+    it('beside an entry that cannot be read: two lines, each with its own count', async () => {
+      const text = await render([{}, CHANCE, CHANCE, DAY_US], { days: 2, ...NO_CHANCE });
+      expect(text).toContain(`${UNREADABLE}${TWO}## Wednesday\n`);
+    });
+
+    it.each(HIDDEN)('only %s: no NOAA forecast, and another source answers on auto', async (_title, entry, args) => {
+      await expect(render([entry, entry], args)).rejects.toThrow(/NOAA returned no forecast periods/);
+
+      const getForecast = vi.fn().mockResolvedValue({
+        latitude: 33.45, longitude: -112.07, generationtime_ms: 1, utc_offset_seconds: -25200,
+        timezone: 'America/Phoenix', timezone_abbreviation: 'MST', elevation: 330,
+        daily: { time: ['2026-07-15'], temperature_2m_max: [103], temperature_2m_min: [80] },
+      });
+      const result = await handleGetForecast(
+        { ...PHOENIX, days: 1, ...args },
+        fakeNoaa([entry, entry]) as unknown as NOAAService,
+        { getForecast } as unknown as OpenMeteoService,
+        {} as LocationStore,
+        {} as GeocodingService,
+        NCEI
+      );
+      expect(getForecast).toHaveBeenCalledTimes(1);
+      expect(textOf(result)).toContain('**Temperature:** High 103°F / Low 80°F');
+    });
+
+    it.each<[string, Fields, Fields, string]>([
+      ['a rain chance', CHANCE, {}, '**Precipitation Chance:** 70%'],
+      ['the long text', PROSE, {}, 'Sunny throughout.'],
+    ])('control: %s that is asked for is shown', async (_title, entry, args, printed) => {
+      const text = await render([entry, DAY_US], { days: 2, ...args });
+      expect(block(text, 'Time not given')).toContain(printed);
+      expect(text).not.toContain('left out');
+    });
+
+    it('hourly: the cap note does not offer an hour that no view of this request shows', async () => {
+      const hours = Array.from({ length: 48 }, (_, i) => hourOf(DAY_US, i));
+      const args = { granularity: 'hourly', days: 3, ...NO_CHANCE };
+      expect(await render([...hours, CHANCE], args)).not.toContain('Hourly output capped at');
+      expect(await render([...hours, hourOf(DAY_US, 48)], args)).toContain(
+        '*Hourly output capped at 48 hours (detail="standard"). Use detail="full" for all 49 hours NOAA published.*'
+      );
+    });
+
+    it('hourly: the cap note names the hours that "full" shows when it leaves one out', async () => {
+      const hours = Array.from({ length: 49 }, (_, i) => hourOf(DAY_US, i));
+      const list = [...hours.slice(0, 48), CHANCE, hours[48]];
+      const args = { granularity: 'hourly', days: 3, ...NO_CHANCE };
+      expect(await render(list, args)).toContain(
+        '*Hourly output capped at 48 hours (detail="standard"). Use detail="full" for 49 of the 50 hours NOAA published.*'
+      );
+      expect(headings(await render(list, { ...args, detail: 'full' }))).toBe(49);
+    });
+  });
+
   describe('no wind can be read in any period', () => {
     const WARN = 'NOAA forecast has no readable wind in any period';
     const warns = async (periods: unknown[], args: Fields = {}): Promise<unknown[][]> => {
@@ -521,10 +616,78 @@ describe('include_normals compares only a temperature in the unit of the normals
       expect(text).toContain('**Low Departure:** +8°F');
     });
 
-    it('control: a forecast that starts at night still compares the day after it', async () => {
+    it('a forecast that starts at night compares the night only', async () => {
       const text = await render([NIGHT_US, NEXT_DAY], NORMALS);
       expect(text).toContain('**Low Departure:** +8°F');
-      expect(text).toContain('**High Departure:** +23°F');
+      expect(text).toContain('**Normal High:** 95°F');
+      expect(text).not.toContain('**High Departure:**');
+    });
+
+    it.each([undefined, null, 'true', 1])('isDaytime %j in every period: no departure', async isDaytime => {
+      const text = await render([DAY_US, NIGHT_US, NEXT_DAY, NEXT_NIGHT].map(p => ({ ...p, isDaytime })), TWO_DAYS);
+      expect(text).toContain('**Normal High:** 95°F');
+      expect(text).toContain('**Normal Low:** 50°F');
+      expect(text).not.toContain('Departure:**');
+    });
+
+    it('a first day with no temperature: a later day period of the same date does not stand in', async () => {
+      const later = { ...DAY_US, name: 'This Afternoon', startTime: '2026-07-15T14:00:00-07:00', temperature: 99 };
+      const text = await render([{ ...DAY_US, temperature: null }, later, NIGHT_US], TWO_DAYS);
+      expect(text).not.toContain('**High Departure:**');
+      expect(text).toContain('**Low Departure:** +8°F');
+    });
+
+    it('two empty entries, then the next night: the high only', async () => {
+      const night = { ...NEXT_NIGHT, temperature: 80 };
+      const text = await render([DAY_US, null, null, night], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).not.toContain('**Low Departure:**');
+    });
+
+    it('a night after midnight and the day after it have one date: both departures, the low of that night', async () => {
+      const overnight = { ...NIGHT_US, name: 'Overnight', startTime: '2026-07-15T02:00:00-07:00', endTime: '2026-07-15T06:00:00-07:00', temperature: 61 };
+      const text = await render([overnight, DAY_US, NIGHT_US], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Low Departure:** +11°F');
+    });
+
+    it('a second period with no start time: no low', async () => {
+      const text = await render([DAY_US, without(NIGHT_US, 'startTime')], NORMALS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Normal Low:** 50°F');
+      expect(text).not.toContain('**Low Departure:**');
+    });
+
+    it('the date is the one at the place: 18:00 in Phoenix is the next day in UTC', async () => {
+      // In UTC the night is of 16 July, as the next day is, and the first day alone is of 15 July.
+      const text = await render([DAY_US, NIGHT_US, NEXT_DAY], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Low Departure:** +8°F');
+    });
+  });
+
+  describe('NWS names a zone that cannot be read, on a computer in UTC', () => {
+    const originalZone = process.env.TZ;
+    afterEach(() => {
+      if (originalZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalZone;
+      Settings.resetCaches();
+    });
+
+    it.each(['local', 'Not/AZone', undefined, 7])('%j: the zone of the place, and the night only', async timeZone => {
+      process.env.TZ = 'UTC';
+      Settings.resetCaches();
+      expect(DateTime.fromISO('2026-07-15T18:00:00-07:00').day).toBe(16); // the switch took effect (G303)
+      const next = { ...DAY_US, ...span(2, 12), name: 'Thursday', temperature: 118 };
+      const noaa = fakeNoaa([NIGHT_US, next]);
+      noaa.getPointData.mockResolvedValue({ properties: { gridId: 'PSR', gridX: 159, gridY: 57, timeZone } });
+      const text = textOf(await handleGetForecast(
+        { ...PHOENIX, source: 'noaa', days: 1, ...NORMALS },
+        noaa as unknown as NOAAService, OPEN_METEO, {} as LocationStore, {} as GeocodingService, NCEI
+      ));
+      expect(text).toContain('**Timezone:** America/Phoenix\n');
+      expect(text).toContain('**Low Departure:** +8°F');
+      expect(text).not.toContain('**High Departure:**');
     });
   });
 

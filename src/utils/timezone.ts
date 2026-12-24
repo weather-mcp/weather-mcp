@@ -3,7 +3,7 @@
  * Uses Luxon for timezone support with native Intl API
  */
 
-import { DateTime } from 'luxon';
+import { DateTime, IANAZone } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { logger } from './logger.js';
 import { timezoneOverrideFor } from './timezoneOverrides.js';
@@ -201,6 +201,16 @@ export function guessTimezoneFromCoords(latitude: number, longitude: number): st
   }
 
   return 'UTC';
+}
+
+/**
+ * The zone an upstream answer names, or the zone of the coordinates when it names none that can be read.
+ * Luxon reads a missing zone and `local` as the zone of this computer, so only a real IANA name counts (G297).
+ */
+export function readableTimezone(timezone: unknown, latitude: number, longitude: number): string {
+  return typeof timezone === 'string' && IANAZone.isValidZone(timezone)
+    ? timezone
+    : guessTimezoneFromCoords(latitude, longitude);
 }
 
 /**
