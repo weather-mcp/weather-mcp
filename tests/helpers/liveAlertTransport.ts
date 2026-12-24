@@ -36,12 +36,21 @@ const GEOMET_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
 
 const GEOMET_SERVER_ERROR = /^GeoMet API returned status 5\d\d \(server error\)$/;
 
-/** True only for an `Error` carrying one of MeteoAlarm's own fixed transport messages. */
+/** The end of every error for the Netherlands, with the full stop that closes the sentence before it. */
+const DUTCH_ENDING =
+  '. This is not an all-clear. See the official warnings of KNMI: https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) ' +
+  'and https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)';
+
+/**
+ * True only for an `Error` carrying one of MeteoAlarm's own fixed transport messages. The Dutch ending is
+ * taken off first, once and only at the end; what is left must still match whole.
+ */
 export function isMeteoAlarmTransportFailure(err: unknown): boolean {
   if (!(err instanceof Error)) {
     return false;
   }
-  return METEOALARM_TRANSPORT_MESSAGES.has(err.message) || METEOALARM_SERVER_ERROR.test(err.message);
+  const message = err.message.endsWith(DUTCH_ENDING) ? err.message.slice(0, -DUTCH_ENDING.length) : err.message;
+  return METEOALARM_TRANSPORT_MESSAGES.has(message) || METEOALARM_SERVER_ERROR.test(message);
 }
 
 /** True only for an `Error` carrying one of GeoMet's own fixed transport messages. */
