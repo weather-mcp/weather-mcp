@@ -32,4 +32,12 @@ describe('finiteSampleAt', () => {
     expect(finiteSampleAt(series, 4)).toBeUndefined();
     expect(finiteSampleAt(undefined, 0)).toBeUndefined();
   });
+
+  it.each<[string, unknown]>([
+    ['an object with numeric keys', { 0: 0.41 }],
+    ['an array-like object', { length: 1, 0: 0.41 }],
+    ['a string', '5'],
+  ])('reads %s as no sample', (_name, notAList) => {
+    expect(finiteSampleAt(notAList as (number | null)[], 0)).toBeUndefined();
+  });
 });

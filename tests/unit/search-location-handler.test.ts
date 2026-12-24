@@ -50,8 +50,8 @@ describe('handleSearchLocation — null elevation/population omit their own line
   });
 
   it('renders both lines, correctly converted, when elevation and population are present', async () => {
-    // Population kept under 1,000 so toLocaleString() cannot introduce a
-    // locale-dependent thousands separator.
+    // Population under 1,000, so there is no thousands separator. The separator is US English on
+    // every computer: tests/integration/host-locale.test.ts holds that.
     const geocodingService = buildFakeGeocodingService(
       buildResult({ elevation: 100, population: 42 })
     );

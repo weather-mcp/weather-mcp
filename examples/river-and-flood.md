@@ -956,7 +956,7 @@ Daily median with the p25–p75 ensemble band, in ft³/s, starting today. Member
 <!-- answer-3 -->
 Great Britain gets a third source: the Environment Agency's real gauge network, so these are **observed** levels updated every fifteen minutes, not modeled discharge.
 
-There are 68 river gauges within 25 km of York. The Ouse at the Viking Recorder, effectively at your feet, is sitting near the bottom of its published typical range — low water, nothing to worry about. Note the units differ by gauge: some report height above the gauge's own datum, others report an elevation above Ordnance Datum, and the server labels which is which rather than leaving you to guess that a "25 ft" reading means a river 25 feet deep. It does not.
+The report found 45 river gauges within 25 km of York. The Ouse at the Viking Recorder, effectively at your feet, reads 1.98 ft, in the lower third of its published typical range of 0.15 to 6.23 ft. Note the units differ by gauge: some report height above the gauge's own datum, others report an elevation above Ordnance Datum, and the server labels which is which rather than leaving you to guess that a "25 ft" reading means a river 25 feet deep. It does not.
 
 There is no forecast here — the Environment Agency's flood-monitoring API publishes observations only — and no flood categories, because it publishes none. The typical range is a normal-conditions reference, not a flood threshold.
 <!-- /answer-3 -->
@@ -983,44 +983,46 @@ get_river_conditions({
 **Search Radius:** 25 km (15.5 miles)
 **Source:** Environment Agency real-time river level gauges (observed, 15-minute)
 
-📊 **Found 68 river gauges**
+📊 **Found 45 river gauges**
 
 ### River Ouse — Viking Recorder
 - **Distance:** 0.4 km (0.2 mi)
-- **Level:** 3.29 ft above the gauge datum
-- **Observed:** 54 minutes ago
+- **Level:** 1.98 ft above the gauge datum
+- **Observed:** 31 minutes ago
 - **Typical range:** 0.15 ft to 6.23 ft
 - **Against typical range:** within the published typical range
 
 ### River Foss — York Castle Mills Sluices
 - **Distance:** 0.6 km (0.4 mi)
-- **Level:** 24.89 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Level:** 24.87 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 31 minutes ago
 - **Typical range:** 24.63 ft to 25.58 ft
 - **Against typical range:** within the published typical range
 
 ### Tang Hall Beck — York James Street Trashscreen
 - **Distance:** 0.7 km (0.5 mi)
-- **Level:** 19.71 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 54 minutes ago
+- **Level:** 19.11 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 46 minutes ago
 - **Typical range:** 17.95 ft to 25.21 ft
 - **Against typical range:** within the published typical range
 
 ### Browney Dyke — York Foss Barrier
 - **Distance:** 0.8 km (0.5 mi)
-- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Level:** 18.23 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 31 minutes ago
 - **Typical range:** 16.65 ft to 22.81 ft
 - **Against typical range:** within the published typical range
 
 ### River Ouse — York Foss Barrier
 - **Distance:** 0.9 km (0.5 mi)
-- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Level:** 18.23 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 31 minutes ago
 - **Typical range:** 16.57 ft to 25.92 ft
 - **Against typical range:** within the published typical range
 
-*Note: 63 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*
+*Note: 40 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*
+
+*Note: 6 more level stations within 25 km have no river name and are not listed. The nearest is York Foss Islands Penstocks, 0.5 km (0.3 mi) away.*
 
 ---
 *this uses Environment Agency flood and river level data from the real-time data API (Beta)*

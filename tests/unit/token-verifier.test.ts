@@ -2,9 +2,12 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi, type Mock }
 import {
   SignJWT,
   createLocalJWKSet,
+  createRemoteJWKSet,
+  customFetch,
   errors,
   exportJWK,
   generateKeyPair,
+  jwtVerify,
   type JWK,
   type JWTPayload,
   type JWTVerifyGetKey
@@ -32,14 +35,15 @@ type KeyLike = CryptoKey;
 let signingKey: KeyLike;
 let otherKey: KeyLike;
 let getKey: JWTVerifyGetKey;
+let publicJwk: JWK;
 
 beforeAll(async () => {
   const pair = await generateKeyPair('ES256');
   const other = await generateKeyPair('ES256');
   signingKey = pair.privateKey;
   otherKey = other.privateKey;
-  const jwk: JWK = { ...(await exportJWK(pair.publicKey)), kid: KID, alg: 'ES256', use: 'sig' };
-  getKey = createLocalJWKSet({ keys: [jwk] });
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: KID, alg: 'ES256', use: 'sig' };
+  getKey = createLocalJWKSet({ keys: [publicJwk] });
 });
 
 const now = (): number => Math.floor(Date.now() / 1000);
@@ -63,11 +67,20 @@ function goodClaims(extra: JWTPayload = {}): JWTPayload {
   };
 }
 
+const SHARED_BYTES = new TextEncoder().encode('a-shared-secret-of-at-least-32-bytes!!');
+
 /** HS256 over a shared secret, built by hand so no symmetric key enters the JWKS. */
 async function signHs256(claims: JWTPayload): Promise<string> {
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256', kid: KID })
-    .sign(new TextEncoder().encode('a-shared-secret-of-at-least-32-bytes!!'));
+    .sign(SHARED_BYTES);
+}
+
+/** jose's own remote key set over a 200 answer with this body. The fetch is replaced, so no socket opens. */
+function remoteKeySet(body: unknown): JWTVerifyGetKey {
+  return createRemoteJWKSet(new URL('https://auth.example.test/jwks'), {
+    [customFetch]: async () => new Response(JSON.stringify(body), { status: 200 })
+  });
 }
 
 describe('createTokenVerifier', () => {
@@ -199,6 +212,21 @@ describe('createTokenVerifier', () => {
     await invalid(await sign(goodClaims(), { kid: 'kid-unknown' }));
   });
 
+  it('row 14: an HS256 token is refused before the key resolver runs, even when it would return the shared secret', async () => {
+    const marker = await signHs256(goodClaims());
+    const resolver = vi.fn(async () => SHARED_BYTES);
+
+    // Control: without the algorithm list, jose accepts this token with this resolver.
+    await expect(jwtVerify(marker, resolver, { issuer: ISSUER, audience: AUDIENCE })).resolves.toMatchObject({
+      payload: { sub: SUB }
+    });
+    expect(resolver).toHaveBeenCalledTimes(1);
+    resolver.mockClear();
+
+    await invalid(marker, resolver);
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
   it('a malformed token is invalid', async () => {
     await invalid('not.a.jwt');
   });
@@ -224,6 +252,39 @@ describe('createTokenVerifier', () => {
         throw new errors.JOSEError(JWKS_MSG);
       }, await sign(goodClaims()));
       expect(JSON.stringify(warn.mock.calls)).not.toContain(JWKS_MSG);
+    });
+
+    describe('row 13: a 200 answer that is not a key set', () => {
+      const bodies: Array<[string, unknown]> = [
+        ['an error object', { error: 'x' }],
+        ['an array', []],
+        ['null', null],
+        ['keys that is not an array', { keys: {} }],
+        ['a member that is not an object', { keys: ['a'] }]
+      ];
+      for (const [name, body] of bodies) {
+        it(name, async () => {
+          await unavailable(remoteKeySet(body), await sign(goodClaims()));
+        });
+      }
+
+      it('a set that holds a private key', async () => {
+        const pair = await generateKeyPair('ES256', { extractable: true });
+        const privateJwk = { ...(await exportJWK(pair.privateKey)), kid: KID, alg: 'ES256', use: 'sig' };
+        await unavailable(remoteKeySet({ keys: [privateJwk] }), await sign(goodClaims()));
+      });
+
+      it('control: the good set through the same path verifies the token', async () => {
+        const marker = await sign(goodClaims());
+        await expect(verifier(remoteKeySet({ keys: [publicJwk] })).verifyAccessToken(marker)).resolves.toMatchObject({
+          clientId: ''
+        });
+        expect(warn).not.toHaveBeenCalled();
+      });
+
+      it('control: an empty set is invalid, because it looks the same as an unknown kid', async () => {
+        await invalid(await sign(goodClaims()), remoteKeySet({ keys: [] }));
+      });
     });
   });
 });

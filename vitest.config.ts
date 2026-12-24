@@ -15,6 +15,11 @@ export default defineConfig({
     // upstreams; it runs serially, with one retry and a timeout above the 55 s
     // tool budget plus the 10 s lightning window.
     //
+    // `unit` and `integration` first load tests/setup/clean-env.ts, which clears the
+    // server settings of the shell. `live` does not: its optional keys come from there.
+    // They then load tests/setup/locale.ts, so a computer set to another language gives
+    // the same result.
+    //
     // `npm test` (and CI, and publish.yml) runs `--project unit --project
     // integration`. `npm run test:live` runs `--project live`. A bare
     // `vitest run` runs all three, live included, so use the npm scripts.
@@ -25,7 +30,7 @@ export default defineConfig({
           globals: true,
           environment: 'node',
           include: ['tests/unit/**/*.test.ts'],
-          setupFiles: ['tests/setup/no-network.ts'],
+          setupFiles: ['tests/setup/clean-env.ts', 'tests/setup/locale.ts', 'tests/setup/no-network.ts'],
         },
       },
       {
@@ -34,7 +39,7 @@ export default defineConfig({
           globals: true,
           environment: 'node',
           include: ['tests/integration/**/*.test.ts'],
-          setupFiles: ['tests/setup/loopback-only.ts'],
+          setupFiles: ['tests/setup/clean-env.ts', 'tests/setup/locale.ts', 'tests/setup/loopback-only.ts'],
         },
       },
       {

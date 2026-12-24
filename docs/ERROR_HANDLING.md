@@ -194,6 +194,70 @@ This location may be outside NOAA's coverage area (US only).
 The text is fixed. The National Weather Service's own wording for the refusal is not
 shown. It is written to the log only when `LOG_PII=true`.
 
+#### No Weather Station Listed
+
+For some places it covers, the National Weather Service answers with a station list
+that has no station in it. In December 2026 this was so for every place tried in the
+area of the Anchorage office, for example Anchorage, Kodiak and Bethel.
+`get_current_conditions` on `"auto"`, the current section of `get_weather_summary`
+and recent dates in `get_historical_weather` then answer from Open-Meteo, with a note
+that NOAA could not provide its observations. With `source: "noaa"`, `get_current_conditions`
+shows an error:
+
+```
+NOAA API Error: NWS gave no weather station near this location. For model data, use source "openmeteo". For the nearest airport report, call get_current_conditions with source "metar".
+```
+
+`get_weather_summary` with `source: "noaa"` shows the same sentences, without
+`NOAA API Error:`, under `## current (unavailable)`. The rest of the summary still answers.
+
+When NWS answers with something that is not a station list, or with a list in which no
+entry has a station code, the same tools fall back in the same way. With `source: "noaa"`
+the first sentence is then `NWS sent a station list that cannot be read.` When only some
+entries have no station code, the others are used. If the first entry, the nearest station,
+is one of them, `get_current_conditions` says so in its note: `No report could be read from
+the nearest station (no identifier); showing …`. `get_historical_weather` then answers from
+the Open-Meteo archive with its note, because its rows name no station.
+
+An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
+kept, so the next call asks again.
+
+#### Empty Forecast (no periods)
+
+NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
+as a failed forecast: no period in the answer has a temperature that can be read, or no period in the days you
+asked for holds a value that your call prints. The hourly forecast does not print the long text, for example. With
+`source: "noaa"` the tool's error result is:
+
+```
+NOAA API Error: NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".
+```
+
+What the empty page could still show stands above that text: a life-threatening alert, the SPC outlook
+lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. One line
+names what is not shown and says that this is not an all-clear:
+
+```
+*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*
+```
+
+The line always names the snow and ice amounts. It names the severe weather chances and the CPC
+outlook when the page would have had them, and the solar section, which comes from Open-Meteo, when you asked for it. The same text stands above the error when NOAA was empty on
+`auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
+
+On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
+respond, under a note that NOAA could not provide its forecast. The request is not retried. An
+answer with no usable period at all is not kept, so the next call asks NOAA again. The server then logs one warning
+(`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
+
+When only some of a forecast is missing, the rest is shown. A period with no wind, temperature,
+rain chance, humidity or short forecast that can be read leaves out that line. A temperature with no
+unit is left out too. A missing line is not a statement about the weather, and it writes no log line, with
+one exception: when no period has a wind that can be read, the server logs one warning
+(`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
+has the heading `Time not given`. A time with no date, or a date that the calendar does not have, such as 30 February, counts
+as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
+
 #### Invalid Point (400 error)
 
 `get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana
@@ -428,9 +492,21 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
-response is unaffected. When the fetch works but NWS sends no value for a chance,
-the answer names that chance as unknown. That is not an error, and it is not an
-all-clear.
+response is unaffected. When the fetch works but NWS sends no value for a
+chance, the answer names that chance as unknown. A value outside 0 to 100, or
+one whose time cannot be read, is not used. The highest readable chance then
+shows as a lower bound, such as `at least 90% chance`, with this sentence:
+`Where it says "at least", one or more NWS values could not be read, so the
+chance can be higher.` With no readable chance above 0, the chance is named as
+unknown, and so is a chance in a unit other than percent. A lightning level that
+is not a whole number from 0 to 6, or whose time cannot be read, is reported in
+its own sentence: `At least one NWS lightning activity level could not be read.`
+None of these is an error, and none is an all-clear.
+
+When the forecast is not from NOAA, the option adds one line and no chances:
+`Severe weather chances (include_severe_weather) come only with a NOAA forecast,
+and this forecast is not from NOAA, so none are shown. That is not an all-clear.
+Call get_alerts for official warnings.` That is not an error either.
 
 ### Open-Meteo API Errors
 
@@ -754,7 +830,9 @@ omitted: wait expired`. No line carries a coordinate, a region or a request URL.
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
-there, read EUMETNET's MeteoAlarm country feed. Each MeteoAlarm call retries a rate limit (429), a
+there, read EUMETNET's MeteoAlarm country feed. The overseas places of France, the Netherlands and
+Norway (Réunion, Bonaire, Svalbard and others) do not read it: without a Google key they get a
+not-covered answer, which is not an error and not an all-clear. Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
 either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
@@ -826,9 +904,11 @@ With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless 
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
 that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
-all-clear, and it says so. When that point is also within 41–84° N, 141–52° W, Environment Canada's
-marine zones are read as well and their section follows Google's answer; a failed marine read there
-is the failure line above, not an error result, and a Google failure still fails the call. No call is retried.
+all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway,
+where an empty answer is not an all-clear either. When a point with no known country is also
+within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
+follows Google's answer; a failed marine read there is the failure line above, not an error result,
+and a Google failure still fails the call. No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert
@@ -1324,7 +1404,8 @@ United States or an NWS-served territory (see
 [Life-threatening alert banner](TOOLS.md#life-threatening-alert-banner)). When that lookup fails —
 NOAA unreachable, a timeout, a malformed response — the banner is **omitted silently**. No note, no
 placeholder, no "could not check". The weather report itself is unaffected and answers the question
-as asked.
+as asked. The notice that takes the banner's place for an NWS test message comes from the same lookup,
+so it is omitted in the same way.
 
 **This is the deliberate posture, not a swallowed error.** The banner is a *positive assertion
 only*: it appears when there is something to say and is absent otherwise. A "could not check the
@@ -1993,8 +2074,10 @@ is not an all-clear.*` A list with no usable row is an error. A reading counts a
 The Environment Agency can also answer with status 200 and no usable list, for example a maintenance
 page. For the station list and the readings, that is an error response:
 `Environment Agency flood-monitoring response is not usable`. It covers an empty body, an answer with no list, a list in
-which no entry is usable, and a station list with unreadable entries in which no readable station is a
-river gauge. Such an answer is not kept, so the next call asks again. An empty station list is still a
+which no entry is usable, and a station list with unreadable entries in which no readable river gauge
+is inside the search radius (a gauge with no position counts as inside). A station that sends a river name which
+cannot be read is an unreadable entry too, and so is one whose published position cannot be right (outside
+Great Britain and the Channel Islands, or more than twice the radius away). Such an answer is not kept, so the next call asks again. An empty station list is still a
 real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render.
 
 ### German River Gauge Section Failures
@@ -2069,7 +2152,8 @@ Every saved-locations tool — and every weather tool called with `location_name
 `~/.weather-mcp/locations.json` cannot be read. The first line is always the same, with the path.
 The rest depends on the cause:
 
-- **The content is not a JSON object** (the file was read, and it is bad JSON, an array, or empty):
+- **The content cannot be used** (the file was read and is not a JSON object: it is bad JSON, an array,
+  or empty; or the file is larger than 16 MiB, and then the server does not read it):
 
 ```
 Saved locations file could not be read: /home/you/.weather-mcp/locations.json
@@ -2086,7 +2170,7 @@ and the permissions of the file and of the folder that holds it: the account tha
 be able to open the folder, and to read and write both. No restart is needed.
 ```
 
-- **Another read failure** (for example, a directory at that path). Below the path line:
+- **Another read failure** (for example, a directory or a named pipe at that path). Below the path line:
 
 ```
 The file was not modified. To recover, check that the path is an ordinary file that can be opened.
@@ -2138,18 +2222,22 @@ file is unreadable like any other: a new instance that caught an older one mid-w
 otherwise read "empty", save, and replace the whole file with one entry.
 
 **What triggers it:** the file is not valid JSON (truncated, or edited by hand into a syntax
-error); the top level is not a JSON object (an array, `null`, a string, a number); or the path
-cannot be read at all (it is a directory, or permissions deny it). The underlying cause is written
+error); the top level is not a JSON object (an array, `null`, a string, a number); the file is larger
+than 16 MiB; or the path cannot be read at all (it is not an ordinary file, such as a directory or a
+named pipe, or permissions deny it). The server never waits for a named pipe. The underlying cause is written
 to the **stderr log** with the path. It is deliberately kept out of the message, which stays
 fixed apart from the path and these three forms. For a file that is not valid JSON, the log names only the error type
 (`SyntaxError`) and the path, never the parser's message, because that message can quote your saved
-locations. This holds even with `LOG_PII=true`. A read-permission or directory failure logs the
-system error, which names the path and never the file's contents.
+locations. This holds even with `LOG_PII=true`. A read-permission failure logs the system error, which
+names the path and never the file's contents. A directory, a named pipe or a device logs
+`Not a regular file`, a socket logs the system error `ENXIO`, and a file over the limit logs `File is larger than the limit of 16777216 bytes`,
+each with the path beside it.
 
 **Two remedies for a content error, both yours to choose:**
 
 1. **Repair it.** Open the file and make it a valid JSON object — `{}` is a valid empty store.
-   Your saved locations come back as soon as the JSON parses.
+   Your saved locations come back as soon as the JSON parses. If the log reports the size limit, also
+   bring the file down to 16 MiB or less. The server's own files stay far below that.
 2. **Move it aside.** Rename or delete it and start with an empty list.
 
 **For a permission error, change the permissions, and do not delete the file:** its content may be
@@ -2159,7 +2247,8 @@ permission on the folder (execute is what lets it open the folder). The server i
 file with mode `0600` and the folder with `0700`. Each folder above it also needs execute permission.
 In a container, see the notes in [Client Setup](./CLIENT_SETUP.md#option-3-docker-or-podman).
 
-**For another read failure,** look in the stderr log. It names the path and the system error.
+**For another read failure,** look in the stderr log. It names the path and the cause: the system error,
+or `Not a regular file`.
 
 **None of these needs a restart,** unless you change how a container starts (another `--user`, or a
 `:z` mount): that starts the container again in any case. The server reads the file on every operation rather than caching it,
@@ -2371,6 +2460,12 @@ and no message or stack (unless `LOG_PII=true`):
 
 Before this, Node printed the raw error and stack and exited immediately in both cases.
 
+**A closed stderr.** When the other end of stderr is closed, a log line that cannot be written is
+dropped, and the server goes on answering. Nothing reports this, so missing logs do not mean that
+the server has stopped. A closed stdout is different: on the local (stdio) server it is the protocol
+channel, so the next answer that cannot be written is logged as an `Uncaught exception` and the
+server exits with code 1.
+
 ### Input Validation Errors
 
 The server refuses an input it cannot read exactly, before any request to a weather or geocoding
@@ -2424,7 +2519,19 @@ Invalid date range: 2023-01-01 to 2024-01-02 is 367 days; get_historical_weather
 
 Send one call per year, or per shorter period.
 
-Every date refusal above, and the order and future-date refusals, is made before the location is
+**Start date that has not begun at the location.** A date is a day at the location. In a US evening
+the UTC date is already tomorrow, so tomorrow's date passes the checks above. For a point inside the
+US routing box it is then refused:
+
+```
+Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).
+```
+
+Ask for a date that has begun there. In a US evening tomorrow's date is still accepted as `end_date`, and
+the rows end now.
+
+This one refusal needs the location, so it comes after the lookup, and before any weather request.
+Every other date refusal above, and the order and future-date refusals, is made before the location is
 looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
 
 **Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One

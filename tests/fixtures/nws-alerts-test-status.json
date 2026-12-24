@@ -1,0 +1,118 @@
+{
+  "type": "FeatureCollection",
+  "updated": "2026-12-24T07:26:12+00:00",
+  "features": [
+    {
+      "properties": {
+        "id": "urn:oid:2.49.0.1.840.0.eb8f443e5972489c4021bd0039369eb0ac8074ff.001.1",
+        "areaDesc": "San Francisco; San Francisco Bay Shoreline; San Francisco Peninsula Coast",
+        "geocode": {
+          "SAME": [
+            "057530",
+            "057531"
+          ],
+          "UGC": [
+            "PZZ530",
+            "PZZ531"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530",
+          "https://api.weather.gov/zones/forecast/PZZ531"
+        ],
+        "references": [],
+        "sent": "2026-12-17T09:30:00-08:00",
+        "effective": "2026-12-17T09:30:00-08:00",
+        "onset": "2026-12-17T09:30:00-08:00",
+        "expires": "2026-12-17T10:30:00-08:00",
+        "ends": "2026-12-17T10:30:00-08:00",
+        "status": "Test",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Extreme",
+        "certainty": "Likely",
+        "urgency": "Immediate",
+        "event": "Tsunami Warning",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS National Tsunami Warning Center",
+        "headline": "TEST Tsunami Warning issued December 17 at 9:30AM PST until December 17 at 10:30AM PST by NWS National Tsunami Warning Center",
+        "description": "PZZ530-531-CAZ043-354-362-366-367-552-087-549-550-349-350-\n340>342-346-529-530-006-156-505-506-508>510-109-104-103-101-\nORZ021-022-103-101-102-WAZ001-201-310-311-324>326-330>333-\nBCZ098-099-096-097-AKZ328>332-323-324-326-327-318>322-325-\n317-731-735-721>723-725-728-729-771>773-781-785-787-795-791-\n171830-\n/T.NEW.PAAQ.TS.W.9023.261217T1730Z-261217T1830Z/\nAlaska, British Columbia, Washington, Oregon and California\ncoastal areas\n\n...THIS_MESSAGE_IS_FOR_TEST_PURPOSES_ONLY...\n\n...THIS IS A TEST TO DETERMINE TRANSMISSION TIMES INVOLVED IN THE\nDISSEMINATION OF TSUNAMI INFORMATION...\n\n\nRESPONSES ARE REQUIRED FROM\n---------------------------\n* All Coastal Weather Forecast Offices in Alaska, Washington,\nOregon and California\n\n* USAF 11th Rescue Coordination Center at Elmendorf AFB\n\n* California, Oregon, Washington and Alaska State Warning Points\n\n* Emergency Management British Columbia\n\n* The Pacific Storm Prediction Centre in British Columbia\n\n* Joint Typhoon Warning Center in Hawaii\n\n* U.S. Coast Guard 11th, 13th, 17th District Offices\n\n* U.S. Coast Guard Kodiak COMMSTA and CAMSPAC Point Reyes, CA\n\n* Canadian Coast Guard MCTS COMOX and/or Victoria\n\n* FAA Regional Operations Center in Seattle\n\n* All Pacific Coast Tsunamiready Community Warning Points.\n\n\nRESPONSES SHOULD INCLUDE\n------------------------\n* Time-of-receipt\n* Agency name\n* Email address\n* Phone number\n\n\nWeather Service Offices should respond in accordance with local\ndirectives. All others should reply by one of the available methods\nbelow.\n\n\nSEND RESPONSE BY\n----------------\n* Email address - ntwc@noaa.gov\n* AFTN address  - PAAQYQYX\n* AWIPS         - TMA\n* Fax           - 907-745-6071\n\n...THIS_MESSAGE_IS_FOR_TEST_PURPOSES_ONLY...\n\n...THIS IS A TEST TO DETERMINE TRANSMISSION TIMES INVOLVED IN THE\nDISSEMINATION OF TSUNAMI INFORMATION...",
+        "instruction": null,
+        "response": "Avoid",
+        "note": "This is a only a test. A national exercise is being conducted. This is only a test.",
+        "parameters": {
+          "AWIPSidentifier": [
+            "TSUWCA"
+          ],
+          "WMOidentifier": [
+            "WEPA41 PAAQ 171730"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ],
+          "VTEC": [
+            "/T.NEW.PAAQ.TS.W.9023.261217T1730Z-261217T1830Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-17T10:30:00-08:00"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "id": "urn:oid:2.49.0.1.840.0-KEEPALIVE-28626",
+        "areaDesc": "Montgomery",
+        "geocode": {
+          "SAME": [
+            "024031"
+          ],
+          "UGC": [
+            "MDC031"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/county/MDC031"
+        ],
+        "references": [],
+        "sent": "2026-12-24T07:25:41+00:00",
+        "effective": "2026-12-24T07:25:41+00:00",
+        "onset": null,
+        "expires": "2026-12-24T07:35:41+00:00",
+        "ends": null,
+        "status": "Test",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Unknown",
+        "certainty": "Unknown",
+        "urgency": "Unknown",
+        "event": "Test Message",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS",
+        "headline": null,
+        "description": "Monitoring message only. Please disregard.",
+        "instruction": "Monitoring message only. Please disregard.",
+        "response": "None",
+        "note": "This is only a test for monitoring of vital dissemination systems.",
+        "parameters": {
+          "AWIPSidentifier": [
+            "KEPWBC"
+          ],
+          "WMOidentifier": [
+            "NZUS91 KWBC 240725"
+          ],
+          "BLOCKCHANNEL": [
+            "CMAS",
+            "EAS",
+            "NWEM"
+          ]
+        }
+      }
+    }
+  ]
+}

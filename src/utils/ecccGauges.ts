@@ -196,14 +196,16 @@ export interface EcccStationWithDistance extends EcccStation {
 
 export interface EcccNearestStations {
   stations: EcccStationWithDistance[];
-  /** Stations inside the radius before `max` trims the list (G8). */
+  /** Distinct station numbers inside the radius, before `max` trims the list (G8). */
   inRadiusCount: number;
 }
 
 /**
  * Stations within `radiusKm`, nearest first (ties by station number), cut to
- * `max`. `inRadiusCount` comes from the full filtered set, so a trimmed list
- * never changes the count. The input is the cached, unfiltered list (G6).
+ * `max`. One entry for each station number: a repeated number keeps its nearest
+ * row, before the count and the cut (no live repeat was seen, 2026-12-23).
+ * `inRadiusCount` comes from the full filtered set, so a trimmed list never
+ * changes the count. The input is the cached, unfiltered list (G6).
  */
 export function selectNearestStations(
   stations: readonly EcccStation[],
@@ -220,8 +222,14 @@ export function selectNearestStations(
     }
   }
   inRadius.sort((a, b) => a.distanceKm - b.distanceKm || a.stationNumber.localeCompare(b.stationNumber));
+  const seen = new Set<string>();
+  const distinct = inRadius.filter(({ stationNumber }) => {
+    if (seen.has(stationNumber)) return false;
+    seen.add(stationNumber);
+    return true;
+  });
   const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
-  return { stations: inRadius.slice(0, limit), inRadiusCount: inRadius.length };
+  return { stations: distinct.slice(0, limit), inRadiusCount: distinct.length };
 }
 
 // ---------------------------------------------------------------------------

@@ -165,12 +165,14 @@ export const DisplayThresholds = {
 export const ApiConstants = {
   /**
    * Historical data threshold (in days)
-   * Data older than this uses archival API instead of recent observations
+   * Data older than this uses archival API instead of recent observations.
+   * Counted as 24-hour days back from now to local midnight of the start date:
+   * NOAA keeps a rolling 7 x 24 hours of station observations.
    */
   historicalDataThresholdDays: 7,
 
   /**
-   * Maximum date range for hourly historical data (in days)
+   * Most dates (both ends included) that get hourly historical data; a longer range gets daily summaries
    */
   maxHourlyHistoricalDays: 31,
 
@@ -203,7 +205,7 @@ export const FormatConstants = {
 
   /**
    * Maximum observations to return.
-   * 744 = 31 days x 24 h — the largest hourly window
+   * 744 = 31 dates (both ends included) x 24 h — the largest hourly window
    * ApiConstants.maxHourlyHistoricalDays allows, so a full 31-day hourly
    * range can display without silent tail loss.
    */

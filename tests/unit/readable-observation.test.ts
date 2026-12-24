@@ -7,7 +7,7 @@ const UNIT_FIELDS = [
   'maxTemperatureLast24Hours', 'minTemperatureLast24Hours', 'precipitationLastHour',
   'precipitationLast3Hours', 'precipitationLast6Hours', 'snowDepth',
 ];
-const VALUE_FIELDS = ['relativeHumidity', 'windDirection', 'barometricPressure', 'visibility'];
+const VALUE_FIELDS = ['relativeHumidity', 'windDirection', 'barometricPressure', 'seaLevelPressure', 'visibility'];
 
 function obs(properties: Record<string, unknown>): ObservationResponse {
   return { properties } as unknown as ObservationResponse;

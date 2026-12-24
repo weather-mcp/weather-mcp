@@ -104,8 +104,9 @@ describe('get_historical_weather: every date refusal precedes the location looku
 // it. Only Date is faked: no timer is involved, and the geocoder stub moves the clock itself.
 describe('get_historical_weather: routing reads its own clock after the location resolves', () => {
   const SEATTLE = [{ name: 'Seattle', latitude: 47.6062, longitude: -122.3321, country_code: 'US' }];
-  const BEFORE_MIDNIGHT = new Date('2026-12-03T23:59:59.900Z');
-  const AFTER_MIDNIGHT = new Date('2026-12-04T00:00:00.100Z');
+  // Midnight in Seattle (UTC-8): a date is a day of the place.
+  const BEFORE_MIDNIGHT = new Date('2026-12-04T07:59:59.900Z');
+  const AFTER_MIDNIGHT = new Date('2026-12-04T08:00:00.100Z');
 
   beforeEach(() => {
     clearCityGeocodeCache();
@@ -143,6 +144,6 @@ describe('get_historical_weather: routing reads its own clock after the location
     await run(spies, geocode, { city_name: 'Seattle', start_date: '2026-12-03', end_date: '2026-12-03' });
     expect(spies.noaa.getHistoricalObservations).toHaveBeenCalledTimes(1);
     const end = spies.noaa.getHistoricalObservations.mock.calls[0][3] as Date;
-    expect(end.toISOString()).toBe('2026-12-03T23:59:59.999Z');
+    expect(end.toISOString()).toBe('2026-12-04T07:59:59.999Z');
   });
 });

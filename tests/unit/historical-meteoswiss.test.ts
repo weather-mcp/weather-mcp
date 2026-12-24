@@ -273,7 +273,7 @@ afterEach(() => {
 describe('the Swiss section in the answer', () => {
   it.each([
     ['31 days: hourly model data, station rows', '2026-08-31', true, HOURLY, 31],
-    ['32 days: hourly model data, totals only', '2026-09-01', true, HOURLY, 0],
+    ['32 days: daily model data, totals only', '2026-09-01', false, DAILY, 0],
     ['33 days: daily model data, totals only', '2026-09-02', false, DAILY, 0]
   ])('%s', async (_name, end_date, hourly, modelHeading, rows) => {
     const range = { start_date: '2026-08-01', end_date };

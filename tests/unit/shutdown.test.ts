@@ -248,6 +248,39 @@ describe('createShutdown', () => {
     expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 1234);
   });
 
+  // A loop of uncaught exceptions gives microtasks no turn, so a deadline armed by the deferred run
+  // would never exist. The process-level proof is in tests/integration/closed-stderr.test.ts.
+  it('the deadline is armed when the trigger returns, before any microtask, and only once', async () => {
+    const scheduler = createFakeScheduler();
+    const trigger = createShutdown({ steps: [], deadlineMs: 1000, exit: vi.fn(), scheduler });
+
+    const first = trigger('one');
+    expect(scheduler.setTimeout).toHaveBeenCalledTimes(1);
+    void trigger('two');
+    expect(scheduler.setTimeout).toHaveBeenCalledTimes(1);
+
+    await first;
+    expect(scheduler.setTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('a deadline that fires before any microtask exits 1 once, and no step runs after it', async () => {
+    const order: string[] = [];
+    const scheduler = createFakeScheduler();
+    const exit = vi.fn();
+    const trigger = createShutdown({ steps: recordingSteps(order, ['a']), deadlineMs: 1000, exit, scheduler });
+
+    void trigger('test');
+    scheduler.fire();
+
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(warnSpy).toHaveBeenCalledWith('Shutdown deadline reached', { pendingStep: undefined, deadlineMs: 1000 });
+
+    await flush();
+    expect(order).toEqual([]);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
   // The deadline must hold the loop while teardown runs: a pending promise owns no handle, so an
   // unref'd deadline lets a handle-free hang drain to exit 0 (diff-review DR-M1). The process-level
   // proof is in tests/integration/stdio-shutdown.test.ts.

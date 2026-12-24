@@ -86,7 +86,8 @@ export interface EAStation {
   notation?: string; // Station reference, e.g. "L2402"
   stationReference?: string; // Same identifier, alternate field name observed live
   label?: string | string[]; // Usually a string; some stations publish an array of names
-  riverName?: string;
+  /** A string at every live station (2026-12-24). Read it through `stationRiverName` (`src/utils/eaGauges.ts`). */
+  riverName?: string | string[];
   catchmentName?: string;
   town?: string;
   /**

@@ -16,6 +16,10 @@
  * in a tool description, schema or doc may ever say these three tools "check
  * for alerts", or absence silently becomes an implied all-clear.
  *
+ * NWS also sends messages that are not real (`status` Test, Exercise, System or
+ * Draft). A test never sets off the banner. When a test would have, and no real
+ * alert does, a quiet notice in the same place says that it is a test.
+ *
  * The gate, the selection and the copy all live in `src/utils/criticalAlert.ts`,
  * which is pure and zero-I/O. This module is the glue between that and the
  * service, and holds no display logic of its own.
@@ -27,8 +31,10 @@ import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { NWS_CODE_ALONE, NWS_CODE_PLUS_BOX } from '../utils/nwsJurisdiction.js';
+import { nwsTestStatus } from '../utils/nwsTestStatus.js';
 import {
   formatCriticalAlertBanner,
+  formatNwsTestNotice,
   selectCriticalAlert,
   type CriticalAlertCandidate,
 } from '../utils/criticalAlert.js';
@@ -84,8 +90,13 @@ function httpStatusOf(error: unknown): number | undefined {
  *    "could not check alerts" note: repeated benign warnings during an upstream
  *    outage train readers to ignore the banner slot, which is worse than
  *    nothing at all.
- * 4. **All-or-nothing.** With no critical alert this emits nothing — no header,
- *    no rule, no "no critical alerts" line.
+ * 4. **Real alerts first, then tests.** The first real alert that passes the gate
+ *    gives the banner, wherever a test stands in the list, and its count holds
+ *    real alerts only. If none passes but a message marked as a test does, the
+ *    test notice is returned in its place. A message whose status is absent or
+ *    cannot be read counts as real (`nwsTestStatus.ts`).
+ * 5. **All-or-nothing.** With neither, this emits nothing — no header, no rule,
+ *    no "no critical alerts" line.
  *
  * **G53 is not tripped by the pre-filter.** These are bounding boxes, but
  * nothing about any box is rendered: a false negative omits a
@@ -108,7 +119,7 @@ function httpStatusOf(error: unknown): number | undefined {
  * @param noaaService The NOAA client; its `getAlerts` is the only method called
  * @param resolved The already-resolved location, carrying `country_code` when known
  * @param timezone IANA zone the banner's expiry is rendered in
- * @returns The formatted banner, or `''`
+ * @returns The formatted banner, the test notice, or `''`
  */
 export async function resolveCriticalAlertBanner(
   noaaService: NOAAService,
@@ -155,7 +166,17 @@ export async function resolveCriticalAlertBanner(
       (feature) => (feature?.properties ?? {}) as CriticalAlertCandidate
     );
 
-    return formatCriticalAlertBanner(selectCriticalAlert(candidates), features.length, timezone);
+    const real = candidates.filter((candidate) => nwsTestStatus(candidate) === undefined);
+    const critical = selectCriticalAlert(real);
+    if (critical) {
+      return formatCriticalAlertBanner(critical, real.length, timezone);
+    }
+
+    const test = selectCriticalAlert(
+      candidates.filter((candidate) => nwsTestStatus(candidate) !== undefined)
+    );
+    const status = nwsTestStatus(test);
+    return test && status ? formatNwsTestNotice(test, status, real.length) : '';
   } catch (error) {
     // Exactly one line per failure: this warn when the NOAA client did not log
     // the failure, otherwise the client's own (it marked the error). The warn

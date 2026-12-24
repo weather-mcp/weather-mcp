@@ -4,7 +4,7 @@
  * Expected texts are whole literals, not imports from the source.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, openSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { LocationStore, LocationStoreWriteError } from '../../src/services/locationStore.js';
@@ -16,7 +16,7 @@ vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   return {
     ...actual,
-    readFileSync: vi.fn(actual.readFileSync),
+    openSync: vi.fn(actual.openSync),
     renameSync: vi.fn(actual.renameSync)
   };
 });
@@ -44,7 +44,7 @@ let storePath: string;
 beforeEach(() => {
   tempDir = mkdtempSync(join(tmpdir(), 'remove-recount-'));
   storePath = join(tempDir, 'locations.json');
-  vi.mocked(readFileSync).mockReset().mockImplementation(actualFs.readFileSync);
+  vi.mocked(openSync).mockReset().mockImplementation(actualFs.openSync);
   vi.mocked(renameSync).mockReset().mockImplementation(actualFs.renameSync);
 });
 
@@ -88,12 +88,12 @@ describe('after the write, the file is not read again', () => {
     const store = seed(THREE);
     vi.mocked(renameSync).mockImplementation((from, to) => {
       actualFs.renameSync(from, to);
-      vi.mocked(readFileSync).mockImplementation(((path: unknown, options: unknown) => {
+      vi.mocked(openSync).mockImplementation((path, flags, mode) => {
         if (path === storePath) {
           throw fsError(code);
         }
-        return actualFs.readFileSync(path as string, options as 'utf-8');
-      }) as typeof readFileSync);
+        return actualFs.openSync(path, flags, mode);
+      });
     });
 
     expect(await remove(store, 'home')).toBe(TWO_LEFT);
@@ -106,7 +106,7 @@ describe('after the write, the file is not read again', () => {
   it('reads the store file once in a successful remove', async () => {
     const store = seed(THREE);
     expect(await remove(store, 'home')).toBe(TWO_LEFT);
-    const reads = vi.mocked(readFileSync).mock.calls.filter(([path]) => path === storePath);
+    const reads = vi.mocked(openSync).mock.calls.filter(([path]) => path === storePath);
     expect(reads).toHaveLength(1);
   });
 

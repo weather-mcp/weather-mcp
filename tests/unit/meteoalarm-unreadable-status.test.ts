@@ -136,13 +136,19 @@ async function summary(service: MeteoAlarmService): Promise<string> {
 }
 
 let warnSpy: MockInstance<typeof logger.warn>;
-let infoSpy: MockInstance<typeof logger.info>;
+/** Every level of the logger, so that no call can carry a word past the test (G123). */
+let logSpies: Array<{ mock: { calls: unknown[][] } }>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-  infoSpy = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+  logSpies = [
+    warnSpy,
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined),
+    vi.spyOn(logger, 'debug').mockImplementation(() => undefined),
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+  ];
 });
 
 afterEach(() => {
@@ -242,6 +248,6 @@ describe('the count of an unreadable MeteoAlarm status', () => {
     ];
     expect(warnSpy.mock.calls).toEqual([expected, expected]);
     expect(text).not.toContain('Sentinel');
-    expect(JSON.stringify([warnSpy.mock.calls, infoSpy.mock.calls])).not.toContain('Sentinel');
+    expect(JSON.stringify(logSpies.map(spy => spy.mock.calls))).not.toContain('Sentinel');
   });
 });

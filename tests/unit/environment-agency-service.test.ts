@@ -560,7 +560,14 @@ describe('EnvironmentAgencyService', () => {
     const MEASURE_ID = 'http://environment.data.gov.uk/flood-monitoring/id/measures/L2402-level-stage-i-15_min-m';
     const RIVER_STATION = { notation: 'L2402', riverName: 'River Ouse' };
     const GOOD_READING = { measure: MEASURE_ID, dateTime: '2026-09-02T19:15:00Z', value: 0.562 };
+    /** 22 km north and 22 km east of the request: in the Agency's square, outside its 25 km circle. */
+    const CORNER_RIVER = { notation: 'CORNER', riverName: 'River Corner', lat: 54.16, long: -0.75 };
     const L2412 = (YORK_STATIONS.items as EAStation[]).find(s => s.notation === 'L2412') as EAStation;
+    /** L2412 itself has only a `Stage` measure. */
+    const TIDAL = {
+      ...L2412,
+      measures: [{ '@id': `${MEASURE_ID}-tidal`, qualifier: 'Tidal Level', unitName: 'mAOD', parameter: 'level' }]
+    } as EAStation;
 
     interface RequestCase {
       operation: string;
@@ -628,7 +635,26 @@ describe('EnvironmentAgencyService', () => {
       ['getStationsNear', '{items: {}}', STATIONS, { items: {} }],
       ['getLatestLevelReadings', '{items: {}}', READINGS, { items: {} }],
       // The one readable station is not a river gauge, so the unreadable entry may be one.
-      ['getStationsNear', 'an unreadable entry beside a station with no river name', STATIONS, { items: [null, L2412] }]
+      ['getStationsNear', 'an unreadable entry beside a station with no river name', STATIONS, { items: [null, L2412] }],
+      // The one readable river gauge is outside the radius, so the unreadable entry may be one inside it.
+      ['getStationsNear', 'an unreadable entry beside a corner river gauge', STATIONS, { items: [null, CORNER_RIVER] }],
+      [
+        'getStationsNear',
+        'an unreadable entry beside a corner river gauge and a tidal station inside the radius',
+        STATIONS,
+        { items: [null, CORNER_RIVER, TIDAL] }
+      ],
+      // A river name that gives no name: the station may be a river gauge, so it is not a tidal one.
+      ...([['an object', { name: 'River Ouse' }], ['a number', 7], ['an array with no name', [null, '']]] as const).flatMap(
+        ([name, riverName]): Array<[string, string, RequestCase, unknown]> => {
+          const bad = { notation: 'BAD', riverName, lat: 53.97, long: -1 };
+          return [
+            ['getStationsNear', `a station whose river name is ${name}`, STATIONS, { items: [bad] }],
+            ['getStationsNear', `that beside a tidal station, for ${name}`, STATIONS, { items: [bad, TIDAL] }],
+            ['getStationsNear', `that beside a corner river gauge, for ${name}`, STATIONS, { items: [bad, CORNER_RIVER] }]
+          ];
+        }
+      )
     ];
 
     async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
@@ -721,6 +747,56 @@ describe('EnvironmentAgencyService', () => {
       expect(await STATIONS.call(service)).toEqual(expected);
       expect(mockGet).toHaveBeenCalledTimes(1);
       expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('drops and counts a station whose river name cannot be read when a river gauge is inside', async () => {
+      const bad = { notation: 'BAD', riverName: { name: 'River Ouse' } };
+      mockGet.mockImplementation(() => jsonResponse({ items: [bad, RIVER_STATION] }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [RIVER_STATION], truncated: false });
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'Environment Agency response contained unreadable entries',
+          { service: 'EnvironmentAgency', operation: 'getStationsNear', unreadable: 1 }
+        ]
+      ]);
+    });
+
+    it('drops and counts a station with an impossible position, and keeps one with no position', async () => {
+      const inside = { notation: 'IN', riverName: 'River Ouse', lat: 53.97, long: -1 };
+      const items = [{ ...inside, lat: 0, long: 0 }, inside, { ...inside, lat: undefined }, { ...inside, lat: 95 }];
+      mockGet.mockImplementation(() => jsonResponse({ items }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: items.slice(1), truncated: false });
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'Environment Agency response contained unreadable entries',
+          { service: 'EnvironmentAgency', operation: 'getStationsNear', unreadable: 1 }
+        ]
+      ]);
+    });
+
+    it('keeps an array of river names, and an absent, null or blank one, without a warning', async () => {
+      const items = [['River Ouse', 'River Foss'], undefined, null, ' '].map((riverName, i) => ({ notation: `S${i}`, riverName }));
+      mockGet.mockImplementation(() => jsonResponse({ items }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: items, truncated: false });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps a fully readable list whose only river gauge is in a corner', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: [CORNER_RIVER] }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [CORNER_RIVER], truncated: false });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps the corner stations in the list when an entry was dropped and a river gauge is inside', async () => {
+      const inside = { ...CORNER_RIVER, notation: 'INSIDE', lat: 53.97, long: -1 };
+      mockGet.mockImplementation(() => jsonResponse({ items: [null, CORNER_RIVER, inside] }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [CORNER_RIVER, inside], truncated: false });
+    });
+
+    it('still answers "too many stations" for a list over the limit with an unreadable entry', async () => {
+      const items = [null, ...Array.from({ length: 10_001 }, () => CORNER_RIVER)];
+      mockGet.mockImplementation(() => jsonResponse({ items }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [], truncated: true });
     });
 
     it('keeps a station with no river name beside a river gauge when an entry was dropped', async () => {

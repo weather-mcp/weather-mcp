@@ -1888,16 +1888,16 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
  *
  * Both times are read by `Date`, more loosely than the lifecycle filter reads `expires`
- * (`capInstantMs`): here they only decide whether the count applies, and a stricter reading could
- * remove the count. So a warning whose `expires` names no certain moment can be listed and counted.
- * That is on purpose: without the count, a place outside its drawn area would get an all-clear.
+ * (`capInstantMs`), so a record with an uncertain `expires` can pass this test and still be in one of
+ * the two lists. The list as published is therefore judged first, and only a record in neither list is
+ * a candidate. One in `active` is shown, and its uncertain end has a count of its own
+ * (`hasUncertainExpiry`). One in `unread` is already counted for its status. Nothing is counted twice.
  *
  * A candidate counts when it would be in force without its expiry: that one record is replaced by a
  * copy with no `expires`, and `judgeActiveCapWarnings` judges the whole list. So a `Test`, a
  * `Cancel`, an all-clear, and a message that a `Cancel` or a surviving `Update` retires never count,
  * by the same rules that decide what is shown. A copy with an unreadable status lands in `unread`, and
- * counts too: a warning with both faults must not vanish. Nothing is counted twice, because the record
- * as published has ended and so is not in `unread`. Candidates are tested one at a time, with every other
+ * counts too: a warning with both faults must not vanish. Candidates are tested one at a time, with every other
  * record as published, so an `Update` that has itself expired still retires nothing.
  *
  * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
@@ -1905,9 +1905,11 @@ export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
  */
 export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Date): number {
   const nowMs = now.getTime();
+  const published = judgeActiveCapWarnings(warnings, now);
+  const placed = new Set([...published.active, ...published.unread]);
   let count = 0;
   warnings.forEach((warning, index) => {
-    if (!warning.sent || !warning.expires) {
+    if (!warning.sent || !warning.expires || placed.has(warning)) {
       return;
     }
     // An unparseable time is NaN and fails every test.

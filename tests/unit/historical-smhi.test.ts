@@ -211,7 +211,7 @@ afterEach(() => {
 describe('the Swedish section in the answer', () => {
   it.each([
     ['31 days: hourly model data, station rows', '2026-08-31', HOURLY, 31],
-    ['32 days: hourly model data, totals only', '2026-09-01', HOURLY, 0],
+    ['32 days: daily model data, totals only', '2026-09-01', DAILY, 0],
     ['33 days: daily model data, totals only', '2026-09-02', DAILY, 0]
   ])('%s', async (_name, end_date, modelHeading, rows) => {
     const args = { ...STOCKHOLM, start_date: '2026-08-01', end_date };

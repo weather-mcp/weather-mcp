@@ -384,8 +384,9 @@ export interface NationalCapFeed {
    * it where the publisher has sent new warnings with a wrong date, often copied from an earlier one:
    * the expiry rule drops such a warning, so without the count the answer could be an all-clear. The
    * warning itself is not shown, because its other dates can be wrong too. Do not set it for a feed
-   * that only sends an ended period again: nothing new is hidden there. Default: off, so it is only
-   * expired.
+   * that only sends an ended period again: nothing new is hidden there. A warning whose `expires` names
+   * no certain moment is shown, and counts in `NationalCapResult.uncertainEndCount` for as long as it is
+   * listed. Default: off, so a warning of the first kind is only expired, and one of the second is only listed.
    */
   discloseImpossibleExpiry?: boolean;
   /**
@@ -484,6 +485,13 @@ export interface NationalCapResult {
    * pause.
    */
   limitedCount?: number;
+  /**
+   * For a feed with `discloseImpossibleExpiry`: how many of `warnings` have an `expires` that names no
+   * certain moment (`hasUncertainExpiry`, `src/utils/capActiveFilter.ts`). They are shown, so they are
+   * never part of `unavailableCount`. The publisher has sent wrong dates before, so a result with this
+   * field is never an all-clear, also for a point outside their areas. Present only when above 0.
+   */
+  uncertainEndCount?: number;
   /**
    * The names of the language editions that could not be read. A warning sent only in one of them is
    * missing from `warnings`, so a result with this field is never an all-clear. Absent when every

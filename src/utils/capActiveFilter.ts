@@ -143,9 +143,10 @@ function isExpired(record: CapLifecycleFields, now: Date): boolean {
 
 /**
  * Whether a record has an `expires` that names no certain moment. Absent is `undefined` or `null`;
- * an empty text is present.
+ * an empty text is present. Such a warning stays in the list, so a caller can say that its end is not
+ * certain.
  */
-function hasUncertainExpiry(record: CapLifecycleFields): boolean {
+export function hasUncertainExpiry(record: CapLifecycleFields): boolean {
   const expires: unknown = record.expires;
   return expires !== undefined && expires !== null && capInstantMs(expires) === undefined;
 }

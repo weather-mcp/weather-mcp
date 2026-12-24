@@ -27,7 +27,14 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { hasPeriodValue } from '../utils/noaaForecastPeriod.js';
+import {
+  isUsableStationEntry,
+  markNoaaProductFailure,
+  noaaEmptyForecastError,
+  noNearbyStationError,
+  unreadableStationListError
+} from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -46,6 +53,11 @@ import {
 /** A JSON object — not `null`, not an array, not a string (G4: `''` is the real empty body). */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A forecast period that says something: an object with a finite temperature. */
+function isUsableForecastPeriod(value: unknown): boolean {
+  return isPlainObject(value) && typeof value.temperature === 'number' && Number.isFinite(value.temperature);
 }
 
 /** A list member carrying every field the river handler reads without a guard. */
@@ -470,6 +482,32 @@ export class NOAAService {
   }
 
   /**
+   * The grid forecast or the hourly forecast. An HTTP 200 whose body holds no usable period
+   * (`isUsableForecastPeriod`), or no value that can be printed (`hasPeriodValue`), is a failed product, not an empty forecast: it is logged once here,
+   * marked as a NOAA product failure and thrown, so it never reaches the cache and the next call
+   * asks again. The check runs after the retry ladder, so it is never retried.
+   */
+  private async forecastRequest(url: string, product: 'daily' | 'hourly'): Promise<ForecastResponse> {
+    const body = await this.productRequest<unknown>(url);
+    const properties = isPlainObject(body) ? body.properties : undefined;
+    const periods = isPlainObject(properties) ? properties.periods : undefined;
+    // No view of the hourly forecast prints the long text
+    const view = { prose: product === 'daily', rainChance: true };
+    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(period => hasPeriodValue(period, view))) {
+      return body as ForecastResponse;
+    }
+    logger.warn('NOAA forecast has no usable period; not cached', {
+      service: 'NOAA',
+      product,
+      entries: Array.isArray(periods) ? periods.length : null,
+      securityEvent: true
+    });
+    const error = noaaEmptyForecastError();
+    markLogged(error);
+    throw error;
+  }
+
+  /**
    * Get cache statistics
    */
   getCacheStats() {
@@ -578,14 +616,14 @@ export class NOAAService {
         return cached as ForecastResponse;
       }
 
-      const result = await this.productRequest<ForecastResponse>(url);
+      const result = await this.forecastRequest(url, 'daily');
 
       // Cache with forecast TTL (2 hours)
       this.cache.set(cacheKey, result, CacheConfig.ttl.forecast);
       return result;
     }
 
-    return this.productRequest<ForecastResponse>(url);
+    return this.forecastRequest(url, 'daily');
   }
 
   /**
@@ -602,14 +640,14 @@ export class NOAAService {
         return cached as ForecastResponse;
       }
 
-      const result = await this.productRequest<ForecastResponse>(url);
+      const result = await this.forecastRequest(url, 'hourly');
 
       // Cache with forecast TTL (2 hours) - hourly forecasts update at same rate as daily
       this.cache.set(cacheKey, result, CacheConfig.ttl.forecast);
       return result;
     }
 
-    return this.productRequest<ForecastResponse>(url);
+    return this.forecastRequest(url, 'hourly');
   }
 
   /**
@@ -656,6 +694,11 @@ export class NOAAService {
    * current-conditions request. The `/points` answer is cached with no expiry, so after a point's
    * first request this costs nothing extra. A station-list failure is marked
    * (`markNoaaProductFailure`), because the point has resolved; a `/points` failure is not.
+   *
+   * NWS answers 200 with an empty list for some points it covers. That list is returned as it is and
+   * kept 15 minutes, not 24 hours, so a repair is seen soon. Any other 200 with no usable station is
+   * damaged: it rejects with a marked error. A list with some unusable entries is returned without
+   * them, with `nearestUnusable` set when the first one was among them. Neither damaged answer is cached, so the next call asks again.
    */
   async getStations(latitude: number, longitude: number, maxRetries?: number): Promise<StationCollectionResponse> {
     const cacheKey = Cache.generateKey('stations', latitude.toFixed(4), longitude.toFixed(4));
@@ -669,13 +712,39 @@ export class NOAAService {
     const pointData = await this.getPointData(latitude, longitude, maxRetries);
     const { gridId, gridX, gridY } = pointData.properties;
     const url = `/gridpoints/${gridId}/${gridX},${gridY}/stations`;
-    const result = await this.productRequest<StationCollectionResponse>(url, maxRetries);
+    const body = await this.productRequest<StationCollectionResponse>(url, maxRetries);
+
+    // The body is NWS's, whatever its declared type (G197)
+    const features = (body as { features?: unknown } | null | undefined)?.features;
+    if (!Array.isArray(features)) {
+      logger.warn('NOAA station list has no features array; not cached', { service: 'NOAA' });
+      throw unreadableStationListError();
+    }
+    const usable = (features as unknown[]).filter(isUsableStationEntry);
+    if (usable.length < features.length) {
+      logger.warn('NOAA station list has unusable entries; not cached', {
+        service: 'NOAA',
+        entries: features.length,
+        unusable: features.length - usable.length
+      });
+      if (usable.length === 0) {
+        throw unreadableStationListError();
+      }
+      // A copy that is never cached, so the flag cannot outlive this answer
+      return isUsableStationEntry(features[0])
+        ? { ...body, features: usable }
+        : { ...body, features: usable, nearestUnusable: true };
+    }
 
     if (CacheConfig.enabled) {
-      // Cache with stations TTL (24 hours - stations rarely change)
-      this.cache.set(cacheKey, result, CacheConfig.ttl.stations);
+      // Stations TTL (24 hours - stations rarely change); an empty list is a fault, so 15 minutes
+      this.cache.set(
+        cacheKey,
+        body,
+        usable.length === 0 ? CacheConfig.ttl.currentConditions : CacheConfig.ttl.stations
+      );
     }
-    return result;
+    return body;
   }
 
   /**
@@ -818,8 +887,12 @@ export class NOAAService {
 
     const stations = await this.getStations(latitude, longitude);
 
-    if (!stations.features || stations.features.length === 0) {
-      throw new Error('No weather stations found near the specified location.');
+    if (stations.features.length === 0) {
+      throw noNearbyStationError();
+    }
+    // The rows name no station and no distance, so a farther one must not stand in unsaid
+    if (stations.nearestUnusable) {
+      throw unreadableStationListError();
     }
 
     // Get observations from the nearest station

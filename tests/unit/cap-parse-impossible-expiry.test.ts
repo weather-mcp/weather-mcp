@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest';
 import {
   IMPOSSIBLE_EXPIRY_NOTICE_MS,
   countImpossibleExpiries,
-  filterActiveCapWarnings
+  filterActiveCapWarnings,
+  judgeActiveCapWarnings
 } from '../../src/utils/capParse.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
 
@@ -134,11 +135,18 @@ describe('countImpossibleExpiries', () => {
   it.each([
     ['an impossible date', '2026-02-30T10:00:00Z', '2026-03-03T09:00:00Z'],
     ['a time with no zone', '2026-03-02T01:00:00', '2026-03-03T09:00:00Z']
-  ])('%s in expires counts 1 although the warning is listed, so no place gets an all-clear', (_name, expires, sent) => {
+  ])('%s in expires: listed, so not counted as hidden; with an unreadable status, only in unread', (_name, expires, sent) => {
     const warning = early({ expires, sent });
     const now = new Date('2026-03-03T18:00:00Z');
-    expect(countImpossibleExpiries([warning], now)).toBe(1);
+    expect(countImpossibleExpiries([warning], now)).toBe(0);
     expect(filterActiveCapWarnings([warning], now)).toEqual([warning]);
+
+    const bothFaults = early({ expires, sent, status: 'Actu\uFFFDl' });
+    expect(judgeActiveCapWarnings([bothFaults], now)).toEqual({ active: [], unread: [bothFaults] });
+    expect(countImpossibleExpiries([bothFaults], now)).toBe(0);
+    // The control: a certain expiry ends the record, so only this count can disclose it.
+    const ended = early({ expires: '2026-03-02T10:00:00Z', sent, status: 'Actu\uFFFDl' });
+    expect(countImpossibleExpiries([ended, bothFaults, warning], now)).toBe(1);
   });
 
   it('a sent with no zone still counts 1', () => {

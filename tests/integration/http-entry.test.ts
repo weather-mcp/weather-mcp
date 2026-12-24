@@ -50,6 +50,8 @@ const TSX_LOADER = import.meta.resolve('tsx');
 const READY_LINE = 'Weather MCP HTTP server listening';
 const READY_TIMEOUT_MS = 20_000;
 const EXIT_TIMEOUT_MS = SHUTDOWN_DEADLINE_MS + 3_000;
+// A refusal includes the whole start of the process, so it gets the time of a start and not of a shutdown.
+const REFUSAL_TIMEOUT_MS = READY_TIMEOUT_MS;
 const CASE_TIMEOUT_MS = 40_000;
 const MCP_HEADERS = { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' };
 const INITIALIZE = {
@@ -324,7 +326,7 @@ describe('HTTP entry: refusals never bind', () => {
         const port = await freePort();
         const publicUrl = `http://127.0.0.1:${port}/mcp`;
         const entry = await spawnEntry({ WEATHER_HTTP_PORT: String(port), ...row.env(srv, publicUrl) });
-        const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+        const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
 
         expect(code).toBe(1);
         expect(refusalReason(entry.stderr())).toBe(row.reason);
@@ -348,7 +350,7 @@ describe('HTTP entry: refusals never bind', () => {
         WEATHER_HTTP_PUBLIC_URL: `http://127.0.0.1:${port}/mcp`,
         WEATHER_OAUTH_ISSUER: deadOrigin
       });
-      const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+      const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
 
       expect(code).toBe(1);
       expect(refusalReason(entry.stderr())).toBe(ERR_DISCOVERY_UNREADABLE);
@@ -384,7 +386,7 @@ describe('HTTP entry: discovery runs before the bind', () => {
       });
       expect(outcome).toBe('ECONNREFUSED');
 
-      const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+      const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
       expect(code).toBe(1);
       expect(refusalReason(entry.stderr())).toBe(ERR_DISCOVERY_UNREADABLE);
       expect(entry.stdout()).toBe('');
@@ -463,6 +465,47 @@ describe('HTTP entry: lifecycle', () => {
       expect(live.entry.stdout()).toBe('');
     },
     CASE_TIMEOUT_MS
+  );
+
+  // Each refused request writes log lines. With nobody at the other end of stderr, those writes
+  // fail; the server must go on answering, and must still end when it is told to.
+  it(
+    'answers with stderr closed, and still exits 0 on SIGTERM',
+    async () => {
+      const live = await startLive();
+      const { stderr } = live.entry.child;
+      if (!stderr) throw new Error('the child has no stderr pipe');
+      const closed = new Promise<void>((resolve) => stderr.once('close', () => resolve()));
+      stderr.destroy();
+      await closed;
+
+      for (let i = 0; i < 3; i++) {
+        // `agent: false`: a connection of its own, closed after the answer.
+        const status = await new Promise<number | undefined>((resolve, reject) => {
+          const req = http.request(live.publicUrl, { method: 'POST', agent: false, headers: MCP_HEADERS }, (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          });
+          // An absolute limit: the `timeout` option counts silence only (G124).
+          const limit = setTimeout(() => req.destroy(new Error('no answer')), 20_000);
+          req.once('error', reject);
+          req.once('close', () => {
+            clearTimeout(limit);
+            reject(new Error('closed before an answer'));
+          });
+          req.end(JSON.stringify(INITIALIZE));
+        });
+        expect(status).toBe(401);
+      }
+
+      live.entry.child.kill('SIGTERM');
+      // Generous on purpose: on a loaded machine only "it ends" matters, not how fast.
+      const { code, signal } = await withTimeout(live.entry.exited, 20_000, 'exit');
+      expect(signal).toBeNull();
+      expect(code).toBe(0);
+      expect(live.entry.stdout()).toBe('');
+    },
+    110_000
   );
 });
 

@@ -455,6 +455,12 @@ a quiet sensor with a normal `no-data` (or an empty `data` array), not an error,
 empty or a reading the selector refuses advances; transport strings skip; parser errors rethrow;
 assert after the loop and name the ids and outcome kinds tried.
 
+**A wrong query and a bad spell can give the same body** (extended 2026-12-24, steady-tests). NOAA's
+CPC map server answers HTTP 200 with `error 400 "Failed to execute query."` in both cases. So such an
+answer is never transport and never a skip: ask again, count only a good answer, and stay red without
+one (`tests/helpers/liveCpcAsk.ts`). And no setup file may import a module that reads a server setting:
+it would read the shell's value before `tests/setup/clean-env.ts` clears it.
+
 **Status:** active.
 
 ---
@@ -1103,6 +1109,12 @@ omits it exercises neither, and still passes. The obvious proofs that the banner
 the alerts section itself makes an `/alerts/active` request and calls the lookup once. **Prove it with a count only the
 banner moves** — `getAlerts` called twice (banner, then section) — and run the test once with the argument `false` to
 see it go red. Measured: a subagent's four rows passed with the banner off until the count was added (`93c3a7a7`).
+
+**Extension (2026-12-24, past-weather-small-faults).** A shared helper has the same second path. The
+fix for past weather was one line in `finiteSampleAt` (`src/utils/finiteSample.ts`), which the daily
+forecast also reads, and so does the summary, with marine, normals and solar beside them. Before
+changing a shared helper, list its callers and compare an answer of each.
+
 ---
 
 ## G20 — Never introduce an `await` between a synchronous guard flag and the check that reads it
@@ -2860,6 +2872,10 @@ start 11 / end 10 days ago is final whichever is read), so reverting to the star
 one case that discriminates is start outside the window, end inside it. When a plan's mutation is
 "read A instead of B", list the cases by whether A and B give different answers, and require at
 least one that does.
+
+**Extended 2026-12-24** (plan review of meteoalarm-overseas, codex-R3) — **a fallback may already print the name you expect.** A routing test proved a new
+territory table by the name "Bouvet Island", but `Intl.DisplayNames` gives that name for `BV` with no table at all. Check what the old route prints for the
+raw code, and assert a sentence that only the new branch supplies.
 
 **Status:** active, **extended 2026-08-29, twice on 2026-09-01, 2026-09-03, 2026-09-24, 2026-11-09, 2026-11-10, and 2026-11-25**. Related: [G13] (a fixture that cannot discriminate),
 [G32] (mutating to every *rejected implementation* — this entry is about the
@@ -4821,6 +4837,13 @@ signature, and `urgency` guards only the gate legs that test it.**
 Evidence: commits ee168362, c3d65356, dcd93e59 (2026-12-05); fixture
 `tests/fixtures/nws-alerts-message-type.json`.
 
+**Extension (2026-12-24, nws-test-messages) — only `status` says that a message is real.**
+`/alerts/active` includes tests: 1,007 `Test Message` records in 7 days near Montgomery County,
+Maryland, and a test Tsunami Warning for the West Coast on 2026-12-17 with the axes of a real one.
+A test placed before a real warning took the banner's place. Mark and sort tests, never drop them
+(`src/utils/nwsTestStatus.ts`). `/alerts` is cut at 500 records, newest first, and has a `next` link
+on every page, so a link is no proof that more follows.
+
 ---
 
 ## G78 — A feature whose failure renders nothing still has an error-handling docs surface, and `## Docs impact` will not name it
@@ -4911,6 +4934,9 @@ same question), [G26] (retired 2026-11-27; the repo's own gitignored `.env` once
 unrepresentative), [G41] (a check that cannot fail). Lintable: **yes** — a grep
 for string literals under `tests/` containing `.claude/` or `../..` outside
 `tests/fixtures/` would catch this mechanically.
+
+**Extension (2026-12-24, nws-test-messages).** Design captures stay in the primary checkout: a build
+clone does not have them. Copy what a test needs into `tests/fixtures/`.
 
 ---
 
@@ -7774,6 +7800,10 @@ List the members literally in the test. Evidence: 2026-11-25, wildfire-feed-enve
 `FIRMS_REQUIRED_COLUMNS` minus any one column passed until the 3-of-4 rows used a literal list; all four
 mutations then went red.
 
+**Fourth shape — the caller supplies the window.** A reader's own boundary tests pass while its caller hands it a
+shorter window. Put a value between the shorter and the right limit in a test of the caller. Evidence: 2026-12-24,
+severe-weather-words diff review `codex-M1`: 24 h in place of 48 h for the lightning levels turned nothing red.
+
 **Status:** active. Lint candidate: flag a test that both imports an exported numeric constant and uses it in an
 arithmetic fixture expression. Related: [G65] (where mutation rows come from), [G45].
 
@@ -7920,6 +7950,9 @@ branch.
 publish snow and ice for 61 to 91 hours, three in Alaska for 151, the rest for 175, while Boston's rain series went on for
 176 hours. So one series does not stand in for another, and a sum printed with dates must take its last date from the
 series (`accumulationInWindow`), not from the requested days.
+
+**A level is not a chance.** A level series has its own scale: NWS lightning activity level 1 means no
+thunderstorms, and six Alaskan grids held only a 1 (2026-12-23, severe-weather-words).
 
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
 above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
@@ -9059,6 +9092,28 @@ at three points). Greenland returns `gl`; US territories return `us` ([G53]). Wh
 code is OSM's choice, not ISO's, so it cannot be predicted from the code list. A test row that injects `pm` passes,
 but production never sends that code ([G48]).
 
+**Extended 2026-12-24** (meteoalarm-overseas). 59 points asked at zoom 3. `fr`: Guadeloupe, Martinique, Saint-Martin, Saint-Barthélemy, French Guiana,
+Saint-Pierre, Réunion, Mayotte, New Caledonia, French Polynesia, Wallis, Clipperton, the southern lands. `nl`: Aruba, Curaçao, Bonaire, Saba, Sint
+Eustatius, Sint Maarten. `no`: Svalbard, Bear Island, Jan Mayen, Bouvet. `es`, `pt`, `fi`, `it` for their islands, whose feeds do name them. Greenland, the
+Faroes, Gibraltar, the Crown dependencies and the UK territories have their own codes. **A source picked by country is right only where its publisher
+serves the place:** Réunion got the warnings of mainland France, and would have got its ✅ in a cyclone. Compare the area names or polygons of the feed
+with the parts of the country, and test the point against the area the feed covers (`src/utils/meteoAlarmArea.ts`).
+
+**Remote islands too (62 spaced lookups, 2026-12-24).** A remote island of the same state also gets the parent's code: Fernando
+de Noronha `br`, the Kermadec Islands `nz`, Socorro `mx`, Isla del Coco `cr`, Tierra del Fuego `ar`, Alert `ca`. A feed
+chosen by country code is then asked for a place that it may not serve, and its empty list gave a ✅.
+
+Seen to be served (documents read up to 2026-12-24): Galápagos (305 of 827 INAMHI documents name it), the Chatham Islands (two MetService
+polygons), San Andrés, Providencia and Malpelo (IDEAM sea warnings only), the Andamans and Lakshadweep, Batanes, Palawan and Kalayaan, Temotu and
+Rennell, Pemba, Unguja and Mafia, Farasan; Natuna by its province only.
+
+No sign: Brazil's ocean islands (89 INMET documents), the Kermadec and subantarctic islands (212 MetService polygons), Guadalupe and
+Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tierra del Fuego (469 SMN documents and the warnings in force on 2026-12-24: no polygon south of −52.40°, one text names the province), and Alert, Eureka and Sable Island (no zone among ECCC's 419 public forecast zones).
+
+**Rule:** before a feed chosen by country code gives a ✅, look for a document that draws or names the remote place. No sign is not proof
+that the place is left out, so keep reading the feed and take away only the ✅. The list, its evidence and the proof that removes a
+row are in `src/utils/unservedAlertPlaces.ts`.
+
 **Rule:** take a territory's code from a live `reverse` call at the zoom the service uses, and record the call
 beside the test row. A routing decision that needs one country (`=== 'ca'`) is safe whatever a neighbour
 resolves to. A decision that lists neighbours' codes is not. Related: [G53], [G48].
@@ -9771,6 +9826,10 @@ again inside the same minute, which spends most of the window twice and can push
 by the transport-failure skip reads like an upstream outage, so a suite where the contract was never checked looks
 green.
 
+**Extension (2026-12-24, steady-tests).** The project's retry also starts a test's own counter again: a
+loop of "at most 5 asks" is 10 at worst. A pass on the retry shows as `(retry x1)` and can hide a real
+mismatch, so a test that looks for a difference between two answers has `{ retry: 0 }`.
+
 **Verify:** `tests/live/climate-trend.test.ts` declares `{ retry: 0 }` and checks `RateLimitError` before
 `isOpenMeteoTransportFailure`.
 
@@ -9787,14 +9846,18 @@ Related: [G9], [G175].
 file under `~/.weather-mcp/`), followed by an `fstat` `isFile()` check.
 
 **Rule:** open with `constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)`, then
-`fstatSync` and refuse anything that is not a regular file. `O_NONBLOCK` changes nothing for a regular file.
+`fstatSync` and refuse anything that is not a regular file. On a regular file `O_NONBLOCK` changes one thing: while
+another program holds a write lease on it, the open fails with `EAGAIN` at once and does not wait. For a read that
+follows symlinks, use `readRegularFileSync` (`src/utils/regularFile.ts`): `O_NOFOLLOW` belongs only where a link must
+be refused.
 
 **Why:** POSIX `open(2)` of a FIFO for reading waits for a writer. The `fstat` that would refuse the FIFO runs
 only after the open returns, so a planted FIFO stalls the event loop, and with it every tool call, before any
 check runs. `O_NOFOLLOW` refuses a symlink, not a FIFO.
 
 **Verify:** `tests/unit/archive-table-store.test.ts`, the FIFO row: the mocked `openSync` sees `O_NONBLOCK` in
-its flags. Removing the flag turns that row red (checked 2026-12-07).
+its flags. Removing the flag turns that row red (checked 2026-12-07). Also `tests/unit/regular-file.test.ts`, `opens
+without waiting, and follows symlinks`: it checks the flags, because a wrong flag hangs a pipe test and does not fail it.
 
 **Evidence:** 2026-12-07, archive-disk-cache T1 (`34f97bba`); plan review codex-R1 found the design listed "a
 FIFO" as handled by the post-open `fstat`.
@@ -11221,6 +11284,10 @@ and New York on 2026-11-01 had no repeated hour, and seven 16-day forecasts step
 
 **Status:** active. Related: [G162], [G215].
 
+**Extension (2026-12-24, past-weather-small-faults).** The same holds for the ends of a period: name the
+first and the last row from the answer's own times, never from the requested start plus a row number.
+A fixture with no missing hour cannot tell the two apart (diff review `codex-M1`).
+
 ---
 
 ## G303 — A test that changes `TZ` can pass because Luxon still has the old zone
@@ -11547,6 +11614,252 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-24, argentina-readable-names: SMN files 87148 and 87257; diff review `codex-B1`.
 
 **Status:** active. Related: [G4], [G311].
+
+---
+
+## G323 — An hourly heading can sit above daily forecast rows, and a lower bound must not replace a sure value
+
+**Trigger:** a test of the hourly Open-Meteo forecast; or a "show the highest tier only" rule whose values can be uncertain.
+
+**Rule:** (a) The heading reads the request, but the body falls back to daily rows when `hourly` is absent. Supply the hourly series and check a value that only that table prints. (b) When a value can be a lower bound ("at least 1%"), choose the tier among the sure values, and print each bound beside it.
+
+**Why:** (a) a test can pass on the heading over the wrong table. (b) "Hurricane-force winds: at least 1%" hid a sure 85% for tropical storm winds. The change that added the bound was made to stop hiding chances, its own tests passed, and only a drive with every tier filled showed the gap.
+
+**Verify:** `tests/unit/forecast-severe-weather-words.test.ts`, "shows the highest sure tier below a lower bound of a higher tier".
+
+**Evidence:** 2026-12-24, severe-weather-words: plan review `codex-R5`; test drive, observation 6.
+
+**Status:** active. Related: [G163], [G160].
+
+---
+
+## G324 — A read limit with no write limit can lock a store out of its own file
+
+**Trigger:** a size limit on the read of a file that the server also writes.
+
+**Rule:** compare the largest file that the writer can make with the read limit, indentation included. When a write limit rises or a new field comes, do it again. If the writer can pass the limit, check the size between `JSON.stringify` and the write.
+
+**Why:** `LocationStore` refuses to read more than 16 MiB, and `save()` does not check what it writes. Two-space indentation can make a compact file about six times larger: a hand-made file of 3 MB became 18 MB on a remove, which reported success, and every later read was refused. The store's own limits allow about 4 MB, so only a hand-made file gets there today.
+
+**Verify:** no test; the follow-up row is on the roadmap. The read limit is in `tests/unit/regular-file.test.ts`.
+
+**Evidence:** 2026-12-24, named-pipe-store-files: plan review and diff review `codex-R1`, test drive observation 2.
+
+**Status:** active. Related: [G235].
+
+---
+
+## G325 — A section can start without calling its service, so a service spy does not show that it did not start
+
+**Trigger:** a test that a refusal comes before the extra sections of an answer start.
+
+**Rule:** spy on the entry point of each section, with the real one behind the spy, as well as on the services. Add a control: the same call, just accepted, starts every section.
+
+**Why:** the storm report and RCC ACIS sections have date rules of their own, and return before any request for a day that has just begun. With the refusal moved below the start of the sections, "no service was called" is still true.
+
+**Verify:** `tests/unit/historical-us-local-days.test.ts`, "is refused before any section or weather request" and the control after it, where all four sections start and neither service is called.
+
+**Evidence:** 2026-12-24, us-past-weather-local-days: plan review `codex-R1`, mutation 5b.
+
+**Status:** active. Related: [G45], [G93].
+
+---
+
+## G326 — The MCP SDK reads the request itself when it is handed no body, past every limit in front of it
+
+**Trigger:** a limit, a check or a refusal that reads `req.body` in front of `StreamableHTTPServerTransport`.
+
+**Rule:** never pass `undefined` to `handleRequest(req, res, body)`. Pass `null` when express parsed nothing. Check `res.closed` before a `Server` is built.
+
+**Why:** with `undefined` the SDK reads the raw stream, so the size limit of `express.json` and every check behind it are passed. Express leaves the body unparsed more often than it seems: `type-is` trims only space and tab from a `Content-Type`, and the SDK trims a no-break space too; `body-parser` skips a request whose socket is no longer readable, as when a client leaves during the token check.
+
+**Verify:** section 19 of `tests/integration/http-app.test.ts`, with a raw socket: byte A0 beside `application/json`, and a close while the token check is held open. Assert that no `Server` was built. An equal count of built and closed ones also passes when one was built for nobody.
+
+**Evidence:** 2026-12-24, http-batch-limit: test drive and diff review `codex-C3` (`5707fb05`, `8c81cf14`).
+
+**Status:** active. Related: [G20].
+
+---
+
+## G327 — A key set that is not a key set throws a subclass, so an outage reads as a bad token
+
+**Trigger:** sorting `jose` errors into "the login server is down" (500) and "the token is wrong" (401).
+
+**Rule:** name `JWKSInvalid` as an outage. Keep `JWKSNoMatchingKey` a 401.
+
+**Why:** `JWKSInvalid` is a subclass, so `constructor === JOSEError` misses it, and only the key set can cause it. An empty set and an unknown `kid` look the same, and a caller controls the `kid`, so that one must not be an outage.
+
+**Verify:** serve `{}` as the key set: the answer is a 500 and the caller is not told to log in again.
+
+**Evidence:** 2026-12-24, http-batch-limit (`40ee69e4`).
+
+**Status:** active.
+
+---
+
+## G328 — The logger reads `LOG_LEVEL` at import and `LOG_PII` on each call
+
+**Trigger:** a test that captures console output or proves what the default logs hold.
+
+**Rule:** save `logger.getLevel()`, call `setLevel(DEBUG)` and restore it; stub `LOG_PII` on its own. For a child process set `LOG_LEVEL` before the start.
+
+**Why:** a stubbed `LOG_LEVEL` changes nothing after the import, so a "no such text" check can pass because the line was never written.
+
+**Verify:** the same test must first find a line that it expects at that level.
+
+**Evidence:** 2026-12-24, http-batch-limit.
+
+**Status:** active. Related: [G41].
+
+---
+
+## G329 — A dead stderr turns every log line into an uncaught exception, in a loop that starves promises but not timers
+
+**Trigger:** a handler of `uncaughtException` or `unhandledRejection` that logs, or a process whose client may close stderr.
+
+**Rule:** keep an `error` listener on `process.stderr`. Arm a shutdown deadline before the first deferred step, never inside a microtask. Do not prove "still up" from a timer.
+
+**Why:** Node's `console` absorbs the first failed write to stderr. Each later one is an uncaught exception, whose handler logs, which fails again: full CPU, SIGTERM ignored, no promise ever continues. Timers still fire, so a timer that prints "still up" also prints during the loop.
+
+**Verify:** `tests/integration/closed-stderr.test.ts`. Tell the deadline's exit from a crash's exit by a mark of its own: both have code 1.
+
+**Evidence:** 2026-12-24, closed-stderr-spin: on v1.100.20, 17 of 70 killed clients left a server at full CPU; on the branch 0 of 122 (`5689b81b`, `6f17ed8b`).
+
+**Status:** active. Related: [G114].
+
+---
+
+## G330 — A 0 in an NWS `precipitationLastHour` is a trace, and the latest report often has no amount at all
+
+**Trigger:** reading or testing the precipitation fields of `api.weather.gov` observations.
+
+**Rule:** show `0` as a trace, and show nothing when the value is absent. Never print a dry hour from either. In a test or a live check, match the rendered station **and** time to the recorded report before comparing.
+
+**Why:** the API turns the METAR groups `P0000` and `60000` (a trace) into `value: 0`; a dry station sends no value (48 of 48 measured). `observations/latest` is often a 5-minute report with no `rawMessage` and no amounts, even while the METAR of that hour reports a trace, and a station ID alone does not say which report is on the screen.
+
+**Verify:** find a report with `P0000` in its `rawMessage` and read its `precipitationLastHour`.
+
+**Evidence:** 2026-12-24, current-conditions-small-faults: KROX 05:35Z; 13 of 14 stations at 06:22Z had a latest report with no amounts. A tiny negative also prints as 0 and is no trace, so test the sign before rounding (diff review `codex-R1`).
+
+**Status:** active. Related: [G4], [G36].
+
+---
+
+## G331 — NWS can answer 200 with an empty station list for a place that it serves
+
+**Trigger:** reading `/gridpoints/{office}/{x},{y}/stations`, or caching what it returned.
+
+**Rule:** treat an empty list as a failure of the product, not as "no station here" and not as a coverage answer. Do not keep it for the 24 hours that a good list gets. When entries are dropped as damaged, keep what the dropped ones said about distance and order: the first entry is "nearest", and removing it moves that meaning to the next one.
+
+**Why:** all points of the Anchorage office (`AER`) returned an empty list through 2026-12-24, with status 200 and valid GeoJSON, while the stations themselves reported as usual.
+
+**Verify:** `tests/unit/` cases with an empty list, a damaged first entry, and a damaged entry before a station with an invalid time zone, each through alerts, current conditions and past weather.
+
+**Evidence:** 2026-12-24, empty-station-list: seen live at Anchorage; diff review `codex-B1` and `codex-B2` (`8a9afa74`).
+
+**Status:** active. Related: [G4].
+
+---
+
+## G332 — The comment of an SPC storm report can hold a rating that its magnitude field lacks
+
+**Trigger:** printing or testing the `F_Scale` field of the SPC preliminary tornado reports.
+
+**Rule:** say only what the field says: with `UNK`, a blank or any other text there is "no rating in the rating field". Never write "not rated".
+
+**Why:** SPC sends `UNK` in the field for nearly every preliminary report, and the free text beside it can already name an EF rating from the survey. "Not rated" would contradict the comment printed on the same line.
+
+**Verify:** read the `Comments` column of a day of `torn.csv` for `EF`, beside its `F_Scale` column.
+
+**Evidence:** 2026-12-24, past-weather-small-faults: all 304 rows of the test drive had `UNK` (`55e22e73`).
+
+**Status:** active. Related: [G4].
+
+---
+
+## G333 — When a success page becomes an error, the safety lines it carried go with it
+
+**Found:** 2026-12-24, noaa-forecast-gaps. **Trigger:** turning an empty or damaged answer into a failure, or rejecting an answer after a check.
+
+**Rule:** list what the old page printed besides its main data (the alert banner, the SPC outlook, the line that says "not an all-clear") and keep each of
+them on the error. The plan would have dropped the SPC lines, and the test drive found the discussion and the hazardous weather outlook gone in silence.
+
+**Print the same read that decided the result.** A check that reads the grid once and a render that reads it again can accept a forecast for its rain and
+then print none, when the second read fails (diff review DR-3).
+
+**Check the calendar before you use a date.** `Date.parse('2026-02-30T06:00')` rolls to 2 March, and Luxon reads `"12:30"` as a time today: both give a
+heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaForecastPeriod.ts`) is the test.
+
+**Status:** active. Related: [G11], [G45].
+
+---
+
+## G334 — Luxon and `toLocaleString` write in the language of the computer
+
+**Found:** 2026-12-24, host-locale. **Trigger:** formatting a date, a time or a number for an answer, or testing one.
+
+**Rule:** name the locale (`en-US`) at every call. Without it, `12h` gives 24-hour times on a German or British computer, and a language setting that is
+not valid turns the answer into an error. A test that compares dates passes on an en-US computer whatever the code does, so run the date tests under
+`de_DE` and `en_GB` too.
+
+**A source scan can miss the call that it looks for.** One that strips strings first hides a call inside a template literal, and a comment between the
+name and the bracket hides one too. Give the scan a fixture of each form.
+
+**A local `--import` preload needs a file URL,** not a path (codex, plan review).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/host-locale-calls.test.ts`. Evidence: 169 of 169 answers equal in every language tested, 77
+different on the old code under `de_DE`.
+
+---
+
+## G335 — The Environment Agency's `dist` is a square, and a filter at read time needs its own check on a damaged list
+
+**Found:** 2026-12-23, england-gauge-radius. **Trigger:** using a radius parameter of an upstream, or adding a filter after a list was fetched and
+checked.
+
+**Rule:** filter by your own unrounded distance at read time, and take every count from the filtered list. Never write that every gauge inside the radius
+is listed: the square seems to be measured on the British grid and can miss a station at the edge. When entries of the list could not be read, the check
+that accepts the rest must ask what the last filter asks (`usableAfterDrop` in `getStationsNear`), or the new filter turns a damaged list into "none found".
+
+**A row can be readable while the field that decides its eligibility is not.** Count it as unreadable, never as not eligible (`hasUnreadableRiverName`).
+
+**Why:** the corners reach 1.4 times the radius. At York, 68 gauges were counted "within 25 km" when 45 were. At 200 km, one station of 4,254
+(`E23361`, 199.44 km) was inside the radius and not sent.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/river-ea-radius.test.ts`, and the corner rows in `environment-agency-service.test.ts` and
+`river-ea-bad-body-dispatch.test.ts`. Related: [G4], [G6], [G208], [G238], [G283], [G320].
+
+---
+
+## G336 — A filter may drop a record only for a value that is known to mean "drop"
+
+**Found:** 2026-12-24, cap-expiry-reading. **Trigger:** a rule that leaves out a warning by its status, its expiry or another published field.
+
+**Rule:** name the values that mean "drop" and count every other value as not loaded. An unknown word, a damaged one, an XML attribute on the element or a
+repeated element all read as "not the value I know", and each of them hid a warning. An expiry that names no certain moment (30 February, no time zone)
+never ends a warning.
+
+**Two counts overlap when their clocks use different readers.** One warning was in the list and also in "not shown", because one side read its expiry with
+`Date.parse` and the other with the strict reader (`src/utils/capTime.ts`). Use one reader for both.
+
+**`JSON.stringify` writes `null` and `undefined` alike in an array,** so a signature built that way merges two copies that differ.
+
+**A replay of recorded 429 answers is not deterministic.** Compare only answers that were HTTP 200.
+
+**Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
+
+---
+
+## G337 — A warning in a point answer can cover a different place
+
+**Found:** 2026-12-24, cap-remote-islands. **Trigger:** a listed warning at a point is taken as proof that the feed serves the point.
+
+**Rule:** look at the warning's own polygon or text. Mexico lists each warning in force that is drawn elsewhere, a feed with
+`polygonSource: 'none'` lists every warning in the country, and near Alert and Sable Island the marine section is not the public feed.
+
+**Evidence:** 2026-12-24, `codex-R1` on the impl plan. Live at Socorro on that day: two warnings listed, both for mainland states.
+
+**Status:** active. Related: [G207].
 
 ---
 

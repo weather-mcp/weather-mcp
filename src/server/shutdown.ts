@@ -11,7 +11,9 @@
  *   warning and the process exits 1. The deadline timer is deliberately **ref'd**: a pending
  *   promise holds no handle, so with an unref'd deadline a step that hangs without I/O would let
  *   the loop drain and exit 0 before the deadline fired. It exists only during teardown and is
- *   cleared when the walk completes, so it holds the process for at most `deadlineMs`.
+ *   cleared when the walk completes, so it holds the process for at most `deadlineMs`. It is
+ *   armed at the trigger, not inside the run: a loop of uncaught exceptions gives microtasks no
+ *   turn while timers still fire, so a deadline armed by the deferred run would never exist.
  * - **Exit 0** when every step completed, **exit 1** when a step threw or the deadline fired.
  *   `exit` is called at most once.
  * - **Stderr only.** Everything goes through `logger`. After stdin EOF the client may already have
@@ -58,6 +60,7 @@ export function createShutdown(deps: ShutdownDeps): (reason: string) => Promise<
   const scheduler = deps.scheduler ?? defaultScheduler;
   let running: Promise<void> | undefined;
   let exited = false;
+  let pending: string | undefined;
 
   const finish = (code: number): void => {
     if (exited) {
@@ -67,14 +70,8 @@ export function createShutdown(deps: ShutdownDeps): (reason: string) => Promise<
     deps.exit(code);
   };
 
-  const run = async (reason: string): Promise<void> => {
+  const run = async (reason: string, deadline: ReturnType<typeof setTimeout>): Promise<void> => {
     logger.info('Shutting down', { reason });
-
-    let pending: string | undefined;
-    const deadline = scheduler.setTimeout(() => {
-      logger.warn('Shutdown deadline reached', { pendingStep: pending, deadlineMs: deps.deadlineMs });
-      finish(1);
-    }, deps.deadlineMs);
 
     let failed = false;
     for (const step of deps.steps) {
@@ -110,10 +107,15 @@ export function createShutdown(deps: ShutdownDeps): (reason: string) => Promise<
     if (running) {
       return running;
     }
+    // Armed here and not in `run`: see "Bounded" above.
+    const deadline = scheduler.setTimeout(() => {
+      logger.warn('Shutdown deadline reached', { pendingStep: pending, deadlineMs: deps.deadlineMs });
+      finish(1);
+    }, deps.deadlineMs);
     // Deferred launch: `running = run(reason)` would evaluate `run` — synchronously, up to its
     // first `await` — before the assignment, so a first step that re-enters the trigger would see
     // an empty memo and start a second run. The microtask publishes the memo first.
-    running = Promise.resolve().then(() => run(reason));
+    running = Promise.resolve().then(() => run(reason, deadline));
     return running;
   };
 }

@@ -28,6 +28,7 @@ import {
   visibilityDisplayValue,
   formatHeightFromFt,
   formatPrecipFromMm,
+  precipitationDisplayValue,
   formatPressureFromPa,
   formatTemperatureFromC,
   convertTemperatureFromC,
@@ -81,7 +82,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { isNoaaProductFailure, noNearbyStationError } from '../utils/noaaProductFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
@@ -109,6 +110,7 @@ import {
   formatInTimezoneWithZone,
   guessTimezoneFromCoords,
   getTimezoneAbbreviation,
+  isValidTimezone,
   formatObservationAge
 } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
@@ -317,7 +319,7 @@ export async function handleGetCurrentConditions(
         //
         // An error NOAAService marked (`isNoaaProductFailure`) is a product
         // failure, not a coverage rejection: the point resolved and the station
-        // list then failed. It falls back the same way, but its note says NOAA
+        // list then failed, was damaged or named no station. It falls back the same way, but its note says NOAA
         // could not provide its current observations (G53), and the log line
         // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
         if (
@@ -616,6 +618,28 @@ function stationDistanceKm(station: StationResponse, latitude: number, longitude
 }
 
 /**
+ * One line of the NOAA path's Recent Precipitation section, or an empty string
+ * when the report holds no usable amount for the period.
+ *
+ * An amount that would print as 0 reads `trace`. A US station sends no value
+ * when it was dry; for a trace it sends `P0000` (last hour) or `60000` (3 and
+ * 6 hours), and the NWS API turns both into 0. The test is on the number as it
+ * prints in the caller's unit, so an amount too small to show is a trace too.
+ */
+function formatObservedPrecipitation(
+  label: string,
+  quantity: QuantitativeValue | undefined,
+  prefs: UnitPreferences
+): string {
+  const value = quantity?.value;
+  if (typeof value !== 'number') return '';
+  const mm = quantity?.unitCode?.includes('mm') ? value : value * 25.4;
+  if (!Number.isFinite(mm) || mm < 0) return '';
+  const amount = precipitationDisplayValue(mm, prefs) === 0 ? 'trace' : formatPrecipFromMm(mm, prefs);
+  return `**${label}:** ${amount}\n`;
+}
+
+/**
  * Format current conditions from NOAA station observations (US locations).
  */
 async function formatNOAACurrentConditions(
@@ -635,8 +659,8 @@ async function formatNOAACurrentConditions(
   // and the timezone — replacing the old getCurrentConditions wrapper call
   // plus a separate stations re-fetch for the clock (F2/D2).
   const stations = await noaaService.getStations(latitude, longitude);
-  if (!stations.features || stations.features.length === 0) {
-    throw new Error('No weather stations found near the specified location.');
+  if (stations.features.length === 0) {
+    throw noNearbyStationError();
   }
 
   const {
@@ -747,8 +771,10 @@ async function formatNOAACurrentConditions(
   // replace that report, so the note below needs the reason kept.
   let nearestLatestUndated = false;
   // The nearest station gave nothing to show: its request failed, or neither
-  // its latest report nor its list held an observation.
-  let nearestUnreadable = false;
+  // its latest report nor its list held an observation. When its list entry was
+  // unusable, the service left it out, and no station in the list is the nearest.
+  const nearestListed = stations.nearestUnusable !== true;
+  let nearestUnreadable = !nearestListed;
   let fetched = 0;
   // Stations after the one that ended the walk, for the search below.
   let laterStations: StationResponse[] = [];
@@ -758,14 +784,14 @@ async function formatNOAACurrentConditions(
     }
     const stationId = station.properties.stationIdentifier;
     const report = await readStation(stationId);
-    if (index === 0) {
+    if (index === 0 && nearestListed) {
       nearestUnreadable = report === null || !hasPropertiesObject(report.observation);
     }
     if (report === null) {
       continue; // A dead station is skipped; the note below names the nearest one.
     }
     const { observation: obs, unreadable } = report;
-    if (index === 0) {
+    if (index === 0 && nearestListed) {
       nearestLatestUndated = report.latestUndated;
     }
     fetched++;
@@ -884,8 +910,12 @@ async function formatNOAACurrentConditions(
   // own parse works: a zone-free string parses, but it is not an instant (G162).
   const isUndated = picked.ageMinutes === null;
 
-  // Timezone from the chosen station (preferred), else a coordinate guess.
-  const timezone = picked.station.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
+  // Timezone from the chosen station (preferred), else a coordinate guess. A
+  // zone that is not a valid IANA name would make every rendered time throw.
+  const stationTimezone = picked.station.properties.timeZone;
+  const timezone = stationTimezone && isValidTimezone(stationTimezone)
+    ? stationTimezone
+    : guessTimezoneFromCoords(latitude, longitude);
 
   // D2c: a fresh observation beside a fallback means a nearer station answered
   // with stale data — disclose the substitution. When the literal nearest
@@ -901,10 +931,10 @@ async function formatNOAACurrentConditions(
   // distance limit. With no usable position the phrase is left out. Names and
   // identifiers are upstream text, so each is cleaned to one line for display.
   let substitutionNote = '';
-  const nearest = stations.features[0];
+  const nearest = nearestListed ? stations.features[0] : undefined;
   const displayId = (station: StationResponse): string =>
     singleLineText(station.properties.stationIdentifier) ?? 'no identifier';
-  const nearestId = displayId(nearest);
+  const nearestId = nearest ? displayId(nearest) : 'no identifier';
   const pickedName = singleLineText(picked.station.properties.name);
   const pickedId = displayId(picked.station);
   const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;
@@ -1167,28 +1197,13 @@ async function formatNOAACurrentConditions(
     }
   }
 
-  // Precipitation section
-  const precip1h = props.precipitationLastHour?.value ?? null;
-  const precip3h = props.precipitationLast3Hours?.value ?? null;
-  const precip6h = props.precipitationLast6Hours?.value ?? null;
-
-  if (precip1h !== null || precip3h !== null || precip6h !== null) {
-    output += `\n## Recent Precipitation\n`;
-
-    if (precip1h !== null && props.precipitationLastHour) {
-      const mm = props.precipitationLastHour.unitCode.includes('mm') ? precip1h : precip1h * 25.4;
-      output += `**Last Hour:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
-
-    if (precip3h !== null && props.precipitationLast3Hours) {
-      const mm = props.precipitationLast3Hours.unitCode.includes('mm') ? precip3h : precip3h * 25.4;
-      output += `**Last 3 Hours:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
-
-    if (precip6h !== null && props.precipitationLast6Hours) {
-      const mm = props.precipitationLast6Hours.unitCode.includes('mm') ? precip6h : precip6h * 25.4;
-      output += `**Last 6 Hours:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
+  // Precipitation section: the heading prints only with a line under it.
+  const precipitationLines =
+    formatObservedPrecipitation('Last Hour', props.precipitationLastHour, prefs) +
+    formatObservedPrecipitation('Last 3 Hours', props.precipitationLast3Hours, prefs) +
+    formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
+  if (precipitationLines) {
+    output += `\n## Recent Precipitation\n${precipitationLines}`;
   }
 
   // Winter Weather section (snow depth if available)
@@ -1803,6 +1818,9 @@ function describeMetarWeather(wxString: string): string {
   const groups = wxString.trim().split(/\s+/).filter(Boolean);
 
   const described = groups.map(group => {
+    // `+` is not an intensity here: `+FC` is the code for a tornado or a waterspout.
+    if (group === '+FC') return 'tornado or waterspout';
+
     let rest = group;
     const qualifiers: string[] = [];
 
@@ -1846,9 +1864,9 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   const layers = clouds.map(layer => {
     const description = METAR_CLOUD_COVER[layer.cover] ?? layer.cover;
     // `base` is feet AGL — verified against the raw text (SCT110 -> 11000).
-    return layer.base === undefined
-      ? description
-      : `${description} at ${formatHeightFromFt(layer.base, prefs)}`;
+    return layer.base != null && Number.isFinite(layer.base)
+      ? `${description} at ${formatHeightFromFt(layer.base, prefs)}`
+      : description;
   });
 
   return layers.join(', ');
@@ -1944,7 +1962,10 @@ async function formatMetarCurrentConditions(
 
   const distance = withLabel(convertDistanceFromKm(pick.distanceKm, prefs), distanceLabel(prefs), 0);
   output += `**Station:** ${obs.name} (${obs.icaoId}) — ${distance} ${pick.bearing} `;
-  output += `of the requested point, elev ${formatElevationFromM(obs.elev, prefs)}\n`;
+  const elevation = obs.elev != null && Number.isFinite(obs.elev)
+    ? `, elev ${formatElevationFromM(obs.elev, prefs)}`
+    : '';
+  output += `of the requested point${elevation}\n`;
 
   const age = formatObservationAge(pick.ageMinutes);
   // The METAR path keeps getTimezoneAbbreviation rather than
@@ -2077,12 +2098,12 @@ async function formatMetarCurrentConditions(
   }
 
   // Pressure: hPa natively, so hPa -> Pa -> the caller's unit.
-  if (obs.altim !== undefined) {
+  if (obs.altim != null && Number.isFinite(obs.altim)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.altim * 100, prefs)}`;
-    output += obs.slp !== undefined
+    output += obs.slp != null && Number.isFinite(obs.slp)
       ? ` (sea level ${formatPressureFromPa(obs.slp * 100, prefs)})\n`
       : `\n`;
-  } else if (obs.slp !== undefined) {
+  } else if (obs.slp != null && Number.isFinite(obs.slp)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.slp * 100, prefs)} (sea level)\n`;
   }
 

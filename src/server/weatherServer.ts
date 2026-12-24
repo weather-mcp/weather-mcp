@@ -10,7 +10,8 @@
  * What this module deliberately does NOT do: it does not load `.env` (only the
  * entries do, through src/config/envFile.ts, and never from the caller's cwd),
  * it constructs no transport, and it registers no process signal handler and
- * calls no process.exit. Importing it is therefore inert, with one exception:
+ * calls no process.exit. Importing it is therefore inert, with two exceptions:
+ * src/config/locale.ts sets Luxon's default language for the process, and
  * `withAnalytics` pulls in the analytics singleton that reads the analytics
  * environment at module load (via loadAnalyticsConfig). A test that imports
  * this module pins ANALYTICS_ENABLED and ANALYTICS_SALT for that reason and no
@@ -23,6 +24,8 @@
  * published API.
  */
 
+// First: it sets the language of every date and time that the modules below print.
+import '../config/locale.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
@@ -576,7 +579,7 @@ export const TOOL_DEFINITIONS = {
   get_historical_weather: {
     name: 'get_historical_weather' as const,
     ...TOOL_METADATA.get_historical_weather,
-    description: 'Get historical weather data for a specific date range in the past. Use this when the user asks about weather on specific past dates (e.g., "yesterday", "last week", "November 4, 2024", "30 years ago"). Automatically uses NOAA API for recent dates (last 7 days, US only) or Open-Meteo API for older dates (worldwide, back to 1940). Do NOT use for current conditions - use get_current_conditions instead. Dates are interpreted as UTC calendar days; for US timezones the range may include the prior local evening.',
+    description: 'Get historical weather data for a specific date range in the past. Use this when the user asks about weather on specific past dates (e.g., "yesterday", "last week", "November 4, 2024", "30 years ago"). Automatically uses NOAA API for recent dates (last 7 days, US only) or Open-Meteo API for older dates (worldwide, back to 1940). Do NOT use for current conditions - use get_current_conditions instead. Dates are calendar days at the location.',
     inputSchema: {
       type: 'object' as const,
       properties: {

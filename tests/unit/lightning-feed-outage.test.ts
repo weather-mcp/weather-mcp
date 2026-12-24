@@ -1011,5 +1011,7 @@ describe('lightning feed-outage — render contracts (lightningHandler.ts)', () 
 
     expect(summaryText).toContain('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
     expect(summaryText).not.toContain('## lightning (unavailable)');
-  });
+    // Its own limit: it loads two handlers fresh inside the test, so nearly all its time is module
+    // loading, which is slow on a busy computer. It waits on no timer.
+  }, 30_000);
 });

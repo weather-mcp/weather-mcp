@@ -129,6 +129,8 @@
  * (`countImpossibleExpiries`), so the answer says that it is not an all-clear. The
  * count depends on the clock, so `unavailableAt` adds it on every read, cached or
  * fresh, and it is never written into the cached list or the refresh's progress.
+ * On such a feed a warning whose `expires` names no certain moment is listed, and `readView` counts it in
+ * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
  * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
  * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
@@ -201,6 +203,7 @@ import {
   capIdentityKey,
   capMessageSignature,
   collapseEqualCapCopies,
+  hasUncertainExpiry,
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { readCapStatus } from '../utils/capStatus.js';
@@ -1657,6 +1660,7 @@ export class NationalCapService {
     let unavailableCount = 0;
     let polygonUnavailableCount = 0;
     let limitedCount = 0;
+    let uncertainEndCount = 0;
     let indexTrimmed = false;
 
     outcomes.forEach((outcome, index) => {
@@ -1680,6 +1684,7 @@ export class NationalCapService {
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;
+      uncertainEndCount += result.uncertainEndCount ?? 0;
       // A trimmed index in one language can have lost a warning, so it holds for the whole answer.
       indexTrimmed = indexTrimmed || result.indexTrimmed;
       documentOutcomes.loaded += result.documentOutcomes?.loaded ?? 0;
@@ -1696,6 +1701,7 @@ export class NationalCapService {
       indexTrimmed,
       documentOutcomes,
       ...(limitedCount > 0 ? { limitedCount } : {}),
+      ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
   }
@@ -1770,7 +1776,8 @@ export class NationalCapService {
    *
    * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
    * impossible expiry or an unreadable status, one warn for each fault gives their number and no
-   * upstream text.
+   * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in `active`, so
+   * they never decide the refusal or the caching of an empty view.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
     const active = filterActiveCapWarnings(cached.warnings, now);
@@ -1800,6 +1807,16 @@ export class NationalCapService {
         securityEvent: true
       });
     }
+    const uncertainEndCount =
+      feed.discloseImpossibleExpiry === true ? active.filter(hasUncertainExpiry).length : 0;
+    if (uncertainEndCount > 0) {
+      logger.warn('National CAP warnings with an uncertain expiry listed as in force', {
+        country: countryCode,
+        count: uncertainEndCount,
+        reason: 'uncertain-expiry',
+        securityEvent: true
+      });
+    }
     // A linked warning with no rings is geometry-unavailable on every read, not only the one that
     // refreshed: a warning outside the refresh's active view (an Update that has since expired
     // superseded it) skipped the polygon stage and `refreshView`'s flag, and reappears here once it
@@ -1819,7 +1836,8 @@ export class NationalCapService {
       polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
       // A copy: the cached counts are never handed to a caller to mutate.
       documentOutcomes: { ...cached.documentOutcomes },
-      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {})
+      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {}),
+      ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
     };
   }
 
@@ -2533,7 +2551,8 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
 /**
  * The loaded warnings that are not shown at `now` and may be in force, by fault: an unreadable status,
  * on every feed, and an impossible expiry, on a feed that sets `discloseImpossibleExpiry`. No warning
- * is in both numbers: the first needs an expiry that has not ended, the second one that has.
+ * is in both numbers, and none of them is in the active view: `countImpossibleExpiries` takes only a
+ * record that the list as published neither shows nor counts for its status.
  */
 function withheldAt(
   list: CachedList,

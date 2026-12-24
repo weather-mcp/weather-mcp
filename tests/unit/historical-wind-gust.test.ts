@@ -20,7 +20,7 @@ const LONDON = { latitude: 51.5074, longitude: -0.1278 };
 const DAILY_RANGE = { start_date: '2020-01-01', end_date: '2020-03-01' }; // > 31 days: daily branch
 const HOURLY_RANGE = { start_date: '2020-01-01', end_date: '2020-01-03' }; // hourly branch
 
-const HEADER_LABEL = '**Strongest gust:**';
+const HEADER_LABEL = '- **Strongest gust:**';
 const DISCLOSURE = '(model value for the grid cell, not a measured peak)';
 
 type Series = (number | null)[] | undefined;
@@ -199,7 +199,7 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     expect(degree).toBeGreaterThan(-1);
     expect(strongest).toBeGreaterThan(degree);
     expect(source).toBeGreaterThan(strongest);
-    expect(h).toContain(`${DISCLOSURE}\n**Data source:**`);
+    expect(h).toContain(`${DISCLOSURE}\n- **Data source:**`);
   });
 
   it('metric prints km/h in the header and the rows', async () => {
@@ -290,7 +290,7 @@ describe('get_historical_weather daily gust lines', () => {
     const text = await call({ ...LONDON, ...DAILY_RANGE, units: 'metric' }, f);
     const h = header(text);
     expect(h.indexOf('**Degree days')).toBeGreaterThan(-1);
-    expect(h).toContain(`${HEADER_LABEL} 44 km/h, ${D(1)} ${DISCLOSURE}\n**Data source:**`);
+    expect(h).toContain(`${HEADER_LABEL} 44 km/h, ${D(1)} ${DISCLOSURE}\n- **Data source:**`);
     expect(h.indexOf(HEADER_LABEL)).toBeGreaterThan(h.indexOf('**Degree days'));
     expect(row(text, D(1))).toContain('- **Max Wind Gust:** 44 km/h\n');
   });

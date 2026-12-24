@@ -7,6 +7,11 @@
  * something else — the one place that touches a service — so the failure
  * posture exists once rather than in each of the three render sites.
  *
+ * There are two texts. `formatCriticalAlertBanner` is the banner, for a real
+ * alert. `formatNwsTestNotice` is for a message that NWS marks as a test and
+ * that would otherwise have set off the banner: it says that it is a test, and
+ * it never warns. The gate does not read the status; the caller splits the list.
+ *
  * **Every interpolated field is upstream free text and is treated as data.**
  * The banner carries an imperative line addressed to the reading model, so an
  * upstream that could break out of its own clause and continue the sentence
@@ -20,6 +25,7 @@
  */
 
 import { DisplayThresholds } from '../config/displayThresholds.js';
+import { nwsTestStatusLabel, type NwsTestStatus } from './nwsTestStatus.js';
 import { formatInTimezone } from './timezone.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 
@@ -163,6 +169,9 @@ export function isCriticalAlert(a: CriticalAlertCandidate): boolean {
  * `/alerts/active?point=` returns newest-first, which is the order a reader
  * would expect the banner to follow, so re-sorting here would only invent a
  * second opinion about precedence that nothing else in the codebase holds.
+ * The caller passes the real alerts and the messages marked as tests in two
+ * calls, so "first" means first among one kind, and a test never stands before
+ * a real alert.
  *
  * **No array cap.** G8 says a bounded array that trims must never be used for
  * an exclusion decision without disclosing the trim — and there is nothing
@@ -250,7 +259,7 @@ function isSupportedTimezone(timezone: string): boolean {
  * posture in `src/handlers/criticalAlertBanner.ts` safe (D1).
  *
  * @param a The alert to warn about, or `undefined` for "nothing to say"
- * @param totalActive How many alerts are active at the point, for the closing line
+ * @param totalActive How many real alerts are active at the point, for the closing line
  * @param timezone IANA zone the expiry is rendered in; UTC when omitted
  */
 export function formatCriticalAlertBanner(
@@ -305,4 +314,44 @@ export function formatCriticalAlertBanner(
   lines.push(`Call \`get_alerts\` for the full official text${alsoActive}.`);
 
   return `${lines.join('\n')}\n\n---\n\n`;
+}
+
+/**
+ * The notice for a message that passes the gate but that NWS marks as not real.
+ *
+ * It takes the place of the banner only when no real alert passes the gate. It
+ * has no 🚨, no "in effect", no expiry, no recommended action and no order to
+ * put it before the answer. Three things are interpolated: `event` and
+ * `senderName`, both sanitized, and the status, which is a word of a closed
+ * list and never the raw text. No prose field is read, as in the banner.
+ *
+ * The lines are joined by a blank line, because Markdown runs lines with a
+ * single newline between them into one paragraph (G233).
+ *
+ * @param a The marked message
+ * @param status The status word, from `nwsTestStatus`
+ * @param realActive How many real alerts are active at the point; 0 prints no count
+ */
+export function formatNwsTestNotice(
+  a: CriticalAlertCandidate,
+  status: NwsTestStatus,
+  realActive: number
+): string {
+  const event = sanitizeField(a.event);
+  const senderName = sanitizeField(a.senderName);
+  const count =
+    realActive > 0
+      ? ` (${realActive} active ${realActive === 1 ? 'alert' : 'alerts'} for this point)`
+      : '';
+
+  const lines = [
+    `ℹ️ **${nwsTestStatusLabel(status)}, NOT A REAL ALERT${event ? `: ${event}` : ''}**`,
+    senderName
+      ? `Issued by ${senderName} with the status ${status}.`
+      : `Sent with the status ${status}.`,
+    'If you mention this message, say that it is a test. ' +
+      `It says nothing about real alerts: call \`get_alerts\` for those${count}.`,
+  ];
+
+  return `${lines.join('\n\n')}\n\n---\n\n`;
 }

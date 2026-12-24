@@ -57,7 +57,8 @@ function noaa(): never {
   } as never;
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+/** Yesterday's UTC date: it has begun in Denver at any hour, today's has not in the evening there. */
+const yesterday = (): string => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const entry = { name: 'Seattle, WA', latitude: 47.6, longitude: -122.3, saved_at: new Date(2026, 3, 3, 12).toISOString(), updated_at: new Date(2026, 2, 4, 12).toISOString() };
 const store = { getAll: () => ({ home: entry }), get: () => entry, has: () => true, getStorePath: () => '/x/locations.json' } as never;
 const hourlyBlock = { hourly: { time: ['2024-04-03T05:00'], temperature_2m: [9] } };
@@ -96,7 +97,7 @@ const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
   ['past weather by day', /^## Apr 3, 2024$/m, units =>
     handleGetHistoricalWeather({ ...LONDON, start_date: '2024-03-01', end_date: '2024-04-10', units }, none, archive(dailyBlock), none, none) as Answer],
   ['past weather from a US station', new RegExp(`^## ${NAMED}, `, 'm'), units =>
-    handleGetHistoricalWeather({ ...DENVER, start_date: today(), end_date: today(), units }, noaa(), none, none, none) as Answer],
+    handleGetHistoricalWeather({ ...DENVER, start_date: yesterday(), end_date: yesterday(), units }, noaa(), none, none, none) as Answer],
   ['air quality', /^\*\*Observation Time:\*\* Apr 3, 2026, /m, () => handleGetAirQuality({ ...LONDON }, openMeteo, none, none) as Answer],
   ['saved locations, the list', /^\*\*Saved:\*\* Apr 3, 2026$/m, () => handleListSavedLocations(store) as Answer],
   ['one saved location', /^\*\*Saved:\*\* Apr 3, 2026, /m, () => handleGetSavedLocation({ alias: 'home' }, store) as Answer],
