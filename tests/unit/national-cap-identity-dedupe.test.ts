@@ -210,9 +210,11 @@ describe('collapseEqualCapCopies: the identity key (pure)', () => {
     const noSender = { identifier: ID, sent: SENT };
     const emptySent = { ...base, sent: '' };
     const emptyIdentifier = { ...base, identifier: '' };
+    const emptySender = { ...base, sender: '' };
     expect(collapseByIdentity([noSent, { ...noSent }], keepFirst)).toHaveLength(2);
     expect(collapseByIdentity([noSender, { ...noSender }], keepFirst)).toHaveLength(2);
     expect(collapseByIdentity([emptySent, { ...emptySent }], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([emptySender, { ...emptySender }], keepFirst)).toHaveLength(2);
     expect(collapseByIdentity([emptyIdentifier, { ...emptyIdentifier }], keepFirst)).toHaveLength(2);
   });
 
