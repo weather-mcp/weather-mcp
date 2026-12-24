@@ -11497,6 +11497,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G320 — An Environment Agency station can publish `lat` and `long` as arrays, each sorted on its own
+
+**Trigger:** you read a position, or any other scalar, from an Environment Agency station; or you sort by a computed distance.
+
+**Rule:** read the position through `stationDistanceKm` (`src/utils/eaGauges.ts`). Never pair `lat[i]` with `long[i]`: each array has its own order. More generally, a comparator must never receive `NaN`: `?? Infinity` does not catch it. `calculateDistance` itself gives `NaN` at some exact antipodes (rounding), so check a computed distance with `Number.isFinite`.
+
+**Why:** two rows in 3,622 are arrays, where one record joins two sites. The type said `number` and `!= null` let them through. The distance was `NaN`, and one `NaN` put the whole list out of order, so gauges far from it were named as nearest.
+
+**Verify:** `tests/unit/ea-station-distance.test.ts` holds both live shapes (`L2105` Knaresborough, `E85123` Ilfracombe).
+
+**Evidence:** 2026-12-23, partial-gauge-lists: with the whole list read and the old distance, 171 of 475 test points in England had a wrong first gauge.
+
+**Status:** active. Related: [G206], [G208].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

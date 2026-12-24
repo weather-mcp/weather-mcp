@@ -24,7 +24,8 @@
  *   time without an offset would be read in the server's own zone (G162).
  * - An incomplete station list is reported through `truncated` and carries no
  *   stations (G8): a partial list can name neither the nearest stations nor
- *   their count. The service logs it, because a pure module cannot.
+ *   their count. The page itself can say so in three ways (G238): a
+ *   `numberMatched` or a `numberReturned` above its rows, or a `next` link. The service logs it, because a pure module cannot.
  * - Rows are read by field name, never by position. `LEVEL` and `DISCHARGE`
  *   are real numbers only; JSON null, a string, NaN and a missing key all
  *   become null, and 0 is kept because 0 is a real stage or flow reading.
@@ -88,7 +89,10 @@ export interface EcccStation {
 export interface EcccStationList {
   /** Every active real-time station, unfiltered by distance; empty when `truncated` (G8). */
   stations: EcccStation[];
-  /** True when the upstream matched more stations than the body holds, or the body exceeded the limit. */
+  /**
+   * True when the page says that it does not hold every station (`numberMatched` or `numberReturned`
+   * above its rows, or a `next` link), or when it holds more rows than the limit.
+   */
   truncated: boolean;
   /** Rows that could not be read. Absent when there are none, and when `truncated`. */
   unreadableRows?: number;
@@ -118,10 +122,14 @@ function nonEmptyText(value: unknown): string | undefined {
  * is: a row with no readable position has no distance. A well-formed row that is
  * not real-time is not counted.
  *
- * An incomplete list (more matched than returned, or more rows than
- * `ECCC_STATION_LIST_LIMIT`) is flagged and returns no stations, after the
- * well-formedness check has run over the rows read (G8): a partial set is never
- * kept, because its nearest stations and count would be wrong.
+ * An incomplete list (`numberMatched` or `numberReturned` above the rows
+ * received, a `next` link, or more rows than `ECCC_STATION_LIST_LIMIT`) is
+ * flagged and returns no stations, after the well-formedness check has run over
+ * the rows read (G8, G238): a partial set is never kept, because its nearest
+ * stations and count would be wrong. An empty page with one of these signs is
+ * incomplete too, never "no station"; with a `numberMatched` above 0 it throws,
+ * as before. The link is read by `rel` only and never followed. These signs
+ * belong to this list alone: a one-row reading page has a `next` link in normal use.
  */
 export function parseEcccStations(body: unknown): EcccStationList {
   if (!isRecord(body) || !Array.isArray(body.features)) {
@@ -135,8 +143,10 @@ export function parseEcccStations(body: unknown): EcccStationList {
 
   const overLimit = features.length > ECCC_STATION_LIST_LIMIT;
   const window = overLimit ? features.slice(0, ECCC_STATION_LIST_LIMIT) : features;
-  const matched = collection.numberMatched;
-  const matchedMore = typeof matched === 'number' && Number.isFinite(matched) && matched > features.length;
+  const saysMore = (count: unknown): boolean =>
+    typeof count === 'number' && Number.isFinite(count) && count > features.length;
+  const hasNextLink =
+    Array.isArray(collection.links) && collection.links.some((link) => isRecord(link) && link.rel === 'next');
 
   const stations: EcccStation[] = [];
   let wellFormed = 0;
@@ -173,7 +183,8 @@ export function parseEcccStations(body: unknown): EcccStationList {
     throw new Error(ECCC_STATIONS_UNUSABLE_MESSAGE);
   }
 
-  const truncated = overLimit || matchedMore;
+  const truncated =
+    overLimit || saysMore(collection.numberMatched) || saysMore(collection.numberReturned) || hasNextLink;
   if (truncated) return { stations: [], truncated };
   const unreadableRows = window.length - wellFormed;
   return unreadableRows > 0 ? { stations, truncated, unreadableRows } : { stations, truncated };
