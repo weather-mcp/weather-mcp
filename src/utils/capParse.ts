@@ -38,6 +38,12 @@
  *   (`&#xE1;` stays `&#xE1;`), which XML requires decoded; SMN Argentina
  *   sends every accented letter that way. The parser's decoder is replaced
  *   by `decodeXmlReferences` (verified 2026-12-04 against 5.12.1).
+ * - `trimValues: true` trims each piece of a value before it joins them, so CDATA (or, in `status`, a
+ *   processing instruction) with a space beside it makes a word that the publisher did not write:
+ *   `Can <![CDATA[cel]]>` reads `Cancel` (seen 2026-12-24 against 5.12.1). So there are two parsers with
+ *   the same options, and `parseCapDocument` reads a document that holds such a piece a second time
+ *   without trimming. Where the two readings of a lifecycle field differ, the field is unreadable
+ *   (`withoutSplitValues`). Trimming stays on for everything else: the strict index checks need it.
  *
  * SACHET's HTML index (`parseSachetHtmlIndex`), probed 2026-12-03: SACHET's India index URL
  * (`…/rss/rss_india.xml`) began answering `200 text/html` with the server-side rendering of its
@@ -167,8 +173,8 @@ export const XML_REFERENCE_DECODER = {
   decode: decodeXmlReferences
 };
 
-/** One `XMLParser`, configured once at module scope — see the file header for why each option is set. */
-const parser = new XMLParser({
+/** The options of both parsers — see the file header for why each one is set. */
+const PARSER_OPTIONS = {
   removeNSPrefix: true,
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
@@ -178,7 +184,13 @@ const parser = new XMLParser({
   processEntities: true,
   entityDecoder: XML_REFERENCE_DECODER,
   isArray: (name: string) => ARRAY_TAGS.has(name)
-});
+};
+
+/** The parser of every document and index, configured once at module scope. */
+const parser = new XMLParser(PARSER_OPTIONS);
+
+/** The parser of the second reading of a CAP document (`withoutSplitValues`): it keeps every space. */
+const spaceKeepingParser = new XMLParser({ ...PARSER_OPTIONS, trimValues: false });
 
 /** Loosely-typed parsed-XML node, narrowed with `isPlainObject` before any field access. */
 type RawRecord = Record<string, unknown>;
@@ -207,6 +219,24 @@ function textValue(value: unknown): string | undefined {
 }
 
 /**
+ * The document without a BOM and without any CDN-prepended space before `<?xml`. Neither is a
+ * well-formedness failure worth failing a country on, but `XMLValidator` does reject an XML declaration
+ * that is not the very first thing in the document.
+ */
+function withoutLeadingSpace(xml: string): string {
+  return xml.replace(/^\uFEFF/, '').trimStart();
+}
+
+/** Run one parser. Its own error text never leaves this function. */
+function parseTree(xmlParser: XMLParser, stripped: string): unknown {
+  try {
+    return xmlParser.parse(stripped);
+  } catch {
+    throw new Error('CAP document is not well-formed XML');
+  }
+}
+
+/**
  * Parse an XML document into an untyped structural tree, applying every
  * pre-parse guard in a fixed order and throwing a fixed, sanitized message —
  * never the input text, never a raw parser error — for any failure.
@@ -219,11 +249,8 @@ export function parseXml(xml: string, maxBytes: number = MAX_DOCUMENT_BYTES): un
     throw new Error('CAP document too large');
   }
 
-  // 2. Strip a BOM and any CDN-prepended leading whitespace before `<?xml`.
-  //    Neither is a well-formedness failure worth failing a country on, but
-  //    XMLValidator does reject an XML declaration that isn't the very
-  //    first thing in the document.
-  const stripped = xml.replace(/^\uFEFF/, '').trimStart();
+  // 2. Strip a BOM and leading whitespace.
+  const stripped = withoutLeadingSpace(xml);
 
   // 3. A 200 HTML error page — report it as *shape*, not as DOCTYPE.
   if (/^\s*(<!DOCTYPE\s+html|<html)/i.test(stripped)) {
@@ -246,12 +273,7 @@ export function parseXml(xml: string, maxBytes: number = MAX_DOCUMENT_BYTES): un
   // 6. Parse, wrapping any parser exception as the same not-well-formed
   //    message (defence in depth — XMLValidator should have already caught
   //    anything the parser itself would choke on).
-  let parsed: unknown;
-  try {
-    parsed = parser.parse(stripped);
-  } catch {
-    throw new Error('CAP document is not well-formed XML');
-  }
+  const parsed = parseTree(parser, stripped);
 
   if (!isPlainObject(parsed)) {
     throw new Error('CAP document is not well-formed XML');
@@ -1443,18 +1465,94 @@ function statusText(value: unknown): string | undefined {
 }
 
 /**
+ * Whether a value in the document can be in pieces: CDATA or a processing instruction anywhere from the
+ * root element on. Most national documents have an `<?xml-stylesheet` line above the root, and it can
+ * split nothing. When no root start tag is found, the whole text is searched, so the check is never skipped.
+ */
+function canHoldSplitValues(xml: string): boolean {
+  const root = /<(?:[^\s<>/:]+:)?alert[\s/>]/.exec(xml);
+  const from = root?.index ?? 0;
+  return xml.indexOf('<![CDATA[', from) !== -1 || xml.indexOf('<?', from) !== -1;
+}
+
+/** The text of an element without its outer space; a repeated element gives one text for each copy. */
+function comparableText(value: unknown): string {
+  return JSON.stringify((Array.isArray(value) ? value : [value]).map(piece => (textValue(piece) ?? '').trim()));
+}
+
+/** Two readings of one repeated element as pairs. One document cannot give two shapes, so that is refused. */
+function pairedReadings(trimmed: unknown, kept: unknown): Array<[unknown, unknown]> {
+  if (trimmed === undefined && kept === undefined) {
+    return [];
+  }
+  if (!Array.isArray(trimmed) || !Array.isArray(kept) || trimmed.length !== kept.length) {
+    throw new Error('CAP document has an unexpected shape');
+  }
+  return trimmed.map((value: unknown, index): [unknown, unknown] => [value, kept[index]]);
+}
+
+/**
+ * The `alert` element with every lifecycle value that is split with a space inside made unreadable.
+ * `trimmed` and `kept` are the readings of one document by the two parsers. Where they differ by more
+ * than outer space, the word or the time in `trimmed` is not what the publisher wrote:
+ * - `status` and `expires` become `''`, which their readers call unreadable;
+ * - `msgType` becomes `''`, which is no `Cancel` and no `Update`, so the message ends nothing;
+ * - a `responseType` is left out, so it is no `AllClear`.
+ * The blocks are paired by position before any reader drops an empty one. Every other value stays as
+ * `trimmed` has it. Pure: neither input changes.
+ */
+function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
+  if (!isPlainObject(kept)) {
+    throw new Error('CAP document has an unexpected shape');
+  }
+  const isSplit = (a: RawRecord, b: RawRecord, field: string): boolean =>
+    comparableText(a[field]) !== comparableText(b[field]);
+
+  const alert: RawRecord = { ...trimmed };
+  for (const field of ['status', 'msgType']) {
+    if (isSplit(trimmed, kept, field)) {
+      alert[field] = '';
+    }
+  }
+  if (trimmed.info !== undefined) {
+    alert.info = pairedReadings(trimmed.info, kept.info).map(([info, keptInfo]) => {
+      if (!isPlainObject(info)) {
+        return info;
+      }
+      if (!isPlainObject(keptInfo)) {
+        throw new Error('CAP document has an unexpected shape');
+      }
+      const block: RawRecord = { ...info };
+      if (isSplit(info, keptInfo, 'expires')) {
+        block.expires = '';
+      }
+      block.responseType = pairedReadings(info.responseType, keptInfo.responseType)
+        .filter(([value, keptValue]) => comparableText(value) === comparableText(keptValue))
+        .map(([value]) => value);
+      return block;
+    });
+  }
+  return alert;
+}
+
+/**
  * Parse a CAP alert document. Root must be `alert` (any namespace prefix
  * already stripped) — else throws. `info[]`/`area[]`/`parameter[]`/
  * `polygon[]` are always arrays, never `undefined`, whether the source XML
  * had zero, one, or many. `status` is read by `statusText`: absent only when
- * the element is absent.
+ * the element is absent. A `status`, `msgType`, `expires` or `responseType` that
+ * CDATA splits is read as unreadable (`withoutSplitValues`).
  */
 export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
-  const alert = parsed.alert;
+  let alert = parsed.alert;
+  if (canHoldSplitValues(xml)) {
+    const kept = parseTree(spaceKeepingParser, withoutLeadingSpace(xml));
+    alert = withoutSplitValues(alert, isPlainObject(kept) ? kept.alert : undefined);
+  }
 
   return {
     identifier: asString(alert.identifier),
