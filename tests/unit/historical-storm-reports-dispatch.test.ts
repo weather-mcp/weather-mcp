@@ -79,6 +79,8 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
   let daysSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
+    // In summer time, as the dates asked for.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
     clearServiceCaches();
     tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-storm-dispatch-'));
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('us');
@@ -103,6 +105,7 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
 
   afterEach(async () => {
     await client.close();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     clearServiceCaches();
     rmSync(tempDir, { recursive: true, force: true });

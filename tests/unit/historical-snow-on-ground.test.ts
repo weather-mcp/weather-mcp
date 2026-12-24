@@ -2,7 +2,7 @@
  * Snow on the ground in get_historical_weather: the header line of both Open-Meteo branches and the daily row line.
  * The series and its unit are named at every call. The header (before the first `## `) and the rows are read apart.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -13,6 +13,14 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 type Series = (number | null)[] | undefined;
 type Body = Record<string, unknown>;
 const HELSINKI = { latitude: 60.17, longitude: 24.94 };
+// In winter, as the dates asked for, and far from a clock change for "two days ago".
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const HOURLY = { ...HELSINKI, start_date: '2010-12-24', end_date: '2010-12-26' };
 const DAILY = { ...HELSINKI, start_date: '2010-12-01', end_date: '2011-01-10' };
 const US = { units: 'imperial' };
@@ -191,18 +199,18 @@ it.each([
 
 describe('recent US dates', () => {
   const day = (back: number): string => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
-  const args = { latitude: 41.88, longitude: -87.63, start_date: day(2), end_date: day(1), ...US };
+  const args = () => ({ latitude: 41.88, longitude: -87.63, start_date: day(2), end_date: day(1), ...US });
   const archive = hourly([0.4, 0.4], 'm', 2);
 
   it('the NOAA answer has no line', async () => {
     const reading = { properties: { timestamp: `${day(1)}T12:00:00+00:00`, temperature: { value: 1, unitCode: 'wmoUnit:degC' } } };
-    const text = await ask(args, archive, async () => ({ features: [reading] }));
+    const text = await ask(args(), archive, async () => ({ features: [reading] }));
     expect(text).toContain('NOAA');
     expect(snowHeader(text)).toEqual([]);
   });
 
   it('the archive answer that replaces a failed NOAA read has it', async () => {
-    const text = await ask(args, archive, async () => { throw new DataNotFoundError('NOAA', 'no stations'); });
+    const text = await ask(args(), archive, async () => { throw new DataNotFoundError('NOAA', 'no stations'); });
     expect(snowHeader(text)).toEqual([`- **Snow on the ground:** 16 in${MODEL}`]);
   });
 });

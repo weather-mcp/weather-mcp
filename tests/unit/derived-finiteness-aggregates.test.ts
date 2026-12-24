@@ -4,7 +4,7 @@
  * module's existing "no value" path (G45: the handler case drives the real
  * renderer, not a hand-built fixture).
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { computeDegreeDays, formatDegreeDaysLine } from '../../src/utils/degreeDays.js';
 import { formatSeasonalAnomalyRow } from '../../src/utils/seasonalOutlook.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
@@ -53,6 +53,14 @@ describe('formatDegreeDaysLine: totals that overflow', () => {
 });
 
 describe('get_historical_weather degree-day line through the handler', () => {
+  // In winter, as the dates asked for: London has the offset of those days.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders no degree-day line and no Infinity when the totals overflow', async () => {
     const response = {
       latitude: 51.5,

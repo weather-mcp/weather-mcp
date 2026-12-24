@@ -4,7 +4,7 @@
  * else is wrapped with the historical prefix. Driven through
  * handleGetHistoricalWeather (G45).
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import {
   ApiError,
@@ -20,6 +20,14 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 
 const LONDON = { latitude: 51.5074, longitude: -0.1278 }; // outside NOAA coverage
 const ARGS = { ...LONDON, start_date: '2024-02-01', end_date: '2024-03-15' };
+
+// In winter, as the dates asked for: London has the offset of those days.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 async function run(open: () => Promise<unknown>): Promise<unknown> {
   const noaa = { getHistoricalObservations: vi.fn().mockResolvedValue({ features: [] }) };

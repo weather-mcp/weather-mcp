@@ -62,10 +62,14 @@ export function computeDegreeDays(days: readonly DegreeDayInput[], base: number)
  * date is complete only with 24 distinct hour stamps that each carry a finite
  * sample and no stamp repeated (a repeat, even with a null sample, makes the
  * date incomplete): otherwise {null, null}.
+ *
+ * `hoursOfDate` gives the real number of hours of a date, for a day when the clocks
+ * change. The stamps then carry their offset, so that the two 1 AM hours differ.
  */
 export function dailyExtremesFromHourly(
   time: readonly string[] | undefined,
-  temps: readonly (number | null)[] | undefined
+  temps: readonly (number | null)[] | undefined,
+  hoursOfDate?: (date: string) => number
 ): DegreeDayInput[] {
   if (!time) {
     return [];
@@ -92,8 +96,9 @@ export function dailyExtremesFromHourly(
     }
   }
   const out: DegreeDayInput[] = [];
-  for (const day of byDate.values()) {
-    if (day.repeated || day.samples.length < HOURS_PER_COMPLETE_DAY) {
+  for (const [date, day] of byDate) {
+    const hours = hoursOfDate ? hoursOfDate(date) : HOURS_PER_COMPLETE_DAY;
+    if (day.repeated || day.samples.length < hours) {
       out.push({ max: null, min: null });
     } else {
       out.push({ max: Math.max(...day.samples), min: Math.min(...day.samples) });

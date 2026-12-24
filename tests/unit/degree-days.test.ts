@@ -202,6 +202,38 @@ describe('dailyExtremesFromHourly', () => {
   });
 });
 
+describe('dailyExtremesFromHourly with the real number of hours of a date', () => {
+  const two = (n: number): string => String(n).padStart(2, '0');
+  // Denver, 1 November 2026: 0 and 1 AM in UTC-6, then 1 AM to 11 PM in UTC-7.
+  const AUTUMN = [
+    '2026-11-01T00:00-06:00', '2026-11-01T01:00-06:00',
+    ...Array.from({ length: 23 }, (_, i) => `2026-11-01T${two(i + 1)}:00-07:00`)
+  ];
+  // Denver, 8 March 2026: no 2 AM.
+  const SPRING = [
+    '2026-03-08T00:00-07:00', '2026-03-08T01:00-07:00',
+    ...Array.from({ length: 21 }, (_, i) => `2026-03-08T${two(i + 3)}:00-06:00`)
+  ];
+  const hoursOf = (date: string): number => (date === '2026-11-01' ? 25 : 23);
+
+  it('counts a day of 25 hours, with a high in the second 1 AM hour', () => {
+    const temps = AUTUMN.map((_, i) => (i === 2 ? 70 : 40));
+    expect(dailyExtremesFromHourly(AUTUMN, temps, hoursOf)).toEqual([{ max: 70, min: 40 }]);
+  });
+
+  it('does not count 24 of 25 hours', () => {
+    expect(dailyExtremesFromHourly(AUTUMN, AUTUMN.map((_, i) => (i === 9 ? null : 40)), hoursOf)).toEqual([{ max: null, min: null }]);
+    expect(dailyExtremesFromHourly(AUTUMN.slice(0, 24), AUTUMN.map(() => 40), hoursOf)).toEqual([{ max: null, min: null }]);
+  });
+
+  it('counts a day of 23 hours only with its real number of hours', () => {
+    const temps = SPRING.map((_, i) => i);
+    expect(SPRING).toHaveLength(23);
+    expect(dailyExtremesFromHourly(SPRING, temps, hoursOf)).toEqual([{ max: 22, min: 0 }]);
+    expect(dailyExtremesFromHourly(SPRING, temps)).toEqual([{ max: null, min: null }]);
+  });
+});
+
 describe('equivalence: daily input equals 72 hourly samples', () => {
   it('gives identical results', () => {
     const days = [fullDay(40, 20), fullDay(70, 50), fullDay(90, 72)];

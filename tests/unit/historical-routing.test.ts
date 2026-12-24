@@ -18,7 +18,7 @@
  * See docs/global-conditions-hardening-verification.md.
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -95,6 +95,14 @@ function callHistorical(
     geocoding as unknown as GeocodingService
   );
 }
+
+// In winter, as the 2020 dates asked for, and far from a clock change for "two days ago".
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('handleGetHistoricalWeather — recent-date routing (N1)', () => {
   it('routes recent international dates to Open-Meteo without touching NOAA', async () => {

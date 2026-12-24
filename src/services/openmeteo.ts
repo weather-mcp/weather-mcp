@@ -23,12 +23,15 @@ import type {
   OpenMeteoSeasonalResponse,
   ClimateNormals
 } from '../types/openmeteo.js';
+import { IANAZone } from 'luxon';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
+import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
+import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -221,6 +224,19 @@ const OPENMETEO_ARCHIVE_MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
  * forecast was 31,339. ≥ 8× the largest gives the 2 MiB floor.
  */
 export const OPENMETEO_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+/** The error for a range that has no data. The text differs between the hourly and the daily form. */
+export function noHistoricalDataError(startDate: string, endDate: string, useHourly: boolean): Error {
+  return new Error(
+    `No historical weather data available for the specified date range (${startDate} to ${endDate}).\n\n` +
+    (useHourly
+      ? 'This may occur because:\n' +
+        '- The newest dates may not be in the archive yet\n' +
+        '- The dates are before 1940 (earliest available data)\n\n'
+      : '') +
+    'Please try adjusting your date range.'
+  );
+}
 
 /** The fixed user-facing sentence of an oversize answer from any Open-Meteo client. */
 const OPENMETEO_TOO_LARGE_MESSAGE = 'Open-Meteo response too large';
@@ -696,7 +712,9 @@ export class OpenMeteoService {
    * @param startDate - Start date in ISO format (YYYY-MM-DD)
    * @param endDate - End date in ISO format (YYYY-MM-DD)
    * @param useHourly - Whether to request hourly data (default: true)
-   * @returns Historical weather data
+   * @param past - How to ask when the range had another UTC offset than today (`planPastRequest`);
+   *   without it the request is that of `timezone=auto`
+   * @returns Historical weather data; with a `utc` plan its times are in UTC
    */
   async getHistoricalWeather(
     latitude: number,
@@ -704,7 +722,8 @@ export class OpenMeteoService {
     startDate: string,
     endDate: string,
     useHourly: boolean = true,
-    prefs: UnitPreferences = IMPERIAL_PREFERENCES
+    prefs: UnitPreferences = IMPERIAL_PREFERENCES,
+    past?: PastUtcRequest | PastPeriodsRequest
   ): Promise<OpenMeteoHistoricalResponse> {
     // Validate coordinates (checks for NaN, Infinity, and range)
     validateLatitude(latitude);
@@ -712,6 +731,8 @@ export class OpenMeteoService {
 
     // Build parameters once
     const params = this.buildHistoricalParams(latitude, longitude, startDate, endDate, useHourly, prefs);
+    if (past?.form === 'utc') return this.getHoursInUtc(params, past, startDate, endDate, prefs);
+    if (past?.form === 'periods') return this.getDaysInPeriods(params, past.periods, endDate, prefs);
 
     // Check cache first (if enabled; unit signature keeps imperial/metric distinct)
     if (CacheConfig.enabled) {
@@ -741,6 +762,104 @@ export class OpenMeteoService {
     const response = await this.makeRequest<OpenMeteoHistoricalResponse>('/archive', params);
     this.validateResponse(response, startDate, endDate, useHourly);
     return response;
+  }
+
+  /**
+   * The IANA zone that the archive itself uses for a point, or `undefined` when its answer names none that
+   * this Node knows. `guessTimezoneFromCoords` is wrong in some areas near a border (Yuma, the Hopi lands,
+   * Ceuta), and a range is only moved to another clock on the archive's word. A failed request throws the
+   * error of the archive. Only a usable name is stored, for the point and not for the date.
+   */
+  async getArchiveZone(latitude: number, longitude: number, date: string): Promise<string | undefined> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+    const cacheKey = Cache.generateKey('openmeteo-archive-zone', latitude, longitude);
+    const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
+    if (cached) return cached as string;
+
+    const response = await this.makeRequest<{ timezone?: unknown } | null>('/archive', {
+      latitude, longitude, start_date: date, end_date: date, daily: 'temperature_2m_max', timezone: 'auto'
+    });
+    const zone = response?.timezone;
+    if (typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return undefined;
+    if (CacheConfig.enabled) this.cache.set(cacheKey, zone, CacheConfig.ttl.stations);
+    return zone;
+  }
+
+  /**
+   * The hours of a local range as they are in UTC, for `keepLocalDays` to cut. The answer is checked before it
+   * is stored: a finished range never expires. `startDate` and `endDate` are the local dates asked for.
+   */
+  private async getHoursInUtc(
+    params: Record<string, string | number>,
+    past: PastUtcRequest,
+    startDate: string,
+    endDate: string,
+    prefs: UnitPreferences
+  ): Promise<OpenMeteoHistoricalResponse> {
+    const cacheKey = Cache.generateKey(
+      'openmeteo-historical', params.latitude, params.longitude, past.startDate, past.endDate, 'hourly-snow-depth', unitSignature(prefs), 'GMT'
+    );
+    const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
+    if (cached) return cached as OpenMeteoHistoricalResponse;
+
+    const response = await this.makeRequest<OpenMeteoHistoricalResponse>('/archive', {
+      ...params, start_date: past.startDate, end_date: past.endDate, timezone: 'GMT'
+    });
+    if (response?.utc_offset_seconds !== 0) throw new Error(ANSWER_MISMATCH);
+    this.validateResponse(response, startDate, endDate, true);
+    const times: unknown = response.hourly?.time;
+    if (!Array.isArray(times) || !times.every(time => isReadable(time, 'YYYY-MM-DDTHH:MM'))) throw new Error(UNREADABLE_TIMES);
+    if (!hasHoursOf(times, past)) throw new Error(ANSWER_MISMATCH);
+
+    if (CacheConfig.enabled && this.hasStorableAxes(response, 'getHistoricalWeather')) {
+      this.cache.set(cacheKey, response, getHistoricalDataTTL(endDate));
+    }
+    return response;
+  }
+
+  /**
+   * The days of a range, each in the offset that it had. The cache holds the bodies as they came, and only
+   * after `joinPeriods` has accepted them; they are joined again at each read (G6).
+   */
+  private async getDaysInPeriods(
+    params: Record<string, string | number>,
+    periods: readonly PastPeriod[],
+    endDate: string,
+    prefs: UnitPreferences
+  ): Promise<OpenMeteoHistoricalResponse> {
+    // One token for the periods: an offset can hold the separator of the key (G5).
+    const cacheKey = Cache.generateKey(
+      'openmeteo-historical', params.latitude, params.longitude, 'daily-snow-depth', unitSignature(prefs),
+      JSON.stringify(periods.map(p => [p.timezone, p.startDate, p.endDate]))
+    );
+    const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
+    if (cached) return joinPeriods(cached as unknown[], periods);
+
+    const bodies = await this.requestPeriods(params, periods);
+    const joined = joinPeriods(bodies, periods);
+    if (CacheConfig.enabled) this.cache.set(cacheKey, bodies, getHistoricalDataTTL(endDate));
+    return joined;
+  }
+
+  /**
+   * One body for each period, in order, from one request with a list for each of place, dates and offset.
+   * The archive answers one period with an object, and more than one with a list.
+   */
+  private async requestPeriods(
+    params: Record<string, string | number>,
+    periods: readonly PastPeriod[]
+  ): Promise<unknown[]> {
+    const list = (value: (period: PastPeriod) => string | number): string => periods.map(value).join(',');
+    const answer = await this.makeRequest<unknown>('/archive', {
+      ...params,
+      latitude: list(() => params.latitude),
+      longitude: list(() => params.longitude),
+      start_date: list(period => period.startDate),
+      end_date: list(period => period.endDate),
+      timezone: list(period => period.timezone)
+    });
+    return Array.isArray(answer) ? answer : [answer];
   }
 
   /**
@@ -816,22 +935,8 @@ export class OpenMeteoService {
     endDate: string,
     useHourly: boolean
   ): void {
-    if (useHourly && (!response.hourly || !response.hourly.time || response.hourly.time.length === 0)) {
-      throw new Error(
-        `No historical weather data available for the specified date range (${startDate} to ${endDate}).\n\n` +
-        'This may occur because:\n' +
-        '- The newest dates may not be in the archive yet\n' +
-        '- The dates are before 1940 (earliest available data)\n\n' +
-        'Please try adjusting your date range.'
-      );
-    }
-
-    if (!useHourly && (!response.daily || !response.daily.time || response.daily.time.length === 0)) {
-      throw new Error(
-        `No historical weather data available for the specified date range (${startDate} to ${endDate}).\n\n` +
-        'Please try adjusting your date range.'
-      );
-    }
+    const times = (useHourly ? response.hourly : response.daily)?.time;
+    if (!times || times.length === 0) throw noHistoricalDataError(startDate, endDate, useHourly);
   }
 
   /**

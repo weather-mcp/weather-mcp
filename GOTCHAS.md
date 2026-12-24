@@ -12117,6 +12117,36 @@ Use a form whose failure stops the script (`X=$(awk …)`), or test the status.
 
 ---
 
+## G354 — An Open-Meteo answer has one UTC offset, the one in force when it is asked
+
+**Found:** 2026-12-24, past-weather-summer-time. **Trigger:** reading `hourly.time` or `daily.time` of any Open-Meteo answer for dates that can be on the
+other side of a clock change.
+
+**Rule:** the labels of the whole answer are in one offset, for `timezone=auto` and for an IANA name (`America/Denver`) alike. A change day has 24 rows, with no
+gap and no repeat. So a label is the local time only where the date has the offset of today. For past weather, plan the request with `planPastRequest`
+(`src/utils/pastClock.ts`): hours in `GMT`, days in periods with a fixed offset (`GMT-6`, `GMT+10:30`), which the API honours.
+
+- **Two equal offsets at the ends of a date do not prove an ordinary day.** Santiago, 6 September 2026, has no midnight: 23 hours, UTC-3 at both ends. Test the
+  length too (exactly 24 hours), and that midnight comes once.
+- **Rows move by the whole hours of the offset, cut toward zero.** In India, Nepal and Adelaide the row "15:00" is the value of 15:30 or 15:45, all year.
+- **A daily value of a 23-hour day covers 24 hours,** so for the first hour of the next day it still holds a forecast (`dropOpenDays`).
+- **Daily values cannot be made from the hourly ones:** the API's high and low differ from those of its hours.
+- **`tz-lookup` names a wrong zone in some areas** (Yuma, Ciudad Juárez, the Hopi lands, Atikokan, Ceuta: 1,747 towns of GeoNames cities500 have a zone with other
+  rules). So our zone only says that a range may need another clock; the zone that the archive names (`getArchiveZone`) decides it and is printed.
+- **Node's own zone data can be older than the rules.** Node 22.23.2 has `2026a` (`process.versions.tz`) and does not know that Vancouver, Edmonton, Yellowknife
+  and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC in September 2026; `2026e` (Node 24.24.0) does. The archive's own offset is
+  right on both. So `ZONE_DATA_NEEDED` lists such zones, and with older data the request stays `timezone=auto`, byte for byte. When a zone changes its rules,
+  add it with the first version that has them. The early "cannot be in the future" refusal has the same rule: an old Node is a day behind for the first hour
+  after midnight there. Run the past weather tests with an old and a new Node.
+- A test of past weather with fixed dates depends on the season of the computer's clock. Fake `Date`, and run it at a January, a July and two change-day clocks.
+
+This settles the residue in G182's Status line.
+
+**Status:** active; `get_forecast`, `get_air_quality` and `get_marine_conditions` over a clock change are not cured (own row, wanted before 26 February 2027).
+**Verify:** `npx vitest run tests/unit/past-clock.test.ts tests/unit/historical-summer-time.test.ts`. Related: [G162], [G182], [G215], [G259], [G338].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

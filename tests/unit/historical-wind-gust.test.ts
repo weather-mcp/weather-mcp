@@ -7,7 +7,7 @@
  * cases assert the construct, not a word (G62). Wind and gust arguments of the
  * builders have no default (G95): `null` is spelled out at the call site.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { formatWallClockDate, formatWallClockDateTime } from '../../src/utils/timezone.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -17,6 +17,14 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+// In winter, as the dates asked for.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const DAILY_RANGE = { start_date: '2020-01-01', end_date: '2020-03-01' }; // > 31 days: daily branch
 const HOURLY_RANGE = { start_date: '2020-01-01', end_date: '2020-01-03' }; // hourly branch
 

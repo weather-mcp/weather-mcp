@@ -2565,10 +2565,22 @@ the rows end now.
 
 This one refusal needs the location, so it comes after the lookup, and before any weather request. In
 rare cases it comes after the archive has answered: when the archive's own clock for the place differs
-from the server's and the date has not begun by it. The text is the same. It names the offset, for
+from the server's and the date has not begun by it. That can happen only when the whole range has today's
+UTC offset. The text is the same. It names the offset, for
 example `(UTC-05:00)`, when no zone name fits.
 Every other date refusal above, and the order and future-date refusals, is made before the location is
 looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
+
+**An archive answer that is not the one asked for.** When a range has another UTC offset than today, the
+server asks the archive for the hours in UTC, or for the days in the offsets that they had. It then checks
+that the answer has those offsets, and for days exactly those dates. If not, there is no partial answer:
+
+```
+Unable to retrieve historical data: The answer of the weather archive does not match the days asked for, so none of it is shown.
+```
+
+Try again later, or ask for a shorter range. A date that a place skipped, such as December 30, 2011 in Samoa,
+gives `No historical weather data available for the specified date range`, with no request.
 
 **Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One
 without the other, or a quoted number, is refused. The server does not fall back to `location_name`,

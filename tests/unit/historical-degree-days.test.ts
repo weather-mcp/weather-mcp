@@ -5,7 +5,7 @@
  * text before the first `## `), never the whole report (G96), and the
  * "no line" cases assert the construct, not a word (G62).
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -111,6 +111,14 @@ function header(text: string): string {
 function degreeLine(text: string): string | undefined {
   return header(text).split('\n').find(l => l.startsWith(`- ${LINE_PREFIX}`));
 }
+
+// In winter, as the dates asked for, and far from a clock change for "two days ago".
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const DAILY_RANGE = { start_date: '2020-01-01', end_date: '2020-03-01' }; // > 31 days: daily branch
 const HOURLY_RANGE = { start_date: '2020-01-01', end_date: '2020-01-03' }; // hourly branch

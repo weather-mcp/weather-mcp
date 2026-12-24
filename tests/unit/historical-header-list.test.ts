@@ -57,8 +57,9 @@ async function ask(args: Body, { noaa = {}, openMeteo = {}, store = {} }: Servic
 
 const headings = (text: string): string[] => text.split('\n').filter(line => line.startsWith('## '));
 
+// In winter, as the London dates asked for. The US block below has its own clock.
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-05T12:00:00Z') });
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-15T12:00:00Z') });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -228,6 +229,10 @@ describe('the archive header is a list', () => {
 });
 
 describe('the header of recent US observations is a list', () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
+  });
+
   const DENVER = { latitude: 39.7392, longitude: -104.9903, start_date: '2026-04-03', end_date: '2026-04-03' };
   const at = (timestamp: string): Body => ({
     properties: { timestamp, temperature: { unitCode: 'wmoUnit:degC', value: 20 } },

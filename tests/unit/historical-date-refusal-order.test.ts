@@ -32,7 +32,7 @@ const CASES: Array<[string, string, string, string | RegExp]> = [
 
 const makeSpies = () => ({
   noaa: { getHistoricalObservations: vi.fn() },
-  openMeteo: { getHistoricalWeather: vi.fn() },
+  openMeteo: { getHistoricalWeather: vi.fn(), getArchiveZone: vi.fn() },
   store: { get: vi.fn(), has: vi.fn(), load: vi.fn() }
 });
 
