@@ -112,7 +112,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { overseasArea, type OverseasArea } from '../utils/meteoAlarmArea.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
-import { unservedAlertPlace } from '../utils/unservedAlertPlaces.js';
+import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
@@ -1163,6 +1163,23 @@ function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather aler
   return `ℹ️ **No active ${alertKind} found for this point. This is not an all-clear.**\n\n`;
 }
 
+/** The headline when nothing is drawn over the point, but `count` warnings name the place in their text. */
+function namingHeadline(count: number, name: string): string {
+  return count > 1
+    ? `⚠️ **${count} active warnings name ${name}, but their drawn areas do not cover this point. They may apply here. This is not an all-clear.**\n\n`
+    : `⚠️ **1 active warning names ${name}, but its drawn area does not cover this point. It may apply here. This is not an all-clear.**\n\n`;
+}
+
+const COUNTS_ONLY_LINE =
+  '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n';
+
+/** What detail="full" adds to a national CAP answer; descriptions only when they are not printed already. */
+function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean): string {
+  return descriptionsShown
+    ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link${hasTranslation ? ' and the full text of each translation' : ''}.*\n\n`
+    : `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
+}
+
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
  * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
@@ -1203,6 +1220,8 @@ function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather aler
  * At a remote place that the feed is not seen to serve (`unservedAlertPlace`), the
  * feed is read and its warnings are listed as anywhere else, but an answer with
  * nothing for the point gives no ✅: it says that this is not an all-clear, and why.
+ * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
+ * is shown too, once for each text, always with its description, because that is where the name is.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
@@ -1321,6 +1340,11 @@ async function handleNationalCapAlerts(
     ? notDrawnScope
     : `${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}`;
 
+  // Warnings that name this place in their text and draw another one. They may apply here, so they
+  // are shown. Empty everywhere but at a place with `namedAs`, and then every text is the usual one.
+  const namedAs = unserved?.namedAs;
+  const naming = namedAs === undefined ? [] : joinEqualWarnings(undrawn.filter(warning => warningNames(warning, namedAs)));
+
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
   // Set where the line about corrected times is printed; the footer reads it.
@@ -1362,6 +1386,34 @@ async function handleNationalCapAlerts(
     output += `so the ${uncertainEndCount > 1 ? 'warnings count' : 'warning counts'} as still in force — this is not an all-clear.*\n\n`;
   }
 
+  // The naming warnings where nothing else is shown: they follow the scope sentence.
+  const appendNamingOnly = (): void => {
+    if (namedAs === undefined || naming.length === 0) {
+      return;
+    }
+    if (detail === 'summary') {
+      output += renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming);
+      output += `\n${COUNTS_ONLY_LINE}`;
+      return;
+    }
+    const shown = naming.slice(0, detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP);
+    const remainder = naming.slice(shown.length);
+    const corrected = shown.filter(warning => warning.issued !== undefined).length;
+    if (corrected > 0) {
+      output += correctedTimesLine(corrected, shown.length);
+      saysTimesCorrected = true;
+    }
+    for (const warning of shown) {
+      output += renderNationalCapWarning(warning, detail, true);
+    }
+    if (remainder.length > 0) {
+      output += remainderNote(remainder, 'warning', detail, capSeverityRank);
+    }
+    if (detail !== 'full') {
+      output += standardDetailHint(true, false);
+    }
+  };
+
   if (
     warnings.length === 0 &&
     (unavailableCount > 0 ? (documentOutcomes?.loaded ?? 0) > 0 : unreadLanguages.length > 0)
@@ -1392,9 +1444,13 @@ async function handleNationalCapAlerts(
     // supported — the same contradiction the nothing-loaded branch above avoids,
     // one threshold further along. The same holds when everything was read and the end of a warning
     // elsewhere is not certain; then the headline does not say that something was not read.
-    output += unavailableCount > 0 || unreadLanguages.length > 0
-      ? `ℹ️ **No alert covering your location among those that could be read.**\n\n`
-      : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
+    if (namedAs !== undefined && naming.length > 0) {
+      output += namingHeadline(naming.length, namedAs);
+    } else {
+      output += unavailableCount > 0 || unreadLanguages.length > 0
+        ? `ℹ️ **No alert covering your location among those that could be read.**\n\n`
+        : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
+    }
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. `;
       output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
@@ -1402,6 +1458,7 @@ async function handleNationalCapAlerts(
     } else {
       output += `*Checked against ${checkedAgainst} — ${othersScope}. `;
       output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
+      appendNamingOnly();
     }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
@@ -1409,7 +1466,9 @@ async function handleNationalCapAlerts(
     // CAP index item is an independent alert — item 201 can be a live warning
     // for this point. A trimmed set is never used for exclusion (G8), so no ✅.
     // Its own sentence: the unavailable one above would print a zero count.
-    output += `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
+    output += namedAs !== undefined && naming.length > 0
+      ? namingHeadline(naming.length, namedAs)
+      : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}; ${beyondCap} were not checked.*\n\n`;
       output += undrawnBlock('In force in');
@@ -1421,6 +1480,7 @@ async function handleNationalCapAlerts(
           : windowed
             ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} entries within the index window; the rest of the window was not checked.*\n\n`
             : `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts; the rest of the feed was not checked.*\n\n`;
+      appendNamingOnly();
     }
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
@@ -1437,8 +1497,11 @@ async function handleNationalCapAlerts(
       const quiet = 'no active warnings nationwide';
       if (unserved) {
         const scope = warnings.length > 0 ? notDrawnScope : quiet;
-        output += unservedPlaceHeadline('weather alert');
+        output += namedAs !== undefined && naming.length > 0
+          ? namingHeadline(naming.length, namedAs)
+          : unservedPlaceHeadline('weather alert');
         output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
+        appendNamingOnly();
       } else {
         const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
         output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
@@ -1453,6 +1516,7 @@ async function handleNationalCapAlerts(
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
+      output += renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming);
       if (showUndrawn) {
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
@@ -1461,17 +1525,20 @@ async function handleNationalCapAlerts(
           ? `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`
           : `\n*Each language's message is counted on its own, so one warning can be counted more than once.*\n`;
       }
-      output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
+      output += `\n${COUNTS_ONLY_LINE}`;
     } else {
-      // The display cap is combined across both blocks, so a long
+      // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
+      // The naming block takes what the other two leave.
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
       const shownMatched = matched.slice(0, cap);
       const countryLevelBudget = Math.max(0, cap - shownMatched.length);
       const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
+      const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
       const remainder = [
         ...matched.slice(shownMatched.length),
-        ...countryLevel.slice(shownCountryLevel.length)
+        ...countryLevel.slice(shownCountryLevel.length),
+        ...naming.slice(shownNaming.length)
       ];
 
       const showDescription = detail === 'full' || feed?.descriptionAtStandard === true;
@@ -1484,7 +1551,7 @@ async function handleNationalCapAlerts(
             }
           : undefined;
       // Counted over the blocks printed below, never over the remainder, whose times are not shown.
-      const shown = [...shownMatched, ...shownCountryLevel];
+      const shown = [...shownMatched, ...shownCountryLevel, ...shownNaming];
       const corrected = shown.filter(warning => warning.issued !== undefined).length;
       if (corrected > 0) {
         output += correctedTimesLine(corrected, shown.length);
@@ -1527,6 +1594,18 @@ async function handleNationalCapAlerts(
         }
       }
 
+      if (shownNaming.length > 0) {
+        output += `**Also in force, naming ${namedAs} but not drawn over this point:**\n\n`;
+        for (const warning of shownNaming) {
+          // The description is where these warnings name the place, so it is printed at standard too.
+          output += renderNationalCapWarning(warning, detail, true);
+        }
+      } else if (naming.length > 0) {
+        // The other two blocks used the whole display cap; without this line the fact would be lost.
+        output += `*${naming.length} further warning${naming.length > 1 ? 's' : ''} naming ${namedAs}, not drawn over this point, `;
+        output += `${naming.length > 1 ? 'are' : 'is'} counted in the remainder below.*\n\n`;
+      }
+
       if (remainder.length > 0) {
         output += remainderNote(remainder, 'warning', detail, capSeverityRank);
       }
@@ -1540,9 +1619,7 @@ async function handleNationalCapAlerts(
         const hasTranslation = shown.some(
           warning => (translationsOf.get(warning)?.length ?? 0) > 0
         );
-        output += showDescription
-          ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link${hasTranslation ? ' and the full text of each translation' : ''}.*\n\n`
-          : `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
+        output += standardDetailHint(showDescription, hasTranslation);
       }
     }
   }

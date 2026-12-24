@@ -106,7 +106,11 @@ const EDGES: Array<[string, string, number, number, number, number]> = [
 
 describe('unservedAlertPlace', () => {
   it.each(LISTED)('%s: name and reason', (_place, code, latitude, longitude, name) => {
-    expect(unservedAlertPlace(code, latitude, longitude)).toEqual({ name, reason: REASONS[name] });
+    expect(unservedAlertPlace(code, latitude, longitude)).toEqual({
+      name,
+      reason: REASONS[name],
+      ...(code === 'ar' ? { namedAs: FUEGO } : {})
+    });
   });
 
   it.each(NOT_LISTED)('%s is not listed', (_place, code, latitude, longitude) => {
