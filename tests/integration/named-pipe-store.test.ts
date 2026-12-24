@@ -173,6 +173,8 @@ describe.skipIf(process.platform === 'win32')('a named pipe in place of a file o
 
       const list = await server.callTool('list_saved_locations', {});
       expect(list.text).toContain('Seattle, WA');
+      // The help text of an empty list names Seattle too.
+      expect(list.text).toContain('**Total:** 1 location');
       expect(list.isError).toBeUndefined();
       await server.stop();
     },

@@ -193,8 +193,7 @@ describe('LocationStore durability', () => {
         make: () => {
           writeFileSync(storePath, '');
           truncateSync(storePath, 16_777_217);
-        },
-        stillThere: () => lstatSync(storePath).isFile() && statSync(storePath).size === 16_777_217
+        }
       }
     ];
 

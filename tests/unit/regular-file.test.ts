@@ -155,6 +155,9 @@ describe('the size limit', () => {
       stats.size = 10;
       return stats;
     }) as typeof fstatSync);
+    // A short first read: two reads, each within the limit, pass it together.
+    vi.mocked(readSync).mockImplementationOnce(((fd: number, buffer: Buffer) =>
+      actualFs.readSync(fd, buffer, 0, 600, null)) as typeof readSync);
 
     expect(reasonOf(file)).toBe('too-large');
   });
