@@ -443,8 +443,8 @@ that names the other sources.
 For some places NWS gives a station list with no station in it (as in much of south
 and west Alaska in December 2026). The server then asks for the stations of the NWS
 forecast office of that place and shows the nearest one within 25 km (15.5 mi), with
-its name and distance:
-`NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.`
+its name, distance and height above sea level:
+`NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point, elevation 138ft.`
 Only a report from the last 6 hours with a temperature is used. When the nearest
 station has none, a farther one within 25 km can answer, and a note names both. When
 no station qualifies, or the office's list cannot be read, `"auto"` answers from
@@ -849,17 +849,10 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
     note above the data. When NOAA does not cover the point (for example Toronto, inside the US
     routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
     When the point resolved at NOAA but its station list or observations request then fails, or the
-    list cannot be read, it says
+    list names no station or cannot be read, it says
     `NOAA could not provide its observations for this location; showing Open-Meteo model data instead.`
     A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
     There is no MET Norway step on this tool.
-  - When NWS gives a station list with no station in it (as in much of south and west Alaska in
-    December 2026), the rows come from the nearest station of the NWS forecast office within 25 km
-    (15.5 mi), and a line under the heading names it:
-    `NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.`
-    With no station that near, with an office list that cannot be read, when the station's rows
-    fail in any way (a rate limit or a 5xx too), or when it has no row with a temperature, the
-    Open-Meteo archive answers with the note above
 
 - **Older than 7 days**: Uses Open-Meteo Historical Weather API
   - ✓ No API token required
