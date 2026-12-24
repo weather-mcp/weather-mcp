@@ -45,6 +45,8 @@ const ONE_NAMES =
   '⚠️ **1 active warning names Tierra del Fuego, but its drawn area does not cover this point. It may apply here. This is not an all-clear.**\n\n';
 const twoOrMore = (count: number): string =>
   `⚠️ **${count} active warnings name Tierra del Fuego, but their drawn areas do not cover this point. They may apply here. This is not an all-clear.**\n\n`;
+const JOINED = (warnings: number, entries: number): string =>
+  `*${warnings} warnings with the same text are shown as ${entries}.*\n\n`;
 const REASON =
   "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.*\n\n";
 const CORRECTED =
@@ -132,6 +134,7 @@ describe("SMN's five documents of 2026-12-22", () => {
     expect(await ask(USHUAIA, smn(DOCUMENTS))).toBe(
       HEAD +
         ONE_NAMES +
+        JOINED(5, 1) +
         `*Checked against SMN Argentina's public CAP feed — 5 active warnings in Argentina, none drawn over this point. ${REASON}` +
         CORRECTED +
         SMN_BLOCK +
@@ -145,6 +148,7 @@ describe("SMN's five documents of 2026-12-22", () => {
     expect(await ask(USHUAIA, smn(DOCUMENTS), 'full')).toBe(
       HEAD +
         ONE_NAMES +
+        JOINED(5, 1) +
         `*Checked against SMN Argentina's public CAP feed — 5 active warnings in Argentina, none drawn over this point. ${REASON}` +
         CORRECTED +
         SMN_BLOCK +
@@ -158,6 +162,7 @@ describe("SMN's five documents of 2026-12-22", () => {
     expect(await ask(USHUAIA, smn(DOCUMENTS), 'summary')).toBe(
       HEAD +
         ONE_NAMES +
+        JOINED(5, 1) +
         `*Checked against SMN Argentina's public CAP feed — 5 active warnings in Argentina, none drawn over this point. ${REASON}` +
         '**Naming Tierra del Fuego, not drawn over this point:** Moderate: 1\n\n' +
         COUNTS_ONLY +
@@ -170,7 +175,7 @@ describe("SMN's five documents of 2026-12-22", () => {
     other[2] = other[2].replace('Evit&#xE1; salir', 'Qued&#xE1;te en casa');
     expect(other[2]).not.toBe(DOCUMENTS[2]);
     const text = await ask(USHUAIA, smn(other));
-    expect(text).toContain(HEAD + twoOrMore(2));
+    expect(text).toContain(HEAD + twoOrMore(2) + JOINED(4, 1) + '*Checked');
     expect(text.match(/🟡 \*\*Lluvias\*\*/g)).toHaveLength(2);
     expect(text).toContain('Quedáte en casa');
   });
@@ -180,6 +185,7 @@ describe("SMN's five documents of 2026-12-22", () => {
       HEAD +
         '⚠️ *1 alert in the SMN Argentina feed could not be loaded and is not shown — this is not an all-clear for those alerts.*\n\n' +
         ONE_NAMES +
+        JOINED(2, 1) +
         "*Checked against SMN Argentina's public CAP feed — 2 active warnings in Argentina, none drawn over this point. " +
         'The 1 alert above could not be read, so this is not a full all-clear.*\n\n' +
         CORRECTED +
@@ -332,6 +338,17 @@ describe('nothing drawn over Ushuaia', () => {
     expect(full).not.toContain('more warnings');
   });
 
+  it('26 warnings: 25 at full and one counted; all counted at summary', async () => {
+    const list = [...naming(25), warning({ identifier: 'last', event: 'Ultimo', severity: 'Minor' })];
+    const full = await ask(USHUAIA, feedOf(list), 'full');
+    expect(full.match(/🟠 \*\*Nombrado/g)).toHaveLength(25);
+    expect(full).not.toContain('Ultimo');
+    expect(full).toContain('*…and 1 more warning, mostly Minor.*\n\n');
+    expect(await ask(USHUAIA, feedOf(list), 'summary')).toContain(
+      '**Naming Tierra del Fuego, not drawn over this point:** Severe: 25 | Minor: 1\n\n'
+    );
+  });
+
   it('another listed place shows no such list: Fernando de Noronha', async () => {
     const drawn = warning({ countryCode: 'br', description: 'Fernando de Noronha.', polygons: [ringAround(RECIFE)] });
     const text = await ask(NORONHA, feedOf([drawn]), 'standard', 'br');
@@ -340,7 +357,94 @@ describe('nothing drawn over Ushuaia', () => {
   });
 });
 
+describe('warnings that differ only in the headline or the area', () => {
+  // Both name the place, and only one of the two texts says that Ushuaia is meant.
+  const pair = (one: Partial<NationalCapWarning>, two: Partial<NationalCapWarning>): NationalCapWarning[] => [
+    warning({ identifier: 'one', ...one }),
+    warning({ identifier: 'two', ...two })
+  ];
+  const headlines = pair({ headline: 'Tierra del Fuego: Río Grande' }, { headline: 'Tierra del Fuego: Ushuaia' });
+  const areas = pair({ areaDesc: ['TIERRA DEL FUEGO: RIO GRANDE'] }, { areaDesc: ['TIERRA DEL FUEGO: USHUAIA'] });
+
+  describe.each(['standard', 'full'])('at %s', detail => {
+    it.each([
+      ['as listed', headlines],
+      ['the other way round', [...headlines].reverse()]
+    ])('two headlines are two entries, %s', async (_order, list) => {
+      const text = await ask(USHUAIA, feedOf(list), detail);
+      expect(text).toContain(twoOrMore(2) + '*Checked');
+      expect(text).toContain('**Headline:** Tierra del Fuego: Río Grande\n');
+      expect(text).toContain('**Headline:** Tierra del Fuego: Ushuaia\n');
+      expect(text).not.toContain('with the same text');
+    });
+
+    it.each([
+      ['as listed', areas, 'TIERRA DEL FUEGO: RIO GRANDE; TIERRA DEL FUEGO: USHUAIA'],
+      ['the other way round', [...areas].reverse(), 'TIERRA DEL FUEGO: USHUAIA; TIERRA DEL FUEGO: RIO GRANDE']
+    ])('two areas are one entry with both, %s', async (_order, list, printed) => {
+      const text = await ask(USHUAIA, feedOf(list), detail);
+      expect(text).toContain(ONE_NAMES + JOINED(2, 1) + '*Checked');
+      expect(text).toContain(`**Area:** ${printed}\n`);
+      expect(text.match(/🟠 \*\*Viento/g)).toHaveLength(1);
+    });
+  });
+
+  it('beside a matched warning: the line under the heading, and both areas', async () => {
+    const text = await ask(USHUAIA, feedOf([...overUshuaia(1), ...areas]));
+    expect(text).toContain(`${block('Encima 0')}${ALSO}${JOINED(2, 1)}🟠 **Viento**\n`);
+    expect(text).toContain('**Area:** TIERRA DEL FUEGO: RIO GRANDE; TIERRA DEL FUEGO: USHUAIA\n');
+  });
+
+  it('two groups and a single one: the line counts the joined ones only', async () => {
+    const list = [
+      ...areas,
+      ...pair({ event: 'Nieve' }, { event: 'Nieve' }).map((one, i) => ({ ...one, identifier: `n${i}` })),
+      warning({ identifier: 'z', event: 'Zonda' })
+    ];
+    expect(await ask(USHUAIA, feedOf(list))).toContain(
+      twoOrMore(3) + JOINED(4, 2) + "*Checked against SMN Argentina's public CAP feed — 5 active warnings in Argentina"
+    );
+  });
+
+  it('a cut index has the line too', async () => {
+    expect(await ask(USHUAIA, feedOf(areas, { indexTrimmed: true }))).toContain(ONE_NAMES + JOINED(2, 1) + '*Checked');
+  });
+
+  it('summary beside a matched warning: the line under the naming counts', async () => {
+    expect(await ask(USHUAIA, feedOf([...overUshuaia(1), ...areas]), 'summary')).toBe(
+      HEAD +
+        '⚠️ **1 active warning matched to your location**\n\n' +
+        '**Matched to your location:** Severe: 1\n\n**Naming Tierra del Fuego, not drawn over this point:** Severe: 1\n\n' +
+        JOINED(2, 1) +
+        COUNTS_ONLY +
+        FOOTER
+    );
+  });
+});
+
 describe('beside a warning that covers Ushuaia', () => {
+  const PAIS = warning({ identifier: 'p', event: 'Pais', description: 'x', polygons: [] });
+
+  it('summary: country-level and naming counts are two paragraphs', async () => {
+    expect(await ask(USHUAIA, feedOf([PAIS, ...naming(2)]), 'summary')).toBe(
+      HEAD +
+        '**Country-level (no usable geometry):** Severe: 1\n\n**Naming Tierra del Fuego, not drawn over this point:** Severe: 2\n\n' +
+        COUNTS_ONLY +
+        FOOTER
+    );
+  });
+
+  it.each([
+    ['standard', 8],
+    ['full', 23]
+  ])('%s: %i matched and one country-level leave room for one of two naming ones', async (detail, count) => {
+    const text = await ask(USHUAIA, feedOf([...overUshuaia(count), PAIS, ...naming(2)]), detail);
+    expect(text.match(/🟠 \*\*Encima/g)).toHaveLength(count);
+    expect(text.match(/🟠 \*\*Pais/g)).toHaveLength(1);
+    expect(text.match(/🟠 \*\*Nombrado/g)).toHaveLength(1);
+    expect(text).toContain('*…and 1 more warning, mostly Severe.');
+  });
+
   it('a matched one: its block as before, then the naming one', async () => {
     expect(await ask(USHUAIA, feedOf([...naming(1), ...overUshuaia(1)]))).toBe(
       HEAD +
@@ -363,7 +467,7 @@ describe('beside a warning that covers Ushuaia', () => {
     expect(await ask(USHUAIA, feedOf([...naming(2), ...overUshuaia(1)]), 'summary')).toBe(
       HEAD +
         '⚠️ **1 active warning matched to your location**\n\n' +
-        '**Matched to your location:** Severe: 1\n**Naming Tierra del Fuego, not drawn over this point:** Severe: 2\n\n' +
+        '**Matched to your location:** Severe: 1\n\n**Naming Tierra del Fuego, not drawn over this point:** Severe: 2\n\n' +
         COUNTS_ONLY +
         FOOTER
     );
@@ -432,13 +536,16 @@ describe('warningNames', () => {
 describe('joinEqualWarnings', () => {
   const first = warning({ identifier: 'first', onset: '2026-12-24T09:00:00-03:00', instruction: 'x' });
 
-  it('the first of equal ones stays, whatever its id, area and send time', () => {
+  it('the first of equal ones stays, whatever its id and send time, with the areas of all', () => {
     const second = { ...first, identifier: 'second', areaDesc: ['Otra'], sent: '2026-12-24T07:00:00-03:00' };
-    expect(joinEqualWarnings([first, second])).toEqual([first]);
+    expect(joinEqualWarnings([first, second])).toEqual([{ warning: { ...first, areaDesc: ['Otra'] }, count: 2 }]);
+    // The cached warning is not written.
+    expect(first.areaDesc).toEqual([]);
   });
 
   it.each<[string, Partial<NationalCapWarning>]>([
     ['event', { event: 'Nieve' }],
+    ['headline', { headline: 'Nieve' }],
     ['severity', { severity: 'Minor' }],
     ['onset', { onset: '2026-12-24T10:00:00-03:00' }],
     ['expires', { expires: '2026-12-26T06:00:00-03:00' }],
@@ -451,6 +558,11 @@ describe('joinEqualWarnings', () => {
 
   it('two absent fields are equal', () => {
     const bare = { ...first, instruction: undefined };
-    expect(joinEqualWarnings([bare, { ...bare, identifier: 'second' }])).toEqual([bare]);
+    expect(joinEqualWarnings([bare, { ...bare, identifier: 'second' }])).toEqual([{ warning: bare, count: 2 }]);
+  });
+
+  it('each area text once, in the order of the list', () => {
+    const list = [['A', 'B'], ['B'], ['C', 'A']].map((areaDesc, i) => ({ ...first, identifier: `${i}`, areaDesc }));
+    expect(joinEqualWarnings(list).map(entry => [entry.warning.areaDesc, entry.count])).toEqual([[['A', 'B', 'C'], 3]]);
   });
 });

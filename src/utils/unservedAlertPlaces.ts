@@ -123,23 +123,36 @@ export function warningNames(warning: NationalCapWarning, name: string): boolean
   );
 }
 
+/** One entry of the naming list, and how many warnings it stands for. */
+export interface JoinedWarning {
+  warning: NationalCapWarning;
+  count: number;
+}
+
 /**
  * One entry for each group of warnings that say the same: SMN sent one text in 20 documents, each
- * with an area of its own. Equal means the same event, severity, onset, expiry, description and
- * instruction; an absent field equals an absent field only. The first of a group stays, so the order
- * of the list stays.
+ * with an area of its own. Equal means the same event, headline, severity, onset, expiry,
+ * description and instruction; an absent field equals an absent field only. The first of a group
+ * stays, so the order of the list stays, and it carries each different area text of the whole group,
+ * because the place can be named in the area text alone. The given warnings are never written.
  */
-export function joinEqualWarnings(warnings: readonly NationalCapWarning[]): NationalCapWarning[] {
-  const seen = new Set<string>();
-  return warnings.filter(({ event, severity, onset, expires, description, instruction }) => {
+export function joinEqualWarnings(warnings: readonly NationalCapWarning[]): JoinedWarning[] {
+  const groups = new Map<string, NationalCapWarning[]>();
+  for (const warning of warnings) {
+    const { event, headline, severity, onset, expires, description, instruction } = warning;
     // Each value in a list of its own: `JSON.stringify` writes a missing one as `null` (G336).
     const key = JSON.stringify(
-      [event, severity, onset, expires, description, instruction].map(value => (value === undefined ? [] : [value]))
+      [event, headline, severity, onset, expires, description, instruction].map(value => (value === undefined ? [] : [value]))
     );
-    if (seen.has(key)) {
-      return false;
+    const group = groups.get(key);
+    if (group) {
+      group.push(warning);
+    } else {
+      groups.set(key, [warning]);
     }
-    seen.add(key);
-    return true;
-  });
+  }
+  return [...groups.values()].map(group => ({
+    warning: group.length === 1 ? group[0] : { ...group[0], areaDesc: [...new Set(group.flatMap(one => one.areaDesc))] },
+    count: group.length
+  }));
 }

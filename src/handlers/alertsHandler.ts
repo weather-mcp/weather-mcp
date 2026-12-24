@@ -1170,6 +1170,17 @@ function namingHeadline(count: number, name: string): string {
     : `⚠️ **1 active warning names ${name}, but its drawn area does not cover this point. It may apply here. This is not an all-clear.**\n\n`;
 }
 
+/**
+ * How many warnings the joined entries stand for, so that "1 active warning names" does not seem to
+ * contradict the number of messages. Entries that stand for one warning are not in it; '' for none.
+ */
+function joinedWarningsLine(counts: readonly number[]): string {
+  const joined = counts.filter(count => count > 1);
+  return joined.length > 0
+    ? `*${joined.reduce((sum, count) => sum + count, 0)} warnings with the same text are shown as ${joined.length}.*\n\n`
+    : '';
+}
+
 const COUNTS_ONLY_LINE =
   '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n';
 
@@ -1343,7 +1354,9 @@ async function handleNationalCapAlerts(
   // Warnings that name this place in their text and draw another one. They may apply here, so they
   // are shown. Empty everywhere but at a place with `namedAs`, and then every text is the usual one.
   const namedAs = unserved?.namedAs;
-  const naming = namedAs === undefined ? [] : joinEqualWarnings(undrawn.filter(warning => warningNames(warning, namedAs)));
+  const joinedNaming = namedAs === undefined ? [] : joinEqualWarnings(undrawn.filter(warning => warningNames(warning, namedAs)));
+  const naming = joinedNaming.map(entry => entry.warning);
+  const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1445,7 +1458,7 @@ async function handleNationalCapAlerts(
     // one threshold further along. The same holds when everything was read and the end of a warning
     // elsewhere is not certain; then the headline does not say that something was not read.
     if (namedAs !== undefined && naming.length > 0) {
-      output += namingHeadline(naming.length, namedAs);
+      output += namingHeadline(naming.length, namedAs) + joinedLine;
     } else {
       output += unavailableCount > 0 || unreadLanguages.length > 0
         ? `ℹ️ **No alert covering your location among those that could be read.**\n\n`
@@ -1467,7 +1480,7 @@ async function handleNationalCapAlerts(
     // for this point. A trimmed set is never used for exclusion (G8), so no ✅.
     // Its own sentence: the unavailable one above would print a zero count.
     output += namedAs !== undefined && naming.length > 0
-      ? namingHeadline(naming.length, namedAs)
+      ? namingHeadline(naming.length, namedAs) + joinedLine
       : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}; ${beyondCap} were not checked.*\n\n`;
@@ -1498,7 +1511,7 @@ async function handleNationalCapAlerts(
       if (unserved) {
         const scope = warnings.length > 0 ? notDrawnScope : quiet;
         output += namedAs !== undefined && naming.length > 0
-          ? namingHeadline(naming.length, namedAs)
+          ? namingHeadline(naming.length, namedAs) + joinedLine
           : unservedPlaceHeadline('weather alert');
         output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
         appendNamingOnly();
@@ -1516,7 +1529,11 @@ async function handleNationalCapAlerts(
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
-      output += renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming);
+      if (naming.length > 0) {
+        // Paragraphs of their own: Markdown would run the lines together (G233).
+        output += `\n${renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming)}`;
+        output += joinedLine === '' ? '' : `\n${joinedLine.trimEnd()}\n`;
+      }
       if (showUndrawn) {
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
@@ -1595,7 +1612,7 @@ async function handleNationalCapAlerts(
       }
 
       if (shownNaming.length > 0) {
-        output += `**Also in force, naming ${namedAs} but not drawn over this point:**\n\n`;
+        output += `**Also in force, naming ${namedAs} but not drawn over this point:**\n\n${joinedLine}`;
         for (const warning of shownNaming) {
           // The description is where these warnings name the place, so it is printed at standard too.
           output += renderNationalCapWarning(warning, detail, true);
