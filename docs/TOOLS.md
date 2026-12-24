@@ -512,7 +512,7 @@ What's the weather right now in Tokyo?
 - Current temperature, humidity, wind, pressure
 - Heat index or wind chill (when applicable)
 - 24-hour temperature range
-- Recent precipitation: the last 1, 3 and 6 hours, each when the station sent a value. `trace` means that the station recorded precipitation too small to show in your unit. A period that the station sent no value for has no line, and no line does not prove that it was dry
+- Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. `trace` means that the station recorded precipitation too small to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry
 - Cloud cover and visibility (the visibility descriptor — `clear`, `haze/mist`, `fog`, `dense fog` — is keyed on the figure **as displayed**, **in the unit the report prints**, so it follows the km figure under metric preferences rather than a hidden miles value)
 - Snow depth on ground (when available)
 - Climate normals comparison (when `include_normals=true`), plus the US record high/low for today's date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
