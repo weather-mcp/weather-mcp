@@ -11779,6 +11779,24 @@ heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaF
 
 ---
 
+## G334 — Luxon and `toLocaleString` write in the language of the computer
+
+**Found:** 2026-12-24, host-locale. **Trigger:** formatting a date, a time or a number for an answer, or testing one.
+
+**Rule:** name the locale (`en-US`) at every call. Without it, `12h` gives 24-hour times on a German or British computer, and a language setting that is
+not valid turns the answer into an error. A test that compares dates passes on an en-US computer whatever the code does, so run the date tests under
+`de_DE` and `en_GB` too.
+
+**A source scan can miss the call that it looks for.** One that strips strings first hides a call inside a template literal, and a comment between the
+name and the bracket hides one too. Give the scan a fixture of each form.
+
+**A local `--import` preload needs a file URL,** not a path (codex, plan review).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/host-locale-calls.test.ts`. Evidence: 169 of 169 answers equal in every language tested, 77
+different on the old code under `de_DE`.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

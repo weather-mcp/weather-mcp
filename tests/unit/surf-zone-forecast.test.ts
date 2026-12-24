@@ -1012,7 +1012,7 @@ describe('surf zone forecast: refusals', () => {
 });
 
 describe('surf zone forecast: the block', () => {
-  /** Only the time stamp is built, because its form follows the host's locale; the rest is literal. */
+  /** Only the time stamp is built, in US English on every computer; the rest is literal. */
   function stamp(iso: string, timeZone: string): string {
     const at = DateTime.fromISO(iso, { zone: timeZone });
     return `${at.toLocaleString(DateTime.DATETIME_MED)} ${at.offsetNameShort}`.replace(/[\u202F\u00A0\u2009]/g, ' ');

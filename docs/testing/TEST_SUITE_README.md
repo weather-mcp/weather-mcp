@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 25,854 |
+| **Total Tests** | 25,881 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -45,8 +45,8 @@ scripts/lib/collect-test-count.sh
 
 | Project | Directory | Setup files | Network | Server settings of the shell |
 |---|---|---|---|---|
-| `unit` | `tests/unit/` | `tests/setup/clean-env.ts`, `tests/setup/no-network.ts` | none (`EUNITNET`) | cleared |
-| `integration` | `tests/integration/` | `tests/setup/clean-env.ts`, `tests/setup/loopback-only.ts` | loopback only (`ENONLOOPBACK` otherwise) | cleared |
+| `unit` | `tests/unit/` | `tests/setup/clean-env.ts`, `tests/setup/locale.ts`, `tests/setup/no-network.ts` | none (`EUNITNET`) | cleared |
+| `integration` | `tests/integration/` | `tests/setup/clean-env.ts`, `tests/setup/locale.ts`, `tests/setup/loopback-only.ts` | loopback only (`ENONLOOPBACK` otherwise) | cleared |
 | `live` | `tests/live/` | none | real upstreams | kept (its optional keys come from there) |
 
 The `integration` guard is in-process. A child process a test spawns is not covered.
@@ -57,7 +57,12 @@ Offline tests give the same result in any shell. Before each test file,
 `GOOGLE_POLLEN_`, `GOOGLE_WEATHER_` or `DOTENV_`. A test that needs a setting sets it itself. When
 the server starts to read a variable that this list does not cover, `tests/unit/clean-env.test.ts`
 fails: add its prefix. No setup file may import from `src/`, because the config modules read the
-environment when they load.
+environment when they load. The one exception is `tests/setup/locale.ts`, which imports
+`src/config/locale.ts`: that module imports only Luxon and reads no setting.
+
+Offline tests also give the same result in every language of the computer. `tests/setup/locale.ts`
+sets Luxon to US English, as the server does; `live` does not load it.
+`tests/integration/host-locale.test.ts` checks the server itself, in child processes in five languages.
 
 ---
 
@@ -288,7 +293,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 25,854 total tests
+- ✅ 25,881 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals

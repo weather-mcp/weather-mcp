@@ -230,7 +230,8 @@ tests/
 
 `npm test` runs the `unit` and `integration` projects and makes no non-loopback connection. The
 `integration` guard is in-process: a child that a test spawns is not covered, so give it loopback-only
-targets. The documented test count is every declared test, `live` included, collected without running
+targets. Both projects load `tests/setup/locale.ts`, so they give one result whatever the computer's
+language. The documented test count is every declared test, `live` included, collected without running
 any (`scripts/lib/collect-test-count.sh`).
 
 Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-routing.test.ts`). When a change must leave an existing path untouched, the existing test file for that path is the **lock** — it should pass unedited; if you have to edit it, the path changed.
@@ -741,7 +742,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.101.3 — Production Ready ✅
-- **Test Coverage:** 25,854 tests, 100% pass rate
+- **Test Coverage:** 25,881 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

@@ -10,8 +10,10 @@
  * A child process that a test starts inherits the cleaned environment.
  *
  * No setup file may import from `src/`: the config modules read the environment when they load,
- * which could be before this file has run. `tests/unit/clean-env.test.ts` holds that rule, and
- * fails when the server reads a variable that this list would leave in place.
+ * which could be before this file has run. The one exception is `tests/setup/locale.ts`, which
+ * imports `src/config/locale.ts`: that module imports only Luxon and reads no setting.
+ * `tests/unit/clean-env.test.ts` holds that rule, and fails when the server reads a variable that
+ * this list would leave in place.
  */
 
 export const SERVER_SETTING_PREFIXES: readonly string[] = [
