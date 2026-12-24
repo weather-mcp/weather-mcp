@@ -75,7 +75,7 @@ import {
   type MeteoSwissSectionParts,
   type MeteoSwissSectionProduct
 } from '../utils/meteoSwissObserved.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -321,7 +321,7 @@ export function startMeteoSwissSection(
   if (!isInMeteoSwissBox(latitude, longitude)) return noSection();
   const supplied =
     typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' ? resolvedCountryCode : undefined;
-  if (supplied !== undefined && supplied.toLowerCase() !== 'ch') return noSection();
+  if (isKnownOtherCountry(supplied, 'ch')) return noSection();
 
   let context: SectionContext;
   try {

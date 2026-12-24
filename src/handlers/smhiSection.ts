@@ -65,7 +65,7 @@ import {
   type SmhiSectionParts,
   type SmhiSectionProduct
 } from '../utils/smhiObserved.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -264,7 +264,7 @@ export async function buildSmhiSection(
   if (!isInSmhiBox(latitude, longitude)) return '';
   const supplied =
     typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' ? resolvedCountryCode : undefined;
-  if (supplied !== undefined && supplied.toLowerCase() !== 'se') return '';
+  if (isKnownOtherCountry(supplied, 'se')) return '';
 
   let context: SectionContext;
   try {

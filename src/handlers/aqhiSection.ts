@@ -11,16 +11,19 @@
  * **Routing, in this order** (Pattern 8; each step ends with `''` when it fails):
  * 1. `isInCanadaGaugeBox` — a request filter only, never rendered (G53). Outside
  *    it: no ECCC request and no country lookup.
- * 2. The nearest AQHI community within 25 km over the whole cached list. None:
- *    no country lookup, so a northern-US point pays one cached list read.
- * 3. The country is `ca` — a positive test, never `!== 'us'`. A supplied code
- *    short-circuits the lookup and steps 1-2 already passed, so the code always
+ * 2. A supplied country code that is not `ca`, in any casing: the same. An empty
+ *    or missing code goes on.
+ * 3. The nearest AQHI community within 25 km over the whole cached list. None:
+ *    no country lookup, so a northern-US point whose country is not known pays
+ *    one cached list read.
+ * 4. The country is `ca` — a positive test, never `!== 'us'`. A supplied code
+ *    short-circuits the lookup and steps 1 and 3 already passed, so the code always
  *    carries the geography (G99). No Nominatim service and no code, a failed
  *    lookup, `us` or any other code: no section.
- * 4. The observation and the forecast for that community, concurrently, each
+ * 5. The observation and the forecast for that community, concurrently, each
  *    classified at read time against `Date.now()`; a rejected part is `failed`.
  *
- * **The wait.** Steps 2-5 run under `runBoundedSection` with `AQHI_SECTION_WAIT_MS`, started after the steps before
+ * **The wait.** Steps 3-6 run under `runBoundedSection` with `AQHI_SECTION_WAIT_MS`, started after the steps before
  * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
  * missing section; its header states them. A late answer is still cached for the next call.
  *
@@ -44,7 +47,7 @@ import {
 } from '../utils/ecccAqhi.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
@@ -108,7 +111,7 @@ async function aqhiSectionWork(
   resolvedCountryCode: string | undefined,
   state: WaitState
 ): Promise<string> {
-  // 2. The nearest community within 25 km. None: no country lookup.
+  // 3. The nearest community within 25 km. None: no country lookup.
   let stations: AqhiCommunity[];
   try {
     ({ stations } = await service.getStations());
@@ -120,11 +123,11 @@ async function aqhiSectionWork(
   const nearest = nearestAqhiCommunity(stations, latitude, longitude);
   if (nearest === null) return '';
 
-  // 3. Country is `ca`, a positive test. The resolver warns on a failed lookup itself.
+  // 4. Country is `ca`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
   if (countryCode?.toLowerCase() !== 'ca') return '';
 
-  // 4. Both parts concurrently, classified at read time.
+  // 5. Both parts concurrently, classified at read time.
   const id = nearest.community.id;
   const [observationResult, forecastResult] = await Promise.allSettled([
     service.getLatestObservation(id),
@@ -150,7 +153,7 @@ async function aqhiSectionWork(
     });
   }
 
-  // 5. Render: the point's zone (S7) and the env-default units (S8; the tool has no unit parameters).
+  // 6. Render: the point's zone (S7) and the env-default units (S8; the tool has no unit parameters).
   return formatAqhiSection(
     { community: nearest.community, distanceKm: nearest.distanceKm, observation, forecast },
     resolveUnitPreferences(undefined),
@@ -174,6 +177,8 @@ export async function buildAqhiSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInCanadaGaugeBox(latitude, longitude)) return '';
+  // 2. A known country that is not Canada sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'ca')) return '';
 
   return runBoundedSection(
     AQHI_SECTION_WAIT_MS,
