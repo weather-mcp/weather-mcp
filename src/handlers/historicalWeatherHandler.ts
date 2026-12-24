@@ -113,6 +113,9 @@ function strongestGustHeader(
   return `**Strongest gust:** ${Math.round(best)} ${windU}, ${formatTime(times[bestIndex])} (model value for the grid cell, not a measured peak)\n`;
 }
 
+/** How long after its local midnight a day with no station report is called new, not missing. */
+const NEW_DAY_MS = 2 * 60 * 60 * 1000;
+
 /** The instants of a range of calendar days in one zone, the end no later than `now`. */
 function localRange(
   startDate: string,
@@ -516,6 +519,18 @@ export async function handleGetHistoricalWeather(
       }, resolved);
 
       if (!observations.features || observations.features.length === 0) {
+        // Just after local midnight the station has often sent nothing yet: the reasons above do not apply.
+        if (routingNow.getTime() - noaaRange.start.getTime() < NEW_DAY_MS) {
+          const clock = formatNamedDateTimeInZone(routingNow, prefs.timeFormat, noaaRange.timeZone);
+          return prependLocationLine({
+            content: [
+              {
+                type: 'text' as const,
+                text: `No observations yet for ${start_date.split('T')[0]}. That day began less than 2 hours ago at this location (it is ${clock} there, ${noaaRange.timeZone}), and NOAA has no report from the station for it yet. Most stations report about once an hour, so try again later.`
+              }
+            ]
+          }, resolved);
+        }
         return noObservationsResult();
       }
 
@@ -589,13 +604,14 @@ export async function handleGetHistoricalWeather(
           output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
         }
 
-        if (props.relativeHumidity?.value != null) {
+        // The type check upstream lets an overflowing JSON number (1e400) through as Infinity.
+        if (props.relativeHumidity?.value != null && Number.isFinite(props.relativeHumidity.value)) {
           output += `- **Humidity:** ${Math.round(props.relativeHumidity.value)}%\n`;
         }
 
         // Sea-level pressure, as in the Open-Meteo rows; NOAA sends it in pascals. Never
         // `barometricPressure`, which is another quantity.
-        if (props.seaLevelPressure?.value != null) {
+        if (props.seaLevelPressure?.value != null && Number.isFinite(props.seaLevelPressure.value)) {
           output += `- **Pressure:** ${formatPressureFromPa(props.seaLevelPressure.value, prefs)}\n`;
         }
 

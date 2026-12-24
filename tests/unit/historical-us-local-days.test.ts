@@ -321,6 +321,15 @@ describe('D5: humidity and pressure', () => {
     expect((await row({ barometricPressure, seaLevelPressure: FULL.seaLevelPressure })).block).toEqual(['- **Pressure:** 29.60 inHg']);
   });
 
+  it('a number that overflows prints no line', async () => {
+    // Raw text: JSON.stringify(Infinity) gives null.
+    const overflow = JSON.parse(
+      '{"temperature":{"value":5,"unitCode":"wmoUnit:degC"},"relativeHumidity":{"value":1e400},"seaLevelPressure":{"value":1e400}}'
+    ) as Record<string, unknown>;
+    expect(overflow.relativeHumidity).toEqual({ value: Infinity });
+    expect((await row(overflow)).block).toEqual(['- **Temperature:** 41°F']);
+  });
+
   it('a value of the wrong type prints no line and is named in the one warn', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     try {
@@ -334,6 +343,32 @@ describe('D5: humidity and pressure', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe('a day that has just begun and has no report yet', () => {
+  const TODAY = { ...DENVER, ...days('2026-12-24') };
+
+  it('says so, with the time at the place, and gives no other reason', async () => {
+    const text = await ask(makeSpies(), '2026-12-24T07:07:00Z', TODAY);
+    expect(text).toContain(
+      'No observations yet for 2026-12-24. That day began less than 2 hours ago at this location (it is Dec 24, 2026, 12:07 AM there, America/Denver), and NOAA has no report from the station for it yet.'
+    );
+    expect(text).not.toContain('This may occur because');
+  });
+
+  it('ends 2 hours after local midnight', async () => {
+    expect(await ask(makeSpies(), '2026-12-24T08:59:59.999Z', TODAY)).toContain('No observations yet for 2026-12-24.');
+    const after = await ask(makeSpies(), '2026-12-24T09:00:00Z', TODAY);
+    expect(after).toContain('No historical observations found for the specified date range (2026-12-24 to 2026-12-24).');
+    expect(after).not.toContain('No observations yet');
+  });
+
+  it('is not said of a range that began earlier, or of a report that could not be read', async () => {
+    const earlier = await ask(makeSpies(), '2026-12-24T07:07:00Z', { ...DENVER, ...days('2026-12-23', '2026-12-24') });
+    expect(earlier).toContain('No historical observations found');
+    const unreadable = await ask(makeSpies([{ properties: { timestamp: 'x' } }]), '2026-12-24T07:07:00Z', TODAY);
+    expect(unreadable).toContain('No historical observations found');
   });
 });
 

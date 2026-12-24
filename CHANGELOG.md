@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A date that has not begun in the US.** In a US evening, asking for tomorrow gave rows from today. It is now refused, and the error names the current date at the location.
 - **The hour that comes twice.** When clocks go back, 1:05 AM comes twice and both headings were the same. Recent US rows now name the zone in that hour, as in "1:05 AM MDT" and "1:05 AM MST".
 - **Humidity and pressure in recent US rows.** The documentation promised both, but the rows had neither. They now show humidity, and sea-level pressure when the station sends it.
+- **Just after midnight in the US.** When the station had sent no report yet for a day that had just begun, the answer gave reasons that did not apply. It now says that the day began less than 2 hours ago and that there is no report yet.
 
 ## [1.100.20] - 2026-12-23
 
