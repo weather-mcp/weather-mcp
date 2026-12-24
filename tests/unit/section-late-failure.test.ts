@@ -152,3 +152,15 @@ describe('rip current, beyond the shared rows', () => {
     expect(info).not.toHaveBeenCalled();
   });
 });
+
+describe('swedish stations, a line written on the way', () => {
+  it('a list that fails inside the wait has its warn, and a later expiry still has its line', async () => {
+    const getStations = async (element: string): Promise<never> => {
+      if (element === 'precip') now += 60_000;
+      throw new Error('late');
+    };
+    expect(await buildSmhiSection({ getStations } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)).toBe('');
+    expect(warn.mock.calls.map(c => c[0])).toEqual(['Swedish station section omitted']);
+    expect(info.mock.calls).toEqual([['Swedish station section omitted: wait expired', { service: 'SMHI' }]]);
+  });
+});

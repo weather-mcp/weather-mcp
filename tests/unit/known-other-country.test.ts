@@ -10,7 +10,7 @@ describe('isKnownOtherCountry, for ca', () => {
     expect(isKnownOtherCountry(code, 'ca')).toBe(false);
   });
 
-  it.each([['us'], ['US']])('%s is a known other country', (code) => {
+  it.each([['us'], ['US'], [' ca ']])('%j is a known other country', (code) => {
     expect(isKnownOtherCountry(code, 'ca')).toBe(true);
   });
 });
