@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A smaller npm package.** It no longer holds the source maps, which point at files that the package does not have, nor the contributor commands for weather sources. It has about half as many files. No answer of the server changes.
+- **Internal:** tests now cover some paths of the alert, lightning, wildfire, sign-in and saved-location code that none reached before, and nine more files have a coverage floor.
+
 ### Fixed
 
 - **Past weather for today listed hours that had not happened yet.** Outside the US, and in the US when NOAA has no answer or the range starts more than 7 days ago, `get_historical_weather` gave a row for every hour until midnight under the title "Historical Weather Observations". Those later hours were a forecast, and the degree days, the strongest gust and the snow line counted them. The rows now end at the present hour of the place, the header counts only those rows, and a note says that the day is not over and that the newest hours are model values.
@@ -16,10 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The "5-day delay" in the rest of the documentation.** v1.102.1 corrected the error text and the client guide. The other pages now also say that it has values up to the present hour, and that the newest can still change. The error for a refused request no longer names "5 days ago" as the last valid date.
 - **One request fewer near the Canadian border.** `get_air_quality` no longer asks Environment Canada for its list of communities when a saved or geocoded place is known to be outside Canada, such as Detroit. The answer does not change.
 - **Real station reports for south and west Alaska.** NWS gives no station list for Anchorage, Kodiak, Bethel, Unalaska and the rest of that area, so current conditions came from a model there, and `source: "noaa"` was an error. The server now asks for the stations of the NWS forecast office and shows the nearest one within 25 km (15.5 mi), with its name, its distance, its height and the time of its report. A station that is farther away, has had no report for 6 hours or gives no temperature is not used: the answer is then the model with its note, as before. Recent past weather still comes from the Open-Meteo archive there. Nothing changes at a place that has a station list.
-
-### Changed
-
-- **A smaller npm package.** It no longer holds the source maps, which point at files that the package does not have, nor the contributor commands for weather sources. It has about half as many files. No answer of the server changes.
 
 ## [1.102.2] - 2026-12-24
 

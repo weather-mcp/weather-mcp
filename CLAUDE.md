@@ -239,7 +239,7 @@ Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-rout
 ### Testing Requirements
 
 - **Framework:** Vitest (configured in `package.json`)
-- **Coverage floors:** Eight files (`src/utils/cache.ts`, `validation.ts`, `units.ts`, `temperatureConversion.ts`, `unitFormat.ts`, `unitPreferences.ts`, `src/config/units.ts`, `src/errors/ApiError.ts`) each have a per-file floor at their 2026-12-09 coverage, rounded down (`vitest.config.ts` `coverage.thresholds`). `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required
+- **Coverage floors:** Seventeen files each have a per-file floor at their measured coverage, rounded down: eight measured on 2026-12-09 (`src/utils/cache.ts`, `validation.ts`, `units.ts`, `temperatureConversion.ts`, `unitFormat.ts`, `unitPreferences.ts`, `src/config/units.ts`, `src/errors/ApiError.ts`) and nine on 2026-12-24 (`src/handlers/alertsHandler.ts`, `lightningHandler.ts`, `wildfireHandler.ts`, `src/services/nationalCap.ts`, `noaa.ts`, `locationStore.ts`, `src/utils/capActiveFilter.ts`, `src/server/httpApp.ts`, `tokenVerifier.ts`) (`vitest.config.ts` `coverage.thresholds`). `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required
 - **Performance:** `npm test` takes about 20 s. Unit tests make no network connection and may write temp files. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
 - **No Flakiness:** Unit tests must be deterministic (pin percentile methods, clustering order, time zones)
 

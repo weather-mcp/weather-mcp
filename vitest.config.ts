@@ -68,8 +68,9 @@ export default defineConfig({
         '**/*.config.*',
         '**/tests/**',
       ],
-      // Floors measured 2026-12-09 and rounded down. A run below a floor fails;
-      // a rise is not required. CLAUDE.md "Coverage Target" names this.
+      // Floors measured 2026-12-09 (first eight) and 2026-12-24 (last nine) and rounded
+      // down. A run below a floor fails; a rise is not required. CLAUDE.md "Coverage
+      // floors" names this.
       thresholds: {
         'src/utils/cache.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
         'src/utils/validation.ts': { lines: 100, statements: 99, functions: 100, branches: 99 },
@@ -79,6 +80,15 @@ export default defineConfig({
         'src/utils/unitPreferences.ts': { lines: 96, statements: 94, functions: 100, branches: 92 },
         'src/config/units.ts': { lines: 88, statements: 85, functions: 100, branches: 92 },
         'src/errors/ApiError.ts': { lines: 100, statements: 100, functions: 100, branches: 92 },
+        'src/handlers/alertsHandler.ts': { lines: 99, statements: 99, functions: 100, branches: 96 },
+        'src/services/nationalCap.ts': { lines: 98, statements: 98, functions: 98, branches: 93 },
+        'src/utils/capActiveFilter.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+        'src/handlers/lightningHandler.ts': { lines: 100, statements: 100, functions: 100, branches: 99 },
+        'src/handlers/wildfireHandler.ts': { lines: 99, statements: 99, functions: 100, branches: 96 },
+        'src/services/noaa.ts': { lines: 98, statements: 98, functions: 100, branches: 95 },
+        'src/server/httpApp.ts': { lines: 94, statements: 93, functions: 100, branches: 90 },
+        'src/server/tokenVerifier.ts': { lines: 93, statements: 94, functions: 100, branches: 96 },
+        'src/services/locationStore.ts': { lines: 95, statements: 95, functions: 100, branches: 91 },
       },
     },
   },
