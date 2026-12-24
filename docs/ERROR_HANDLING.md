@@ -1049,8 +1049,9 @@ Which file feeds which line:
 
 - **Kp file failed:** the `**Planetary Kp:**` line carries the failure, and the whole
   `## 3-Day Kp Outlook (UTC days)` section is one failure line.
-- **Scales file failed:** the `**NOAA geomagnetic storm scale:**` line and each outlook day's
-  `NOAA forecast scale:` clause carry the failure. The radio blackout and solar radiation storm
+- **Scales file failed:** the `**NOAA geomagnetic storm scale:**` line, the `NOAA forecast scale for the
+  whole day:` clause of the rest-of-today line and each later day's `NOAA forecast scale:` clause carry
+  the failure. The radio blackout and solar radiation storm
   scale lines and each day's radio blackout and solar radiation storm chances are left out: the
   G line's failure is the one failure line for the file.
 - **Both failed:** `## Geomagnetic Activity Now` is one failure line, naming both reasons when they
@@ -1066,6 +1067,17 @@ estimated row for the current 3-hour period (for example, a file that stopped up
 ```
 **Planetary Kp:** no current period in NOAA's file — not an all-clear.
 ```
+
+When the Kp file has no row for the rest of the current UTC day, the first line of the outlook says
+so, and NOAA's forecast scale for the day follows:
+
+```
+- **Rest of today (Thu Dec 24, from 03:00Z):** no predicted Kp in NOAA's file — not an all-clear · NOAA forecast scale for the whole day: G1 (minor) · …
+```
+
+When the file has only some of the 3-hour periods that are left, the line counts them: `max Kp 5.00 — G1
+(Minor), from 3 of the 6 periods left; NOAA's file does not give the others`. From 21:00Z with a current
+reading, no period is left and there is no such line.
 
 When the OVATION grid holds no value for the point's 1° cell:
 
@@ -1087,7 +1099,9 @@ under its own heading, and the list is not an all-clear:
 - SWPC message WARK04, serial 5462, issued 2026-12-04 23:13Z
 ```
 
-While an unreadable message of a kind is listed, that kind does not read `none in effect`. When an
+While an unreadable message of a kind is listed, that kind does not read `none in effect`. It
+also removes nothing from the list of warnings issued and not started yet: an unreadable extension or
+cancellation leaves the warning it names in place. When an
 unreadable watch message is newer than the newest readable watch, the watch line adds that a newer
 watch message could not be read and may supersede it. A log that is not a list, holds more
 than 600 messages, or has no message with a readable code, serial number and issue time is refused
