@@ -1,5 +1,6 @@
 /**
- * NOAA product-failure mark: a request that ran after the point resolved, and failed.
+ * NOAA product-failure mark: a request that ran after the point resolved, and failed. A grid or
+ * hourly forecast that answers with no usable period counts as failed.
  *
  * `NOAAService` marks the error it throws when the grid forecast, the hourly forecast, the
  * station list or a station's observations request fails (`markNoaaProductFailure`). The point
@@ -24,6 +25,31 @@ import { DataNotFoundError } from '../errors/ApiError.js';
 import type { StationResponse } from '../types/noaa.js';
 
 const productFailures = new WeakSet<object>();
+const emptyForecasts = new WeakSet<object>();
+
+/**
+ * Record that `error` is a NOAA product failure of one kind: the forecast request answered, and
+ * its body held no usable period. get_forecast reads it to keep its safety lines on that error.
+ */
+function markNoaaEmptyForecast(error: object): void {
+  productFailures.add(error);
+  emptyForecasts.add(error);
+}
+
+/** The marked error for a NOAA forecast that holds nothing to show. */
+export function noaaEmptyForecastError(): DataNotFoundError {
+  const error = new DataNotFoundError(
+    'NOAA',
+    'NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".'
+  );
+  markNoaaEmptyForecast(error);
+  return error;
+}
+
+/** True when `error` came from `noaaEmptyForecastError`. False for any non-object. */
+export function isNoaaEmptyForecast(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && emptyForecasts.has(error);
+}
 
 /** Record that `error` is a NOAA product failure. A non-object is a no-op. Never throws. */
 export function markNoaaProductFailure(error: unknown): void {

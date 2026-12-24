@@ -11762,6 +11762,23 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G333 — When a success page becomes an error, the safety lines it carried go with it
+
+**Found:** 2026-12-24, noaa-forecast-gaps. **Trigger:** turning an empty or damaged answer into a failure, or rejecting an answer after a check.
+
+**Rule:** list what the old page printed besides its main data (the alert banner, the SPC outlook, the line that says "not an all-clear") and keep each of
+them on the error. The plan would have dropped the SPC lines, and the test drive found the discussion and the hazardous weather outlook gone in silence.
+
+**Print the same read that decided the result.** A check that reads the grid once and a render that reads it again can accept a forecast for its rain and
+then print none, when the second read fails (diff review DR-3).
+
+**Check the calendar before you use a date.** `Date.parse('2026-02-30T06:00')` rolls to 2 March, and Luxon reads `"12:30"` as a time today: both give a
+heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaForecastPeriod.ts`) is the test.
+
+**Status:** active. Related: [G11], [G45].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

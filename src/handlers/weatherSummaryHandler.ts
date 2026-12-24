@@ -38,7 +38,7 @@ import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
-import { resolveCriticalAlertBanner } from './criticalAlertBanner.js';
+import { criticalAlertBannerFromError, resolveCriticalAlertBanner } from './criticalAlertBanner.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { remainingToolBudgetMs } from '../utils/toolBudget.js';
@@ -421,6 +421,8 @@ export async function handleGetWeatherSummary(
       const message = sectionFailureText(error);
       logger.warn('Weather summary section failed', { section, ...describeErrorForLogging(error) });
       body += `## ${section} (unavailable)\n\n`;
+      // What the section kept for its error; never the banner, which stands above the summary.
+      body += criticalAlertBannerFromError(error);
       body += `⚠️ Could not retrieve ${section} data for this location: ${message}\n\n`;
       body += `---\n\n`;
     }

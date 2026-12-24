@@ -218,6 +218,42 @@ the Open-Meteo archive with its note, because its rows name no station.
 An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
 kept, so the next call asks again.
 
+#### Empty Forecast (no periods)
+
+NOAA can answer a forecast request normally and send no forecast in it. `get_forecast` treats that
+as a failed forecast: no period in the answer has a temperature that can be read, or no period in the days you
+asked for holds a value that your call prints. The hourly forecast does not print the long text, for example. With
+`source: "noaa"` the tool's error result is:
+
+```
+NOAA API Error: NOAA returned no forecast periods for this location. Try again later, or use source "openmeteo".
+```
+
+What the empty page could still show stands above that text: a life-threatening alert, the SPC outlook
+lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. One line
+names what is not shown and says that this is not an all-clear:
+
+```
+*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*
+```
+
+The line always names the snow and ice amounts. It names the severe weather chances and the CPC
+outlook when the page would have had them, and the solar section, which comes from Open-Meteo, when you asked for it. The same text stands above the error when NOAA was empty on
+`auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
+
+On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
+respond, under a note that NOAA could not provide its forecast. The request is not retried. An
+answer with no usable period at all is not kept, so the next call asks NOAA again. The server then logs one warning
+(`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
+
+When only some of a forecast is missing, the rest is shown. A period with no wind, temperature,
+rain chance, humidity or short forecast that can be read leaves out that line. A temperature with no
+unit is left out too. A missing line is not a statement about the weather, and it writes no log line, with
+one exception: when no period has a wind that can be read, the server logs one warning
+(`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
+has the heading `Time not given`. A time with no date, or a date that the calendar does not have, such as 30 February, counts
+as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
+
 #### Invalid Point (400 error)
 
 `get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana
