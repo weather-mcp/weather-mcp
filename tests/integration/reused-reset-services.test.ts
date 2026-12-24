@@ -1,0 +1,158 @@
+/**
+ * The seam's one repeat (plan-reused-connection-reset) seen through real services: what a caller gets
+ * when the server has closed the reused connection. Loopback only, one server and one service per test.
+ */
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import axios from 'axios';
+import type { AxiosInstance } from 'axios';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { GeoMetService } from '../../src/services/geomet.js';
+import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
+import type { NationalCapFeed } from '../../src/types/cap.js';
+import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
+import { logger } from '../../src/utils/logger.js';
+import { clearProxyEnv } from '../helpers/sourceProbeEnv.js';
+import { startSourceProbeServer } from '../helpers/sourceProbeServer.js';
+
+const TORONTO = readFileSync(new URL('../fixtures/eccc-swob/toronto.json', import.meta.url), 'utf8');
+
+let restoreEnv: () => void;
+let warn: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  restoreEnv = clearProxyEnv();
+  warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  restoreEnv();
+});
+
+const destroy: http.RequestListener = req => void req.socket.destroy();
+const answer =
+  (body: string): http.RequestListener =>
+  (_req, res) =>
+    void res.end(body);
+
+/**
+ * A server that takes one listener per request, in order. One more request than listeners is answered
+ * with 418, so it shows. The seam's pool holds one open connection to it.
+ */
+async function primedServer(...listeners: http.RequestListener[]) {
+  const server = await startSourceProbeServer();
+  onTestFinished(() => server.close());
+  const origin = `http://127.0.0.1:${server.port}`;
+  /** The client port of each request: the same one means the same connection. */
+  const ports: Array<number | undefined> = [];
+  server.reset(answer(''));
+  await axios.get(`${origin}/prime`, { adapter: withRequestDeadline(), maxRedirects: 0, timeout: 5_000 });
+  await new Promise(resolve => setImmediate(resolve));
+  server.reset((req, res) => {
+    ports.push(req.socket.remotePort);
+    const next = listeners[server.requests.length - 1];
+    if (next === undefined) res.writeHead(418).end();
+    else next(req, res);
+  });
+  return { origin, requests: server.requests, ports };
+}
+
+describe('SWOB, a source with no retry', () => {
+  const read = (baseUrl: string) => new EcccSwobService({ baseUrl }).getReadingsNear(43.65, -79.38);
+
+  it('gives its readings, with no warning in the log', async () => {
+    const { origin, requests } = await primedServer(destroy, answer(TORONTO));
+    expect(await read(origin)).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toBe(requests[0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fails when the repeat is closed too, and is never an empty list', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(origin)).rejects.toThrow('Unable to connect to the ECCC station readings API');
+    expect(requests).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GeoMet alerts, with their own retries off', () => {
+  const read = (baseURL: string) => new GeoMetService({ baseURL, maxRetries: 0 }).getAlerts(43.65, -79.38);
+  const ONE_ALERT = JSON.stringify({
+    type: 'FeatureCollection',
+    numberMatched: 1,
+    features: [
+      {
+        type: 'Feature',
+        id: 'a1',
+        properties: {
+          alert_type: 'warning',
+          status_en: 'active',
+          expiration_datetime: '2099-01-01T00:00:00.000Z',
+          feature_id: 'a1'
+        }
+      }
+    ]
+  });
+
+  it('are read by the repeat', async () => {
+    const { origin, requests } = await primedServer(destroy, answer(ONE_ALERT));
+    expect((await read(origin)).map(({ properties }) => properties.feature_id)).toEqual(['a1']);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('fail when the repeat is closed too, and are never an empty list', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(origin)).rejects.toThrow();
+    expect(requests).toHaveLength(2);
+  });
+});
+
+describe('national CAP', () => {
+  const DOCUMENT_PATH = '/feeds/CAP/oladecalor/87148_cap_es.xml';
+  const INDEX_PATH = '/CAP/AR.php';
+  const INDEX =
+    `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Ultimos Avisos</title>` +
+    `<link>https://ssl.smn.gob.ar${INDEX_PATH}</link><item><title>Aviso</title>` +
+    `<link>https://ssl.smn.gob.ar${DOCUMENT_PATH}</link><guid>https://ssl.smn.gob.ar${DOCUMENT_PATH}</guid>` +
+    `<pubDate>Wed, 23 Dec 2026 21:43:00 GMT</pubDate></item></channel></rss>`;
+  /** Argentina's feed as shipped, and the same feed with nothing that rations it. */
+  const RATIONED = NATIONAL_CAP_FEEDS.ar;
+  const FREE: NationalCapFeed = { ...RATIONED, documentRefusalPauseMinutes: undefined };
+
+  /** The allowlist needs `https:` links on SMN's hosts, so an interceptor sends them to the server. */
+  function read(feed: NationalCapFeed, origin: string) {
+    const service = new NationalCapService({ feeds: { ar: feed }, now: () => new Date('2026-12-24T04:00:00Z') });
+    const { client } = service as unknown as { client: AxiosInstance };
+    client.interceptors.request.use(config => {
+      config.url = config.url?.replace(/^https:\/\/(?:ssl|www3)\.smn\.gob\.ar/, origin);
+      return config;
+    });
+    return service.getWarnings('ar');
+  }
+
+  it('a document whose repeat is closed too counts as not loaded', async () => {
+    const { origin, requests, ports } = await primedServer(answer(INDEX), destroy, destroy);
+    expect(await read(FREE, origin)).toMatchObject({ warnings: [], unavailableCount: 1 });
+    expect(requests).toEqual([INDEX_PATH, DOCUMENT_PATH, DOCUMENT_PATH]);
+    // The document's first try was on the reused connection, and its repeat was not.
+    expect(ports[1]).toBe(ports[0]);
+    expect(ports[2]).not.toBe(ports[0]);
+  });
+
+  it('a document of a rationed feed is asked for once, and counts as not loaded', async () => {
+    const { origin, requests, ports } = await primedServer(answer(INDEX), destroy);
+    expect(await read(RATIONED, origin)).toMatchObject({ warnings: [], unavailableCount: 1 });
+    expect(requests).toEqual([INDEX_PATH, DOCUMENT_PATH]);
+    expect(ports[1]).toBe(ports[0]);
+  });
+
+  it('an index whose repeat is closed too is an error, never "no warnings"', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(FREE, origin)).rejects.toThrow(/^Unable to connect to the .+ alert feed$/);
+    expect(requests).toEqual([INDEX_PATH, INDEX_PATH]);
+  });
+});
