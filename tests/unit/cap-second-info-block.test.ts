@@ -352,6 +352,16 @@ describe('the pure parts', () => {
     expect(judge).toHaveBeenCalledTimes(600);
   });
 
+  it('leaves ended blocks out before it judges, so they use none of the 200 and never count', () => {
+    const otherBlocks = Array.from({ length: 205 }, () => ({ expires: ENDED }));
+    const judge = vi.fn((list: CapCopyFields[]) => judgeCapLifecycle(list, NOW));
+    const records: CapCopyFields[] = [
+      { identifier: 'A', msgType: 'Alert', references: [], otherBlocks: [...otherBlocks, { expires: LATER }] }
+    ];
+    expect(countOtherBlocks(records, NOW, judge, () => false)).toBe(1);
+    expect(judge).toHaveBeenCalledTimes(1);
+  });
+
   it('changes no input record', () => {
     const records: CapCopyFields[] = [
       { identifier: 'A', msgType: 'Alert', expires: ENDED, references: [], otherBlocks: [{ expires: LATER }] }

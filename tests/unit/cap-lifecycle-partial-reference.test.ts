@@ -116,6 +116,17 @@ const ROWS: Array<[name: string, messages: Message[], standing: string[]]> = [
   ['the same, as one instant in two offsets', [update('U', T1, 'V'), update('V', T1_OTHER_OFFSET, 'U')], ['U', 'V']],
   ['two Updates name each other, with no times', [update('U', undefined, 'V'), update('V', undefined, 'U')], ['U', 'V']],
   ['the same, one time without a zone', [update('U', NO_ZONE, 'V'), update('V', T2, 'U')], ['U', 'V']],
+  [
+    'the two name each other, but only one is an Update',
+    [update('U', T1, 'V'), { id: 'V', msgType: 'Alert', sent: T1, references: 'U' }],
+    ['U']
+  ],
+  ['a Cancel and an Update name each other, at one time', [update('V', T1, 'C'), cancel('C', T1, 'V')], []],
+  [
+    'two Updates name each other, one without a time and named by a full triple',
+    [update('U', undefined, 'V'), update('V', T1, `${S},U,${T0}`)],
+    ['U', 'V']
+  ],
   ['an older full triple ends a later warning, as before', [alert('A', T1), cancel('C', T0, `${S},A,${T1}`)], []],
   ['a full triple of another version ends nothing', [alert('A', T1), cancel('C', T2, `${S},A,${T0}`)], ['A']],
   ['a full triple with no full target, no order', [alert('A'), cancel('C', T0, `${S},A,${T0}`)], []],

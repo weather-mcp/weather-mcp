@@ -85,6 +85,7 @@ describe('nwsTestStatus', () => {
     ['a small experimental letter', ['/x.NEW.PAAQ.TS.W.0001/']],
     ['a small test letter', ['/t.NEW.PAAQ.TS.W.0001/']],
     ['a test and an operational code in one text', ['/T.NEW.PAAQ.TS.W.9023/O.NEW.PAAQ.TS.W.0001/']],
+    ['a test and a small operational letter in one text', ['/T.NEW.PAAQ.TS.W.9023/o.NEW.PAAQ.TS.W.0001/']],
     ['a damaged operational code', ['/O NEW.PAAQ.TS.W.0001/']],
     ['a code without its start', ['NEW.KGRR.TO.W.0001']],
     ['a hydrologic code with an operational one behind it', ['/00000.0.ER.000000T0000Z.OO/O.NEW.KGRR.FL.W.0001/']],
