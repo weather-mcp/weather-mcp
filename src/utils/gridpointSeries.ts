@@ -1,7 +1,9 @@
 /**
  * NWS gridpoint series: validTime intervals, the value at an instant, the
  * length of the interval holding an instant (intervalSpanMsAt), the
- * maximum over a window, the all-zero predicate over a whole series, the
+ * maximum over a window, two strict readers of a severe weather window
+ * (percentChanceOverlapping for a percent chance, lightningLevelsOverlapping
+ * for the lightning activity level), the all-zero predicate over a whole series, the
  * unit guard that converts a current value only from its published unit, and
  * the hourly sampler (sampleGridpointHourly), which reads one series at many
  * instants with one bound and one unit check, and the period allocator
@@ -22,6 +24,7 @@ export interface GridpointInterval {
 export const GRIDPOINT_MAX_ENTRIES = 500;
 
 interface SeriesLike {
+  uom?: unknown;
   values?: ReadonlyArray<{ validTime?: unknown; value?: unknown }>;
 }
 
@@ -72,7 +75,12 @@ export function parseValidTime(validTime: unknown): GridpointInterval | null {
 }
 
 function boundedValues(series: SeriesLike | undefined, maxEntries: number): ReadonlyArray<{ validTime?: unknown; value?: unknown }> {
-  const values = series?.values;
+  return usableEntries(boundedEntries(series, maxEntries));
+}
+
+/** The first maxEntries entries as they came, whatever their type. */
+function boundedEntries(series: SeriesLike | undefined, maxEntries: number): ReadonlyArray<unknown> {
+  const values: unknown = series?.values;
   if (!Array.isArray(values) || values.length === 0) {
     return [];
   }
@@ -82,9 +90,9 @@ function boundedValues(series: SeriesLike | undefined, maxEntries: number): Read
       maxEntries,
       securityEvent: true
     });
-    return usableEntries(values.slice(0, maxEntries));
+    return values.slice(0, maxEntries);
   }
-  return usableEntries(values);
+  return values;
 }
 
 /** A third-party array can hold `null` or a scalar where an entry belongs; skip it rather than throw on `.validTime`. */
@@ -160,6 +168,137 @@ export function maxOverlapping(
     }
   }
   return max;
+}
+
+interface PublishedWindow {
+  /** The values of the intervals inside the window, as they came. */
+  values: unknown[];
+  /** True when an entry holds a value but no time that can be read, so it may belong to the window. */
+  untimed: boolean;
+}
+
+/**
+ * The published values of the intervals overlapping [fromMs, toMs], by the window rule of
+ * maxOverlapping. `null` and an absent value are "no value" and are left out, whatever their time.
+ * Anything else is kept as it came, for the caller to judge.
+ */
+function publishedOverlapping(
+  series: SeriesLike | undefined,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number
+): PublishedWindow {
+  const published: PublishedWindow = { values: [], untimed: false };
+  for (const entry of boundedEntries(series, maxEntries)) {
+    const { validTime, value } =
+      typeof entry === 'object' && entry !== null
+        ? (entry as { validTime?: unknown; value?: unknown })
+        : { validTime: undefined, value: entry };
+    if (value == null) {
+      continue;
+    }
+    const interval = parseValidTime(validTime);
+    if (!interval) {
+      published.untimed = true;
+    } else if (interval.endMs > fromMs && interval.startMs <= toMs) {
+      published.values.push(value);
+    }
+  }
+  return published;
+}
+
+function uomForLog(series: SeriesLike | undefined): string | null {
+  return typeof series?.uom === 'string' ? series.uom : null;
+}
+
+const NOT_USABLE = 'Gridpoint value or time not usable; treated as unknown';
+
+export interface PercentChance {
+  /** The largest readable chance, or null when the chance is unknown. */
+  percent: number | null;
+  /** True when a bad entry beside it means that the real chance can be higher. */
+  atLeast: boolean;
+}
+
+/**
+ * The largest percent chance among intervals overlapping [fromMs, toMs]. An entry is bad when its
+ * value is not a number from 0 to 100, or when its time cannot be read. Beside a bad entry the
+ * largest readable value is a lower bound, except that 100 is exact, and a bound of 0 says nothing,
+ * so it is unknown. An absent unit is accepted here, unlike in gridpointToDisplayUnit, because NWS
+ * sends none on these series. Any unit but percent makes the whole chance unknown. A bad series
+ * warns once, with no value. Never throws.
+ */
+export function percentChanceOverlapping(
+  series: SeriesLike | undefined,
+  field: string,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): PercentChance {
+  const { values, untimed } = publishedOverlapping(series, fromMs, toMs, maxEntries);
+  if (values.length === 0 && !untimed) {
+    return { percent: null, atLeast: false };
+  }
+  const uom = series?.uom;
+  if (uom != null && uom !== 'wmoUnit:percent') {
+    logger.warn('Unrecognised gridpoint unit; line omitted', { field, uom: uomForLog(series) });
+    return { percent: null, atLeast: false };
+  }
+  let bad = untimed;
+  let max: number | null = null;
+  for (const value of values) {
+    const chance = finiteOrNull(value);
+    if (chance === null || chance < 0 || chance > 100) {
+      bad = true;
+    } else if (max === null || chance > max) {
+      max = chance;
+    }
+  }
+  if (!bad) {
+    return { percent: max, atLeast: false };
+  }
+  logger.warn(NOT_USABLE, { field, uom: uomForLog(series) });
+  return max === null || max === 0 ? { percent: null, atLeast: false } : { percent: max, atLeast: max < 100 };
+}
+
+export interface LightningLevels {
+  /** The largest level from 0 to 5, or null when there is none. */
+  highest: number | null;
+  /** True when a level 6 is there. It means dry lightning, not "more than 5". */
+  dry: boolean;
+  /** True when a value is there that is not a whole number from 0 to 6, or whose time cannot be read. */
+  unreadable: boolean;
+}
+
+/**
+ * The NWS lightning activity levels among intervals overlapping [fromMs, toMs]. The scale has its
+ * own meaning: 1 is "no thunderstorms". A level has no unit, so none is checked. A bad level does
+ * not hide the readable ones, and warns once, with no value. Never throws.
+ */
+export function lightningLevelsOverlapping(
+  series: SeriesLike | undefined,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): LightningLevels {
+  const { values, untimed } = publishedOverlapping(series, fromMs, toMs, maxEntries);
+  const levels: LightningLevels = { highest: null, dry: false, unreadable: untimed };
+  for (const value of values) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 6) {
+      levels.unreadable = true;
+    } else if (value === 6) {
+      levels.dry = true;
+    } else if (levels.highest === null || value > levels.highest) {
+      levels.highest = value;
+    }
+  }
+  if (levels.unreadable) {
+    logger.warn(NOT_USABLE, {
+      field: 'lightningActivityLevel',
+      uom: uomForLog(series)
+    });
+  }
+  return levels;
 }
 
 /** The total of accumulationInWindow alone. */

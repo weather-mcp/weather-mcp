@@ -1,19 +1,23 @@
 /**
  * The unreadable-store error says why the file was refused: permission, another
  * read failure, or content that is not a JSON object. Real temp directories and
- * real permission bits; only EPERM and EIO need a mocked read (bits cannot make
+ * real permission bits; only EPERM and EIO need a mocked open (bits cannot make
  * them). Expected texts are literals, not imports from the source.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { execFileSync } from 'child_process';
 import {
   chmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync
 } from 'fs';
 import { tmpdir } from 'os';
@@ -25,7 +29,7 @@ import { runWithCallerAudience } from '../../src/utils/callerAudience.js';
 /** The bare `'fs'` specifier is what the store imports (G70). Spies pass through. */
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
-  return { ...actual, readFileSync: vi.fn(actual.readFileSync) };
+  return { ...actual, openSync: vi.fn(actual.openSync) };
 });
 
 const SEATTLE = { name: 'Seattle, WA', latitude: 47.6062, longitude: -122.3321 };
@@ -78,7 +82,7 @@ const lockedPaths: string[] = [];
 
 beforeEach(() => {
   tempDir = mkdtempSync(join(tmpdir(), 'store-unreadable-reason-'));
-  vi.mocked(readFileSync).mockReset().mockImplementation(actualFs.readFileSync);
+  vi.mocked(openSync).mockReset().mockImplementation(actualFs.openSync);
 });
 
 afterEach(() => {
@@ -197,7 +201,7 @@ describe('LocationStoreUnreadableError: reason', () => {
   describe('mocked read failures', () => {
     it('EPERM gives permission', () => {
       const storePath = join(tempDir, 'locations.json');
-      vi.mocked(readFileSync).mockImplementationOnce(() => {
+      vi.mocked(openSync).mockImplementationOnce(() => {
         throw Object.assign(new Error(`operation not permitted, open '${storePath}'`), { code: 'EPERM' });
       });
 
@@ -209,7 +213,7 @@ describe('LocationStoreUnreadableError: reason', () => {
 
     it('EIO gives read', () => {
       const storePath = join(tempDir, 'locations.json');
-      vi.mocked(readFileSync).mockImplementationOnce(() => {
+      vi.mocked(openSync).mockImplementationOnce(() => {
         throw Object.assign(new Error(`EACCES: i/o error, read '${storePath}'`), { code: 'EIO' });
       });
 
@@ -229,6 +233,18 @@ describe('LocationStoreUnreadableError: reason', () => {
 
       expect(error.reason).toBe('read');
       expect(error.message).toBe(readLocal(storePath));
+    });
+
+    it.skipIf(process.platform === 'win32')('a named pipe, which is still a pipe afterwards', () => {
+      const storePath = join(tempDir, 'locations.json');
+      execFileSync('mkfifo', [storePath]);
+
+      const error = caught(() => new LocationStore(storePath).count());
+
+      expect(error.reason).toBe('read');
+      expect(error.message).toBe(readLocal(storePath));
+      expect(error.remoteMessage).toBe(READ_REMOTE);
+      expect(lstatSync(storePath).isFIFO()).toBe(true);
     });
 
     it('a store path below an ordinary file (ENOTDIR)', () => {
@@ -271,6 +287,30 @@ describe('LocationStoreUnreadableError: reason', () => {
         expect(error.remoteMessage).toBe(CONTENT_REMOTE);
       });
     }
+
+    it('one byte over the 16 MiB limit: not read, not changed', () => {
+      const storePath = join(tempDir, 'locations.json');
+      writeFileSync(storePath, '');
+      truncateSync(storePath, 16_777_217);
+
+      const error = caught(() => new LocationStore(storePath).getAll());
+
+      expect(error.reason).toBe('content');
+      expect(error.message).toBe(contentLocal(storePath));
+      expect(error.remoteMessage).toBe(CONTENT_REMOTE);
+      expect(statSync(storePath).size).toBe(16_777_217);
+    });
+
+    it('valid JSON of exactly 16 MiB is read, and one byte more is refused', () => {
+      const storePath = join(tempDir, 'locations.json');
+      const json = JSON.stringify({ home: SEATTLE });
+      writeFileSync(storePath, json + ' '.repeat(16_777_216 - json.length));
+
+      expect(new LocationStore(storePath).count()).toBe(1);
+
+      writeFileSync(storePath, json + ' '.repeat(16_777_217 - json.length));
+      expect(caught(() => new LocationStore(storePath).count()).reason).toBe('content');
+    });
 
     it('a one-argument construction is the content text', () => {
       const error = new LocationStoreUnreadableError('/srv/x/locations.json');

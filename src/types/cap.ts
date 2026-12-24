@@ -399,6 +399,15 @@ export interface NationalCapFeed {
    */
   utcStampedAs?: string;
   /**
+   * When `true`, each byte of the feed's index and documents that is not valid UTF-8 is read as Latin-1
+   * (`decodeUtf8WithLatin1Bytes`, `src/utils/latin1Repair.ts`). Set it where the publisher's files say
+   * UTF-8 and some of them hold Latin-1 bytes, which a plain decode prints as U+FFFD. Correct UTF-8 in the
+   * same feed, or in the same file, is read as before. It changes only how the bytes are read, not the
+   * number of requests, the size limits or any time.
+   * Default: off, so the transport decodes the body as UTF-8.
+   */
+  repairLatin1Bytes?: boolean;
+  /**
    * The ending that this edition's own identifiers carry and its `references` leave out (`'-en'`).
    * Set it where the publisher's edition names the message that it replaces by the identifier of
    * another language edition, so that an update or a cancellation would end nothing here. In a

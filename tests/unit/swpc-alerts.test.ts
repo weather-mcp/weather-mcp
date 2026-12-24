@@ -7,6 +7,10 @@
  * ALTK04 3, ALTTP2 2, ALTTP4 1 — none outside WAT/WAR/ALT/SUM, so `ignored` is 0 (derived from
  * the fixture below, not typed). Every clock is fixed (G67). Shapes the capture lacks (a
  * cancellation, a year-end watch, unreadable records) are synthetic and built with `entry()`.
+ *
+ * `swpc-alerts-20261220-repeats.json` holds five entries verbatim from the live log of
+ * 2026-12-24T04:37Z: `WARK04` 5468, 5467 (a cancellation of 5466) and 5466 three times, with the
+ * same `message` and three `issue_datetime` values.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -75,7 +79,7 @@ function watch(code: string, serial: number, issue: string, dayLine: string): Sw
   ]);
 }
 
-/** Unverified shape: no cancellation has been seen live (design §3, A3). */
+/** The two markers of a live cancellation (`WARK04` 5467, in swpc-alerts-20261220-repeats.json). */
 function cancel(code: string, serial: number, issue: string, target: number, headline: string): SwpcAlertEntry {
   return entry(code, serial, issue, [headline, `Cancel Serial Number: ${target}`, 'Original Issue Time: 2026 Dec 04 0000 UTC']);
 }
@@ -832,5 +836,234 @@ describe('swpcInEffect — cancelled alerts and summaries', () => {
         ['alert', 56]
       ]);
     });
+  });
+});
+
+describe('warnings issued and not started yet (RF-59)', () => {
+  const now = Date.UTC(2026, 11, 24, 4, 0);
+  const NEW = '**Warnings issued, not started yet:**';
+  const NO_WATCH = '**Geomagnetic storm watch:** none in effect.';
+  const UNREADABLE = '**Could not be read** — whether these are in effect is unknown; not an all-clear:';
+  const K7 = 'WARNING: Geomagnetic K-index of 7 or greater expected';
+  const coming = (serial = 20): SwpcAlertEntry =>
+    warning('WARK07', serial, '2026 Dec 24 0350 UTC', '2026 Dec 24 0900 UTC', '2026 Dec 24 2359 UTC', K7);
+  const COMING = `- Starts 2026-12-24 09:00Z, valid to 2026-12-24 23:59Z: ${K7}`;
+  const sectionOf = (entries: SwpcAlertEntry[], nowMs = now): string =>
+    render(parseSwpcAlerts([...entries, OLD_ALERT]), nowMs);
+  const whole = (...blocks: string[]): string => [HEADING, ...blocks].join('\n\n');
+
+  it('one minute before its start it is issued and not in effect; at its start it is in effect', () => {
+    expect(sectionOf([coming()], Date.UTC(2026, 11, 24, 8, 59))).toBe(
+      whole(`${NO_WATCH}\n**Warnings:** none in effect now.`, `${NEW}\n${COMING}`)
+    );
+    expect(sectionOf([coming()], Date.UTC(2026, 11, 24, 9, 0))).toBe(
+      whole(`${NO_WATCH}\n**Warnings in effect:**\n- Valid 2026-12-24 09:00Z to 2026-12-24 23:59Z: ${K7}`)
+    );
+  });
+
+  it('cancelled before its start it is in no list', () => {
+    const cxl = cancel('WARK07', 21, '2026 Dec 24 0355 UTC', 20, 'CANCEL WARNING: Geomagnetic K-index of 7 expected');
+    expect(sectionOf([cxl, coming()])).toBe(
+      whole("No SWPC watch or warning is in effect in NOAA's feed (newest message 2026-12-24 03:55Z).")
+    );
+  });
+
+  it('an extension replaces it, with the new end; a cancelled extension revives nothing', () => {
+    const ext = extension('WARK07', 21, '2026 Dec 24 0355 UTC', 20, '2026 Dec 24 0900 UTC', '2026 Dec 25 1200 UTC');
+    expect(sectionOf([ext, coming()])).toBe(
+      whole(
+        `${NO_WATCH}\n**Warnings:** none in effect now.`,
+        `${NEW}\n- Starts 2026-12-24 09:00Z, valid to 2026-12-25 12:00Z (extended): WARNING: Geomagnetic K-index of 4 expected`
+      )
+    );
+    const cxl = cancel('WARK07', 22, '2026 Dec 24 0358 UTC', 21, 'CANCEL WARNING: Geomagnetic K-index of 7 expected');
+    expect(sectionOf([cxl, ext, coming()])).toBe(
+      whole("No SWPC watch or warning is in effect in NOAA's feed (newest message 2026-12-24 03:58Z).")
+    );
+  });
+
+  it.each([
+    ['a coming warning with an unreadable start', entry('WARK05', 30, '2026 Dec 24 0340 UTC', ['WARNING: K5', 'Valid From: soon', 'Valid To: 2026 Dec 24 2359 UTC'])],
+    ['an extension with an unreadable end', extension('WARK05', 30, '2026 Dec 24 0340 UTC', 20, '2026 Dec 24 0900 UTC', 'later')],
+    ['a cancellation with no serial', entry('WARK05', 30, '2026 Dec 24 0340 UTC', ['CANCEL WARNING: K7'])]
+  ])('%s is named, removes nothing, and leaves out "none in effect now"', (_label, broken) => {
+    expect(sectionOf([broken, coming()])).toBe(
+      whole(NO_WATCH, `${NEW}\n${COMING}`, `${UNREADABLE}\n- SWPC message WARK05, serial 30, issued 2026-12-24 03:40Z`)
+    );
+  });
+
+  it('an unreadable extension or cancellation under the same code keeps the coming warning', () => {
+    const ext = extension('WARK07', 30, '2026 Dec 24 0340 UTC', 20, '2026 Dec 24 0900 UTC', 'later');
+    const cxl = entry('WARK07', 31, '2026 Dec 24 0341 UTC', ['CANCEL WARNING: K7', 'Cancel Serial Number: twenty']);
+    expect(swpcInEffect(parseSwpcAlerts([ext, cxl, coming()]), now).upcoming?.map((w) => w.serial)).toEqual([20]);
+  });
+
+  it.each([
+    ['extension', extension('WARK07', 21, '2026 Dec 24 0355 UTC', 20, '2026 Dec 24 0900 UTC', 'later')],
+    ['cancellation', entry('WARK07', 21, '2026 Dec 24 0355 UTC', ['CANCEL WARNING: K7', 'Cancel Serial Number: twenty'])]
+  ])('an unreadable %s that is newer than the coming warning, under its code, does not hide it', (_label, broken) => {
+    expect(sectionOf([broken, coming()])).toBe(
+      whole(NO_WATCH, `${NEW}\n${COMING}`, `${UNREADABLE}\n- SWPC message WARK07, serial 21, issued 2026-12-24 03:55Z`)
+    );
+  });
+
+  it('eleven are listed as ten by start time and "and 1 more"', () => {
+    const minutes = [30, 5, 50, 20, 0, 45, 10, 55, 25, 15, 40];
+    const entries = minutes.map((m, i) =>
+      warning('WARK04', i + 1, '2026 Dec 24 0350 UTC', `2026 Dec 24 09${String(m).padStart(2, '0')} UTC`, '2026 Dec 24 2359 UTC')
+    );
+    const rows = [0, 5, 10, 15, 20, 25, 30, 40, 45, 50].map(
+      (m) => `- Starts 2026-12-24 09:${String(m).padStart(2, '0')}Z, valid to 2026-12-24 23:59Z: WARNING: Geomagnetic K-index of 4 expected`
+    );
+    expect(sectionOf(entries)).toBe(
+      whole(`${NO_WATCH}\n**Warnings:** none in effect now.`, [NEW, ...rows, '- and 1 more'].join('\n'))
+    );
+  });
+
+  it('beside a warning in effect and a watch: its own block, after them', () => {
+    const active = warning('WARK04', 10, '2026 Dec 24 0300 UTC', '2026 Dec 24 0300 UTC', '2026 Dec 24 1200 UTC');
+    const w = watch('WATA20', 5, '2026 Dec 24 0100 UTC', 'Dec 24:  G1 (Minor)   Dec 25:  None (Below G1)');
+    expect(sectionOf([coming(), active, w])).toBe(
+      whole(
+        [
+          '**Geomagnetic storm watch** (issued 2026-12-24 01:00Z): Thu Dec 24: G1 (Minor), Fri Dec 25: below G1 (none)',
+          '**Warnings in effect:**',
+          '- Valid 2026-12-24 03:00Z to 2026-12-24 12:00Z: WARNING: Geomagnetic K-index of 4 expected'
+        ].join('\n'),
+        `${NEW}\n${COMING}`
+      )
+    );
+    // The watch line alone above the new block: an unreadable warning removes "none in effect now".
+    const broken = entry('WARK05', 30, '2026 Dec 24 0340 UTC', ['WARNING: K5']);
+    expect(sectionOf([broken, coming(), w])).toBe(
+      whole(
+        '**Geomagnetic storm watch** (issued 2026-12-24 01:00Z): Thu Dec 24: G1 (Minor), Fri Dec 25: below G1 (none)',
+        `${NEW}\n${COMING}`,
+        `${UNREADABLE}\n- SWPC message WARK05, serial 30, issued 2026-12-24 03:40Z`
+      )
+    );
+  });
+
+  it('a headline cannot make Markdown structure: it stays on its line (G203)', () => {
+    const at9 = (serial: number, headline: string): SwpcAlertEntry =>
+      warning('WARK07', serial, '2026 Dec 24 0350 UTC', '2026 Dec 24 0900 UTC', '2026 Dec 24 2359 UTC', headline);
+    expect(sectionOf([at9(1, 'WARNING: K7\r# detail\u202E'), at9(2, 'WARNING: K7\n# detail')])).toBe(
+      whole(
+        `${NO_WATCH}\n**Warnings:** none in effect now.`,
+        `${NEW}\n- Starts 2026-12-24 09:00Z, valid to 2026-12-24 23:59Z: WARNING: K7 # detail\n` +
+          '- Starts 2026-12-24 09:00Z, valid to 2026-12-24 23:59Z: WARNING: K7'
+      )
+    );
+  });
+});
+
+describe('a repeated message is read once (RF-59)', () => {
+  const REPEATS = JSON.parse(
+    readFileSync(join(here, '../fixtures/swpc-alerts-20261220-repeats.json'), 'utf8')
+  ) as SwpcAlertEntry[];
+  const serialOf = (e: SwpcAlertEntry): string => /Serial Number: (\d+)/.exec(e.message ?? '')?.[1] ?? '';
+
+  it('the live log: three 5466 entries are one warning, and 5467 cancels it', () => {
+    expect(REPEATS.map(serialOf)).toEqual(['5468', '5467', '5466', '5466', '5466']);
+    expect(new Set(REPEATS.map((e) => e.issue_datetime)).size).toBe(5);
+    const three = parseSwpcAlerts(REPEATS.slice(2));
+    expect(render(three, Date.UTC(2026, 11, 20, 23, 52))).toBe(
+      `${HEADING}\n\n**Geomagnetic storm watch:** none in effect.\n**Warnings in effect:**\n` +
+        '- Valid 2026-12-20 23:50Z to 2026-12-21 06:00Z: WARNING: Geomagnetic K-index of 4 expected'
+    );
+    const all = parseSwpcAlerts(REPEATS);
+    expect(all.messages.map((m) => [m.kind, m.serial, m.order])).toEqual([['warning', 5468, 0], ['cancel', 5467, 1], ['warning', 5466, 2]]);
+    expect(all.unreadable).toEqual([]);
+    expect(all.ignored).toBe(0);
+    expect(swpcInEffect(all, Date.UTC(2026, 11, 20, 23, 58)).warnings.map((w) => w.serial)).toEqual([5468]);
+  });
+
+  it('the same serial with another end time stays two warnings', () => {
+    const until = (to: string): SwpcAlertEntry => warning('WARK04', 7, '2026 Dec 24 0300 UTC', '2026 Dec 24 0300 UTC', to);
+    const log = parseSwpcAlerts([until('2026 Dec 24 0600 UTC'), until('2026 Dec 24 1200 UTC')]);
+    expect(swpcInEffect(log, Date.UTC(2026, 11, 24, 4, 0)).warnings.map((w) => w.endMs)).toEqual([
+      Date.UTC(2026, 11, 24, 6, 0),
+      Date.UTC(2026, 11, 24, 12, 0)
+    ]);
+  });
+
+  it('the same alert twice is one line in the last 24 hours', () => {
+    const a = alert('ALTK04', 9, '2026 Dec 24 0300 UTC', 'ALERT: Geomagnetic K-index of 4');
+    const text = render(parseSwpcAlerts([a, { ...a, issue_datetime: '2026-12-24 03:00:01.000' }]), Date.UTC(2026, 11, 24, 4, 0));
+    expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual([
+      '- 2026-12-24 03:00Z: ALERT: Geomagnetic K-index of 4'
+    ]);
+  });
+
+  it('a repeated message that cannot be read is named once; entries with no readable text are each named', () => {
+    const broken = entry('WARK05', 30, '2026 Dec 24 0340 UTC', ['WARNING: K5']);
+    expect(parseSwpcAlerts([broken, broken, OLD_ALERT]).unreadable.map((u) => [u.serial, u.order])).toEqual([[30, 0]]);
+    const noText = { product_id: 'K04W' };
+    expect(parseSwpcAlerts([noText, noText, OLD_ALERT]).unreadable.map((u) => u.order)).toEqual([0, 1]);
+    const long = { product_id: 'K04W', message: 'x'.repeat(8193) };
+    expect(parseSwpcAlerts([long, long, OLD_ALERT]).unreadable.map((u) => u.order)).toEqual([0, 1]);
+  });
+
+  it.each([['an empty text', ''], ['a damaged text', 'Space Weather Message C']])(
+    '%s under two products is named for each; under one product it is named once',
+    (_label, message) => {
+      const from = (product_id: string): SwpcAlertEntry => ({ product_id, message });
+      const text = render(parseSwpcAlerts([from('K04W'), from('K05W'), from('K04W'), OLD_ALERT]), Date.UTC(2026, 11, 24, 4, 0));
+      expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual([
+        '- SWPC message with no readable code (product K04W), serial not readable, issue time not readable',
+        '- SWPC message with no readable code (product K05W), serial not readable, issue time not readable'
+      ]);
+    }
+  );
+
+  it('a repeat still counts toward the size limit', () => {
+    expect(() => parseSwpcAlerts(Array.from({ length: 601 }, () => OLD_ALERT))).toThrow(REFUSAL);
+  });
+
+  it('a repeat in a code outside WAT/WAR/ALT/SUM is not counted twice in `ignored`', () => {
+    const other = entry('RPTX01', 3, '2026 Dec 24 0300 UTC', ['REPORT: x']);
+    expect(parseSwpcAlerts([other, other, OLD_ALERT]).ignored).toBe(1);
+  });
+});
+
+describe('a corrected extension names its own serial (live 2026-12-24)', () => {
+  /** Verbatim from the live log of 2026-12-24T06:10Z: WARK05 2280 and WARK04 5472, each issued twice. */
+  const CORRECTED = JSON.parse(
+    readFileSync(join(here, '../fixtures/swpc-alerts-20261224-corrected.json'), 'utf8')
+  ) as SwpcAlertEntry[];
+  const now = Date.UTC(2026, 11, 24, 6, 10);
+  const inEffect = (entries: SwpcAlertEntry[], nowMs = now): Array<[string, number, number]> =>
+    swpcInEffect(parseSwpcAlerts([...entries, OLD_ALERT]), nowMs).warnings.map((w) => [w.code, w.serial, w.endMs]);
+  const T21 = Date.UTC(2026, 11, 24, 21, 0);
+  const T2359 = Date.UTC(2026, 11, 24, 23, 59);
+
+  it('the correction stays in effect and replaces the first issue, whose end time was wrong', () => {
+    expect(render(parseSwpcAlerts(CORRECTED), now)).toBe(
+      `${HEADING}\n\n**Geomagnetic storm watch:** none in effect.\n**Warnings in effect:**\n` +
+        '- Valid 2026-12-23 13:32Z to 2026-12-24 23:59Z (extended): WARNING: Geomagnetic K-index of 4 expected\n' +
+        '- Valid 2026-12-23 17:13Z to 2026-12-24 21:00Z (extended): WARNING: Geomagnetic K-index of 5 expected'
+    );
+    // In any file order.
+    expect(inEffect([...CORRECTED].reverse())).toEqual([['WARK04', 5472, T2359], ['WARK05', 2280, T21]]);
+  });
+
+  it('two corrections in one minute: the newest in file order stays', () => {
+    const fix = (until: string): SwpcAlertEntry =>
+      extension('WARK04', 50, '2026 Dec 24 0500 UTC', 50, '2026 Dec 24 0400 UTC', until);
+    expect(inEffect([fix('2026 Dec 24 2359 UTC'), fix('2026 Dec 24 2100 UTC')])).toEqual([['WARK04', 50, T2359]]);
+  });
+
+  it('a later extension or a cancellation of that serial removes every issue of it', () => {
+    const next = extension('WARK05', 2281, '2026 Dec 24 0600 UTC', 2280, '2026 Dec 23 1713 UTC', '2026 Dec 24 2359 UTC');
+    expect(inEffect([next, ...CORRECTED])).toEqual([['WARK04', 5472, T2359], ['WARK05', 2281, T2359]]);
+    const cxl = cancel('WARK05', 2281, '2026 Dec 24 0600 UTC', 2280, 'CANCEL WARNING: Geomagnetic K-index of 5 expected');
+    expect(inEffect([cxl, ...CORRECTED])).toEqual([['WARK04', 5472, T2359]]);
+  });
+
+  it('a corrected extension that has not started is listed as coming', () => {
+    const fix = extension('WARK04', 50, '2026 Dec 24 0500 UTC', 50, '2026 Dec 24 0900 UTC', '2026 Dec 24 2100 UTC');
+    const v = swpcInEffect(parseSwpcAlerts([fix]), now);
+    expect(v.warnings).toEqual([]);
+    expect(v.upcoming?.map((w) => w.serial)).toEqual([50]);
   });
 });

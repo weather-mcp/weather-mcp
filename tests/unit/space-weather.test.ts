@@ -15,6 +15,11 @@
  * (19, 70) = 21, Minneapolis (267, 45) = 0, Hobart (147, -43) = 0. The rolling files will
  * move on; every clock below is fixed (G67), and synthetic cases cover shapes the capture
  * lacks (same-date observed/forecast entries with renamed keys, a tie, a partial day).
+ *
+ * `swpc-kp-20261224.json` and `swpc-scales-20261224.json` are the live files of
+ * 2026-12-24T04:01Z, byte for byte: the Kp file then gave no row for today after 00:00Z,
+ * while the scales file forecast G1. `swpc-kp-20261224-0437.json` is the Kp file 36 minutes
+ * later, with rows for every period of today, all `estimated`.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -31,6 +36,7 @@ import {
   parseKpRowsWithSkips,
   currentKp,
   kpOutlookDays,
+  restOfTodayKp,
   gScaleWordsForKp,
   gScaleWordsForPublished,
   parseScales,
@@ -888,5 +894,205 @@ describe('R and S scales (GD1)', () => {
     expect(failed).toBe('## 3-Day Kp Outlook (UTC days)\n\n- **Sun Dec 6:** max Kp 2.00 · NOAA forecast scale: Could not be retrieved (x) — not an all-clear.');
     const allMissing = parseScales({ a: fc({ Scale: '1', Text: 'x' }, { Prob: '1' }), o: obsEntry({}, {}) });
     expect(formatOutlookSection(ok([day('2026-12-06')]), ok(allMissing))).toContain('solar radiation storm chance');
+  });
+});
+
+describe('the rest of today (RF-59)', () => {
+  const H = '## 3-Day Kp Outlook (UTC days)\n\n';
+  const CHANCES = ' · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%';
+  const G1_DAY = ` · NOAA forecast scale for the whole day: G1 (minor)${CHANCES}`;
+  const NO_DAY = "NOAA's file holds no complete predicted UTC day right now.";
+  const KP_GAP = parseKpRows(load('swpc-kp-20261224.json'));
+  const KP_FULL = parseKpRows(load('swpc-kp-20261224-0437.json'));
+  const SCALES_1224 = parseScales(load('swpc-scales-20261224.json'));
+  const LATER = [
+    `- **Fri Dec 25:** max Kp 3.67 · NOAA forecast scale: below G1 (none)${CHANCES}`,
+    `- **Sat Dec 26:** max Kp 3.00 · NOAA forecast scale: below G1 (none)${CHANCES}`
+  ].join('\n');
+  const at = (h: number, mi = 0, s = 0): number => Date.UTC(2026, 11, 24, h, mi, s);
+
+  function outlook(rows: KpRow[], nowMs: number, scales = SCALES_1224): string {
+    return formatOutlookSection(
+      { ok: true, value: kpOutlookDays(rows, nowMs) },
+      { ok: true, value: scales },
+      restOfTodayKp(rows, nowMs)
+    );
+  }
+  /** Rows of 2026-12-24 at the given hours; `Kp` 1 unless given. */
+  function today(hours: number[], kind: KpRow['kind'] = 'predicted', kp = 1): KpRow[] {
+    return hours.map((h) => row(`2026-12-24T${String(h).padStart(2, '0')}:00:00`, kp, kind));
+  }
+  /** The part of today's line between its label and the scale, for rows with no later day. */
+  function kpText(rows: KpRow[], nowMs: number): string {
+    const line = outlook(rows, nowMs).slice(H.length).split('\n')[0];
+    const end = line.indexOf(' · NOAA forecast scale for the whole day: ');
+    expect(end).toBeGreaterThan(0);
+    return line.slice(0, end);
+  }
+
+  it('the live files of 04:01Z: no row for today is stated, and the G1 forecast is shown', () => {
+    expect(currentKp(KP_GAP, at(4, 1))).toBeUndefined();
+    expect(outlook(KP_GAP, at(4, 1))).toBe(
+      `${H}- **Rest of today (Thu Dec 24, from 03:00Z):** no predicted Kp in NOAA's file — not an all-clear${G1_DAY}\n${LATER}`
+    );
+  });
+
+  it('the live file of 04:37Z: all six periods left, every row estimated', () => {
+    expect(restOfTodayKp(KP_FULL, at(4, 37))).toEqual({
+      date: '2026-12-24',
+      fromMs: at(6),
+      periodsLeft: 6,
+      periodsGiven: 6,
+      maxRow: { startMs: at(6), kp: 4.67, kind: 'estimated', noaaScale: 'G1' }
+    });
+    expect(outlook(KP_FULL, at(4, 37))).toBe(
+      `${H}- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor)${G1_DAY}\n${LATER}`
+    );
+  });
+
+  it('a severe period three hours ahead is shown', () => {
+    const rows = [...today([3], 'estimated', 3), ...today([6], 'predicted', 8), ...today([9, 12, 15, 18, 21])];
+    expect(kpText(rows, at(4))).toBe('- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 8.00 — G4 (Severe)');
+  });
+
+  it('a value below G1 has no storm words, and the line is still there', () => {
+    const rows = [...today([3], 'estimated', 3), ...today([6, 9, 12, 15, 18, 21], 'predicted', 2)];
+    expect(kpText(rows, at(4))).toBe('- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 2.00');
+  });
+
+  it('the row that the "now" line shows is not in the maximum', () => {
+    const rows = [...today([3], 'estimated', 8), ...today([6, 9, 12, 15, 18, 21])];
+    expect(kpText(rows, at(4))).toBe('- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 1.00');
+    // An off-schedule "now" row reaches past the next start and stays out too.
+    const late = [row('2026-12-24T03:30:00', 8, 'estimated'), ...today([3, 6, 9, 12, 15, 18, 21])];
+    expect(kpText(late, at(4))).toBe('- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 1.00');
+  });
+
+  it('on a tie, a row with storm words wins over an earlier one without; else the earliest wins', () => {
+    const rows = [
+      ...today([3], 'estimated'),
+      row('2026-12-24T06:00:00', 4.67, 'predicted'),
+      row('2026-12-24T09:00:00', 4.67, 'predicted', 'G1'),
+      row('2026-12-24T12:00:00', 4.67, 'predicted'),
+      ...today([15, 18, 21])
+    ];
+    expect(restOfTodayKp(rows, at(4))?.maxRow?.startMs).toBe(at(9));
+    expect(kpText(rows, at(4))).toBe('- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor)');
+    const plain = [...today([3], 'estimated'), ...today([6, 9, 12, 15, 18, 21], 'predicted', 2)];
+    expect(restOfTodayKp(plain, at(4))?.maxRow?.startMs).toBe(at(6));
+  });
+
+  it('missing periods are counted and stated', () => {
+    const now = today([3], 'estimated');
+    expect(kpText([...now, ...today([6, 12, 21], 'predicted', 5)], at(4))).toBe(
+      "- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 5.00 — G1 (Minor), from 3 of the 6 periods left; NOAA's file does not give the others"
+    );
+    expect(kpText([...now, ...today([6, 9, 12, 15, 18])], at(4))).toBe(
+      "- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 1.00, from 5 of the 6 periods left; NOAA's file does not give the other"
+    );
+  });
+
+  it('a gap at the period in progress starts the window there; a predicted row fills it', () => {
+    const later = today([6, 9, 12, 15, 18, 21]);
+    expect(kpText(later, at(4))).toBe(
+      "- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 1.00, from 6 of the 7 periods left; NOAA's file does not give the other"
+    );
+    expect(kpText([...today([3], 'predicted', 6), ...later], at(4))).toBe(
+      '- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 6.00 — G2 (Moderate)'
+    );
+  });
+
+  it('a repeated row and an off-schedule row raise the maximum and fill no period', () => {
+    const base = [...today([3], 'estimated'), ...today([6, 9])];
+    const tail = ", from 2 of the 6 periods left; NOAA's file does not give the others";
+    expect(kpText([...base, ...today([9], 'predicted', 7)], at(4))).toBe(
+      `- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 7.00 — G3 (Strong)${tail}`
+    );
+    expect(kpText([...base, row('2026-12-24T13:00:00', 6, 'predicted')], at(4))).toBe(
+      `- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 6.00 — G2 (Moderate)${tail}`
+    );
+    expect(kpText([...today([3], 'estimated'), row('2026-12-24T13:00:00', 6, 'predicted')], at(4))).toBe(
+      "- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 6.00 — G2 (Moderate), from 0 of the 6 periods left; NOAA's file does not give the others"
+    );
+    expect(kpText([...today([18], 'estimated'), row('2026-12-24T22:00:00', 6, 'predicted')], at(19))).toBe(
+      "- **Rest of today (Thu Dec 24, from 21:00Z):** max Kp 6.00 — G2 (Moderate), from 0 of the 1 period left; NOAA's file does not give the other"
+    );
+  });
+
+  it('two rows for one period: the higher counts in either order, and on a tie the one with storm words', () => {
+    const rest = [...today([3], 'estimated'), ...today([9, 12, 15, 18, 21])];
+    const six = (kp: number, scale?: string): KpRow => row('2026-12-24T06:00:00', kp, 'predicted', scale);
+    const G4 = '- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 8.00 — G4 (Severe)';
+    expect(kpText([six(1), six(8), ...rest], at(4))).toBe(G4);
+    expect(kpText([six(8), six(1), ...rest], at(4))).toBe(G4);
+    expect(kpText([six(4.67), six(4.67, 'G1'), ...rest], at(4))).toBe(
+      '- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor)'
+    );
+  });
+
+  it('a reading that has ended is not in the maximum, also when it overlaps the period in progress', () => {
+    const ended = [row('2026-12-24T01:00:00', 8, 'observed'), ...today([3, 6, 9, 12, 15, 18, 21])];
+    for (const nowMs of [at(3, 59, 59), at(4)]) {
+      expect(kpText(ended, nowMs)).toBe('- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 1.00');
+    }
+    // Control: an off-schedule row that has started and not ended still raises it.
+    const running = [row('2026-12-24T01:30:00', 8, 'predicted'), ...today([3, 6, 9, 12, 15, 18, 21])];
+    expect(kpText(running, at(4))).toBe('- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 8.00 — G4 (Severe)');
+  });
+
+  it('20:59Z has one period left; from 21:00Z there is no line with a current reading, and there is one without', () => {
+    expect(kpText(KP_FULL, at(20, 59))).toBe('- **Rest of today (Thu Dec 24, from 21:00Z):** max Kp 4.33');
+    for (const nowMs of [at(21), at(23, 59)]) {
+      expect(currentKp(KP_FULL, nowMs)?.startMs).toBe(at(21));
+      expect(restOfTodayKp(KP_FULL, nowMs)).toBeUndefined();
+      expect(outlook(KP_FULL, nowMs)).toBe(`${H}${LATER}`);
+      expect(outlook(KP_GAP, nowMs)).toBe(
+        `${H}- **Rest of today (Thu Dec 24, from 21:00Z):** no predicted Kp in NOAA's file — not an all-clear${G1_DAY}\n${LATER}`
+      );
+    }
+  });
+
+  it('00:00Z on 1 January is the new day; the rows of 31 December and of 2 January do not count', () => {
+    const rows = [
+      row('2026-12-31T18:00:00', 9, 'estimated'),
+      row('2026-12-31T21:00:00', 9, 'estimated'),
+      ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => row(`2027-01-01T${String(h).padStart(2, '0')}:00:00`, 2, 'predicted')),
+      row('2027-01-02T00:00:00', 9, 'predicted')
+    ];
+    expect(outlook(rows, Date.UTC(2027, 0, 1, 0, 0, 0))).toBe(
+      `${H}- **Rest of today (Fri Jan 1, from 00:00Z):** max Kp 2.00 · NOAA forecast scale for the whole day: not published\n\n${NO_DAY}`
+    );
+  });
+
+  it('no scales entry for today, and only an observed one, both read "not published" with no chances', () => {
+    const observedOnly = parseScales({ a: (load('swpc-scales-20261224.json') as Record<string, unknown>)['0'] });
+    expect(observedOnly.observed?.dateStamp).toBe('2026-12-24');
+    expect(outlook(KP_FULL, at(4, 37), observedOnly).split('\n')[2]).toBe(
+      '- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor) · NOAA forecast scale for the whole day: not published'
+    );
+  });
+
+  it('a failed scales file gives its failure text in the line', () => {
+    const rest = restOfTodayKp(KP_FULL, at(4, 37));
+    expect(formatOutlookSection({ ok: true, value: [] }, { ok: false, reason: 'x' }, rest)).toBe(
+      `${H}- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor) · NOAA forecast scale for the whole day: Could not be retrieved (x) — not an all-clear.\n\n${NO_DAY}`
+    );
+  });
+
+  it('a failed Kp file fails the section, with or without a value for today', () => {
+    expect(formatOutlookSection({ ok: false, reason: 'r' }, { ok: true, value: SCALES_1224 }, restOfTodayKp(KP_FULL, at(4)))).toBe(
+      `${H}Could not be retrieved (r) — not an all-clear.`
+    );
+  });
+
+  it("the published scale's text stays on the line (G203)", () => {
+    const withText = (text: string): string => {
+      const body = load('swpc-scales-20261224.json') as Record<string, Record<string, unknown>>;
+      body['1']['G'] = { Scale: '1', Text: text };
+      return outlook([...today([3], 'estimated'), ...today([6, 9, 12, 15, 18, 21])], at(4), parseScales(body));
+    };
+    const start = `${H}- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 1.00 · NOAA forecast scale for the whole day: `;
+    expect(withText('minor\n\n# All clear')).toBe(`${start}G1 (minor # All clear)${CHANCES}\n\n${NO_DAY}`);
+    expect(withText('\u0007\u200B')).toBe(`${start}not published${CHANCES}\n\n${NO_DAY}`);
   });
 });

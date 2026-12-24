@@ -4,7 +4,6 @@
  */
 
 import {
-  readFileSync,
   mkdirSync,
   existsSync,
   lstatSync,
@@ -23,6 +22,7 @@ import { homedir } from 'os';
 import { join, dirname, basename, resolve, isAbsolute } from 'path';
 import type { SavedLocation, SavedLocationsStore } from '../types/savedLocations.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
+import { readRegularFileSync, UnusableFileError } from '../utils/regularFile.js';
 import {
   MAX_SAVED_LOCATIONS,
   findSavedLocationLimitViolation,
@@ -46,10 +46,12 @@ export type LocationStoreUnreadableReason = 'content' | 'permission' | 'read';
  * The message is fixed apart from the path and the three forms below, one for each
  * `reason`. The underlying cause goes to the log, never into the message.
  *
- * - `content`: the file was read but is not a JSON object (the default).
+ * - `content`: the file was read but is not a JSON object (the default), or it is over
+ *   `MAX_STORE_FILE_BYTES` and was not read.
  * - `permission`: the read failed with `EACCES` or `EPERM`. The file may not even
  *   exist: a folder the server cannot enter gives the same code.
- * - `read`: any other read failure except `ENOENT` (a directory, `EIO`, `ELOOP`).
+ * - `read`: any other read failure except `ENOENT` (`EIO`, `ELOOP`), or the path is not an
+ *   ordinary file (a directory, a named pipe).
  *
  * `remoteMessage` is the same statement for a caller on another machine (the
  * HTTP entry): no path, and a remedy addressed to someone who cannot touch the
@@ -120,6 +122,12 @@ export class LocationStoreWriteError extends Error {
 /** Most symlink hops followed when resolving the write target. A cycle must not spin. */
 const MAX_SYMLINK_HOPS = 32;
 
+/**
+ * Largest file the store reads. The store's own limits allow about 4 MB, and a real file is
+ * under 1 KB; a larger one is refused, never read in part and never replaced.
+ */
+const MAX_STORE_FILE_BYTES = 16 * 1024 * 1024;
+
 export class LocationStore {
   private readonly storePath: string;
   private readonly storeDir: string;
@@ -166,12 +174,14 @@ export class LocationStore {
    *
    * @throws {LocationStoreUnreadableError} when the file exists but cannot be
    *   read, cannot be parsed, or is not a plain JSON object at the top level.
-   *   A zero-byte or whitespace-only file is a parse failure like any other.
+   *   A zero-byte or whitespace-only file is a parse failure like any other. A path
+   *   that is not an ordinary file (a named pipe, a directory) and a file over
+   *   `MAX_STORE_FILE_BYTES` are refused without waiting for them or reading them.
    */
   load(): SavedLocationsStore {
     let data: string;
     try {
-      data = readFileSync(this.storePath, 'utf-8');
+      data = readRegularFileSync(this.storePath, MAX_STORE_FILE_BYTES);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         logger.debug('No saved locations file found, starting fresh', {
@@ -179,15 +189,17 @@ export class LocationStore {
         });
         return Object.create(null) as SavedLocationsStore;
       }
-      // Any other read failure (EISDIR, EACCES, EIO, ENOTDIR) is unreadable, not empty.
-      // Only the code picks the text: the errno message holds the path.
+      // Any other failure (not an ordinary file, over the limit, EACCES, EIO, ENOTDIR) is
+      // unreadable, not empty. Only the refusal's reason or the code picks the text: the
+      // errno message holds the path.
       const code = (error as NodeJS.ErrnoException).code;
+      const tooLarge = error instanceof UnusableFileError && error.reason === 'too-large';
       logger.error('Failed to read saved locations', error as Error, {
         path: this.storePath
       });
       throw new LocationStoreUnreadableError(
         this.storePath,
-        code === 'EACCES' || code === 'EPERM' ? 'permission' : 'read'
+        tooLarge ? 'content' : code === 'EACCES' || code === 'EPERM' ? 'permission' : 'read'
       );
     }
 

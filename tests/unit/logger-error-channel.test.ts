@@ -156,7 +156,8 @@ const ALLOWLIST: AllowEntry[] = [
   {
     file: 'src/services/locationStore.ts',
     message: 'Failed to read saved locations',
-    reason: 'Node fs error: names the syscall and path, never file content',
+    reason:
+      'Node fs error: names the syscall and path, never file content; or UnusableFileError, whose text is fixed',
   },
   {
     file: 'src/services/locationStore.ts',

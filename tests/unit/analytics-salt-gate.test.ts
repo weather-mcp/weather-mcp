@@ -15,6 +15,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import fsDefault from 'fs';
 import * as os from 'os';
@@ -35,6 +36,7 @@ import { AnalyticsCollector } from '../../src/analytics/collector.js';
 
 const ENDPOINT = 'https://analytics.example.com/v1/events';
 const GENERATED = 'Generated new analytics salt';
+const UNREADABLE = 'Could not read analytics salt file';
 const LOADED = 'Analytics configuration loaded';
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -154,25 +156,54 @@ describe('analytics salt gate', () => {
   });
 
   it('leaves an unreadable salt file alone and keeps a fresh salt in memory', () => {
+    // The permission bits bind only a user that is not root.
+    expect(process.getuid?.()).not.toBe(0);
     const file = seedSaltFile('known-salt-value');
-    const realRead = fsDefault.readFileSync;
-    const readSpy = vi.spyOn(fsDefault, 'readFileSync').mockImplementation(((
-      ...args: Parameters<typeof fsDefault.readFileSync>
-    ) => {
-      if (args[0] === file) {
-        throw Object.assign(new Error('read failed'), { code: 'EIO' });
-      }
-      return realRead(...args);
-    }) as typeof fsDefault.readFileSync);
+    fs.chmodSync(file, 0o000);
+    const warnSpy = vi.spyOn(logger, 'warn');
     stub({ enabled: 'true', endpoint: ENDPOINT, level: 'detailed' });
     const config = loadAnalyticsConfig();
-    expect(readSpy.mock.calls.some((c) => c[0] === file)).toBe(true);
+    // The warning proves that a read was tried.
+    expect(warnSpy.mock.calls.map((c) => c[0])).toEqual([UNREADABLE]);
     expect(config.salt).toMatch(HEX64);
     expect(config.salt).not.toBe('known-salt-value');
-    readSpy.mockRestore();
+    fs.chmodSync(file, 0o644);
     expect(fs.readFileSync(file, 'utf8')).toBe('known-salt-value');
     expect(saltDirEntries()).toEqual(['analytics-salt']);
     expect(infoMessages()).not.toContain(GENERATED);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a named pipe as the salt file and leaves it there', () => {
+    const dir = path.join(tmp, '.weather-mcp');
+    const file = path.join(dir, 'analytics-salt');
+    fs.mkdirSync(dir, { recursive: true });
+    execFileSync('mkfifo', [file]);
+    const warnSpy = vi.spyOn(logger, 'warn');
+    stub({ enabled: 'true', endpoint: ENDPOINT, level: 'detailed' });
+    const config = loadAnalyticsConfig();
+    expect(config.salt).toMatch(HEX64);
+    expect(warnSpy.mock.calls).toEqual([[UNREADABLE, { error: 'Not a regular file' }]]);
+    expect(infoMessages()).not.toContain(GENERATED);
+    expect(saltDirEntries()).toEqual(['analytics-salt']);
+    expect(fs.lstatSync(file).isFIFO()).toBe(true);
+  });
+
+  it('reads a salt file of exactly 64 KiB and refuses one byte more', () => {
+    const file = seedSaltFile('s'.repeat(65_536));
+    const warnSpy = vi.spyOn(logger, 'warn');
+    stub({ enabled: 'true', endpoint: ENDPOINT, level: 'detailed' });
+    expect(loadAnalyticsConfig().salt === 's'.repeat(65_536)).toBe(true);
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    fs.writeFileSync(file, 's'.repeat(65_537));
+    const config = loadAnalyticsConfig();
+    expect(config.salt).toMatch(HEX64);
+    expect(warnSpy.mock.calls).toEqual([
+      [UNREADABLE, { error: 'File is larger than the limit of 65536 bytes' }],
+    ]);
+    expect(infoMessages()).not.toContain(GENERATED);
+    expect(saltDirEntries()).toEqual(['analytics-salt']);
+    expect(fs.statSync(file).size).toBe(65_537);
   });
 
   it('a fresh write leaves only the salt file in the config directory', () => {

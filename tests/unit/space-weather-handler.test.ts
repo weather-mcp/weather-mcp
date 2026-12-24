@@ -114,6 +114,7 @@ const WATCHES_OK = [
 const OUTLOOK_OK = [
   '## 3-Day Kp Outlook (UTC days)',
   '',
+  '- **Rest of today (Mon Nov 30, from 21:00Z):** max Kp 2.00 · NOAA forecast scale for the whole day: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%',
   '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%',
   '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%'
 ].join('\n');
@@ -303,6 +304,7 @@ describe('get_space_weather — one input fails', () => {
         [
           '## 3-Day Kp Outlook (UTC days)',
           '',
+          `- **Rest of today (Mon Nov 30, from 21:00Z):** max Kp 2.00 · NOAA forecast scale for the whole day: ${failed}`,
           `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: ${failed}`,
           `- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: ${failed}`
         ].join('\n'),

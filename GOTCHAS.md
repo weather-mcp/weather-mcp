@@ -7774,6 +7774,10 @@ List the members literally in the test. Evidence: 2026-11-25, wildfire-feed-enve
 `FIRMS_REQUIRED_COLUMNS` minus any one column passed until the 3-of-4 rows used a literal list; all four
 mutations then went red.
 
+**Fourth shape — the caller supplies the window.** A reader's own boundary tests pass while its caller hands it a
+shorter window. Put a value between the shorter and the right limit in a test of the caller. Evidence: 2026-12-24,
+severe-weather-words diff review `codex-M1`: 24 h in place of 48 h for the lightning levels turned nothing red.
+
 **Status:** active. Lint candidate: flag a test that both imports an exported numeric constant and uses it in an
 arithmetic fixture expression. Related: [G65] (where mutation rows come from), [G45].
 
@@ -7920,6 +7924,9 @@ branch.
 publish snow and ice for 61 to 91 hours, three in Alaska for 151, the rest for 175, while Boston's rain series went on for
 176 hours. So one series does not stand in for another, and a sum printed with dates must take its last date from the
 series (`accumulationInWindow`), not from the requested days.
+
+**A level is not a chance.** A level series has its own scale: NWS lightning activity level 1 means no
+thunderstorms, and six Alaskan grids held only a 1 (2026-12-23, severe-weather-words).
 
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
 above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
@@ -9787,14 +9794,18 @@ Related: [G9], [G175].
 file under `~/.weather-mcp/`), followed by an `fstat` `isFile()` check.
 
 **Rule:** open with `constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)`, then
-`fstatSync` and refuse anything that is not a regular file. `O_NONBLOCK` changes nothing for a regular file.
+`fstatSync` and refuse anything that is not a regular file. On a regular file `O_NONBLOCK` changes one thing: while
+another program holds a write lease on it, the open fails with `EAGAIN` at once and does not wait. For a read that
+follows symlinks, use `readRegularFileSync` (`src/utils/regularFile.ts`): `O_NOFOLLOW` belongs only where a link must
+be refused.
 
 **Why:** POSIX `open(2)` of a FIFO for reading waits for a writer. The `fstat` that would refuse the FIFO runs
 only after the open returns, so a planted FIFO stalls the event loop, and with it every tool call, before any
 check runs. `O_NOFOLLOW` refuses a symlink, not a FIFO.
 
 **Verify:** `tests/unit/archive-table-store.test.ts`, the FIFO row: the mocked `openSync` sees `O_NONBLOCK` in
-its flags. Removing the flag turns that row red (checked 2026-12-07).
+its flags. Removing the flag turns that row red (checked 2026-12-07). Also `tests/unit/regular-file.test.ts`, `opens
+without waiting, and follows symlinks`: it checks the flags, because a wrong flag hangs a pipe test and does not fail it.
 
 **Evidence:** 2026-12-07, archive-disk-cache T1 (`34f97bba`); plan review codex-R1 found the design listed "a
 FIFO" as handled by the post-open `fstat`.
@@ -11385,7 +11396,8 @@ is remembered only in an LRU cache whose size an operator can set.
 
 **Rule:** Give that cache a minimum size above the largest list, in a named
 constant, and keep it apart from caches that other keys fill. Test it at the
-smallest size the setting allows.
+smallest size the setting allows. Other feeds are other keys: a feed that limits its
+requests has a cache of its own (`documentCacheFor`, 2026-12-24).
 
 **Why:** Below the list length, each part evicts the one before. No call fails
 and each answer honestly says that some are missing, but the list is never
@@ -11514,6 +11526,86 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-23, partial-gauge-lists: with the whole list read and the old distance, 171 of 475 test points in England had a wrong first gauge.
 
 **Status:** active. Related: [G206], [G208].
+
+---
+
+## G321 — A corrected message can name itself, so a "replaces" rule must leave out the message that it reads
+
+**Trigger:** you decide which of several messages is in force from a field that names another message (an extension, an update, a cancellation).
+
+**Rule:** a message never replaces itself. Compare the issue order as well as the id, and replace only the earlier messages with that id. In SWPC's log, a repeat is the same product and the same `message` text with another `issue_datetime`: compare the text, not the entry. A parser that drops repeats also changes the row count that the live test checks, and the offline gate does not run that test.
+
+**Why:** SWPC corrected two extended warnings by issuing the same serial again, with `Extension to Serial Number` naming that serial. The server read each one as replaced by itself, so the warnings in force left the answer.
+
+**Verify:** `tests/unit/swpc-alerts.test.ts`, with the live messages in `tests/fixtures/swpc-alerts-20261224-corrected.json`.
+
+**Evidence:** 2026-12-24, space-weather-rest-of-today: `WARK05` 2280 and `WARK04` 5472. Over 4,727 clock times of one saved log, v1.100.20 disagreed with a hand-made ledger at 141 and the fix at none.
+
+**Status:** active. Related: [G6], [G203].
+
+---
+
+## G322 — A file can declare UTF-8 and hold Latin-1 bytes, and a repair must never create white space
+
+**Trigger:** an upstream's text shows U+FFFD, or you decode bytes that a declared encoding does not fit.
+
+**Rule:** read the raw bytes before you blame a library. Repair only the bytes that are not valid, because one feed can hold files of both kinds. Never let a repair create a character that a parser reads as white space or a separator: as Latin-1, `0xA0` is a no-break space, and JavaScript's `\s` matches it. Prove it against a real HTTP server, because a string stub is already decoded.
+
+**Why:** SMN Argentina's heat warnings declare UTF-8 and hold a capital `Ñ` as the one byte `0xD1`. The first repair also turned a stray `0xA0` into a space, so one broken CAP reference became two, and the first part ended an unrelated warning: a false all-clear.
+
+**Verify:** `tests/unit/latin1-repair.test.ts`, `tests/unit/national-cap-argentina-encoding.test.ts`, `tests/integration/national-cap-bytes.test.ts`.
+
+**Evidence:** 2026-12-24, argentina-readable-names: SMN files 87148 and 87257; diff review `codex-B1`.
+
+**Status:** active. Related: [G4], [G311].
+
+---
+
+## G323 — An hourly heading can sit above daily forecast rows, and a lower bound must not replace a sure value
+
+**Trigger:** a test of the hourly Open-Meteo forecast; or a "show the highest tier only" rule whose values can be uncertain.
+
+**Rule:** (a) The heading reads the request, but the body falls back to daily rows when `hourly` is absent. Supply the hourly series and check a value that only that table prints. (b) When a value can be a lower bound ("at least 1%"), choose the tier among the sure values, and print each bound beside it.
+
+**Why:** (a) a test can pass on the heading over the wrong table. (b) "Hurricane-force winds: at least 1%" hid a sure 85% for tropical storm winds. The change that added the bound was made to stop hiding chances, its own tests passed, and only a drive with every tier filled showed the gap.
+
+**Verify:** `tests/unit/forecast-severe-weather-words.test.ts`, "shows the highest sure tier below a lower bound of a higher tier".
+
+**Evidence:** 2026-12-24, severe-weather-words: plan review `codex-R5`; test drive, observation 6.
+
+**Status:** active. Related: [G163], [G160].
+
+---
+
+## G324 — A read limit with no write limit can lock a store out of its own file
+
+**Trigger:** a size limit on the read of a file that the server also writes.
+
+**Rule:** compare the largest file that the writer can make with the read limit, indentation included. When a write limit rises or a new field comes, do it again. If the writer can pass the limit, check the size between `JSON.stringify` and the write.
+
+**Why:** `LocationStore` refuses to read more than 16 MiB, and `save()` does not check what it writes. Two-space indentation can make a compact file about six times larger: a hand-made file of 3 MB became 18 MB on a remove, which reported success, and every later read was refused. The store's own limits allow about 4 MB, so only a hand-made file gets there today.
+
+**Verify:** no test; the follow-up row is on the roadmap. The read limit is in `tests/unit/regular-file.test.ts`.
+
+**Evidence:** 2026-12-24, named-pipe-store-files: plan review and diff review `codex-R1`, test drive observation 2.
+
+**Status:** active. Related: [G235].
+
+---
+
+## G325 — A section can start without calling its service, so a service spy does not show that it did not start
+
+**Trigger:** a test that a refusal comes before the extra sections of an answer start.
+
+**Rule:** spy on the entry point of each section, with the real one behind the spy, as well as on the services. Add a control: the same call, just accepted, starts every section.
+
+**Why:** the storm report and RCC ACIS sections have date rules of their own, and return before any request for a day that has just begun. With the refusal moved below the start of the sections, "no service was called" is still true.
+
+**Verify:** `tests/unit/historical-us-local-days.test.ts`, "is refused before any section or weather request" and the control after it, where all four sections start and neither service is called.
+
+**Evidence:** 2026-12-24, us-past-weather-local-days: plan review `codex-R1`, mutation 5b.
+
+**Status:** active. Related: [G45], [G93].
 
 ---
 
