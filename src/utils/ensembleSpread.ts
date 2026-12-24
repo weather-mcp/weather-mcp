@@ -10,13 +10,15 @@
  *
  * This module MAY import pure→pure from `./modelComparison.js` (three
  * symbols only: `classifyTempSpread`, `weatherCodeBucket`, `precipThreshold`)
- * and `finiteOrNull` from the zero-import leaf `./finiteSample.js`,
+ * plus `finiteOrNull` from `./finiteSample.js` and `displayValue` from
+ * `./displayBanding.js` (both zero-import leaves),
  * but never a service, and it never logs — the 64-member defensive ceiling
  * surfaces as a returned meta flag (`truncatedMembers`); the handler is
  * responsible for the `securityEvent` warn (assumption A6).
  */
 
 import { classifyTempSpread, weatherCodeBucket, precipThreshold } from './modelComparison.js';
+import { displayValue } from './displayBanding.js';
 import { finiteOrNull } from './finiteSample.js';
 
 /** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the three named functions above. */
@@ -339,7 +341,7 @@ export function computeConfidence(band: TempSpreadBand, wetFraction: number): En
 export interface TemperatureSpread {
   high: SpreadStatSummary;
   low: SpreadStatSummary;
-  /** Band classification of the daily-high **p25-p75 interquartile range** — not min-max (D4: the IQR is what gets rendered, so it's what gets classified). */
+  /** Band classification of the daily-high **p25-p75 interquartile range** — not min-max (D4: the IQR is what gets rendered, so it's what gets classified), rounded to the whole degree that is printed. */
   band: TempSpreadBand;
 }
 
@@ -400,7 +402,7 @@ function buildDay(
       ? { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 }
       : rawHighStats;
   const lowStats = computeSpreadStats(lowValues);
-  const band = classifyTempSpread(highStats.p75 - highStats.p25, tempUnit);
+  const band = classifyTempSpread(displayValue(highStats.p75 - highStats.p25, 0), tempUnit);
 
   const precipitation = computePrecipitationSpread(precipValues, precipUnit);
   const wind: WindSpread = { max: computeSpreadStats(windValues) };

@@ -13,9 +13,8 @@
  * trimmed.
  *
  * Also pins `ensembleSpread.ts`'s `computeConfidence`/band behaviour at one
- * IQR (4.4 F) — that site is a plan non-goal (still keys on the raw,
- * unrounded p75-p25 spread) and this assertion exists only to stop it
- * drifting in silently.
+ * IQR (4.4 F): that site takes its band from the whole-degree p75-p25 spread
+ * that the report prints too, so the two views keep one rule.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -80,15 +79,13 @@ describe('Model-comparison day spread bands on the rounded printed range (Contra
   });
 });
 
-describe('Ensemble spread confidence is unchanged at one IQR (deliberately deferred site)', () => {
+describe('Ensemble spread confidence follows the printed IQR', () => {
   /**
    * Five perturbed members whose daily-high p25/p75 (numpy-default linear
    * interpolation, see `percentileOf` in ensembleSpread.ts) are exactly
-   * 75 and 79.4 -> IQR = 4.4 F. `Math.round(4.4)` is 4 (tight, <= 4), but
-   * this site never rounds: 4.4 raw classifies as `moderate` (> 4, <= 8).
-   * If a future change rounded this site the way T4 rounded
-   * modelComparison.ts, this test would go red on the band, catching the
-   * drift.
+   * 75 and 79.4 -> IQR = 4.4 F. The report prints 4, and 4 is `tight`
+   * (<= 4). The raw 4.4 would classify as `moderate` (> 4, <= 8), and the
+   * answer would call "spread up to 4°F" only Moderate.
    */
   function fiveMemberDaily(): RawEnsembleDaily {
     return {
@@ -102,7 +99,7 @@ describe('Ensemble spread confidence is unchanged at one IQR (deliberately defer
     };
   }
 
-  it('keys the band on the raw (unrounded) p75-p25 spread and confidence on that band', () => {
+  it('keys the band on the printed (whole-degree) p75-p25 spread and confidence on that band', () => {
     const result = buildEnsembleSpread(fiveMemberDaily(), 'F', 'inch');
     const day = result.days[0];
 
@@ -110,11 +107,10 @@ describe('Ensemble spread confidence is unchanged at one IQR (deliberately defer
     expect(day.temperature.high.p75).toBe(79.4);
     expect(day.temperature.high.p75 - day.temperature.high.p25).toBeCloseTo(4.4, 10);
 
-    // Pinned today: raw 4.4 F -> 'moderate' (not 'tight', which is what
-    // Math.round(4.4) = 4 would classify as).
-    expect(day.temperature.band).toBe('moderate');
-    // No precipitation members reported this day -> wetFraction 0 -> not in
-    // [0.35, 0.65] -> not Low; band isn't 'tight' -> not High -> Moderate.
-    expect(day.confidence).toBe('Moderate');
+    // 4.4 F prints as 4 -> 'tight' (the raw 4.4 would be 'moderate').
+    expect(day.temperature.band).toBe('tight');
+    // No precipitation members reported this day -> wetFraction 0 (<= 0.2),
+    // and the band is 'tight' -> High.
+    expect(day.confidence).toBe('High');
   });
 });
