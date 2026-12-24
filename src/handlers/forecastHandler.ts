@@ -2269,8 +2269,16 @@ async function formatOpenMeteoForecast(
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
-  output += `**Timezone:** ${forecast.timezone}\n`;
+  // As on the NOAA path: a missing elevation or a null would print as `NaN` or as sea level.
+  if (Number.isFinite(forecast.elevation)) {
+    output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
+  }
+  // One zone for all of the daily list. The hourly list keeps the zone as it came, and its own answer to
+  // one that cannot be read; so does the heat and cold resolver above, which compares it with another answer.
+  const timezone = granularity === 'hourly' && forecast.hourly
+    ? forecast.timezone
+    : readableTimezone(forecast.timezone, latitude, longitude);
+  output += `**Timezone:** ${timezone}\n`;
   const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
   output += `**Forecast Days:** ${shown}\n\n`;
   output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
@@ -2367,7 +2375,7 @@ async function formatOpenMeteoForecast(
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
-      const dt = DateTime.fromISO(dates[i], { zone: forecast.timezone });
+      const dt = DateTime.fromISO(dates[i], { zone: timezone });
       output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : 'Date not given'}\n`;
 
       // A day the model did not publish drops only its own half; the survivor
@@ -2394,12 +2402,12 @@ async function formatOpenMeteoForecast(
 
       // Include sunrise/sunset data with timezone
       if (daily.sunrise?.[i]) {
-        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: forecast.timezone });
+        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: timezone });
         output += `**Sunrise:** ${formatLuxonTime(sunrise, prefs)}\n`;
       }
 
       if (daily.sunset?.[i]) {
-        const sunset = DateTime.fromISO(daily.sunset[i], { zone: forecast.timezone });
+        const sunset = DateTime.fromISO(daily.sunset[i], { zone: timezone });
         output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
       }
 
@@ -2465,8 +2473,8 @@ async function formatOpenMeteoForecast(
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
-      const firstDay = DateTime.fromISO(dates[0], { zone: forecast.timezone });
-      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), forecast.timezone));
+      const firstDay = DateTime.fromISO(dates[0], { zone: timezone });
+      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), timezone));
       output += quarters === null ? '' : `${quarters}\n`;
       output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
     }
@@ -2480,7 +2488,7 @@ async function formatOpenMeteoForecast(
     // Get the first forecast day
     const firstDay = forecast.daily.time[0];
     // A date-only string names the location's day; read it in that zone.
-    const normalsDay = isCalendarDate(firstDay) ? getDateComponents(firstDay, forecast.timezone) : null;
+    const normalsDay = isCalendarDate(firstDay) ? getDateComponents(firstDay, timezone) : null;
     if (normalsDay) {
       const { month, day } = normalsDay;
 
@@ -2829,7 +2837,7 @@ async function formatModelComparisonForecast(
     throw new DataNotFoundError('OpenMeteo', 'Model comparison data is unavailable for this location');
   }
 
-  const timezone = response.timezone;
+  const timezone = readableTimezone(response.timezone, latitude, longitude);
   const describeCode = (code: number): string => openMeteoService.getWeatherDescription(code);
 
   const comparedModels = COMPARISON_MODELS.filter(
@@ -3113,7 +3121,7 @@ async function formatEnsembleSpreadForecast(
     throw new DataNotFoundError('OpenMeteo', 'Ensemble spread data is unavailable for this location');
   }
 
-  const timezone = response.timezone;
+  const timezone = readableTimezone(response.timezone, latitude, longitude);
   const describeCode = (code: number): string => openMeteoService.getWeatherDescription(code);
 
   let output = `# Weather Forecast (Ensemble Spread)\n\n`;
