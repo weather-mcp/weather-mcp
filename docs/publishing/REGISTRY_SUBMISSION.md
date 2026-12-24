@@ -139,7 +139,7 @@ Once approved, add registry badges:
 
 When you release new versions:
 
-1. Update npm package: `npm version patch && npm publish`
+1. Release the npm package as [PUBLISHING.md](./PUBLISHING.md) says: the pushed tag publishes it, never a manual `npm publish`
 2. Create GitHub release
 3. Registries will automatically detect updates
 

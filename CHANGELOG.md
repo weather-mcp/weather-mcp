@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The "5-day delay" of past weather, in an error text and the client guide.** The archive has no such delay: it has values up to the present hour. The error text and `docs/CLIENT_SETUP.md` no longer say so.
+- **The order of two Canadian river stations at the same distance** no longer depends on the language of the computer.
+- **The publishing guide** no longer tells maintainers to run `npm publish` by hand. The pushed tag publishes the package.
+
 ## [1.102.0] - 2026-12-24
 
 ### Added

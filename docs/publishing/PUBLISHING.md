@@ -75,7 +75,7 @@ Before you begin:
 - [ ] Expected files included (dist/, README.md, LICENSE, package.json)
 
 ### Publishing
-- [ ] npm package published (`npm publish --access public`)
+- [ ] `publish.yml` run for the tag is green (it publishes to npm; do not run `npm publish` by hand)
 - [ ] npm publication verified (`npm view @dangahagan/weather-mcp version`)
 - [ ] Git tag created (if not already)
 - [ ] GitHub release created with release notes
@@ -582,27 +582,16 @@ Verify:
 
 ## Step 2: Publish to npm
 
-### 2.1 Verify npm Login
+### 2.1 Push the tag
+
+Pushing the `vX.Y.Z` tag starts `.github/workflows/publish.yml`, which tests, packs, smokes and publishes the package with provenance (Quick Start, step 7). Do not run `npm publish` by hand: a package published that way has no provenance and has not passed the checks of the workflow.
+
+### 2.2 Watch the run
 
 ```bash
-# Check if you're logged in
-npm whoami
-
-# If not logged in:
-npm login
+gh run list --workflow publish.yml --limit 1
+gh run watch RUN_ID --exit-status
 ```
-
-### 2.2 Publish
-
-```bash
-# Publish with public access (required for scoped packages)
-npm publish --access public
-```
-
-This will:
-1. Run `prepublishOnly` script (builds the project and audits the shipped tree with `npm audit --omit=dev --audit-level=high`; the publish stops if that audit fails)
-2. Create tarball
-3. Upload to npm registry
 
 ### 2.3 Verify Publication
 
@@ -1117,56 +1106,9 @@ After release, monitor:
 
 ---
 
-## Automation (Future Enhancement)
+## Automation
 
-Consider adding GitHub Actions for automated publishing:
-
-```yaml
-# .github/workflows/publish.yml
-name: Publish Package
-on:
-  release:
-    types: [published]
-
-jobs:
-  publish-npm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-
-      - run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-  publish-mcp-registry:
-    runs-on: ubuntu-latest
-    needs: publish-npm
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download mcp-publisher
-        run: |
-          curl -L -o mcp-publisher https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher-linux
-          chmod +x mcp-publisher
-
-      - name: Publish to MCP Registry
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./mcp-publisher publish
-```
-
-**Required Secrets:**
-- `NPM_TOKEN` - Create at https://www.npmjs.com/settings/YOUR_USERNAME/tokens
-- `GITHUB_TOKEN` - Automatically provided by GitHub Actions
+`publish.yml` publishes to npm and pushes the container image when a tag is pushed, and `bundle.yml` attaches the Claude Desktop file when the GitHub release is published. Only the MCP registry step is manual ([Step 5](#step-5-update-official-mcp-registry)).
 
 ---
 
@@ -1175,13 +1117,7 @@ jobs:
 ### npm publish fails
 
 **Problem:** `npm ERR! 403 Forbidden`
-```bash
-# Solution: Check you're logged in
-npm whoami
-
-# If not logged in:
-npm login
-```
+Check the trusted publisher on npmjs.com (package Settings → Trusted Publisher): repository `weather-mcp/weather-mcp`, workflow `publish.yml`. The workflow uses no token.
 
 **Problem:** `npm ERR! Package already exists`
 ```bash
@@ -1231,7 +1167,7 @@ The complete publishing workflow:
 3. ✅ Update `package.json` and `server.json` versions
 4. ✅ Commit and push version updates
 5. ✅ Build and test (`npm run build && npm test`), then `npm run test:live` once
-6. ✅ Publish to npm (`npm publish --access public`)
+6. ✅ Push the `vX.Y.Z` tag, which starts `publish.yml` (npm and the container image)
 7. ✅ Create GitHub release (`gh release create` or web UI), then check that `bundle.yml` attached `weather-mcp.mcpb` ([Step 3.2](#32-the-claude-desktop-bundle))
 8. ✅ Publish to MCP Registry (`./mcp-publisher login github && ./mcp-publisher publish`)
 9. ✅ Verify all publications and documentation consistency (`./scripts/check-doc-versions.sh`)

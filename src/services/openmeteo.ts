@@ -632,7 +632,7 @@ export class OpenMeteoService {
     const statusPage = 'https://open-meteo.com/en/docs/model-updates';
     try {
       // Use a simple request for a recent date at a known location (London, UK)
-      // Using a 1-day range from 30 days ago to avoid the 5-day delay issue
+      // Using a 1-day range from 30 days ago: a closed day, which the archive always holds
       const testDate = new Date();
       testDate.setDate(testDate.getDate() - 30);
       const dateStr = testDate.toISOString().split('T')[0];
@@ -816,7 +816,7 @@ export class OpenMeteoService {
       throw new Error(
         `No historical weather data available for the specified date range (${startDate} to ${endDate}).\n\n` +
         'This may occur because:\n' +
-        '- The dates are too recent (data has a 5-day delay for most models)\n' +
+        '- The newest dates may not be in the archive yet\n' +
         '- The dates are before 1940 (earliest available data)\n\n' +
         'Please try adjusting your date range.'
       );
