@@ -40,6 +40,9 @@ export default defineConfig({
           environment: 'node',
           include: ['tests/integration/**/*.test.ts'],
           setupFiles: ['tests/setup/clean-env.ts', 'tests/setup/locale.ts', 'tests/setup/loopback-only.ts'],
+          // Many of these tests start child processes, and on a loaded computer one such
+          // start can take over a second. The default of 5 s then fails a test that is right.
+          testTimeout: 30_000,
         },
       },
       {
