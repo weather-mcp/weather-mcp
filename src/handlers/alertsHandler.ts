@@ -998,19 +998,28 @@ function editionsPhrase(languages: readonly string[]): string {
   return `${joinWithAnd(languages)} edition${languages.length > 1 ? 's' : ''}`;
 }
 
+/** "the end time of 1 warning is not certain", "the end times of 2 warnings are not certain". */
+function uncertainEndClause(count: number, where: string): string {
+  return count > 1
+    ? `the end times of ${count} warnings${where} are not certain`
+    : `the end time of 1 warning${where} is not certain`;
+}
+
 /**
  * The closing sentence of a national CAP answer that shows no warning while
  * something could not be read: a language edition, some alerts, or the part of
- * the index past the item cap. One sentence carries every reason, rather than
- * lines that restate each other. `trimmedPart` says what was not checked, and is
- * absent when the index was read whole. Shared by the two branches that print
- * it, so they cannot drift. Each caller has an unread edition or an unread
- * alert, so there is always a reason to name.
+ * the index past the item cap; or while the end of a warning elsewhere is not
+ * certain. One sentence carries every reason, rather than lines that restate
+ * each other. `trimmedPart` says what was not checked, and is absent when the
+ * index was read whole. Shared by the two branches that print
+ * it, so they cannot drift. Each caller has an unread edition, an unread
+ * alert or an uncertain end, so there is always a reason to name.
  */
 function notFullAllClearSentence(
   unavailableCount: number,
   trimmedPart: string | undefined,
-  unreadLanguages: readonly string[]
+  unreadLanguages: readonly string[],
+  uncertainEndCount: number
 ): string {
   const reasons: string[] = [];
   if (unreadLanguages.length > 0) {
@@ -1018,6 +1027,9 @@ function notFullAllClearSentence(
   }
   if (unavailableCount > 0) {
     reasons.push(`the ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read`);
+  }
+  if (uncertainEndCount > 0) {
+    reasons.push(uncertainEndClause(uncertainEndCount, ''));
   }
   if (trimmedPart !== undefined) {
     reasons.push(`${trimmedPart} were not checked`);
@@ -1092,6 +1104,7 @@ async function handleNationalCapAlerts(
     warnings,
     unavailableCount,
     limitedCount = 0,
+    uncertainEndCount = 0,
     indexTrimmed,
     documentOutcomes,
     unreadLanguages = []
@@ -1205,6 +1218,12 @@ async function handleNationalCapAlerts(
       ? ` Ask again in about ${LIMITED_FEED_RETRY_MINUTES} minutes to read the rest.*\n\n`
       : '*\n\n';
   }
+  if (uncertainEndCount > 0) {
+    // These warnings are in the list, so the line above about alerts that are not shown is not for
+    // them. It stands here also when their drawn areas leave out this point.
+    output += `⚠️ *${capitalize(uncertainEndClause(uncertainEndCount, ` in the ${publisher} feed`))}, `;
+    output += `so the ${uncertainEndCount > 1 ? 'warnings count' : 'warning counts'} as still in force — this is not an all-clear.*\n\n`;
+  }
 
   if (
     warnings.length === 0 &&
@@ -1220,7 +1239,7 @@ async function handleNationalCapAlerts(
     // edition, may be in force.
     output += `ℹ️ **No alert in force among those that could be read.**\n\n`;
     output += `*Checked against ${checkedAgainst}. `;
-    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
   } else if (warnings.length === 0 && unavailableCount > 0) {
     // Nothing loaded at all. A ✅ here would be a green check contradicted by
     // the caveat directly above it, so there is deliberately no ✅.
@@ -1228,21 +1247,24 @@ async function handleNationalCapAlerts(
   } else if (
     matched.length === 0 &&
     countryLevel.length === 0 &&
-    (unavailableCount > 0 || unreadLanguages.length > 0)
+    (unavailableCount > 0 || unreadLanguages.length > 0 || uncertainEndCount > 0)
   ) {
     // A *partial* load with nothing covering this point. The alerts that
     // could not be read (those of an unread language edition included) have
     // unknown areas, so a green check would claim an all-clear the feed never
     // supported — the same contradiction the nothing-loaded branch above avoids,
-    // one threshold further along.
-    output += `ℹ️ **No alert covering your location among those that could be read.**\n\n`;
+    // one threshold further along. The same holds when everything was read and the end of a warning
+    // elsewhere is not certain; then the headline does not say that something was not read.
+    output += unavailableCount > 0 || unreadLanguages.length > 0
+      ? `ℹ️ **No alert covering your location among those that could be read.**\n\n`
+      : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
       output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
     }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
@@ -1265,7 +1287,7 @@ async function handleNationalCapAlerts(
     }
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
-    // every language edition), nothing covers this point. The
+    // every language edition, no uncertain end), nothing covers this point. The
     // scope line says what was actually checked.
     if (showUndrawn) {
       // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
