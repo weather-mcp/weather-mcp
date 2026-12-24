@@ -303,7 +303,7 @@ function hasTidalMeasure(station: EAStation): boolean {
 }
 
 /** What a station calls itself, on one line (G203), or its identifier when it publishes no name. */
-function stationOwnName(station: EAStation): string {
+export function stationOwnName(station: EAStation): string {
   const names = publishedNames(station.label);
   if (names.length > 0) return names.join(' / ');
   const id = singleLineText(station.notation) ?? singleLineText(station.stationReference);
