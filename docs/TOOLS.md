@@ -813,7 +813,7 @@ Get historical weather observations for a location.
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused. 1940-01-01 or later; an earlier date is refused with the reason
 - `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`. The range is at most 366 days, both dates included; split a longer period into calls of a year or less
-- `limit` (optional): Maximum number of rows to return (1-744, default: 168). For hourly Open-Meteo rows, 744 is 31 days. For recent US dates the maximum is 500, because NOAA gives no more in one answer. A busy station sends about 90 to 130 rows a day, so 168 rows can be less than two days. Daily summaries ignore this limit. The measured station sections at the end of an answer ignore it too.
+- `limit` (optional): Maximum number of rows to return (1-744, default: 168). For hourly Open-Meteo rows, 744 is 31 days. With the autumn clock change in them, 31 dates can have 745 rows, and the answer then says `744 (of 745 available)`. For recent US dates the maximum is 500, because NOAA gives no more in one answer. A busy station sends about 90 to 130 rows a day, so 168 rows can be less than two days. Daily summaries ignore this limit. The measured station sections at the end of an answer ignore it too.
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -822,7 +822,7 @@ Get historical weather observations for a location.
 The server automatically chooses the best data source based on your date range.
 `start_date` and `end_date` are calendar days at the location, for recent US dates too.
 A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
-This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered.
+This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset.
 An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now.
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
@@ -857,7 +857,8 @@ present. The archive also has values for the hours still to come, but they are a
 
 - **Hourly.** The last row is the running hour at the location. In places ahead of UTC by a part hour, such as India,
   Nepal and Adelaide, a row holds the value for 30 or 45 minutes after its time, so the running hour is shown only
-  when that moment has passed. The title is `# Historical Weather (Hourly)`, the
+  when that moment has passed. (On the other side of a clock change the rows there have their true time, such as
+  `12:30 AM`; see **Clock changes**.) The title is `# Historical Weather (Hourly)`, the
   count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
   `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
   values, not measurements, and can still change.
@@ -866,6 +867,19 @@ present. The archive also has values for the hours still to come, but they are a
 - **The rest of the day.** Use `get_forecast`.
 
 A range that ended before the present day at the location has the same title, labels and rows as always.
+
+**Clock changes.** Days and hours are those of the clock that the location had on that day. This matters when a part of
+the range has another UTC offset than today: a summer range asked for in winter, or the other way round.
+
+- **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
+  for a range that has today's offset from end to end does not have this line.
+- **Hourly.** On the day when the clocks change there are 23 or 25 rows (more or fewer where they change by another
+  amount). In the hour that occurs twice, times have the zone's short name: `Nov 1, 2026, 1:00 AM MDT`, then
+  `Nov 1, 2026, 1:00 AM MST`.
+- **Daily (32 days or more).** The source has only days of 24 hours. So for a day when the clocks change, the daily
+  values miss up to one hour of it or include up to one hour of the day beside it, and a note under the header names
+  the days. In the first hour after a day of 23 hours, those 24 hours are not over: the day has no row yet, and a note
+  says so.
 
 **Header.** The lines under the title (period, location, count, source and so on) are a list, for
 recent US dates too, so a client that renders Markdown shows each on its own line.
@@ -883,7 +897,8 @@ under its header, for example
   not counted.
 - **Missing data.** A day with no high or low, or an hourly date without 24 distinct hours of
   readings or with a repeated hour (such as a range's partial last day), is left out and counted:
-  "over N of M days". With no usable day there is no line.
+  "over N of M days". A day when the clocks change needs its real number of hours, such as 23 or 25, and the
+  hour that occurs twice there does not count as repeated. With no usable day there is no line.
 - **Where.** The Open-Meteo branches only. Recent US dates served by NOAA observations show no line,
   and that absence asserts nothing.
 - **Accuracy.** Measured on 2026-11-30: Chicago, January 2026, gave 1,340 against the NWS O'Hare
