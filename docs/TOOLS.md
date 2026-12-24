@@ -920,7 +920,7 @@ local storm reports (tornado, damaging wind, hail) near the point:
   time in UTC and in the point's local zone.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
   the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
-  or "no rating in this report" / "speed not measured" / "size not reported"), the place and distance, and
+  or "rating field empty" / "speed not measured" / "size not reported"), the place and distance, and
   the report's comment on one line.
 - A day with nothing nearby says `No storm reports within 25 miles.` under a fixed caveat: the
   reports are preliminary and not exhaustive, so their absence does not mean no severe weather

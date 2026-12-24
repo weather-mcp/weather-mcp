@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The header of past weather ran together.** In a client that renders Markdown, the period, location, count, degree days and source of `get_historical_weather` were one paragraph. They are now a list, one item for each line.
 - **A range of 32 days.** It gave hourly rows, and the last day could never be shown, because `limit` stops at 31 days of hours. It now gives daily summaries for all 32 days. The limit for hourly rows is 31 days, both dates included, as the documentation says.
 - **Which hours are shown.** When `limit` cut an hourly answer, it said "168 (of 720 available)" and not which hours. It now names the first and the last hour shown.
-- **"Not yet rated" for an old tornado.** NOAA's preliminary storm reports never get the final rating, so a tornado of 2012 was still "not yet rated". The line now says "no rating in this report".
+- **"Not yet rated" for an old tornado.** NOAA's preliminary storm reports never get the final rating, so a tornado of 2012 was still "not yet rated". The line now says "rating field empty". The comment of the report can still name a rating.
 
 ## [1.101.1] - 2026-12-24
 
