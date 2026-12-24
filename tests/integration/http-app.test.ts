@@ -251,6 +251,15 @@ describe('http app: authentication', () => {
       expect(res.status).toBe(500);
       expect(res.headers.get('www-authenticate')).toBeNull();
     });
+
+    it('JWKSInvalid (a 200 answer that is not a key set)', async () => {
+      keyBehavior = async () => {
+        throw new errors.JWKSInvalid('JSON Web Key Set malformed');
+      };
+      const res = await mcpPost(main.base, INITIALIZE, await issuer.sign({ claims: goodClaims() }));
+      expect(res.status).toBe(500);
+      expect(res.headers.get('www-authenticate')).toBeNull();
+    });
   });
 });
 

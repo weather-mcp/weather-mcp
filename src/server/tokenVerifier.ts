@@ -85,8 +85,13 @@ function classify(error: unknown): Rejection {
   // - Not a JOSEError at all: the fetch itself failed (DNS, refused, reset).
   // - The bare JOSEError class: jose throws it only for a non-200 or an
   //   unparseable JWKS response (jwks/remote.js). Matched by exact class.
+  // - JWKSInvalid: the answer is JSON but not a key set, or the set holds a
+  //   private key. Only the set can cause it, never the token.
+  // An empty set is not here: jose reports it as an unknown kid
+  // (JWKSNoMatchingKey), which a caller controls, so it stays a 401.
   if (
     error instanceof errors.JWKSTimeout ||
+    error instanceof errors.JWKSInvalid ||
     !(error instanceof errors.JOSEError) ||
     error.constructor === errors.JOSEError
   ) {
