@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **What an England river level is measured from.** `get_river_conditions` said "above the gauge datum" for levels whose zero point the Environment Agency does not state, and nothing at all for levels with no stated unit. Each level now says what is known about its zero point, and that the number may not be the depth of the water. Bugbrooke, for example, reads 75.86 m above the gauge's own zero. A level measured downstream of a structure now says so. No level, order or count changes.
+- **England river readings that cannot be right.** A reading dated next year, with no time zone, on a date that does not exist, or with an impossible value or unit could hide a good level and read "just now". Such a reading is now left out, and the answer says so. It does not say that the gauge reports nothing, and the gauge stays in the list and in the count. A level whose time is 5 to 70 minutes ahead of the clock is shown with an unknown time. No such reading at a river gauge has been seen in real data.
+- **Names of England river gauges.** Every river name and place name is now one clean line. Twelve gauges lose a double space.
+
 ## [1.102.0] - 2026-12-24
 
 ### Added
