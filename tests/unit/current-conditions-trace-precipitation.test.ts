@@ -208,22 +208,33 @@ describe('an amount that is not usable has no line', () => {
     ['Infinity', mm(Infinity)],
     ['a string', mm('5')],
     ['-1', mm(-1)],
+    // Prints as 0, but it is no trace: no station measured it.
+    ['-0.001', mm(-0.001)],
     ['a number with no unit', { value: 5 }],
   ];
 
-  it.each(UNUSABLE)('%s in the last hour leaves the 3-hour line alone', async (_shape, last1) => {
-    const text = await render({ last1, last3: mm(5), last6: ABSENT }, 'metric');
-    expect(precipitationSection(text)).toEqual([HEADING, '**Last 3 Hours:** 5.0 mm']);
-  });
+  for (const [units, threeHours] of [['imperial', '0.20 in'], ['metric', '5.0 mm']] as Array<[Units, string]>) {
+    it.each(UNUSABLE)(`${units}: %s in the last hour leaves the 3-hour line alone`, async (_shape, last1) => {
+      const text = await render({ last1, last3: mm(5), last6: ABSENT }, units);
+      expect(precipitationSection(text)).toEqual([HEADING, `**Last 3 Hours:** ${threeHours}`]);
+    });
 
-  it.each([
-    ['NaN', NaN],
-    ['-1', -1],
-    ['null', null],
-  ])('prints no heading when all three are %s', async (_shape, value) => {
-    const text = await render({ last1: mm(value), last3: mm(value), last6: mm(value) }, 'imperial');
-    // The report itself was read, so the missing section is not a missing answer.
-    expect(text).toContain('**Temperature:** 59°F');
-    expect(text).not.toContain(HEADING);
-  });
+    it.each([
+      ['NaN', NaN],
+      ['Infinity', Infinity],
+      ['-1', -1],
+      ['-0.001', -0.001],
+      ['null', null],
+    ])(`${units}: prints no heading when all three are %s`, async (_shape, value) => {
+      const text = await render({ last1: mm(value), last3: mm(value), last6: mm(value) }, units);
+      // The report itself was read, so the missing section is not a missing answer.
+      expect(text).toContain(units === 'imperial' ? '**Temperature:** 59°F' : '**Temperature:** 15°C');
+      expect(text).not.toContain(HEADING);
+    });
+
+    it(`${units}: -0 is 0, so it is a trace`, async () => {
+      const text = await render({ last1: mm(-0), last3: ABSENT, last6: ABSENT }, units);
+      expect(precipitationSection(text)).toEqual([HEADING, '**Last Hour:** trace']);
+    });
+  }
 });
