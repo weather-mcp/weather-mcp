@@ -40,6 +40,7 @@ import {
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
+  hasUnusableFirstReading,
   bandRiverLevel,
   selectStationsWithinRadius,
   splitUnnamedStations,
@@ -805,7 +806,8 @@ const EA_DEFAULT_RADIUS_KM = 25;
 const EA_MAX_RADIUS_KM = 500;
 
 /**
- * What an EA level number is measured *from*, in words.
+ * What an EA level number is measured *from*, in words, with its own joint: the
+ * text starts with a space, or with `, ` after a `clause` when it starts with "above".
  *
  * This is not cosmetic. The EA publishes stage in more than one basis, and 21
  * of the 68 river gauges around York publish theirs only in `mAOD` — metres
@@ -815,20 +817,33 @@ const EA_MAX_RADIUS_KM = 500;
  * On a safety-critical surface that is the mislabelled-quantity defect this
  * project has produced before, so the basis is always stated beside the number.
  *
- * `m` and `mASD` are heights above the gauge's own zero; `mAOD` is an absolute
- * elevation. The published typical range is in the same basis as the station's
- * own live stage measure, so the comparison stays coherent either way.
+ * The published unit alone decides, at every height. By the Agency's reference
+ * `mASD` is relative to the local stage datum and `m` has an *unspecified*
+ * datum, so no text may name a zero point for `m`. Neither need be a depth:
+ * Bugbrooke reads 75.86 in `mASD`, inside its own typical range. The published
+ * typical range is in the same basis as the station's own live stage measure,
+ * so the comparison stays coherent either way.
  */
-function eaLevelBasis(unitName: string | undefined): string {
-  switch (unitName) {
-    case 'm':
-    case 'mASD':
-      return 'above the gauge datum';
-    case 'mAOD':
-      return 'above Ordnance Datum (a water-surface elevation, not river depth)';
-    default:
-      return '';
+function eaLevelBasis(unitName: unknown, clause = false): string {
+  const joint = clause ? ', ' : ' ';
+  if (unitName === 'mAOD') {
+    return `${joint}above Ordnance Datum (a water-surface elevation, not river depth)`;
   }
+  if (unitName === 'mASD') {
+    return `${joint}above the gauge datum (the gauge's own zero; may not be the water depth)`;
+  }
+  if (unitName === 'm') {
+    return ' (zero point not stated; may not be the water depth)';
+  }
+  // `---` or no unit: a level in any other unit is never chosen (`selectStageMeasure`).
+  return ' (unit and zero point not stated; read here as metres; may not be the water depth)';
+}
+
+/** When a level was observed. An unknown age is said as such, so a time ahead of the clock never reads as current. */
+function eaObservedWhen(ageMinutes: number | null): string {
+  return ageMinutes === null
+    ? 'at an unknown time (the time that the Environment Agency gives is ahead of the clock)'
+    : formatObservationAge(ageMinutes);
 }
 
 /**
@@ -887,7 +902,10 @@ function appendParagraph(output: string, paragraph: string): string {
  * says itself that the water is not known, and it carries no range, band or word of comparison.
  * The name and the number come after our own words (G203).
  */
-function eaUnnamedStationLine({ station, distanceKm, selected }: EAUnnamedLevel, prefs: UnitPreferences): string {
+function eaUnnamedStationLine(
+  { station, distanceKm, selected, unusableFirst }: EAUnnamedLevel,
+  prefs: UnitPreferences
+): string {
   const number = singleLineText(station.notation) ?? singleLineText(station.stationReference);
   const place =
     distanceKm === undefined
@@ -897,8 +915,11 @@ function eaUnnamedStationLine({ station, distanceKm, selected }: EAUnnamedLevel,
     selected.qualifier === 'Downstream Stage' ? 'Water level downstream of the structure' : 'Water level';
   return (
     `- **Station${number === undefined ? '' : ` ${number}`}:** ${stationOwnName(station)}, ${place}. ` +
-    `${quantity} ${formatStageLevel(selected.value, prefs).formatted} ${eaLevelBasis(selected.unitName)}, ` +
-    `water body not stated, observed ${formatObservationAge(selected.ageMinutes)}.`
+    `${quantity} ${formatStageLevel(selected.value, prefs).formatted}${eaLevelBasis(selected.unitName)}, ` +
+    `water body not stated, observed ${eaObservedWhen(selected.ageMinutes)}.` +
+    (unusableFirst
+      ? ' A reading that this tool would use first is not shown, because its date or value cannot be right.'
+      : '')
   );
 }
 
@@ -1034,16 +1055,20 @@ async function formatEARiverConditions(
   // as sent. The river filter then establishes the coverage claim.
   const selection = selectStationsWithinRadius(stationsResult.stations, latitude, longitude, radius);
 
+  // One clock for the whole answer: two could disagree at a limit.
+  const now = new Date();
+  const { readings } = readingsResult;
   const withReadings = selection.stations
     .filter(({ station }) => filterStationsWithRiverName([station]).length > 0)
     .map(({ station, distanceKm }) => ({
       station,
-      selected: selectStageMeasure(station, readingsResult.readings),
+      selected: selectStageMeasure(station, readings, now),
+      unusableFirst: hasUnusableFirstReading(station, readings, now),
       distance: distanceKm
     }))
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
-  const { listed, notListed } = splitUnnamedStations(selection.stations, readingsResult.readings);
+  const { listed, notListed } = splitUnnamedStations(selection.stations, readings, now);
   const unnamed = summarizeUnnamedStations(notListed);
   const unnamedOptions = { radius, detail, prefs, besideNamed: withReadings.length > 0, readingsCut: readingsResult.truncated };
 
@@ -1173,7 +1198,7 @@ async function formatEARiverConditions(
     })
   );
 
-  for (const { station, selected, distance } of gaugesToShow) {
+  for (const { station, selected, unusableFirst, distance } of gaugesToShow) {
     const riverName = stationRiverName(station);
     const label = stationPlaceName(station);
     output += `### ${riverName}${label && label !== riverName ? ` — ${label}` : ''}\n`;
@@ -1183,28 +1208,42 @@ async function formatEARiverConditions(
     }
 
     if (!selected) {
-      // Honest absence: the station exists and is a river gauge, but no
-      // qualifying level reading is currently published for it. Never a value,
-      // and never anything that could read as "the river is fine".
-      output += `- **Level:** not currently reported by this gauge\n`;
+      // Honest absence: the station exists and is a river gauge, but there is no
+      // level to show. A reading that was sent and cannot be right is not "not
+      // reported" (G4). Never a value, and never anything that could read as
+      // "the river is fine".
+      output += unusableFirst
+        ? `- **Level:** not shown. The Environment Agency sent a reading for this gauge, but its date, value or ` +
+          `unit cannot be right. This does not mean that the level is normal.\n`
+        : `- **Level:** not currently reported by this gauge\n`;
       output += `\n`;
       continue;
     }
 
     const level = formatStageLevel(selected.value, prefs);
-    const basis = eaLevelBasis(selected.unitName);
-    output += `- **Level:** ${level.formatted}${basis ? ` ${basis}` : ''}\n`;
-    output += `- **Observed:** ${formatObservationAge(selected.ageMinutes)}\n`;
+    const downstream = selected.qualifier === 'Downstream Stage';
+    output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
+    output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
+    output += `- **Observed:** ${eaObservedWhen(selected.ageMinutes)}\n`;
+    if (unusableFirst) {
+      output += `- **Not shown:** a reading that this tool would use first, because its date, value or unit cannot be right\n`;
+    }
 
     const ref = station.notation ?? station.stationReference;
     const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
+
+    // The range belongs to a current reading in the unit of the station's usual Stage
+    // measure. A level with an unknown time may not be current, and one that took the
+    // place of a reading that is left out can have another zero point, so neither
+    // is set beside the range.
+    const comparable = selected.ageMinutes !== null && !unusableFirst;
 
     // Banded in display space with the same prefs used to print the level
     // above, so the words and the figures cannot disagree at a rounding edge.
     // A position report against the published range — never a flood category;
     // the EA publishes no action/minor/moderate/major equivalent on this API
     // and `typicalRangeHigh` is not a flood threshold.
-    const band = thresholds ? bandRiverLevel(selected, thresholds, prefs) : null;
+    const band = comparable && thresholds ? bandRiverLevel(selected, thresholds, prefs) : null;
 
     // **The range is printed only when it is comparable to the level above it.**
     // `bandRiverLevel` refuses a measure whose qualifier is not `Stage`, because
@@ -1231,7 +1270,7 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
-    } else if (!thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
+    } else if (comparable && !thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
       // The lookup failed for a gauge whose level would have been compared
       // (`bandRiverLevel` compares only a `Stage` measure). Say so in the
       // band's slot, so "could not check" never looks like "nothing to check".

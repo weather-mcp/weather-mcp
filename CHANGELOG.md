@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A section or a warning that went missing because of a closed connection.** The server keeps connections open to use them again. When a weather source closed one just as the next request was sent, that request failed although the source was up. A section could then be missing, or a warning counted as not loaded. The request is now sent once more on a new connection, inside the same time limit. If that fails too, the answer says the same as before. Sources that limit how often they may be asked are not asked twice.
+- **What an England river level is measured from.** `get_river_conditions` said "above the gauge datum" for levels whose zero point the Environment Agency does not state, and nothing at all for levels with no stated unit. Each level now says what is known about its zero point, and that the number may not be the depth of the water. Bugbrooke, for example, reads 75.86 m above the gauge's own zero. A level measured downstream of a structure now says so. No level, order or count changes.
+- **England river readings that cannot be right.** A reading dated next year, with no time zone, on a date that does not exist, or with an impossible value or unit could hide a good level and read "just now". Such a reading is now left out, and the answer says so. It does not say that the gauge reports nothing, and the gauge stays in the list and in the count. A level whose time is 5 to 70 minutes ahead of the clock is shown with an unknown time. Neither that level nor one shown in place of a reading that is left out is compared with the typical range. No such reading at a river gauge has been seen in real data.
+- **Names of England river gauges.** Every river name and place name is now one clean line. Twelve gauges lose a double space.
 - **The "5-day delay" of past weather, in an error text and the client guide.** The archive has no such delay: it has values up to the present hour. The error text and `docs/CLIENT_SETUP.md` no longer say so.
 - **The order of two Canadian river stations at the same distance** no longer depends on the language of the computer.
 - **Dependencies:** `@modelcontextprotocol/sdk` 1.32.3, `mqtt` 5.18.0 (optional) and `hono` 4.13.27. The last one closes a low advisory (GHSA-fchq-xxfc-3c5m). The advisory is about AWS Lambda adapters, which this server does not use.
 - **The publishing guide** no longer tells maintainers to run `npm publish` by hand. The pushed tag publishes the package.
-- **A section or a warning that went missing because of a closed connection.** The server keeps connections open to use them again. When a weather source closed one just as the next request was sent, that request failed although the source was up. A section could then be missing, or a warning counted as not loaded. The request is now sent once more on a new connection, inside the same time limit. If that fails too, the answer says the same as before. Sources that limit how often they may be asked are not asked twice.
 
 ## [1.102.0] - 2026-12-24
 

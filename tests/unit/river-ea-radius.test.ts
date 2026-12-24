@@ -399,7 +399,7 @@ describe('a gauge that publishes its river as an array', () => {
 describe('the river name of a station', () => {
   it.each([
     ['a string', 'River A', 'River A', false],
-    ['a string with outer spaces', ' River A ', ' River A ', false],
+    ['a string with outer spaces', ' River A ', 'River A', false],
     ['nothing', undefined, undefined, false],
     ['null', null, undefined, false],
     ['a blank string', '  ', undefined, false],

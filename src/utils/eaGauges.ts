@@ -31,6 +31,7 @@
  */
 
 import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAgency.js';
+import { capInstantMs } from './capTime.js';
 import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
 import { metersToFeet } from './units.js';
@@ -51,12 +52,26 @@ import type { UnitPreferences } from '../config/units.js';
  */
 export const EA_STAGE_STALE_CUTOFF_MINUTES = 6 * 60;
 
+/** A reading up to this far ahead of the clock is current: two clocks differ a little. */
+export const EA_CLOCK_SKEW_MINUTES = 5;
+
+/**
+ * A reading further ahead of the clock than this is unusable. Between the two limits it is shown with
+ * an unknown time: a logger that sends British summer time marked as `Z` is an hour ahead for the
+ * whole summer, and its level must not disappear.
+ */
+export const EA_MAX_AHEAD_MINUTES = 70;
+
+/** A level further than this from zero, in metres as published, cannot be right: no land in England is so high. */
+export const EA_MAX_LEVEL_METERS = 1000;
+
 /**
  * Unit preference order for choosing between multiple readable `Stage`
- * measures on one station, most preferred first. `m` is a plain stage
- * height; `mAOD` and `mASD` are absolute-elevation references (still
- * metres — see `formatStageLevel`); `'---'` is EA's own placeholder for "no
- * unit published". A unit outside this list ranks after all four.
+ * measures on one station, most preferred first. All are metres and differ in
+ * the zero point, by the Agency's own reference: `m` has an unspecified datum,
+ * `mAOD` is above Ordnance Datum (an elevation), `mASD` is relative to the
+ * local stage datum; `'---'` is EA's own placeholder for "no unit published".
+ * A unit outside this list ranks after all four.
  *
  * In live data (68 York-area river stations, 2026-09-02) this tier never
  * actually chooses between two *readable* Stage measures — no station
@@ -102,37 +117,38 @@ const EA_UNNAMED_LEVEL_UNITS: ReadonlySet<unknown> = new Set(['m', 'mASD', 'mAOD
 /** One measure with such a qualifier says that a station with no river name does not measure open, inland surface water. */
 const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set(['Groundwater', 'Reservoir Level', 'Sump Level']);
 
-/** The lowest value of a 16-bit logger, in thousandths. For a station with no river name it is no reading. */
+/** The lowest value of a 16-bit logger, in thousandths. It is never a level, at any station. */
 export const EA_LOGGER_FLOOR_VALUE = -32.768;
 
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
 
+/** One character that is neither white space nor a code point that Unicode shows as nothing. */
+const VISIBLE_CHARACTER = /[^\s\p{Default_Ignorable_Code_Point}]/u;
+
 /** The distinct names in a name field, a string or an array, each cleaned to one line (G203). */
 function publishedNames(field: unknown): string[] {
   const members: unknown[] = Array.isArray(field) ? field.slice(0, EA_MAX_NAME_VALUES) : [field];
-  return [...new Set(members.map(singleLineText).filter((name) => name !== undefined))];
+  return [...new Set(members.map(singleLineText).filter((name): name is string => name !== undefined && VISIBLE_CHARACTER.test(name)))];
 }
 
 /**
- * The river a station is on, or `undefined` when it names none. A string is returned as it is. An
- * array is joined with ` / `: none was seen live (2026-12-24), but the Agency sends an array for
- * each field in which one station record has two values, `label` and `lat` among them, and a gauge
- * must not disappear for that.
+ * The river a station is on, or `undefined` when it names none. Every name is one clean line (G203),
+ * and one with no visible character is no name. An array is joined with ` / `: none was seen live
+ * (2026-12-24), but the Agency sends an array for each field in which one station record has two
+ * values, `label` and `lat` among them, and a gauge must not disappear for that.
  */
 export function stationRiverName(station: EAStation): string | undefined {
-  const riverName: unknown = station.riverName;
-  if (typeof riverName === 'string') return riverName.trim().length > 0 ? riverName : undefined;
-  if (!Array.isArray(riverName)) return undefined;
-  const names = publishedNames(riverName);
+  const names = publishedNames(station.riverName);
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 /**
  * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
  * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
- * or blank name is the Agency's way to say that there is none.
+ * or blank name is the Agency's way to say that there is none, and so is a string with no visible
+ * character.
  */
 export function hasUnreadableRiverName(station: EAStation): boolean {
   const riverName: unknown = station.riverName;
@@ -160,21 +176,25 @@ export function filterStationsWithRiverName(stations: readonly EAStation[]): EAS
  * The place a station names in its `label`, or `undefined` when it names none.
  *
  * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
- * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published, each cleaned to one
- * line (G203), without repeats and without the river's own names, which the heading already holds.
- * A string label is returned as it is.
+ * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published. Every name, a string
+ * label included, is cleaned to one line (G203), without repeats and without the river's own names,
+ * which the heading already holds.
  */
 export function stationPlaceName(station: EAStation): string | undefined {
-  const label: unknown = station.label;
-  if (typeof label === 'string') return label;
   const rivers = new Set(publishedNames(station.riverName));
-  const names = publishedNames(label).filter((name) => !rivers.has(name));
+  const names = publishedNames(station.label).filter((name) => !rivers.has(name));
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 // ---------------------------------------------------------------------------
 // 2. Measure selection
 // ---------------------------------------------------------------------------
+
+/** Whether a measure states no unit: the field is absent, `null` or blank, or the Agency's own `'---'`. */
+function hasNoStatedUnit(unitName: unknown): boolean {
+  if (unitName === undefined || unitName === null || unitName === '---') return true;
+  return typeof unitName === 'string' && unitName.trim().length === 0;
+}
 
 /** The usable values of a `lat` or `long` field: finite numbers within the limit, or none. */
 function positionValues(field: unknown, limitDegrees: number): number[] {
@@ -324,6 +344,8 @@ export function summarizeUnnamedStations(stations: readonly EAStationInRadius[])
 /** A station with no river name, and the level it reports. Never a river level: the water is not known. */
 export interface EAUnnamedLevel extends EAStationInRadius {
   selected: EASelectedMeasure;
+  /** Whether a reading that would come first is left out (`hasUnusableFirstReading`), among the allowed measures. */
+  unusableFirst: boolean;
 }
 
 /**
@@ -347,11 +369,12 @@ export function splitUnnamedStations(
   const notListed: EAStationInRadius[] = [];
   for (const entry of stations) {
     if (stationRiverName(entry.station) !== undefined) continue;
-    const selected = selectUnnamedLevel(entry.station, readings, now);
+    const allowed = unnamedLevelMeasures(entry.station);
+    const selected = selectStageMeasure(allowed, readings, now);
     if (selected === null) {
       notListed.push(entry);
     } else {
-      listed.push({ ...entry, selected });
+      listed.push({ ...entry, selected, unusableFirst: hasUnusableFirstReading(allowed, readings, now) });
     }
   }
   listed.sort((a, b) => {
@@ -361,22 +384,19 @@ export function splitUnnamedStations(
   return { listed, notListed };
 }
 
-/** The level to show for a station with no river name, or `null` when it has none that may be shown. */
-function selectUnnamedLevel(
-  station: EAStation,
-  readings: ReadonlyMap<string, EAJoinedReading>,
-  now: Date
-): EASelectedMeasure | null {
-  if (hasUnreadableRiverName(station) || hasTidalMeasure(station)) return null;
+/** A station with no river name, reduced to the measures whose level may be shown for it; none when no level may be. */
+function unnamedLevelMeasures(station: EAStation): EAStation {
   const measures = normalizeMeasures(station.measures);
-  if (measures.some(({ qualifier }) => EA_UNNAMED_REFUSED_QUALIFIERS.has(qualifier))) return null;
-  const allowed = measures.filter(
-    (measure) =>
-      EA_UNNAMED_LEVEL_QUALIFIERS.has(measure.qualifier) &&
-      EA_UNNAMED_LEVEL_UNITS.has(measure.unitName) &&
-      resolveMeasureReading(measure, readings)?.value !== EA_LOGGER_FLOOR_VALUE
-  );
-  return selectStageMeasure({ ...station, measures: allowed }, readings, now);
+  const refused =
+    hasUnreadableRiverName(station) ||
+    hasTidalMeasure(station) ||
+    measures.some(({ qualifier }) => EA_UNNAMED_REFUSED_QUALIFIERS.has(qualifier));
+  const allowed = refused
+    ? []
+    : measures.filter(
+        ({ qualifier, unitName }) => EA_UNNAMED_LEVEL_QUALIFIERS.has(qualifier) && EA_UNNAMED_LEVEL_UNITS.has(unitName)
+      );
+  return { ...station, measures: allowed };
 }
 
 /**
@@ -402,12 +422,15 @@ export interface EASelectedMeasure {
   qualifier?: string;
   /** As published: `'m'`, `'mAOD'`, `'mASD'`, or the placeholder `'---'`. */
   unitName?: string;
-  /** The reading, in `unitName` — always metres regardless of which of the three. */
+  /** The reading, always read as metres. `unitName` gives the zero point, which `m` and `'---'` leave unstated. */
   value: number;
   /** ISO 8601 observation time, as published. */
   dateTime: string;
-  /** Observation age in whole minutes, at the `now` `selectStageMeasure` was given. */
-  ageMinutes: number;
+  /**
+   * Observation age in whole minutes, at the `now` `selectStageMeasure` was given. `null` when it is not
+   * known, because the published time is more than `EA_CLOCK_SKEW_MINUTES` ahead: never render that as current.
+   */
+  ageMinutes: number | null;
 }
 
 /**
@@ -476,15 +499,6 @@ function resolveMeasureReading(
   return { value: joined.value, dateTime: joined.dateTime };
 }
 
-/** Age of an ISO 8601 timestamp in minutes at `now`, or `null` when it does not parse. */
-function ageInMinutes(dateTime: string, now: Date): number | null {
-  const observed = new Date(dateTime).getTime();
-  if (Number.isNaN(observed)) {
-    return null;
-  }
-  return (now.getTime() - observed) / 60000;
-}
-
 /** Sort rank for a measure's `unitName`: lower is more preferred. Unknown units rank worst. */
 function unitRank(unitName: string | undefined): number {
   if (unitName === undefined) {
@@ -494,13 +508,80 @@ function unitRank(unitName: string | undefined): number {
   return index === -1 ? EA_UNIT_PREFERENCE_ORDER.length : index;
 }
 
+/** One measure with a reading that is not old, as `rankReadings` puts it in order. */
+interface RankedReading extends ResolvedMeasureReading {
+  measure: EAMeasure;
+  /** The moment the time names, or `-Infinity` when it names none: the last tie-break, newest first. */
+  observedMs: number;
+  /** Unrounded, never below 0; `null` when the time names no moment, or one too far ahead to be current. */
+  ageMinutes: number | null;
+  usable: boolean;
+}
+
+/** Whether a unit is one whose number is read as metres; any other published unit is not a level in metres. */
+function isLevelUnit(unitName: unknown): boolean {
+  return hasNoStatedUnit(unitName) || (typeof unitName === 'string' && EA_UNIT_PREFERENCE_ORDER.includes(unitName));
+}
+
+/** Whether a value, in metres as published, can be a level. */
+function isPossibleLevel(value: number): boolean {
+  return Math.abs(value) <= EA_MAX_LEVEL_METERS && value !== EA_LOGGER_FLOOR_VALUE;
+}
+
+/**
+ * Every reading of a station that is not old, best first, each marked usable or not.
+ *
+ * A reading that names a moment past `EA_STAGE_STALE_CUTOFF_MINUTES` is old and nothing else, whatever
+ * its value or unit. A reading that names no moment is not old: its time cannot be right, so it is
+ * unusable. The time is read with `capInstantMs`, because `new Date` reads 31 November as 1 December
+ * and a time with no zone in the zone of the server (G162, G272).
+ */
+function rankReadings(
+  station: EAStation,
+  readings: ReadonlyMap<string, EAJoinedReading>,
+  now: Date
+): RankedReading[] {
+  const ranked: RankedReading[] = [];
+  for (const measure of normalizeMeasures(station.measures)) {
+    const resolved = resolveMeasureReading(measure, readings);
+    if (resolved === null) {
+      continue;
+    }
+    const observedMs = capInstantMs(resolved.dateTime);
+    const age = observedMs === undefined ? undefined : (now.getTime() - observedMs) / 60000;
+    if (age !== undefined && age > EA_STAGE_STALE_CUTOFF_MINUTES) {
+      continue;
+    }
+    ranked.push({
+      ...resolved,
+      measure,
+      observedMs: observedMs ?? -Infinity,
+      ageMinutes: age === undefined || age < -EA_CLOCK_SKEW_MINUTES ? null : Math.max(0, age),
+      usable:
+        age !== undefined &&
+        age >= -EA_MAX_AHEAD_MINUTES &&
+        isPossibleLevel(resolved.value) &&
+        isLevelUnit(measure.unitName)
+    });
+  }
+
+  const stageRank = (measure: EAMeasure) => (measure.qualifier === 'Stage' ? 0 : 1);
+  return ranked.sort(
+    (a, b) =>
+      stageRank(a.measure) - stageRank(b.measure) ||
+      unitRank(a.measure.unitName) - unitRank(b.measure.unitName) ||
+      Number(a.ageMinutes === null) - Number(b.ageMinutes === null) ||
+      (a.observedMs === b.observedMs ? 0 : b.observedMs - a.observedMs)
+  );
+}
+
 /**
  * Choose the one measure that answers "what is the current level at this
  * station" — or `null` when nothing qualifies.
  *
  * **Order matters, and the obvious order is wrong.** This filters to
- * measures that actually resolve to a fresh-enough reading **first**, and
- * only *then* applies preference. Applying the unit preference first would
+ * measures that actually resolve to a fresh-enough, usable reading **first**,
+ * and only *then* applies preference. Applying the unit preference first would
  * drop 31% of British river gauges: of 68 York-area river stations
  * (2026-09-02), 21 publish a live Stage reading only in `mAOD`, not `m`, and
  * the worked case is station L2011 (Nun Appleton, River Wharfe), which
@@ -513,11 +594,15 @@ function unitRank(unitName: string | undefined): number {
  * 1. Discard every measure with no reading (inline or joined — see
  *    `resolveMeasureReading`) or whose reading is older than
  *    `EA_STAGE_STALE_CUTOFF_MINUTES`.
- * 2. Prefer `qualifier === 'Stage'`.
- * 3. Then prefer by `unitName`, via `EA_UNIT_PREFERENCE_ORDER`.
- * 4. Then prefer the freshest `dateTime`.
+ * 2. Discard every unusable reading: a time that names no moment or one more
+ *    than `EA_MAX_AHEAD_MINUTES` ahead, a value that cannot be a level, or a
+ *    published unit that is not metres. `hasUnusableFirstReading` says whether
+ *    the caller must state it.
+ * 3. Prefer `qualifier === 'Stage'`.
+ * 4. Then prefer by `unitName`, via `EA_UNIT_PREFERENCE_ORDER`.
+ * 5. Then prefer a known age, and then the freshest `dateTime`.
  *
- * Steps 3-4 are deterministic tie-breaks that make the selection total and
+ * Steps 4-5 are deterministic tie-breaks that make the selection total and
  * reproducible; live data never actually needs them to choose (no station
  * observed publishes two readable Stage measures at once).
  *
@@ -531,51 +616,32 @@ export function selectStageMeasure(
   readings: ReadonlyMap<string, EAJoinedReading>,
   now: Date = new Date()
 ): EASelectedMeasure | null {
-  const candidates: Array<{ measure: EAMeasure; value: number; dateTime: string; ageMinutes: number }> = [];
-
-  for (const measure of normalizeMeasures(station.measures)) {
-    const resolved = resolveMeasureReading(measure, readings);
-    if (resolved === null) {
-      continue;
-    }
-    const ageMinutes = ageInMinutes(resolved.dateTime, now);
-    // Future-dated readings (clock skew) are treated as current, not
-    // discarded — only an unparseable timestamp or genuine staleness drops
-    // the candidate, mirroring `pickNearestStation` in metarStation.ts.
-    if (ageMinutes === null || ageMinutes > EA_STAGE_STALE_CUTOFF_MINUTES) {
-      continue;
-    }
-    candidates.push({ measure, value: resolved.value, dateTime: resolved.dateTime, ageMinutes });
-  }
-
-  if (candidates.length === 0) {
+  const best = rankReadings(station, readings, now).find(({ usable }) => usable);
+  if (best === undefined) {
     return null;
   }
-
-  candidates.sort((a, b) => {
-    const stageRank = (m: EAMeasure) => (m.qualifier === 'Stage' ? 0 : 1);
-    const stageDiff = stageRank(a.measure) - stageRank(b.measure);
-    if (stageDiff !== 0) {
-      return stageDiff;
-    }
-
-    const unitDiff = unitRank(a.measure.unitName) - unitRank(b.measure.unitName);
-    if (unitDiff !== 0) {
-      return unitDiff;
-    }
-
-    return a.ageMinutes - b.ageMinutes;
-  });
-
-  const best = candidates[0];
   return {
     measureId: best.measure['@id'],
     qualifier: best.measure.qualifier,
     unitName: best.measure.unitName,
     value: best.value,
     dateTime: best.dateTime,
-    ageMinutes: Math.max(0, Math.round(best.ageMinutes))
+    ageMinutes: best.ageMinutes === null ? null : Math.round(best.ageMinutes)
   };
+}
+
+/**
+ * Whether the reading that comes first for a station is unusable, so that `selectStageMeasure` passed
+ * over it. The answer must then say so: it is never "not reported" (G4). An unusable reading further
+ * down the order, such as a battery voltage beside a good level, is not stated.
+ */
+export function hasUnusableFirstReading(
+  station: EAStation,
+  readings: ReadonlyMap<string, EAJoinedReading>,
+  now: Date = new Date()
+): boolean {
+  const [first] = rankReadings(station, readings, now);
+  return first !== undefined && !first.usable;
 }
 
 // ---------------------------------------------------------------------------
@@ -753,10 +819,10 @@ export interface FormattedStageValue {
  * rather than importing from `unitFormat.ts`.
  *
  * `valueMeters` is always metres regardless of the source measure's
- * `unitName` — `'m'`, `'mAOD'` and `'mASD'` are all metres (the latter two
- * are an absolute-elevation reference rather than a stage height, but the
- * unit itself is still metres, so `metersToFeet` applies correctly to any of
- * the three). `unitName` is not an input to this function; carry it
+ * `unitName` — `'m'`, `'mAOD'` and `'mASD'` are all metres and differ only in
+ * the zero point (not stated, Ordnance Datum, the gauge's own datum), so
+ * `metersToFeet` applies correctly to any of the three; `'---'` states no unit
+ * and is read as metres. `unitName` is not an input to this function; carry it
  * separately (`EASelectedMeasure.unitName`) so the caller can label what the
  * number represents.
  */

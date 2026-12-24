@@ -11921,6 +11921,23 @@ Related: [G114], [G124], [G293].
 
 ---
 
+## G341 — An age clamped for display erases which reading is newest
+
+**Found:** 2026-12-24, england-reading-checks (diff review B1). **Trigger:** a sort of readings by an age that was already rounded, clamped to 0 or set
+to `null` for the render.
+
+**Rule:** sort on the moment that the source gave, and keep the clamped age for the text only. Two readings ahead of the clock both have the age 0 or
+`null`, so the order of the feed decided which one was shown. A reading that names no moment goes last (`-Infinity`), so that the order is the same
+whatever stands between two others. Test each such pair in both orders.
+
+**In tests:** a default parameter turns a test's `undefined` into the default, so a case "the field is absent" can test the present field. And a copied
+driver keeps the paths of the checkout it was written for: print the commit of each build that it starts, and check that the new words are in one of the
+two only (G10).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/river-ea-reading-checks.test.ts`. Related: [G10], [G162], [G272].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
