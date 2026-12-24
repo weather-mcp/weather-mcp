@@ -390,6 +390,53 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(
   return judgeCapLifecycle(warnings, now, textOf).active;
 }
 
+/** The `info` fields that say something to a reader or to the lifecycle filter. */
+const INFO_CONTENT_FIELDS = ['event', 'headline', 'description', 'instruction', 'severity', 'expires'] as const;
+
+function isFilledText(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** Whether `test` holds for a value, or for one entry of it when it is an array. */
+function someValue(value: unknown, test: (entry: unknown) => boolean): boolean {
+  return Array.isArray(value) ? value.some(test) : test(value);
+}
+
+/** Whether a CAP `area` names a place: a name, a polygon text, or a geocode with a value. */
+function namesPlace(area: unknown): boolean {
+  if (typeof area !== 'object' || area === null) {
+    return false;
+  }
+  const { areaDesc, polygon, geocode } = area as Record<string, unknown>;
+  // The scheme name of a geocode (`valueName`) names no place.
+  const isGeocode = (entry: unknown): boolean =>
+    isFilledText(entry) ||
+    (typeof entry === 'object' && entry !== null && isFilledText((entry as Record<string, unknown>).value));
+  return isFilledText(areaDesc) || someValue(polygon, isFilledText) || someValue(geocode, isGeocode);
+}
+
+/**
+ * Whether a CAP `info` block says anything besides its language. A block with no content is not a
+ * message: a record made from it would print an empty warning, and as an `Update` it would end the
+ * warning that it names. Both services therefore make no record from one, unless the message is a
+ * `Cancel`, and count it as not loaded.
+ *
+ * It reads unvalidated JSON, so no field is trusted and nothing throws. Blank text, an unreadable
+ * `expires` (`''`), an empty area and an empty geocode are no content. Urgency, certainty, the other
+ * times and the sender's name do not count. MeteoAlarm also asks for a colour, which is in a parameter.
+ */
+export function hasInfoContent(info: unknown): boolean {
+  if (typeof info !== 'object' || info === null) {
+    return false;
+  }
+  const fields = info as Record<string, unknown>;
+  return (
+    INFO_CONTENT_FIELDS.some(field => isFilledText(fields[field])) ||
+    (Array.isArray(fields.responseType) && fields.responseType.some(isFilledText)) ||
+    (Array.isArray(fields.area) && fields.area.some(namesPlace))
+  );
+}
+
 /** The CAP 1.2 message-identity fields: the triple a `references` entry names. */
 export interface CapIdentityFields {
   identifier: string;

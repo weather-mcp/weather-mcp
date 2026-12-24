@@ -66,7 +66,7 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { capTextSignature, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import { capTextSignature, hasInfoContent, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
 import { isoDatePartRoundTrips } from './capTime.js';
 import type {
@@ -1816,8 +1816,9 @@ function lifecycleOnlyCancel(
 
 /**
  * Flatten a parsed CAP document to a single-language-variant warning.
- * Returns `undefined` when there is no identifier, or no usable info block
- * and it is not an info-less `Cancel` (`lifecycleOnlyCancel`) — a
+ * Returns `undefined` when there is no identifier, no info block and it is not
+ * an info-less `Cancel` (`lifecycleOnlyCancel`), or a chosen info block with no
+ * content (`hasInfoContent`) and it is not a `Cancel` — a
  * document-shape failure the caller must count as unavailable, not an
  * honest empty.
  *
@@ -1858,6 +1859,9 @@ export function flattenCapAlert(
     doc.info && doc.info.length > 0 ? selectPreferredInfo(doc.info, feed.preferLanguage) : undefined;
   if (!info) {
     return lifecycleOnlyCancel(doc, doc.identifier, countryCode, feed.referenceIdentifierSuffix);
+  }
+  if (doc.msgType !== 'Cancel' && !hasInfoContent(info)) {
+    return undefined;
   }
 
   const areaDesc = (info.area ?? [])

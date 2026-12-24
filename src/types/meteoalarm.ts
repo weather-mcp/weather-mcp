@@ -125,8 +125,8 @@ export interface MeteoAlarmWarning {
 
 /**
  * What `MeteoAlarmService.getWarnings` returns: the active warnings, with the
- * number of feed entries that hold a warning but no identifier, or a status
- * that cannot be read. Those entries are not in the array. The property is absent when there are none. Array
+ * number of feed entries that hold a warning but no identifier, an `info` block
+ * with no content, or a status that cannot be read. Those entries are not in the array. The property is absent when there are none. Array
  * methods that return a new array (`filter`, `slice`) drop it.
  *
  * `listUpdated` and `documentOutcomes` are set only for a country read from MeteoAlarm's short list

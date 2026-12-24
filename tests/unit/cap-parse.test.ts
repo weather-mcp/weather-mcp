@@ -517,6 +517,21 @@ describe('flattenCapAlert edge cases', () => {
     expect(warning).toBeUndefined();
   });
 
+  it.each([
+    ['a language only', '<language>en</language>'],
+    ['blank texts', '<language>en</language><event> </event><headline/>'],
+    ['an area with nothing in it', '<language>en</language><area/>'],
+    ['an area of empty parts', '<language>en</language><area><areaDesc/><geocode/><polygon/></area>']
+  ])('gives no record for an info with %s, unless it is a Cancel', (_name, inner) => {
+    const feed = { preferLanguage: 'en', polygonSource: 'inline' } as const;
+    const xml = (msgType: string): string =>
+      `<alert><identifier>EMPTY</identifier><status>Actual</status><msgType>${msgType}</msgType>` +
+      `<references>OLD</references><info>${inner}</info></alert>`;
+    expect(flattenCapAlert(parseCapDocument(xml('Update')), feed, 'PH')).toBeUndefined();
+    expect(flattenCapAlert(parseCapDocument(xml('Alert')), feed, 'PH')).toBeUndefined();
+    expect(flattenCapAlert(parseCapDocument(xml('Cancel')), feed, 'PH')?.references).toEqual(['OLD']);
+  });
+
   it('marks polygonUnavailable when every inline ring fails to parse', () => {
     // Expanded from the task's shorthand `<alert><polygon>bad</polygon></alert>`
     // into a minimal valid alert/info/area skeleton, since flattenCapAlert

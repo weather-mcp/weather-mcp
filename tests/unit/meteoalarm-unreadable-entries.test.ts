@@ -18,7 +18,7 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import { isMeteoAlarmNonWarning, MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { MeteoAlarmCapAlert, MeteoAlarmCapInfo } from '../../src/types/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -148,6 +148,54 @@ describe('MeteoAlarm entries with a warning and no identifier', () => {
   it('an identifier of the wrong type still fails the feed', async () => {
     serveEntries({ alert: { ...unnamed(), identifier: 7 }, uuid: 'u-0' });
     await expect(new MeteoAlarmService().getWarnings('de')).rejects.toThrow('unexpected shape');
+  });
+});
+
+describe('MeteoAlarm entries whose info has no content', () => {
+  const OLD = named('OLD');
+  const names = { references: `${OLD.sender},OLD,${OLD.sent}` };
+
+  it.each<[string, MeteoAlarmCapInfo[]]>([
+    ['a language only', [{ language: 'en' }]],
+    ['nothing at all', [{}]],
+    ['blank texts', [{ language: 'en', event: ' ', headline: '', severity: '' }]],
+    ['an area with nothing in it', [{ language: 'en', area: [{}] }]],
+    ['an area of empty parts', [{ language: 'en', area: [{ areaDesc: '', geocode: [], polygon: [] }] }]]
+  ])('an Update with %s leaves the old warning and is counted', async (_label, blocks) => {
+    serve(OLD, named('NEW', { msgType: 'Update', ...names, info: blocks }));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result.map(w => w.identifier)).toEqual(['OLD']);
+    expect(result.unreadableCount).toBe(1);
+  });
+
+  it('a Cancel with a language only ends the old warning and is not counted', async () => {
+    serve(OLD, named('NEW', { msgType: 'Cancel', ...names, info: [{ language: 'en' }] }));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result).toEqual([]);
+    expect(result).not.toHaveProperty('unreadableCount');
+  });
+
+  it('a Test with a language only is not counted', async () => {
+    serve(named('NEW', { status: 'Test', info: [{ language: 'en' }] }));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result).toEqual([]);
+    expect(result).not.toHaveProperty('unreadableCount');
+  });
+
+  it('a language and a green level is a record that holds no warning, and is not counted', async () => {
+    serve(named('NEW', {
+      info: [{ language: 'en', parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] }]
+    }));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result.map(isMeteoAlarmNonWarning)).toEqual([true]);
+    expect(result).not.toHaveProperty('unreadableCount');
+  });
+
+  it('only a geocode is content', async () => {
+    serve(named('NEW', { info: [{ language: 'en', area: [{ geocode: [{ valueName: 'EMMA_ID', value: 'DE1' }] }] }] }));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result.map(w => w.identifier)).toEqual(['NEW']);
+    expect(result).not.toHaveProperty('unreadableCount');
   });
 });
 
