@@ -7,15 +7,19 @@
 // than a test that is shown as a warning:
 // - only the four exact CAP words count (`capTestWord.ts`). An absent, damaged or unknown status is
 //   no mark;
-// - a message with an operational VTEC code (`/O.`) is real whatever its status says. NWS puts `/T.`
-//   in the code of a test product, and no code in its monitoring messages.
+// - a message with a VTEC code of any class but test (`/T.`) is real whatever its status says. NWS
+//   puts `/T.` in the code of a test product, and no code in its monitoring messages.
 
 import { CAP_TEST_WORDS, capTestWord, type CapTestWord } from './capTestWord.js';
 
 export type NwsTestStatus = CapTestWord;
 
-/** The start of the VTEC code of an operational product. A test product has `/T.`. */
-const OPERATIONAL_VTEC = '/O.';
+/**
+ * The start of an event's VTEC code: one letter for the product class. `O` is operational and `T`
+ * is test. `E` (experimental) and `X` (experimental in an operational product) are no test. The
+ * hydrologic code that can follow a flood code starts with a gauge or a severity, not with a class.
+ */
+const VTEC_CLASS = /^\s*\/([A-Z])\./;
 
 /** The value of an own key of a plain object, else undefined. */
 function ownValue(record: unknown, key: string): unknown {
@@ -25,17 +29,20 @@ function ownValue(record: unknown, key: string): unknown {
   return Object.hasOwn(record, key) ? (record as Record<string, unknown>)[key] : undefined;
 }
 
-/** Does any VTEC entry of the message name an operational product? */
-function hasOperationalVtec(properties: unknown): boolean {
+/** Does any VTEC entry of the message name a product of another class than test? */
+function hasNonTestVtec(properties: unknown): boolean {
   const vtec = ownValue(ownValue(properties, 'parameters'), 'VTEC');
   const entries: unknown[] = Array.isArray(vtec) ? vtec : [vtec];
-  return entries.some((entry) => typeof entry === 'string' && entry.startsWith(OPERATIONAL_VTEC));
+  return entries.some((entry) => {
+    const productClass = typeof entry === 'string' ? VTEC_CLASS.exec(entry)?.[1] : undefined;
+    return productClass !== undefined && productClass !== 'T';
+  });
 }
 
 /** The status word when NWS marks the message, readably and without contradiction, as not real; else undefined. */
 export function nwsTestStatus(properties: unknown): NwsTestStatus | undefined {
   const word = capTestWord(ownValue(properties, 'status'));
-  return word !== undefined && !hasOperationalVtec(properties) ? word : undefined;
+  return word !== undefined && !hasNonTestVtec(properties) ? word : undefined;
 }
 
 /** The first words of a heading that says the message is not a real alert. */

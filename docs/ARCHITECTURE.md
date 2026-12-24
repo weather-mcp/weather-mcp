@@ -187,7 +187,7 @@ src/
 │   ├── criticalAlert.ts     # Life-threatening-alert gate, selection, banner copy, and the copy of the NWS test notice (no prose field read; the gate does not read the status) (pure)
 │   ├── nwsGenericAlert.ts   # NWS generic alert events (closed list of six): the hazard line below full detail — NWSheadline, else the description's first sentence (200-code-point bound, labelled excerpt), else none (pure)
 │   ├── nwsMessageType.ts    # NWS alert messageType → 'cancel' | 'update' label (exact CAP strings; anything else none); a cancellation re-uses its event name (G77) (pure)
-│   ├── nwsTestStatus.ts     # Whether NWS marks an alert message as not real, and every word for it: heading label, count clause, only-tests line. An operational VTEC code (`/O.`) in any entry beats the status; nothing throws (pure)
+│   ├── nwsTestStatus.ts     # Whether NWS marks an alert message as not real, and every word for it: heading label, count clause, only-tests line. A VTEC code of any class but test (`/T.`) in any entry beats the status; nothing throws (pure)
 │   ├── capTestWord.ts       # The four CAP statuses of a message that is not real (Test, Exercise, System, Draft), by exact text; absent, damaged or unknown → none, so a real warning is never taken for a test (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence; isUsStationPoint

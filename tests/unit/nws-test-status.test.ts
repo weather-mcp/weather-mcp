@@ -1,8 +1,8 @@
 /**
  * Whether NWS marks a message as not real (plan-nws-test-messages D1 to D3), and the words for it.
  *
- * Both rules err towards "real": only the four exact CAP words count, and an operational VTEC code
- * (`/O.`) beats the status. The fixture holds two records from api.weather.gov, trimmed: the test
+ * Both rules err towards "real": only the four exact CAP words count, and a VTEC code of
+ * any class but test (`/T.`) beats the status. The fixture holds two records from api.weather.gov, trimmed: the test
  * Tsunami Warning of 2026-12-17 and the Montgomery County monitoring message of 2026-12-24.
  */
 
@@ -76,6 +76,10 @@ describe('nwsTestStatus', () => {
     ['an operational code after a test code', ['/T.NEW.PAAQ.TS.W.9023/', '/O.NEW.PAAQ.TS.W.0001/']],
     ['an operational code after a value that is no text', [null, '/O.NEW.PAAQ.TS.W.0001/']],
     ['a bare operational text', '/O.NEW.PAAQ.TS.W.0001/'],
+    ['an operational code after white space', [' /O.NEW.PAAQ.TS.W.0001/']],
+    ['an experimental code', ['/E.NEW.PAAQ.TS.W.0001/']],
+    ['an experimental code in an operational product', ['/X.NEW.PAAQ.TS.W.0001/']],
+    ['a code of an unknown class', ['/Q.NEW.PAAQ.TS.W.0001/']],
   ])('a VTEC with %s makes the message real', (_name, VTEC) => {
     for (const status of ['Test', 'Exercise', 'System', 'Draft']) {
       expect(nwsTestStatus({ status, parameters: { VTEC } })).toBeUndefined();
@@ -90,7 +94,9 @@ describe('nwsTestStatus', () => {
     ['null', { VTEC: null }],
     ['a list with no text', { VTEC: [null, 5] }],
     ['an empty text', { VTEC: [''] }],
-    ['a code that does not start the text', { VTEC: [' /O.NEW'] }],
+    ['a code that does not start the text', { VTEC: ['see /O.NEW'] }],
+    ['a test code with its hydrologic code', { VTEC: ['/T.NEW.KGRR.FL.W.0001/', '/00000.0.ER.000000T0000Z.000000T0000Z.000000T0000Z.OO/'] }],
+    ['a test code with a gauge code', { VTEC: ['/T.NEW.KGRR.FL.W.0001/', '/GRRM4.1.ER.000000T0000Z.000000T0000Z.000000T0000Z.NO/'] }],
     ['no VTEC', { AWIPSidentifier: ['TSUWCA'] }],
     ['no parameters', undefined],
     ['parameters that are null', null],
