@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
+- **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed
