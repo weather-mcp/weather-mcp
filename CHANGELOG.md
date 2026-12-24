@@ -12,6 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
 - **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
 
+## [1.101.0] - 2026-12-24
+
+### Added
+
+- **The rest of today in the space weather outlook.** The Kp outlook of `get_space_weather` began with tomorrow, so a storm forecast for later today was not in the answer. Its first line is now the rest of the current UTC day, with NOAA's forecast scale for the whole day. When NOAA's file does not give some or all of the periods left, the line says so.
+- **Space weather warnings that have not started yet.** When SWPC issued a warning that starts later, the answer could say that no warning was in effect and not name it. Such a warning now has its own list with its start time. This is rare: most SWPC warnings start when they are issued.
+
+### Fixed
+
+- **A space weather warning in force that was not shown.** SWPC can correct an extended warning by issuing it again under the same serial number. The server read such a warning as replaced by itself and left it out, so the answer could say that no warning was in effect. On December 24 it left out two that way, for a K-index of 4 and of 5. The corrected warning is now listed, with its corrected end time.
+- **A space weather warning listed more than once.** NOAA's message log can hold the same message several times. The answer now reads it once.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed
@@ -4817,7 +4829,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...HEAD
+[1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
 [1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
 [1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
 [1.100.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...v1.100.18
