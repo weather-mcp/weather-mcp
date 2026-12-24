@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.102.1] - 2026-12-24
+
 ### Fixed
 
 - **A section or a warning that went missing because of a closed connection.** The server keeps connections open to use them again. When a weather source closed one just as the next request was sent, that request failed although the source was up. A section could then be missing, or a warning counted as not loaded. The request is now sent once more on a new connection, inside the same time limit. If that fails too, the answer says the same as before. Sources that limit how often they may be asked are not asked twice.
@@ -4922,7 +4924,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...HEAD
+[1.102.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.0...v1.102.1
 [1.102.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.5...v1.102.0
 [1.101.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.4...v1.101.5
 [1.101.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.3...v1.101.4
