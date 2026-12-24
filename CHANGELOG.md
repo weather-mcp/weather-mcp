@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
 - **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
+- **Current conditions and recent past weather in south and west Alaska.** For Anchorage, Kodiak, Bethel and the other places in the area of the Anchorage office, the National Weather Service now gives a station list with no station in it. `get_current_conditions` and `get_historical_weather` for the last 7 days answered with an error, and the current section of `get_weather_summary` was missing. The answer now comes from Open-Meteo and says so. With `source: "noaa"` it is still an error, and its text names the other sources. An empty list is asked for again after 15 minutes, not 24 hours.
 
 ## [1.101.0] - 2026-12-24
 

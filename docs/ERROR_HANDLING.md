@@ -190,6 +190,22 @@ This location may be outside NOAA's coverage area (US only).
 The text is fixed. The National Weather Service's own wording for the refusal is not
 shown. It is written to the log only when `LOG_PII=true`.
 
+#### No Weather Station Listed
+
+For some places it covers, the National Weather Service answers with a station list
+that has no station in it. In December 2026 this was so for every place tried in the
+area of the Anchorage office, for example Anchorage, Kodiak and Bethel.
+`get_current_conditions` on `"auto"`, the current section of `get_weather_summary`
+and recent dates in `get_historical_weather` then answer from Open-Meteo, with a note
+that NOAA could not provide its observations. Only `get_current_conditions` with
+`source: "noaa"` shows an error:
+
+```
+NOAA API Error: NWS gave no weather station near this location. For model data, use source "openmeteo". For the nearest airport report, call get_current_conditions with source "metar".
+```
+
+An empty list is kept for 15 minutes, a normal one for 24 hours.
+
 #### Invalid Point (400 error)
 
 `get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana

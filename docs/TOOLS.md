@@ -430,9 +430,12 @@ the US (useful for comparison), while `"noaa"` outside the US will error.
 On `"auto"`, a NOAA 404 or other 4xx falls back to Open-Meteo, with a note above
 the data. When NOAA does not cover the point (for example Toronto, inside the US
 routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
-When the point resolved at NOAA but its station list then fails, it says
+When the point resolved at NOAA but its station list then fails, or names no station
+(as in much of south and west Alaska in December 2026), it says
 `NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.`
 A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
+With `source: "noaa"` there is no fallback: a list with no station is an error that names
+the other sources.
 
 **`source="metar"` — real station observations worldwide.** A METAR is the
 routine observation an airport issues, usually near :53 past the hour, with
@@ -807,7 +810,8 @@ The server automatically chooses the best data source based on your date range:
   - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
     note above the data. When NOAA does not cover the point (for example Toronto, inside the US
     routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
-    When the point resolved at NOAA but its station list or observations request then fails, it says
+    When the point resolved at NOAA but its station list or observations request then fails, or the
+    list names no station, it says
     `NOAA could not provide its observations for this location; showing Open-Meteo model data instead.`
     A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
     There is no MET Norway step on this tool.
