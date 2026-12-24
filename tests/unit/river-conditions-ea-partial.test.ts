@@ -117,7 +117,7 @@ River gauges may be present within 200 km. That is not an all-clear: rivers here
 `;
 
   it.each([
-    ['river gauges', () => Array.from({ length: 10_001 }, (_u, i) => river(`R${i}`, i))],
+    ['river gauges', () => Array.from({ length: 10_001 }, (_u, i) => river(`R${i}`, i % 4000))],
     [
       'tide gauges and one river gauge past the limit',
       () => [...Array.from({ length: 10_000 }, (_u, i) => tide(`T${i}`)), river('LAST', 1)]

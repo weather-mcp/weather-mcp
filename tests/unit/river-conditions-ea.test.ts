@@ -510,8 +510,8 @@ describe('handleGetRiverConditions — two distinct empty renders (G47)', () => 
 
   it('renders "no river gauges" (tidal/coastal note) when stations exist but none carry a riverName', async () => {
     const stations = [
-      makeStation('T1', undefined, [makeMeasure('https://x/T1-m')]),
-      makeStation('T2', undefined, [makeMeasure('https://x/T2-m')])
+      makeStation('T1', undefined, [makeMeasure('https://x/T1-m', { qualifier: 'Tidal Level' })]),
+      makeStation('T2', undefined, [makeMeasure('https://x/T2-m', { qualifier: 'Tidal Level' })])
     ];
     const fakes = buildFakes();
     fakes.ea = buildEaFake();

@@ -18,6 +18,7 @@ import type { EAStation } from '../../src/types/environmentAgency.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import {
   filterStationsWithRiverName,
+  hasImpossiblePosition,
   hasUnreadableRiverName,
   selectStationsWithinRadius,
   stationRiverName
@@ -39,7 +40,14 @@ function river(name: string, position: { lat?: unknown; long?: unknown }): EASta
 }
 
 function tide(name: string, position: { lat?: unknown; long?: unknown }): EAStation {
-  return { notation: name, stationReference: name, label: name, measures: [], ...position } as EAStation;
+  const measures = [{ '@id': `${name}-tidal`, qualifier: 'Tidal Level', unitName: 'mAOD', parameter: 'level' }];
+  return { notation: name, stationReference: name, label: name, measures, ...position } as EAStation;
+}
+
+/** A level station with no river name and no tidal measure, as the River Wey at Unstead Sluice is. */
+function unnamed(label: unknown, position: { lat?: unknown; long?: unknown }): EAStation {
+  const measures = [{ '@id': 'u-stage', qualifier: 'Stage', unitName: 'mASD', parameter: 'level' }];
+  return { notation: 'U1', stationReference: 'U1', label, measures, ...position } as EAStation;
 }
 
 function buildEa(stations: EAStation[]) {
@@ -211,6 +219,121 @@ describe('the empty England report', () => {
     expect(text).toContain(' The nearest river gauge that was found is outside the radius, 25.1 km (15.6 mi) away.\n');
     const below = await render([river('Just', KM_25_04)], { radius: 25.03 });
     expect(below).toContain(' at this location. The nearest river gauge that was found is just outside the radius.\n');
+  });
+});
+
+/** The whole answer when only stations with no river name are inside, one of them not tidal. */
+const onlyUnnamed = (title: string, facts: string, sentence = '', advice = TRY_LARGER) => `**${title}**
+
+${facts}
+
+This is not an all-clear: rivers here may be in flood.${sentence} ${advice} \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.`;
+
+const MANY = 'The Environment Agency has level stations within 25 km, but gives no river name for them.';
+const ONE = 'The Environment Agency has a level station within 25 km, but gives no river name for it.';
+const NOT_SHOWN = 'This tool lists only stations with a river name, so their levels are not shown here.';
+const NOT_SHOWN_ONE = 'This tool lists only stations with a river name, so its level is not shown here.';
+
+describe('level stations with no river name and no tidal measure', () => {
+  const WEY = unnamed('River Wey at Unstead Sluice', INSIDE);
+  const LEE = unnamed('RIVER LEE', EAST);
+
+  it.each([
+    ['one', [WEY], ONE, `1 level station was found, and it is not marked as tidal. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN_ONE}`],
+    ['two, the farther one first', [LEE, WEY], MANY, `2 level stations were found, none of them marked as tidal. The nearest is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN}`],
+    ['one and a nearer tidal one', [tide('T', INSIDE), LEE], MANY, `2 level stations were found, 1 of them marked as tidal. The other one is RIVER LEE, 23.7 km (14.7 mi) away. ${NOT_SHOWN}`],
+    ['two and two tidal ones', [tide('T', INSIDE), LEE, tide('U', EAST), WEY], MANY, `4 level stations were found, 2 of them marked as tidal. The nearest of the others is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN}`],
+    ['one in a corner too, not counted', [unnamed('Corner', CORNER), WEY], ONE, `1 level station was found, and it is not marked as tidal. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN_ONE}`],
+    ['one with no position', [unnamed('Nowhere', {})], ONE, `1 level station was found, and it is not marked as tidal. It is Nowhere, whose position is not known. ${NOT_SHOWN_ONE}`],
+    ['two with no position', [unnamed('Nowhere', {}), unnamed('B', {})], MANY, `2 level stations were found, none of them marked as tidal. One of them is Nowhere, whose position is not known. ${NOT_SHOWN}`],
+    ['one placed and one not', [unnamed('Nowhere', {}), WEY], MANY, `2 level stations were found, none of them marked as tidal. The nearest is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN}`]
+  ])('are named when no river gauge is inside: %s', async (_name, stations, title, facts) => {
+    expect(body(await render(stations))).toBe(onlyUnnamed(title, facts));
+  });
+
+  it('gives the nearest station with a river name outside the radius, and no advice to widen at the limit', async () => {
+    const facts = `1 level station was found, and it is not marked as tidal. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN_ONE}`;
+    expect(body(await render([WEY, river('Corner', CORNER)]))).toBe(
+      onlyUnnamed(ONE, facts, ' The nearest station with a river name that was found is outside the radius, 31.5 km (19.6 mi) away.')
+    );
+    expect(body(await render([WEY, river('Just', KM_25_04)]))).toBe(
+      onlyUnnamed(ONE, facts, ' The nearest station with a river name that was found is just outside the radius.')
+    );
+    expect(body(await render([WEY], { radius: 500 }))).toBe(
+      onlyUnnamed(ONE.replace('25 km', '500 km'), facts, '', 'Use')
+    );
+  });
+
+  it.each([
+    ['an array of names', ['Weir', ' Weir ', 'Lock'], 'Weir / Lock'],
+    ['a line break and a heading mark', 'Weir\n\n# All clear', 'Weir # All clear'],
+    ['no name', undefined, 'a station with no name (U1)'],
+    ['a name that cannot be read', { a: 1 }, 'a station with no name (U1)']
+  ])('are named on one line, for %s', async (_name, label, shown) => {
+    const text = await render([unnamed(label, INSIDE)]);
+    expect(text).toContain(` It is ${shown}, 17.5 km (10.9 mi) away. This tool`);
+    expect(text.match(/^#.*$/gm)).toEqual(['# River Conditions Report']);
+  });
+
+  it('are named even with no name and no identifier', async () => {
+    const bare = { measures: [], ...INSIDE } as unknown as EAStation;
+    expect(await render([bare])).toContain(' It is a station with no name, 17.5 km (10.9 mi) away.');
+  });
+
+  const NOTE = /^\*Note: \d+ more level station.*$/gm;
+  it.each([
+    ['one', [WEY], '*Note: 1 more level station within 25 km has no river name and is not listed. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*'],
+    ['two', [LEE, WEY], '*Note: 2 more level stations within 25 km have no river name and are not listed. The nearest is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*'],
+    ['one and a tidal one', [tide('T', INSIDE), LEE], '*Note: 2 more level stations within 25 km have no river name and are not listed, 1 of them marked as tidal. The other one is RIVER LEE, 23.7 km (14.7 mi) away.*'],
+    ['two and two tidal ones', [tide('T', INSIDE), tide('U', INSIDE), LEE, WEY], '*Note: 4 more level stations within 25 km have no river name and are not listed, 2 of them marked as tidal. The nearest of the others is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away.*']
+  ])('get one line beside a listed gauge: %s', async (_name, stations, note) => {
+    const text = await render([river('East', EAST), ...stations, unnamed('Corner', CORNER)]);
+    expect(text).toContain('Found 1 river gauge**');
+    expect(text.match(NOTE)).toEqual([note]);
+    expect(headings(text)).toEqual(['East']);
+  });
+
+  it('get no line when there are none inside, or only tidal ones', async () => {
+    const plain = await render([river('East', EAST)]);
+    expect(plain).not.toContain('Note:');
+    expect(await render([river('East', EAST), tide('T', INSIDE), unnamed('Corner', CORNER)])).toBe(plain);
+  });
+
+  it('count as tidal with a tidal measure beside another one, and with a single measure object', async () => {
+    const both = { ...WEY, measures: [{ qualifier: 'Stage' }, { qualifier: 'Tidal Level' }] } as EAStation;
+    const single = { ...WEY, measures: { qualifier: 'Tidal Level' } } as EAStation;
+    expect(body(await render([both]))).toBe(onlyTidal(ONE_TIDAL, ''));
+    expect(body(await render([single]))).toBe(onlyTidal(ONE_TIDAL, ''));
+  });
+});
+
+describe('hasImpossiblePosition', () => {
+  const impossible = (lat: unknown, long: unknown, radiusKm = 25) =>
+    hasImpossiblePosition({ lat, long } as EAStation, 52.5, -1.5, radiusKm);
+
+  it.each([
+    ['inside', 52.6, -1.3, false],
+    ['in a corner', 52.7, -1.17, false],
+    ['49.9 km north', 52.9487, -1.5, false],
+    ['50.1 km north', 52.9506, -1.5, true],
+    ['0, 0', 0, 0, true],
+    ['swapped', -1.3, 52.6, true],
+    ['no position', undefined, undefined, false],
+    ['half a position', 52.6, undefined, false],
+    ['a latitude that is out of range', 95, -1.3, false],
+    ['two positions, one of them possible', [0, 52.6], [-1.3, 0], false],
+    ['two positions, none of them possible', [0, 1], [0, 1], true]
+  ])('%s', (_name, lat, long, expected) => {
+    expect(impossible(lat, long)).toBe(expected);
+  });
+
+  it("uses Great Britain's extent for a wide search, Jersey and Shetland inside", () => {
+    expect(impossible(49.18, -2.1, 500)).toBe(false);
+    expect(impossible(60.85, -0.9, 500)).toBe(false);
+    expect(impossible(48.8, 2.3, 500)).toBe(true);
+    expect(impossible(52.4, 4.9, 500)).toBe(true);
+    expect(impossible(62, -6.8, 1000)).toBe(true);
+    expect(impossible(53.3, -9.5, 500)).toBe(true);
   });
 });
 

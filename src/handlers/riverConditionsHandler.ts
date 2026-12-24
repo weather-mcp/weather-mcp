@@ -43,7 +43,9 @@ import {
   bandRiverLevel,
   selectStationsWithinRadius,
   stationPlaceName,
-  stationRiverName
+  stationRiverName,
+  summarizeUnnamedStations,
+  type EAUnnamedStations
 } from '../utils/eaGauges.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
@@ -833,17 +835,38 @@ function eaLevelBasis(unitName: string | undefined): string {
  * No figure when the rounded one would not be above the radius, so the text
  * never says "outside the radius, 25.0 km away" for a 25 km search.
  */
-function eaNearestOutsideSentence(nearestOutsideKm: number | undefined, radiusKm: number): string {
+function eaNearestOutsideSentence(
+  nearestOutsideKm: number | undefined,
+  radiusKm: number,
+  noun = 'river gauge'
+): string {
   if (nearestOutsideKm === undefined) {
     return '';
   }
   if (displayValue(nearestOutsideKm, 1) <= radiusKm) {
-    return ' The nearest river gauge that was found is just outside the radius.';
+    return ` The nearest ${noun} that was found is just outside the radius.`;
   }
   return (
-    ` The nearest river gauge that was found is outside the radius, ` +
+    ` The nearest ${noun} that was found is outside the radius, ` +
     `${nearestOutsideKm.toFixed(1)} km (${(nearestOutsideKm * 0.621371).toFixed(1)} mi) away.`
   );
+}
+
+/**
+ * The sentence that names the nearest station with no river name and no tidal measure. Where it
+ * is, and nothing about its level (its readings are not looked up).
+ */
+function eaNearestUnnamedSentence(
+  { total, tidal }: EAUnnamedStations,
+  { name, distanceKm }: NonNullable<EAUnnamedStations['nearestOther']>
+): string {
+  const one = total - tidal === 1;
+  if (distanceKm === undefined) {
+    const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'One of the others' : 'One of them';
+    return `${subject} is ${name}, whose position is not known.`;
+  }
+  const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'The nearest of the others' : 'The nearest';
+  return `${subject} is ${name}, ${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away.`;
 }
 
 /**
@@ -922,24 +945,45 @@ async function formatEARiverConditions(
     }))
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
+  const unnamed = summarizeUnnamedStations(selection.stations);
+
   if (withReadings.length === 0) {
-    // Two different empty results, told apart by the DATA rather than by any
+    // Three different empty results, told apart by the DATA rather than by any
     // geographic box — the box routes and must never decide a rendered claim
     // (G53). Zero stations inside the radius means the network does not reach
-    // here; stations that are all tidal means it reaches here but publishes no
-    // river gauge. Those are different statements and a reader can act on the
-    // difference. In both, a river gauge the Agency sent from outside the radius
+    // here; stations that all have a tidal measure means it reaches here but
+    // publishes no river gauge; any other station may well be on a river, and the
+    // Agency just gives no river name for it, so nothing here may say that there
+    // is no gauge. Those are different statements and a reader can act on the
+    // difference. In each, a river gauge the Agency sent from outside the radius
     // is stated, so the reader knows that a larger radius finds one.
     //
     // G47 — a zero here is a real zero, not a throttled one: this service
     // throws on any non-2xx and on a 200 body with no usable list, and both
     // propagate, so neither a rate limit nor a maintenance page can arrive at
     // this branch looking like an empty result.
-    const nearestOutside = eaNearestOutsideSentence(selection.nearestRiverGaugeOutsideKm, radius);
+    const nearestOutside = eaNearestOutsideSentence(
+      selection.nearestRiverGaugeOutsideKm,
+      radius,
+      unnamed.nearestOther ? 'station with a river name' : undefined
+    );
     const tidalCount = selection.stations.length;
     // At the limit a larger radius cannot be asked for, so the advice is left out.
     const advice = radius < EA_MAX_RADIUS_KM ? 'Try a larger `radius`, or use' : 'Use';
-    if (tidalCount === 0) {
+    if (unnamed.nearestOther) {
+      const { total, tidal } = unnamed;
+      const many = total > 1;
+      output += `**The Environment Agency has ${many ? 'level stations' : 'a level station'} within ${radius} km, `;
+      output += `but gives no river name for ${many ? 'them' : 'it'}.**\n\n`;
+      output += many
+        ? `${total} level stations were found, ${tidal > 0 ? tidal : 'none'} of them marked as tidal. `
+        : `1 level station was found, and it is not marked as tidal. `;
+      output += `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther)} This tool lists only stations `;
+      output += `with a river name, so ${many ? 'their levels are' : 'its level is'} not shown here.\n\n`;
+      output += `This is not an all-clear: rivers here may be in flood.${nearestOutside} ${advice} `;
+      output += `\`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
+      output += `modeled river discharge, which is global.\n`;
+    } else if (tidalCount === 0) {
       output += `**No Environment Agency monitoring stations were found within ${radius} km.**\n\n`;
       output += `That is an absence of coverage, not an all-clear. Rivers here may be in `;
       output += `flood; the Environment Agency simply does not monitor them at this `;
@@ -1088,6 +1132,15 @@ async function formatEARiverConditions(
     } else {
       output += `*Note: ${remaining} additional gauge${plural} found within radius (showing nearest ${maxGaugesToShow} only — use detail="full" for more)*\n`;
     }
+  }
+
+  if (unnamed.nearestOther) {
+    // One of these can be nearer than every gauge above, so the list never passes for all of them.
+    const { total, tidal } = unnamed;
+    output += `*Note: ${total} more level station${total > 1 ? 's' : ''} within ${radius} km `;
+    output += total > 1 ? 'have no river name and are not listed' : 'has no river name and is not listed';
+    output += `${tidal > 0 ? `, ${tidal} of them marked as tidal` : ''}. `;
+    output += `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther)}*\n`;
   }
 
   if (readingsResult.truncated) {

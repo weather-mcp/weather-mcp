@@ -1021,6 +1021,7 @@ get_river_conditions({
 - **Against typical range:** within the published typical range
 
 *Note: 40 additional gauges found within radius (showing nearest 5 only — use detail="full" for more)*
+*Note: 6 more level stations within 25 km have no river name and are not listed. The nearest is York Foss Islands Penstocks, 0.5 km (0.3 mi) away.*
 
 ---
 *this uses Environment Agency flood and river level data from the real-time data API (Beta)*

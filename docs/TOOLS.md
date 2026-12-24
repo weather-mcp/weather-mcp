@@ -1743,8 +1743,9 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 - Observation age per gauge, so a stale gauge discloses itself rather than reading as current
 - Distance to each gauge, and the count of every river gauge found — not just the ones displayed
 - The nearest gauges and the count cover the river gauges that the Environment Agency sends and that lie within the radius, at any radius up to 500 km. The Agency answers for a square, so gauges in its corners, outside the radius, are left out. A gauge with no published position stays, last in the list and with no distance. If the Agency sends more than 10,000 stations, the report says so, names no gauge, gives no count, and never says that there is none. (All its level stations numbered 4,253 in December 2026.)
-- When no river gauge is within the radius but the Agency sent one from outside it, the answer gives the distance to the nearest of those: `The nearest river gauge that was found is outside the radius, 12.1 km (7.5 mi) away.` It reads `just outside the radius`, with no figure, when the rounded distance would not be above the radius. Below the 500 km maximum an empty answer also suggests a larger `radius`
-- A gauge that publishes several names shows them all, as in `River Nidd — Knaresborough / Knaresborough Temporary` (ten at most). The same holds for several river names. A station that sends a river name which cannot be read is never called tidal: it is left out when a river gauge within the radius can be read, and otherwise the answer is an error
+- When no river gauge is within the radius but the Agency sent one from outside it, the answer gives the distance to the nearest of those: `The nearest river gauge that was found is outside the radius, 12.1 km (7.5 mi) away.` (`The nearest station with a river name …` when level stations with no river name are within it.) It reads `just outside the radius`, with no figure, when the rounded distance would not be above the radius. Below the 500 km maximum an empty answer also suggests a larger `radius`
+- A gauge that publishes several names shows them all, as in `River Nidd — Knaresborough / Knaresborough Temporary` (ten at most). The same holds for several river names. A station that sends a river name which cannot be read is never called tidal: it is left out when a river gauge within the radius can be read, and otherwise the answer is an error. The same rule holds for a station whose published position cannot be right: outside Great Britain and the Channel Islands, or more than twice the radius away
+- **Level stations with no river name.** The Agency gives no river name for about a thousand of its level stations, and most of them are not tidal: the River Wey at Unstead Sluice is one. They are not listed. One line under the gauges says how many more there are within the radius, with the name and distance of the nearest one that is not marked as tidal: `Note: 2 more level stations within 1 km have no river name and are not listed. The nearest is York Foss Islands Penstocks, 0.5 km (0.3 mi) away.` When only such stations are within the radius, the answer names the nearest one in the same way and does not say that there is no gauge. A station is called tidal only when it publishes a tidal measure. When every one of them does, a list of gauges has no such line
 - A gauge that publishes two positions is ranked by the smallest distance that its published coordinates allow. Two gauges did in December 2026: Knaresborough and Ilfracombe
 - **No forecast.** This API publishes observations only; use `source: "openmeteo"` for a modeled forecast
 
@@ -1752,8 +1753,8 @@ Coverage is the **Environment Agency river-gauge network**, which is what the to
 means: a station is reported when the Environment Agency publishes a river name for it. That is true
 by construction rather than by geography — the River Tweed at Sprouston is in Scotland and is
 correctly included, while the tide gauges at Leith are correctly excluded. A point where the Agency
-monitors nothing, and a point where it monitors only tidal stations, produce **different** messages,
-and neither is an all-clear.
+monitors nothing, a point where it monitors only tidal stations, and a point where it has other level
+stations but gives no river name for them, produce **different** messages, and none is an all-clear.
 
 **Returns (Canada — ECCC):**
 - Nearest ECCC hydrometric stations, each with its name, station number, province and distance, and the count of every station found in the radius — not just the ones displayed

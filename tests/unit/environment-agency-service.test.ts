@@ -756,6 +756,19 @@ describe('EnvironmentAgencyService', () => {
       ]);
     });
 
+    it('drops and counts a station with an impossible position, and keeps one with no position', async () => {
+      const inside = { notation: 'IN', riverName: 'River Ouse', lat: 53.97, long: -1 };
+      const items = [{ ...inside, lat: 0, long: 0 }, inside, { ...inside, lat: undefined }, { ...inside, lat: 95 }];
+      mockGet.mockImplementation(() => jsonResponse({ items }));
+      expect(await STATIONS.call(makeService())).toEqual({ stations: items.slice(1), truncated: false });
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'Environment Agency response contained unreadable entries',
+          { service: 'EnvironmentAgency', operation: 'getStationsNear', unreadable: 1 }
+        ]
+      ]);
+    });
+
     it('keeps an array of river names, and an absent, null or blank one, without a warning', async () => {
       const items = [['River Ouse', 'River Foss'], undefined, null, ' '].map((riverName, i) => ({ notation: `S${i}`, riverName }));
       mockGet.mockImplementation(() => jsonResponse({ items }));

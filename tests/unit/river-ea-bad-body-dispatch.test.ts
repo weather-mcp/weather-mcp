@@ -58,6 +58,9 @@ const L2412 = (
   }
 ).items.find(station => station.notation === 'L2412');
 
+/** A tidal station: L2412 itself has only a `Stage` measure. */
+const TIDAL = { ...L2412, measures: [{ '@id': `${MEASURE}-tidal`, qualifier: 'Tidal Level', unitName: 'mAOD', parameter: 'level' }] };
+
 /** 22 km north and 22 km east of York: in the Agency's square, outside the 25 km circle. */
 const CORNER_RIVER = { notation: 'CORNER', riverName: 'River Corner', label: 'Corner', lat: 54.16, long: -0.75 };
 
@@ -174,8 +177,8 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(text).not.toContain('absence of');
   });
 
-  it('control: that station alone still gives the tidal or coastal answer', async () => {
-    const seen = installInner({ stations: JSON.stringify({ items: [L2412] }) });
+  it('control: a tidal station alone still gives the tidal or coastal answer', async () => {
+    const seen = installInner({ stations: JSON.stringify({ items: [TIDAL] }) });
     const { isError, text } = await call();
 
     expect(seen).toEqual(['stations', 'readings']);
@@ -239,7 +242,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
   });
 
   it('control: a tidal station whose river name is null still gives the tidal answer', async () => {
-    installInner({ stations: JSON.stringify({ items: [{ ...L2412, riverName: null }] }) });
+    installInner({ stations: JSON.stringify({ items: [{ ...TIDAL, riverName: null }] }) });
     const { isError, text } = await call();
 
     expect(isError).toBeUndefined();
@@ -280,6 +283,32 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
       expect(text.match(/^### .*$/gm)).toEqual(['### River Corner — Corner']);
       expect(text).toContain('- **Distance:** 31.0 km (19.2 mi)');
     });
+  });
+
+  it('a level station with no river name and no tidal measure: named with its distance, not called tidal', async () => {
+    installInner({ stations: JSON.stringify({ items: [L2412, TIDAL] }) });
+    const { isError, text } = await call();
+
+    expect(isError).toBeUndefined();
+    expect(text).toContain(
+      '2 level stations were found, 1 of them marked as tidal. The other one is Selby Wistow Sluices, 17.6 km (10.9 mi) away.'
+    );
+    expect(text).not.toMatch(/tidal or coastal|does not monitor|No Environment Agency/);
+  });
+
+  it.each([
+    ['0, 0', { lat: 0, long: 0 }],
+    ['latitude and longitude swapped', { lat: -1, long: 53.97 }],
+    ['90 km away at 25 km', { lat: 54.77, long: -1.08 }]
+  ])('a river gauge with an impossible position (%s): an error result, not "outside the radius"', async (_name, position) => {
+    const bad = { notation: 'BAD', riverName: 'River Ouse', label: 'Bad', ...position };
+    const seen = installInner({ stations: JSON.stringify({ items: [bad] }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toMatch(/were found|outside the radius|does not monitor/);
   });
 
   it('bad readings: an error result, with no claim about stations or gauges', async () => {
