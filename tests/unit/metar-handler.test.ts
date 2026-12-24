@@ -745,3 +745,131 @@ describe('handleGetCurrentConditions — METAR JSON-null measurements', () => {
     expect(text).not.toContain('**Wind:**');
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14. Pressure, cloud base and elevation that the source leaves empty
+// ---------------------------------------------------------------------------
+
+type MetarUnits = 'imperial' | 'metric';
+
+/** One METAR report at Seattle, as the lines of the answer. `omit` deletes a key. */
+async function metarLines(
+  overrides: Partial<MetarObservation>,
+  units: MetarUnits,
+  omit?: keyof MetarObservation
+): Promise<string[]> {
+  const observation = buildMetarObservation(overrides);
+  if (omit) delete (observation as Partial<MetarObservation>)[omit];
+  const result = await callCurrentConditions(
+    { ...SEATTLE, source: 'metar', units },
+    buildFakes(),
+    undefined,
+    buildAviationFake([observation])
+  );
+  return textOf(result).split('\n');
+}
+
+function linesStarting(lines: string[], prefix: string): string[] {
+  return lines.filter(line => line.startsWith(prefix));
+}
+
+describe.each<{
+  units: MetarUnits;
+  altimeter: string;
+  seaLevel: string;
+  few: string;
+  zeroBase: string;
+  distance: string;
+  zeroElevation: string;
+}>([
+  {
+    units: 'imperial',
+    altimeter: '29.97 inHg',
+    seaLevel: '30.00 inHg',
+    few: '25000ft',
+    zeroBase: '0ft',
+    distance: '1 mi',
+    zeroElevation: '0ft',
+  },
+  {
+    units: 'metric',
+    altimeter: '1015 hPa',
+    seaLevel: '1016 hPa',
+    few: '7620m',
+    zeroBase: '0m',
+    distance: '1 km',
+    zeroElevation: '0m',
+  },
+])(
+  'handleGetCurrentConditions — METAR values that are missing, $units',
+  ({ units, altimeter, seaLevel, few, zeroBase, distance, zeroElevation }) => {
+    it.each([['null', null], ['NaN', NaN], ['absent', undefined]])(
+      'altim %s: the sea-level pressure alone',
+      async (_shape, altim) => {
+        const lines = await metarLines({ altim, slp: 1016 }, units);
+        expect(linesStarting(lines, '**Pressure:**')).toEqual([`**Pressure:** ${seaLevel} (sea level)`]);
+      }
+    );
+
+    it.each([['null', null], ['NaN', NaN]])('slp %s: the altimeter alone', async (_shape, slp) => {
+      const lines = await metarLines({ altim: 1015, slp }, units);
+      expect(linesStarting(lines, '**Pressure:**')).toEqual([`**Pressure:** ${altimeter}`]);
+    });
+
+    it.each([['null', null], ['NaN', NaN]])('altim and slp both %s: no pressure line', async (_shape, value) => {
+      const lines = await metarLines({ altim: value, slp: value }, units);
+      expect(linesStarting(lines, '**Pressure:**')).toEqual([]);
+      expect(linesStarting(lines, '**Sky:**')).toEqual([`**Sky:** Few clouds at ${few}`]);
+    });
+
+    it.each([['null', null], ['NaN', NaN]])('cloud base %s: the cover alone', async (_shape, base) => {
+      const lines = await metarLines({ clouds: [{ cover: 'OVC', base }] }, units);
+      expect(linesStarting(lines, '**Sky:**')).toEqual(['**Sky:** Overcast']);
+    });
+
+    it('a layer with a base beside one without', async () => {
+      const lines = await metarLines(
+        { clouds: [{ cover: 'FEW', base: 25000 }, { cover: 'OVC', base: null }] },
+        units
+      );
+      expect(linesStarting(lines, '**Sky:**')).toEqual([`**Sky:** Few clouds at ${few}, Overcast`]);
+    });
+
+    it('a cloud base of 0 is a reading', async () => {
+      const lines = await metarLines({ clouds: [{ cover: 'OVC', base: 0 }] }, units);
+      expect(linesStarting(lines, '**Sky:**')).toEqual([`**Sky:** Overcast at ${zeroBase}`]);
+    });
+
+    const station = `**Station:** Seattle-Tacoma Intl (KSEA) — ${distance} NE of the requested point`;
+
+    it.each([['null', null], ['NaN', NaN]])('elevation %s: no elevation', async (_shape, elev) => {
+      expect(linesStarting(await metarLines({ elev }, units), '**Station:**')).toEqual([station]);
+    });
+
+    it('elevation absent: no elevation', async () => {
+      expect(linesStarting(await metarLines({}, units, 'elev'), '**Station:**')).toEqual([station]);
+    });
+
+    it('an elevation of 0 is a reading', async () => {
+      expect(linesStarting(await metarLines({ elev: 0 }, units), '**Station:**')).toEqual([
+        `${station}, elev ${zeroElevation}`,
+      ]);
+    });
+  }
+);
+
+describe('handleGetCurrentConditions — METAR present weather in words', () => {
+  it.each([
+    ['-RA', 'Light rain'],
+    ['+TSRA', 'Heavy thunderstorm rain'],
+    ['VCTS', 'Thunderstorm in the vicinity'],
+    ['-SN BLSN', 'Light snow, blowing snow'],
+    ['+FC', 'Tornado or waterspout'],
+    ['XX', 'XX'],
+    ['FC', 'Funnel cloud'],
+    ['-RA +FC', 'Light rain, tornado or waterspout'],
+  ])('%s reads "%s"', async (wxString, expected) => {
+    const lines = await metarLines({ wxString }, 'imperial');
+    expect(linesStarting(lines, '**Weather:**')).toEqual([`**Weather:** ${expected}`]);
+  });
+});

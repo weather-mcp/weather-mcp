@@ -1811,6 +1811,9 @@ function describeMetarWeather(wxString: string): string {
   const groups = wxString.trim().split(/\s+/).filter(Boolean);
 
   const described = groups.map(group => {
+    // `+` is not an intensity here: `+FC` is the code for a tornado or a waterspout.
+    if (group === '+FC') return 'tornado or waterspout';
+
     let rest = group;
     const qualifiers: string[] = [];
 
@@ -1854,9 +1857,9 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   const layers = clouds.map(layer => {
     const description = METAR_CLOUD_COVER[layer.cover] ?? layer.cover;
     // `base` is feet AGL — verified against the raw text (SCT110 -> 11000).
-    return layer.base === undefined
-      ? description
-      : `${description} at ${formatHeightFromFt(layer.base, prefs)}`;
+    return layer.base != null && Number.isFinite(layer.base)
+      ? `${description} at ${formatHeightFromFt(layer.base, prefs)}`
+      : description;
   });
 
   return layers.join(', ');
@@ -1952,7 +1955,10 @@ async function formatMetarCurrentConditions(
 
   const distance = withLabel(convertDistanceFromKm(pick.distanceKm, prefs), distanceLabel(prefs), 0);
   output += `**Station:** ${obs.name} (${obs.icaoId}) — ${distance} ${pick.bearing} `;
-  output += `of the requested point, elev ${formatElevationFromM(obs.elev, prefs)}\n`;
+  const elevation = obs.elev != null && Number.isFinite(obs.elev)
+    ? `, elev ${formatElevationFromM(obs.elev, prefs)}`
+    : '';
+  output += `of the requested point${elevation}\n`;
 
   const age = formatObservationAge(pick.ageMinutes);
   // The METAR path keeps getTimezoneAbbreviation rather than
@@ -2085,12 +2091,12 @@ async function formatMetarCurrentConditions(
   }
 
   // Pressure: hPa natively, so hPa -> Pa -> the caller's unit.
-  if (obs.altim !== undefined) {
+  if (obs.altim != null && Number.isFinite(obs.altim)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.altim * 100, prefs)}`;
-    output += obs.slp !== undefined
+    output += obs.slp != null && Number.isFinite(obs.slp)
       ? ` (sea level ${formatPressureFromPa(obs.slp * 100, prefs)})\n`
       : `\n`;
-  } else if (obs.slp !== undefined) {
+  } else if (obs.slp != null && Number.isFinite(obs.slp)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.slp * 100, prefs)} (sea level)\n`;
   }
 

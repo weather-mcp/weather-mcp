@@ -37,8 +37,8 @@ export interface MetarObservation {
   lat: number;
   /** Station longitude, degrees. Always present. */
   lon: number;
-  /** Station elevation, **metres**. Always present. */
-  elev: number;
+  /** Station elevation, **metres**. Always present so far; typed for a `null` too. */
+  elev: number | null;
 
   /**
    * Observation time as **epoch seconds** (a `number`) — NOT the same
@@ -78,9 +78,9 @@ export interface MetarObservation {
   wgst?: number | null;
 
   /** Altimeter setting, **hPa**. ~97% presence. */
-  altim?: number;
+  altim?: number | null;
   /** Sea-level pressure, **hPa**. ~84% presence. */
-  slp?: number;
+  slp?: number | null;
   /** 3-hour pressure tendency, **hPa/3h**. ~76% presence. */
   presTend?: number;
 
@@ -98,7 +98,7 @@ export interface MetarObservation {
    * Present but **empty** for a clear sky (`CLR`/`SKC`), so an empty array
    * means "no layers", not "no data".
    */
-  clouds?: Array<{ cover: string; base?: number }>;
+  clouds?: Array<{ cover: string; base?: number | null }>;
 
   /** Summary sky cover for the report, duplicating the dominant `clouds[].cover`. ~96% presence. */
   cover?: string;
