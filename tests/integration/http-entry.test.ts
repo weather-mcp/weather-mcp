@@ -480,16 +480,17 @@ describe('HTTP entry: lifecycle', () => {
       for (let i = 0; i < 3; i++) {
         // `agent: false`: a connection of its own, closed after the answer.
         const status = await new Promise<number | undefined>((resolve, reject) => {
-          const req = http.request(
-            live.publicUrl,
-            { method: 'POST', agent: false, headers: MCP_HEADERS, timeout: 20_000 },
-            (res) => {
-              res.resume();
-              res.once('end', () => resolve(res.statusCode));
-            }
-          );
-          req.once('timeout', () => req.destroy(new Error('no answer')));
+          const req = http.request(live.publicUrl, { method: 'POST', agent: false, headers: MCP_HEADERS }, (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          });
+          // An absolute limit: the `timeout` option counts silence only (G124).
+          const limit = setTimeout(() => req.destroy(new Error('no answer')), 20_000);
           req.once('error', reject);
+          req.once('close', () => {
+            clearTimeout(limit);
+            reject(new Error('closed before an answer'));
+          });
           req.end(JSON.stringify(INITIALIZE));
         });
         expect(status).toBe(401);

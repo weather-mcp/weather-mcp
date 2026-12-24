@@ -173,6 +173,12 @@ async function startServer(): Promise<Child> {
   return child;
 }
 
+/** stdout is the protocol channel: every line on it is a message. */
+function expectOnlyMessages(child: Child): void {
+  const stray = child.stdout().split('\n').filter((line) => line !== '' && !line.startsWith('{'));
+  expect(stray).toEqual([]);
+}
+
 /** Three refused calls, one after another. Each one writes a log line. */
 async function expectThreeAnswers(child: Child): Promise<void> {
   for (const id of [11, 12, 13]) {
@@ -218,6 +224,7 @@ describe('the stdio server, with stderr closed by its client', () => {
 
       child.process.stdin.end();
       expect(await ended(child)).toEqual({ code: 0, signal: null });
+      expectOnlyMessages(child);
     },
     CASE_TIMEOUT_MS
   );
@@ -231,6 +238,7 @@ describe('the stdio server, with stderr closed by its client', () => {
 
       child.process.kill('SIGTERM');
       expect(await ended(child)).toEqual({ code: 0, signal: null });
+      expectOnlyMessages(child);
     },
     CASE_TIMEOUT_MS
   );
@@ -291,18 +299,30 @@ describe('the shutdown deadline, in a loop of uncaught exceptions', () => {
     async () => {
       const child = await startScript(
         [
-          // No crashed flag, unlike the entries: exit 1 can then come only from the deadline.
-          'const shutdown = createShutdown({ steps: [], deadlineMs: 500, exit: (code) => process.exit(code) });',
+          "import { writeSync } from 'node:fs';",
+          // The mark tells the deadline's exit 1 from the exit 1 of a crash.
+          'const shutdown = createShutdown({',
+          '  steps: [],',
+          '  deadlineMs: 500,',
+          "  exit: (code) => { writeSync(1, `EXIT ${code}\\n`); process.exit(code); }",
+          '});',
           // An emitter with no `stderr` leaves the stderr listener out, so the loop is real.
           'installProcessGuards({',
           '  emitter: { on: process.on.bind(process) },',
           '  onFatal: (reason) => { void shutdown(reason); }',
           '});'
         ],
-        ["  console.error('one');", "  setTimeout(() => { console.error('two'); }, 30);"]
+        [
+          // In the child, so a slow machine delays both timers alike.
+          "  setTimeout(() => { writeSync(1, 'LATE\\n'); }, 2500);",
+          "  console.error('one');",
+          "  setTimeout(() => { console.error('two'); }, 30);"
+        ]
       );
 
       expect(await ended(child)).toEqual({ code: 1, signal: null });
+      expect(child.stdout()).toContain('EXIT 1\n');
+      expect(child.stdout()).not.toContain('LATE');
     },
     CASE_TIMEOUT_MS
   );
