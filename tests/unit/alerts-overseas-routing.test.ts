@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -15,7 +16,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
 import { logger } from '../../src/utils/logger.js';
-import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { nominatimAnswering, nominatimFailing } from '../helpers/nominatimFakes.js';
 
 type Point = { latitude: number; longitude: number };
 type Result = Awaited<ReturnType<typeof handleGetAlerts>>;
@@ -221,5 +222,133 @@ describe('places that keep their answer', () => {
   it('Sydney with an empty Google answer keeps its all-clear', async () => {
     const result = await alerts({ ...SYDNEY }, { nominatim: nominatimAnswering('au'), google: makeGoogle('empty') });
     expect(textOf(result)).toContain(`# Weather Alerts — Australia\n\n**Location:** -33.8700, 151.2100\n\n${GOOGLE_ALL_CLEAR}\n\n*Coverage note:`);
+  });
+});
+
+/** A store that holds one alias. */
+function storeWith(alias: string, entry: Record<string, unknown>): LocationStore {
+  return {
+    get: vi.fn((key: string) => (key === alias ? entry : undefined)),
+    getAll: vi.fn(() => ({ [alias]: entry })),
+  } as unknown as LocationStore;
+}
+
+/** A Réunion place saved with the given country code, whatever wrote it. */
+const savedReunion = (country_code: string): LocationStore =>
+  storeWith('island', { name: 'Saint-Denis', ...REUNION, country_code });
+
+/** A saved place is shown by its alias. */
+const SAVED_LINE = '**Location:** island (-20.8800, 55.4500)\n\n';
+
+describe('a saved or geocoded place gets the answer of its coordinates (D7)', () => {
+  it.each(['FR', 'fr ', 'RE'])('saved with country_code %j', async (code) => {
+    const nominatim = nominatimAnswering('fr');
+    const meteoAlarm = makeMeteoAlarm();
+    const store = savedReunion(code);
+
+    const keyless = await alerts({ location_name: 'island' }, { meteoAlarm, nominatim, store });
+    expect(textOf(keyless)).toBe(`${SAVED_LINE}${REUNION_TEXT}`);
+
+    const keyed = await alerts({ location_name: 'island' }, { meteoAlarm, nominatim, store, google: makeGoogle('empty') });
+    const byPoint = await alerts({ ...REUNION }, { meteoAlarm, nominatim: nominatimAnswering('fr'), google: makeGoogle('empty') });
+    expect(textOf(keyed)).toBe(`${SAVED_LINE}${textOf(byPoint)}`);
+    expect(textOf(keyed)).toContain(`${GOOGLE_HEADLINE}\n\n${REUNION_NOTE}`);
+    expect(textOf(keyed)).not.toContain('✅');
+
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(meteoAlarm.getWarnings).not.toHaveBeenCalled();
+  });
+
+  it('a city_name that the Open-Meteo geocoder answers with RE', async () => {
+    const nominatim = nominatimAnswering('fr');
+    const geocoding = {
+      geocode: vi.fn(async () => [{ ...REUNION, display_name: 'Saint-Denis', country_code: 'RE' }]),
+    } as unknown as GeocodingService;
+    // A place name no other row uses: the geocode cache is shared by the module (G189).
+    const result = await alerts(
+      { city_name: 'Saint-Denis overseas routing row' },
+      { meteoAlarm: makeMeteoAlarm(), nominatim, geocoding }
+    );
+    expect(textOf(result)).toBe(`**Location:** Saint-Denis (-20.8800, 55.4500)\n\n${REUNION_TEXT}`);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+
+  it('a saved BV keeps its own name and gets the Norway paragraph with no service', async () => {
+    const store = storeWith('bouvet', { name: 'Bouvet', latitude: -54.42, longitude: 3.36, country_code: 'BV' });
+    const text = textOf(await alerts({ location_name: 'bouvet' }, { nominatim: nominatimAnswering('no'), store }));
+
+    expect(text).toContain('Weather alerts are not yet available for Bouvet Island.\n\n');
+    // The name alone proves nothing: the region name of the raw code is the same.
+    expect(text).toContain(
+      '\n\nThe MeteoAlarm feed for Norway covers only mainland Norway and its coastal waters, so no warnings were checked here. **This is not an all-clear.**\n\n'
+    );
+    expect(text).not.toContain('Official warnings');
+  });
+});
+
+describe('get_weather_summary at Réunion (G19)', () => {
+  /** The alerts section alone, between the summary's header block and its footer. */
+  function alertsSection(summary: string): string {
+    const headMark = '**Includes:** alerts\n\n---\n\n';
+    const start = summary.indexOf(headMark);
+    const end = summary.lastIndexOf('\n\n---\n\n*Composite summary.');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    return summary.slice(start + headMark.length, end);
+  }
+
+  async function section(args: Record<string, unknown>, google: GoogleWeatherService): Promise<string> {
+    const meteoAlarm = makeMeteoAlarm();
+    const result = await handleGetWeatherSummary(
+      { ...args, include: ['alerts'] },
+      noNoaa,
+      {} as never, // openMeteo — no section uses it
+      {} as never, // ncei
+      savedReunion('RE'),
+      noGeocoding,
+      meteoAlarm,
+      undefined, // geoMet
+      nominatimAnswering('fr'),
+      google
+    );
+    expect(meteoAlarm.getWarnings).not.toHaveBeenCalled();
+    return alertsSection(textOf(result));
+  }
+
+  it.each([
+    ['coordinates', { ...REUNION }],
+    ['a saved RE', { location_name: 'island' }],
+  ])('by %s: the overseas answer, with and without a key', async (_how, args) => {
+    const keyless = await section(args, makeGoogle('keyless'));
+    expect(keyless).toBe(REUNION_TEXT.trim());
+
+    const keyed = await section(args, makeGoogle('empty'));
+    expect(keyed).toContain(`# Weather Alerts — Réunion\n`);
+    expect(keyed).toContain(`${GOOGLE_HEADLINE}\n\n${REUNION_NOTE}`);
+    expect(keyed).not.toContain('✅');
+  });
+});
+
+describe('a failed country lookup at Réunion is unchanged (D8)', () => {
+  const LOOKUP_NOTE =
+    '*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*';
+
+  it('without a key: "this location" and the lookup note', async () => {
+    const text = textOf(await alerts({ ...REUNION }, { meteoAlarm: makeMeteoAlarm(), nominatim: nominatimFailing() }));
+    expect(text).toBe(
+      '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
+        `Weather alerts are not yet available for this location.\n\n${COVERAGE}\n${LOOKUP_NOTE}\n`
+    );
+  });
+
+  it("with a key: Google's unknown-country note", async () => {
+    const text = textOf(
+      await alerts({ ...REUNION }, { meteoAlarm: makeMeteoAlarm(), nominatim: nominatimFailing(), google: makeGoogle('empty') })
+    );
+    expect(text.startsWith(
+      `# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n${LOOKUP_NOTE}\n\n${GOOGLE_HEADLINE}\n\n*The country of this point is not known, so`
+    )).toBe(true);
+    expect(text).not.toContain('Réunion');
+    expect(text).not.toContain('✅');
   });
 });
