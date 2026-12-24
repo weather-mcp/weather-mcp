@@ -160,6 +160,8 @@ type HandlerResult = { content: Array<{ type: string; text: string }> };
 /** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
 const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
+/** The most messages that NWS puts in one answer to `/alerts?point=`, the newest first. */
+const NWS_MESSAGE_LIMIT = 500;
 /** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
 const UNDRAWN_LIST_CAP = 10;
 
@@ -572,6 +574,10 @@ async function handleNoaaAlerts(
       output += `⚠️ **${realCount} alert${realCount > 1 ? 's' : ''} found**`;
       output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
       output += `${testClause}\n\n`;
+    }
+    if (!active_only && alerts.length >= NWS_MESSAGE_LIMIT) {
+      // The number decides. NWS sends a `next` link with short lists too, so the link proves nothing.
+      output += `⚠️ *NWS sends at most ${NWS_MESSAGE_LIMIT} messages in one answer, the newest first. Older ones may be missing here, and one of them can still be in force.*\n\n`;
     }
 
     // Sort alerts by severity (Extreme > Severe > Moderate > Minor > Unknown)
@@ -2703,11 +2709,13 @@ async function handleGoogleAlerts(
  * The clean not-covered message (D1): names the region, states the current
  * coverage, and never surfaces a wrong-country upstream error. The one-line
  * note appears only when a real reverse lookup *failed* — an absent lookup
- * service falls back silently.
+ * service falls back silently. The answer always says that nothing was checked and that it is no
+ * all-clear; after a failed lookup also that asking again can help, because the point can lie in a
+ * country that this server does cover.
  *
  * `overseas` (a place outside the feed of its parent state) gives the place its own name and adds
  * one paragraph: what that feed covers, that nothing was checked here, and the official service.
- * Absent ⇒ no such paragraph.
+ * Absent ⇒ the general sentence stands there.
  */
 function notCoveredResult(
   resolved: ResolvedLocation,
@@ -2731,6 +2739,12 @@ function notCoveredResult(
   if (overseas) {
     output += `The MeteoAlarm feed for ${overseas.parentName} covers only ${overseas.feedCovers}, so no warnings `;
     output += `were checked here. **This is not an all-clear.**${officialWarningsSentence(overseas)}\n\n`;
+  } else {
+    // "Public", because a marine section can follow.
+    output += `No public weather warnings were checked here. **This is not an all-clear.**`;
+    output += reverseLookupFailed
+      ? ` The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n`
+      : `\n\n`;
   }
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;

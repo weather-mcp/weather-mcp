@@ -346,7 +346,9 @@ describe('a failed country lookup at Réunion is unchanged (D8)', () => {
     const text = textOf(await alerts({ ...REUNION }, { meteoAlarm: makeMeteoAlarm(), nominatim: nominatimFailing() }));
     expect(text).toBe(
       '# Weather Alerts\n\n**Location:** -20.8800, 55.4500\n\n' +
-        `Weather alerts are not yet available for this location.\n\n${COVERAGE}\n${LOOKUP_NOTE}\n`
+        'Weather alerts are not yet available for this location.\n\n' +
+        'No public weather warnings were checked here. **This is not an all-clear.** The country of this point could not be looked up. If it is in one of the areas below, ask again in a few minutes.\n\n' +
+        `${COVERAGE}\n${LOOKUP_NOTE}\n`
     );
   });
 
