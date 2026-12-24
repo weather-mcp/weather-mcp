@@ -1,0 +1,78 @@
+/**
+ * The one bounded, synchronous read of a small file in `~/.weather-mcp/`.
+ *
+ * Opening a named pipe for reading waits for a writer, and a synchronous open that waits
+ * stops every tool with no way to end it. So the file is opened with `O_NONBLOCK` (no effect
+ * on a regular file), and what was opened is checked on the descriptor. A `statSync` before
+ * the open would not do: the path can change between the two calls.
+ *
+ * Symlinks are followed on purpose, so there is no `O_NOFOLLOW` here: a linked
+ * `locations.json` is supported. A link to a pipe is still refused, because the check is on
+ * the opened file. A reader that must refuse links has its own open (`archiveTableStore.ts`).
+ */
+import { closeSync, constants, fstatSync, openSync, readSync } from 'fs';
+
+/** Bytes asked for per read. The buffer is never sized from the caller's limit. */
+const READ_CHUNK_BYTES = 64 * 1024;
+
+/** Why `readRegularFileSync` refused a file that it could open. */
+export type UnusableFileReason = 'not-regular' | 'too-large';
+
+/**
+ * The file opened, but it is not a regular file or it is over the limit. The message is
+ * fixed and names no path. No `code` and no `syscall`: this is not a system error.
+ */
+export class UnusableFileError extends Error {
+  readonly reason: UnusableFileReason;
+
+  constructor(reason: UnusableFileReason, maxBytes: number) {
+    super(
+      reason === 'not-regular'
+        ? 'Not a regular file'
+        : `File is larger than the limit of ${maxBytes} bytes`
+    );
+    this.name = 'UnusableFileError';
+    this.reason = reason;
+  }
+}
+
+/**
+ * Read a regular file of at most `maxBytes` bytes as UTF-8 text.
+ *
+ * @throws {UnusableFileError} when the path is not a regular file, or holds more than `maxBytes`
+ * @throws the system error, unchanged, when the open or a read fails (`ENOENT`, `EACCES`, …)
+ */
+export function readRegularFileSync(path: string, maxBytes: number): string {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stats = fstatSync(fd);
+    if (!stats.isFile()) {
+      throw new UnusableFileError('not-regular', maxBytes);
+    }
+    if (stats.size > maxBytes) {
+      throw new UnusableFileError('too-large', maxBytes);
+    }
+
+    // The file can grow after the size check, so the bytes read are counted too.
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for (;;) {
+      const chunk = Buffer.allocUnsafe(READ_CHUNK_BYTES);
+      const bytesRead = readSync(fd, chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > maxBytes) {
+        throw new UnusableFileError('too-large', maxBytes);
+      }
+      chunks.push(chunk.subarray(0, bytesRead));
+    }
+    // Decoded once, so a character split between two chunks is whole.
+    return Buffer.concat(chunks, total).toString('utf8');
+  } finally {
+    try {
+      closeSync(fd);
+    } catch {
+      // Ignored: a failed close must not hide the result or the real error.
+    }
+  }
+}
