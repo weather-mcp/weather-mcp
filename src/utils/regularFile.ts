@@ -2,9 +2,12 @@
  * The one bounded, synchronous read of a small file in `~/.weather-mcp/`.
  *
  * Opening a named pipe for reading waits for a writer, and a synchronous open that waits
- * stops every tool with no way to end it. So the file is opened with `O_NONBLOCK` (no effect
- * on a regular file), and what was opened is checked on the descriptor. A `statSync` before
- * the open would not do: the path can change between the two calls.
+ * stops every tool with no way to end it. So the file is opened with `O_NONBLOCK`, and what
+ * was opened is checked on the descriptor. A `statSync` before the open would not do: the path
+ * can change between the two calls. On a regular file the flag changes one thing: while another
+ * program holds a write lease on it (a file server can), the open fails with `EAGAIN` at once
+ * instead of waiting for the lease to end. That call fails, nothing is written, and the next
+ * one works.
  *
  * Symlinks are followed on purpose, so there is no `O_NOFOLLOW` here: a linked
  * `locations.json` is supported. A link to a pipe is still refused, because the check is on

@@ -2104,8 +2104,8 @@ to the **stderr log** with the path. It is deliberately kept out of the message,
 fixed apart from the path and these three forms. For a file that is not valid JSON, the log names only the error type
 (`SyntaxError`) and the path, never the parser's message, because that message can quote your saved
 locations. This holds even with `LOG_PII=true`. A read-permission failure logs the system error, which
-names the path and never the file's contents. A directory, a named pipe or another non-file logs
-`Not a regular file`, and a file over the limit logs `File is larger than the limit of 16777216 bytes`,
+names the path and never the file's contents. A directory, a named pipe or a device logs
+`Not a regular file`, a socket logs the system error `ENXIO`, and a file over the limit logs `File is larger than the limit of 16777216 bytes`,
 each with the path beside it.
 
 **Two remedies for a content error, both yours to choose:**
