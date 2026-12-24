@@ -75,6 +75,7 @@ const PARENT_OF_OWN_CODE: ReadonlyMap<string, string> = new Map([
 const METEO_FRANCE = 'Météo-France';
 const KNMI_CARIBBEAN =
   'https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/caribisch-nederland';
+const YR_WARNINGS = 'https://www.yr.no/en/weather-warnings';
 
 /** Boxes are disjoint within a parent. Every page was opened 2026-12-24. Exported for the disjointness test. */
 export const OVERSEAS_PLACES: ReadonlyArray<OverseasPlace> = [
@@ -96,9 +97,9 @@ export const OVERSEAS_PLACES: ReadonlyArray<OverseasPlace> = [
   { parent: 'nl', name: 'Saba and Sint Eustatius', minLat: 17.2, maxLat: 17.8, minLon: -63.6, maxLon: -62.75, service: 'KNMI', url: KNMI_CARIBBEAN },
   { parent: 'nl', name: 'Sint Maarten', minLat: 17.85, maxLat: 18.2, minLon: -63.4, maxLon: -62.8, service: 'Meteorological Department St. Maarten', url: 'https://www.meteosxm.com' },
 
-  // No link: the warnings map of yr.no was not seen to carry warnings for these two (2026-12-24).
-  { parent: 'no', name: 'Svalbard', minLat: 74, maxLat: 81.5, minLon: 9, maxLon: 35.5, service: 'MET Norway' },
-  { parent: 'no', name: 'Jan Mayen', minLat: 70.5, maxLat: 71.5, minLon: -10, maxLon: -7, service: 'MET Norway' },
+  // The list page, whose county filter names both. The map page (/en/map/warnings) stayed empty when opened.
+  { parent: 'no', name: 'Svalbard', minLat: 74, maxLat: 81.5, minLon: 9, maxLon: 35.5, service: 'MET Norway', url: YR_WARNINGS },
+  { parent: 'no', name: 'Jan Mayen', minLat: 70.5, maxLat: 71.5, minLon: -10, maxLon: -7, service: 'MET Norway', url: YR_WARNINGS },
 ];
 
 function isInBox(box: Box, latitude: number, longitude: number): boolean {

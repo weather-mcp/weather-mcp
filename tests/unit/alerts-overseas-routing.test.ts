@@ -46,7 +46,7 @@ const BONAIRE_TEXT =
 const LONGYEARBYEN_TEXT =
   '# Weather Alerts\n\n**Location:** 78.2200, 15.6500\n\n' +
   'Weather alerts are not yet available for Svalbard.\n\n' +
-  'The MeteoAlarm feed for Norway covers only mainland Norway and its coastal waters, so no warnings were checked here. **This is not an all-clear.** Official warnings: MET Norway.\n\n' +
+  'The MeteoAlarm feed for Norway covers only mainland Norway and its coastal waters, so no warnings were checked here. **This is not an all-clear.** Official warnings: MET Norway, https://www.yr.no/en/weather-warnings\n\n' +
   COVERAGE;
 const CLIPPERTON_TEXT =
   '# Weather Alerts\n\n**Location:** 10.3000, -109.2200\n\n' +
@@ -60,6 +60,8 @@ const GOOGLE_NOT_COVERED =
   'ℹ️ **No alert coverage for this location.**\n\nThe Google Weather API does not cover this area, so **this is not an all-clear** — no check for active weather could be made here. A national or local weather service may still be issuing warnings.';
 const REUNION_NOTE =
   '*This server does not read the official warnings for Réunion itself, so this is not an all-clear. Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion*';
+const LONGYEARBYEN_NOTE =
+  '*This server does not read the official warnings for Svalbard itself, so this is not an all-clear. Official warnings: MET Norway, https://www.yr.no/en/weather-warnings*';
 const CLIPPERTON_NOTE =
   '*This server does not read the official warnings for this part of France itself, so this is not an all-clear.*';
 
@@ -158,15 +160,16 @@ describe('an overseas place with no Google key', () => {
 
 describe('an overseas place with a Google key', () => {
   const PLACES = [
-    ['Réunion', REUNION, '# Weather Alerts — Réunion\n\n**Location:** -20.8800, 55.4500\n\n', REUNION_NOTE],
-    ['Clipperton', CLIPPERTON, '# Weather Alerts — this part of France\n\n**Location:** 10.3000, -109.2200\n\n', CLIPPERTON_NOTE],
+    ['Réunion', 'fr', REUNION, '# Weather Alerts — Réunion\n\n**Location:** -20.8800, 55.4500\n\n', REUNION_NOTE],
+    ['Longyearbyen', 'no', LONGYEARBYEN, '# Weather Alerts — Svalbard\n\n**Location:** 78.2200, 15.6500\n\n', LONGYEARBYEN_NOTE],
+    ['Clipperton', 'fr', CLIPPERTON, '# Weather Alerts — this part of France\n\n**Location:** 10.3000, -109.2200\n\n', CLIPPERTON_NOTE],
   ] as const;
 
-  describe.each(PLACES)('%s', (_place, point, head, note) => {
+  describe.each(PLACES)('%s', (_place, code, point, head, note) => {
     async function ask(state: GoogleState, args: Record<string, unknown> = {}): Promise<string> {
       const meteoAlarm = makeMeteoAlarm();
       const google = makeGoogle(state);
-      const result = await alerts({ ...point, ...args }, { meteoAlarm, nominatim: nominatimAnswering('fr'), google });
+      const result = await alerts({ ...point, ...args }, { meteoAlarm, nominatim: nominatimAnswering(code), google });
       expect(google.getPublicAlerts).toHaveBeenCalledExactlyOnceWith(point.latitude, point.longitude);
       expect(meteoAlarm.getWarnings).not.toHaveBeenCalled();
       expect('isError' in result).toBe(false);

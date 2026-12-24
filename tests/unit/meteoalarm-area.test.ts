@@ -15,7 +15,7 @@ const NL = { parentName: 'the Netherlands', feedCovers: 'the European Netherland
 const NO = { parentName: 'Norway', feedCovers: 'mainland Norway and its coastal waters' };
 const PARENT = { fr: FR, nl: NL, no: NO };
 
-type Row = [place: string, code: 'fr' | 'nl' | 'no', own: string, lat: number, lon: number, name: string, service: string, url?: string];
+type Row = [place: string, code: 'fr' | 'nl' | 'no', own: string, lat: number, lon: number, name: string, service: string, url: string];
 
 const NAMED: Row[] = [
   ['Pointe-à-Pitre', 'fr', 'gp', 16.24, -61.53, 'Guadeloupe', MF, 'https://meteofrance.gp/fr/vigilance/guadeloupe'],
@@ -35,14 +35,14 @@ const NAMED: Row[] = [
   ['Saba', 'nl', 'bq', 17.63, -63.24, 'Saba and Sint Eustatius', 'KNMI', KNMI],
   ['Sint Eustatius', 'nl', 'bq', 17.49, -62.98, 'Saba and Sint Eustatius', 'KNMI', KNMI],
   ['Philipsburg', 'nl', 'sx', 18.02, -63.05, 'Sint Maarten', 'Meteorological Department St. Maarten', 'https://www.meteosxm.com'],
-  ['Longyearbyen', 'no', 'sj', 78.22, 15.65, 'Svalbard', 'MET Norway'],
-  ['Bear Island', 'no', 'sj', 74.43, 19.03, 'Svalbard', 'MET Norway'],
-  ['Jan Mayen', 'no', 'sj', 70.94, -8.67, 'Jan Mayen', 'MET Norway'],
+  ['Longyearbyen', 'no', 'sj', 78.22, 15.65, 'Svalbard', 'MET Norway', 'https://www.yr.no/en/weather-warnings'],
+  ['Bear Island', 'no', 'sj', 74.43, 19.03, 'Svalbard', 'MET Norway', 'https://www.yr.no/en/weather-warnings'],
+  ['Jan Mayen', 'no', 'sj', 70.94, -8.67, 'Jan Mayen', 'MET Norway', 'https://www.yr.no/en/weather-warnings'],
 ];
 
 describe('overseasArea: places outside the feed of their parent state', () => {
   it.each(NAMED)('%s (%s, own code %s)', (_place, code, own, lat, lon, name, service, url) => {
-    const expected = { name, ...PARENT[code], service, ...(url ? { url } : {}) };
+    const expected = { name, ...PARENT[code], service, url };
     expect(overseasArea(code, lat, lon)).toStrictEqual(expected);
     // The Open-Meteo geocoder answers with the territory's own code.
     expect(overseasArea(own, lat, lon)).toStrictEqual(expected);

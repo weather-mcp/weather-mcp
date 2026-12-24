@@ -729,7 +729,7 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 >
 > The MeteoAlarm feed for France covers only mainland France and Corsica, so no warnings were checked here. **This is not an all-clear.** Official warnings: Météo-France, https://vigilance.meteofrance.fr/fr/la-reunion
 
-The official service is named for every place in this list except the remote French islands and Bouvet Island. For Svalbard and Jan Mayen it is named without a link. It is not an error result, and a saved location or a `city_name` gets the same answer as the coordinates. The Canary Islands, Ceuta, Melilla, Madeira, the Azores and Åland are named in the feeds of Spain, Portugal and Finland, so they get the MeteoAlarm answer.
+The official service is named, with a link to its page, for every place in this list except the remote French islands and Bouvet Island. It is not an error result, and a saved location or a `city_name` gets the same answer as the coordinates. The Canary Islands, Ceuta, Melilla, Madeira, the Azores and Åland are named in the feeds of Spain, Portugal and Finland, so they get the MeteoAlarm answer.
 
 **A MeteoAlarm entry that could not be read is named.** The server cannot use an entry that has no identifier, because cancellations and updates refer to a warning by its identifier. When such an entry holds a warning, a line above the verdict says so at every `detail` level: `⚠️ *1 entry in the MeteoAlarm feed could not be read and is not shown — this is not an all-clear.*` If no other warning is listed, the verdict is then an ℹ️ line about the entries that could be read, with no ✅. The `get_weather_summary` alerts section reads the same.
 
