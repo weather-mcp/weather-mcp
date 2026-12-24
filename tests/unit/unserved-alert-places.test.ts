@@ -1,0 +1,146 @@
+/**
+ * The list of remote places that a national alert source is not seen to serve
+ * (src/utils/unservedAlertPlaces.ts). Every expected value is a literal, never read from the module.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { unservedAlertPlace } from '../../src/utils/unservedAlertPlaces.js';
+
+const NORONHA = 'Fernando de Noronha and the Rocas Atoll';
+const PETER_PAUL = 'the Saint Peter and Saint Paul Archipelago';
+const TRINDADE = 'Trindade and Martim Vaz';
+const KERMADEC = 'the Kermadec Islands';
+const SUBANTARCTIC = "New Zealand's subantarctic islands";
+const GUADALUPE = 'Guadalupe Island';
+const REVILLAGIGEDO = 'the Revillagigedo Islands';
+const COCO = 'Isla del Coco';
+const FUEGO = 'Tierra del Fuego';
+
+const REASONS: Record<string, string> = {
+  [NORONHA]:
+    'This server has seen no warning area drawn over Fernando de Noronha and the Rocas Atoll in this feed, so a warning for this place may be missing here.',
+  [PETER_PAUL]:
+    'This server has seen no warning area drawn over the Saint Peter and Saint Paul Archipelago in this feed, so a warning for this place may be missing here.',
+  [TRINDADE]:
+    'This server has seen no warning area drawn over Trindade and Martim Vaz in this feed, so a warning for this place may be missing here.',
+  [KERMADEC]:
+    'This server has seen no warning area drawn over the Kermadec Islands in this feed, so a warning for this place may be missing here.',
+  [SUBANTARCTIC]:
+    "This server has seen no warning area drawn over New Zealand's subantarctic islands in this feed, so a warning for this place may be missing here.",
+  [GUADALUPE]:
+    'This server has seen no warning area drawn over Guadalupe Island in this feed, so a warning for this place may be missing here.',
+  [REVILLAGIGEDO]:
+    'This server has seen no warning area drawn over the Revillagigedo Islands in this feed, so a warning for this place may be missing here.',
+  [COCO]:
+    'This server has seen no warning that names Isla del Coco in this feed, so a warning for this place may be missing here.',
+  [FUEGO]:
+    "SMN's warnings can name Tierra del Fuego in their text, but this server has seen no warning area drawn over it in this feed, so a warning for this place may be missing here.",
+  Alert:
+    'Environment Canada has no public forecast zone for Alert, so a warning for this place may be missing here.',
+  Eureka:
+    'Environment Canada has no public forecast zone for Eureka, so a warning for this place may be missing here.',
+  'Sable Island':
+    'Environment Canada has no public forecast zone for Sable Island, so a warning for this place may be missing here.',
+};
+
+type Row = [place: string, code: string, latitude: number, longitude: number, name: string];
+
+const LISTED: Row[] = [
+  ['Fernando de Noronha', 'br', -3.85, -32.42, NORONHA],
+  ['Rocas Atoll', 'br', -3.86, -33.8, NORONHA],
+  ['Saint Peter and Saint Paul', 'br', 0.92, -29.35, PETER_PAUL],
+  ['Trindade', 'br', -20.51, -29.32, TRINDADE],
+  ['Martim Vaz', 'br', -20.51, -28.85, TRINDADE],
+  ['Raoul Island', 'nz', -29.27, -177.92, KERMADEC],
+  ['Auckland Islands', 'nz', -50.73, 166.09, SUBANTARCTIC],
+  ['Campbell Island', 'nz', -52.54, 169.15, SUBANTARCTIC],
+  ['The Snares', 'nz', -48.02, 166.6, SUBANTARCTIC],
+  ['Bounty Islands', 'nz', -47.75, 179.05, SUBANTARCTIC],
+  ['Guadalupe', 'mx', 29.03, -118.28, GUADALUPE],
+  ['Socorro', 'mx', 18.79, -110.97, REVILLAGIGEDO],
+  ['Clarión', 'mx', 18.36, -114.72, REVILLAGIGEDO],
+  ['Isla del Coco', 'cr', 5.53, -87.06, COCO],
+  ['Ushuaia', 'ar', -54.8, -68.3, FUEGO],
+  ['Río Grande', 'ar', -53.79, -67.7, FUEGO],
+  ['Tolhuin', 'ar', -54.51, -67.2, FUEGO],
+  ['Isla de los Estados', 'ar', -54.78, -64.25, FUEGO],
+  ['Alert', 'ca', 82.5, -62.35, 'Alert'],
+  ['Eureka', 'ca', 79.98, -85.93, 'Eureka'],
+  ['Sable Island', 'ca', 43.93, -59.91, 'Sable Island'],
+];
+
+const NOT_LISTED: Array<[string, string, number, number]> = [
+  ['Natal', 'br', -5.79, -35.21],
+  ['João Pessoa', 'br', -7.12, -34.86],
+  ['Chatham Islands', 'nz', -43.95, -176.55],
+  ["Stewart Island's south cape", 'nz', -47.29, 167.54],
+  ['Ensenada', 'mx', 31.87, -116.6],
+  ['Cabo San Lucas', 'mx', 22.89, -109.91],
+  ['Puntarenas', 'cr', 9.98, -84.83],
+  ['Galápagos', 'ec', -0.74, -90.31],
+  ['San Andrés', 'co', 12.58, -81.7],
+  ['Río Gallegos', 'ar', -51.62, -69.22],
+  ['Cabo Vírgenes', 'ar', -52.33, -68.35],
+  ['El Calafate', 'ar', -50.34, -72.27],
+  ['Resolute', 'ca', 74.7, -94.83],
+  ['Grise Fiord', 'ca', 76.42, -82.9],
+  ['Halifax', 'ca', 44.65, -63.57],
+  ['Punta Arenas', 'cl', -53.16, -70.91],
+];
+
+/** Per box: code, name, then the four edges as literals: south, north, west, east. */
+const EDGES: Array<[string, string, number, number, number, number]> = [
+  ['br', NORONHA, -4.3, -3.4, -34.2, -32.0],
+  ['br', PETER_PAUL, 0.5, 1.3, -29.8, -28.9],
+  ['br', TRINDADE, -20.9, -20.1, -29.7, -28.4],
+  ['nz', KERMADEC, -31.8, -28.9, -179.5, -177.3],
+  ['nz', SUBANTARCTIC, -53.2, -47.55, 165, 180],
+  ['mx', GUADALUPE, 28.6, 29.5, -118.7, -117.9],
+  ['mx', REVILLAGIGEDO, 18.0, 19.7, -115.1, -110.4],
+  ['cr', COCO, 5.2, 5.9, -87.4, -86.7],
+  ['ar', FUEGO, -55.4, -52.5, -69.0, -63.5],
+  ['ca', 'Alert', 82.2, 82.8, -64.0, -60.5],
+  ['ca', 'Eureka', 79.7, 80.2, -87.5, -84.0],
+  ['ca', 'Sable Island', 43.7, 44.2, -60.6, -59.4],
+];
+
+describe('unservedAlertPlace', () => {
+  it.each(LISTED)('%s: name and reason', (_place, code, latitude, longitude, name) => {
+    expect(unservedAlertPlace(code, latitude, longitude)).toEqual({ name, reason: REASONS[name] });
+  });
+
+  it.each(NOT_LISTED)('%s is not listed', (_place, code, latitude, longitude) => {
+    expect(unservedAlertPlace(code, latitude, longitude)).toBeUndefined();
+  });
+
+  it.each(LISTED)('%s is not listed under any other code', (_place, code, latitude, longitude) => {
+    const others = ['br', 'nz', 'mx', 'cr', 'ar', 'ca', 'cl', 'us', ''].filter(other => other !== code);
+    expect(others).toHaveLength(8);
+    for (const other of others) {
+      expect(unservedAlertPlace(other, latitude, longitude), `code "${other}"`).toBeUndefined();
+    }
+  });
+
+  it.each(EDGES)('%s, %s: each edge is inside, and just past it is outside', (code, name, south, north, west, east) => {
+    const midLat = (south + north) / 2;
+    const midLon = (west + east) / 2;
+    const at = (latitude: number, longitude: number): string | undefined =>
+      unservedAlertPlace(code, latitude, longitude)?.name;
+
+    expect([at(south, midLon), at(north, midLon), at(midLat, west), at(midLat, east)]).toEqual([name, name, name, name]);
+    expect([at(south + 0.01, midLon), at(north - 0.01, midLon), at(midLat, west + 0.01), at(midLat, east - 0.01)]).toEqual([
+      name,
+      name,
+      name,
+      name,
+    ]);
+    // East of 180 a longitude starts again at -180.
+    const pastEast = east === 180 ? -179.99 : east + 0.01;
+    expect([at(south - 0.01, midLon), at(north + 0.01, midLon), at(midLat, west - 0.01), at(midLat, pastEast)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});
