@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The "5-day delay" of past weather, in an error text and the client guide.** The archive has no such delay: it has values up to the present hour. The error text and `docs/CLIENT_SETUP.md` no longer say so.
 - **The order of two Canadian river stations at the same distance** no longer depends on the language of the computer.
-- **Dependencies:** `hono` 4.13.27, which closes a low advisory (GHSA-fchq-xxfc-3c5m). The advisory is about AWS Lambda adapters, which this server does not use.
+- **Dependencies:** `@modelcontextprotocol/sdk` 1.32.3, `mqtt` 5.18.0 (optional) and `hono` 4.13.27. The last one closes a low advisory (GHSA-fchq-xxfc-3c5m). The advisory is about AWS Lambda adapters, which this server does not use.
 - **The publishing guide** no longer tells maintainers to run `npm publish` by hand. The pushed tag publishes the package.
 
 ## [1.102.0] - 2026-12-24
