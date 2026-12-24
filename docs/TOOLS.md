@@ -1306,7 +1306,7 @@ The Google fallback fires only when *every* CAMS species comes back empty, so pa
 
 The section is picked in three steps, and each step that fails means no section:
 
-1. The point must be inside a box drawn around Canada. Outside it, no ECCC request is made, and no country lookup is made for the AQHI section.
+1. The point must be inside a box drawn around Canada. Outside it, no ECCC request is made, and no country lookup is made for the AQHI section. The same holds for a saved or geocoded place that is known to be in another country.
 2. An AQHI community must be within 25 km of the point, measured over ECCC's whole community list. If none is, no country lookup is made for the AQHI section (Banff, about 107 km from the nearest community, gets no section).
 3. The place's country must be `ca`. A saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup. A US point near the border, such as Detroit beside Windsor, gets no section. A failed lookup also gets no section.
 
