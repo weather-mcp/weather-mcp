@@ -164,6 +164,8 @@ class CensusGovProvider implements GeocodingProvider {
       maxRedirects: 0,
       maxContentLength: GEOCODING_MAX_RESPONSE_BYTES,
       adapter: withRequestDeadline(),
+      // A repeat would start outside the spacer.
+      repeatOnReset: false,
     });
 
     // Rate limit to 5 requests/second to be respectful
@@ -260,6 +262,8 @@ class NominatimProvider implements GeocodingProvider {
       maxRedirects: 0,
       maxContentLength: GEOCODING_MAX_RESPONSE_BYTES,
       adapter: withRequestDeadline(),
+      // One request a second: a repeat would start outside the spacer.
+      repeatOnReset: false,
     });
 
     // Strict 1 request/second rate limit as per Nominatim usage policy

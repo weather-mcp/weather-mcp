@@ -308,6 +308,8 @@ export class OpenMeteoService {
       maxRedirects: 0,
       maxContentLength: OPENMETEO_ARCHIVE_MAX_RESPONSE_BYTES,
       adapter: withRequestDeadline(),
+      // One climate trend costs about 397 of the 600 calls a minute, so a second try would be refused.
+      repeatOnReset: false,
     });
 
     // Forecast client

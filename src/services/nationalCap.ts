@@ -937,6 +937,13 @@ function documentPauseMs(feed: NationalCapFeed): number {
   const minutes = feed.documentRefusalPauseMinutes;
   return typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes * MINUTE_MS : 0;
 }
+/**
+ * Whether the publisher limits how often this feed may be asked: a request rate, or a pause after a
+ * refusal. The HTTP seam then never sends a request of the feed twice (`repeatOnReset`).
+ */
+function isRationed(feed: NationalCapFeed): boolean {
+  return documentPauseMs(feed) > 0 || (feed.requestsPerMinute ?? 0) > 0;
+}
 /** Whole-refresh budget, measured from refresh start. */
 const REFRESH_DEADLINE_MS = 40_000;
 /** Per-document/polygon request timeout ceiling (the index gets the full API timeout). */
@@ -1391,7 +1398,8 @@ export class NationalCapService {
         ...(feed.maxDocumentBytes !== undefined
           ? { maxContentLength: feed.maxDocumentBytes, maxBodyLength: feed.maxDocumentBytes }
           : {}),
-        ...(repairs ? { responseType: 'arraybuffer' as const } : {})
+        ...(repairs ? { responseType: 'arraybuffer' as const } : {}),
+        ...(isRationed(feed) ? { repeatOnReset: false } : {})
       });
       if (repairs && response.data instanceof Uint8Array) {
         return decodeUtf8WithLatin1Bytes(response.data);
