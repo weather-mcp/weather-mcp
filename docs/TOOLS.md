@@ -808,6 +808,9 @@ Get historical weather observations for a location.
 **Data Source Selection:**
 The server automatically chooses the best data source based on your date range.
 `start_date` and `end_date` are calendar days at the location, for recent US dates too.
+A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
+This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered.
+An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now.
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
   - ✓ Station observations, often several an hour
@@ -815,7 +818,6 @@ The server automatically chooses the best data source based on your date range.
   - ✓ High reliability and availability
   - ⚠️ US locations only
   - ⚠️ When the answer has as many rows as `limit` allows, it says which period they cover (`**Rows cover:** Dec 21, 2026, 6:15 AM to Dec 22, 2026, 4:55 PM`) and that the limit was reached. The newest rows are kept, so earlier ones may be missing. To see them, ask for fewer days at a time. A range with exactly that many rows gets the same note
-  - ⚠️ A `start_date` that has not begun at the location is refused, before any weather request: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).` In a US evening tomorrow's date is still accepted as `end_date`, and the rows end now
   - When clocks go back, one hour occurs twice. Times in that hour have the zone's short name: `Nov 7, 2027, 1:05 AM MDT`, then `Nov 7, 2027, 1:05 AM MST`
   - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
     note above the data. When NOAA does not cover the point (for example Toronto, inside the US
@@ -835,7 +837,20 @@ The server automatically chooses the best data source based on your date range.
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
-  - ⚠️ 5-day delay for most recent data
+  - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
+
+**Today.** When the range reaches a day that is not over at the location, an Open-Meteo answer stops at the
+present. The archive also has values for the hours still to come, but they are a forecast, so they are left out.
+
+- **Hourly.** The last row is the running hour at the location. The title is `# Historical Weather (Hourly)`, the
+  count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
+  `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
+  values, not measurements, and can still change.
+- **Daily (32 days or more).** The day that is not over has no row, and a note under the header says so. Ask for that
+  date alone to see its hours so far.
+- **The rest of the day.** Use `get_forecast`.
+
+A range that ended before the present day at the location has the same title, labels and rows as always.
 
 **Header.** The lines under the title (period, location, count, source and so on) are a list, for
 recent US dates too, so a client that renders Markdown shows each on its own line.
@@ -849,7 +864,8 @@ under its header, for example
   are `max(0, mean − base)`, summed over the range and rounded once.
 - **Base and unit.** 65°F, or 18°C when the temperature unit is Celsius. The totals are in that
   unit's degree-days, so the two are not conversions of each other.
-- **Range.** The totals cover the whole requested range, whatever the hourly `limit` shows.
+- **Range.** The totals cover the whole requested range, whatever the hourly `limit` shows. A day that is not over is
+  not counted.
 - **Missing data.** A day with no high or low, or an hourly date without 24 distinct hours of
   readings or with a repeated hour (such as a range's partial last day), is left out and counted:
   "over N of M days". With no usable day there is no line.
@@ -863,7 +879,7 @@ under its header, for example
 its header, for example (London, 16–20 February 2022)
 `**Strongest gust:** 70 mph, Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
-equal values. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
+equal values. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is more than 1.2 times the
 wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
 Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
@@ -873,7 +889,8 @@ Recent US dates served by NOAA observations show none of these lines, and that a
 `**Snow on the ground:** 6 to 23 in (model value for the grid cell, not a measured depth)`. The depth is in
 inches or centimetres by your precipitation unit.
 
-- **Range.** The line covers the whole requested range, whatever the hourly `limit` shows. For a range of up
+- **Range.** The line covers the whole requested range, whatever the hourly `limit` shows. Hours still to come are
+  not counted, and in the daily form neither is a day that is not over. For a range of up
   to 31 days it is the lowest and highest hourly depth. For a longer one it is the lowest and highest of the
   days' deepest values.
 - **Rows.** Daily rows print `**Snow on Ground:**`, the deepest value of that day, when there is any. Hourly
@@ -916,8 +933,7 @@ Date range: 2020-01-01 to 2020-12-31
 If you get "No historical data available":
 - For recent dates (today and the six days before, by the date at the location; see Data Source Selection for the weeks when clocks change): Ensure you're using US coordinates
 - For older dates: Data should be available globally from 1940-01-01
-- Note: Most recent data has a 5-day delay
-- Very recent dates (last 5 days) may not be available in archival data yet
+- Very recent dates are available everywhere, up to the present hour. Their newest values are from a weather model and can still change
 
 **Storm reports (automatic, US):** For a US point, a range of at most seven days, and dates
 on or after 2011-10-01, the response ends with the NOAA Storm Prediction Center's preliminary

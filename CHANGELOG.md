@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A range of 32 days.** It gave hourly rows, and the last day could never be shown, because `limit` stops at 31 days of hours. It now gives daily summaries for all 32 days. The limit for hourly rows is 31 days, both dates included, as the documentation says.
 - **Which hours are shown.** When `limit` cut an hourly answer, it said "168 (of 720 available)" and not which hours. It now names the first and the last hour shown.
 - **"Not yet rated" for an old tornado.** NOAA's preliminary storm reports never get the final rating, so a tornado of 2012 was still "not yet rated". The line now says "no rating in the rating field". The comment of the report can still name a rating.
+- **Past weather for today listed hours that had not happened yet.** Outside the US, and in the US when NOAA has no answer or the range starts more than 7 days ago, `get_historical_weather` gave a row for every hour until midnight under the title "Historical Weather Observations". Those later hours were a forecast, and the degree days, the strongest gust and the snow line counted them. The rows now end at the present hour of the place, the header counts only those rows, and a note says that the day is not over and that the newest hours are model values.
+- **A long range that ends today.** With 32 days or more, the row of today mixed past hours and forecast. Today is now left out, and a note says so. Ask for today alone to see its hours so far.
+- **A start date that has not begun, outside the US.** Asking for tomorrow, by the clock of the place, was refused only in the US. It is now refused everywhere, and the error names the current date at the location.
+- **The "5-day delay" in the documentation.** The past weather archive has no such delay. The documentation now says that it has values up to the present hour, and that the newest can still change.
 
 ## [1.101.2] - 2026-12-24
 
