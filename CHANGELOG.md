@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.5] - 2026-12-24
+
 ### Fixed
 
 - **Dates and times on a computer not set to US English.** The server took the language of the computer. On a German or a British one, `12h` gave 24-hour times, and dates and headings came in that form, such as `21. Dez. 2026, 16:45` and `Montag, 21. Dezember`. This was so for alerts, the alert banner, rivers, marine conditions, current conditions and forecasts. The population in `search_location` also followed the computer, such as `1.234.567`. All of them are now the same on every computer: `Dec 21, 2026, 4:45 PM`. With a language setting that is not valid, such as `LC_ALL=none`, many answers were only the error "Incorrect locale information provided"; they now answer as usual. Nothing changes on a computer set to US English, or in the container image.
@@ -4890,7 +4892,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.5...HEAD
+[1.101.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.4...v1.101.5
 [1.101.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.3...v1.101.4
 [1.101.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.2...v1.101.3
 [1.101.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...v1.101.2
