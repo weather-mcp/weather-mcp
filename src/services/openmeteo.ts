@@ -728,9 +728,11 @@ export class OpenMeteoService {
       this.validateResponse(response, startDate, endDate, useHourly);
 
       // Smart TTL: chosen from the END of the range, since a range that reaches
-      // into the correction window still holds days that are being revised
-      const ttl = getHistoricalDataTTL(endDate);
-      this.cache.set(cacheKey, response, ttl);
+      // into the correction window still holds days that are being revised. A
+      // finished range never expires, so a damaged time list must not be stored.
+      if (this.hasStorableAxes(response, 'getHistoricalWeather')) {
+        this.cache.set(cacheKey, response, getHistoricalDataTTL(endDate));
+      }
 
       return response;
     }
@@ -900,7 +902,8 @@ export class OpenMeteoService {
   }
 
   /**
-   * Whether a body's time axes can be cut at read later. When they cannot (an
+   * Whether a body's time axes can be cut at read later (forecasts, and past weather
+   * that reaches today). When they cannot (an
    * empty or out-of-order axis, an unreadable entry), the body is served once and
    * not stored, and this says so once. The text carries no coordinate, key, URL
    * or upstream text.

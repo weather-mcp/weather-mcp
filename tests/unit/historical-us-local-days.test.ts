@@ -249,12 +249,26 @@ describe('D3: a start date that has not begun at the place', () => {
     expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
   });
 
-  it('does not apply outside the US box where the date has not begun either', async () => {
+  it.each([
+    ['Mexico City', MEXICO_CITY, 'America/Mexico_City'],
+    ['Honolulu', HONOLULU, 'Pacific/Honolulu'],
+  ])('applies outside the US box too, and in every US zone: %s', async (_name, place, zone) => {
     const spies = makeSpies();
-    await ask(spies, '2026-12-24T04:00:00Z', { ...MEXICO_CITY, ...days('2026-12-24') }); // the 23rd there
-    expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
-    expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+    const error: unknown = await ask(spies, '2026-12-24T04:00:00Z', { ...place, ...days('2026-12-24') }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CallerInputError);
+    expect((error as Error).message).toBe(
+      `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (${zone}).`
+    );
+    for (const entry of SECTION_ENTRIES) expect(entry).not.toHaveBeenCalled();
+    expectNoWeatherCall(spies);
+  });
+
+  it('outside the US box a date begins at local midnight exactly too', async () => {
+    await expect(ask(makeSpies(), '2026-12-24T05:59:59.999Z', { ...MEXICO_CITY, ...days('2026-12-24') })).rejects.toThrow(CallerInputError);
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T06:00:00.000Z', { ...MEXICO_CITY, ...days('2026-12-24') });
     expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 4)).toEqual(['2026-12-24', '2026-12-24']);
+    for (const entry of SECTION_ENTRIES) expect(entry).toHaveBeenCalledTimes(1);
   });
 
   it('a date begins at local midnight exactly, and not 1 ms before', async () => {
