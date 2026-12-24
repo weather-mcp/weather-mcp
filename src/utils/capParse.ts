@@ -1843,8 +1843,8 @@ function lifecycleOnlyCancel(
  * (`hasInfoContent`), the first with some (`chooseInfo`). When none has, the
  * record of a message that is no `Cancel` carries the status of `statusWithoutContent`:
  * the filter never shows it, and it still stands for its identifier. When an empty
- * block was passed over, its area is not known, so the drawn area is marked as
- * incomplete and never excludes a point.
+ * block was passed over, its area is not known, so the drawn area of a feed whose
+ * polygons are read is marked as incomplete and never excludes a point.
  *
  * `polygonSource: 'inline'` reads rings from every `area[].polygon[]` in the
  * *selected* info block. `polygonSource: 'linked-parameter'` sets
@@ -1928,7 +1928,10 @@ export function flattenCapAlert(
     .map(({ expires, responseType }) => ({ expires, responseType }));
   if (skippedEmpty) {
     otherBlocks.push(SKIPPED_EMPTY_BLOCK);
-    warning.polygonUnavailable = true;
+    // A feed that reads no geometry lists every warning at country level, so nothing is missing there.
+    if (feed.polygonSource !== 'none') {
+      warning.polygonUnavailable = true;
+    }
   }
   if (otherBlocks.length > 0) {
     warning.otherBlocks = otherBlocks;

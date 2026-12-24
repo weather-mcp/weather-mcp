@@ -93,6 +93,7 @@ describe('nwsTestStatus', () => {
     ['a clean test code and a damaged operational one behind it', ['/T.NEW.PAAQ.TS.W.9023/O NEW.PAAQ.TS.W.0001/']],
     ['a clean test code, a space and a code without its slash', ['/T.NEW.PAAQ.TS.W.9023/ O.NEW.PAAQ.TS.W.0001/']],
     ['a test code that a code without its slash cuts short', ['/T.NEW.PAAQ.TS.W.9023 O.NEW.PAAQ.TS.W.0001/']],
+    ['a test code with nothing after its class', ['/T./']],
     ['a test code without its end', ['/T.NEW.PAAQ.TS.W.9023']],
     ['words behind a clean test code', ['/T.NEW.PAAQ.TS.W.9023/ and more']],
     ['a hydrologic code of six characters', ['/ABCDEF.1.ER/']],

@@ -284,18 +284,22 @@ describe('a message whose chosen block has no content', () => {
   });
 
   it('national CAP: the drawn area of the block that is shown never excludes a point', () => {
-    const drawn = (first: string) =>
+    const drawn = (first: string, polygonSource: 'inline' | 'none' = 'inline') =>
       flattenCapAlert(
         parseCapDocument(
           `<alert><identifier>A</identifier>${first}<info><language>fr</language><event>Pluie</event>` +
             '<area><areaDesc>Z</areaDesc><polygon>0,0 0,1 1,1 0,0</polygon></area></info></alert>'
         ),
-        { preferLanguage: 'en', polygonSource: 'inline' },
+        { preferLanguage: 'en', polygonSource },
         'ph'
       );
     expect(drawn('<info><language>en</language></info>')).toMatchObject({ event: 'Pluie', polygonUnavailable: true });
     expect(drawn('<info><language>en</language></info>')?.polygons).toHaveLength(1);
     expect(drawn('')).not.toHaveProperty('polygonUnavailable');
+    // A feed that reads no geometry has none to miss; the passed-over block is recorded all the same.
+    const undrawn = drawn('<info><language>en</language></info>', 'none');
+    expect(undrawn).not.toHaveProperty('polygonUnavailable');
+    expect(undrawn?.otherBlocks).toEqual([{ onlyIfNotShown: true }]);
   });
 
   it('national CAP: a reference that fits a copy with the empty block and one without it ends neither', async () => {
@@ -327,6 +331,13 @@ describe('a second block in the chosen language', () => {
     const orangeOnly = { empty: true, level: '3; orange; Severe' };
     expect(await germanView(one({ ...yellow, expires: ENDED }, orangeOnly))).toEqual({ events: [], count: 1 });
     expect(await dutchView(one({ ...yellow, expires: ENDED }, orangeOnly))).toEqual({ events: [], count: 1 });
+  });
+
+  it('MeteoAlarm: a first block with only a colour is content, so it stays the shown entry', async () => {
+    const messages = one({ empty: true, level: '2; yellow; Moderate' }, PLUIE);
+    const list = await german(messages).service.getWarnings('de');
+    expect(list.map(w => [w.colour, w.event])).toEqual([['yellow', undefined]]);
+    expect(list).not.toHaveProperty('unreadableCount');
   });
 
   it('MeteoAlarm: a damaged parameter list in the second block does not fail the country', async () => {
@@ -495,6 +506,14 @@ describe('the whole answer', () => {
     const text = await answer('ph', { latitude: 14.5995, longitude: 120.9842 }, german([]).service, national(messages).service);
     expect(text).toContain('1 alert in the PAGASA-DOST feed could not be loaded and is not shown — this is not an all-clear');
     expect(text).not.toContain('✅');
+  });
+
+  it('a feed that reads no geometry says nothing about geometry when an empty block is passed over', async () => {
+    const service = national(one(EMPTY, PLUIE)).service;
+    expect(await service.getWarnings('ph')).toMatchObject({ unavailableCount: 0, polygonUnavailableCount: 0 });
+    const text = await answer('ph', { latitude: 14.5995, longitude: 120.9842 }, german([]).service, service);
+    expect(text).toContain('Pluie');
+    expect(text).not.toContain('Area geometry');
   });
 
   it('MeteoAlarm says that one entry could not be read, and gives no all-clear', async () => {
