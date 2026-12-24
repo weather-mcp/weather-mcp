@@ -249,6 +249,12 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
       [THUNDER_30, '💨 **High Wind Gusts (50+ mph):** 10% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
       'wind gusts of 60+ mph'
     ));
+
+    // The 30+ and 50+ labels each follow their own series.
+    expect(await tailOf({ ...ALL_FULL, gust30: 'empty' }, DAILY)).toBe(section(
+      [THUNDER_30, '💨 **Very High Wind Gusts (60+ mph):** 1% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
+      'wind gusts of 30+ mph'
+    ));
   });
 
   it('names only the tropical chances when the gust tiers are full', async () => {
