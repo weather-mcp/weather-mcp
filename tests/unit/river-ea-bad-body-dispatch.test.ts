@@ -58,6 +58,9 @@ const L2412 = (
   }
 ).items.find(station => station.notation === 'L2412');
 
+/** 22 km north and 22 km east of York: in the Agency's square, outside the 25 km circle. */
+const CORNER_RIVER = { notation: 'CORNER', riverName: 'River Corner', label: 'Corner', lat: 54.16, long: -0.75 };
+
 const GOOD_STATIONS = JSON.stringify({
   items: [
     {
@@ -178,6 +181,30 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(seen).toEqual(['stations', 'readings']);
     expect(isError).toBeUndefined();
     expect(text).toContain('they are tidal or coastal gauges');
+  });
+
+  it.each([
+    ['alone', [null, CORNER_RIVER]],
+    ['with a tidal station inside the radius', [null, CORNER_RIVER, L2412]]
+  ])('an unreadable entry and a river gauge outside the radius, %s: an error result, not an absence', async (_name, items) => {
+    const seen = installInner({ stations: JSON.stringify({ items }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toContain('were found');
+    expect(text).not.toContain('absence of');
+  });
+
+  it('control: a readable river gauge outside the radius gives the empty answer and its distance', async () => {
+    const seen = installInner({ stations: JSON.stringify({ items: [CORNER_RIVER] }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBeUndefined();
+    expect(text).toContain('No Environment Agency monitoring stations were found within 25 km.');
+    expect(text).toContain('The nearest river gauge that was found is outside the radius, 31.0 km (19.2 mi) away.');
   });
 
   it('bad readings: an error result, with no claim about stations or gauges', async () => {

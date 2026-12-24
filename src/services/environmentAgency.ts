@@ -81,7 +81,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
-import { filterStationsWithRiverName } from '../utils/eaGauges.js';
+import { filterStationsWithRiverName, selectStationsWithinRadius } from '../utils/eaGauges.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
@@ -362,8 +362,9 @@ export class EnvironmentAgencyService {
 
   /**
    * Every level-monitoring station within `distKm` of a point, **unfiltered**.
-   * The `riverName` filter that establishes the tool's coverage claim runs at
-   * read time, not here (G6).
+   * The Agency answers for a square, so stations from its corners are in the list.
+   * The radius filter and the `riverName` filter that establishes the tool's
+   * coverage claim run at read time, not here (G6).
    *
    * Cached at the 24-hour `stations` TTL, which is safe because this endpoint's
    * `measures` carry no `latestReading` — levels come from the 15-minute bulk
@@ -392,10 +393,18 @@ export class EnvironmentAgencyService {
       }
 
       const parsed = this.readItems<EAStation>('getStationsNear', response.data, {
-        // Stations with no river name read as "no river gauges here". A list with
-        // unreadable entries cannot support that: one of them may be a river gauge.
-        // This only checks; the list is still returned unfiltered (G6).
-        usableAfterDrop: (stations) => filterStationsWithRiverName(stations).length > 0
+        // A list with no river gauge inside the radius reads as "none here". A list with
+        // unreadable entries cannot support that: one of them may be such a gauge (G4). So
+        // this asks what the reader of the list will ask. A gauge with no position counts,
+        // as it does there. A list over the limit names no gauge at all, so its check stays
+        // on the river name. This only checks; the list is still returned unfiltered (G6).
+        usableAfterDrop: (stations) => {
+          const eligible =
+            stations.length > MAX_STATIONS
+              ? stations
+              : selectStationsWithinRadius(stations, latitude, longitude, distKm).stations.map(({ station }) => station);
+          return filterStationsWithRiverName(eligible).length > 0;
+        }
       });
       const truncated = parsed.length > MAX_STATIONS;
       if (truncated) {
