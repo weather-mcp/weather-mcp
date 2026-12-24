@@ -9794,14 +9794,18 @@ Related: [G9], [G175].
 file under `~/.weather-mcp/`), followed by an `fstat` `isFile()` check.
 
 **Rule:** open with `constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)`, then
-`fstatSync` and refuse anything that is not a regular file. `O_NONBLOCK` changes nothing for a regular file.
+`fstatSync` and refuse anything that is not a regular file. On a regular file `O_NONBLOCK` changes one thing: while
+another program holds a write lease on it, the open fails with `EAGAIN` at once and does not wait. For a read that
+follows symlinks, use `readRegularFileSync` (`src/utils/regularFile.ts`): `O_NOFOLLOW` belongs only where a link must
+be refused.
 
 **Why:** POSIX `open(2)` of a FIFO for reading waits for a writer. The `fstat` that would refuse the FIFO runs
 only after the open returns, so a planted FIFO stalls the event loop, and with it every tool call, before any
 check runs. `O_NOFOLLOW` refuses a symlink, not a FIFO.
 
 **Verify:** `tests/unit/archive-table-store.test.ts`, the FIFO row: the mocked `openSync` sees `O_NONBLOCK` in
-its flags. Removing the flag turns that row red (checked 2026-12-07).
+its flags. Removing the flag turns that row red (checked 2026-12-07). Also `tests/unit/regular-file.test.ts`, `opens
+without waiting, and follows symlinks`: it checks the flags, because a wrong flag hangs a pipe test and does not fail it.
 
 **Evidence:** 2026-12-07, archive-disk-cache T1 (`34f97bba`); plan review codex-R1 found the design listed "a
 FIFO" as handled by the post-open `fstat`.
@@ -11570,6 +11574,22 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-24, severe-weather-words: plan review `codex-R5`; test drive, observation 6.
 
 **Status:** active. Related: [G163], [G160].
+
+---
+
+## G324 — A read limit with no write limit can lock a store out of its own file
+
+**Trigger:** a size limit on the read of a file that the server also writes.
+
+**Rule:** compare the largest file that the writer can make with the read limit, indentation included. When a write limit rises or a new field comes, do it again. If the writer can pass the limit, check the size between `JSON.stringify` and the write.
+
+**Why:** `LocationStore` refuses to read more than 16 MiB, and `save()` does not check what it writes. Two-space indentation can make a compact file about six times larger: a hand-made file of 3 MB became 18 MB on a remove, which reported success, and every later read was refused. The store's own limits allow about 4 MB, so only a hand-made file gets there today.
+
+**Verify:** no test; the follow-up row is on the roadmap. The read limit is in `tests/unit/regular-file.test.ts`.
+
+**Evidence:** 2026-12-24, named-pipe-store-files: plan review and diff review `codex-R1`, test drive observation 2.
+
+**Status:** active. Related: [G235].
 
 ---
 

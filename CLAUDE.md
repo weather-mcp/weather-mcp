@@ -594,7 +594,10 @@ tools use to skip the reverse-geocode lookup.
   failure, a parse failure, or a top level that is not a plain object throws
   `LocationStoreUnreadableError` from every read and every write, `clear()` included. **The
   invariant, in those words: the store never overwrites a file it could not parse.** A failed save
-  leaves the previous file intact and leaves no temp residue
+  leaves the previous file intact and leaves no temp residue. The file is read through
+  `readRegularFileSync` (`src/utils/regularFile.ts`), which follows a symlink but refuses anything
+  that is not a regular file (a named pipe would block every tool) and a file over 16 MiB; the
+  analytics salt uses it too (64 KiB). New code that reads a file in `~/.weather-mcp/` uses it
 - **Last-writer-wins across processes**: there is no lockfile. The read-modify-write is one
   synchronous run, so the collision window is microseconds between two humans driving two clients;
   the loser loses one update and the file stays valid
@@ -738,7 +741,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.101.0 — Production Ready ✅
-- **Test Coverage:** 25,000 tests, 100% pass rate
+- **Test Coverage:** 25,032 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
