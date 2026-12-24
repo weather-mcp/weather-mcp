@@ -25,6 +25,7 @@
  */
 
 import { DisplayThresholds } from '../config/displayThresholds.js';
+import { alertsToolPointer } from './alertsToolPointer.js';
 import { nwsTestStatusLabel, type NwsTestStatus } from './nwsTestStatus.js';
 import { formatInTimezone } from './timezone.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
@@ -311,7 +312,7 @@ export function formatCriticalAlertBanner(
     lines.push(detail);
   }
   lines.push('Surface this to the user before answering anything else, then continue.');
-  lines.push(`Call \`get_alerts\` for the full official text${alsoActive}.`);
+  lines.push(`${alertsToolPointer('banner')}${alsoActive}.`);
 
   return `${lines.join('\n')}\n\n---\n\n`;
 }
@@ -350,7 +351,7 @@ export function formatNwsTestNotice(
       ? `Issued by ${senderName} with the status ${status}.`
       : `Sent with the status ${status}.`,
     'If you mention this message, say that it is a test. ' +
-      `It says nothing about real alerts: call \`get_alerts\` for those${count}.`,
+      `It says nothing about real alerts: ${alertsToolPointer('nwsTestNotice')}${count}.`,
   ];
 
   return `${lines.join('\n\n')}\n\n---\n\n`;

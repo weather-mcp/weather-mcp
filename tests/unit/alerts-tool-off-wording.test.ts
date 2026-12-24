@@ -1,0 +1,465 @@
+/**
+ * An answer names `get_alerts` only when the server has that tool (plan-alerts-tool-off-wording).
+ *
+ * Every row goes through a handler, with one frozen clock, three times: tool on, off, on again.
+ * With the tool on, the line equals the literal of today. With it off, the whole answer is the "on"
+ * answer with that one line exchanged, so no warning, banner or not-an-all-clear line can go missing
+ * (G96). The third call fails a text that is read once at import. Expected texts are typed here and
+ * never imported from the module (G160).
+ *
+ * The fakes are copied from the files named beside them. Those files are locks, so none is edited.
+ */
+
+import { readFileSync } from 'node:fs';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Pinned before the static imports below evaluate (G61).
+vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.CACHE_ENABLED = 'true';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.ANALYTICS_SALT = 'alerts-tool-off-wording-test';
+  process.env.WEATHER_DEFAULT_LOCATION = '';
+});
+
+vi.mock('../../src/handlers/spcOutlookLine.js', () => ({ resolveSpcOutlookLines: vi.fn(async () => '') }));
+
+import { toolConfig } from '../../src/config/tools.js';
+import type { CityForecastDeps } from '../../src/handlers/cityForecastSection.js';
+import { criticalAlertBannerFromError } from '../../src/handlers/criticalAlertBanner.js';
+import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
+import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
+import type { RipCurrentSource } from '../../src/handlers/ripCurrentSection.js';
+import { resolveSpcOutlookLines } from '../../src/handlers/spcOutlookLine.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { SpcService } from '../../src/services/spc.js';
+import type { NwsTextProduct, PointsResponse } from '../../src/types/noaa.js';
+import { parseCityForecasts } from '../../src/utils/cityForecast.js';
+import { logger } from '../../src/utils/logger.js';
+import { noaaEmptyForecastError } from '../../src/utils/noaaProductFailure.js';
+import { nominatimWithMock } from '../helpers/nominatimFakes.js';
+import { textOf } from '../helpers/toolResult.js';
+
+type Props = Record<string, unknown>;
+const none = {} as never;
+const ncei = { isAvailable: () => false } as never;
+
+function fixture(path: string): unknown {
+  return JSON.parse(readFileSync(new URL(`../fixtures/${path}`, import.meta.url), 'utf8'));
+}
+
+/** Switches `get_alerts` off, and no other tool. */
+function switchAlertsOff(): { mockRestore: () => void } {
+  const real = toolConfig.isEnabled.bind(toolConfig);
+  return vi.spyOn(toolConfig, 'isEnabled').mockImplementation((tool) => tool !== 'get_alerts' && real(tool));
+}
+
+beforeEach(() => {
+  vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------------------
+// NOAA answers: critical-alert-test-status.test.ts, forecast-severe-weather-unknown.test.ts and
+// noaa-forecast-no-periods.test.ts
+// ---------------------------------------------------------------------------
+
+const POINT = { latitude: 37.7749, longitude: -122.4194 };
+const NOAA_NOW = '2026-12-17T17:45:00Z';
+const ZONE = 'America/Los_Angeles';
+
+const TORNADO: Props = {
+  event: 'Tornado Warning',
+  severity: 'Extreme',
+  urgency: 'Immediate',
+  certainty: 'Observed',
+  response: 'Shelter',
+  status: 'Actual',
+  senderName: 'NWS San Francisco CA',
+  expires: '2026-12-17T10:15:00-08:00',
+};
+/** Real, and below the gate. */
+const THUNDERSTORM: Props = { ...TORNADO, event: 'Severe Thunderstorm Warning', severity: 'Severe' };
+const TSUNAMI_TEST = (fixture('nws-alerts-test-status.json') as { features: Array<{ properties: Props }> })
+  .features[0].properties;
+
+const CHANCE_KEYS = [
+  'probabilityOfThunder',
+  'potentialOf30mphWindGusts',
+  'potentialOf40mphWindGusts',
+  'potentialOf50mphWindGusts',
+  'potentialOf60mphWindGusts',
+  'probabilityOfTropicalStormWinds',
+  'probabilityOfHurricaneWinds',
+];
+
+/** Every chance 0, or a thunder chance with all others empty. */
+function gridOf(chances: 'zero' | 'thunder only'): { properties: Props } {
+  const at = (value: number): Props => ({ values: [{ validTime: '2026-12-17T18:00:00+00:00/PT3H', value }] });
+  const properties: Props = { updateTime: NOAA_NOW, validTimes: `${NOAA_NOW}/P7D` };
+  for (const key of CHANCE_KEYS) {
+    properties[key] = chances === 'zero' ? at(0) : key === 'probabilityOfThunder' ? at(8) : { values: [] };
+  }
+  return { properties };
+}
+
+function noaaFake(options: { alerts?: Props[]; grid?: 'zero' | 'thunder only'; empty?: true } = {}): NOAAService {
+  const forecast = {
+    properties: {
+      units: 'us',
+      generatedAt: NOAA_NOW,
+      updateTime: NOAA_NOW,
+      validTimes: `${NOAA_NOW}/P7D`,
+      elevation: { unitCode: 'wmoUnit:m', value: 10 },
+      periods: [
+        {
+          number: 1,
+          name: 'Today',
+          startTime: '2026-12-17T06:00:00-08:00',
+          endTime: '2026-12-17T18:00:00-08:00',
+          isDaytime: true,
+          temperature: 58,
+          temperatureUnit: 'F',
+          windSpeed: '5 mph',
+          windDirection: 'N',
+          shortForecast: 'Sunny',
+          detailedForecast: 'Sunny.',
+        },
+      ],
+    },
+  };
+  const observation = {
+    properties: {
+      station: 'https://api.weather.gov/stations/KSFO',
+      elevation: { unitCode: 'wmoUnit:m', value: 3 },
+      timestamp: NOAA_NOW,
+      textDescription: 'Clear',
+      temperature: { unitCode: 'wmoUnit:degC', value: 14 },
+    },
+  };
+  return {
+    getPointData: async () => ({ properties: { gridId: 'MTR', gridX: 1, gridY: 1, timeZone: ZONE } }),
+    getForecast: async () => {
+      if (options.empty) throw noaaEmptyForecastError();
+      return forecast;
+    },
+    getGridpointData: async () => {
+      if (options.grid === undefined) throw new Error('not needed');
+      return gridOf(options.grid);
+    },
+    getGridpointDataByCoordinates: async () => {
+      throw new Error('not needed');
+    },
+    getStations: async () => ({
+      features: [{ properties: { stationIdentifier: 'KSFO', name: 'San Francisco', timeZone: ZONE } }],
+    }),
+    getCurrentConditions: async () => observation,
+    getLatestObservation: async () => observation,
+    getAlerts: async () => ({
+      type: 'FeatureCollection',
+      updated: NOAA_NOW,
+      features: (options.alerts ?? []).map((properties) => ({ properties })),
+    }),
+  } as unknown as NOAAService;
+}
+
+async function usForecast(noaa: NOAAService, args: Props = {}): Promise<string> {
+  return textOf(await handleGetForecast({ ...POINT, days: 1, ...args }, noaa, none, none, none, ncei, undefined, true));
+}
+
+async function usCurrent(noaa: NOAAService): Promise<string> {
+  return textOf(await handleGetCurrentConditions({ ...POINT }, noaa, none, ncei, none, none, undefined, undefined, true));
+}
+
+const SPC_LINE = '⛈️ **SPC convective outlook:** Enhanced Risk (level 3 of 5), today';
+
+/** What stands above the error when NOAA is forced and its forecast is empty. */
+async function emptyNoaaForecast(): Promise<string> {
+  vi.mocked(resolveSpcOutlookLines).mockResolvedValueOnce(`${SPC_LINE}\n`);
+  try {
+    await handleGetForecast(
+      { ...POINT, source: 'noaa', include_severe_weather: true },
+      noaaFake({ empty: true }), none, none, none, undefined, undefined, undefined, undefined,
+      {} as unknown as SpcService
+    );
+  } catch (error) {
+    return criticalAlertBannerFromError(error);
+  }
+  throw new Error('expected a rejection');
+}
+
+// ---------------------------------------------------------------------------
+// Open-Meteo answers: forecast-severe-weather-not-noaa.test.ts and forecast-city-forecast.test.ts
+// ---------------------------------------------------------------------------
+
+function openMeteoFake(timezone: string, dates: string[]): OpenMeteoService {
+  return {
+    getForecast: async () => ({
+      elevation: 70,
+      timezone,
+      daily: { time: dates, temperature_2m_max: dates.map(() => 30), temperature_2m_min: dates.map(() => 14) },
+    }),
+    getWeatherDescription: (code: number) => `WX-${code}`,
+  } as unknown as OpenMeteoService;
+}
+
+async function tokyoForecast(): Promise<string> {
+  return textOf(
+    await handleGetForecast(
+      { latitude: 35.6762, longitude: 139.6503, include_severe_weather: true },
+      none, openMeteoFake('Asia/Tokyo', ['2026-12-21', '2026-12-22']), none, none, ncei
+    )
+  );
+}
+
+async function ottawaForecast(): Promise<string> {
+  const places = parseCityForecasts(fixture('eccc-city-forecast/ottawa.json'));
+  const city: CityForecastDeps = {
+    service: { getForecastsNear: async () => places },
+    nominatimService: nominatimWithMock(async () => 'ca').service,
+  };
+  return textOf(
+    await handleGetForecast(
+      { latitude: 45.4215, longitude: -75.6972, source: 'openmeteo' },
+      none, openMeteoFake('America/Toronto', ['2026-12-21', '2026-12-22']), none, none, ncei,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, city
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Beaches: marine-rip-current.test.ts
+// ---------------------------------------------------------------------------
+
+interface Beach {
+  latitude: number;
+  longitude: number;
+  office: string;
+  zone: string;
+  text: string;
+}
+/** With an NWS headline. */
+const MIAMI: Beach = { latitude: 25.7907, longitude: -80.13, office: 'MFL', zone: 'FLZ173', text: 'mfl' };
+/** Without one. */
+const TAMPA_BAY: Beach = { latitude: 27.7, longitude: -82.74, office: 'TBW', zone: 'FLZ050', text: 'tbw' };
+
+async function beachMarine({ latitude, longitude, office, zone, text }: Beach): Promise<string> {
+  const down = async (): Promise<never> => {
+    throw new Error('no coverage');
+  };
+  const source: RipCurrentSource = {
+    getPointData: async () =>
+      ({
+        properties: {
+          cwa: office,
+          type: 'land',
+          gridId: office,
+          gridX: 1,
+          gridY: 2,
+          forecastZone: `https://api.weather.gov/zones/forecast/${zone}`,
+          timeZone: 'America/New_York',
+        },
+      }) as unknown as PointsResponse,
+    getLatestTextProduct: async () => ({
+      id: text,
+      ...(fixture(`nws-surf-zone/${text}.json`) as Omit<NwsTextProduct, 'id'>),
+    }),
+  };
+  const marine = {
+    getMarine: async () => ({
+      latitude,
+      longitude,
+      utc_offset_seconds: -18000,
+      timezone: 'America/New_York',
+      elevation: 0,
+      current: { time: '2026-12-21T04:00', interval: 3600, wave_height: 1.4, wave_direction: 160, wave_period: 9 },
+    }),
+  };
+  return textOf(
+    await handleGetMarineConditions(
+      { latitude, longitude },
+      { getStations: down, getGridpointDataByCoordinates: down } as unknown as NOAAService,
+      marine as unknown as OpenMeteoService,
+      none, none, undefined, undefined, undefined, undefined, undefined, source
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The rows
+// ---------------------------------------------------------------------------
+
+const CAVEAT =
+  'Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. ' +
+  'A day not listed does not mean low risk. Check the flags and ask the lifeguards. ';
+const NOTHING_TO_SHOW = '*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ';
+const OTHERS_UNKNOWN =
+  '*NWS gives no usable probability here for: wind gusts; tropical storm winds; hurricane-force winds. That means unknown, not zero. ';
+const NOT_NOAA =
+  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. ';
+const ONE_REGION =
+  "*One region's forecast, separate from the model forecast above; the two can differ. It is not a warning service: ";
+const NO_NOAA_FORECAST =
+  '*There is no NOAA forecast to show, so any NWS snow and ice amounts and severe weather chances are not shown either. That is not an all-clear. ';
+const IT_IS_A_TEST = 'If you mention this message, say that it is a test. It says nothing about real alerts: ';
+
+interface Row {
+  name: string;
+  now: string;
+  render: () => Promise<string>;
+  /** The whole line, or the end of one when upstream words and a date stand before it. */
+  on: string;
+  off: string;
+  /** Text that must be in both answers. */
+  keeps: string[];
+}
+
+const BANNER_KEEPS = [
+  '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**\n' +
+    'Issued by NWS San Francisco CA, in effect until December 17, 2026 at 10:15 AM PST. Recommended action: Shelter.\n' +
+    'Surface this to the user before answering anything else, then continue.\n',
+];
+
+const ROWS: Row[] = [
+  {
+    name: 'the banner on a forecast, 1 active alert',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ alerts: [TORNADO] })),
+    on: 'Call `get_alerts` for the full official text.',
+    off: 'Read the full official text at https://www.weather.gov.',
+    keeps: BANNER_KEEPS,
+  },
+  {
+    name: 'the banner on a forecast, 3 active alerts',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ alerts: [TORNADO, THUNDERSTORM, THUNDERSTORM] })),
+    on: 'Call `get_alerts` for the full official text (3 active alerts for this point).',
+    off: 'Read the full official text at https://www.weather.gov (3 active alerts for this point).',
+    keeps: BANNER_KEEPS,
+  },
+  {
+    name: 'the banner on current conditions',
+    now: NOAA_NOW,
+    render: () => usCurrent(noaaFake({ alerts: [TORNADO] })),
+    on: 'Call `get_alerts` for the full official text.',
+    off: 'Read the full official text at https://www.weather.gov.',
+    keeps: BANNER_KEEPS,
+  },
+  {
+    name: 'the notice of an NWS test alone',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ alerts: [TSUNAMI_TEST] })),
+    on: `${IT_IS_A_TEST}call \`get_alerts\` for those.`,
+    off: `${IT_IS_A_TEST}see https://www.weather.gov for those.`,
+    keeps: ['ℹ️ **TEST, NOT A REAL ALERT: Tsunami Warning**\n'],
+  },
+  {
+    name: 'the notice of an NWS test beside a real alert below the gate',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ alerts: [THUNDERSTORM, TSUNAMI_TEST] })),
+    on: `${IT_IS_A_TEST}call \`get_alerts\` for those (1 active alert for this point).`,
+    off: `${IT_IS_A_TEST}see https://www.weather.gov for those (1 active alert for this point).`,
+    keeps: ['ℹ️ **TEST, NOT A REAL ALERT: Tsunami Warning**\n'],
+  },
+  {
+    name: 'severe weather with nothing to show',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ grid: 'zero' }), { include_severe_weather: true }),
+    on: `${NOTHING_TO_SHOW}See the wind in the forecast above, and call get_alerts for official warnings.*`,
+    off: `${NOTHING_TO_SHOW}See the wind in the forecast above, and check https://www.weather.gov for official warnings.*`,
+    keeps: [],
+  },
+  {
+    name: 'severe weather with one chance and the others unknown',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ grid: 'thunder only' }), { include_severe_weather: true }),
+    on: `${OTHERS_UNKNOWN}See the wind in the forecast above, and call get_alerts for official warnings.*`,
+    off: `${OTHERS_UNKNOWN}See the wind in the forecast above, and check https://www.weather.gov for official warnings.*`,
+    keeps: ['**Thunderstorms:** 8% chance\n'],
+  },
+  {
+    name: 'severe weather on a forecast that is not NOAA\'s',
+    now: '2026-12-21T12:00:00Z',
+    render: tokyoForecast,
+    on: `${NOT_NOAA}Call get_alerts for official warnings.*`,
+    off: `${NOT_NOAA}Check your national weather service for official warnings.*`,
+    keeps: ['**Timezone:** Asia/Tokyo'],
+  },
+  {
+    name: 'an error in place of an empty NOAA forecast',
+    now: NOAA_NOW,
+    render: emptyNoaaForecast,
+    on: `${NO_NOAA_FORECAST}Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`,
+    off: `${NO_NOAA_FORECAST}Check https://www.weather.gov for official warnings and for the NWS forecast.*`,
+    keeps: [`${SPC_LINE}\n\n${NO_NOAA_FORECAST}`],
+  },
+  {
+    name: 'the rip current caveat below a headline',
+    now: '2026-12-21T09:05:00Z',
+    render: () => beachMarine(MIAMI),
+    on: `${CAVEAT}For statements in force use get_alerts.*`,
+    off: `${CAVEAT}For statements in force see https://www.weather.gov.*`,
+    keeps: ['**NWS headline when issued:** HIGH RIP CURRENT RISK', '**Rip current risk (NWS Miami, FLZ173):** Monday: High.'],
+  },
+  {
+    name: 'the rip current caveat with no headline',
+    now: '2026-12-21T09:05:00Z',
+    render: () => beachMarine(TAMPA_BAY),
+    on: `${CAVEAT}For statements in force use get_alerts.*`,
+    off: `${CAVEAT}For statements in force see https://www.weather.gov.*`,
+    keeps: ['**Rip current risk (NWS Tampa Bay Ruskin, FLZ050):** Monday: Low.'],
+  },
+  {
+    name: 'the Environment Canada forecast',
+    now: '2026-12-21T16:01:30.000Z',
+    render: ottawaForecast,
+    on: `${ONE_REGION}use get_alerts for warnings.*`,
+    off: `${ONE_REGION}see https://weather.gc.ca for warnings.*`,
+    keeps: ['## Environment Canada forecast: Ottawa'],
+  },
+];
+
+describe('an answer names get_alerts only when the server has the tool', () => {
+  it.each(ROWS)('$name', async ({ now, render, on, off, keeps }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(now) });
+
+    const first = await render();
+    // Exactly once and to the end of its line, or the comparison below is empty (G10).
+    expect(first.split(on)).toHaveLength(2);
+    expect(first.split('\n').filter((line) => line.endsWith(on))).toHaveLength(1);
+    for (const part of keeps) expect(first).toContain(part);
+
+    const spy = switchAlertsOff();
+    const second = await render();
+    expect(second).toBe(first.replace(on, () => off));
+    expect(second).not.toContain('get_alerts');
+    for (const part of keeps) expect(second).toContain(part);
+
+    spy.mockRestore();
+    expect(await render()).toBe(first);
+  });
+
+  it('get_weather_summary: the banner line follows; its closing list of tools stays as it is', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(NOAA_NOW) });
+    const summary = async (): Promise<string> =>
+      textOf(
+        await handleGetWeatherSummary(
+          { ...POINT, include: ['forecast'] }, noaaFake({ alerts: [TORNADO] }), none, ncei, none, none,
+          undefined, undefined, undefined, undefined, undefined, undefined, true
+        )
+      );
+    const on = await summary();
+    const line = 'Call `get_alerts` for the full official text.';
+    expect(on.split(line)).toHaveLength(2);
+    switchAlertsOff();
+    expect(await summary()).toBe(on.replace(line, () => 'Read the full official text at https://www.weather.gov.'));
+  });
+});
