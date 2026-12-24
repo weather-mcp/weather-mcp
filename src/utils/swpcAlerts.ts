@@ -25,8 +25,8 @@
  * `CORRECTED` (`WARK05` 2280 and `WARK04` 5472, 2026-12-24). It then replaces only the earlier
  * messages with that serial, never itself, or the warning in force would leave the answer.
  *
- * NOAA's log can hold one message several times, with the same `message` text and another
- * `issue_datetime` (`WARK04` 5466, three times). A repeat is read once; two messages with the same
+ * NOAA's log can hold one message several times, with the same product, the same `message`
+ * text and another `issue_datetime` (`WARK04` 5466, three times). A repeat is read once; two messages with the same
  * serial and any difference in the text both stay.
  *
  * An alert or summary (`ALT…` / `SUM…`) is cancelled by the same two markers: the cancelled
@@ -367,8 +367,8 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
 /**
  * The parsed message log. Refuses (never trims) a body that is not an array, holds more than
  * `SWPC_ALERTS_MAX_MESSAGES` entries, or has no entry with a readable code, serial and issue
- * time (G4, G8; `[]` refuses too). A message text that was already read is skipped; the first in
- * the file is kept. An entry with no readable text is never a repeat: each one is named.
+ * time (G4, G8; `[]` refuses too). A repeat is the same text under the same product; it is skipped,
+ * and the first in the file is kept. An entry with no readable text is never a repeat: each one is named.
  */
 export function parseSwpcAlerts(body: unknown): SwpcAlertLog {
   if (!Array.isArray(body) || body.length > SWPC_ALERTS_MAX_MESSAGES) {
@@ -395,8 +395,9 @@ export function parseSwpcAlerts(body: unknown): SwpcAlertLog {
       unreadable.push(noCode());
       return;
     }
-    if (seen.has(message)) return;
-    seen.add(message);
+    const identity = `${productId ?? ''}\n${message}`;
+    if (seen.has(identity)) return;
+    seen.add(identity);
     const lines = message.split(/\r?\n/).map((line) => line.trimEnd());
     const codeText = lineValue(lines, CODE_LINE);
     const code = codeText !== undefined && CODE.test(codeText) ? codeText : undefined;

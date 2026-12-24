@@ -88,7 +88,8 @@ describe('Live NOAA SWPC', () => {
     }
     // Completeness (G9): the same raw body, parsed here, must account for every row.
     // The log can hold one message several times, and a repeat is read once, so the repeats are
-    // counted here from the raw body. A text over the length limit is never read, so never a repeat.
+    // counted here from the raw body: the same text under the same product. A text over the length
+    // limit is never read, so never a repeat.
     let bytes = 'n/a';
     let repeats: number | undefined;
     let raw: unknown;
@@ -109,8 +110,9 @@ describe('Live NOAA SWPC', () => {
       expect(Array.isArray(raw)).toBe(true);
       const rows = (raw as unknown[]).length;
       const texts = (raw as unknown[])
-        .map((e) => (typeof e === 'object' && e !== null ? (e as Record<string, unknown>)['message'] : undefined))
-        .filter((m): m is string => typeof m === 'string' && m.length <= SWPC_ALERTS_MAX_MESSAGE_CHARS);
+        .map((e) => (typeof e === 'object' && e !== null ? (e as Record<string, unknown>) : {}))
+        .filter((e) => typeof e['message'] === 'string' && e['message'].length <= SWPC_ALERTS_MAX_MESSAGE_CHARS)
+        .map((e) => JSON.stringify([e['product_id'], e['message']]));
       repeats = texts.length - new Set(texts).size;
       const same = parseSwpcAlerts(raw);
       expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows - repeats);

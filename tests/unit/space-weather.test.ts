@@ -1019,6 +1019,16 @@ describe('the rest of today (RF-59)', () => {
     );
   });
 
+  it('a reading that has ended is not in the maximum, also when it overlaps the period in progress', () => {
+    const ended = [row('2026-12-24T01:00:00', 8, 'observed'), ...today([3, 6, 9, 12, 15, 18, 21])];
+    for (const nowMs of [at(3, 59, 59), at(4)]) {
+      expect(kpText(ended, nowMs)).toBe('- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 1.00');
+    }
+    // Control: an off-schedule row that has started and not ended still raises it.
+    const running = [row('2026-12-24T01:30:00', 8, 'predicted'), ...today([3, 6, 9, 12, 15, 18, 21])];
+    expect(kpText(running, at(4))).toBe('- **Rest of today (Thu Dec 24, from 03:00Z):** max Kp 8.00 — G4 (Severe)');
+  });
+
   it('20:59Z has one period left; from 21:00Z there is no line with a current reading, and there is one without', () => {
     expect(kpText(KP_FULL, at(20, 59))).toBe('- **Rest of today (Thu Dec 24, from 21:00Z):** max Kp 4.33');
     for (const nowMs of [at(21), at(23, 59)]) {

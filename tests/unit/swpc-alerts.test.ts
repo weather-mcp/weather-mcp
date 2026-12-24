@@ -995,6 +995,18 @@ describe('a repeated message is read once (RF-59)', () => {
     expect(parseSwpcAlerts([long, long, OLD_ALERT]).unreadable.map((u) => u.order)).toEqual([0, 1]);
   });
 
+  it.each([['an empty text', ''], ['a damaged text', 'Space Weather Message C']])(
+    '%s under two products is named for each; under one product it is named once',
+    (_label, message) => {
+      const from = (product_id: string): SwpcAlertEntry => ({ product_id, message });
+      const text = render(parseSwpcAlerts([from('K04W'), from('K05W'), from('K04W'), OLD_ALERT]), Date.UTC(2026, 11, 24, 4, 0));
+      expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual([
+        '- SWPC message with no readable code (product K04W), serial not readable, issue time not readable',
+        '- SWPC message with no readable code (product K05W), serial not readable, issue time not readable'
+      ]);
+    }
+  );
+
   it('a repeat still counts toward the size limit', () => {
     expect(() => parseSwpcAlerts(Array.from({ length: SWPC_ALERTS_MAX_MESSAGES + 1 }, () => OLD_ALERT))).toThrow(REFUSAL);
   });

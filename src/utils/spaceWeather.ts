@@ -103,7 +103,7 @@ export interface RestOfToday {
   periodsLeft: number;
   /** How many of them have a row at their own start time; a repeat or an off-schedule row adds none. */
   periodsGiven: number;
-  /** The highest row that overlaps the window; undefined when the file gives none. */
+  /** The highest row that overlaps the window and has not ended; undefined when the file gives none. */
   maxRow: KpRow | undefined;
 }
 
@@ -371,7 +371,8 @@ export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
  * period in progress belongs here. Undefined when no period is left.
  *
  * Any kind of row counts, because NOAA marks today's coming periods `estimated` at times. A
- * repeated or off-schedule row can raise the maximum and never fills a period. On a tie the
+ * repeated or off-schedule row can raise the maximum and never fills a period; a row that has
+ * ended counts for nothing. On a tie the
  * earliest row wins, except that a row with storm words wins over one without.
  */
 export function restOfTodayKp(rows: KpRow[], nowMs: number): RestOfToday | undefined {
@@ -384,10 +385,12 @@ export function restOfTodayKp(rows: KpRow[], nowMs: number): RestOfToday | undef
   if (fromMs >= dayEnd) {
     return undefined;
   }
+  // An off-schedule row can overlap the period in progress and be over already.
+  const endsAfter = Math.max(nowMs, fromMs);
   const given = new Set<number>();
   let maxRow: KpRow | undefined;
   for (const row of rows) {
-    if (row === nowRow || row.startMs >= dayEnd || row.startMs + KP_BLOCK_MS <= fromMs) {
+    if (row === nowRow || row.startMs >= dayEnd || row.startMs + KP_BLOCK_MS <= endsAfter) {
       continue;
     }
     if (isKpBlockStart(row.startMs)) {
