@@ -105,7 +105,14 @@ describe.skipIf(process.platform === 'win32')('the language of the computer', ()
     const text = (name: string): string => plainSpaces(sections[name] ?? '');
     expect(text('formatInTimezone medium 12h')).toBe('Dec 21, 2026, 4:45 PM');
     expect(text('formatInTimezone medium 24h')).toBe('Dec 21, 2026, 16:45');
+    expect(text('formatInTimezone long 12h')).toBe('Dec 21, 2026, 4:45:00 PM');
+    expect(text('formatInTimezone long 24h')).toBe('Dec 21, 2026, 16:45:00');
+    expect(text('formatInTimezone full 12h')).toBe('December 21, 2026 at 4:45 PM GMT+1');
+    expect(text('formatInTimezone full 24h')).toBe('December 21, 2026 at 16:45 GMT+1');
     expect(text('formatLuxonTime 12h')).toBe('4:45 PM');
+    expect(text('formatLuxonTime 24h')).toBe('16:45');
+    expect(text('formatInTimezoneWithZone')).toBe('Dec 21, 2026, 4:45 PM GMT+1');
+    expect(text('getTimezoneAbbreviation')).toBe('GMT+1');
     expect(text('daily forecast')).toContain('## Monday, December 21\n');
     expect(text('daily forecast')).toContain('**Next full moon:** Dec 24');
     expect(text('hourly forecast')).toContain('## Dec 21, 2026, 5:00 PM\n**Temperature:** 3°F');

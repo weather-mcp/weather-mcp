@@ -119,7 +119,7 @@ describe('the clean test environment', () => {
     // src/config/locale.ts may be imported, because it imports only Luxon and reads no setting.
     expect(imports).toEqual(['tests/setup/locale.ts imports ../../src/config/locale.js']);
     const locale = readFileSync(`${ROOT}src/config/locale.ts`, 'utf8');
-    expect([...locale.matchAll(/^import .*$/gm)].map(([line]) => line)).toEqual(["import { Settings } from 'luxon';"]);
+    expect([...locale.matchAll(/^\s*(?:import|export)\b.*$/gm)].map(([line]) => line)).toEqual(["import { Settings } from 'luxon';"]);
     expect(locale).not.toMatch(/process\.env/);
   });
 });

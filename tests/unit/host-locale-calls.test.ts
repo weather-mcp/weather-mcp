@@ -16,7 +16,7 @@ const SRC = fileURLToPath(new URL('../../src', import.meta.url));
  */
 function callsWithoutLanguage(source: string): string[] {
   const code = source.replace(/^\s*(\/\/|\/?\*).*$/gm, '');
-  return code.match(/(?:\.toLocale(?:Date|Time)?String|\bIntl\s*\.\s*[A-Z]\w*)\s*\(\s*(?:\)|undefined\b)/g) ?? [];
+  return code.match(/(?:\.toLocale(?:Date|Time)?String|\bIntl\s*\.\s*[A-Z]\w*)\s*\((?:\s|\/\*[\s\S]*?\*\/)*(?:\)|undefined\b)/g) ?? [];
 }
 
 describe('native calls that follow the language of the computer', () => {
@@ -28,7 +28,9 @@ describe('native calls that follow the language of the computer', () => {
     ['inside a template literal', 'out += `**Population:** ${n.toLocaleString()}\\n`;'],
     ['over two lines', 'x = d.toLocaleTimeString(\n  undefined, { timeZone });'],
     ['an Intl class', 'x = new Intl.NumberFormat().format(n);'],
-    ['an Intl class with undefined', 'x = new Intl.DateTimeFormat(undefined, { timeZone }).format(d);']
+    ['an Intl class with undefined', 'x = new Intl.DateTimeFormat(undefined, { timeZone }).format(d);'],
+    ['a comment before undefined', 'x = new Intl.NumberFormat(/* the default */ undefined).format(n);'],
+    ['a call that holds only a comment', 'x = n.toLocaleString(/* the default */);']
   ])('the scan sees: %s', (_shape, source) => {
     expect(callsWithoutLanguage(source)).toHaveLength(1);
   });
