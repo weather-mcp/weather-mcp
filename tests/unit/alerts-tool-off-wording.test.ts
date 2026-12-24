@@ -10,7 +10,10 @@
  * The fakes are copied from the files named beside them. Those files are locks, so none is edited.
  */
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Pinned before the static imports below evaluate (G61).
@@ -24,7 +27,9 @@ vi.hoisted(() => {
 
 vi.mock('../../src/handlers/spcOutlookLine.js', () => ({ resolveSpcOutlookLines: vi.fn(async () => '') }));
 
-import { toolConfig } from '../../src/config/tools.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { PRESETS, toolConfig, type ToolName } from '../../src/config/tools.js';
 import type { CityForecastDeps } from '../../src/handlers/cityForecastSection.js';
 import { criticalAlertBannerFromError } from '../../src/handlers/criticalAlertBanner.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
@@ -33,6 +38,9 @@ import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHa
 import type { RipCurrentSource } from '../../src/handlers/ripCurrentSection.js';
 import { resolveSpcOutlookLines } from '../../src/handlers/spcOutlookLine.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { SERVER_INSTRUCTIONS, serverInstructions } from '../../src/server/prompts.js';
+import { createWeatherServer } from '../../src/server/weatherServer.js';
+import { LocationStore } from '../../src/services/locationStore.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { SpcService } from '../../src/services/spc.js';
@@ -461,5 +469,138 @@ describe('an answer names get_alerts only when the server has the tool', () => {
     expect(on.split(line)).toHaveLength(2);
     switchAlertsOff();
     expect(await summary()).toBe(on.replace(line, () => 'Read the full official text at https://www.weather.gov.'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The server instructions
+// ---------------------------------------------------------------------------
+
+const INSTRUCTIONS_ON =
+  "Weather data from NOAA, Open-Meteo and other public sources. Location: pass a saved alias as location_name, a place name as city_name, or latitude and longitude; you do not need to geocode first. For a general question, call get_weather_summary once rather than several tools. Units follow the server's settings unless a call sets them. For official watches and warnings, call get_alerts and report what it returns, including any note that an area is not covered. A banner on a forecast is not a substitute: its absence does not mean there are no warnings. An answer may list more than one source; a no-warnings line speaks only for its own source.";
+const INSTRUCTIONS_OFF =
+  "Weather data from NOAA, Open-Meteo and other public sources. Location: pass a saved alias as location_name, a place name as city_name, or latitude and longitude; you do not need to geocode first. For a general question, call get_weather_summary once rather than several tools. Units follow the server's settings unless a call sets them. This server's alerts tool is switched off, so see the national weather service for official watches and warnings. A banner on a forecast is not a substitute: its absence does not mean there are no warnings. An answer may list more than one source; a no-warnings line speaks only for its own source.";
+/** Copied from prompts.test.ts. */
+const BANNED = /\b(?:check(?:s|ed|ing)?|monitor(?:s|ed|ing)?|guarantee(?:s|d)?|ensure(?:s|d)?)\b/i;
+
+const withoutAlerts = (tools: readonly ToolName[]): ToolName[] => tools.filter((tool) => tool !== 'get_alerts');
+
+describe('the server instructions', () => {
+  it('with the tool: the text of today, in every preset', () => {
+    expect(SERVER_INSTRUCTIONS).toBe(INSTRUCTIONS_ON);
+    expect(Object.keys(PRESETS)).toHaveLength(4);
+    for (const tools of Object.values(PRESETS)) expect(serverInstructions(tools)).toBe(INSTRUCTIONS_ON);
+  });
+
+  it.each<[string, readonly ToolName[]]>([
+    ['the full list without it', withoutAlerts(PRESETS.full)],
+    ['an empty list', []],
+  ])('without the tool, %s: an official source, within the same limits', (_name, tools) => {
+    const text = serverInstructions(tools);
+    expect(text).toBe(INSTRUCTIONS_OFF);
+    expect(text).not.toContain('get_alerts');
+    expect(text).toMatch(/^[\x20-\x7E]*$/);
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(700);
+    expect(BANNED.test('This server checks for alerts.')).toBe(true);
+    expect(text).not.toMatch(BANNED);
+  });
+
+  it('the factory sends the text for its own tool list', async () => {
+    const sent = async (): Promise<string | undefined> => {
+      const dir = mkdtempSync(join(tmpdir(), 'weather-mcp-instructions-'));
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'alerts-tool-off-wording-test', version: '0.0.0' });
+      try {
+        const server = createWeatherServer({ locationStore: new LocationStore(join(dir, 'locations.json')) });
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        return client.getInstructions();
+      } finally {
+        await client.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    expect(await sent()).toBe(INSTRUCTIONS_ON);
+    const tools = toolConfig.getEnabledTools();
+    expect(tools).toContain('get_alerts');
+    vi.spyOn(toolConfig, 'getEnabledTools').mockReturnValue(withoutAlerts(tools));
+    expect(await sent()).toBe(INSTRUCTIONS_OFF);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The source scan: no other sentence in src/ names the tool
+// ---------------------------------------------------------------------------
+
+/** Files that may name the tool in a text, with the exact number of places and the reason. */
+const ALLOWED: Record<string, number> = {
+  // The two texts chosen by the tool list.
+  'utils/alertsToolPointer.ts': 7,
+  // One in the instructions (chosen by the tool list), six in prompts that are hidden with the tool off.
+  'server/prompts.ts': 7,
+  // The closing line of get_weather_summary: a list of tools, and no pointer to a warning.
+  'handlers/weatherSummaryHandler.ts': 1,
+  // The example calls after save_location: the same.
+  'handlers/savedLocationsHandler.ts': 1,
+};
+
+/**
+ * Every place that names the tool, outside whole comment lines and three forms that are code: the bare
+ * name in single quotes, a definition key, and `TOOL_METADATA.get_alerts`. A bare name in backticks
+ * counts. A comment at the end of a line of code counts too, which is a false alarm on the safe side.
+ */
+function placesNaming(source: string): Array<{ line: number; text: string }> {
+  const places: Array<{ line: number; text: string }> = [];
+  let inComment = false;
+  source.split(/\r?\n/).forEach((text, index) => {
+    if (inComment || /^[ \t]*\/\*/.test(text)) {
+      inComment = !text.includes('*/');
+      return;
+    }
+    if (/^[ \t]*\/\//.test(text)) return;
+    const rest = text
+      .replaceAll("'get_alerts'", '')
+      .replace(/^[ \t]*get_alerts:/, '')
+      .replaceAll('TOOL_METADATA.get_alerts', '');
+    for (let i = 1; i < rest.split('get_alerts').length; i++) places.push({ line: index + 1, text: text.trim() });
+  });
+  return places;
+}
+
+describe('a sentence that names get_alerts stands only where the tool list is read', () => {
+  it('control: the scan counts a text and not code or a comment', () => {
+    for (const text of ["'Call `get_alerts` for the text'", "'use get_alerts for warnings'", '`${a} get_alerts(${b})`', '`get_alerts`']) {
+      expect(placesNaming(`const a = ${text};`), text).toHaveLength(1);
+    }
+    for (const code of [
+      '// use get_alerts',
+      '  /** use get_alerts */',
+      "call('get_alerts');",
+      '  get_alerts: {',
+      '...TOOL_METADATA.get_alerts,',
+    ]) {
+      expect(placesNaming(code), code).toEqual([]);
+    }
+  });
+
+  it.each([['LF', '\n'], ['CRLF', '\r\n']])('control: the line number is right below a long comment, %s', (_name, end) => {
+    const source = ['', '/**', ' * get_alerts', '', ' * get_alerts', ' */', "const a = 'use get_alerts';", ''].join(end);
+    expect(placesNaming(source)).toEqual([{ line: 7, text: "const a = 'use get_alerts';" }]);
+  });
+
+  it('src/ holds exactly the known places', () => {
+    const root = fileURLToPath(new URL('../../src/', import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => file.endsWith('.ts'));
+    const found = new Map(files.map((file) => [file, placesNaming(readFileSync(join(root, file), 'utf8'))]));
+    for (const file of Object.keys(ALLOWED)) expect([...found.keys()]).toContain(file);
+    const wrong = [...found]
+      .filter(([file, places]) => places.length !== (ALLOWED[file] ?? 0))
+      .map(([file, places]) => {
+        const lines = places.map(({ line, text }) => `\n  src/${file}:${line}: ${text}`).join('');
+        return `src/${file}: ${places.length} places, ${ALLOWED[file] ?? 0} allowed.${lines}`;
+      });
+    expect(wrong, 'A text that sends the reader to get_alerts must come from alertsToolPointer (src/utils/alertsToolPointer.ts)').toEqual([]);
   });
 });
