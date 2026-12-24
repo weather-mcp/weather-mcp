@@ -1410,7 +1410,9 @@ so it is omitted in the same way.
 `get_weather_summary` gets a second look when it includes `alerts`. If its first lookup gave no banner,
 it reads the list that its own alerts section loaded, with no extra request. So a failed first lookup can
 still give a banner there. When that section has no list either, the banner is omitted silently, as in the
-other two tools. For all three, no banner is not an all-clear.
+other two tools. For all three, no banner is not an all-clear. When the first lookup gave a banner and the
+section's list is empty, the banner stays, and a line above the section's ✅ says that the two were read a
+moment apart, do not agree, and are no all-clear.
 
 **This is the deliberate posture, not a swallowed error.** The banner is a *positive assertion
 only*: it appears when there is something to say and is absent otherwise. A "could not check the
