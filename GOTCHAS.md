@@ -11517,6 +11517,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G321 — A corrected message can name itself, so a "replaces" rule must leave out the message that it reads
+
+**Trigger:** you decide which of several messages is in force from a field that names another message (an extension, an update, a cancellation).
+
+**Rule:** a message never replaces itself. Compare the issue order as well as the id, and replace only the earlier messages with that id. In SWPC's log, a repeat is the same product and the same `message` text with another `issue_datetime`: compare the text, not the entry. A parser that drops repeats also changes the row count that the live test checks, and the offline gate does not run that test.
+
+**Why:** SWPC corrected two extended warnings by issuing the same serial again, with `Extension to Serial Number` naming that serial. The server read each one as replaced by itself, so the warnings in force left the answer.
+
+**Verify:** `tests/unit/swpc-alerts.test.ts`, with the live messages in `tests/fixtures/swpc-alerts-20261224-corrected.json`.
+
+**Evidence:** 2026-12-24, space-weather-rest-of-today: `WARK05` 2280 and `WARK04` 5472. Over 4,727 clock times of one saved log, v1.100.20 disagreed with a hand-made ledger at 141 and the fix at none.
+
+**Status:** active. Related: [G6], [G203].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
