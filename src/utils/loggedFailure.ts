@@ -26,8 +26,9 @@
  * get_alerts Environment Agency flood warnings section, the get_air_quality
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the
  * get_river_conditions German gauge section, the get_agricultural_weather
- * season total, the get_marine_conditions Australian wave buoy part and the
- * get_marine_conditions rip current section. A
+ * season total, the get_marine_conditions Australian wave buoy part, the
+ * get_marine_conditions rip current section and the office station step
+ * (`NOAAService.getOfficeStations`). A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

@@ -185,6 +185,12 @@ export interface StationProperties {
 
 export type StationResponse = NOAAResponse<StationProperties>;
 
+/** The part of a station that the readers use. Every `StationResponse` is one. */
+export interface ListedStation {
+  geometry?: StationResponse['geometry'];
+  properties: Pick<StationProperties, 'stationIdentifier' | 'name' | 'timeZone'> & Partial<Pick<StationProperties, 'elevation'>>;
+}
+
 /**
  * Collection of stations
  */

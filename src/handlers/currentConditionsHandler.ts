@@ -73,7 +73,17 @@ import {
   type SunExposure
 } from '../utils/thermalStress.js';
 import { isSunUp } from '../utils/astronomy.js';
-import { calculateDistance, milesToKm } from '../utils/distance.js';
+import { milesToKm } from '../utils/distance.js';
+import {
+  OFFICE_STATION_BUDGET_MS,
+  OFFICE_STATION_RESERVE_MS,
+  isReportOfStation,
+  isUsableOfficeTemperature,
+  officeReportAge,
+  officeStationNote,
+  stationDistanceKm,
+  stationElevationM
+} from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import {
@@ -82,7 +92,12 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { isNoaaProductFailure, noNearbyStationError } from '../utils/noaaProductFailure.js';
+import {
+  isNoaaProductFailure,
+  noNearbyStationError,
+  noOfficeReadingError,
+  officeStationsUnreadableError
+} from '../utils/noaaProductFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
@@ -115,7 +130,7 @@ import {
 } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
-import type { ObservationResponse, QuantitativeValue, StationResponse } from '../types/noaa.js';
+import type { ListedStation, ObservationResponse, QuantitativeValue } from '../types/noaa.js';
 
 interface CurrentConditionsArgs extends UnitArgs {
   latitude?: number;
@@ -598,26 +613,6 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
 }
 
 /**
- * Distance from the requested point to a station, or `null` when the station
- * list gives no usable position. The body is not type-checked (G197), so the
- * `[longitude, latitude]` pair is read as unknown.
- */
-function stationDistanceKm(station: StationResponse, latitude: number, longitude: number): number | null {
-  const coordinates: unknown = station.geometry?.coordinates;
-  if (!Array.isArray(coordinates)) {
-    return null;
-  }
-  const [stationLongitude, stationLatitude] = coordinates as unknown[];
-  if (
-    typeof stationLongitude !== 'number' || !Number.isFinite(stationLongitude) || Math.abs(stationLongitude) > 180 ||
-    typeof stationLatitude !== 'number' || !Number.isFinite(stationLatitude) || Math.abs(stationLatitude) > 90
-  ) {
-    return null;
-  }
-  return calculateDistance(latitude, longitude, stationLatitude, stationLongitude);
-}
-
-/**
  * One line of the NOAA path's Recent Precipitation section, or an empty string
  * when the report holds no usable amount for the period.
  *
@@ -659,8 +654,19 @@ async function formatNOAACurrentConditions(
   // and the timezone — replacing the old getCurrentConditions wrapper call
   // plus a separate stations re-fetch for the clock (F2/D2).
   const stations = await noaaService.getStations(latitude, longitude);
-  if (stations.features.length === 0) {
-    throw noNearbyStationError();
+
+  // An empty list is a fault at NWS (a list that failed or was damaged has thrown above). The forecast
+  // office's own stations near the point stand in for it. The caller's fallback is always possible
+  // here, so these stations must earn their place: only a fresh report with a temperature is shown,
+  // never the last resorts that a normal list allows, and their reads leave the fallback its time.
+  const fromOffice = stations.features.length === 0;
+  let listed: readonly ListedStation[] = stations.features;
+  if (fromOffice) {
+    const office = await noaaService.getOfficeStations(latitude, longitude);
+    if (office.stations.length === 0) {
+      throw office.failed ? officeStationsUnreadableError() : noNearbyStationError();
+    }
+    listed = office.stations;
   }
 
   const {
@@ -674,7 +680,7 @@ async function formatNOAACurrentConditions(
 
   interface ObservationCandidate {
     observation: ObservationResponse;
-    station: StationResponse;
+    station: ListedStation;
     /** `null` only on the undated candidate: its report has no readable time. */
     ageMinutes: number | null;
     /** Names of the fields `readableObservation` removed from this report. */
@@ -691,9 +697,14 @@ async function formatNOAACurrentConditions(
   // Our own field names, over every body the walk reads. Logged once, below.
   const unreadableFields = new Set<string>();
 
+  // An office station's report must be its own and not from the future.
+  const isOfficeReport = (obs: ObservationResponse, stationId: string): boolean =>
+    isReportOfStation(obs?.properties, stationId) &&
+    (!isUsableObservationMember(obs) || officeReportAge(obs.properties.timestamp, now) !== 'future');
+
   // Read one station's report. `null` means its latest observation could not be
   // fetched.
-  const readStation = async (stationId: string): Promise<StationReport | null> => {
+  const readReport = async (stationId: string): Promise<StationReport | null> => {
     let latest: ObservationResponse;
     try {
       latest = await noaaService.getLatestObservation(stationId);
@@ -720,6 +731,7 @@ async function formatNOAACurrentConditions(
         const members: unknown = list?.features;
         const entries = (Array.isArray(members) ? (members as unknown[]) : [])
           .filter(isUsableObservationMember)
+          .filter(entry => !fromOffice || isOfficeReport(entry, stationId))
           .map(readableObservation);
         entries.forEach(entry => entry.unreadable.forEach(field => unreadableFields.add(field)));
         const usable = pickUsableObservation(entries.map(entry => entry.observation));
@@ -748,10 +760,39 @@ async function formatNOAACurrentConditions(
     return { observation: obs, unreadable, latestUndated };
   };
 
+  // Office stations share one time limit over all their reads, fixed here: 6 s, so that later sections
+  // of a summary keep their time when the fallback is slow too, and never the reserve of the fallback.
+  // A nested budget replaces the outer one, so each read takes the smaller of the two.
+  const officeReadsEndAt = fromOffice
+    ? performance.now() +
+      Math.min(OFFICE_STATION_BUDGET_MS, (remainingToolBudgetMs() ?? Infinity) - OFFICE_STATION_RESERVE_MS)
+    : undefined;
+  const readInTime = async (stationId: string): Promise<StationReport | null> => {
+    if (officeReadsEndAt === undefined) {
+      return readReport(stationId);
+    }
+    const left = Math.min(officeReadsEndAt - performance.now(), remainingToolBudgetMs() ?? Infinity);
+    return left <= 0 ? null : runWithToolBudget(left, () => readReport(stationId));
+  };
+  const readStation = async (stationId: string): Promise<StationReport | null> => {
+    const report = await readInTime(stationId);
+    return report !== null && fromOffice && !isOfficeReport(report.observation, stationId) ? null : report;
+  };
+
+  // Does a fresh report answer the question? With a normal list any core reading does.
+  const lacksReading = (obs: ObservationResponse): boolean =>
+    isObservationCoreEmpty(obs.properties) || (fromOffice && !isUsableOfficeTemperature(obs.properties.temperature));
+
   // Age of a dated report. Future-dated observations (clock skew) are treated
   // as current.
   const ageInMinutes = (obs: ObservationResponse): number =>
     Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
+
+  // Is a dated report recent enough? An office station is judged by its exact age.
+  const isRecent = (obs: ObservationResponse, ageMinutes: number): boolean =>
+    fromOffice
+      ? officeReportAge(obs.properties.timestamp, now) === 'fresh'
+      : ageMinutes <= staleAcceptanceMinutes;
 
   // Walk the gridpoint's stations (nearest first). A fetch error skips to the
   // next station without consuming a retry attempt — the pre-existing error
@@ -777,8 +818,8 @@ async function formatNOAACurrentConditions(
   let nearestUnreadable = !nearestListed;
   let fetched = 0;
   // Stations after the one that ended the walk, for the search below.
-  let laterStations: StationResponse[] = [];
-  for (const [index, station] of stations.features.entries()) {
+  let laterStations: readonly ListedStation[] = [];
+  for (const [index, station] of listed.entries()) {
     if (fetched >= maxStationAttempts) {
       break;
     }
@@ -816,10 +857,10 @@ async function formatNOAACurrentConditions(
     }
     const ageMinutes = ageInMinutes(obs);
     const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable };
-    if (ageMinutes <= staleAcceptanceMinutes) {
-      if (isObservationCoreEmpty(obs.properties)) {
+    if (isRecent(obs, ageMinutes)) {
+      if (lacksReading(obs)) {
         held = candidate;
-        laterStations = stations.features.slice(index + 1);
+        laterStations = listed.slice(index + 1);
       } else {
         chosen = candidate;
       }
@@ -859,13 +900,13 @@ async function formatNOAACurrentConditions(
         if (
           report === null ||
           !isUsableObservationMember(report.observation) ||
-          isObservationCoreEmpty(report.observation.properties)
+          lacksReading(report.observation)
         ) {
           continue;
         }
         const { observation, unreadable } = report;
         const ageMinutes = ageInMinutes(observation);
-        if (ageMinutes <= staleAcceptanceMinutes) {
+        if (isRecent(observation, ageMinutes)) {
           return { observation, station, ageMinutes, unreadable };
         }
       } catch {
@@ -893,6 +934,10 @@ async function formatNOAACurrentConditions(
       service: 'NOAA',
       fields: [...unreadableFields]
     });
+  }
+
+  if (fromOffice && !chosen) {
+    throw noOfficeReadingError();
   }
 
   // A fresh report without readings still wins over a stale one with them: an
@@ -931,17 +976,20 @@ async function formatNOAACurrentConditions(
   // distance limit. With no usable position the phrase is left out. Names and
   // identifiers are upstream text, so each is cleaned to one line for display.
   let substitutionNote = '';
-  const nearest = nearestListed ? stations.features[0] : undefined;
-  const displayId = (station: StationResponse): string =>
+  const nearest = nearestListed ? listed[0] : undefined;
+  const displayId = (station: ListedStation): string =>
     singleLineText(station.properties.stationIdentifier) ?? 'no identifier';
   const nearestId = nearest ? displayId(nearest) : 'no identifier';
   const pickedName = singleLineText(picked.station.properties.name);
   const pickedId = displayId(picked.station);
   const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;
   const pickedKm = stationDistanceKm(picked.station, latitude, longitude);
+  // An office station can lie in a valley below the point, so its height is given too
+  const pickedElevationM = fromOffice ? stationElevationM(picked.station) : null;
+  const elevationText = pickedElevationM === null ? '' : `, elevation ${formatElevationFromM(pickedElevationM, prefs)}`;
   const distancePhrase = pickedKm === null || !Number.isFinite(pickedKm)
     ? ''
-    : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point,`;
+    : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point${elevationText},`;
   const showing = `showing ${chosenName}${distancePhrase} instead.*`;
   if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
     substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; ${showing}`;
@@ -955,16 +1003,30 @@ async function formatNOAACurrentConditions(
       substitutionNote = `*Nearest station (${nearestId}) has not reported recently; ${showing}`;
     }
   } else if (nearby && held) {
+    // An office station is also held when only its temperature is missing
+    const missing = isObservationCoreEmpty(held.observation.properties)
+      ? 'temperature, dew point, wind speed or pressure'
+      : 'temperature';
     const heldLabel = held.station === nearest ? 'Nearest station' : 'A nearer station';
-    substitutionNote = `*${heldLabel} (${displayId(held.station)}) gave no temperature, dew point, wind speed or pressure; ${showing}`;
+    substitutionNote = `*${heldLabel} (${displayId(held.station)}) gave no ${missing}; ${showing}`;
   } else if (nearestUnreadable && picked.station !== nearest) {
-    substitutionNote = `*No report could be read from the nearest station (${nearestId}); ${showing}`;
+    substitutionNote = fromOffice
+      ? `*Nearest station (${nearestId}) gave no usable report; ${showing}`
+      : `*No report could be read from the nearest station (${nearestId}); ${showing}`;
+  }
+  // Every office station has a usable position, so the distance is always there
+  if (substitutionNote === '' && fromOffice && pickedKm !== null) {
+    substitutionNote = officeStationNote(
+      picked.station.properties,
+      `${formatDistanceFromKm(pickedKm, prefs)} from the requested point${elevationText}`
+    );
   }
 
   // Format current conditions
   let output = `# Current Weather Conditions\n\n`;
   // A station field that could not be read is named from the station list.
-  const stationShown = picked.unreadable.includes('station')
+  // So is an office station whose report names none.
+  const stationShown = picked.unreadable.includes('station') || (fromOffice && !singleLineText(props.station))
     ? picked.station.properties.stationIdentifier
     : props.station;
   output += `**Station:** ${stationShown}\n`;

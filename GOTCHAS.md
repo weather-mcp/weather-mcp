@@ -12043,6 +12043,67 @@ an unreadable field, a new "not a message" rule.
 
 ---
 
+## G348 — A substitute source in front of a working fallback must meet a stricter rule than the normal source
+
+**Found:** 2026-12-24, empty-station-list-offices. **Trigger:** adding a second source in front of a fallback that already answers (a forecast office's stations in front of the model), and sending its data through the walk of the normal source.
+
+**Rule:** the last resorts of the normal walk (a stale report, a report with no time, one with no temperature) are right only when nothing else can answer. With a fallback behind it, the new source must give a
+fresh reading or step aside. Its own reads also need a time limit that leaves the fallback its **whole configured request timeout** and a margin: a fixed reserve below that timeout still cuts a slow answer that
+worked before. Test with a fallback that answers just inside its own timeout. Judge the age in milliseconds with a bound on the future side, check that the report names the station that was asked, and accept only known units.
+
+**Why:** with an unlimited walk, one hanging station spent the whole 55 s of the call, so a place that had a model answer before the change got an error after it.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/noaa-office-stations-budget.test.ts tests/unit/noaa-office-stations.test.ts`. Related: [G200], [G220].
+
+---
+
+## G349 — "None near" may be said only from a list that was read whole
+
+**Found:** 2026-12-24, empty-station-list-offices. **Trigger:** picking near entries from an upstream list whose bad entries are skipped.
+
+**Rule:** the parser returns the good entries and whether every entry could be read. An empty choice from a damaged list is a failure, with its own text, and is not cached.
+
+**Why:** the entry that was skipped can be the near one. Two answers of NWS are joined here (codes, then positions), so a code with no station in the second answer counts as damage too.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/noaa-office-stations.test.ts`. Related: [G197].
+
+---
+
+## G350 — A recorded axios answer has no `content-encoding` header
+
+**Found:** 2026-12-24, empty-station-list-offices. **Trigger:** recording at `https.request` under axios and saving `res.headers` when the body has ended.
+
+**Rule:** axios deletes the header when it starts to decompress, so read the first bytes of the saved body (`1f8b` gzip, `78` deflate) in the replay. Check that the replayed answers hold readings before you count them as equal:
+two builds that both fail on an unreadable body are equal too.
+
+**Status:** active. **Verify:** none (a rule for recordings). Related: [G207].
+
+---
+
+## G351 — A field that the server adds to an upstream body can also come from upstream
+
+**Found:** 2026-12-24, empty-station-list-offices. **Trigger:** marking a response with an extra field of ours (`officeStation?`) on a type that also describes the raw JSON, and reading that field on every path.
+
+**Rule:** carry provenance in a wrapper that JSON cannot produce (a class tested with `instanceof`, or a separate return value).
+
+**Why:** any top-level member of that name in a normal NWS body could print a false station note, and an empty one threw.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/noaa-office-stations.test.ts`. Related: [G197].
+
+---
+
+## G352 — Real readings in place of an archive can be the smaller answer
+
+**Found:** 2026-12-24, empty-station-list-offices. **Trigger:** putting station rows in front of an archive that already answers a range of days.
+
+**Rule:** compare what each source gives for the whole range (hours covered under the row limit, and the quantities), not only whether it answers. Test with a range of several days at the station's real report rate.
+
+**Why:** stations that report every 10 minutes fill the 168-row limit in about a day. A five-day question got 33 hours and no precipitation, where the archive had given all 120 hours.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/noaa-office-stations.test.ts`. Related: [G8].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -434,12 +434,21 @@ the US (useful for comparison), while `"noaa"` outside the US will error.
 On `"auto"`, a NOAA 404 or other 4xx falls back to Open-Meteo, with a note above
 the data. When NOAA does not cover the point (for example Toronto, inside the US
 routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
-When the point resolved at NOAA but its station list then fails, cannot be read, or names no station
-(as in much of south and west Alaska in December 2026), it says
+When the point resolved at NOAA but its station list then fails or cannot be read, it says
 `NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.`
 A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
-With `source: "noaa"` there is no fallback: a list that names no station or
-cannot be read is an error that names the other sources.
+With `source: "noaa"` there is no fallback: a list that cannot be read is an error
+that names the other sources.
+
+For some places NWS gives a station list with no station in it (as in much of south
+and west Alaska in December 2026). The server then asks for the stations of the NWS
+forecast office of that place and shows the nearest one within 25 km (15.5 mi), with
+its name, distance and height above sea level:
+`NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point, elevation 138ft.`
+Only a report from the last 6 hours with a temperature is used. When the nearest
+station has none, a farther one within 25 km can answer, and a note names both. When
+no station qualifies, or the office's list cannot be read, `"auto"` answers from
+Open-Meteo with the note above, and `source: "noaa"` is an error that says which.
 
 **`source="metar"` — real station observations worldwide.** A METAR is the
 routine observation an airport issues, usually near :53 past the hour, with
