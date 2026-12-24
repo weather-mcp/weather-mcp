@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.101.3 (Production Ready)
+- **Version:** 1.101.4 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -740,15 +740,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.101.3 — Production Ready ✅
+- **Version:** 1.101.4 — Production Ready ✅
 - **Test Coverage:** 25,854 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.101.4:** Overseas territories no longer get the warnings of the mainland or its all-clear, and a US forecast with gaps says what is missing and uses your wind unit
 - **New in v1.101.3:** Current conditions and recent past weather answer again in south and west Alaska, a trace of rain reads as a trace, and past weather says which hours it shows
 - **New in v1.101.2:** Tests of the US weather service no longer look like real warnings, recent past weather in the US follows the local day, and a server whose client is gone ends as it should
-- **New in v1.101.1:** Severe weather chances and lightning use the words of NWS, names in Argentina are readable, and a pipe in place of a store file no longer stops the server
 
 ## Useful References
 
@@ -772,7 +772,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-24 (v1.101.3)
+**Last Updated:** 2026-12-24 (v1.101.4)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

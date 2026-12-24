@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.4] - 2026-12-24
+
 ### Fixed
 
 - **Warnings of the mainland in overseas territories.** In Réunion, the French Caribbean, French Guiana, French Polynesia, New Caledonia, Aruba, Curaçao, Bonaire, Svalbard and the other overseas places of France, the Netherlands and Norway, `get_alerts` and `get_weather_summary` showed the warnings of the European mainland. When the mainland was quiet they showed a ✅, whatever the weather was there. The European feeds do not cover these places. The answer now says that no warnings were checked there and that this is not an all-clear, and for nearly all of these places it names the official warning service. With a `GOOGLE_WEATHER_API_KEY`, Google is asked, and its answer there never shows a ✅.
@@ -4874,7 +4876,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.4...HEAD
+[1.101.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.3...v1.101.4
 [1.101.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.2...v1.101.3
 [1.101.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...v1.101.2
 [1.101.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...v1.101.1
