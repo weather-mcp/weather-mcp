@@ -872,7 +872,8 @@ A range that ended before the present day at the location has the same title, la
 the range has another UTC offset than today: a summer range asked for in winter, or the other way round.
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
-  for a range that has today's offset from end to end does not have this line.
+  for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
+  names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
 - **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
   Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
   shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
