@@ -66,6 +66,49 @@ describe('the cache', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  const hoursOf = (date: string): string[] => Array.from({ length: 24 }, (_, h) => `${date}T${String(h).padStart(2, '0')}:00`);
+  const answer = (hourly: boolean, time: unknown[]) => (hourly ? { hourly: { time } } : { daily: { time } });
+
+  // A finished range never expires, so a damaged answer in the cache would stay for as long as the server runs.
+  describe.each([
+    ['a finished range', '2010-12-24', '2010-12-25'],
+    ['a range that reaches today', new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), new Date().toISOString().slice(0, 10)],
+  ])('%s', (_range, start, end) => {
+    const ask = (hourly: boolean): Promise<unknown> => service.getHistoricalWeather(60, 25, start, end, hourly, US);
+
+    it.each([
+      ['hourly, out of order', true, [...hoursOf(end), ...hoursOf(start)]],
+      ['hourly, a time that is null', true, [hoursOf(start)[0], null]],
+      ['daily, out of order', false, [end, start]],
+      ['daily, a time that is null', false, [start, null]],
+    ])('a damaged answer is served once and not stored, and the good one after it is: %s', async (_name, hourly, bad) => {
+      const damaged = answer(hourly, bad);
+      const good = answer(hourly, hourly ? [...hoursOf(start), ...hoursOf(end)] : [start, end]);
+      request.mockResolvedValueOnce(damaged).mockResolvedValueOnce(good);
+      expect(await ask(hourly)).toBe(damaged);
+      expect(await ask(hourly)).toBe(good);
+      expect(await ask(hourly)).toBe(good);
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // In November an hour can come twice, in March one can be missing.
+  const november = hoursOf('2026-11-01');
+  november.splice(2, 0, '2026-11-01T01:00');
+  it.each([
+    ['one day, hourly', true, hoursOf('2010-12-25')],
+    ['one day, daily', false, ['2010-12-25']],
+    ['a leap day, hourly', true, [...hoursOf('2024-02-28'), ...hoursOf('2024-02-29'), ...hoursOf('2024-03-01')]],
+    ['a leap day, daily', false, ['2024-02-28', '2024-02-29', '2024-03-01']],
+    ['a repeated hour', true, november],
+    ['a skipped hour', true, hoursOf('2026-03-08').filter(time => !time.endsWith('T02:00'))],
+  ])('a normal answer is stored: %s', async (_name, hourly, time) => {
+    request.mockResolvedValue(answer(hourly, time));
+    await read(hourly);
+    await read(hourly);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('shares no entry between hourly and daily, nor between imperial and metric', async () => {
     await read(true);
     await read(false);
