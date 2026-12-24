@@ -255,7 +255,7 @@ describe('OpenMeteoService.getNowcast', () => {
       expect((error as Error).message).toBe(
         'Invalid request parameters\n\nPlease verify:\n' +
           '- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n' +
-          '- Date range is valid (1940 to 5 days ago)\n' +
+          '- Date range is valid (1940 to today)\n' +
           '- Parameters are correctly formatted'
       );
       expect((error as Error).message).not.toContain('Cannot initialize WeatherVariable');

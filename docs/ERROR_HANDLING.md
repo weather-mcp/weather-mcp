@@ -729,7 +729,7 @@ Open-Meteo API Error: Invalid request parameters
 
 Please verify:
 - Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)
-- Date range is valid (1940 to 5 days ago)
+- Date range is valid (1940 to today)
 - Parameters are correctly formatted
 ```
 

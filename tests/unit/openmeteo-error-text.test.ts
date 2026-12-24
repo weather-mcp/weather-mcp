@@ -17,7 +17,7 @@ const POINT = { lat: 39.7392, lon: -104.9903 };
 const FIXED_400 =
   'Invalid request parameters\n\nPlease verify:\n' +
   '- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n' +
-  '- Date range is valid (1940 to 5 days ago)\n' +
+  '- Date range is valid (1940 to today)\n' +
   '- Parameters are correctly formatted';
 
 type Make = () => { client: AxiosInstance; call: () => Promise<unknown> };
