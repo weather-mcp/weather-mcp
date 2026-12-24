@@ -11,12 +11,17 @@ import {
   OFFICE_STATION_MAX_CODES,
   OFFICE_STATION_RADIUS_KM,
   OFFICE_STATION_RESERVE_MS,
+  isReportOfStation,
+  isUsableOfficeTemperature,
   nearestOfficeStations,
+  officeReportAge,
   officeStationNote,
   parseOfficeStationCodes,
   parseOfficeStations,
   stationDistanceKm,
+  stationElevationM,
 } from '../../src/utils/officeStations.js';
+import { CacheConfig } from '../../src/config/cache.js';
 import { MIN_RETRY_ATTEMPT_MS } from '../../src/utils/toolBudget.js';
 import type { ListedStation } from '../../src/types/noaa.js';
 
@@ -45,7 +50,7 @@ describe('the constants', () => {
     expect(OFFICE_STATION_RADIUS_KM).toBe(25);
     expect(OFFICE_STATION_MAX_CODES).toBe(200);
     expect(OFFICE_STATION_BUDGET_MS).toBe(6_000);
-    expect(OFFICE_STATION_RESERVE_MS).toBe(5 * MIN_RETRY_ATTEMPT_MS);
+    expect(OFFICE_STATION_RESERVE_MS).toBe(CacheConfig.apiTimeoutMs + MIN_RETRY_ATTEMPT_MS);
   });
 });
 
@@ -169,17 +174,64 @@ describe('nearestOfficeStations', () => {
 
 describe('officeStationNote', () => {
   it('names the station and its distance', () => {
-    expect(officeStationNote({ name: 'Anchorage, Merrill Field Airport', stationIdentifier: 'PAMR' }, '1.7 mi')).toBe(
+    expect(officeStationNote({ name: 'Anchorage, Merrill Field Airport', stationIdentifier: 'PAMR' }, '1.7 mi from the requested point')).toBe(
       '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.*'
     );
   });
 
   it('gives the code alone when there is no name, and keeps a name on one line', () => {
-    expect(officeStationNote({ name: ' ', stationIdentifier: 'PAMR' }, '2.7 km')).toBe(
+    expect(officeStationNote({ name: ' ', stationIdentifier: 'PAMR' }, '2.7 km from the requested point')).toBe(
       '*NWS gives no station list for this point. Showing PAMR, 2.7 km from the requested point.*'
     );
     expect(officeStationNote({ name: 'Merrill\n# Field', stationIdentifier: 'PAMR' }, '2.7 km')).toContain(
       'Showing Merrill # Field (PAMR), 2.7 km'
     );
+  });
+});
+
+describe('officeReportAge', () => {
+  const NOW = Date.parse('2026-12-24T18:00:00Z');
+  const SIX_HOURS = 6 * 3_600_000;
+  it.each([
+    ['fresh', 0], ['fresh', SIX_HOURS], ['old', SIX_HOURS + 1], ['fresh', -300_000], ['future', -300_001], ['future', -86_400_000],
+  ])('%s at an age of %i ms', (expected, ageMs) => {
+    expect(officeReportAge(new Date(NOW - ageMs).toISOString(), NOW)).toBe(expected);
+  });
+});
+
+describe('isReportOfStation', () => {
+  it.each([
+    [true, { station: url('PAMR'), stationId: 'PAMR' }], [true, { station: `${url('PAMR')}/` }], [true, { station: 'PAMR' }],
+    [true, {}], [true, { station: null, stationId: ' ' }],
+    [false, { station: url('PADQ') }], [false, { station: 'PADQ' }], [false, { stationId: 'PADQ' }],
+    [false, { station: url('PAMR'), stationId: 'PADQ' }],
+  ])('%s for %j', (expected, properties) => {
+    expect(isReportOfStation(properties, 'PAMR')).toBe(expected);
+  });
+});
+
+describe('isUsableOfficeTemperature', () => {
+  it.each([
+    [true, { value: 0, unitCode: 'wmoUnit:degC' }], [true, { value: -4, unitCode: 'unit:degC' }],
+    [true, { value: 0, unitCode: 'wmoUnit:degF' }],
+    [false, { value: 50, unitCode: '' }], [false, { value: 50 }], [false, { value: 300, unitCode: 'wmoUnit:K' }],
+    [false, { value: 5, unitCode: 'wmoUnit:degC_or_so' }], [false, { value: null, unitCode: 'wmoUnit:degC' }],
+    [false, { value: '5', unitCode: 'wmoUnit:degC' }], [false, null], [false, undefined], [false, 5],
+  ])('%s for %j', (expected, temperature) => {
+    expect(isUsableOfficeTemperature(temperature)).toBe(expected);
+  });
+  it.each([1e308, -1e308, Infinity, NaN])('false for %d °C, which has no value in °F', value => {
+    expect(isUsableOfficeTemperature({ value, unitCode: 'wmoUnit:degC' })).toBe(false);
+  });
+});
+
+describe('stationElevationM', () => {
+  it.each([
+    [42.0624, { value: 42.0624, unitCode: 'wmoUnit:m' }], [0, { value: 0, unitCode: 'wmoUnit:m' }], [-2, { value: -2, unitCode: 'unit:m' }],
+    [null, { value: 42, unitCode: '' }], [null, { value: 42, unitCode: 'wmoUnit:ft' }], [null, { value: null, unitCode: 'wmoUnit:m' }],
+    [null, { value: '42', unitCode: 'wmoUnit:m' }], [null, 42], [null, null], [null, undefined],
+  ])('gives %s for %j', (expected, elevation) => {
+    const read = parseOfficeStations({ features: [station('PAMR', -150, 61, { elevation })] }, ['PAMR']);
+    expect(stationElevationM(read?.items[0] as ListedStation)).toBe(expected);
   });
 });

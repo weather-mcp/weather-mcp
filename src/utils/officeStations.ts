@@ -14,9 +14,12 @@
  */
 
 import { IANAZone } from 'luxon';
+import { CacheConfig } from '../config/cache.js';
+import { DisplayThresholds } from '../config/displayThresholds.js';
 import type { ListedStation } from '../types/noaa.js';
 import { calculateDistance } from './distance.js';
 import { MIN_RETRY_ATTEMPT_MS } from './toolBudget.js';
+import { celsiusToFahrenheit } from './units.js';
 import { singleLineText } from './upstreamText.js';
 
 /** Farthest office station that may stand for the point, inclusive. The limit of the other station sections. */
@@ -25,15 +28,19 @@ export const OFFICE_STATION_RADIUS_KM = 25;
 /** Most station codes asked for in one request. The largest of nine offices asked had 160. More is refused, never cut (G8). */
 export const OFFICE_STATION_MAX_CODES = 200;
 
-/** Time for the whole step, all its requests together. */
+/** Time for finding the stations, all requests together, and again for reading their reports. */
 export const OFFICE_STATION_BUDGET_MS = 6_000;
 
 /**
- * Time of the tool call that the office step and the reads of its stations leave alone: one attempt
- * for the model and one for each of four later summary sections, or the model and the 20 s ACIS
- * normals gate (G220).
+ * Time of the tool call that the office step and the reads of its stations leave alone: the whole
+ * timeout of one fallback request, so a slow model answer that worked without this step still
+ * arrives, and one more attempt for a retry or a later section (G220). With an `API_TIMEOUT_MS` of
+ * 50 s or more nothing is left for the step, and it is skipped.
  */
-export const OFFICE_STATION_RESERVE_MS = 5 * MIN_RETRY_ATTEMPT_MS;
+export const OFFICE_STATION_RESERVE_MS = CacheConfig.apiTimeoutMs + MIN_RETRY_ATTEMPT_MS;
+
+/** How far ahead of our clock a report may be dated: clock skew, not a report from the future. */
+export const OFFICE_REPORT_MAX_SKEW_MS = 5 * 60_000;
 
 const STATION_CODE_PATTERN = /^[A-Z0-9]{3,10}$/;
 
@@ -113,14 +120,15 @@ export function parseOfficeStations(body: unknown, codes: readonly string[]): Of
     if (typeof code !== 'string' || !missing.has(code)) {
       continue;
     }
-    const { name, timeZone } = properties ?? {};
+    const { name, timeZone, elevation } = properties ?? {};
     const station: ListedStation = {
       geometry: asObject(entry?.geometry) as ListedStation['geometry'],
       properties: {
         stationIdentifier: code,
         name: typeof name === 'string' ? name : '',
         // A zone that is no zone would make every printed time throw; '' lets the reader's own guess answer
-        timeZone: typeof timeZone === 'string' && IANAZone.isValidZone(timeZone) ? timeZone : ''
+        timeZone: typeof timeZone === 'string' && IANAZone.isValidZone(timeZone) ? timeZone : '',
+        elevation: asObject(elevation) as ListedStation['properties']['elevation']
       }
     };
     if (stationDistanceKm(station, 0, 0) === null) {
@@ -146,12 +154,57 @@ export function nearestOfficeStations(
     .map(entry => entry.station);
 }
 
-/** The line that says whose reading an answer shows. The caller formats the distance in its own unit. */
+/** The code that a report gives for its own station, from the URL in `station` or from a bare code. */
+function lastSegment(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  return value.trim().replace(/\/+$/, '').split('/').pop();
+}
+
+/**
+ * Does this report belong to the station that was asked? A report that names no station does. The
+ * name and distance beside a reading come from the station asked, so another station's report must
+ * never stand under them.
+ */
+export function isReportOfStation(properties: unknown, code: string): boolean {
+  const { station, stationId } = asObject(properties) ?? {};
+  return [lastSegment(station), lastSegment(stationId)].every(given => given === undefined || given === code);
+}
+
+/** How a report's exact age reads: `future` is past the allowed clock skew, `old` past 6 hours. Milliseconds, never rounded. */
+export function officeReportAge(timestamp: string, nowMs: number): 'fresh' | 'old' | 'future' {
+  const ageMs = nowMs - Date.parse(timestamp);
+  if (ageMs < -OFFICE_REPORT_MAX_SKEW_MS) return 'future';
+  return ageMs <= DisplayThresholds.currentConditions.staleAcceptanceMinutes * 60_000 ? 'fresh' : 'old';
+}
+
+/**
+ * Is this a temperature that an office station's report may be shown for? A finite number in °C or
+ * °F that stays finite in both display units. 0 is one. A blank or unknown unit is not: the
+ * formatters would read it as °C.
+ */
+export function isUsableOfficeTemperature(temperature: unknown): boolean {
+  const { value, unitCode } = asObject(temperature) ?? {};
+  if (typeof value !== 'number' || typeof unitCode !== 'string') return false;
+  const unit = /^(?:(?:wmoUnit|unit):)?deg([CF])$/.exec(unitCode)?.[1];
+  if (unit === undefined) return false;
+  const celsius = unit === 'F' ? ((value - 32) * 5) / 9 : value;
+  return Number.isFinite(celsius) && Number.isFinite(celsiusToFahrenheit(celsius));
+}
+
+/** A station's height above sea level in metres, or `null` when the list gives none that can be read. */
+export function stationElevationM(station: ListedStation): number | null {
+  const { value, unitCode } = asObject(station.properties.elevation) ?? {};
+  return typeof value === 'number' && Number.isFinite(value) && (unitCode === 'wmoUnit:m' || unitCode === 'unit:m')
+    ? value
+    : null;
+}
+
+/** The line that says whose reading an answer shows. The caller formats the place (distance, elevation) in its own unit. */
 export function officeStationNote(
   station: { name: string; stationIdentifier: string },
-  distanceText: string
+  placeText: string
 ): string {
   const name = singleLineText(station.name);
   const shown = name === undefined ? station.stationIdentifier : `${name} (${station.stationIdentifier})`;
-  return `*NWS gives no station list for this point. Showing ${shown}, ${distanceText} from the requested point.*`;
+  return `*NWS gives no station list for this point. Showing ${shown}, ${placeText}.*`;
 }

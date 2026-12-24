@@ -247,6 +247,36 @@ describe('NOAAService.getOfficeStations', () => {
     }
   });
 
+  it('keeps each office apart', async () => {
+    const other = { id: 'AFG', approvedObservationStations: ['https://api.weather.gov/stations/PAFA'] };
+    const fairbanks = { latitude: 64.84, longitude: -147.72 };
+    const pafa = { geometry: { type: 'Point', coordinates: [-147.86, 64.8] }, properties: { stationIdentifier: 'PAFA', name: 'Fairbanks' } };
+    route([
+      ['/points/64.8400,-147.7200', { body: { properties: { ...POINTS.properties, cwa: 'AFG' } } }], ...EMPTY_GRID,
+      ['/offices/AFG', { body: other }], ['/stations?id=PAFA', { body: { features: [pafa] } }], ...OFFICE_OK,
+    ]);
+    const noaa = service();
+
+    expect((await near(noaa, ANCHORAGE)).ids).toEqual(['PAMR', 'PALH', 'PANC']);
+    expect((await near(noaa, fairbanks)).ids).toEqual(['PAFA']);
+    expect((await near(noaa, ANCHORAGE)).ids).toEqual(['PAMR', 'PALH', 'PANC']);
+    expect(officeRequests()).toEqual(['/offices/AFC', expect.stringMatching(LIST_URL), '/offices/AFG', '/stations?id=PAFA']);
+  });
+
+  it('does not retry the station answer either; the next call asks again', async () => {
+    let asked = 0;
+    route([...EMPTY_GRID, ...OFFICE_OK]);
+    const good = mockGet.getMockImplementation();
+    mockGet.mockImplementation((address: string) =>
+      LIST_URL.test(address) && ++asked === 1 ? Promise.reject(httpError(503)) : good?.(address));
+    const noaa = new NOAAService({ maxRetries: 3 });
+
+    expect(await near(noaa, ANCHORAGE)).toEqual({ ids: [], failed: true });
+    expect(asked).toBe(1);
+    expect((await near(noaa, ANCHORAGE)).ids).toEqual(['PAMR', 'PALH', 'PANC']);
+    expect(asked).toBe(2);
+  });
+
   it('never retries, whatever the retry count of the service', async () => {
     route([[/^\/points\//, { status: 503 }]]);
     const noaa = new NOAAService({ maxRetries: 3 });
@@ -260,9 +290,9 @@ describe('NOAAService.getOfficeStations', () => {
 // --- get_current_conditions, get_weather_summary ---------------------------
 
 const NOTE_PAMR_MI =
-  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.*';
+  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point, elevation 138ft.*';
 const NOTE_PAMR_KM =
-  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 2.7 km from the requested point.*';
+  '*NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 2.7 km from the requested point, elevation 42m.*';
 const NO_LIST = 'NWS gives no station list for this point';
 const MODEL_NOTE =
   '*NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.*';
@@ -395,11 +425,15 @@ describe('current conditions from the nearest office station', () => {
   });
 
   it.each([
-    ['stale', report('PAMR', 361), /^\*Nearest station \(PAMR\) has not reported since .*; showing Anchorage.* \(PALH\), 3\.\d mi from the requested point, instead\.\*$/],
+    ['stale', report('PAMR', 361), /^\*Nearest station \(PAMR\) has not reported since .*; showing Anchorage.* \(PALH\), 3\.\d mi from the requested point, elevation 72ft, instead\.\*$/],
     ['without a temperature', report('PAMR', 5, NO_TEMPERATURE), /^\*Nearest station \(PAMR\) gave no temperature; showing .* \(PALH\), 3\.\d mi/],
     ['without any reading', report('PAMR', 5, NOTHING), /^\*Nearest station \(PAMR\) gave no temperature, dew point, wind speed or pressure; showing .* \(PALH\), 3\.\d mi/],
     ['without a time', report('PAMR', 5, { timestamp: null }), /^\*Nearest station \(PAMR\) gave no readable observation time; showing .* \(PALH\), 3\.\d mi/],
-    ['a failed request', null, /^\*No report could be read from the nearest station \(PAMR\); showing .* \(PALH\), 3\.\d mi/],
+    ['a failed request', null, /^\*Nearest station \(PAMR\) gave no usable report; showing .* \(PALH\), 3\.\d mi/],
+    ['from another station', report('PADQ', 5), /^\*Nearest station \(PAMR\) gave no usable report; showing .* \(PALH\), 3\.\d mi/],
+    ['from tomorrow', report('PAMR', -24 * 60), /^\*Nearest station \(PAMR\) gave no usable report; showing .* \(PALH\), 3\.\d mi/],
+    ['30 seconds over 6 hours old', report('PAMR', 360.49), /^\*Nearest station \(PAMR\) has not reported since .* \(PALH\), 3\.\d mi/],
+    ['with a blank unit', report('PAMR', 5, { temperature: { value: 50, unitCode: '' } }), /^\*Nearest station \(PAMR\) gave no temperature; showing .* \(PALH\), 3\.\d mi/],
   ])('nearest report %s: the next station, with one note that has its distance', async (_name, pamr, note) => {
     const table: Record<string, unknown> = { PALH: report('PALH', 5, { temperature: { unitCode: 'wmoUnit:degC', value: -9 } }) };
     route([...EMPTY_GRID, ...OFFICE_OK, ...reports(pamr === null ? table : { PAMR: pamr, ...table })]);
@@ -413,6 +447,52 @@ describe('current conditions from the nearest office station', () => {
   });
 
   it.each([
+    ['exactly 6 hours old', 360, '6 hours ago'],
+    ['5 minutes ahead of our clock', -5, 'just now'],
+  ])('a report %s is shown', async (_name, minutes, age) => {
+    route([...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: report('PAMR', minutes) })]);
+    const text = await callCurrent({ ...ANCHORAGE, units: 'imperial' }, fakes());
+    expect(text).toContain(`(${age})`);
+    expect(stationNotes(text)).toEqual([NOTE_PAMR_MI]);
+  });
+
+  it('a farther station is judged by its exact age too', async () => {
+    route([
+      ...EMPTY_GRID, ...OFFICE_OK,
+      ...reports({ PAMR: report('PAMR', 5, NOTHING), PALH: report('PALH', 360.49), PANC: report('PANC', 20) }),
+    ]);
+    const text = await callCurrent({ ...ANCHORAGE, units: 'imperial' }, fakes());
+    expect(text).toContain('(PANC)');
+    expect(text).not.toContain('PALH');
+  });
+
+  it('a report of 0 °C that names no station is shown under the code that was asked', async () => {
+    const zero = report('PAMR', 5, { station: undefined, temperature: { value: 0, unitCode: 'wmoUnit:degC' } });
+    route([...EMPTY_GRID, ...OFFICE_OK, ...reports({ PAMR: zero })]);
+    const text = await callCurrent({ ...ANCHORAGE, units: 'metric' }, fakes());
+    expect(lines(text)[2]).toBe('**Station:** PAMR');
+    expect(text).toContain('**Temperature:** 0°C');
+  });
+
+  it('the recent list gives only a report of the station that was asked, and none from the future', async () => {
+    route([
+      ...EMPTY_GRID, ...OFFICE_OK,
+      ['/stations/PAMR/observations/latest', { body: report('PAMR', 5, NOTHING) }],
+      [/^\/stations\/PAMR\/observations/, {
+        body: { features: [report('PAMR', -600), report('PADQ', 10), report('PAMR', 50, { temperature: { value: -20, unitCode: 'wmoUnit:degC' } })] },
+      }],
+    ]);
+    const text = await callCurrent({ ...ANCHORAGE, units: 'metric' }, fakes());
+    expect(text).toContain('**Temperature:** -20°C');
+    expect(text).toContain('(50 minutes ago)');
+    expect(text).toContain('stations/PAMR');
+  });
+
+  it.each([
+    ['30 seconds over 6 hours old', (id: string) => report(id, 360.49)],
+    ['from tomorrow', (id: string) => report(id, -24 * 60)],
+    ['from another station', () => report('PADQ', 5)],
+    ['with a blank unit', (id: string) => report(id, 5, { temperature: { value: 50, unitCode: '' } })],
     ['too old', (id: string) => report(id, 361)],
     ['without a temperature', (id: string) => report(id, 5, NO_TEMPERATURE)],
     ['without any reading', (id: string) => report(id, 5, NOTHING)],

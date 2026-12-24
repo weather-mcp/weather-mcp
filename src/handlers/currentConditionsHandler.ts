@@ -74,7 +74,16 @@ import {
 } from '../utils/thermalStress.js';
 import { isSunUp } from '../utils/astronomy.js';
 import { milesToKm } from '../utils/distance.js';
-import { OFFICE_STATION_RESERVE_MS, officeStationNote, stationDistanceKm } from '../utils/officeStations.js';
+import {
+  OFFICE_STATION_BUDGET_MS,
+  OFFICE_STATION_RESERVE_MS,
+  isReportOfStation,
+  isUsableOfficeTemperature,
+  officeReportAge,
+  officeStationNote,
+  stationDistanceKm,
+  stationElevationM
+} from '../utils/officeStations.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import {
@@ -603,12 +612,6 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
   return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
 }
 
-/** Would this report's Temperature line print a number? */
-function hasDisplayableTemperature(observation: ObservationResponse, prefs: UnitPreferences): boolean {
-  const { temperature } = observation.properties;
-  return extractValue(temperature) !== null && displayableTemperatureQV(temperature, prefs) !== undefined;
-}
-
 /**
  * One line of the NOAA path's Recent Precipitation section, or an empty string
  * when the report holds no usable amount for the period.
@@ -694,6 +697,11 @@ async function formatNOAACurrentConditions(
   // Our own field names, over every body the walk reads. Logged once, below.
   const unreadableFields = new Set<string>();
 
+  // An office station's report must be its own and not from the future.
+  const isOfficeReport = (obs: ObservationResponse, stationId: string): boolean =>
+    isReportOfStation(obs?.properties, stationId) &&
+    (!isUsableObservationMember(obs) || officeReportAge(obs.properties.timestamp, now) !== 'future');
+
   // Read one station's report. `null` means its latest observation could not be
   // fetched.
   const readReport = async (stationId: string): Promise<StationReport | null> => {
@@ -723,6 +731,7 @@ async function formatNOAACurrentConditions(
         const members: unknown = list?.features;
         const entries = (Array.isArray(members) ? (members as unknown[]) : [])
           .filter(isUsableObservationMember)
+          .filter(entry => !fromOffice || isOfficeReport(entry, stationId))
           .map(readableObservation);
         entries.forEach(entry => entry.unreadable.forEach(field => unreadableFields.add(field)));
         const usable = pickUsableObservation(entries.map(entry => entry.observation));
@@ -751,29 +760,39 @@ async function formatNOAACurrentConditions(
     return { observation: obs, unreadable, latestUndated };
   };
 
-  // Office stations share one time limit over all their reads, fixed here: what the call has left,
-  // less the reserve of the fallback. A nested budget replaces the outer one, so each read takes the
-  // smaller of the two. Outside a tool call there is no limit.
-  const remainingAtWalk = fromOffice ? remainingToolBudgetMs() : undefined;
-  const officeReadsEndAt = remainingAtWalk === undefined
-    ? undefined
-    : performance.now() + remainingAtWalk - OFFICE_STATION_RESERVE_MS;
-  const readStation = async (stationId: string): Promise<StationReport | null> => {
+  // Office stations share one time limit over all their reads, fixed here: 6 s, so that later sections
+  // of a summary keep their time when the fallback is slow too, and never the reserve of the fallback.
+  // A nested budget replaces the outer one, so each read takes the smaller of the two.
+  const officeReadsEndAt = fromOffice
+    ? performance.now() +
+      Math.min(OFFICE_STATION_BUDGET_MS, (remainingToolBudgetMs() ?? Infinity) - OFFICE_STATION_RESERVE_MS)
+    : undefined;
+  const readInTime = async (stationId: string): Promise<StationReport | null> => {
     if (officeReadsEndAt === undefined) {
       return readReport(stationId);
     }
     const left = Math.min(officeReadsEndAt - performance.now(), remainingToolBudgetMs() ?? Infinity);
     return left <= 0 ? null : runWithToolBudget(left, () => readReport(stationId));
   };
+  const readStation = async (stationId: string): Promise<StationReport | null> => {
+    const report = await readInTime(stationId);
+    return report !== null && fromOffice && !isOfficeReport(report.observation, stationId) ? null : report;
+  };
 
   // Does a fresh report answer the question? With a normal list any core reading does.
   const lacksReading = (obs: ObservationResponse): boolean =>
-    isObservationCoreEmpty(obs.properties) || (fromOffice && !hasDisplayableTemperature(obs, prefs));
+    isObservationCoreEmpty(obs.properties) || (fromOffice && !isUsableOfficeTemperature(obs.properties.temperature));
 
   // Age of a dated report. Future-dated observations (clock skew) are treated
   // as current.
   const ageInMinutes = (obs: ObservationResponse): number =>
     Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
+
+  // Is a dated report recent enough? An office station is judged by its exact age.
+  const isRecent = (obs: ObservationResponse, ageMinutes: number): boolean =>
+    fromOffice
+      ? officeReportAge(obs.properties.timestamp, now) === 'fresh'
+      : ageMinutes <= staleAcceptanceMinutes;
 
   // Walk the gridpoint's stations (nearest first). A fetch error skips to the
   // next station without consuming a retry attempt — the pre-existing error
@@ -838,7 +857,7 @@ async function formatNOAACurrentConditions(
     }
     const ageMinutes = ageInMinutes(obs);
     const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable };
-    if (ageMinutes <= staleAcceptanceMinutes) {
+    if (isRecent(obs, ageMinutes)) {
       if (lacksReading(obs)) {
         held = candidate;
         laterStations = listed.slice(index + 1);
@@ -887,7 +906,7 @@ async function formatNOAACurrentConditions(
         }
         const { observation, unreadable } = report;
         const ageMinutes = ageInMinutes(observation);
-        if (ageMinutes <= staleAcceptanceMinutes) {
+        if (isRecent(observation, ageMinutes)) {
           return { observation, station, ageMinutes, unreadable };
         }
       } catch {
@@ -965,9 +984,12 @@ async function formatNOAACurrentConditions(
   const pickedId = displayId(picked.station);
   const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;
   const pickedKm = stationDistanceKm(picked.station, latitude, longitude);
+  // An office station can lie in a valley below the point, so its height is given too
+  const pickedElevationM = fromOffice ? stationElevationM(picked.station) : null;
+  const elevationText = pickedElevationM === null ? '' : `, elevation ${formatElevationFromM(pickedElevationM, prefs)}`;
   const distancePhrase = pickedKm === null || !Number.isFinite(pickedKm)
     ? ''
-    : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point,`;
+    : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point${elevationText},`;
   const showing = `showing ${chosenName}${distancePhrase} instead.*`;
   if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
     substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; ${showing}`;
@@ -988,17 +1010,23 @@ async function formatNOAACurrentConditions(
     const heldLabel = held.station === nearest ? 'Nearest station' : 'A nearer station';
     substitutionNote = `*${heldLabel} (${displayId(held.station)}) gave no ${missing}; ${showing}`;
   } else if (nearestUnreadable && picked.station !== nearest) {
-    substitutionNote = `*No report could be read from the nearest station (${nearestId}); ${showing}`;
+    substitutionNote = fromOffice
+      ? `*Nearest station (${nearestId}) gave no usable report; ${showing}`
+      : `*No report could be read from the nearest station (${nearestId}); ${showing}`;
   }
   // Every office station has a usable position, so the distance is always there
   if (substitutionNote === '' && fromOffice && pickedKm !== null) {
-    substitutionNote = officeStationNote(picked.station.properties, formatDistanceFromKm(pickedKm, prefs));
+    substitutionNote = officeStationNote(
+      picked.station.properties,
+      `${formatDistanceFromKm(pickedKm, prefs)} from the requested point${elevationText}`
+    );
   }
 
   // Format current conditions
   let output = `# Current Weather Conditions\n\n`;
   // A station field that could not be read is named from the station list.
-  const stationShown = picked.unreadable.includes('station')
+  // So is an office station whose report names none.
+  const stationShown = picked.unreadable.includes('station') || (fromOffice && !singleLineText(props.station))
     ? picked.station.properties.stationIdentifier
     : props.station;
   output += `**Station:** ${stationShown}\n`;
