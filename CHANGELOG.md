@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.0] - 2026-12-24
+
 ### Added
 
 - **The rest of today in the space weather outlook.** The Kp outlook of `get_space_weather` began with tomorrow, so a storm forecast for later today was not in the answer. Its first line is now the rest of the current UTC day, with NOAA's forecast scale for the whole day. When NOAA's file does not give some or all of the periods left, the line says so.
@@ -4822,7 +4824,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...HEAD
+[1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
 [1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
 [1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
 [1.100.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...v1.100.18
