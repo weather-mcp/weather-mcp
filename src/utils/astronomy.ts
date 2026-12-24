@@ -104,6 +104,14 @@ function toZoned(time: Astronomy.AstroTime | null, zone: string): DateTime | nul
 }
 
 /**
+ * The first instant of the calendar date that holds `date`. Where the clocks go back from 01:00 to
+ * midnight (Havana, the Azores) the date has two midnights, and `startOf('day')` can give the second.
+ */
+function firstInstantOfDay(date: DateTime): number {
+  return Math.min(...date.startOf('day').getPossibleOffsets().map(midnight => midnight.toMillis()));
+}
+
+/**
  * Compute moon phase, moonrise/moonset, and civil/nautical/astronomical
  * dawn+dusk for the calendar day containing `date` (in `date`'s zone) at the
  * given coordinates.
@@ -120,13 +128,13 @@ export function computeDayAstronomy(
   const dayStart = date.startOf('day');
   const noon = dayStart.plus({ hours: 12 });
   const observer = new Astronomy.Observer(latitude, longitude, 0);
-  const startTime = new Astronomy.AstroTime(dayStart.toJSDate());
+  const dayStartMs = firstInstantOfDay(date);
+  const startTime = new Astronomy.AstroTime(new Date(dayStartMs));
   const noonTime = new Astronomy.AstroTime(noon.toJSDate());
 
   // The searches cover this local day and nothing after it. When the clocks change, a local day has 23, 24.5
   // or 25 hours, so its length comes from the calendar. The library drops an event later than this limit.
-  const nextDayStart = dayStart.plus({ days: 1 }).startOf('day');
-  const dayLength = (nextDayStart.toMillis() - dayStart.toMillis()) / 86_400_000;
+  const dayLength = (firstInstantOfDay(dayStart.plus({ days: 1 })) - dayStartMs) / 86_400_000;
 
   // Moon phase + illumination at local noon
   const phaseAngle = Astronomy.MoonPhase(noonTime);

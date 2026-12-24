@@ -319,6 +319,43 @@ describe('days on which the clocks change', () => {
     expect(block).not.toContain('polar');
   });
 
+  describe('the clocks change at midnight', () => {
+    const HAVANA = { lat: 23.1136, lon: -82.3666, zone: 'America/Havana' };
+    const at = (place: { lat: number; lon: number }, date: DateTime): ReturnType<typeof computeDayAstronomy> =>
+      computeDayAstronomy(place.lat, place.lon, date);
+
+    // 01:00 becomes 00:00, so 1 November 2026 starts at 04:00 UTC and has a second midnight at 05:00 UTC
+    it.each(['2026-11-01T04:00:00Z', '2026-11-01T05:00:00Z', '2026-11-01T17:00:00Z'])(
+      'two midnights, the date taken from %s: the moonrise of the first hour', instant => {
+        const day = at(HAVANA, DateTime.fromISO(instant, { zone: HAVANA.zone }));
+        expect(day.moonrise?.toFormat('yyyy-MM-dd HH:mm ZZ')).toBe('2026-11-01 00:18 -04:00');
+      });
+
+    it('the day before does not take that moonrise', () => {
+      const day = at(HAVANA, DateTime.fromISO('2026-10-31', { zone: HAVANA.zone }));
+      expect(day.moonrise?.toISODate() ?? '2026-10-31').toBe('2026-10-31');
+      expect(day.moonrise?.toFormat('HH:mm')).not.toBe('00:18');
+    });
+
+    // No midnight at all: these dates start at 01:00
+    it.each([
+      ['Beirut', 33.8938, 35.5018, 'Asia/Beirut', '2022-03-27'],
+      ['Asuncion', -25.2637, -57.5759, 'America/Asuncion', '2023-10-01']
+    ])('no midnight in %s: every time belongs to its date, on it and on the days beside it', (_name, lat, lon, zone, date) => {
+      const start = DateTime.fromISO(date, { zone });
+      expect(start.startOf('day').hour).toBe(1);
+      for (const offset of [-1, 0, 1]) {
+        const local = start.plus({ days: offset });
+        const day = at({ lat, lon }, local);
+        for (const field of TIME_FIELDS) {
+          expect(day[field]?.toISODate() ?? local.toISODate(), field).toBe(local.toISODate());
+        }
+        expect(day.civilDawn).not.toBeNull();
+        expect(day.civilDusk).not.toBeNull();
+      }
+    });
+  });
+
   it('control: an ordinary day keeps its eight times', () => {
     const day = dayAt('New York', '2026-12-24');
     expect(TIME_FIELDS.map(field => day[field]?.toFormat('HH:mm'))).toEqual([
