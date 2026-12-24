@@ -545,21 +545,25 @@ const ALLOWED: Record<string, number> = {
 };
 
 /**
- * Every place that names the tool, outside whole comment lines and three forms that are code: the bare
- * name in single quotes, a definition key, and `TOOL_METADATA.get_alerts`. A bare name in backticks
- * counts. A comment at the end of a line of code counts too, which is a false alarm on the safe side.
+ * Every place that names the tool, outside block comments, whole `//` lines and three forms that are
+ * code: a string that is only the name in single quotes, a definition key, and `TOOL_METADATA.get_alerts`.
+ * A bare name in backticks counts. A comment after code on a line counts too, which is a false alarm on
+ * the safe side. Not seen: the name in single quotes on an inner line of a template string of several lines.
  */
 function placesNaming(source: string): Array<{ line: number; text: string }> {
   const places: Array<{ line: number; text: string }> = [];
   let inComment = false;
   source.split(/\r?\n/).forEach((text, index) => {
+    let code = text;
     if (inComment || /^[ \t]*\/\*/.test(text)) {
-      inComment = !text.includes('*/');
-      return;
+      const end = text.indexOf('*/');
+      inComment = end === -1;
+      if (inComment) return;
+      code = text.slice(end + 2);
     }
-    if (/^[ \t]*\/\//.test(text)) return;
-    const rest = text
-      .replaceAll("'get_alerts'", '')
+    if (/^[ \t]*\/\//.test(code)) return;
+    const rest = code
+      .replace(/"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*'/g, (literal) => (literal === "'get_alerts'" ? '' : literal))
       .replace(/^[ \t]*get_alerts:/, '')
       .replaceAll('TOOL_METADATA.get_alerts', '');
     for (let i = 1; i < rest.split('get_alerts').length; i++) places.push({ line: index + 1, text: text.trim() });
@@ -572,12 +576,19 @@ describe('a sentence that names get_alerts stands only where the tool list is re
     for (const text of ["'Call `get_alerts` for the text'", "'use get_alerts for warnings'", '`${a} get_alerts(${b})`', '`get_alerts`']) {
       expect(placesNaming(`const a = ${text};`), text).toHaveLength(1);
     }
+    for (const line of [
+      `output += "Call 'get_alerts' for warnings.";`,
+      '/* Warnings */ output += "Call get_alerts for warnings.";',
+    ]) {
+      expect(placesNaming(line), line).toHaveLength(1);
+    }
     for (const code of [
       '// use get_alerts',
       '  /** use get_alerts */',
       "call('get_alerts');",
       '  get_alerts: {',
       '...TOOL_METADATA.get_alerts,',
+      "/* get_alerts */ call('get_alerts');",
     ]) {
       expect(placesNaming(code), code).toEqual([]);
     }
