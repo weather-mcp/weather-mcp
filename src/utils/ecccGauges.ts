@@ -221,7 +221,10 @@ export function selectNearestStations(
       inRadius.push({ ...station, distanceKm });
     }
   }
-  inRadius.sort((a, b) => a.distanceKm - b.distanceKm || a.stationNumber.localeCompare(b.stationNumber));
+  // Code-unit order, not localeCompare: the same order on every computer.
+  inRadius.sort(
+    (a, b) => a.distanceKm - b.distanceKm || (a.stationNumber < b.stationNumber ? -1 : a.stationNumber > b.stationNumber ? 1 : 0)
+  );
   const seen = new Set<string>();
   const distinct = inRadius.filter(({ stationNumber }) => {
     if (seen.has(stationNumber)) return false;

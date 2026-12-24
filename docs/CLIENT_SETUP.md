@@ -546,7 +546,7 @@ The first three checks apply to the JSON route. If you installed the bundle, ski
 
 - **Recent dates (last 7 days):** Ensure you're using US coordinates
 - **Older dates (>7 days):** Should work globally back to 1940
-- **Very recent (last 5 days):** May not be available in archival data yet due to 5-day delay
+- **Very recent (last few days):** The archive has values up to the present hour, and the newest can still change
 
 ---
 

@@ -243,6 +243,10 @@ describe('selectNearestStations', () => {
     expect(r.stations.map((s) => s.stationNumber)).toEqual(['NEAR', 'A', 'B']);
     expect(r.stations[0]!.distanceKm).toBeCloseTo(0, 5);
   });
+  it('breaks a tie by code unit, not by the language of the computer', () => {
+    const r = selectNearestStations([st('a1', 51.1, -114.0), st('B1', 51.1, -114.0)], 51.05, -114.0, 25, 10);
+    expect(r.stations.map((s) => s.stationNumber)).toEqual(['B1', 'a1']);
+  });
   it('counts from the full set when max trims', () => {
     const r = selectNearestStations(list, 51.05, -114.0, 25, 1);
     expect(r.stations).toHaveLength(1);
