@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The "5-day delay" in the rest of the documentation.** v1.102.1 corrected the error text and the client guide. The other pages now also say that it has values up to the present hour, and that the newest can still change.
 - **One request fewer near the Canadian border.** `get_air_quality` no longer asks Environment Canada for its list of communities when a saved or geocoded place is known to be outside Canada, such as Detroit. The answer does not change.
 
+### Changed
+
+- **A smaller npm package.** It no longer holds the source maps, which point at files that the package does not have, nor the contributor commands for weather sources. It has about half as many files. No answer of the server changes.
+
 ## [1.102.2] - 2026-12-24
 
 ### Fixed

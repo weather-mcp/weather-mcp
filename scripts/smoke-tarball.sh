@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Installs a packed tarball into an empty consumer and checks both entries as a user would.
+# First it checks the file list: both entries, no source maps, nothing from dist/sources.
 # Usage: smoke-tarball.sh [path/to/package.tgz]
 #   No argument: packs this checkout. Run `npm run build` first: npm pack runs no build here.
 #   With an argument: smokes that file, packs nothing, and never deletes, moves or rewrites it.
@@ -54,6 +55,21 @@ else
     exit 1
   fi
   TARBALL="${TARBALLS[0]}"
+fi
+
+# What ships: both entries, and neither source maps (they point at src/, which is not in the
+# package) nor dist/sources (offline contributor commands; the server does not import it).
+tar -tzf "$TARBALL" >"$WORK/files.txt"
+for entry in package/dist/index.js package/dist/http.js; do
+  if ! grep -qxF "$entry" "$WORK/files.txt"; then
+    echo "smoke-tarball: the tarball has no $entry" >&2
+    exit 1
+  fi
+done
+if grep -E '\.map$|^package/dist/sources/' "$WORK/files.txt" >"$WORK/unwanted.txt"; then
+  echo "smoke-tarball: the tarball holds files that should not ship:" >&2
+  head -n 5 "$WORK/unwanted.txt" >&2
+  exit 1
 fi
 
 (
