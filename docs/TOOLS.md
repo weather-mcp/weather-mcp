@@ -3221,7 +3221,7 @@ tools to call and how to report. It calls no tool and makes no upstream request 
   cannot blur where it ends.
 - **Instructions.** One ASCII paragraph: how to pass a location, to prefer `get_weather_summary` for a
   general question, that units follow the server's settings, and that `get_alerts` is the tool for
-  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing. It also says an answer may list more than one source, and a no-warnings line speaks only for its own source.
+  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing. It also says an answer may list more than one source, and a no-warnings line speaks only for its own source. When `ENABLED_TOOLS` leaves out `get_alerts`, the instructions and the notes in other answers that name the tool send the reader to an official website or the national weather service instead.
 - **Cost.** Prompts and instructions are not part of `tools/list`, so its size is unchanged.
 - **Privacy.** A prompt request is logged with its name and argument names only, never a value.
 
