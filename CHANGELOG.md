@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One request fewer near the Canadian border.** `get_air_quality` no longer asks Environment Canada for its list of communities when a saved or geocoded place is known to be outside Canada, such as Detroit. The answer does not change.
 - **Real station reports for south and west Alaska.** NWS gives no station list for Anchorage, Kodiak, Bethel, Unalaska and the rest of that area, so current conditions came from a model there, and `source: "noaa"` was an error. The server now asks for the stations of the NWS forecast office and shows the nearest one within 25 km (15.5 mi), with its name, its distance, its height and the time of its report. A station that is farther away, has had no report for 6 hours or gives no temperature is not used: the answer is then the model with its note, as before. Recent past weather still comes from the Open-Meteo archive there. Nothing changes at a place that has a station list.
 
+### Changed
+
+- **Internal:** tests now cover some paths of the alert, lightning, wildfire, sign-in and saved-location code that none reached before, and nine more files have a coverage floor.
+
 ## [1.102.2] - 2026-12-24
 
 ### Fixed
