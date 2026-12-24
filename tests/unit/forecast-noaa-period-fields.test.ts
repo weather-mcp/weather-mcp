@@ -620,6 +620,13 @@ describe('include_normals compares only a temperature in the unit of the normals
       expect(text).not.toContain('Departure:**');
     });
 
+    it('a first day with no temperature: a later day period of the same date does not stand in', async () => {
+      const later = { ...DAY_US, name: 'This Afternoon', startTime: '2026-07-15T14:00:00-07:00', temperature: 99 };
+      const text = await render([{ ...DAY_US, temperature: null }, later, NIGHT_US], TWO_DAYS);
+      expect(text).not.toContain('**High Departure:**');
+      expect(text).toContain('**Low Departure:** +8°F');
+    });
+
     it('two empty entries, then the next night: the high only', async () => {
       const night = { ...NEXT_NIGHT, temperature: 80 };
       const text = await render([DAY_US, null, null, night], TWO_DAYS);

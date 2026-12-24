@@ -1436,11 +1436,10 @@ async function formatNOAAForecast(
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
   }
-  // Only when `full` would show more hours: the cap cuts the hours asked for, and past it stands an entry
-  // that this request prints. An entry left out below is no reason to ask for more.
+  // Only when `full` would show more hours, which is what this selection counts: `full` lists at most the
+  // hours asked for, and an entry left out below is no reason to ask for more.
   if (
     granularity === 'hourly' && detail !== 'full' &&
-    Math.min(publishedPeriods.length, days * 24) > entryLimit &&
     selectPeriods(entries, days * 24, view).shown.length > periods.length
   ) {
     // When the horizon line rendered, the cap note must not promise a full
