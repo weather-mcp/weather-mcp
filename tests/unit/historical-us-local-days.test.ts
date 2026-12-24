@@ -33,6 +33,7 @@ import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js'
 import { resolveObservedDaysSection } from '../../src/handlers/observedDaysSection.js';
 import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { resolveStormReportsSection } from '../../src/handlers/stormReportsSection.js';
+import { logger } from '../../src/utils/logger.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 
 const DENVER = { latitude: 39.7392, longitude: -104.9903 };
@@ -278,6 +279,61 @@ describe('D4: a repeated hour names its zone', () => {
       '## Mar 14, 2027, 1:55 AM',
       '## Mar 14, 2027, 3:05 AM',
     ]);
+  });
+});
+
+describe('D5: humidity and pressure', () => {
+  /** The rows of one observation that has these properties, and the features that NOAA gave. */
+  async function row(properties: Record<string, unknown>, args: Record<string, unknown> = {}) {
+    const features = [{ properties: { timestamp: '2026-12-21T06:55:00Z', ...properties } }];
+    const text = await ask(makeSpies(features), '2026-12-24T04:00:00Z', { ...DENVER, ...days('2026-12-20'), ...args });
+    const from = text.indexOf('## Dec 20, 2026, 11:55 PM\n');
+    expect(from).toBeGreaterThan(-1);
+    return { block: text.slice(from, text.indexOf('\n\n', from)).split('\n').slice(1), features };
+  }
+  const FULL = {
+    temperature: { value: 5, unitCode: 'wmoUnit:degC' },
+    textDescription: 'Clear',
+    windSpeed: { value: 10, unitCode: 'wmoUnit:km_h-1' },
+    relativeHumidity: { value: 23.6, unitCode: 'wmoUnit:percent' },
+    seaLevelPressure: { value: 100237, unitCode: 'wmoUnit:Pa' },
+  };
+
+  it('both lines follow the wind, imperial and metric', async () => {
+    expect((await row(FULL)).block).toEqual([
+      '- **Temperature:** 41°F', '- **Conditions:** Clear', '- **Wind:** 6 mph', '- **Humidity:** 24%', '- **Pressure:** 29.60 inHg',
+    ]);
+    expect((await row(FULL, { units: 'metric', time_format: '12h' })).block).toEqual([
+      '- **Temperature:** 5°C', '- **Conditions:** Clear', '- **Wind:** 10 km/h', '- **Humidity:** 24%', '- **Pressure:** 1002 hPa',
+    ]);
+  });
+
+  it('a missing value prints no line, and 0 is a value', async () => {
+    const base = { textDescription: 'Clear' };
+    expect((await row(base)).block).toEqual(['- **Conditions:** Clear']);
+    expect((await row({ ...base, relativeHumidity: { value: null }, seaLevelPressure: { value: null } })).block).toEqual(['- **Conditions:** Clear']);
+    expect((await row({ ...base, relativeHumidity: { value: 0 } })).block).toEqual(['- **Conditions:** Clear', '- **Humidity:** 0%']);
+  });
+
+  it('only the sea-level pressure is read', async () => {
+    const barometricPressure = { value: 101325, unitCode: 'wmoUnit:Pa' };
+    expect((await row({ barometricPressure, seaLevelPressure: { value: null }, textDescription: 'Clear' })).block).toEqual(['- **Conditions:** Clear']);
+    expect((await row({ barometricPressure, seaLevelPressure: FULL.seaLevelPressure })).block).toEqual(['- **Pressure:** 29.60 inHg']);
+  });
+
+  it('a value of the wrong type prints no line and is named in the one warn', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      const bad = { textDescription: 'Clear', relativeHumidity: { value: '24' }, seaLevelPressure: { value: '100237' } };
+      const { block, features } = await row(bad);
+      expect(block).toEqual(['- **Conditions:** Clear']);
+      expect(warn.mock.calls).toEqual([
+        ['NOAA observation fields could not be read; treated as absent', { service: 'NOAA', fields: ['relativeHumidity', 'seaLevelPressure'] }],
+      ]);
+      expect(features).toEqual([{ properties: { timestamp: '2026-12-21T06:55:00Z', ...bad } }]); // the cached list (G7)
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

@@ -589,6 +589,16 @@ export async function handleGetHistoricalWeather(
           output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
         }
 
+        if (props.relativeHumidity?.value != null) {
+          output += `- **Humidity:** ${Math.round(props.relativeHumidity.value)}%\n`;
+        }
+
+        // Sea-level pressure, as in the Open-Meteo rows; NOAA sends it in pascals. Never
+        // `barometricPressure`, which is another quantity.
+        if (props.seaLevelPressure?.value != null) {
+          output += `- **Pressure:** ${formatPressureFromPa(props.seaLevelPressure.value, prefs)}\n`;
+        }
+
         output += `\n`;
       }
 
