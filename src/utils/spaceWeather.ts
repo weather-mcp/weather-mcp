@@ -9,8 +9,13 @@
  *
  * A `time_tag` carries no zone on the live file; it is read by components as UTC, never
  * through `new Date(string)` (G162).
+ *
+ * The outlook has two parts: the rest of the current UTC day (`restOfTodayKp`), then the
+ * complete later days (`kpOutlookDays`). A period of today that the file does not give is
+ * stated, never read as quiet (G4).
  */
 
+import { singleLineText } from './upstreamText.js';
 import { formatZulu } from './zuluTime.js';
 
 export const OVATION_LON_COUNT = 360;
@@ -86,6 +91,20 @@ export interface OutlookDay {
   date: string;
   maxKp: number;
   maxRow: KpRow;
+}
+
+/** The 3-hour periods of the current UTC day that are not over and that the "now" line does not show. */
+export interface RestOfToday {
+  /** The current UTC day, `YYYY-MM-DD`. */
+  date: string;
+  /** The start of the first period covered. */
+  fromMs: number;
+  /** Periods from `fromMs` to 24:00Z, at least 1. */
+  periodsLeft: number;
+  /** How many of them have a row at their own start time; a repeat or an off-schedule row adds none. */
+  periodsGiven: number;
+  /** The highest row that overlaps the window; undefined when the file gives none. */
+  maxRow: KpRow | undefined;
 }
 
 /** One input of a section: its value, or the fixed reason it could not be had. */
@@ -276,10 +295,13 @@ export function currentKp(rows: KpRow[], nowMs: number): KpRow | undefined {
   return best;
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
 function utcDateKey(ms: number): string {
   const d = new Date(ms);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -296,7 +318,7 @@ function isKpBlockStart(ms: number): boolean {
  * The UTC dates today+1 .. today+3 (the "3-Day" heading) that hold all eight predicted
  * blocks, each on the 3-hour grid. A partial day is not a day: the maximum of one block
  * is not a day's maximum, and a day holding an off-schedule row is not complete (SW-1).
- * Per day, the maximum Kp and the earliest block that holds it.
+ * Per day, the maximum Kp and the earliest block that holds it. Today is `restOfTodayKp`.
  */
 export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
   const todayStart = Date.parse(`${utcDateKey(nowMs)}T00:00:00Z`);
@@ -341,6 +363,45 @@ export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
   }
   days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return days;
+}
+
+/**
+ * The rest of the current UTC day: the periods that are not over, less the one that the "now"
+ * line shows. `currentKp` is called here, so the two cannot disagree: with no current row, the
+ * period in progress belongs here. Undefined when no period is left.
+ *
+ * Any kind of row counts, because NOAA marks today's coming periods `estimated` at times. A
+ * repeated or off-schedule row can raise the maximum and never fills a period. On a tie the
+ * earliest row wins, except that a row with storm words wins over one without.
+ */
+export function restOfTodayKp(rows: KpRow[], nowMs: number): RestOfToday | undefined {
+  const date = utcDateKey(nowMs);
+  const dayStart = Date.parse(`${date}T00:00:00Z`);
+  const dayEnd = dayStart + DAY_MS;
+  const inProgress = dayStart + Math.floor((nowMs - dayStart) / KP_BLOCK_MS) * KP_BLOCK_MS;
+  const nowRow = currentKp(rows, nowMs);
+  const fromMs = nowRow?.startMs === inProgress ? inProgress + KP_BLOCK_MS : inProgress;
+  if (fromMs >= dayEnd) {
+    return undefined;
+  }
+  const given = new Set<number>();
+  let maxRow: KpRow | undefined;
+  for (const row of rows) {
+    if (row === nowRow || row.startMs >= dayEnd || row.startMs + KP_BLOCK_MS <= fromMs) {
+      continue;
+    }
+    if (isKpBlockStart(row.startMs)) {
+      given.add(row.startMs);
+    }
+    if (
+      maxRow === undefined ||
+      row.kp > maxRow.kp ||
+      (row.kp === maxRow.kp && gWordsForRow(maxRow) === undefined && gWordsForRow(row) !== undefined)
+    ) {
+      maxRow = row;
+    }
+  }
+  return { date, fromMs, periodsLeft: (dayEnd - fromMs) / KP_BLOCK_MS, periodsGiven: given.size, maxRow };
 }
 
 export const G_WORDS: Record<string, string> = {
@@ -608,12 +669,49 @@ export function formatGeomagneticSection(
   return `## ${GEOMAGNETIC_HEADING}\n\n${lines.join('\n')}`;
 }
 
-export function formatOutlookSection(days: Part<OutlookDay[]>, scales: Part<SwpcScales>): string {
+/** The Kp half of the rest-of-today line. A period that the file does not give is stated (G4). */
+function restOfTodayKpText(rest: RestOfToday): string {
+  if (rest.maxRow === undefined) {
+    return "no predicted Kp in NOAA's file — not an all-clear";
+  }
+  const words = gWordsForRow(rest.maxRow);
+  const text = `max Kp ${rest.maxRow.kp.toFixed(2)}${words === undefined ? '' : ` — ${words}`}`;
+  const missing = rest.periodsLeft - rest.periodsGiven;
+  if (missing <= 0) {
+    return text;
+  }
+  const periods = rest.periodsLeft === 1 ? 'period' : 'periods';
+  const others = missing === 1 ? 'the other' : 'the others';
+  return `${text}, from ${rest.periodsGiven} of the ${rest.periodsLeft} ${periods} left; NOAA's file does not give ${others}`;
+}
+
+/**
+ * The first line of the outlook. NOAA gives one forecast scale and one set of chances for the
+ * whole day, so the line says so. The scale's text is cleaned to one line here (G203).
+ */
+function restOfTodayLine(rest: RestOfToday, scales: Part<SwpcScales>): string {
+  const entry = scales.ok ? scales.value.forecastByDate.get(rest.date) : undefined;
+  const scaleText = scales.ok
+    ? formatPublishedG(entry === undefined ? undefined : { ...entry, text: singleLineText(entry.text) })
+    : failureLine(scales.reason);
+  const from = `${pad2(new Date(rest.fromMs).getUTCHours())}:00Z`;
+  return `- **Rest of today (${formatDayLabel(rest.date)}, from ${from}):** ${restOfTodayKpText(rest)} · NOAA forecast scale for the whole day: ${scaleText}${formatChances(entry) ?? ''}`;
+}
+
+/** `restOfToday` is undefined when no period of today is left; then no line is written. */
+export function formatOutlookSection(
+  days: Part<OutlookDay[]>,
+  scales: Part<SwpcScales>,
+  restOfToday?: RestOfToday
+): string {
   if (!days.ok) {
     return formatSectionFailure(OUTLOOK_HEADING, days.reason);
   }
+  const today = restOfToday === undefined ? undefined : restOfTodayLine(restOfToday, scales);
   if (days.value.length === 0) {
-    return `## ${OUTLOOK_HEADING}\n\nNOAA's file holds no complete predicted UTC day right now.`;
+    // A blank line between them: Markdown would join the sentence to the list item (G233).
+    const before = today === undefined ? '' : `${today}\n\n`;
+    return `## ${OUTLOOK_HEADING}\n\n${before}NOAA's file holds no complete predicted UTC day right now.`;
   }
   const lines = days.value.map((day) => {
     const words = gWordsForRow(day.maxRow);
@@ -623,6 +721,9 @@ export function formatOutlookSection(days: Part<OutlookDay[]>, scales: Part<Swpc
     const chances = formatChances(entry) ?? '';
     return `- **${formatDayLabel(day.date)}:** max Kp ${day.maxKp.toFixed(2)}${suffix} · NOAA forecast scale: ${scaleText}${chances}`;
   });
+  if (today !== undefined) {
+    lines.unshift(today);
+  }
   return `## ${OUTLOOK_HEADING}\n\n${lines.join('\n')}`;
 }
 

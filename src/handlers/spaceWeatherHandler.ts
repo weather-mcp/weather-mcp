@@ -1,6 +1,7 @@
 /**
  * Handler for get_space_weather: geomagnetic activity now, the SWPC watches and warnings in
- * effect, the complete-day Kp outlook and the OVATION aurora probability at a point (NOAA SWPC).
+ * effect, the Kp outlook (the rest of today, then the complete later days) and the OVATION
+ * aurora probability at a point (NOAA SWPC).
  *
  * Four inputs, fetched independently and started together, feed four sections:
  * - Geomagnetic Activity Now: the Kp file and the scales file;
@@ -30,6 +31,7 @@ import {
   SPACE_WEATHER_SOURCE_LINE,
   currentKp,
   kpOutlookDays,
+  restOfTodayKp,
   formatGeomagneticSection,
   formatOutlookSection,
   formatAuroraSection,
@@ -96,6 +98,8 @@ export async function handleGetSpaceWeather(
 
   const kpNow: Part<KpRow | undefined> = mapPart(kpRows, (rows) => currentKp(rows, nowMs));
   const outlook: Part<OutlookDay[]> = mapPart(kpRows, (rows) => kpOutlookDays(rows, nowMs));
+  // The same rows and clock as `kpNow`, so the two lines meet with no gap and no overlap.
+  const restOfToday = kpRows.ok ? restOfTodayKp(kpRows.value, nowMs) : undefined;
   // What is in effect is computed from the whole cached log on every call, at this call's clock.
   const watches: Part<SwpcInEffect> = mapPart(alerts, (log) => swpcInEffect(log, nowMs));
 
@@ -114,7 +118,7 @@ export async function handleGetSpaceWeather(
     SPACE_WEATHER_TITLE,
     formatGeomagneticSection(kpNow, scales, nowMs),
     formatWatchesSection(watches),
-    formatOutlookSection(outlook, scales),
+    formatOutlookSection(outlook, scales, restOfToday),
     formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg }),
     SPACE_WEATHER_SOURCE_LINE
   ].join('\n\n');
