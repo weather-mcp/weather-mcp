@@ -53,10 +53,11 @@ export const EA_STAGE_STALE_CUTOFF_MINUTES = 6 * 60;
 
 /**
  * Unit preference order for choosing between multiple readable `Stage`
- * measures on one station, most preferred first. `m` is a plain stage
- * height; `mAOD` and `mASD` are absolute-elevation references (still
- * metres — see `formatStageLevel`); `'---'` is EA's own placeholder for "no
- * unit published". A unit outside this list ranks after all four.
+ * measures on one station, most preferred first. All are metres and differ in
+ * the zero point, by the Agency's own reference: `m` has an unspecified datum,
+ * `mAOD` is above Ordnance Datum (an elevation), `mASD` is relative to the
+ * local stage datum; `'---'` is EA's own placeholder for "no unit published".
+ * A unit outside this list ranks after all four.
  *
  * In live data (68 York-area river stations, 2026-09-02) this tier never
  * actually chooses between two *readable* Stage measures — no station
@@ -116,23 +117,21 @@ function publishedNames(field: unknown): string[] {
 }
 
 /**
- * The river a station is on, or `undefined` when it names none. A string is returned as it is. An
- * array is joined with ` / `: none was seen live (2026-12-24), but the Agency sends an array for
- * each field in which one station record has two values, `label` and `lat` among them, and a gauge
- * must not disappear for that.
+ * The river a station is on, or `undefined` when it names none. Every name is one clean line (G203),
+ * and one with no visible character is no name. An array is joined with ` / `: none was seen live
+ * (2026-12-24), but the Agency sends an array for each field in which one station record has two
+ * values, `label` and `lat` among them, and a gauge must not disappear for that.
  */
 export function stationRiverName(station: EAStation): string | undefined {
-  const riverName: unknown = station.riverName;
-  if (typeof riverName === 'string') return riverName.trim().length > 0 ? riverName : undefined;
-  if (!Array.isArray(riverName)) return undefined;
-  const names = publishedNames(riverName);
+  const names = publishedNames(station.riverName);
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 /**
  * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
  * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
- * or blank name is the Agency's way to say that there is none.
+ * or blank name is the Agency's way to say that there is none, and so is a string with no visible
+ * character.
  */
 export function hasUnreadableRiverName(station: EAStation): boolean {
   const riverName: unknown = station.riverName;
@@ -160,21 +159,25 @@ export function filterStationsWithRiverName(stations: readonly EAStation[]): EAS
  * The place a station names in its `label`, or `undefined` when it names none.
  *
  * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
- * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published, each cleaned to one
- * line (G203), without repeats and without the river's own names, which the heading already holds.
- * A string label is returned as it is.
+ * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published. Every name, a string
+ * label included, is cleaned to one line (G203), without repeats and without the river's own names,
+ * which the heading already holds.
  */
 export function stationPlaceName(station: EAStation): string | undefined {
-  const label: unknown = station.label;
-  if (typeof label === 'string') return label;
   const rivers = new Set(publishedNames(station.riverName));
-  const names = publishedNames(label).filter((name) => !rivers.has(name));
+  const names = publishedNames(station.label).filter((name) => !rivers.has(name));
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
 // ---------------------------------------------------------------------------
 // 2. Measure selection
 // ---------------------------------------------------------------------------
+
+/** Whether a measure states no unit: the field is absent, `null` or blank, or the Agency's own `'---'`. */
+export function hasNoStatedUnit(unitName: unknown): boolean {
+  if (unitName === undefined || unitName === null || unitName === '---') return true;
+  return typeof unitName === 'string' && unitName.trim().length === 0;
+}
 
 /** The usable values of a `lat` or `long` field: finite numbers within the limit, or none. */
 function positionValues(field: unknown, limitDegrees: number): number[] {
@@ -402,7 +405,7 @@ export interface EASelectedMeasure {
   qualifier?: string;
   /** As published: `'m'`, `'mAOD'`, `'mASD'`, or the placeholder `'---'`. */
   unitName?: string;
-  /** The reading, in `unitName` — always metres regardless of which of the three. */
+  /** The reading, always read as metres. `unitName` gives the zero point, which `m` and `'---'` leave unstated. */
   value: number;
   /** ISO 8601 observation time, as published. */
   dateTime: string;
@@ -753,10 +756,10 @@ export interface FormattedStageValue {
  * rather than importing from `unitFormat.ts`.
  *
  * `valueMeters` is always metres regardless of the source measure's
- * `unitName` — `'m'`, `'mAOD'` and `'mASD'` are all metres (the latter two
- * are an absolute-elevation reference rather than a stage height, but the
- * unit itself is still metres, so `metersToFeet` applies correctly to any of
- * the three). `unitName` is not an input to this function; carry it
+ * `unitName` — `'m'`, `'mAOD'` and `'mASD'` are all metres and differ only in
+ * the zero point (not stated, Ordnance Datum, the gauge's own datum), so
+ * `metersToFeet` applies correctly to any of the three; `'---'` states no unit
+ * and is read as metres. `unitName` is not an input to this function; carry it
  * separately (`EASelectedMeasure.unitName`) so the caller can label what the
  * number represents.
  */

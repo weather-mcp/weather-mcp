@@ -40,6 +40,7 @@ import {
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
+  hasNoStatedUnit,
   bandRiverLevel,
   selectStationsWithinRadius,
   splitUnnamedStations,
@@ -805,7 +806,8 @@ const EA_DEFAULT_RADIUS_KM = 25;
 const EA_MAX_RADIUS_KM = 500;
 
 /**
- * What an EA level number is measured *from*, in words.
+ * What an EA level number is measured *from*, in words, with its own joint: the
+ * text starts with a space, or with `, ` after a `clause` when it starts with "above".
  *
  * This is not cosmetic. The EA publishes stage in more than one basis, and 21
  * of the 68 river gauges around York publish theirs only in `mAOD` — metres
@@ -815,20 +817,31 @@ const EA_MAX_RADIUS_KM = 500;
  * On a safety-critical surface that is the mislabelled-quantity defect this
  * project has produced before, so the basis is always stated beside the number.
  *
- * `m` and `mASD` are heights above the gauge's own zero; `mAOD` is an absolute
- * elevation. The published typical range is in the same basis as the station's
- * own live stage measure, so the comparison stays coherent either way.
+ * The published unit alone decides, at every height. By the Agency's reference
+ * `mASD` is relative to the local stage datum and `m` has an *unspecified*
+ * datum, so no text may name a zero point for `m`. Neither need be a depth:
+ * Bugbrooke reads 75.86 in `mASD`, inside its own typical range. The published
+ * typical range is in the same basis as the station's own live stage measure,
+ * so the comparison stays coherent either way.
  */
-function eaLevelBasis(unitName: string | undefined): string {
-  switch (unitName) {
-    case 'm':
-    case 'mASD':
-      return 'above the gauge datum';
-    case 'mAOD':
-      return 'above Ordnance Datum (a water-surface elevation, not river depth)';
-    default:
-      return '';
+function eaLevelBasis(unitName: unknown, clause = false): string {
+  const joint = clause ? ', ' : ' ';
+  if (unitName === 'mAOD') {
+    return `${joint}above Ordnance Datum (a water-surface elevation, not river depth)`;
   }
+  if (unitName === 'mASD') {
+    return `${joint}above the gauge datum (the gauge's own zero; this may not be the depth of the water)`;
+  }
+  if (unitName === 'm') {
+    return ' (the Environment Agency does not state the zero point; this may not be the depth of the water)';
+  }
+  if (hasNoStatedUnit(unitName)) {
+    return (
+      ' (the Environment Agency states neither the unit nor the zero point; read here as metres, ' +
+      'and this may not be the depth of the water)'
+    );
+  }
+  return '';
 }
 
 /**
@@ -897,7 +910,7 @@ function eaUnnamedStationLine({ station, distanceKm, selected }: EAUnnamedLevel,
     selected.qualifier === 'Downstream Stage' ? 'Water level downstream of the structure' : 'Water level';
   return (
     `- **Station${number === undefined ? '' : ` ${number}`}:** ${stationOwnName(station)}, ${place}. ` +
-    `${quantity} ${formatStageLevel(selected.value, prefs).formatted} ${eaLevelBasis(selected.unitName)}, ` +
+    `${quantity} ${formatStageLevel(selected.value, prefs).formatted}${eaLevelBasis(selected.unitName)}, ` +
     `water body not stated, observed ${formatObservationAge(selected.ageMinutes)}.`
   );
 }
@@ -1192,8 +1205,9 @@ async function formatEARiverConditions(
     }
 
     const level = formatStageLevel(selected.value, prefs);
-    const basis = eaLevelBasis(selected.unitName);
-    output += `- **Level:** ${level.formatted}${basis ? ` ${basis}` : ''}\n`;
+    const downstream = selected.qualifier === 'Downstream Stage';
+    output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
+    output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
     output += `- **Observed:** ${formatObservationAge(selected.ageMinutes)}\n`;
 
     const ref = station.notation ?? station.stationReference;

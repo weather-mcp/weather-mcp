@@ -289,13 +289,13 @@ const withoutNamed = (paragraphs: string[], sentence = '', advice = 'Try a large
   `${[...paragraphs, `This is not an all-clear: rivers here may be in flood.${sentence} ${advice} ${GLOFAS}`].join('\n\n')}\n\n---\n${ATTRIBUTION}${closing}\n`;
 
 const block = (id: string, distance = '23.7 km (14.7 mi)') =>
-  `### River ${id} — ${id}\n- **Distance:** ${distance}\n- **Level:** 2.00 m above the gauge datum\n- **Observed:** 5 minutes ago\n- **Typical range:** 0.50 m to 3.00 m\n- **Against typical range:** within the published typical range`;
+  `### River ${id} — ${id}\n- **Distance:** ${distance}\n- **Level:** 2.00 m (the Environment Agency does not state the zero point; this may not be the depth of the water)\n- **Observed:** 5 minutes ago\n- **Typical range:** 0.50 m to 3.00 m\n- **Against typical range:** within the published typical range`;
 
 /** An answer with named gauges: the count, the line under it, the blocks, then the paragraphs. */
 const withNamed = (parts: string[]) => `${parts.join('\n\n')}\n\n---\n${ATTRIBUTION}\n${CLOSING_NAMED}\n`;
 
-const LINE_U1 = '- **Station U1:** U1, 17.5 km (10.9 mi) away. Water level 1.50 m above the gauge datum, water body not stated, observed 5 minutes ago.';
-const LINE_U2 = '- **Station U2:** U2, 23.7 km (14.7 mi) away. Water level 1.50 m above the gauge datum, water body not stated, observed 5 minutes ago.';
+const LINE_U1 = '- **Station U1:** U1, 17.5 km (10.9 mi) away. Water level 1.50 m (the Environment Agency does not state the zero point; this may not be the depth of the water), water body not stated, observed 5 minutes ago.';
+const LINE_U2 = '- **Station U2:** U2, 23.7 km (14.7 mi) away. Water level 1.50 m (the Environment Agency does not state the zero point; this may not be the depth of the water), water body not stated, observed 5 minutes ago.';
 
 describe('the England report with level stations that have no river name', () => {
   beforeEach(() => {
@@ -315,14 +315,14 @@ describe('the England report with level stations that have no river name', () =>
       ['imperial', '15.03 ft']
     ])('says what is known and that the water is not, in %s', async (units, shown) => {
       expect(await only(wey([stage(4.58, 'mASD', 35)]), { units })).toEqual([
-        `- **Station 3057TH:** River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. Water level ${shown} above the gauge datum, water body not stated, observed 35 minutes ago.`
+        `- **Station 3057TH:** River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. Water level ${shown} above the gauge datum (the gauge's own zero; this may not be the depth of the water), water body not stated, observed 35 minutes ago.`
       ]);
     });
 
     it.each([
       ['an elevation', [stage(22.548, 'mAOD')], 'Water level 22.55 m above Ordnance Datum (a water-surface elevation, not river depth)'],
-      ['a downstream level', [downstream(-0.085)], 'Water level downstream of the structure -0.09 m above the gauge datum'],
-      ['a stage beside a downstream level', [downstream(), stage(0)], 'Water level 0.00 m above the gauge datum']
+      ['a downstream level', [downstream(-0.085)], 'Water level downstream of the structure -0.09 m (the Environment Agency does not state the zero point; this may not be the depth of the water)'],
+      ['a stage beside a downstream level', [downstream(), stage(0)], 'Water level 0.00 m (the Environment Agency does not state the zero point; this may not be the depth of the water)']
     ])('gives %s as what it is', async (_name, measures, shown) => {
       expect(await only(wey(measures))).toEqual([
         `- **Station 3057TH:** River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${shown}, water body not stated, observed 5 minutes ago.`
@@ -339,7 +339,7 @@ describe('the England report with level stations that have no river name', () =>
     ])('stays one line for %s', async (_name, fields, start) => {
       const text = await report([['3057TH', wey([stage()], { label: 'W', ...fields })]]);
       expect(stationLines(text)).toEqual([
-        `${start}17.5 km (10.9 mi) away. Water level 1.50 m above the gauge datum, water body not stated, observed 5 minutes ago.`
+        `${start}17.5 km (10.9 mi) away. Water level 1.50 m (the Environment Agency does not state the zero point; this may not be the depth of the water), water body not stated, observed 5 minutes ago.`
       ]);
       expect(text.match(/^#.*$/gm)).toEqual(['# River Conditions Report', HEADING]);
     });
@@ -347,7 +347,7 @@ describe('the England report with level stations that have no river name', () =>
     it('says that the position is not known', async () => {
       const [line] = await only(wey([stage()], { lat: undefined, long: undefined }));
       expect(line).toBe(
-        '- **Station 3057TH:** River Wey at Unstead Sluice, position not known. Water level 1.50 m above the gauge datum, water body not stated, observed 5 minutes ago.'
+        '- **Station 3057TH:** River Wey at Unstead Sluice, position not known. Water level 1.50 m (the Environment Agency does not state the zero point; this may not be the depth of the water), water body not stated, observed 5 minutes ago.'
       );
     });
 
