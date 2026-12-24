@@ -485,7 +485,9 @@ export class NOAAService {
     const body = await this.productRequest<unknown>(url);
     const properties = isPlainObject(body) ? body.properties : undefined;
     const periods = isPlainObject(properties) ? properties.periods : undefined;
-    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(period => hasPeriodValue(period))) {
+    // No view of the hourly forecast prints the long text
+    const view = { prose: product === 'daily', rainChance: true };
+    if (Array.isArray(periods) && periods.some(isUsableForecastPeriod) && periods.some(period => hasPeriodValue(period, view))) {
       return body as ForecastResponse;
     }
     logger.warn('NOAA forecast has no usable period; not cached', {

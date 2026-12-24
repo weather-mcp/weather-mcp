@@ -111,8 +111,10 @@ import {
   hasPeriodValue,
   hasReadableTemperature,
   hasText,
+  isCalendarDate,
   isPeriodObject,
   selectPeriods,
+  withReadableTimes,
   type PeriodView
 } from '../utils/noaaForecastPeriod.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
@@ -1283,10 +1285,9 @@ async function formatNOAAForecast(
   // is printed for daily only, and not at `summary`.
   const showsProse = granularity === 'daily' && detail !== 'summary';
   const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
-  const { shown: periods, leftOut } = selectPeriods(
-    forecast.properties.periods,
-    granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2
-  );
+  const entries = forecast.properties.periods.map(withReadableTimes);
+  const entryLimit = granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2;
+  const { shown: periods, leftOut } = selectPeriods(entries, entryLimit);
   // One gridpoint read for the period amounts, the severe section and the winter
   // section (the same cached key the thermal resolver reads). Settled here and
   // never rethrown: a failure must not reach the caller's catch, which would turn it
@@ -1317,13 +1318,17 @@ async function formatNOAAForecast(
     mm != null && precipitationDisplayValue(mm, prefs) > 0;
 
   // The rain amounts come from the gridpoint, so they are asked for here only when the
-  // forecast itself prints nothing.
-  if (
-    leftOut + periods.length > 0 &&
-    !periods.some(period => hasPeriodValue(period, view)) &&
-    !periodAmounts(await readGridpoint()).some(isPrintedAmount)
-  ) {
-    throw noaaEmptyForecastError();
+  // forecast itself prints nothing, and only when a period can get one: a wait for them could
+  // otherwise lose the race to another source. The read that decides is the one printed below,
+  // because with the cache off a second read can fail.
+  let decidingRead: GridpointRead | undefined;
+  if (leftOut + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
+    if (periodPrecipitation && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {
+      decidingRead = await readGridpoint();
+    }
+    if (!decidingRead || !periodAmounts(decidingRead).some(isPrintedAmount)) {
+      throw noaaEmptyForecastError();
+    }
   }
   onCore?.();
 
@@ -1334,7 +1339,7 @@ async function formatNOAAForecast(
   // disclosure line below reports that from the response rather than from a
   // constant. `isDaytime` is required on ForecastPeriod, so no null guard.
   // An entry that is no object is no period.
-  const publishedPeriods = forecast.properties.periods.filter(isPeriodObject);
+  const publishedPeriods = entries.filter(isPeriodObject);
   const deliveredDays = publishedPeriods.filter(p => p.isDaytime).length;
   const deliveredHours = publishedPeriods.length;
 
@@ -1356,7 +1361,7 @@ async function formatNOAAForecast(
     : new Map<string, string>();
   const thermalDatesRendered = new Set<string>();
 
-  const gridpointRead = await readGridpoint();
+  const gridpointRead = decidingRead ?? await readGridpoint();
 
   const amounts = periodAmounts(gridpointRead);
 
@@ -1424,13 +1429,14 @@ async function formatNOAAForecast(
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
   }
-  if (granularity === 'hourly' && detail !== 'full' && publishedPeriods.length > periods.length) {
+  // Compared with the cap, not with what is shown: an entry left out below is no reason to ask for more.
+  if (granularity === 'hourly' && detail !== 'full' && publishedPeriods.length > entryLimit) {
     // When the horizon line rendered, the cap note must not promise a full
     // `days`-day hourly forecast NOAA never published.
     const remedy = hourlyHorizonShort
       ? `Use detail="full" for all ${deliveredHours} hours NOAA published.`
       : `Use detail="full" for the full ${days}-day hourly forecast.`;
-    output += `*Hourly output capped at ${periods.length} hours (detail="${detail}"). ${remedy}*\n\n`;
+    output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }
 
   // NOAA daily output renders day/night *periods* with no sun lines, so the
@@ -1461,9 +1467,9 @@ async function formatNOAAForecast(
   );
   // The NWS prose under a daily period names the wind in the unit NWS wrote, and stays
   // verbatim. When a wind line above it was converted, say so once, above the periods.
-  const convertedFrom = winds.find(wind => wind?.convertedFrom)?.convertedFrom;
-  if (convertedFrom && showsProse && periods.some(period => hasText(period.detailedForecast))) {
-    output += `*The wind lines are converted to ${windSpeedLabel(prefs)}. The text under each period is as NWS wrote it, in ${convertedFrom}.*\n\n`;
+  const convertedFrom = new Set(winds.flatMap(wind => wind?.convertedFrom ?? []));
+  if (convertedFrom.size > 0 && showsProse && periods.some(period => hasText(period.detailedForecast))) {
+    output += `*The wind lines are converted to ${windSpeedLabel(prefs)}. The text under each period is as NWS wrote it, in ${convertedFrom.size === 1 ? [...convertedFrom][0] : 'its own unit'}.*\n\n`;
   }
 
   // Each line below prints only what its field holds: a missing or unreadable field
@@ -1632,7 +1638,12 @@ async function formatNOAAForecast(
       // NOAA gives day/night periods, so we need to find high (day) and low (night)
       // The normals are in the caller's unit, so a temperature that is not readable in that
       // same unit gives no departure.
-      for (const period of periods.slice(0, 2)) { // Check first 2 periods (day + night)
+      // The pair is read in the list as NWS sent it: after an entry left out, or in a list with no
+      // night, the next period shown is of another day.
+      const first = entries.indexOf(firstPeriod);
+      const pair = entries.slice(first, first + 2).filter(isPeriodObject)
+        .filter((period, i) => i === 0 || period.isDaytime !== firstPeriod.isDaytime);
+      for (const period of pair) {
         if (!Number.isFinite(period.temperature) || period.temperatureUnit !== prefs.temperature) {
           continue;
         }
@@ -2344,13 +2355,15 @@ async function formatOpenMeteoForecast(
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
     const numDays = Math.min(daily.time.length, days);
+    // '' for a date that cannot be read, so that no other date is made up for it
+    const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
 
     let astronomyIncomplete = false;
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
-      const dt = DateTime.fromISO(daily.time[i], { zone: forecast.timezone });
-      output += `## ${dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' })}\n`;
+      const dt = DateTime.fromISO(dates[i], { zone: forecast.timezone });
+      output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : 'Date not given'}\n`;
 
       // A day the model did not publish drops only its own half; the survivor
       // still renders, and the separator appears only when both are present.
@@ -2447,7 +2460,7 @@ async function formatOpenMeteoForecast(
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
-      const firstDay = DateTime.fromISO(daily.time[0], { zone: forecast.timezone });
+      const firstDay = DateTime.fromISO(dates[0], { zone: forecast.timezone });
       const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), forecast.timezone));
       output += quarters === null ? '' : `${quarters}\n`;
       output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
@@ -2462,7 +2475,7 @@ async function formatOpenMeteoForecast(
     // Get the first forecast day
     const firstDay = forecast.daily.time[0];
     // A date-only string names the location's day; read it in that zone.
-    const normalsDay = firstDay ? getDateComponents(firstDay, forecast.timezone) : null;
+    const normalsDay = isCalendarDate(firstDay) ? getDateComponents(firstDay, forecast.timezone) : null;
     if (normalsDay) {
       const { month, day } = normalsDay;
 

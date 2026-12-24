@@ -492,6 +492,35 @@ describe('get_forecast — NOAA answers with no usable period', () => {
       expect(text).not.toContain(MOON_DATES);
     });
 
+    // A date that is no string, one that the calendar does not have, and a time with no date.
+    const NO_DATES: unknown[] = [{ toString: null }, '2026-02-30', '12:30'];
+
+    it.each([...NO_DATES, '2026-02-30T06:00:00-08:00'])('NOAA, no name and the start time %j: no date is made up', async startTime => {
+      const text = await astronomy([{ ...GOOD_PERIOD, name: '', startTime }, NEXT_DAY], { include_normals: true });
+      expect(text).toContain('Tornado Warning');
+      expect(text).toContain('## Time not given\n**Temperature:** 45°F');
+      expect(text).toContain('## Thursday\n');
+      expect(text.split('**Twilight:**')).toHaveLength(2);
+      expect(text.split(LINE)).toHaveLength(2);
+      expect(text).not.toContain(MOON_DATES);
+      expect(text).not.toContain('Climate Context');
+    });
+
+    it.each(NO_DATES)('Open-Meteo, the first date is %j: its values stay, and no date is made up', async date => {
+      const fakes = buildFakes();
+      const body = buildOpenMeteoForecastResponse();
+      if (body.daily) body.daily.time = [date as string, '2026-12-03'];
+      fakes.openMeteo.getForecast.mockResolvedValue(body);
+      const text = await astronomy([], { source: 'openmeteo', include_normals: true }, fakes);
+      expect(text).toContain('Tornado Warning');
+      expect(text).toContain('## Date not given\n**Temperature:** High 48°F / Low 39°F\n');
+      expect(text).toContain('## Thursday, December 3\n');
+      expect(text.split('**Twilight:**')).toHaveLength(2);
+      expect(text.split(LINE)).toHaveLength(2);
+      expect(text).not.toContain(MOON_DATES);
+      expect(text).not.toContain('Climate Context');
+    });
+
     it.each(['noaa', 'openmeteo'])('control, %s: readable times give every line and no notice', async source => {
       const text = await astronomy([GOOD_PERIOD, NEXT_DAY], { source });
       expect(text.split('**Twilight:**')).toHaveLength(3);
@@ -668,6 +697,68 @@ describe('get_forecast — NOAA answers with no usable period', () => {
           expect((await caught(answer) as Error).message).toBe(NO_PERIODS_TEXT);
         }
       });
+    });
+
+    describe('the gridpoint is read only for an answer that can print its rain', () => {
+      const PROSE = { ...GOOD_PERIOD, temperatureUnit: undefined, windSpeed: undefined, shortForecast: undefined };
+      const RAIN = { properties: { quantitativePrecipitation: {
+        uom: 'wmoUnit:mm', values: [{ validTime: '2026-12-02T14:00:00+00:00/PT12H', value: 5 }],
+      } } };
+      const gridReads = (): number => mockGet.mock.calls.filter(([url]) => String(url).endsWith('/gridpoints/SEW/124,67')).length;
+      /** The first gridpoint read gives rain, and each later one fails. */
+      const routeOnce = (periods: unknown[]): void => {
+        mockGet.mockImplementation((url: string) => {
+          if (url.includes('/points/')) return Promise.resolve({ data: SEATTLE_POINTS });
+          if (url.includes('/forecast')) return Promise.resolve({ data: withPeriods(periods) });
+          return gridReads() > 1 ? Promise.reject(httpError(404)) : Promise.resolve({ data: RAIN });
+        });
+      };
+      const withAmounts = (args: Record<string, unknown>, fakes = buildFakes()): ReturnType<typeof handleGetForecast> => handleGetForecast(
+        { ...SEATTLE, ...args },
+        fakes.noaa, fakes.openMeteo as unknown as OpenMeteoService,
+        {} as unknown as LocationStore, {} as unknown as GeocodingService,
+        undefined, undefined, undefined, undefined, undefined, true, undefined, true
+      );
+
+      it('cache off, and every later read fails: the rain that made it a forecast is printed', async () => {
+        vi.spyOn(CacheConfig, 'enabled', 'get').mockReturnValue(false);
+        routeOnce([PROSE]);
+        const text = textOf(await withAmounts({ source: 'noaa', detail: 'summary' }));
+        expect(text).toContain('## Today\n**Precipitation:** 0.20 in\n');
+      });
+
+      it.each<[string, unknown, Record<string, unknown>]>([
+        // The service keeps this one, for a call that prints the chance.
+        ['hourly', { ...PROSE, probabilityOfPrecipitation: { value: 70 } }, { granularity: 'hourly', include_precipitation_probability: false }],
+        ['daily, no start time', { ...PROSE, startTime: 'soon' }, { detail: 'summary' }],
+        ['daily, no end time', { ...PROSE, endTime: undefined }, { detail: 'summary' }],
+      ])('%s: refused with no gridpoint read', async (_title, period, args) => {
+        routeOnce([period]);
+        expect(textOf(await withAmounts(args))).toContain(PRODUCT_NOTE);
+        expect(gridReads()).toBe(0);
+      });
+
+      it('get_weather_summary, which prints no amounts: refused with no gridpoint read', async () => {
+        routeOnce([PROSE]);
+        const fakes = buildFakes();
+        const text = textOf(await handleGetWeatherSummary(
+          { ...SEATTLE, include: ['forecast'] },
+          fakes.noaa, fakes.openMeteo as unknown as OpenMeteoService,
+          { isAvailable: () => false } as unknown as NCEIService,
+          {} as unknown as LocationStore, {} as unknown as GeocodingService
+        ));
+        expect(text).toContain(PRODUCT_NOTE);
+        expect(gridReads()).toBe(0);
+      });
+    });
+
+    it('hourly, only the long text: not kept, so the next call shows the repaired forecast', async () => {
+      const fakes = buildFakes();
+      const args = { ...SEATTLE, source: 'noaa', granularity: 'hourly' };
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, withPeriods([{ ...GOOD_PERIOD, temperatureUnit: undefined, windSpeed: undefined, shortForecast: undefined }])]]);
+      expect((await caught(callForecast(args, fakes)) as Error).message).toBe(NO_PERIODS_TEXT);
+      route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 200, withPeriods([GOOD_PERIOD])]]);
+      expect(textOf(await callForecast(args, fakes))).toContain('**Temperature:** 45°F');
     });
 
     it('a range that reaches the good period is a NOAA forecast', async () => {

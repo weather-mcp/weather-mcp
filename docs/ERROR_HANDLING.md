@@ -223,7 +223,8 @@ rain chance, humidity or short forecast that can be read leaves out that line. A
 unit is left out too. A missing line is not a statement about the weather, and it writes no log line, with
 one exception: when no period has a wind that can be read, the server logs one warning
 (`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
-has the heading `Time not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
+has the heading `Time not given`. A time with no date, or a date that the calendar does not have, such as 30 February, counts
+as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
 
 #### Invalid Point (400 error)
 

@@ -15,6 +15,7 @@ import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import { logger } from '../../src/utils/logger.js';
+import { withReadableTimes } from '../../src/utils/noaaForecastPeriod.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const PHOENIX = { latitude: 33.45, longitude: -112.07 };
@@ -383,6 +384,38 @@ describe('a field that cannot be read leaves out its own line only', () => {
       expect(text).toContain('**Showing:** 1 hours');
     });
 
+    describe('the note on the hourly cap', () => {
+      const CAP = 'Hourly output capped at';
+      const hours = (count: number): Fields[] => Array.from({ length: count }, (_, i) => hourOf(DAY_US, i));
+
+      it.each(['summary', 'standard', 'full'])('an entry left out inside the cap, detail %s: no such note', async detail => {
+        const text = await render([{}, ...hours(1)], { granularity: 'hourly', detail });
+        expect(text).toContain(LEFT_OUT('1 entry'));
+        expect(text).not.toContain(CAP);
+      });
+
+      it('a list that the cap does cut: the note names the cap, whatever is left out', async () => {
+        const text = await render([{}, ...hours(71)], { granularity: 'hourly', days: 3 });
+        expect(text).toContain('**Showing:** 47 hours');
+        expect(text).toContain(`*${CAP} 48 hours (detail="standard"). Use detail="full" for the full 3-day hourly forecast.*`);
+        expect(text).toContain(LEFT_OUT('1 entry'));
+      });
+
+      it('control: exactly the cap', async () => {
+        expect(await render(hours(48), { granularity: 'hourly', days: 3 })).not.toContain(CAP);
+        expect(await render(hours(49), { granularity: 'hourly', days: 3 })).toContain(`${CAP} 48 hours`);
+      });
+    });
+
+    it.each(['startTime', 'endTime'])('withReadableTimes: a %s that is no date becomes empty, in a copy', field => {
+      const entry = { ...DAY_US, [field]: '2026-02-30T06:00:00-07:00' };
+      const before = structuredClone(entry);
+      expect(withReadableTimes(entry)).toEqual({ ...DAY_US, [field]: '' });
+      expect(entry).toEqual(before);
+      expect(withReadableTimes(DAY_US)).toBe(DAY_US);
+      expect(withReadableTimes(null)).toBeNull();
+    });
+
     it('each period keeps its own rain beside one that is left out', async () => {
       const text = await render([{}, DAY_US, NIGHT_US], { days: 2 }, true);
       expect(block(text, 'Wednesday')).toContain('**Precipitation:** 0.20 in');
@@ -460,6 +493,41 @@ describe('include_normals compares only a temperature in the unit of the normals
     expectClean(text);
   });
 
+  describe('the next day never stands in for the first one', () => {
+    const NEXT_DAY: Fields = { ...DAY_US, ...span(2, 12), name: 'Thursday', temperature: 118 };
+    const NEXT_NIGHT: Fields = { ...NIGHT_US, ...span(3, 12), name: 'Thursday Night', temperature: 90 };
+    const TWO_DAYS = { ...NORMALS, days: 2 };
+
+    it.each<[string, unknown[]]>([
+      ['an empty night', [DAY_US, {}, NEXT_DAY, NEXT_NIGHT]],
+      ['a null night', [DAY_US, null, NEXT_DAY, NEXT_NIGHT]],
+      ['no entry for the night', [DAY_US, NEXT_DAY, NEXT_NIGHT]],
+      ['an empty night and an empty day', [DAY_US, {}, {}, NEXT_NIGHT]],
+    ])('%s: the high of the first day, and no low', async (_title, periods) => {
+      const text = await render(periods, TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).not.toContain('**Low Departure:**');
+    });
+
+    it('a first day with no temperature, then no night: no departure at all', async () => {
+      const text = await render([{ ...DAY_US, temperature: null }, NEXT_DAY], TWO_DAYS);
+      expect(text).toContain('**Normal High:** 95°F');
+      expect(text).not.toContain('Departure:**');
+    });
+
+    it('control: an empty entry before the first day costs nothing', async () => {
+      const text = await render([{}, DAY_US, NIGHT_US], TWO_DAYS);
+      expect(text).toContain('**High Departure:** +6°F');
+      expect(text).toContain('**Low Departure:** +8°F');
+    });
+
+    it('control: a forecast that starts at night still compares the day after it', async () => {
+      const text = await render([NIGHT_US, NEXT_DAY], NORMALS);
+      expect(text).toContain('**Low Departure:** +8°F');
+      expect(text).toContain('**High Departure:** +23°F');
+    });
+  });
+
   it('a metric request with a low in °F: that departure alone is left out', async () => {
     const text = await render([DAY_SI, { ...NIGHT_SI, temperature: 58, temperatureUnit: 'F' }], { ...NORMALS, ...METRIC });
     expect(block(text, 'Wednesday Night')).toContain('**Temperature:** 58°F');
@@ -489,6 +557,11 @@ describe('the wind line follows wind_speed_unit', () => {
     const text = await render([DAY_SI, NIGHT_SI], { temperature_unit: 'C', wind_speed_unit: 'mph' });
     expect(block(text, 'Wednesday')).toContain('**Wind:** 7 to 16 mph W\n');
     expect(text).toContain('*The wind lines are converted to mph. The text under each period is as NWS wrote it, in km/h.*');
+  });
+
+  it('two units in one answer: the line names neither', async () => {
+    const text = await render([DAY_US, NIGHT_SI], KNOTS);
+    expect(text).toContain('*The wind lines are converted to kn. The text under each period is as NWS wrote it, in its own unit.*');
   });
 
   it('one readable wind is enough for the line, wherever it stands', async () => {
