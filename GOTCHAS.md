@@ -11501,7 +11501,7 @@ kept an old polygon for its undated copy. Related: [G6].
 
 **Trigger:** you read a position, or any other scalar, from an Environment Agency station; or you sort by a computed distance.
 
-**Rule:** read the position through `stationDistanceKm` (`src/utils/eaGauges.ts`). Never pair `lat[i]` with `long[i]`: each array has its own order. More generally, a comparator must never receive `NaN`: `?? Infinity` does not catch it.
+**Rule:** read the position through `stationDistanceKm` (`src/utils/eaGauges.ts`). Never pair `lat[i]` with `long[i]`: each array has its own order. More generally, a comparator must never receive `NaN`: `?? Infinity` does not catch it. `calculateDistance` itself gives `NaN` at some exact antipodes (rounding), so check a computed distance with `Number.isFinite`.
 
 **Why:** two rows in 3,622 are arrays, where one record joins two sites. The type said `number` and `!= null` let them through. The distance was `NaN`, and one `NaN` put the whole list out of order, so gauges far from it were named as nearest.
 

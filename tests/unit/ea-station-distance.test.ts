@@ -31,6 +31,18 @@ describe('stationDistanceKm', () => {
     expect(stationDistanceKm(at(0, 0), 1, 1)).toBe(calculateDistance(1, 1, 0, 0));
   });
 
+  it('measures due east and due north', () => {
+    expect(stationDistanceKm(at(52, -0.9), 52, -1)).toBeCloseTo(6.845843, 5);
+    expect(stationDistanceKm(at(52.1, -1), 52, -1)).toBeCloseTo(11.119493, 5);
+  });
+
+  it('is never NaN at the antipode, where rounding breaks the formula', () => {
+    expect(calculateDistance(50.06, -1.5, -50.06, 178.5)).toBeNaN();
+    expect(stationDistanceKm(at(-50.06, 178.5), 50.06, -1.5)).toBeUndefined();
+    expect(stationDistanceKm(at([-50.06, 50.06], [178.5, -1.5]), 50.06, -1.5)).toBe(0);
+    expect(stationDistanceKm(at([50.06, -50.06], [-1.5, 178.5]), 50.06, -1.5)).toBe(0);
+  });
+
   it('reads the two live stations with array positions', () => {
     expect(stationDistanceKm(KNARESBOROUGH, 54.0088, -1.47)).toBeCloseTo(0.0585, 3);
     expect(stationDistanceKm(ILFRACOMBE, 51.2, -4.12)).toBeCloseTo(0.399, 3);
@@ -141,6 +153,16 @@ describe('the England report with gauges that publish two positions', () => {
   it('names a two-position gauge first when it is the nearest', async () => {
     const text = await render([gauge(3), gauge(2), twoSites(1), gauge(4)]);
     expect(headings(text)).toEqual(['River 1', 'River 2', 'River 3', 'River 4']);
+  });
+
+  it('orders a gauge due east behind a nearer one to the north, and keeps equal distances as sent', async () => {
+    const text = await render([
+      gauge(3, { lat: 52.5, long: -1.4 }),
+      gauge(1, { lat: 52.55, long: -1.5 }),
+      gauge(2, { lat: 52.5, long: -1.6 })
+    ]);
+    expect(headings(text)).toEqual(['River 1', 'River 3', 'River 2']);
+    expect([...text.matchAll(/\*\*Distance:\*\* (\S+) km/g)].map(m => m[1])).toEqual(['5.6', '6.8', '6.8']);
   });
 
   it('counts a gauge with no usable position, lists it last and gives it no distance', async () => {

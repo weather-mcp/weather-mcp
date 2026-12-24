@@ -124,6 +124,8 @@ export function stationDistanceKm(station: EAStation, latitude: number, longitud
   for (const lat of positionValues(station.lat, 90)) {
     for (const long of longitudes) {
       const distance = calculateDistance(latitude, longitude, lat, long);
+      // Rounding can make the distance to the exact antipode NaN.
+      if (!Number.isFinite(distance)) continue;
       if (nearest === undefined || distance < nearest) nearest = distance;
     }
   }
