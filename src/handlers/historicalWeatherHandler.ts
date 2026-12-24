@@ -191,23 +191,29 @@ export async function handleGetHistoricalWeather(
   const startTime = new Date(start_date);
   const endTime = new Date(end_date);
 
-  // Routing clock: read after resolution, used for the US local range (its refusal,
-  // the NOAA end clamp and the archive threshold). The UTC future refusal already
-  // ran on validationNow.
+  // Routing clock: read after resolution, used for the refusal of a start that has not
+  // begun, the US local range (the NOAA end clamp and the archive threshold). The UTC
+  // future refusal already ran on validationNow.
   const routingNow = new Date();
 
-  // For a point in the US box a date is a day of the place, in the zone that the rows
-  // print in: from its local midnight to 1 ms before the next one, or to now (NOAA
-  // rejects a future end). The box also holds places outside the US (G53), so the
-  // refusal names only the date and the zone. It runs before any weather request.
-  const usRange = isInUS(latitude, longitude)
-    ? localRange(start_date.split('T')[0], end_date.split('T')[0], guessTimezoneFromCoords(latitude, longitude), routingNow)
-    : undefined;
-  if (usRange && usRange.start.getTime() > routingNow.getTime()) {
-    throw new CallerInputError(
-      `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${localDateOf(routingNow, usRange.timeZone)} (${usRange.timeZone}).`
-    );
+  // A date is a day of the place, everywhere. A start that has not begun there is refused
+  // before any section or weather request. The refusal names only the date and the zone,
+  // never a country (G53).
+  const placeZone = guessTimezoneFromCoords(latitude, longitude);
+  const notBegunError = (today: string, zone: string): CallerInputError => new CallerInputError(
+    `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
+  );
+  const placeDate = localDateOf(routingNow, placeZone);
+  if (start_date.split('T')[0] > placeDate) {
+    throw notBegunError(placeDate, placeZone);
   }
+
+  // For a point in the US box the dates are also instants, in the zone that the rows
+  // print in: from the local midnight to 1 ms before the next one, or to now (NOAA
+  // rejects a future end). The box also holds places outside the US (G53).
+  const usRange = isInUS(latitude, longitude)
+    ? localRange(start_date.split('T')[0], end_date.split('T')[0], placeZone, routingNow)
+    : undefined;
 
   // The SPC storm-report section starts now, beside the main lookup, and never
   // rejects; it is appended to a successful result only. No spcService, no section.
