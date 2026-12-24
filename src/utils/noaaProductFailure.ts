@@ -9,7 +9,8 @@
  *
  * A station list that arrives with no station in it is the same failure: NWS answers 200 with an
  * empty list for points it covers (both grids of the Anchorage office, December 2026).
- * `listsNoStation` recognises it and `noNearbyStationError` builds the marked error for it.
+ * `noNearbyStationError` builds the marked error for it, and `unreadableStationListError` the one
+ * for a 200 answer that holds no usable station and is not an empty list.
  *
  * The mark is NOT a field on the error. It lives in a WeakSet keyed by object identity, so
  * `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and serialization cannot see it, and it
@@ -20,6 +21,7 @@
  */
 
 import { DataNotFoundError } from '../errors/ApiError.js';
+import type { StationResponse } from '../types/noaa.js';
 
 const productFailures = new WeakSet<object>();
 
@@ -38,25 +40,36 @@ export function isNoaaProductFailure(error: unknown): boolean {
   return false;
 }
 
-/**
- * True when a station-list answer names no station: no body, no `features` array, or an empty one.
- * Takes `unknown` because the body is NWS's, whatever its declared type (G197).
- */
-export function listsNoStation(stations: unknown): boolean {
-  const features = (stations as { features?: unknown } | null | undefined)?.features;
-  return !Array.isArray(features) || features.length === 0;
+/** Both station-list errors end with the sources that can still answer. */
+const OTHER_SOURCES =
+  'For model data, use source "openmeteo". ' +
+  'For the nearest airport report, call get_current_conditions with source "metar".';
+
+function stationListError(reason: string): DataNotFoundError {
+  const error = new DataNotFoundError('NOAA', `${reason} ${OTHER_SOURCES}`);
+  markNoaaProductFailure(error);
+  return error;
 }
 
 /**
- * The marked error for a point that resolved and has no station to read. Automatic routing falls
- * back on it, so a user reads this text only when NOAA was asked for by name.
+ * The marked error for a point that resolved and whose station list is empty. Automatic routing
+ * falls back on it, so a user reads this text only when NOAA was asked for by name.
  */
 export function noNearbyStationError(): DataNotFoundError {
-  const error = new DataNotFoundError(
-    'NOAA',
-    'NWS gave no weather station near this location. For model data, use source "openmeteo". ' +
-      'For the nearest airport report, call get_current_conditions with source "metar".'
-  );
-  markNoaaProductFailure(error);
-  return error;
+  return stationListError('NWS gave no weather station near this location.');
+}
+
+/** The marked error for a damaged station list. It gives no reason, because none is known. */
+export function unreadableStationListError(): DataNotFoundError {
+  return stationListError('NWS sent a station list that cannot be read.');
+}
+
+/**
+ * True when a station-list entry can be asked for a report: an object whose `properties` holds a
+ * station code. It reads no other field. Takes `unknown`, because the body is NWS's (G197).
+ */
+export function isUsableStationEntry(entry: unknown): entry is StationResponse {
+  const properties = (entry as { properties?: { stationIdentifier?: unknown } | null } | null | undefined)?.properties;
+  const code = properties?.stationIdentifier;
+  return typeof code === 'string' && code.trim() !== '';
 }

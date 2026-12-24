@@ -197,14 +197,23 @@ that has no station in it. In December 2026 this was so for every place tried in
 area of the Anchorage office, for example Anchorage, Kodiak and Bethel.
 `get_current_conditions` on `"auto"`, the current section of `get_weather_summary`
 and recent dates in `get_historical_weather` then answer from Open-Meteo, with a note
-that NOAA could not provide its observations. Only `get_current_conditions` with
-`source: "noaa"` shows an error:
+that NOAA could not provide its observations. With `source: "noaa"`, `get_current_conditions`
+shows an error:
 
 ```
 NOAA API Error: NWS gave no weather station near this location. For model data, use source "openmeteo". For the nearest airport report, call get_current_conditions with source "metar".
 ```
 
-An empty list is kept for 15 minutes, a normal one for 24 hours.
+`get_weather_summary` with `source: "noaa"` shows the same sentences, without
+`NOAA API Error:`, under `## current (unavailable)`. The rest of the summary still answers.
+
+When NWS answers with something that is not a station list, or with a list in which no
+entry has a station code, the same tools fall back in the same way. With `source: "noaa"`
+the first sentence is then `NWS sent a station list that cannot be read.` When only some
+entries have no station code, the others are used.
+
+An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
+kept, so the next call asks again.
 
 #### Invalid Point (400 error)
 

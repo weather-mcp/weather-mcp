@@ -5,6 +5,10 @@
  * product-failure note, never the coverage note (G53). `source: "noaa"` stays an error, with a text
  * that names the other sources. The empty list is kept 15 minutes, a full one 24 hours.
  *
+ * Only a real empty `features` array says that. Any other 200 that holds no usable station is a
+ * damaged list: it falls back the same way, its text gives no reason, and it is not kept. A list
+ * with some usable entries answers from those, and is not kept either.
+ *
  * The real `NOAAService` (`maxRetries: 0`) runs behind a mocked axios. The helpers are copied from
  * `current-conditions-station-list-failure.test.ts`, not imported, because that file is a lock. Here
  * `route` hands every body over unchanged, `null` and `''` included (G111, G268). A fresh service per
@@ -50,9 +54,10 @@ import { NOAAService } from '../../src/services/noaa.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import { logger } from '../../src/utils/logger.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { DataNotFoundError, ServiceUnavailableError, formatErrorForUser } from '../../src/errors/ApiError.js';
-import { isNoaaProductFailure, listsNoStation, noNearbyStationError } from '../../src/utils/noaaProductFailure.js';
+import { isNoaaProductFailure } from '../../src/utils/noaaProductFailure.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -74,6 +79,10 @@ const NOAA_ERROR_TEXT =
   'NOAA API Error: NWS gave no weather station near this location. For model data, use source "openmeteo". ' +
   'For the nearest airport report, call get_current_conditions with source "metar".';
 
+const UNREADABLE_ERROR_TEXT =
+  'NOAA API Error: NWS sent a station list that cannot be read. For model data, use source "openmeteo". ' +
+  'For the nearest airport report, call get_current_conditions with source "metar".';
+
 const CURRENT_HEADING = '# Current Weather Conditions';
 const OPEN_METEO_FOOTER =
   '*Data source: Open-Meteo (Global) — model-interpolated values, not station observations*';
@@ -92,12 +101,27 @@ const FULL_LIST = {
   ],
 };
 
-const EMPTY_BODIES: Array<[string, unknown]> = [
-  ['an empty list', EMPTY_LIST],
+/** 200 answers that hold no usable station and are not an empty list. A string is what axios gives for text that is not JSON. */
+const DAMAGED_BODIES: Array<[string, unknown]> = [
   ['{}', {}],
   ['null', null],
-  ["'' (what axios gives for no body)", ''],
-  ['features that is an object', { features: {} }],
+  ["'' (no body)", ''],
+  ['an HTML page', '<html><body>Bad gateway</body></html>'],
+  ['cut JSON', '{"type":"FeatureCollection","features":[{"prop'],
+  ['an error document', { title: 'Unexpected Problem', status: 500 }],
+  ['features null', { features: null }],
+  ['features {}', { features: {} }],
+  ['features [null]', { features: [null] }],
+  ['features [{}]', { features: [{}] }],
+  ['a station with no code', { features: [{ properties: { name: 'Nowhere' } }] }],
+  ['a station with a blank code', { features: [{ properties: { stationIdentifier: ' ' } }] }],
+  ['a station whose code is a number', { features: [{ properties: { stationIdentifier: 7 } }] }],
+];
+
+/** Every 200 answer with nothing to read, and the text `source: "noaa"` gives for it. */
+const NO_STATION_CASES: Array<[string, unknown, string]> = [
+  ['an empty list', EMPTY_LIST, NOAA_ERROR_TEXT],
+  ...DAMAGED_BODIES.map(([name, body]): [string, unknown, string] => [name, body, UNREADABLE_ERROR_TEXT]),
 ];
 
 const FIXED_NOW = new Date('2026-12-24T18:00:00Z');
@@ -280,24 +304,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('listsNoStation and noNearbyStationError', () => {
-  it.each(EMPTY_BODIES)('%s names no station', (_name, body) => {
-    expect(listsNoStation(body)).toBe(true);
-  });
-
-  it('a list with a station is not empty', () => {
-    expect(listsNoStation(FULL_LIST)).toBe(false);
-  });
-
-  it('the error is a marked DataNotFoundError with the exact text', () => {
-    const error = noNearbyStationError();
-    expect(error).toBeInstanceOf(DataNotFoundError);
-    expect(isNoaaProductFailure(error)).toBe(true);
-    expect(formatErrorForUser(error)).toBe(NOAA_ERROR_TEXT);
-  });
-});
-
-describe.each(EMPTY_BODIES)('station list body: %s', (_name, body) => {
+describe.each(NO_STATION_CASES)('station list body: %s', (_name, body, errorText) => {
   it('current conditions on auto come from Open-Meteo with the failure note', async () => {
     routeStations(body);
     const fakes = buildFakes();
@@ -318,7 +325,8 @@ describe.each(EMPTY_BODIES)('station list body: %s', (_name, body) => {
     const error = await caught(callCurrent({ ...ANCHORAGE, source: 'noaa' }, fakes));
 
     expect(error).toBeInstanceOf(DataNotFoundError);
-    expect(formatErrorForUser(error as Error)).toBe(NOAA_ERROR_TEXT);
+    expect(isNoaaProductFailure(error)).toBe(true);
+    expect(formatErrorForUser(error as Error)).toBe(errorText);
     expect(fakes.openMeteo.getCurrentConditions).not.toHaveBeenCalled();
   });
 
@@ -335,13 +343,15 @@ describe.each(EMPTY_BODIES)('station list body: %s', (_name, body) => {
     expect(lineUnderHeading(text, '# Historical Weather Observations')).toBe(OBSERVATIONS_FAILURE_NOTE);
     expect(text).not.toContain(COVERAGE_CONSTRUCT);
   });
+});
 
-  it('is kept 15 minutes: asked again just after, not just before', async () => {
-    routeStations(body);
+describe('how long a list is kept', () => {
+  it('an empty list is kept 15 minutes: asked again just after, not just before', async () => {
+    routeStations(EMPTY_LIST);
     const { noaa } = buildFakes();
 
     const first = await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
-    expect(first).toEqual({ type: 'FeatureCollection', features: [] });
+    expect(first).toEqual(EMPTY_LIST);
     vi.setSystemTime(FIXED_NOW.getTime() + 15 * MINUTE - 1000);
     await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
     expect(stationListRequests()).toBe(1);
@@ -351,6 +361,42 @@ describe.each(EMPTY_BODIES)('station list body: %s', (_name, body) => {
     const repaired = await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
     expect(stationListRequests()).toBe(2);
     expect(repaired.features[0].properties.stationIdentifier).toBe('PAMR');
+  });
+
+  it.each(DAMAGED_BODIES)('%s is not kept: the next call asks again and reads the station', async (_name, body) => {
+    routeStations(body);
+    const { noaa } = buildFakes();
+    await caught(noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude));
+
+    routeStations(FULL_LIST);
+    const repaired = await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
+
+    expect(stationListRequests()).toBe(2);
+    expect(repaired.features[0].properties.stationIdentifier).toBe('PAMR');
+  });
+
+  it('a list with some usable entries gives those, and is not kept', async () => {
+    routeStations({ ...FULL_LIST, features: [null, {}, ...FULL_LIST.features, 'PANC'] });
+    const { noaa } = buildFakes();
+
+    const read = await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
+    expect(read.features).toEqual(FULL_LIST.features);
+
+    await noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
+    expect(stationListRequests()).toBe(2);
+  });
+
+  it('a damaged list is logged with counts only', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    try {
+      routeStations({ features: [null, {}] });
+      await caught(buildFakes().noaa.getStations(ANCHORAGE.latitude, ANCHORAGE.longitude));
+      expect(warn.mock.calls).toEqual([
+        ['NOAA station list has unusable entries; not cached', { service: 'NOAA', entries: 2, unusable: 2 }],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -382,6 +428,15 @@ describe('the sections around the fallback', () => {
 });
 
 describe('controls', () => {
+  it('the summary with source "noaa" shows the text in an unavailable current section', async () => {
+    routeStations(EMPTY_LIST);
+
+    const text = textOf(await callSummary({ ...ANCHORAGE, source: 'noaa' }, buildFakes()));
+
+    expect(text).toContain('## current (unavailable)');
+    expect(text).toContain(NOAA_ERROR_TEXT.replace('NOAA API Error: ', ''));
+  });
+
   it('a full list is kept 24 hours', async () => {
     routeStations(FULL_LIST);
     const { noaa } = buildFakes();

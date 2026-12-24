@@ -27,7 +27,12 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { listsNoStation, markNoaaProductFailure, noNearbyStationError } from '../utils/noaaProductFailure.js';
+import {
+  isUsableStationEntry,
+  markNoaaProductFailure,
+  noNearbyStationError,
+  unreadableStationListError
+} from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -657,8 +662,10 @@ export class NOAAService {
    * first request this costs nothing extra. A station-list failure is marked
    * (`markNoaaProductFailure`), because the point has resolved; a `/points` failure is not.
    *
-   * NWS answers 200 with an empty list for some points it covers. An answer that names no station
-   * is returned as a plain empty list and kept 15 minutes, not 24 hours, so a repair is seen soon.
+   * NWS answers 200 with an empty list for some points it covers. That list is returned as it is and
+   * kept 15 minutes, not 24 hours, so a repair is seen soon. Any other 200 with no usable station is
+   * damaged: it rejects with a marked error. A list with some unusable entries is returned without
+   * them. Neither damaged answer is cached, so the next call asks again.
    */
   async getStations(latitude: number, longitude: number, maxRetries?: number): Promise<StationCollectionResponse> {
     const cacheKey = Cache.generateKey('stations', latitude.toFixed(4), longitude.toFixed(4));
@@ -673,15 +680,35 @@ export class NOAAService {
     const { gridId, gridX, gridY } = pointData.properties;
     const url = `/gridpoints/${gridId}/${gridX},${gridY}/stations`;
     const body = await this.productRequest<StationCollectionResponse>(url, maxRetries);
-    const noStation = listsNoStation(body);
-    // A fresh list, because a `null` or `''` body in the cache would read as a miss.
-    const result: StationCollectionResponse = noStation ? { type: 'FeatureCollection', features: [] } : body;
+
+    // The body is NWS's, whatever its declared type (G197)
+    const features = (body as { features?: unknown } | null | undefined)?.features;
+    if (!Array.isArray(features)) {
+      logger.warn('NOAA station list has no features array; not cached', { service: 'NOAA' });
+      throw unreadableStationListError();
+    }
+    const usable = (features as unknown[]).filter(isUsableStationEntry);
+    if (usable.length < features.length) {
+      logger.warn('NOAA station list has unusable entries; not cached', {
+        service: 'NOAA',
+        entries: features.length,
+        unusable: features.length - usable.length
+      });
+      if (usable.length === 0) {
+        throw unreadableStationListError();
+      }
+      return { ...body, features: usable };
+    }
 
     if (CacheConfig.enabled) {
       // Stations TTL (24 hours - stations rarely change); an empty list is a fault, so 15 minutes
-      this.cache.set(cacheKey, result, noStation ? CacheConfig.ttl.currentConditions : CacheConfig.ttl.stations);
+      this.cache.set(
+        cacheKey,
+        body,
+        usable.length === 0 ? CacheConfig.ttl.currentConditions : CacheConfig.ttl.stations
+      );
     }
-    return result;
+    return body;
   }
 
   /**
@@ -824,7 +851,7 @@ export class NOAAService {
 
     const stations = await this.getStations(latitude, longitude);
 
-    if (listsNoStation(stations)) {
+    if (stations.features.length === 0) {
       throw noNearbyStationError();
     }
 
