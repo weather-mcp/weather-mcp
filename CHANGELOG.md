@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The hour that comes twice.** When clocks go back, 1:05 AM comes twice and both headings were the same. Recent US rows now name the zone in that hour, as in "1:05 AM MDT" and "1:05 AM MST".
 - **Humidity and pressure in recent US rows.** The documentation promised both, but the rows had neither. They now show humidity, and sea-level pressure when the station sends it.
 - **Just after midnight in the US.** When the station had sent no report yet for a day that had just begun, the answer gave reasons that did not apply. It now says that the day began less than 2 hours ago and that there is no report yet.
+- **A server that stopped answering, or never ended, when nobody read its log.** When a client closed the server's error output (stderr) and went on using the server, a few failed calls were enough to stop all answers. When a client was killed during a request, the server could run on at full CPU and ignore a stop signal. The server now goes on answering, and it ends as it should. The remote server (`weather-mcp-http`) had the same fault. A log line that cannot be written is dropped.
 
 ## [1.101.1] - 2026-12-24
 

@@ -274,6 +274,10 @@ All logs go to stderr as JSON lines. The HTTP server adds:
 - The startup line: version, host, port, the issuer's origin (scheme, host, port) and the number of
   enabled tools. **Not** the public URL's path, which you may want to keep private.
 
+If the reader of stderr closes its end, the server keeps serving requests and silently drops the
+log lines that it cannot write. This includes the request and token rejection lines. So check your
+log collector separately from the server's health endpoint.
+
 **No log line carries the `Authorization` header, a token, any token claim, or the token's
 subject**, at any `LOG_LEVEL`, including with `LOG_PII=true`. A rejected request is never logged
 with the verification library's error text, which can quote claim values.

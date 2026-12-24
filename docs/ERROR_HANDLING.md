@@ -2361,6 +2361,12 @@ and no message or stack (unless `LOG_PII=true`):
 
 Before this, Node printed the raw error and stack and exited immediately in both cases.
 
+**A closed stderr.** When the other end of stderr is closed, a log line that cannot be written is
+dropped, and the server goes on answering. Nothing reports this, so missing logs do not mean that
+the server has stopped. A closed stdout is different: on the local (stdio) server it is the protocol
+channel, so the next answer that cannot be written is logged as an `Uncaught exception` and the
+server exits with code 1.
+
 ### Input Validation Errors
 
 The server refuses an input it cannot read exactly, before any request to a weather or geocoding
