@@ -90,7 +90,7 @@ describe('a wide England search', () => {
     const far = Array.from({ length: 3621 }, (_u, i) => river(`F${i}`, 100 + i));
     upstream([...far, river('NEAR', 1)], [reading('NEAR')]);
 
-    const text = textOf(await call());
+    const text = textOf(await call({ radius: 500 }));
     expect(text).toContain('📊 **Found 3622 river gauges**');
     expect([...text.matchAll(/^### (.*)$/gm)].map(m => m[1])).toEqual([
       'River NEAR', 'River F0', 'River F1', 'River F2', 'River F3'

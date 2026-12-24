@@ -85,7 +85,7 @@ export const EA_MAX_POSITION_VALUES = 10;
  * Keep only stations carrying a non-empty `riverName`.
  *
  * This is what makes the tool's rendered coverage claim true by
- * construction. Measured at York (2026-09-02): of 80 stations returned by a
+ * construction. Measured at York (2026-09-02): of 80 stations sent for a
  * 25 km search, 68 carry `riverName` and the same 68 carry `stageScale`;
  * every tidal hit in Wales, Scotland and Northern Ireland carries neither.
  * Sprouston on the Tweed (55.611 N, -2.395, in Scotland) is correctly kept
@@ -130,6 +130,54 @@ export function stationDistanceKm(station: EAStation, latitude: number, longitud
     }
   }
   return nearest;
+}
+
+/** A station the search keeps, with its distance; `undefined` when it publishes no usable position. */
+export interface EAStationInRadius {
+  station: EAStation;
+  distanceKm: number | undefined;
+}
+
+export interface EARadiusSelection {
+  /** The stations the search keeps, in the order sent. */
+  stations: EAStationInRadius[];
+  /** Distance to the nearest **river gauge** that was sent and left out; absent when none was. */
+  nearestRiverGaugeOutsideKm?: number;
+}
+
+/**
+ * The stations inside the search circle, from the unfiltered list the Agency sent (G6).
+ *
+ * The Agency's `dist` is a square: it also sends stations from the corners, up to 1.4 times the
+ * radius away (measured 2026-12-23). A station whose unrounded distance is above the radius is left
+ * out. A station with no usable position stays, because the Agency placed it in the square and it
+ * may be inside.
+ *
+ * This says nothing about a gauge the Agency did not send: at 200 km one station just inside the
+ * radius was missing, so no text may claim that every gauge inside the radius is listed.
+ */
+export function selectStationsWithinRadius(
+  stations: readonly EAStation[],
+  latitude: number,
+  longitude: number,
+  radiusKm: number
+): EARadiusSelection {
+  const kept: EAStationInRadius[] = [];
+  let nearestRiverGaugeOutsideKm: number | undefined;
+  for (const station of stations) {
+    const distanceKm = stationDistanceKm(station, latitude, longitude);
+    if (distanceKm === undefined || distanceKm <= radiusKm) {
+      kept.push({ station, distanceKm });
+    } else if (
+      filterStationsWithRiverName([station]).length > 0 &&
+      (nearestRiverGaugeOutsideKm === undefined || distanceKm < nearestRiverGaugeOutsideKm)
+    ) {
+      nearestRiverGaugeOutsideKm = distanceKm;
+    }
+  }
+  return nearestRiverGaugeOutsideKm === undefined
+    ? { stations: kept }
+    : { stations: kept, nearestRiverGaugeOutsideKm };
 }
 
 /**
