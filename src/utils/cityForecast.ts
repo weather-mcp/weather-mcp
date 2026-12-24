@@ -30,6 +30,7 @@
 
 import { DateTime } from 'luxon';
 import type { UnitPreferences } from '../config/units.js';
+import { alertsToolPointer } from './alertsToolPointer.js';
 import { calculateDistance } from './distance.js';
 import { formatInTimezoneWithZone } from './timezone.js';
 import { convertDistanceFromKm, distanceLabel, withLabel } from './unitFormat.js';
@@ -350,8 +351,8 @@ export function selectCityForecast(
 // Section copy
 // ---------------------------------------------------------------------------
 
-const NOTE =
-  '*One region\'s forecast, separate from the model forecast above; the two can differ. It is not a warning service: use get_alerts for warnings.*';
+/** The place to look for warnings follows it (`alertsToolPointer`). */
+const NOTE = "One region's forecast, separate from the model forecast above; the two can differ. It is not a warning service: ";
 const LICENCE =
   '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use ' +
   `Licence of Environment and Climate Change Canada. Licence: ${CITY_FORECAST_LICENCE_URL}*`;
@@ -386,6 +387,7 @@ export function formatCityForecastSection(
     const text = singleLineText(period.text) ?? '';
     return `- **${periodName}:** ${text}`;
   });
-  return [heading, intro, lines.join('\n'), NOTE, LICENCE].join('\n\n');
+  const note = `*${NOTE}${alertsToolPointer('cityForecast')}*`;
+  return [heading, intro, lines.join('\n'), note, LICENCE].join('\n\n');
 }
 

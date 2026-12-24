@@ -35,7 +35,7 @@ import {
   McpError,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { PROMPT_NAMES, SERVER_INSTRUCTIONS, getPrompt, listPrompts, promptArgNames } from './prompts.js';
+import { PROMPT_NAMES, getPrompt, listPrompts, promptArgNames, serverInstructions } from './prompts.js';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import type { ArchiveTableStore } from '../services/archiveTableStore.js';
@@ -1120,7 +1120,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         tools: {},
         prompts: {},
       },
-      instructions: SERVER_INSTRUCTIONS,
+      instructions: serverInstructions(toolConfig.getEnabledTools()),
     }
   );
 

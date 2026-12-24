@@ -393,3 +393,29 @@ describe('buildEnsembleSpread', () => {
     expect(day.confidence).toBe('High');
   });
 });
+
+describe('the band and the confidence word follow the printed whole-degree spread', () => {
+  // Five members: p25 is the second value and p75 the fourth, so the spread is `width`.
+  function widthDaily(width: number): RawEnsembleDaily {
+    const highs = [70, 75, 75 + width / 2, 75 + width, 95];
+    return memberDaily(['2026-08-18'], 5, { high: n => highs[n - 1] });
+  }
+
+  it.each([
+    [4.3, 'F', 'tight', 'High'],
+    [4.49, 'F', 'tight', 'High'],
+    [4.5, 'F', 'moderate', 'Moderate'],
+    [8.3, 'F', 'moderate', 'Moderate'],
+    [8.49, 'F', 'moderate', 'Moderate'],
+    [8.5, 'F', 'divergent', 'Low'],
+    [2.49, 'C', 'tight', 'High'],
+    [2.5, 'C', 'moderate', 'Moderate'],
+    [4.45, 'C', 'moderate', 'Moderate'],
+    [4.5, 'C', 'divergent', 'Low']
+  ] as const)('%s °%s is %s, %s', (width, unit, band, confidence) => {
+    const [day] = buildEnsembleSpread(widthDaily(width), unit, unit === 'F' ? 'inch' : 'mm').days;
+    expect(day.temperature.high.p75 - day.temperature.high.p25).toBeCloseTo(width, 10);
+    expect(day.temperature.band).toBe(band);
+    expect(day.confidence).toBe(confidence);
+  });
+});

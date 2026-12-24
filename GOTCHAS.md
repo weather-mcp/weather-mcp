@@ -1589,7 +1589,7 @@ Not lintable: only a human can tell a live reference from a frozen record.
 
 ---
 
-## G30 — The first lightning probe of any point always reports zero strikes
+## G30 — A zero from the first lightning probe of a point is no evidence of a quiet sky
 
 **Trigger:** writing a live probe, QA driver, or smoke test that calls
 `get_lightning_activity` (or `get_weather_summary` with `include: ['lightning']`)
@@ -1639,6 +1639,10 @@ the relay proves nothing (0 SUBSCRIBE packets through it is the tell). (2) Use `
 60-minute window cannot show full coverage within one run, so the base never reproduces the defect.
 (3) Pause a few seconds after stopping the relay before the outage query, or the query beats the
 `close` event, takes the mid-query loss path ([G44]), and base opens no second client.
+**Corrected 2026-12-24** (unused-code, plan review `codex-R2`): the old title said "always reports
+zero strikes". A first call listens for up to 10 seconds before it reads the buffer
+(`src/services/blitzortung.ts`), so it can report strikes, and a fixture broker gets 3. Compare two
+builds on the fields both have, never on a zero. The rule stays: a zero there says nothing.
 
 ---
 
@@ -5119,6 +5123,14 @@ only because the description bounds itself in its first clause, `Check whether
 the upstream weather APIs (NOAA, Open-Meteo) are reachable`. `docs/TOOLS.md` §7
 was still describing the pre-move wording at release and was corrected there
 (`226eb27`).
+
+2026-12-24 (alerts-tool-off-wording): the pointer need not stand in a tool
+description. Seven notes inside answers, and the server `instructions`, said to
+call `get_alerts` in an install without it; the life-threatening alert banner was
+one. A pointer can also travel on an error text, which no search of the render
+code finds. `src/utils/alertsToolPointer.ts` now holds both forms of each
+sentence, and `tests/unit/alerts-tool-off-wording.test.ts` counts the places in
+`src/` that name the tool.
 
 **Status:** active. Related: [G81], [G82] (the same release's other two), [G12]
 (one edit, every site). Lintable: partly — reach is mechanically checkable by
@@ -11860,6 +11872,35 @@ never ends a warning.
 **Evidence:** 2026-12-24, `codex-R1` on the impl plan. Live at Socorro on that day: two warnings listed, both for mainland states.
 
 **Status:** active. Related: [G207].
+
+---
+
+## G338 — A local day is not 24 hours, and it can start at two midnights
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** searching for an event (moonrise, twilight, a high) inside a local date.
+
+**Rule:** the day runs from the earliest instant of its date to the earliest instant of the next date, never "start plus 24 hours" and never one plain
+`startOf('day')`. Where midnight comes twice (Havana, the Azores), take the smallest instant from `getPossibleOffsets()`, or the answer changes after the clock does.
+Where a date has no midnight (Beirut, Asunción), `startOf('day')` is already right. A test in a zone with a one-hour change can pass by luck: Lord Howe
+(30 minutes, 2035-04-01) shows the fault.
+
+**A single missing twilight half is not a polar day or night.** Dawn can fall on this date and dusk on the next. Only both halves missing allow the polar label.
+
+**Evidence:** New York 2026-03-08 gave a moonrise of 9 March, and 2026-11-01 gave none although the moon rose at 11:14 PM. Havana 2026-11-01 missed 12:18 AM (`DR-1`).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/astronomy.test.ts`. Related: [G297], [G303].
+
+---
+
+## G339 — "More with `detail: full`" counts what `full` shows, not what was received
+
+**Found:** 2026-12-24, forecast-labels-and-empty-rows. **Trigger:** a note that offers more rows at another detail level.
+
+**Rule:** run the same selection that the other level runs, and take the number from its result. An entry that the renderer leaves out is in the received
+count and not in the answer (`DR-3`: "all 50 hours" where `full` showed 49). The same holds for a line on why a list ends: "no values" is false when the
+row holds a value that the list never prints, such as a gust with no wind speed.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/forecast-noaa-period-fields.test.ts`. Related: [G226], [G323].
 
 ---
 

@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
+import type { ForecastPeriod, GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -38,6 +38,13 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import {
+  NO_FORECAST_VALUES_LINE,
+  dailyRowHasValue,
+  hourlyRowHasValue,
+  missingRowsLine,
+  rowsThroughLastValue
+} from '../utils/forecastRows.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -71,7 +78,7 @@ import {
   formatSnowData,
   hasWinterWeather
 } from '../utils/snow.js';
-import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
@@ -117,6 +124,7 @@ import {
   withReadableTimes,
   type PeriodView
 } from '../utils/noaaForecastPeriod.js';
+import { alertsToolPointer } from '../utils/alertsToolPointer.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
@@ -194,8 +202,9 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
  * read as "no storm risk". It says who did not answer, never that NOAA does not cover the place
  * (G53), and gives no tip to force `source: "noaa"`, which fails in American Samoa.
  */
-const SEVERE_NOT_NOAA_NOTE =
-  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
+function severeNotNoaaNote(): string {
+  return `*Severe weather chances (\`include_severe_weather\`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. ${alertsToolPointer('notNoaaForecast')}*`;
+}
 
 /**
  * Stands above the error when NOAA's forecast is empty and no other forecast replaced it. The
@@ -204,7 +213,7 @@ const SEVERE_NOT_NOAA_NOTE =
  */
 function notShownWithoutNoaaLine(parts: string[], solar: boolean): string {
   const names = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`;
+  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. ${alertsToolPointer('emptyNoaaForecast')}*`;
 }
 
 /** Stands where the astronomy lines end when one of them had to be left out. */
@@ -489,7 +498,7 @@ function formatSevereWeather(properties: GridpointProperties): string {
     ? 'At least one NWS lightning activity level could not be read. '
     : '';
   const unknown = unknownChances + lowerBound + unreadableLevel;
-  const pointer = 'See the wind in the forecast above, and call get_alerts for official warnings.';
+  const pointer = `See the wind in the forecast above, and ${alertsToolPointer('severeWeather')}`;
 
   if (!hasData) {
     return `*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ${unknown}${pointer}*\n`;
@@ -1090,7 +1099,7 @@ export async function handleGetForecast(
   // solar section and the discussion. No point has both US lines and the Malaysian section, or
   // both national sections.
   if (include_severe_weather && !noaaAnswered && result.content.length > 0 && result.content[0]?.type === 'text') {
-    result.content[0].text += `\n${SEVERE_NOT_NOAA_NOTE}\n`;
+    result.content[0].text += `\n${severeNotNoaaNote()}\n`;
   }
   if (spcPromise) {
     const spcLines = await spcPromise;
@@ -1271,7 +1280,7 @@ async function formatNOAAForecast(
   // built without it anyway.
   const points = await (pointsPromise ?? noaaService.getPointData(latitude, longitude));
   const { gridId, gridX, gridY } = points.properties;
-  const timezone = points.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
+  const timezone = readableTimezone(points.properties.timeZone, latitude, longitude);
 
   // Get forecast data based on granularity (units=us|si controls NWS output units)
   const forecast = granularity === 'hourly'
@@ -1287,7 +1296,7 @@ async function formatNOAAForecast(
   const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
   const entries = forecast.properties.periods.map(withReadableTimes);
   const entryLimit = granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2;
-  const { shown: periods, leftOut } = selectPeriods(entries, entryLimit);
+  const { shown: periods, leftOut, notPrinted } = selectPeriods(entries, entryLimit, view);
   // One gridpoint read for the period amounts, the severe section and the winter
   // section (the same cached key the thermal resolver reads). Settled here and
   // never rethrown: a failure must not reach the caller's catch, which would turn it
@@ -1322,7 +1331,7 @@ async function formatNOAAForecast(
   // otherwise lose the race to another source. The read that decides is the one printed below,
   // because with the cache off a second read can fail.
   let decidingRead: GridpointRead | undefined;
-  if (leftOut + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
+  if (leftOut + notPrinted + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
     if (periodPrecipitation && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {
       decidingRead = await readGridpoint();
     }
@@ -1429,12 +1438,16 @@ async function formatNOAAForecast(
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
   }
-  // Compared with the cap, not with what is shown: an entry left out below is no reason to ask for more.
-  if (granularity === 'hourly' && detail !== 'full' && publishedPeriods.length > entryLimit) {
+  // Only when `full` would show more hours, which is what this selection counts: `full` lists at most the
+  // hours asked for, and an entry left out below is no reason to ask for more.
+  const fullHours = granularity === 'hourly' && detail !== 'full'
+    ? selectPeriods(entries, days * 24, view).shown.length
+    : 0;
+  if (fullHours > periods.length) {
     // When the horizon line rendered, the cap note must not promise a full
     // `days`-day hourly forecast NOAA never published.
     const remedy = hourlyHorizonShort
-      ? `Use detail="full" for all ${deliveredHours} hours NOAA published.`
+      ? `Use detail="full" for ${fullHours < deliveredHours ? `${fullHours} of the` : 'all'} ${deliveredHours} hours NOAA published.`
       : `Use detail="full" for the full ${days}-day hourly forecast.`;
     output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }
@@ -1448,6 +1461,9 @@ async function formatNOAAForecast(
 
   if (leftOut > 0) {
     output += `*${leftOut} ${leftOut === 1 ? 'entry' : 'entries'} of NOAA's forecast held nothing that can be read, so ${leftOut === 1 ? 'it is' : 'they are'} not shown.*\n\n`;
+  }
+  if (notPrinted > 0) {
+    output += `*${notPrinted} ${notPrinted === 1 ? 'entry' : 'entries'} of NOAA's forecast ${notPrinted === 1 ? 'has' : 'have'} no name, no time and no value that this request shows, so ${notPrinted === 1 ? 'it is' : 'they are'} left out.*\n\n`;
   }
 
   // An absent wind line writes nothing. When every period lacks one, NWS has most likely
@@ -1631,28 +1647,25 @@ async function formatNOAAForecast(
     if (normalsDay) {
       const { month, day } = normalsDay;
 
-      // Get forecasted high/low for comparison (first day)
-      let forecastHigh: number | undefined;
-      let forecastLow: number | undefined;
-
       // NOAA gives day/night periods, so we need to find high (day) and low (night)
       // The normals are in the caller's unit, so a temperature that is not readable in that
       // same unit gives no departure.
-      // The pair is read in the list as NWS sent it: after an entry left out, or in a list with no
-      // night, the next period shown is of another day.
-      const first = entries.indexOf(firstPeriod);
-      const pair = entries.slice(first, first + 2).filter(isPeriodObject)
-        .filter((period, i) => i === 0 || period.isDaytime !== firstPeriod.isDaytime);
-      for (const period of pair) {
-        if (!Number.isFinite(period.temperature) || period.temperatureUnit !== prefs.temperature) {
-          continue;
-        }
-        if (period.isDaytime) {
-          forecastHigh = period.temperature;
-        } else {
-          forecastLow = period.temperature;
-        }
-      }
+      // A period counts only when it starts on the date of the normals: in the evening the list starts
+      // with tonight, and the next day is of another date. The period is chosen before its temperature
+      // is read, so no later one stands in for a day or a night without a temperature.
+      const localDate = (period: ForecastPeriod): string | null =>
+        period.startTime ? DateTime.fromISO(period.startTime, { zone: timezone }).toISODate() : null;
+      // Never null here: `normalsDay` was read from the same start time in the same zone.
+      const normalsDate = localDate(firstPeriod);
+      const sameDate = entries.filter(isPeriodObject).filter(period => localDate(period) === normalsDate);
+      const temperatureOf = (isDaytime: boolean): number | undefined => {
+        const period = sameDate.find(candidate => candidate.isDaytime === isDaytime);
+        return period && Number.isFinite(period.temperature) && period.temperatureUnit === prefs.temperature
+          ? period.temperature
+          : undefined;
+      };
+      const forecastHigh = temperatureOf(true);
+      const forecastLow = temperatureOf(false);
 
       const normalsSection = await renderNormalsSection(
         openMeteoService,
@@ -2264,8 +2277,16 @@ async function formatOpenMeteoForecast(
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
-  output += `**Timezone:** ${forecast.timezone}\n`;
+  // As on the NOAA path: a missing elevation or a null would print as `NaN` or as sea level.
+  if (Number.isFinite(forecast.elevation)) {
+    output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
+  }
+  // One zone for all of the daily list. The hourly list keeps the zone as it came, and its own answer to
+  // one that cannot be read; so does the heat and cold resolver above, which compares it with another answer.
+  const timezone = granularity === 'hourly' && forecast.hourly
+    ? forecast.timezone
+    : readableTimezone(forecast.timezone, latitude, longitude);
+  output += `**Timezone:** ${timezone}\n`;
   const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
   output += `**Forecast Days:** ${shown}\n\n`;
   output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
@@ -2276,7 +2297,14 @@ async function formatOpenMeteoForecast(
     // The list starts at the running local hour, and the cap counts from there.
     const clockHour = localHourOf(Date.now(), forecast.timezone);
     const start = firstHourIndex(hourly.time, clockHour);
-    const remaining = hourly.time.length - start;
+    // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
+    // for are never listed, so a value there keeps none.
+    const listEnd = Math.min(hourly.time.length, start + days * 24);
+    const end = rowsThroughLastValue(
+      listEnd,
+      row => hourlyRowHasValue(hourly, row, include_precipitation_probability)
+    );
+    const remaining = Math.max(0, end - start);
     const numHours = Math.min(remaining, hourlyEntryCap(detail, days));
     if (detail !== 'full' && remaining > numHours) {
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
@@ -2345,6 +2373,13 @@ async function formatOpenMeteoForecast(
       output += `\n`;
     }
 
+    if (remaining === 0) {
+      output += NO_FORECAST_VALUES_LINE;
+    } else if (numHours === remaining) {
+      // Only below a list that reaches the cut, counted against the hours that `full` would list.
+      output += missingRowsLine(listEnd - start - remaining, 'hour');
+    }
+
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
     // range, not only the hours the display cap shows. The snow block counts today from the first row; the
     // heat and cold block counts all of today.
@@ -2354,7 +2389,12 @@ async function formatOpenMeteoForecast(
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
-    const numDays = Math.min(daily.time.length, days);
+    const listedDays = Math.min(daily.time.length, days);
+    // Below the last day with a value the model has run out.
+    const numDays = rowsThroughLastValue(
+      listedDays,
+      row => dailyRowHasValue(daily, row, include_precipitation_probability)
+    );
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
 
@@ -2362,7 +2402,7 @@ async function formatOpenMeteoForecast(
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
-      const dt = DateTime.fromISO(dates[i], { zone: forecast.timezone });
+      const dt = DateTime.fromISO(dates[i], { zone: timezone });
       output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : 'Date not given'}\n`;
 
       // A day the model did not publish drops only its own half; the survivor
@@ -2389,12 +2429,12 @@ async function formatOpenMeteoForecast(
 
       // Include sunrise/sunset data with timezone
       if (daily.sunrise?.[i]) {
-        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: forecast.timezone });
+        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: timezone });
         output += `**Sunrise:** ${formatLuxonTime(sunrise, prefs)}\n`;
       }
 
       if (daily.sunset?.[i]) {
-        const sunset = DateTime.fromISO(daily.sunset[i], { zone: forecast.timezone });
+        const sunset = DateTime.fromISO(daily.sunset[i], { zone: timezone });
         output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
       }
 
@@ -2458,10 +2498,12 @@ async function formatOpenMeteoForecast(
       output += `\n`;
     }
 
+    output += numDays === 0 ? NO_FORECAST_VALUES_LINE : missingRowsLine(listedDays - numDays, 'day');
+
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
-      const firstDay = DateTime.fromISO(dates[0], { zone: forecast.timezone });
-      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), forecast.timezone));
+      const firstDay = DateTime.fromISO(dates[0], { zone: timezone });
+      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), timezone));
       output += quarters === null ? '' : `${quarters}\n`;
       output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
     }
@@ -2475,7 +2517,7 @@ async function formatOpenMeteoForecast(
     // Get the first forecast day
     const firstDay = forecast.daily.time[0];
     // A date-only string names the location's day; read it in that zone.
-    const normalsDay = isCalendarDate(firstDay) ? getDateComponents(firstDay, forecast.timezone) : null;
+    const normalsDay = isCalendarDate(firstDay) ? getDateComponents(firstDay, timezone) : null;
     if (normalsDay) {
       const { month, day } = normalsDay;
 
@@ -2605,7 +2647,8 @@ function sentenceCase(text: string): string {
 function overallAgreementLine(
   result: ModelComparisonResult,
   timezone: string,
-  tempU: string
+  tempU: string,
+  withDate: boolean
 ): string {
   const days = result.days;
   const assessable = days.filter(d => d.participantCount >= 2);
@@ -2631,7 +2674,7 @@ function overallAgreementLine(
       run++;
     }
     if (run > 0) {
-      summary = `Good through ${shortDayLabel(days[run - 1].date, timezone)}, then `;
+      summary = `Good through ${shortDayLabel(days[run - 1].date, timezone, withDate)}, then `;
       summary += low > 0
         ? `diverging — ${low} low-agreement ${plural(low, 'day', 'days')}`
         : `less certain — ${moderate} moderate ${plural(moderate, 'day', 'days')}`;
@@ -2652,8 +2695,14 @@ function fullDayLabel(date: string, timezone: string): string {
   });
 }
 
-function shortDayLabel(date: string, timezone: string): string {
-  return DateTime.fromISO(date, { zone: timezone }).toLocaleString({ weekday: 'short' });
+/** Past this many listed days a weekday stands for two dates. */
+const WEEKDAY_ONLY_MAX_DAYS = 7;
+
+/** `Wed`, or `Wed, Dec 30` with the date. */
+function shortDayLabel(date: string, timezone: string, withDate: boolean): string {
+  return DateTime.fromISO(date, { zone: timezone }).toLocaleString(
+    withDate ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short' }
+  );
 }
 
 /**
@@ -2663,9 +2712,10 @@ function summaryDayLine(
   day: DayComparison,
   timezone: string,
   tempU: string,
-  describeCode: (code: number) => string
+  describeCode: (code: number) => string,
+  withDate: boolean
 ): string {
-  const label = shortDayLabel(day.date, timezone);
+  const label = shortDayLabel(day.date, timezone, withDate);
   if (day.participantCount < 2) {
     return `- **${label}:** only ${day.participantCount} ${plural(day.participantCount, 'model', 'models')} with data\n`;
   }
@@ -2824,7 +2874,7 @@ async function formatModelComparisonForecast(
     throw new DataNotFoundError('OpenMeteo', 'Model comparison data is unavailable for this location');
   }
 
-  const timezone = response.timezone;
+  const timezone = readableTimezone(response.timezone, latitude, longitude);
   const describeCode = (code: number): string => openMeteoService.getWeatherDescription(code);
 
   const comparedModels = COMPARISON_MODELS.filter(
@@ -2849,12 +2899,13 @@ async function formatModelComparisonForecast(
     output += `*${dropped} returned no data for this location and ${plural(comparison.droppedModels.length, 'was', 'were')} excluded.*\n\n`;
   }
 
-  output += overallAgreementLine(comparison, timezone, tempU);
+  const withDate = comparison.days.length > WEEKDAY_ONLY_MAX_DAYS;
+  output += overallAgreementLine(comparison, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
     for (const day of comparison.days) {
-      output += summaryDayLine(day, timezone, tempU, describeCode);
+      output += summaryDayLine(day, timezone, tempU, describeCode, withDate);
     }
     output += `\n`;
   } else {
@@ -2903,7 +2954,8 @@ async function formatModelComparisonForecast(
 function ensembleOverallLine(
   result: EnsembleSpreadResult,
   timezone: string,
-  tempU: string
+  tempU: string,
+  withDate: boolean
 ): string {
   const days = result.days;
   const assessable = days.filter(d => d.participantCount >= 2);
@@ -2929,7 +2981,7 @@ function ensembleOverallLine(
       run++;
     }
     if (run > 0) {
-      summary = `High through ${shortDayLabel(days[run - 1].date, timezone)}, then `;
+      summary = `High through ${shortDayLabel(days[run - 1].date, timezone, withDate)}, then `;
       summary += low > 0
         ? `decreasing — ${low} low-confidence ${plural(low, 'day', 'days')}`
         : `less certain — ${moderate} moderate ${plural(moderate, 'day', 'days')}`;
@@ -2949,9 +3001,10 @@ function ensembleSummaryDayLine(
   day: EnsembleDay,
   timezone: string,
   tempU: string,
-  describeCode: (code: number) => string
+  describeCode: (code: number) => string,
+  withDate: boolean
 ): string {
-  const label = shortDayLabel(day.date, timezone);
+  const label = shortDayLabel(day.date, timezone, withDate);
   if (day.participantCount < 2) {
     return `- **${label}:** only ${day.participantCount} ${plural(day.participantCount, 'member', 'members')} with data\n`;
   }
@@ -3108,7 +3161,7 @@ async function formatEnsembleSpreadForecast(
     throw new DataNotFoundError('OpenMeteo', 'Ensemble spread data is unavailable for this location');
   }
 
-  const timezone = response.timezone;
+  const timezone = readableTimezone(response.timezone, latitude, longitude);
   const describeCode = (code: number): string => openMeteoService.getWeatherDescription(code);
 
   let output = `# Weather Forecast (Ensemble Spread)\n\n`;
@@ -3122,12 +3175,13 @@ async function formatEnsembleSpreadForecast(
   output += `**Model:** ${ENSEMBLE_MODEL_LABEL} — ${spread.memberCount} perturbed members + control run\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
 
-  output += ensembleOverallLine(spread, timezone, tempU);
+  const withDate = spread.days.length > WEEKDAY_ONLY_MAX_DAYS;
+  output += ensembleOverallLine(spread, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
     for (const day of spread.days) {
-      output += ensembleSummaryDayLine(day, timezone, tempU, describeCode);
+      output += ensembleSummaryDayLine(day, timezone, tempU, describeCode, withDate);
     }
     output += `\n`;
   } else {

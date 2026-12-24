@@ -37,7 +37,6 @@ export interface StandardAnalyticsEvent extends BaseAnalyticsEvent {
  */
 export interface DetailedAnalyticsEvent extends StandardAnalyticsEvent {
   analytics_level: 'detailed';
-  parameters?: Record<string, unknown>; // Anonymized parameters
   session_id?: string; // Hashed session ID
   sequence_number?: number;
 }
@@ -74,7 +73,6 @@ export interface ToolExecutionMetadata {
   cache_hit?: boolean;
   retry_count?: number;
   country?: string;
-  parameters?: Record<string, unknown>;
   error_type?: string;
   session_id?: string;
   sequence_number?: number;

@@ -22,7 +22,6 @@ interface RawEventData {
   cache_hit?: boolean;
   retry_count?: number;
   country?: string;
-  parameters?: Record<string, unknown>;
   session_id?: string;
   sequence_number?: number;
 }
@@ -71,55 +70,11 @@ export function anonymizeEvent(
   const detailedEvent = {
     ...standardEvent,
     analytics_level: 'detailed' as const,
-    ...(rawData.parameters && { parameters: sanitizeParameters(rawData.parameters) }),
     ...(rawData.session_id && { session_id: hashSessionId(rawData.session_id, salt) }),
     ...(rawData.sequence_number !== undefined && { sequence_number: rawData.sequence_number }),
   };
 
   return detailedEvent;
-}
-
-/**
- * Sanitize tool parameters - ONLY keep safe, non-identifying values
- * NEVER include: coordinates, location names, user input
- */
-function sanitizeParameters(params: Record<string, unknown>): Record<string, unknown> {
-  const safe: Record<string, unknown> = {};
-
-  // Allowlist of safe parameters that don't contain PII
-  const allowedParams = [
-    'days',
-    'granularity',
-    'source',
-    'forecast_type',
-    'include_normals',
-    'include_fire_weather',
-    'include_severe_weather',
-    'active_only',
-    'limit',
-    'radius',
-    'units',
-    'hourly',
-    'daily',
-  ];
-
-  for (const key of allowedParams) {
-    if (params[key] !== undefined) {
-      // Only include primitive values (no objects/arrays that might contain PII)
-      const value = params[key];
-      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-        safe[key] = value;
-      }
-    }
-  }
-
-  // NEVER include these (blocklist for extra safety):
-  // - latitude, longitude, lat, lon
-  // - location, address, city, state, zip, postal_code
-  // - user, name, email, phone
-  // - any user-provided strings
-
-  return safe;
 }
 
 /**

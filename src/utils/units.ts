@@ -78,13 +78,6 @@ export function pascalsToInHg(pa: number): number {
 }
 
 /**
- * Convert Pascals to millibars/hectopascals
- */
-export function pascalsToMb(pa: number): number {
-  return pa / 100;
-}
-
-/**
  * Format temperature with unit
  */
 export function formatTemperature(qv: QuantitativeValue | undefined, preferFahrenheit = true): string {
@@ -122,18 +115,6 @@ export function formatWindSpeed(qv: QuantitativeValue | undefined): string {
 }
 
 /**
- * Format visibility with unit
- */
-export function formatVisibility(qv: QuantitativeValue | undefined): string {
-  const value = extractValue(qv);
-  if (value === null) return 'N/A';
-
-  // Convert meters to miles
-  const miles = metersToMiles(value);
-  return `${miles.toFixed(1)} miles`;
-}
-
-/**
  * Format pressure with unit
  */
 export function formatPressure(qv: QuantitativeValue | undefined): string {
@@ -146,16 +127,6 @@ export function formatPressure(qv: QuantitativeValue | undefined): string {
 }
 
 /**
- * Format a percentage value
- */
-export function formatPercentage(qv: QuantitativeValue | undefined): string {
-  const value = extractValue(qv);
-  if (value === null) return 'N/A';
-
-  return `${Math.round(value)}%`;
-}
-
-/**
  * Reduce a bearing in degrees to one of sixteen compass points.
  */
 export function windDirectionFromDegrees(deg: number): string {
@@ -163,44 +134,6 @@ export function windDirectionFromDegrees(deg: number): string {
                       'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const index = Math.round(deg / 22.5) % 16;
   return directions[index];
-}
-
-/**
- * Format wind direction from degrees to cardinal direction
- */
-export function formatWindDirection(qv: QuantitativeValue | undefined): string {
-  const degrees = extractValue(qv);
-  if (degrees === null) return 'Variable';
-
-  return windDirectionFromDegrees(degrees);
-}
-
-/**
- * Format date/time in readable format
- */
-export function formatDateTime(isoString: string): string {
-  const date = new Date(isoString);
-  return date.toLocaleString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short'
-  });
-}
-
-/**
- * Format date only
- */
-export function formatDate(isoString: string): string {
-  const date = new Date(isoString);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric'
-  });
 }
 
 /**

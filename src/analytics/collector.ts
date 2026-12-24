@@ -120,7 +120,6 @@ export class AnalyticsCollector {
         cache_hit: metadata.cache_hit,
         retry_count: metadata.retry_count,
         country: metadata.country,
-        parameters: metadata.parameters,
         session_id: undefined as string | undefined,
         sequence_number: undefined as number | undefined,
       };

@@ -20,68 +20,6 @@ export interface BoundingBox {
   maxLon: number;
 }
 
-/**
- * True when `lon` lies in the box's longitude interval, read on the unwrapped line:
- * a box that crosses ±180° admits a longitude that lands inside it after a ±360° shift.
- */
-export function lonInBox(lon: number, box: BoundingBox): boolean {
-  return (lon >= box.minLon && lon <= box.maxLon)
-    || (lon + 360 >= box.minLon && lon + 360 <= box.maxLon)
-    || (lon - 360 >= box.minLon && lon - 360 <= box.maxLon);
-}
-
-/**
- * Calculate bounding box around a point given a radius in kilometers
- *
- * The longitude interval is `lon ± lonDelta` on the unwrapped line, so a box near ±180°
- * extends past it (see `BoundingBox`). The half-width is capped at 180°: toward the poles
- * `cos(lat) → 0` and `lonDelta` grows without bound, and a 360°-wide interval is already the
- * full circle.
- * @param lat Latitude
- * @param lon Longitude
- * @param radiusKm Radius in kilometers
- * @returns Bounding box
- */
-export function calculateBoundingBox(lat: number, lon: number, radiusKm: number): BoundingBox {
-  // Earth's circumference at equator: ~40,000 km
-  const latDelta = (radiusKm * 360) / 40000;
-  const lonDelta = latDelta / Math.cos((lat * Math.PI) / 180);
-  const d = Math.min(180, lonDelta);
-
-  return {
-    minLat: Math.max(-90, lat - latDelta),
-    minLon: lon - d,
-    maxLat: Math.min(90, lat + latDelta),
-    maxLon: lon + d
-  };
-}
-
-/**
- * Get all geohash neighbors for a given geohash
- * @param hash Geohash string
- * @returns Array of neighbor geohashes (up to 8 neighbors)
- */
-export function getGeohashNeighbors(hash: string): string[] {
-  const neighbors: string[] = [];
-
-  try {
-    // Get all 8 neighbors (N, S, E, W, NE, NW, SE, SW)
-    neighbors.push(geohash.neighbor(hash, [0, 1]));  // N
-    neighbors.push(geohash.neighbor(hash, [0, -1])); // S
-    neighbors.push(geohash.neighbor(hash, [1, 0]));  // E
-    neighbors.push(geohash.neighbor(hash, [-1, 0])); // W
-    neighbors.push(geohash.neighbor(hash, [1, 1]));  // NE
-    neighbors.push(geohash.neighbor(hash, [-1, 1])); // NW
-    neighbors.push(geohash.neighbor(hash, [1, -1])); // SE
-    neighbors.push(geohash.neighbor(hash, [-1, -1])); // SW
-  } catch {
-    // Defensive guard only: the vendored neighbor clamps latitude, wraps longitude
-    // across the antimeridian and does not throw
-  }
-
-  return neighbors;
-}
-
 const RADIANS_PER_DEGREE = Math.PI / 180;
 const FINEST_PRECISION = 12;
 /** The most tiles `computeGeohashTiles` returns; it bounds memory for a wide radius at a fine precision. */

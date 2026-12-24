@@ -1,17 +1,14 @@
 /**
  * Unit tests for lightning geohash subscriptions across the antimeridian
- * Six contracts: both sides covered, ±180 equivalence, the exact sets near the seam (with
- * the tiles the first implementation had, where the precision is the same), the tile budget,
- * the width cap, and lonInBox itself. That a set covers its whole circle is proved in
- * geohash-coverage.test.ts.
+ * Four contracts: both sides covered, ±180 equivalence, the exact sets near the seam (with
+ * the tiles the first implementation had, where the precision is the same), and the tile
+ * budget. That a set covers its whole circle is proved in geohash-coverage.test.ts.
  */
 
 import { describe, it, expect } from 'vitest';
 import {
-  calculateBoundingBox,
   computeGeohashTiles,
-  calculateGeohashSubscriptions,
-  lonInBox
+  calculateGeohashSubscriptions
 } from '../../src/utils/geohash.js';
 import { decode } from '../../src/vendor/ngeohash.js';
 
@@ -47,7 +44,6 @@ describe('Geohash antimeridian: the seam is covered on both sides', () => {
     const lons = [...subs].map(h => decode(h).longitude);
     expect(lons.some(l => l > 0)).toBe(true);
     expect(lons.some(l => l < 0)).toBe(true);
-    expect(calculateBoundingBox(-16.8, 179.9, 100).maxLon).toBeGreaterThan(180);
   });
 
   it('Chukotka (64.7, -179.9) subscribes to cells on both sides', () => {
@@ -56,7 +52,6 @@ describe('Geohash antimeridian: the seam is covered on both sides', () => {
     const lons = [...subs].map(h => decode(h).longitude);
     expect(lons.some(l => l > 0)).toBe(true);
     expect(lons.some(l => l < 0)).toBe(true);
-    expect(calculateBoundingBox(64.7, -179.9, 100).minLon).toBeLessThan(-180);
   });
 });
 
@@ -142,46 +137,5 @@ describe('Geohash antimeridian: the budget', () => {
   it('returns at lon -180 with a wide radius and fine precision', () => {
     const tiles = computeGeohashTiles(0, -180, 2000, 7);
     expect(tiles.size).toBeGreaterThan(0);
-  });
-});
-
-describe('Geohash antimeridian: the width cap', () => {
-  it('a 500 km box at 89.9 N is finite and at most 360 degrees wide', () => {
-    const box = calculateBoundingBox(89.9, 0, 500);
-    expect(Number.isFinite(box.minLon)).toBe(true);
-    expect(Number.isFinite(box.maxLon)).toBe(true);
-    expect(box.maxLon - box.minLon).toBeLessThanOrEqual(360);
-    expect(lonInBox(-180, box)).toBe(true);
-    expect(lonInBox(0, box)).toBe(true);
-    expect(lonInBox(180, box)).toBe(true);
-  });
-});
-
-describe('lonInBox', () => {
-  const east = { minLat: -1, maxLat: 1, minLon: 178, maxLon: 182 };
-  const west = { minLat: -1, maxLat: 1, minLon: -182, maxLon: -178 };
-  const plain = { minLat: -1, maxLat: 1, minLon: -76, maxLon: -72 };
-
-  it('east-crossing box', () => {
-    expect(lonInBox(179, east)).toBe(true);
-    expect(lonInBox(-179, east)).toBe(true);
-    expect(lonInBox(0, east)).toBe(false);
-  });
-
-  it('west-crossing box', () => {
-    expect(lonInBox(-179, west)).toBe(true);
-    expect(lonInBox(179, west)).toBe(true);
-    expect(lonInBox(0, west)).toBe(false);
-  });
-
-  it('non-crossing box', () => {
-    expect(lonInBox(-74, plain)).toBe(true);
-    // 284 - 360 = -76 is the box's own closed edge, so it is inside
-    expect(lonInBox(284, plain)).toBe(true);
-    expect(lonInBox(283, plain)).toBe(false);
-    expect(lonInBox(290, plain)).toBe(false);
-    // -434 + 360 = -74 is inside; a longitude two turns out (-794) is not reached by +-360
-    expect(lonInBox(-434, plain)).toBe(true);
-    expect(lonInBox(-794, plain)).toBe(false);
   });
 });

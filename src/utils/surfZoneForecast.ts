@@ -30,6 +30,7 @@
 
 import { DateTime, IANAZone } from 'luxon';
 import type { NwsTextProduct } from '../types/noaa.js';
+import { alertsToolPointer } from './alertsToolPointer.js';
 import { logger } from './logger.js';
 import { formatInTimezoneWithZone } from './timezone.js';
 
@@ -565,11 +566,11 @@ export function selectRipCurrentRisk(
 const SCOPE = 'for beaches of the zone, not for one beach.';
 /** A headline can be read hours after its issue, and it is printed as published. */
 const HEADLINE_CLOCK = 'Words such as today or this evening in the headline count from that time.';
+/** The place to look for statements in force follows it (`alertsToolPointer`). */
 const CAVEAT =
   'Low does not mean safe: rip currents can still occur, ' +
   'above all near jetties, piers and reefs. A day not listed does not mean low risk. ' +
-  'Check the flags and ask the lifeguards. ' +
-  'For statements in force use get_alerts.';
+  'Check the flags and ask the lifeguards.';
 
 /** ICU prints a narrow no-break space before AM/PM; the line carries a plain one (G75). */
 function issuedText(risk: RipCurrentRisk): string {
@@ -593,6 +594,6 @@ export function formatRipCurrentBlock(risk: RipCurrentRisk, officeCode: string):
   const headline = hasHeadline ? `**NWS headline when issued:** ${risk.headlines.join(' ... ')}\n\n` : '';
   return (
     `${headline}**Rip current risk (${source}, ${risk.zone}):** ${days.join(' ')}\n\n` +
-    `*Issued ${issuedText(risk)} ${SCOPE} ${hasHeadline ? `${HEADLINE_CLOCK} ` : ''}${CAVEAT}*`
+    `*Issued ${issuedText(risk)} ${SCOPE} ${hasHeadline ? `${HEADLINE_CLOCK} ` : ''}${CAVEAT} ${alertsToolPointer('ripCurrent')}*`
   );
 }
