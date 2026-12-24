@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Severe weather chances without a NOAA forecast.** They come only from NOAA. Outside the US, in Guam and American Samoa, and for the 15-minute, model comparison and ensemble views, the option was ignored without a word, which could read as no risk. The answer now says that no chances are shown, and that this is not an all-clear.
 - **A named pipe in place of a file of the server.** With a named pipe at `~/.weather-mcp/locations.json`, the first tool that read your saved locations waited for ever, and every other tool with it; with the lightning tool on, the server did not even start. With one at `~/.weather-mcp/analytics-salt` (only when analytics is on at the `detailed` level), the server did not start. The server now refuses the pipe and goes on: a saved-locations tool says that the path must be an ordinary file, and analytics uses a new salt in memory for that run. It also refuses a `locations.json` over 16 MiB and a salt file over 64 KiB. The file is never changed, and a linked `locations.json` still works.
 
+### Changed
+
+- **Internal: the tests give the same result in any shell.** The offline tests now ignore the server settings that are set in the shell, such as `WEATHER_TIME_FORMAT`. The live test of NOAA's 6-10 and 8-14 day outlooks asks again when the map server sends an unusable answer, and a new live test compares each day's highest wave with its hours. No change to the published package.
+
 ## [1.101.0] - 2026-12-24
 
 ### Added
