@@ -9,7 +9,7 @@ import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
 
 /** The line for a list in which no row has a value. */
-export const NO_FORECAST_VALUES_LINE = '*The forecast model gives no values for this place and range.*\n\n';
+export const NO_FORECAST_VALUES_LINE = '*The forecast model has no values that this list shows for this place and range.*\n\n';
 
 /**
  * True when the hour holds a value that the list can print by itself; 0 mm and good visibility count.
@@ -53,11 +53,13 @@ export function rowsThroughLastValue(count: number, hasValue: (index: number) =>
   return rows;
 }
 
-/** The paragraph below the last row that says how many rows were left out, or `''` when none was. */
+/**
+ * The paragraph below the last row that says how many rows were left out, or `''` when none was. It says
+ * "that this list shows" because a row can still hold a value that never prints by itself, such as a gust.
+ */
 export function missingRowsLine(count: number, unit: 'hour' | 'day'): string {
   if (count <= 0) return '';
-  const list = unit === 'hour' ? 'list' : 'range';
   return count === 1
-    ? `*The forecast model gives no values for the last ${unit} of this ${list}, so it is left out.*\n\n`
-    : `*The forecast model gives no values for the last ${count} ${unit}s of this ${list}, so they are left out.*\n\n`;
+    ? `*The forecast model has no values that this list shows for the last ${unit}, so it is left out.*\n\n`
+    : `*The forecast model has no values that this list shows for the last ${count} ${unit}s, so they are left out.*\n\n`;
 }

@@ -69,9 +69,9 @@ const range = (block: Block, args: Record<string, unknown> = {}): Promise<string
 const headings = (text: string): string[] => (text.match(/^## .*$/gm) ?? []).filter(line => !line.includes('Climate Context'));
 /** The index that each hour's temperature carries. */
 const indexes = (text: string): number[] => [...text.matchAll(/^\*\*Temperature:\*\* (-?\d+)/gm)].map(m => Number(m[1]));
-const NO_VALUES = 'The forecast model gives no values';
-const HOURS_22 = '*The forecast model gives no values for the last 22 hours of this list, so they are left out.*\n\n';
-const EMPTY = '*The forecast model gives no values for this place and range.*\n\n';
+const NO_VALUES = 'The forecast model has no values that this list shows';
+const HOURS_22 = '*The forecast model has no values that this list shows for the last 22 hours, so they are left out.*\n\n';
+const EMPTY = '*The forecast model has no values that this list shows for this place and range.*\n\n';
 
 beforeEach(() => {
   // Midnight in Regina: the list starts at row 0
@@ -109,14 +109,14 @@ describe('the hourly list', () => {
   it('values that end exactly at the cap: the line, and no cap note', async () => {
     const text = await list(hourly(72, 48), { days: 3, detail: 'standard' });
     expect(headings(text)).toHaveLength(48);
-    expect(text).toContain('the last 24 hours of this list, so they are left out.*');
+    expect(text).toContain('the last 24 hours, so they are left out.*');
     expect(text).not.toContain('Hourly output capped at');
   });
 
   it('one trailing row: the singular', async () => {
     const text = await list(hourly(24, 23), { days: 1 });
     expect(headings(text)).toHaveLength(23);
-    expect(text).toContain('*The forecast model gives no values for the last hour of this list, so it is left out.*\n');
+    expect(text).toContain('*The forecast model has no values that this list shows for the last hour, so it is left out.*\n');
   });
 
   it('a hole in the middle keeps its heading', async () => {
@@ -169,6 +169,12 @@ describe('the hourly list', () => {
     expect(one).not.toContain('capped at');
   });
 
+  it('a gust with no wind speed prints nothing, so it keeps no row, and the line claims no more than that', async () => {
+    const text = await list(hourly(24, 21, { wind_gusts_10m: seriesOf(24, () => 30) }), { days: 1 });
+    expect(headings(text)).toHaveLength(21);
+    expect(text).toContain('*The forecast model has no values that this list shows for the last 3 hours, so they are left out.*\n');
+  });
+
   it('the line stands before the snow block', async () => {
     const text = plain(textOf(await handleGetForecast(
       { ...REGINA, source: 'openmeteo', granularity: 'hourly', days: 2, detail: 'full' }, NONE,
@@ -188,7 +194,7 @@ describe('the hourly list', () => {
 });
 
 describe('the daily list', () => {
-  const DAYS_2 = '*The forecast model gives no values for the last 2 days of this range, so they are left out.*\n\n';
+  const DAYS_2 = '*The forecast model has no values that this list shows for the last 2 days, so they are left out.*\n\n';
 
   it.each([false, true])('16 days with values in 14, include_astronomy %s', async include_astronomy => {
     const text = await range(daily(16, 14), { include_astronomy });
@@ -203,7 +209,7 @@ describe('the daily list', () => {
   it('a last day with only a UV index of 0.0, sun times and day length is cut', async () => {
     const text = await range(daily(7, 6), { days: 7 });
     expect(headings(text)).toHaveLength(6);
-    expect(text).toContain('*The forecast model gives no values for the last day of this range, so it is left out.*\n');
+    expect(text).toContain('*The forecast model has no values that this list shows for the last day, so it is left out.*\n');
     expect(text).not.toContain('**UV Index:** 0.0');
   });
 

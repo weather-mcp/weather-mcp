@@ -87,15 +87,15 @@ describe('rowsThroughLastValue', () => {
 describe('the lines', () => {
   it('singular, plural and none', () => {
     expect(missingRowsLine(22, 'hour')).toBe(
-      '*The forecast model gives no values for the last 22 hours of this list, so they are left out.*\n\n');
+      '*The forecast model has no values that this list shows for the last 22 hours, so they are left out.*\n\n');
     expect(missingRowsLine(1, 'hour')).toBe(
-      '*The forecast model gives no values for the last hour of this list, so it is left out.*\n\n');
+      '*The forecast model has no values that this list shows for the last hour, so it is left out.*\n\n');
     expect(missingRowsLine(2, 'day')).toBe(
-      '*The forecast model gives no values for the last 2 days of this range, so they are left out.*\n\n');
+      '*The forecast model has no values that this list shows for the last 2 days, so they are left out.*\n\n');
     expect(missingRowsLine(1, 'day')).toBe(
-      '*The forecast model gives no values for the last day of this range, so it is left out.*\n\n');
+      '*The forecast model has no values that this list shows for the last day, so it is left out.*\n\n');
     expect(missingRowsLine(0, 'day')).toBe('');
     expect(missingRowsLine(-1, 'hour')).toBe('');
-    expect(NO_FORECAST_VALUES_LINE).toBe('*The forecast model gives no values for this place and range.*\n\n');
+    expect(NO_FORECAST_VALUES_LINE).toBe('*The forecast model has no values that this list shows for this place and range.*\n\n');
   });
 });
