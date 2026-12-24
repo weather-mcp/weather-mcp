@@ -1421,11 +1421,42 @@ function parseInfoArray(value: unknown): CapAlertInfo[] {
   return value.filter(isPlainObject).map(parseInfo);
 }
 
+/** The one text of an element that has attributes or is repeated, or `''` when there is none. */
+function sharedText(value: unknown): string {
+  if (Array.isArray(value)) {
+    const texts = new Set(value.map(sharedText));
+    return texts.size === 1 ? [...texts][0] : '';
+  }
+  if (isPlainObject(value)) {
+    return isStructuredMember(value) ? '' : asString(value['#text']) ?? '';
+  }
+  return asString(value) ?? '';
+}
+
+/**
+ * The text of the `status` element. The parser gives a string for a plain element, an object for one
+ * with an attribute or a child, and an array for one that is repeated. `asString` would read the last
+ * two as absent, and an absent status is `Actual`: a `Test` with an attribute would then print as a
+ * real warning, and a `Test` cancellation in that form would end one.
+ *
+ * Absent stays `undefined`, and a plain element is its text. An element in an unusual form is read
+ * only when its one text is `Actual`. Every other one gives `''`, which `readCapStatus` calls
+ * unreadable, so the message is counted as not loaded. That holds for `Test` too: a message in this
+ * form printed before, so it does not vanish without a count.
+ */
+function statusText(value: unknown): string | undefined {
+  if (value === undefined || typeof value === 'string') {
+    return value;
+  }
+  return sharedText(value) === 'Actual' ? 'Actual' : '';
+}
+
 /**
  * Parse a CAP alert document. Root must be `alert` (any namespace prefix
  * already stripped) — else throws. `info[]`/`area[]`/`parameter[]`/
  * `polygon[]` are always arrays, never `undefined`, whether the source XML
- * had zero, one, or many.
+ * had zero, one, or many. `status` is read by `statusText`: absent only when
+ * the element is absent.
  */
 export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
@@ -1438,7 +1469,7 @@ export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocume
     identifier: asString(alert.identifier),
     sender: asString(alert.sender),
     sent: asString(alert.sent),
-    status: asString(alert.status),
+    status: statusText(alert.status),
     msgType: asString(alert.msgType),
     scope: asString(alert.scope),
     references: asString(alert.references),
