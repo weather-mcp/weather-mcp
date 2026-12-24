@@ -56,12 +56,12 @@ function mmToInches(mm: number): number {
  * Extract current snow depth from observation data
  */
 export function extractSnowDepth(observation: ObservationProperties): SnowData['snowDepth'] | undefined {
-  if (!observation.snowDepth || observation.snowDepth.value === null) {
+  const value = observation.snowDepth?.value;
+  if (!observation.snowDepth || typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined;
   }
 
   // NOAA returns snow depth in various units, but typically centimeters or meters
-  const value = observation.snowDepth.value;
   const unit = observation.snowDepth.unitCode;
 
   let inches: number;

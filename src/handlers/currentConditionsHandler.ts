@@ -28,6 +28,7 @@ import {
   visibilityDisplayValue,
   formatHeightFromFt,
   formatPrecipFromMm,
+  precipitationDisplayValue,
   formatPressureFromPa,
   formatTemperatureFromC,
   convertTemperatureFromC,
@@ -616,6 +617,28 @@ function stationDistanceKm(station: StationResponse, latitude: number, longitude
 }
 
 /**
+ * One line of the NOAA path's Recent Precipitation section, or an empty string
+ * when the report holds no usable amount for the period.
+ *
+ * An amount that would print as 0 reads `trace`. A US station sends no value
+ * when it was dry; for a trace it sends `P0000` (last hour) or `60000` (3 and
+ * 6 hours), and the NWS API turns both into 0. The test is on the number as it
+ * prints in the caller's unit, so an amount too small to show is a trace too.
+ */
+function formatObservedPrecipitation(
+  label: string,
+  quantity: QuantitativeValue | undefined,
+  prefs: UnitPreferences
+): string {
+  const value = quantity?.value;
+  if (typeof value !== 'number') return '';
+  const mm = quantity?.unitCode?.includes('mm') ? value : value * 25.4;
+  if (!Number.isFinite(mm) || mm < 0) return '';
+  const amount = precipitationDisplayValue(mm, prefs) === 0 ? 'trace' : formatPrecipFromMm(mm, prefs);
+  return `**${label}:** ${amount}\n`;
+}
+
+/**
  * Format current conditions from NOAA station observations (US locations).
  */
 async function formatNOAACurrentConditions(
@@ -1167,28 +1190,13 @@ async function formatNOAACurrentConditions(
     }
   }
 
-  // Precipitation section
-  const precip1h = props.precipitationLastHour?.value ?? null;
-  const precip3h = props.precipitationLast3Hours?.value ?? null;
-  const precip6h = props.precipitationLast6Hours?.value ?? null;
-
-  if (precip1h !== null || precip3h !== null || precip6h !== null) {
-    output += `\n## Recent Precipitation\n`;
-
-    if (precip1h !== null && props.precipitationLastHour) {
-      const mm = props.precipitationLastHour.unitCode.includes('mm') ? precip1h : precip1h * 25.4;
-      output += `**Last Hour:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
-
-    if (precip3h !== null && props.precipitationLast3Hours) {
-      const mm = props.precipitationLast3Hours.unitCode.includes('mm') ? precip3h : precip3h * 25.4;
-      output += `**Last 3 Hours:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
-
-    if (precip6h !== null && props.precipitationLast6Hours) {
-      const mm = props.precipitationLast6Hours.unitCode.includes('mm') ? precip6h : precip6h * 25.4;
-      output += `**Last 6 Hours:** ${formatPrecipFromMm(mm, prefs)}\n`;
-    }
+  // Precipitation section: the heading prints only with a line under it.
+  const precipitationLines =
+    formatObservedPrecipitation('Last Hour', props.precipitationLastHour, prefs) +
+    formatObservedPrecipitation('Last 3 Hours', props.precipitationLast3Hours, prefs) +
+    formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
+  if (precipitationLines) {
+    output += `\n## Recent Precipitation\n${precipitationLines}`;
   }
 
   // Winter Weather section (snow depth if available)
