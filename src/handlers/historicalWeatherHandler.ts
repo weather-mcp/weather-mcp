@@ -38,6 +38,7 @@ import {
   dropOpenDays,
   hoursOfDate,
   keepLocalDays,
+  knowsRulesOf,
   localLabel,
   openDayNote,
   planPastRequest,
@@ -214,8 +215,10 @@ export async function handleGetHistoricalWeather(
   const notBegunError = (today: string, zone: string): CallerInputError => new CallerInputError(
     `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
   );
+  // Not for a zone whose present rules this Node does not know: its date can be a day behind for an hour after
+  // midnight. The archive's own offset then decides, in the late refusal below.
   const placeDate = localDateOf(routingNow, placeZone);
-  if (start_date.split('T')[0] > placeDate) {
+  if (start_date.split('T')[0] > placeDate && knowsRulesOf(placeZone, process.versions.tz)) {
     throw notBegunError(placeDate, placeZone);
   }
 
@@ -296,7 +299,10 @@ export async function handleGetHistoricalWeather(
     // rule reads the local start of the range: a day that NOAA still has whole
     // comes from NOAA, an older one from the archive.
     const thresholdMs = routingNow.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000;
-    const noaaRange = usRange && usRange.start.getTime() >= thresholdMs ? usRange : undefined;
+    // A start after now is only possible where the refusal above did not decide; NOAA would refuse such a range.
+    const noaaRange = usRange && usRange.start.getTime() >= thresholdMs && usRange.start.getTime() <= routingNow.getTime()
+      ? usRange
+      : undefined;
 
     const fetchFromOpenMeteo = async (
       fallbackNote?: string

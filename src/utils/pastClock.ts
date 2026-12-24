@@ -64,7 +64,7 @@ const ZONE_DATA_NEEDED: Readonly<Record<string, string>> = {
 };
 
 /** Whether zone data of this version (`process.versions.tz`, `2026a`) has the present rules of the zone. */
-function knowsRulesOf(zone: string, zoneData: string | undefined): boolean {
+export function knowsRulesOf(zone: string, zoneData: string | undefined): boolean {
   const needed = Object.hasOwn(ZONE_DATA_NEEDED, zone) ? ZONE_DATA_NEEDED[zone] : undefined;
   return needed === undefined || (zoneData !== undefined && /^\d{4}[a-z]$/.test(zoneData) && zoneData >= needed);
 }

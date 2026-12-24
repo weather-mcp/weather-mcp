@@ -23,6 +23,9 @@ const SANTIAGO = { latitude: -33.4489, longitude: -70.6693 };
 const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 
 const ST_JOHNS = { latitude: 47.5615, longitude: -52.7126 };
+const WINNIPEG = { latitude: 49.8951, longitude: -97.1384 };
+const EDMONTON = { latitude: 53.5461, longitude: -113.4938 };
+const VANCOUVER = { latitude: 49.2827, longitude: -123.1207 };
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
 
 const DECEMBER = '2026-12-24T18:00:00Z';
@@ -409,6 +412,56 @@ describe('errors', () => {
     await expect(ask(archiveService(-43200), '2026-12-24T09:00:00Z', { ...DENVER, ...on('2026-12-24') }, noaa)).rejects.toThrow(
       'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (UTC-12:00).'
     );
+  });
+});
+
+describe('the first hour of a day where the zone data of this Node is too old', () => {
+  // Vancouver, Edmonton and Winnipeg stayed on summer time in 2026. The offsets given here are an hour ahead of
+  // the new rules, so that each Node, old or new, reads the day before from its own zone data (G259).
+  const versions = Object.getOwnPropertyDescriptor(process, 'versions') as PropertyDescriptor;
+  const withZoneData = (tz: string): void => {
+    Object.defineProperty(process, 'versions', { ...versions, value: { ...process.versions, tz } });
+  };
+  afterEach(() => {
+    Object.defineProperty(process, 'versions', versions);
+  });
+
+  it.each([
+    ['Winnipeg', WINNIPEG, -14400, '2026-12-24T04:10:00Z'],
+    ['Edmonton', EDMONTON, -18000, '2026-12-24T05:10:00Z'],
+    ['Vancouver, in the US box', VANCOUVER, -21600, '2026-12-24T06:10:00Z'],
+  ])('%s: the offset of the archive decides, and the day is shown up to now', async (_name, place, auto, now) => {
+    withZoneData('2026a');
+    const noaa = { getHistoricalObservations: vi.fn() };
+    const text = await ask(archiveService(auto), now, { ...place, ...on('2026-12-24') }, noaa);
+    expect(rows(text)).toEqual([['Dec 24, 2026, 12:00 AM', valueAt(now)]]);
+    expect(text).toContain('it is 12:10 AM there');
+    expect(noaa.getHistoricalObservations).not.toHaveBeenCalled();
+  });
+
+  it('is refused when the archive has the day before too', async () => {
+    withZoneData('2026a');
+    await expect(ask(archiveService(-21600), '2026-12-24T04:10:00Z', { ...WINNIPEG, ...on('2026-12-24') })).rejects.toThrow(
+      'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 ('
+    );
+  });
+
+  it('is refused before any request when this Node knows the rules', async () => {
+    withZoneData('2026e');
+    const archive = archiveService(-14400);
+    await expect(ask(archive, '2026-12-24T04:10:00Z', { ...WINNIPEG, ...on('2026-12-24') })).rejects.toThrow('cannot be in the future');
+    expect(archive.request).not.toHaveBeenCalled();
+  });
+
+  it('a range over a clock change keeps the request of today with old zone data', async () => {
+    withZoneData('2026a');
+    const archive = archiveService(-18000);
+    const text = await ask(archive, DECEMBER, { ...WINNIPEG, ...on('2026-01-05', '2026-03-20') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'auto', start_date: '2026-01-05', end_date: '2026-03-20' });
+    expect(text).not.toContain('Timezone');
+    withZoneData('2026e');
+    await ask(archive, DECEMBER, { ...WINNIPEG, ...on('2026-01-05', '2026-03-20') });
+    expect(archive.request.mock.calls[1][1].timezone).not.toBe('auto');
   });
 });
 
