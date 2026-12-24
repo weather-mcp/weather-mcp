@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.19] - 2026-12-23
+
 ### Fixed
 
 - **Wide river searches in England.** The Environment Agency does not sort its station list by distance, and the server kept only the first 1,000 stations. So a wide search could name the wrong nearest gauges: with a 200 km radius near Coventry it named one 12.8 km away and left out five that were nearer. The whole list is now read. If the Agency ever sends more than 10,000 stations, the answer says that it cannot name the nearest gauges, and never that there are none.
@@ -4804,7 +4806,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...HEAD
+[1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
 [1.100.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...v1.100.18
 [1.100.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...v1.100.17
 [1.100.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...v1.100.16
