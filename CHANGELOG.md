@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A range of 32 days.** It gave hourly rows, and the last day could never be shown, because `limit` stops at 31 days of hours. It now gives daily summaries for all 32 days. The limit for hourly rows is 31 days, both dates included, as the documentation says.
 - **Which hours are shown.** When `limit` cut an hourly answer, it said "168 (of 720 available)" and not which hours. It now names the first and the last hour shown.
 - **"Not yet rated" for an old tornado.** NOAA's preliminary storm reports never get the final rating, so a tornado of 2012 was still "not yet rated". The line now says "no rating in the rating field". The comment of the report can still name a rating.
+- **Dates and times on a computer not set to US English.** The server took the language of the computer. On a German or a British one, `12h` gave 24-hour times, and dates and headings came in that form, such as `21. Dez. 2026, 16:45` and `Montag, 21. Dezember`. This was so for alerts, the alert banner, rivers, marine conditions, current conditions and forecasts. The population in `search_location` also followed the computer, such as `1.234.567`. All of them are now the same on every computer: `Dec 21, 2026, 4:45 PM`. Nothing changes on a computer set to US English, or in the container image.
 
 ## [1.101.2] - 2026-12-24
 

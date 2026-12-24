@@ -3274,7 +3274,7 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 | `distance_unit` | `mi`, `km` | Visibility, elevation |
 | `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset) |
 
-Dates name the month (`Dec 21, 2026`) in every unit setting. On a computer set to another language, forecast headings and issue times are written in that language.
+Dates name the month (`Dec 21, 2026`) in every unit setting. The server uses US English for month names, clock labels and number formatting, whatever the language of the computer. On tools that accept clock preferences, imperial defaults to 12 hours and metric to 24. A per-call unit preset replaces the server defaults. Use `time_format` to override the clock for that call. Warning times shown as published keep their original clock and offset.
 
 **Environment defaults:** `WEATHER_UNITS` (`imperial`\|`metric`), plus `WEATHER_TEMPERATURE_UNIT`, `WEATHER_WIND_SPEED_UNIT`, `WEATHER_PRECIPITATION_UNIT`, `WEATHER_PRESSURE_UNIT`, `WEATHER_DISTANCE_UNIT`, `WEATHER_TIME_FORMAT`.
 
