@@ -142,10 +142,10 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  async function call() {
+  async function call(args: Record<string, unknown> = {}) {
     const result = await client.callTool({
       name: 'get_river_conditions',
-      arguments: { ...YORK, source: 'ea', units: 'metric' }
+      arguments: { ...YORK, source: 'ea', units: 'metric', ...args }
     });
     const content = result.content as Array<{ type: string; text: string }>;
     return { isError: result.isError, text: content[0].text };
@@ -245,6 +245,41 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(isError).toBeUndefined();
     expect(text).toContain('1 Environment Agency monitoring station was found nearby');
     expect(text).toContain('they are tidal or coastal gauges');
+  });
+
+  describe('a radius that is not the default', () => {
+    /** 12.4 km from York: outside a 10 km search, inside the default 25 km one. */
+    const AT_12_4 = { notation: 'NEAR', riverName: 'River Near', label: 'Near', lat: 54.04, long: -0.948 };
+
+    it('refuses a damaged list whose one river gauge is outside 10 km, on each call', async () => {
+      const seen = installInner({ stations: JSON.stringify({ items: [null, AT_12_4] }) });
+      for (const requests of [1, 2]) {
+        const { isError, text } = await call({ radius: 10 });
+        expect(isError).toBe(true);
+        expect(text).toContain(MESSAGE);
+        expect(text).not.toContain('were found');
+        expect(seen.filter(name => name === 'stations')).toHaveLength(requests);
+      }
+    });
+
+    it('leaves the gauge out at 10 km and says how far away it is', async () => {
+      installInner({ stations: JSON.stringify({ items: [AT_12_4] }) });
+      const { isError, text } = await call({ radius: 10 });
+      expect(isError).toBeUndefined();
+      expect(text).toContain('**No Environment Agency monitoring stations were found within 10 km.**');
+      expect(text).toContain('The nearest river gauge that was found is outside the radius, 12.4 km (7.7 mi) away.');
+    });
+
+    it.each([
+      ['readable', []],
+      ['damaged', [null]]
+    ])('control: lists a gauge 31.0 km away at 40 km, from a %s list', async (_name, damage) => {
+      installInner({ stations: JSON.stringify({ items: [...damage, CORNER_RIVER] }) });
+      const { isError, text } = await call({ radius: 40 });
+      expect(isError).toBeUndefined();
+      expect(text.match(/^### .*$/gm)).toEqual(['### River Corner — Corner']);
+      expect(text).toContain('- **Distance:** 31.0 km (19.2 mi)');
+    });
   });
 
   it('bad readings: an error result, with no claim about stations or gauges', async () => {
