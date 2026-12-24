@@ -873,6 +873,10 @@ the range has another UTC offset than today: a summer range asked for in winter,
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
   for a range that has today's offset from end to end does not have this line.
+- **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
+  Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
+  shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
+  no **Timezone** line, so a range from before the change can be one hour off. A newer Node gives the right clock.
 - **Hourly.** On the day when the clocks change there are 23 or 25 rows (more or fewer where they change by another
   amount). In the hour that occurs twice, times have the zone's short name: `Nov 1, 2026, 1:00 AM MDT`, then
   `Nov 1, 2026, 1:00 AM MST`.
