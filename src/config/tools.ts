@@ -450,6 +450,10 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-23 on the built dist with a shorter `limit` text on get_historical_weather
  * (plan-us-past-weather-cut): basic 14,942 unchanged (the tool is not in it), standard 23,930, full 41,938
  * (`all` the same), the last two 47 bytes shorter. Budgets unchanged: `full` keeps 62 bytes of headroom.
+ * Re-measured 2026-12-23 on the built dist with get_forecast's `include_severe_weather` text promising wind
+ * and tropical chances only when NWS publishes them (plan-severe-wind-promise): basic 14,974, standard 23,962,
+ * full 41,970 (`all` the same), each 32 bytes longer. Budgets unchanged: `basic` keeps 26 bytes of headroom
+ * and `full` keeps 30.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
