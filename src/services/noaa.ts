@@ -665,7 +665,7 @@ export class NOAAService {
    * NWS answers 200 with an empty list for some points it covers. That list is returned as it is and
    * kept 15 minutes, not 24 hours, so a repair is seen soon. Any other 200 with no usable station is
    * damaged: it rejects with a marked error. A list with some unusable entries is returned without
-   * them. Neither damaged answer is cached, so the next call asks again.
+   * them, with `nearestUnusable` set when the first one was among them. Neither damaged answer is cached, so the next call asks again.
    */
   async getStations(latitude: number, longitude: number, maxRetries?: number): Promise<StationCollectionResponse> {
     const cacheKey = Cache.generateKey('stations', latitude.toFixed(4), longitude.toFixed(4));
@@ -697,7 +697,10 @@ export class NOAAService {
       if (usable.length === 0) {
         throw unreadableStationListError();
       }
-      return { ...body, features: usable };
+      // A copy that is never cached, so the flag cannot outlive this answer
+      return isUsableStationEntry(features[0])
+        ? { ...body, features: usable }
+        : { ...body, features: usable, nearestUnusable: true };
     }
 
     if (CacheConfig.enabled) {
@@ -853,6 +856,10 @@ export class NOAAService {
 
     if (stations.features.length === 0) {
       throw noNearbyStationError();
+    }
+    // The rows name no station and no distance, so a farther one must not stand in unsaid
+    if (stations.nearestUnusable) {
+      throw unreadableStationListError();
     }
 
     // Get observations from the nearest station

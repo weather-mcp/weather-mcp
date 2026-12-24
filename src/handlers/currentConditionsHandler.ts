@@ -109,6 +109,7 @@ import {
   formatInTimezoneWithZone,
   guessTimezoneFromCoords,
   getTimezoneAbbreviation,
+  isValidTimezone,
   formatObservationAge
 } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
@@ -747,8 +748,10 @@ async function formatNOAACurrentConditions(
   // replace that report, so the note below needs the reason kept.
   let nearestLatestUndated = false;
   // The nearest station gave nothing to show: its request failed, or neither
-  // its latest report nor its list held an observation.
-  let nearestUnreadable = false;
+  // its latest report nor its list held an observation. When its list entry was
+  // unusable, the service left it out, and no station in the list is the nearest.
+  const nearestListed = stations.nearestUnusable !== true;
+  let nearestUnreadable = !nearestListed;
   let fetched = 0;
   // Stations after the one that ended the walk, for the search below.
   let laterStations: StationResponse[] = [];
@@ -758,14 +761,14 @@ async function formatNOAACurrentConditions(
     }
     const stationId = station.properties.stationIdentifier;
     const report = await readStation(stationId);
-    if (index === 0) {
+    if (index === 0 && nearestListed) {
       nearestUnreadable = report === null || !hasPropertiesObject(report.observation);
     }
     if (report === null) {
       continue; // A dead station is skipped; the note below names the nearest one.
     }
     const { observation: obs, unreadable } = report;
-    if (index === 0) {
+    if (index === 0 && nearestListed) {
       nearestLatestUndated = report.latestUndated;
     }
     fetched++;
@@ -884,8 +887,12 @@ async function formatNOAACurrentConditions(
   // own parse works: a zone-free string parses, but it is not an instant (G162).
   const isUndated = picked.ageMinutes === null;
 
-  // Timezone from the chosen station (preferred), else a coordinate guess.
-  const timezone = picked.station.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
+  // Timezone from the chosen station (preferred), else a coordinate guess. A
+  // zone that is not a valid IANA name would make every rendered time throw.
+  const stationTimezone = picked.station.properties.timeZone;
+  const timezone = stationTimezone && isValidTimezone(stationTimezone)
+    ? stationTimezone
+    : guessTimezoneFromCoords(latitude, longitude);
 
   // D2c: a fresh observation beside a fallback means a nearer station answered
   // with stale data — disclose the substitution. When the literal nearest
@@ -901,10 +908,10 @@ async function formatNOAACurrentConditions(
   // distance limit. With no usable position the phrase is left out. Names and
   // identifiers are upstream text, so each is cleaned to one line for display.
   let substitutionNote = '';
-  const nearest = stations.features[0];
+  const nearest = nearestListed ? stations.features[0] : undefined;
   const displayId = (station: StationResponse): string =>
     singleLineText(station.properties.stationIdentifier) ?? 'no identifier';
-  const nearestId = displayId(nearest);
+  const nearestId = nearest ? displayId(nearest) : 'no identifier';
   const pickedName = singleLineText(picked.station.properties.name);
   const pickedId = displayId(picked.station);
   const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;

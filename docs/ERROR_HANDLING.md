@@ -210,7 +210,10 @@ NOAA API Error: NWS gave no weather station near this location. For model data, 
 When NWS answers with something that is not a station list, or with a list in which no
 entry has a station code, the same tools fall back in the same way. With `source: "noaa"`
 the first sentence is then `NWS sent a station list that cannot be read.` When only some
-entries have no station code, the others are used.
+entries have no station code, the others are used. If the first entry, the nearest station,
+is one of them, `get_current_conditions` says so in its note: `No report could be read from
+the nearest station (no identifier); showing …`. `get_historical_weather` then answers from
+the Open-Meteo archive with its note, because its rows name no station.
 
 An empty list is kept for 15 minutes, a normal one for 24 hours. A damaged list is not
 kept, so the next call asks again.

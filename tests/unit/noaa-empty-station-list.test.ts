@@ -53,6 +53,7 @@ vi.mock('axios', async (importOriginal) => {
 import { NOAAService } from '../../src/services/noaa.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -309,8 +310,9 @@ describe.each(NO_STATION_CASES)('station list body: %s', (_name, body, errorText
     routeStations(body);
     const fakes = buildFakes();
 
-    const text = textOf(await callCurrent({ ...ANCHORAGE }, fakes));
+    const text = textOf(await callCurrent({ ...ANCHORAGE, units: 'imperial' }, fakes));
 
+    expect(text).toContain('**Temperature:** 28°F');
     expect(stationListRequests()).toBe(1);
     expect(fakes.openMeteo.getCurrentConditions).toHaveBeenCalledTimes(1);
     expect(lineUnderHeading(text, CURRENT_HEADING)).toBe(CURRENT_FAILURE_NOTE);
@@ -335,9 +337,14 @@ describe.each(NO_STATION_CASES)('station list body: %s', (_name, body, errorText
     const fakes = buildFakes();
 
     const text = textOf(
-      await callHistorical({ ...ANCHORAGE, start_date: '2026-12-21', end_date: '2026-12-22' }, fakes)
+      await callHistorical(
+        { ...ANCHORAGE, start_date: '2026-12-21', end_date: '2026-12-22', units: 'imperial' }, fakes
+      )
     );
 
+    expect(text).toContain('**Number of observations:** 1\n');
+    expect(text).toContain('- **Temperature:** 7°F');
+    expect(text).toContain('**Data source:** Open-Meteo Historical Weather API (Reanalysis)');
     expect(stationListRequests()).toBe(1);
     expect(fakes.openMeteo.getHistoricalWeather).toHaveBeenCalledOnce();
     expect(lineUnderHeading(text, '# Historical Weather Observations')).toBe(OBSERVATIONS_FAILURE_NOTE);
@@ -420,8 +427,9 @@ describe('the sections around the fallback', () => {
   it('the summary has a current section, not an unavailable one (G19)', async () => {
     routeStations(EMPTY_LIST);
 
-    const text = textOf(await callSummary({ ...ANCHORAGE }, buildFakes()));
+    const text = textOf(await callSummary({ ...ANCHORAGE, units: 'imperial' }, buildFakes()));
 
+    expect(text).toContain('**Temperature:** 28°F');
     expect(text).not.toContain('current (unavailable)');
     expect(lineUnderHeading(text, CURRENT_HEADING)).toBe(CURRENT_FAILURE_NOTE);
   });
@@ -484,5 +492,137 @@ describe('controls', () => {
 
     expect(lineUnderHeading(text, CURRENT_HEADING)).toBe(COVERAGE_NOTE);
     expect(text).not.toContain(CURRENT_FAILURE_NOTE);
+  });
+});
+
+/** Merrill Field again, 2.7 km from the point, and a farther station. */
+const PAMR = FULL_LIST.features[0];
+const PAFA = {
+  geometry: { type: 'Point', coordinates: [-147.86, 64.8] },
+  properties: { stationIdentifier: 'PAFA', name: 'Fairbanks', timeZone: 'America/Anchorage' },
+};
+
+function observation(station: string) {
+  return {
+    properties: {
+      station: `https://api.weather.gov/stations/${station}`,
+      timestamp: '2026-12-24T17:40:00+00:00',
+      textDescription: 'Cloudy',
+      temperature: { unitCode: 'wmoUnit:degC', value: -5 },
+      dewpoint: { unitCode: 'wmoUnit:degC', value: -7 },
+      windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 9 },
+      barometricPressure: { unitCode: 'wmoUnit:Pa', value: 100000 },
+    },
+  };
+}
+
+const WARNING = {
+  type: 'FeatureCollection',
+  updated: '2026-12-24T16:00:00Z',
+  features: [
+    {
+      properties: {
+        id: 'urn:test:1', event: 'Winter Storm Warning', severity: 'Severe', urgency: 'Expected', certainty: 'Likely',
+        response: 'Prepare', senderName: 'NWS Anchorage AK', areaDesc: 'Anchorage', headline: 'Winter Storm Warning issued',
+        effective: '2026-12-24T16:00:00Z', expires: '2026-12-25T06:00:00Z',
+      },
+    },
+  ],
+};
+
+/** The list, the warning, and a fresh report from both stations. */
+function routeList(features: unknown[]): void {
+  route([
+    ['/points/', 200, POINTS],
+    [STATIONS_URL, 200, { type: 'FeatureCollection', features }],
+    ['/alerts', 200, WARNING],
+    ['/stations/PAMR/observations/latest', 200, observation('PAMR')],
+    ['/stations/PAFA/observations/latest', 200, observation('PAFA')],
+    ['/stations/PAFA/observations', 200, { type: 'FeatureCollection', features: [observation('PAFA')] }],
+    ['/stations/PAMR/observations', 200, { type: 'FeatureCollection', features: [observation('PAMR')] }],
+  ]);
+}
+
+function badZone(station: typeof PAFA) {
+  return { ...station, properties: { ...station.properties, timeZone: 'Bad/Zone' } };
+}
+
+describe.each([
+  ['the only station', [badZone(PAMR)]],
+  ['a station behind a damaged entry', [null, badZone(PAMR)]],
+])('a time zone that is not a zone, on %s', (_name, features) => {
+  it('get_alerts still shows the warning, in the zone of the point', async () => {
+    routeList(features);
+
+    const text = textOf(
+      await handleGetAlerts(
+        { ...ANCHORAGE },
+        buildFakes().noaa,
+        {} as unknown as LocationStore,
+        {} as unknown as GeocodingService
+      )
+    );
+
+    expect(text).toContain('Winter Storm Warning');
+    expect(text).toMatch(/Dec 24, 2026,? 7:00 AM/);
+  });
+
+  it('current conditions and the summary show the report, in the zone of the point', async () => {
+    routeList(features);
+
+    for (const text of [
+      textOf(await callCurrent({ ...ANCHORAGE, source: 'noaa' }, buildFakes())),
+      textOf(await callSummary({ ...ANCHORAGE }, buildFakes())),
+    ]) {
+      expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR');
+      expect(text).toMatch(/\*\*Time:\*\* Dec 24, 2026,? 8:40 AM AKST/);
+    }
+  });
+});
+
+describe('a damaged first entry is still the nearest station', () => {
+  const NOTE = /^\*No report could be read from the nearest station \(no identifier\); showing Fairbanks \(PAFA\), 25\d\.\d mi from the requested point, instead\.\*$/m;
+
+  it.each([
+    ['null', null],
+    ['no station code', { properties: { name: 'Nowhere' } }],
+  ])('%s: current conditions say that a farther station is shown', async (_name, first) => {
+    routeList([first, PAFA]);
+
+    const text = textOf(await callCurrent({ ...ANCHORAGE, units: 'imperial' }, buildFakes()));
+
+    expect(text).toContain('stations/PAFA');
+    expect(text).toMatch(NOTE);
+    expect(text.split('requested point').length - 1).toBe(1);
+  });
+
+  it.each([
+    ['null', null],
+    ['no station code', { properties: { name: 'Nowhere' } }],
+  ])('%s: past weather comes from the archive with its note', async (_name, first) => {
+    routeList([first, PAFA]);
+    const fakes = buildFakes();
+
+    const text = textOf(
+      await callHistorical({ ...ANCHORAGE, start_date: '2026-12-21', end_date: '2026-12-22' }, fakes)
+    );
+
+    expect(fakes.openMeteo.getHistoricalWeather).toHaveBeenCalledOnce();
+    expect(lineUnderHeading(text, '# Historical Weather Observations')).toBe(OBSERVATIONS_FAILURE_NOTE);
+  });
+
+  it('a damaged later entry adds no note, and past weather stays with NOAA', async () => {
+    routeList([PAMR, null, PAFA]);
+    const fakes = buildFakes();
+
+    const current = textOf(await callCurrent({ ...ANCHORAGE }, fakes));
+    const past = textOf(
+      await callHistorical({ ...ANCHORAGE, start_date: '2026-12-23', end_date: '2026-12-24' }, fakes)
+    );
+
+    expect(current).toContain('stations/PAMR');
+    expect(current).not.toContain('nearest station');
+    expect(past).toContain('**Data source:** NOAA Real-time API');
+    expect(fakes.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
   });
 });
