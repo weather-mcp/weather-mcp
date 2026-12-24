@@ -470,6 +470,16 @@ describe('what never asks the office', () => {
     expect(cold).toContain('stations/PAMR');
     expect(cold).not.toContain('**Temperature:**');
 
+    // A next station with a temperature does not replace it
+    route([
+      ...FULL(['PAMR', 'PALH']), ...OFFICE_OK,
+      ...reports({ PALH: report('PALH', 5, NO_TEMPERATURE), PAMR: report('PAMR', 5) }),
+    ]);
+    const nearest = await callCurrent({ ...ANCHORAGE }, fakes());
+    expect(nearest).toContain('stations/PALH');
+    expect(nearest).not.toContain('PAMR');
+    expect(stationNotes(nearest)).toEqual([]);
+
     route([...FULL(['PAMR']), ...OFFICE_OK, ...reports({})]);
     await expect(callCurrent({ ...ANCHORAGE }, fakes()))
       .rejects.toThrow('Unable to retrieve current conditions from nearby stations.');
