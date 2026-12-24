@@ -27,6 +27,7 @@ vi.mock('../../src/handlers/meteoSwissSection.js', async (importOriginal) => {
   return { ...actual, startMeteoSwissSection: vi.fn(actual.startMeteoSwissSection) };
 });
 
+import { ApiConstants } from '../../src/config/displayThresholds.js';
 import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js';
@@ -40,6 +41,7 @@ const DENVER = { latitude: 39.7392, longitude: -104.9903 };
 const PHOENIX = { latitude: 33.4484, longitude: -112.074 };
 const HONOLULU = { latitude: 21.3069, longitude: -157.8583 };
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+const MEXICO_CITY = { latitude: 19.4326, longitude: -99.1332 };
 
 const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection];
 
@@ -148,6 +150,17 @@ describe('D1: the range is made of days of the place', () => {
 });
 
 describe('D2: the 7-day rule reads the local start', () => {
+  it('the rule is 7 days', () => {
+    expect(ApiConstants.historicalDataThresholdDays).toBe(7);
+  });
+
+  it('Denver, 17 December at 1 ms past 168 hours: the archive', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T07:00:00.001Z', { ...DENVER, ...days('2026-12-17') });
+    expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['2026-12-24T01:00:00Z', '2026-12-24T06:59:00Z', '2026-12-24T07:00:00Z'])(
     'Denver, 17 December at %s: NOAA',
     async clock => {
@@ -233,6 +246,21 @@ describe('D3: a start date that has not begun at the place', () => {
     const spies = makeSpies();
     await ask(spies, '2026-12-24T04:00:00Z', { ...LONDON, ...days('2026-12-24') });
     expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not apply outside the US box where the date has not begun either', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T04:00:00Z', { ...MEXICO_CITY, ...days('2026-12-24') }); // the 23rd there
+    expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+    expect(spies.openMeteo.getHistoricalWeather.mock.calls[0].slice(2, 4)).toEqual(['2026-12-24', '2026-12-24']);
+  });
+
+  it('a date begins at local midnight exactly, and not 1 ms before', async () => {
+    const spies = makeSpies();
+    await ask(spies, '2026-12-24T07:00:00.000Z', { ...DENVER, ...days('2026-12-24') });
+    expect(noaaWindow(spies)).toEqual(['2026-12-24T07:00:00.000Z', '2026-12-24T07:00:00.000Z']);
+    await expect(ask(makeSpies(), '2026-12-24T06:59:59.999Z', { ...DENVER, ...days('2026-12-24') })).rejects.toThrow(REFUSED_24_DECEMBER);
   });
 
   it('reads the clock after the location resolves', async () => {
