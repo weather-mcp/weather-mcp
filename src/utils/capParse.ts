@@ -1504,7 +1504,11 @@ function pairedReadings(trimmed: unknown, kept: unknown): Array<[unknown, unknow
  * than outer space, the word or the time in `trimmed` is not what the publisher wrote:
  * - `status` and `expires` become `''`, which their readers call unreadable;
  * - `msgType` becomes `''`, which is no `Cancel` and no `Update`, so the message ends nothing;
- * - a `responseType` is left out, so it is no `AllClear`.
+ * - a `responseType` is left out, so it is no `AllClear`;
+ * - `references` becomes `''`, because the joined text can name a message that the publisher did not. A
+ *   split `sent` does the same, because it says when the message came, and so what it may end. The time
+ *   itself stays as read: with none, a full reference to this message would fall back to its identifier,
+ *   and `countImpossibleExpiries` would lose its count.
  * The blocks are paired by position before any reader drops an empty one. Every other value stays as
  * `trimmed` has it. Pure: neither input changes.
  */
@@ -1520,6 +1524,9 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
     if (isSplit(trimmed, kept, field)) {
       alert[field] = '';
     }
+  }
+  if (isSplit(trimmed, kept, 'references') || isSplit(trimmed, kept, 'sent')) {
+    alert.references = '';
   }
   if (trimmed.info !== undefined) {
     alert.info = pairedReadings(trimmed.info, kept.info).map(([info, keptInfo]) => {
@@ -1548,7 +1555,8 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * `polygon[]` are always arrays, never `undefined`, whether the source XML
  * had zero, one, or many. `status` is read by `statusText`: absent only when
  * the element is absent. A `status`, `msgType`, `expires` or `responseType` that
- * CDATA splits is read as unreadable (`withoutSplitValues`).
+ * CDATA splits is read as unreadable, and a split `references` or `sent` makes the message name no other
+ * (`withoutSplitValues`).
  */
 export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);

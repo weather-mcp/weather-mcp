@@ -7,7 +7,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { XMLParser } from 'fast-xml-parser';
 import { hasUncertainExpiry, judgeCapLifecycle } from '../../src/utils/capActiveFilter.js';
-import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
+import { countImpossibleExpiries, flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
 
 const SENDER = 'met@example.org';
@@ -20,6 +20,7 @@ interface Parts {
   status?: string;
   msgType?: string;
   references?: string;
+  sent?: string;
   info?: string;
 }
 
@@ -29,7 +30,7 @@ const infoXml = (inner: string): string =>
 function capXml(parts: Parts = {}): string {
   return (
     '<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">\n' +
-    `<identifier>${parts.id ?? 'A'}</identifier><sender>${SENDER}</sender><sent>${SENT}</sent>` +
+    `<identifier>${parts.id ?? 'A'}</identifier><sender>${SENDER}</sender><sent>${parts.sent ?? SENT}</sent>` +
     `${parts.status ?? '<status>Actual</status>'}${parts.msgType ?? '<msgType>Alert</msgType>'}` +
     `${parts.references === undefined ? '' : `<references>${parts.references}</references>`}` +
     `${parts.info ?? infoXml('<expires>2026-12-24T18:00:00Z</expires>')}\n</alert>`
@@ -161,6 +162,41 @@ describe('a split value in the lifecycle', () => {
   ])('a Cancel with a split %s ends nothing', (_name, parts) => {
     const cancel = warningOf(capXml({ id: 'NEW', references, ...parts }));
     expect(judgeCapLifecycle([warning, cancel], LATER).active).toContain(warning);
+  });
+
+  it.each([
+    ['full, split with a space', `${SENDER},OL <![CDATA[D]]>,${SENT}`, true],
+    ['bare, split with a space', 'OL <![CDATA[D]]>', true],
+    ['full, split by an instruction', `${SENDER},OL <?p x?>D,${SENT}`, true],
+    ['full, split without a space', `${SENDER},OL<![CDATA[D]]>,${SENT}`, false],
+    ['full, whole in CDATA', ` <![CDATA[${references}]]> `, false],
+    ['full, plain beside CDATA in another field', references, false]
+  ])('a Cancel with a reference that is %s', (_name, text, isSplit) => {
+    const cancel = capXml({ id: 'NEW', references: text, msgType: '<msgType><![CDATA[Cancel]]></msgType>' });
+    expect(parseCapDocument(cancel).references).toBe(isSplit ? '' : references);
+    expect(judgeCapLifecycle([warning, warningOf(cancel)], LATER).active).toEqual(isSplit ? [warning] : []);
+  });
+
+  it.each(['Cancel', 'Update'])('a bare %s with a split sent ends nothing, because its time is not known', msgType => {
+    const holder = (sent: string): NationalCapWarning =>
+      warningOf(capXml({ id: 'NEW', references: 'OLD', sent, msgType: `<msgType>${msgType}</msgType>` }));
+    const split = holder('2026-12-24T0 <![CDATA[9:00:00Z]]>');
+    expect(judgeCapLifecycle([warning, split], LATER).active).toContain(warning);
+    expect(judgeCapLifecycle([warning, holder('2026-12-24T0<![CDATA[9:00:00Z]]>')], LATER).active).not.toContain(warning);
+  });
+
+  it('a warning with a split sent keeps the time as read, so no reference and no count reads it more loosely', () => {
+    const split = warningOf(capXml({ id: 'OLD', sent: '2026-12-24T1 <![CDATA[1:00:00Z]]>', info: infoXml('<expires>2026-12-24T10:00:00Z</expires>') }));
+    expect(split.sent).toBe('2026-12-24T11:00:00Z');
+    expect(countImpossibleExpiries([split], LATER)).toBe(1);
+    const open = { ...split, expires: undefined };
+    const cancel = warningOf(capXml({ id: 'NEW', references, msgType: '<msgType>Cancel</msgType>' }));
+    expect(judgeCapLifecycle([open, cancel], LATER).active).toEqual([open]);
+  });
+
+  it('a Cancel with no info and a split reference is no usable document', () => {
+    const cancel = capXml({ msgType: '<msgType>Cancel</msgType>', references: 'OL <![CDATA[D]]>', info: ' ' });
+    expect(flattenCapAlert(parseCapDocument(cancel), FEED, 'ph')).toBeUndefined();
   });
 
   it('a Cancel split without a space ends the warning', () => {
