@@ -1,7 +1,9 @@
 /**
  * NWS gridpoint series: validTime intervals, the value at an instant, the
  * length of the interval holding an instant (intervalSpanMsAt), the
- * maximum over a window, the all-zero predicate over a whole series, the
+ * maximum over a window, two strict readers of a severe weather window
+ * (percentChanceOverlapping for a percent chance, lightningLevelsOverlapping
+ * for the lightning activity level), the all-zero predicate over a whole series, the
  * unit guard that converts a current value only from its published unit, and
  * the hourly sampler (sampleGridpointHourly), which reads one series at many
  * instants with one bound and one unit check, and the period allocator
@@ -22,6 +24,7 @@ export interface GridpointInterval {
 export const GRIDPOINT_MAX_ENTRIES = 500;
 
 interface SeriesLike {
+  uom?: unknown;
   values?: ReadonlyArray<{ validTime?: unknown; value?: unknown }>;
 }
 
@@ -160,6 +163,107 @@ export function maxOverlapping(
     }
   }
   return max;
+}
+
+/**
+ * The published values of the intervals overlapping [fromMs, toMs], by the window rule of
+ * maxOverlapping. `null` and an absent value are "no value" and are left out. Anything else is
+ * kept as it came, for the caller to judge.
+ */
+function publishedOverlapping(
+  series: SeriesLike | undefined,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number
+): unknown[] {
+  const published: unknown[] = [];
+  for (const entry of boundedValues(series, maxEntries)) {
+    const interval = parseValidTime(entry.validTime);
+    if (interval && interval.endMs > fromMs && interval.startMs <= toMs && entry.value != null) {
+      published.push(entry.value);
+    }
+  }
+  return published;
+}
+
+function uomForLog(series: SeriesLike | undefined): string | null {
+  return typeof series?.uom === 'string' ? series.uom : null;
+}
+
+/**
+ * The largest percent chance among intervals overlapping [fromMs, toMs], or null when the chance
+ * is unknown. One value that is not a number from 0 to 100 makes the whole chance unknown: the
+ * largest of the others could be too low. An absent unit is accepted here, unlike in
+ * gridpointToDisplayUnit, because NWS sends none on these series. Any unit but percent makes the
+ * chance unknown. A bad series warns once, with no value. Never throws.
+ */
+export function percentChanceOverlapping(
+  series: SeriesLike | undefined,
+  field: string,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): number | null {
+  const published = publishedOverlapping(series, fromMs, toMs, maxEntries);
+  if (published.length === 0) {
+    return null;
+  }
+  const uom = series?.uom;
+  if (uom != null && uom !== 'wmoUnit:percent') {
+    logger.warn('Unrecognised gridpoint unit; line omitted', { field, uom: uomForLog(series) });
+    return null;
+  }
+  let max: number | null = null;
+  for (const value of published) {
+    const chance = finiteOrNull(value);
+    if (chance === null || chance < 0 || chance > 100) {
+      logger.warn('Gridpoint value out of range; treated as unknown', { field, uom: uomForLog(series) });
+      return null;
+    }
+    if (max === null || chance > max) {
+      max = chance;
+    }
+  }
+  return max;
+}
+
+export interface LightningLevels {
+  /** The largest level from 0 to 5, or null when there is none. */
+  highest: number | null;
+  /** True when a level 6 is there. It means dry lightning, not "more than 5". */
+  dry: boolean;
+  /** True when a value is there that is not a whole number from 0 to 6. */
+  unreadable: boolean;
+}
+
+/**
+ * The NWS lightning activity levels among intervals overlapping [fromMs, toMs]. The scale has its
+ * own meaning: 1 is "no thunderstorms". A level has no unit, so none is checked. A bad level does
+ * not hide the readable ones, and warns once, with no value. Never throws.
+ */
+export function lightningLevelsOverlapping(
+  series: SeriesLike | undefined,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): LightningLevels {
+  const levels: LightningLevels = { highest: null, dry: false, unreadable: false };
+  for (const value of publishedOverlapping(series, fromMs, toMs, maxEntries)) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 6) {
+      levels.unreadable = true;
+    } else if (value === 6) {
+      levels.dry = true;
+    } else if (levels.highest === null || value > levels.highest) {
+      levels.highest = value;
+    }
+  }
+  if (levels.unreadable) {
+    logger.warn('Gridpoint value out of range; treated as unknown', {
+      field: 'lightningActivityLevel',
+      uom: uomForLog(series)
+    });
+  }
+  return levels;
 }
 
 /** The total of accumulationInWindow alone. */

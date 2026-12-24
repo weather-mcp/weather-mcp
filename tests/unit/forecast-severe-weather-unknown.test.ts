@@ -285,7 +285,7 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
 
   it('names all four chances below a lightning line', async () => {
     expect(await tailOf({ ...every('empty'), lightning: 2 }, DAILY))
-      .toBe(section(['⚡ **Lightning Activity:** Moderate (Level 2)'], ALL_FOUR));
+      .toBe(section(['⚡ **Lightning Activity:** Isolated thunderstorms (NWS level 2 of 6)'], ALL_FOUR));
   });
 
   it('does not name a missing lightning level', async () => {

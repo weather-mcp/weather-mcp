@@ -5,7 +5,9 @@ import {
   valueAt,
   maxOverlapping,
   accumulationInWindow,
-  accumulationInWindowMm
+  accumulationInWindowMm,
+  percentChanceOverlapping,
+  lightningLevelsOverlapping
 } from '../../src/utils/gridpointSeries.js';
 import { isAllZero } from '../../src/utils/gridpointSeries.js';
 import { logger } from '../../src/utils/logger.js';
@@ -370,5 +372,158 @@ describe('accumulationInWindow', () => {
       expect(accumulationInWindow({ values: values as never }, from, to).totalMm)
         .toBe(accumulationInWindowMm({ values: values as never }, from, to));
     }
+  });
+});
+
+describe('strict readers of a severe weather window', () => {
+  const from = START_MS;
+  const to = START_MS + 48 * H;
+  const BAD_VALUE = 'Gridpoint value out of range; treated as unknown';
+  const BAD_UNIT = 'Unrecognised gridpoint unit; line omitted';
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  /** Successive one-hour intervals from the start of the window. */
+  const run = (...values: unknown[]) => ({ values: values.map((value, i) => entry(from + i * H, 'PT1H', value)) });
+  const chance = (series: unknown) => percentChanceOverlapping(series as never, 'probabilityOfThunder', from, to);
+  const levels = (series: unknown) => lightningLevelsOverlapping(series as never, from, to);
+
+  describe('percentChanceOverlapping', () => {
+    it.each([[0], [100]])('accepts %d', (value) => {
+      expect(chance(run(value))).toBe(value);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([[100.1], [130], [-1]])('gives null for %d alone and warns once, without the value', (value) => {
+      expect(chance(run(value))).toBeNull();
+      expect(warn.mock.calls).toEqual([[BAD_VALUE, { field: 'probabilityOfThunder', uom: null }]]);
+    });
+
+    it.each([
+      ['after', [40, 130]],
+      ['before', [130, 40]]
+    ])('does not use a 40 when the bad value comes %s it', (_label, values) => {
+      expect(chance(run(...values))).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('warns once for two bad values', () => {
+      expect(chance(run(130, -1))).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a bad value and a bad entry outside the window', () => {
+      expect(chance({ values: [entry(from - 3 * H, 'PT1H', 130), entry(from, 'PT1H', 40), entry(to + H, 'PT1H', 130)] })).toBe(40);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('takes null and an absent value as no value', () => {
+      expect(chance(run(null, 40))).toBe(40);
+      expect(chance({ values: [{ validTime: `${iso(from)}/PT1H` }, entry(from + H, 'PT1H', 40)] })).toBe(40);
+      expect(chance(run(null))).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([['a string', '130'], ['a numeric string in range', '30'], ['an object', {}], ['NaN', Number.NaN]])(
+      'makes the chance unknown for %s beside a 40', (_label, value) => {
+        expect(chance(run(value, 40))).toBeNull();
+        expect(chance(run(40, value))).toBeNull();
+      });
+
+    it.each([['absent', {}], ['null', { uom: null }], ['percent', { uom: 'wmoUnit:percent' }]])(
+      'accepts the unit: %s', (_label, unit) => {
+        expect(chance({ ...unit, ...run(40) })).toBe(40);
+        expect(warn).not.toHaveBeenCalled();
+      });
+
+    it.each([
+      ['wmoUnit:m_s-1', 'wmoUnit:m_s-1'],
+      ['', ''],
+      [5, null]
+    ])('refuses the unit %j with one warn', (uom, logged) => {
+      expect(chance({ uom, ...run(40, 130) })).toBeNull();
+      expect(warn.mock.calls).toEqual([[BAD_UNIT, { field: 'probabilityOfThunder', uom: logged }]]);
+    });
+
+    it('does not judge the unit of a series with no value', () => {
+      expect(chance({ uom: 'wmoUnit:m_s-1', values: [] })).toBeNull();
+      expect(chance({ uom: 'wmoUnit:m_s-1', ...run(null) })).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('returns the largest of several chances', () => {
+      expect(chance(run(4, 9, 9, 2))).toBe(9);
+    });
+  });
+
+  describe('lightningLevelsOverlapping', () => {
+    it.each([
+      [[1], 1, false],
+      [[1, 2], 2, false],
+      [[5, 6], 5, true],
+      [[6], null, true],
+      [[0], 0, false],
+      [[], null, false],
+      [[null], null, false],
+      [[2, 5, 5, 3, 6], 5, true]
+    ])('reads %j', (values, highest, dry) => {
+      expect(levels(run(...values))).toEqual({ highest, dry, unreadable: false });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([[7], [2.5], [-1], ['3']])('keeps the 2 beside the bad level %j', (bad) => {
+      const expected = { highest: 2, dry: false, unreadable: true };
+      expect(levels(run(bad, 2))).toEqual(expected);
+      expect(levels(run(2, bad))).toEqual(expected);
+      expect(warn.mock.calls).toEqual(Array.from({ length: 2 }, () => [BAD_VALUE, { field: 'lightningActivityLevel', uom: null }]));
+    });
+
+    it('ignores a bad level outside the window', () => {
+      expect(levels({ values: [entry(from - H, 'PT1H', 7), entry(from, 'PT1H', 2), entry(to + 1000, 'PT1H', 7)] }))
+        .toEqual({ highest: 2, dry: false, unreadable: false });
+    });
+  });
+
+  describe('both readers', () => {
+    const none = { highest: null, dry: false, unreadable: false };
+
+    it.each([
+      ['an interval in progress', from - 2 * H, 'PT4H', true],
+      ['an interval that ends exactly at the start', from - H, 'PT1H', false],
+      ['an interval that starts exactly at the end', to, 'PT1H', true],
+      ['an interval that starts after the end', to + 1000, 'PT1H', false]
+    ])('judges %s by the rule of maxOverlapping', (_label, startMs, duration, counted) => {
+      const series = { values: [entry(startMs, duration, 3)] };
+      expect(chance(series)).toBe(counted ? 3 : null);
+      expect(levels(series).highest).toBe(counted ? 3 : null);
+      expect(maxOverlapping(series, from, to)).toBe(counted ? 3 : null);
+    });
+
+    it('reads a malformed series as no value and does not throw', () => {
+      for (const series of [undefined, {}, { values: {} }, { values: [null] }, { values: [{ validTime: 5, value: 130 }] }]) {
+        expect(chance(series)).toBeNull();
+        expect(levels(series)).toEqual(none);
+      }
+      const withNull = { values: [null, entry(from, 'PT1H', 4)] };
+      expect(chance(withNull)).toBe(4);
+      expect(levels(withNull).highest).toBe(4);
+    });
+
+    it('stops at 500 entries with one warn', () => {
+      const long = (last: number) => ({
+        values: Array.from({ length: 501 }, (_v, i) => entry(from, 'PT1H', i === 500 ? last : 2))
+      });
+      expect(chance(long(130))).toBe(2);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(levels(long(7))).toEqual({ highest: 2, dry: false, unreadable: false });
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls.map(([text]: unknown[]) => text)).toEqual(Array(2).fill('Gridpoint series exceeds max entries'));
+    });
   });
 });

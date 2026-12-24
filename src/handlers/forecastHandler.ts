@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointDataSeries, GridpointResponse, PointsResponse } from '../types/noaa.js';
+import type { GridpointProperties, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -64,7 +64,7 @@ import {
   precipitationDisplayValue,
 } from '../utils/unitFormat.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { maxOverlapping, GRIDPOINT_MAX_ENTRIES, allocatePeriodPrecipitationMm } from '../utils/gridpointSeries.js';
+import { percentChanceOverlapping, lightningLevelsOverlapping, allocatePeriodPrecipitationMm } from '../utils/gridpointSeries.js';
 import {
   extractSnowfallForecast,
   extractIceAccumulation,
@@ -256,19 +256,34 @@ function hourlyEntryCap(detail: DetailLevel, days: number): number {
   return Math.min(48, maxHours); // standard default
 }
 
+/** The severe weather section looks this far ahead. */
+const SEVERE_WINDOW_MS = 48 * 3_600_000;
+
 /**
- * Maximum value among gridpoint intervals overlapping the next 48 h
- * (the interval in progress counts; the module owns the bound and warn).
- * `null` means the series has no readable value in the window. It is not 0:
- * NWS sends the wind gust and tropical series with an empty list.
- * @param series - The gridpoint data series to process
- * @param hours - Number of hours to look ahead (default: 48)
- * @param maxEntries - Maximum number of entries to process for defense-in-depth (default: GRIDPOINT_MAX_ENTRIES, 500 ~ 1 week hourly data)
+ * Highest chance in one series among gridpoint intervals overlapping the next 48 h
+ * (the interval in progress counts; the module owns the bound and the warns).
+ * `null` means NWS gives no usable chance in the window: no value, or one that
+ * cannot be right. It is not 0: NWS sends the wind gust and tropical series with
+ * an empty list.
  */
-function getMaxProbabilityFromSeries(series: GridpointDataSeries | undefined, hours: number = 48, maxEntries: number = GRIDPOINT_MAX_ENTRIES): number | null {
+function getMaxProbabilityFromSeries(
+  properties: GridpointProperties,
+  key: Exclude<(typeof SEVERE_SERIES_KEYS)[number], 'lightningActivityLevel'>
+): number | null {
   const nowMs = Date.now();
-  return maxOverlapping(series, nowMs, nowMs + hours * 3_600_000, maxEntries);
+  return percentChanceOverlapping(properties[key], key, nowMs, nowMs + SEVERE_WINDOW_MS);
 }
+
+/**
+ * The NWS definitions of lightning activity levels 2 to 5, in NWS's words. Level 1
+ * means no thunderstorms and prints no line. Level 6 is dry lightning, on its own line.
+ */
+const LIGHTNING_LEVEL_WORDS: Readonly<Record<number, string>> = {
+  2: 'Isolated thunderstorms',
+  3: 'Scattered thunderstorms',
+  4: 'Thunderstorms common',
+  5: 'Numerous thunderstorms',
+};
 
 /**
  * Every gridpoint series formatSevereWeather reads. Keep in step with it.
@@ -303,8 +318,8 @@ function hasMalformedSevereSeries(properties: GridpointProperties): boolean {
 
 /**
  * Format severe weather probabilities for display. A chance that NWS does not
- * give is named as unknown, and an answer with no line to show says so: silence
- * would read as "no risk".
+ * give, or that cannot be right, is named as unknown, and an answer with no line
+ * to show says so: silence would read as "no risk".
  */
 function formatSevereWeather(properties: GridpointProperties): string {
   let output = '';
@@ -313,7 +328,7 @@ function formatSevereWeather(properties: GridpointProperties): string {
   output += `\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n`;
 
   // Thunder probability
-  const thunder = getMaxProbabilityFromSeries(properties.probabilityOfThunder);
+  const thunder = getMaxProbabilityFromSeries(properties, 'probabilityOfThunder');
   const thunderProb = thunder ?? 0;
   if (thunderProb > 0) {
     hasData = true;
@@ -322,10 +337,10 @@ function formatSevereWeather(properties: GridpointProperties): string {
   }
 
   // Wind gust probabilities (show highest risk category)
-  const gust60 = getMaxProbabilityFromSeries(properties.potentialOf60mphWindGusts);
-  const gust50 = getMaxProbabilityFromSeries(properties.potentialOf50mphWindGusts);
-  const gust40 = getMaxProbabilityFromSeries(properties.potentialOf40mphWindGusts);
-  const gust30 = getMaxProbabilityFromSeries(properties.potentialOf30mphWindGusts);
+  const gust60 = getMaxProbabilityFromSeries(properties, 'potentialOf60mphWindGusts');
+  const gust50 = getMaxProbabilityFromSeries(properties, 'potentialOf50mphWindGusts');
+  const gust40 = getMaxProbabilityFromSeries(properties, 'potentialOf40mphWindGusts');
+  const gust30 = getMaxProbabilityFromSeries(properties, 'potentialOf30mphWindGusts');
   const windGust60 = gust60 ?? 0;
   const windGust50 = gust50 ?? 0;
   const windGust40 = gust40 ?? 0;
@@ -347,8 +362,8 @@ function formatSevereWeather(properties: GridpointProperties): string {
   }
 
   // Tropical storm/hurricane winds (if present)
-  const tropicalStorm = getMaxProbabilityFromSeries(properties.probabilityOfTropicalStormWinds);
-  const hurricane = getMaxProbabilityFromSeries(properties.probabilityOfHurricaneWinds);
+  const tropicalStorm = getMaxProbabilityFromSeries(properties, 'probabilityOfTropicalStormWinds');
+  const hurricane = getMaxProbabilityFromSeries(properties, 'probabilityOfHurricaneWinds');
   const tropicalStormProb = tropicalStorm ?? 0;
   const hurricaneProb = hurricane ?? 0;
 
@@ -360,16 +375,22 @@ function formatSevereWeather(properties: GridpointProperties): string {
     output += `🌀 **Tropical Storm Winds (39-73 mph):** ${tropicalStormProb}% chance\n`;
   }
 
-  // Lightning activity
-  const lightningNowMs = Date.now();
-  const maxLevel = maxOverlapping(properties.lightningActivityLevel, lightningNowMs, lightningNowMs + 48 * 3_600_000) ?? 0;
-  if (maxLevel > 0) {
+  // Lightning activity, in NWS's words. Each line follows an empty line, or Markdown
+  // joins it to the line above.
+  const nowMs = Date.now();
+  const lightning = lightningLevelsOverlapping(properties.lightningActivityLevel, nowMs, nowMs + SEVERE_WINDOW_MS);
+  const levelWords = lightning.highest === null ? undefined : LIGHTNING_LEVEL_WORDS[lightning.highest];
+  if (levelWords !== undefined) {
+    output += `${hasData ? '\n' : ''}⚡ **Lightning Activity:** ${levelWords} (NWS level ${lightning.highest} of 6)\n`;
     hasData = true;
-    const levelDesc = maxLevel >= 4 ? 'Very High' : maxLevel >= 3 ? 'High' : maxLevel >= 2 ? 'Moderate' : 'Low';
-    output += `⚡ **Lightning Activity:** ${levelDesc} (Level ${maxLevel})\n`;
+  }
+  if (lightning.dry) {
+    output += `${hasData ? '\n' : ''}⚡ **Dry Lightning:** Scattered thunderstorms without the rain (NWS level 6 of 6)\n`;
+    hasData = true;
   }
 
-  // Name each chance with no value in the window. The lightning level is not a chance.
+  // Name each chance with no usable value in the window. The lightning level is not a
+  // chance: a missing one is not named, and an unreadable one gets its own sentence.
   const gustTiers = [['30+', gust30], ['40+', gust40], ['50+', gust50], ['60+', gust60]] as const;
   const missingTiers = gustTiers.filter(([, value]) => value === null).map(([tier]) => tier);
   const missing: string[] = [];
@@ -387,16 +408,20 @@ function formatSevereWeather(properties: GridpointProperties): string {
   if (hurricane === null) {
     missing.push('hurricane-force winds');
   }
-  const unknown = missing.length > 0
+  const unknownChances = missing.length > 0
     ? `NWS gives no usable probability here for: ${missing.join('; ')}. That means unknown, not zero. `
     : '';
+  const unreadableLevel = lightning.unreadable
+    ? 'At least one NWS lightning activity level could not be read. '
+    : '';
+  const unknown = unknownChances + unreadableLevel;
   const pointer = 'See the wind in the forecast above, and call get_alerts for official warnings.';
 
   if (!hasData) {
     return `*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ${unknown}${pointer}*\n`;
   }
 
-  if (missing.length > 0) {
+  if (unknown !== '') {
     output += `\n*${unknown}${pointer}*\n`;
   }
 

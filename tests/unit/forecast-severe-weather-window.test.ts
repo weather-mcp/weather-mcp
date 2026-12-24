@@ -153,7 +153,7 @@ describe('get_forecast include_severe_weather — window and lightning', () => {
     const text = await callForecast({
       lightningActivityLevel: { values: [span(-HOUR, 'PT4H', 2), span(60 * HOUR, 'PT3H', 4)] }
     });
-    expect(text).toContain('⚡ **Lightning Activity:** Moderate (Level 2)\n');
-    expect(text).not.toContain('Level 4');
+    expect(text).toContain('⚡ **Lightning Activity:** Isolated thunderstorms (NWS level 2 of 6)\n');
+    expect(text).not.toContain('level 4');
   });
 });
