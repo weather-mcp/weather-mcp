@@ -154,11 +154,16 @@ describe('whose fault a failed connection is', () => {
   });
 
   it('a place that answered counts, also when the result of its product shows no status', async () => {
-    server.reset((req, res) => {
-      if (server.requests.length === 1) req.socket.destroy();
+    // A server of its own: the first connection must be new, because the HTTP seam repeats a request that a reused one loses.
+    const fresh = await startSourceProbeServer();
+    onTestFinished(() => fresh.close());
+    fresh.reset((req, res) => {
+      if (fresh.requests.length === 1) req.socket.destroy();
       else replyWith(200, SWOB_NO_STATION)(req, res);
     });
-    const report = await run(['eccc-swob', 'pegelonline'], id => (id === 'eccc-swob' ? answering() : refusing()));
+    const report = await run(['eccc-swob', 'pegelonline'], id =>
+      id === 'eccc-swob' ? { host: '127.0.0.1', port: fresh.port } : refusing()
+    );
     expect(report.results).toMatchObject([
       { outcome: 'failed', reason: 'connection-failed', httpStatus: null, requests: 3 },
       { outcome: 'failed', reason: 'connection-failed', httpStatus: null, requests: 1 },
