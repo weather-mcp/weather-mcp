@@ -7874,6 +7874,10 @@ start-only filter left out the snow period in progress and counted the last one 
 through `accumulationInWindowMm` (`accumulationInWindow` when the sum is printed with dates), which weights each period by its overlap and skips a gap; use
 `allocatePeriodPrecipitationMm` when a gap must give no value at all.
 
+**A key with an empty list is not 0.** NWS sends the 11 wind, gust and tropical probability series as `{"values": []}` (40 of 40
+windy gridpoints, 34 offices, 2026-12-23). `maxOverlapping` gives `null` for them. A `?? 0` there turned "not published" into "no
+chance", and the answer was silent: keep the `null` and name the series as unknown.
+
 **Evidence:** 2026-11-14, fire-weather-units-interval: T1 `633276d` (the module), T2 `aad79ca` (fire weather),
 T4 `967a82b` (severe-weather window). Live: nine offices on 2026-11-14 and the T6 read
 (`qa-fire-weather-units-interval.md`). Boulder printed `150 ft` where the current interval was about 2,400 ft.

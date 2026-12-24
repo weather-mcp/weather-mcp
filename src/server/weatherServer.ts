@@ -478,7 +478,7 @@ export const TOOL_DEFINITIONS = {
         },
         include_severe_weather: {
           type: 'boolean' as const,
-          description: 'Include severe weather probabilities such as thunderstorm chance, wind gust probabilities, and tropical storm/hurricane risks (default: false, US/NOAA only)',
+          description: 'Include NWS chances for the next 48 hours: thunderstorms, lightning activity and, only when NWS publishes them, wind gusts and tropical storm/hurricane winds (default: false, US/NOAA only)',
           default: false
         },
         include_normals: {

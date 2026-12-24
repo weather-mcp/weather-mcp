@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.20] - 2026-12-23
+
+### Fixed
+
+- **Severe weather chances that NWS does not give.** `include_severe_weather` on `get_forecast` promised wind gust and tropical storm chances, but NWS often sends no values for them. The answer was silent about it, or had no severe weather section at all, which could read as no risk. It now names each chance that NWS does not give, as unknown and not zero, and says when there is nothing to show. The lines with values are unchanged.
+
 ## [1.100.19] - 2026-12-23
 
 ### Fixed
@@ -4806,7 +4812,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...HEAD
+[1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
 [1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
 [1.100.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...v1.100.18
 [1.100.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...v1.100.17
