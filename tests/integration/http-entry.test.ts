@@ -50,6 +50,8 @@ const TSX_LOADER = import.meta.resolve('tsx');
 const READY_LINE = 'Weather MCP HTTP server listening';
 const READY_TIMEOUT_MS = 20_000;
 const EXIT_TIMEOUT_MS = SHUTDOWN_DEADLINE_MS + 3_000;
+// A refusal includes the whole start of the process, so it gets the time of a start and not of a shutdown.
+const REFUSAL_TIMEOUT_MS = READY_TIMEOUT_MS;
 const CASE_TIMEOUT_MS = 40_000;
 const MCP_HEADERS = { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' };
 const INITIALIZE = {
@@ -324,7 +326,7 @@ describe('HTTP entry: refusals never bind', () => {
         const port = await freePort();
         const publicUrl = `http://127.0.0.1:${port}/mcp`;
         const entry = await spawnEntry({ WEATHER_HTTP_PORT: String(port), ...row.env(srv, publicUrl) });
-        const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+        const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
 
         expect(code).toBe(1);
         expect(refusalReason(entry.stderr())).toBe(row.reason);
@@ -348,7 +350,7 @@ describe('HTTP entry: refusals never bind', () => {
         WEATHER_HTTP_PUBLIC_URL: `http://127.0.0.1:${port}/mcp`,
         WEATHER_OAUTH_ISSUER: deadOrigin
       });
-      const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+      const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
 
       expect(code).toBe(1);
       expect(refusalReason(entry.stderr())).toBe(ERR_DISCOVERY_UNREADABLE);
@@ -384,7 +386,7 @@ describe('HTTP entry: discovery runs before the bind', () => {
       });
       expect(outcome).toBe('ECONNREFUSED');
 
-      const { code } = await withTimeout(entry.exited, EXIT_TIMEOUT_MS, 'exit');
+      const { code } = await withTimeout(entry.exited, REFUSAL_TIMEOUT_MS, 'exit');
       expect(code).toBe(1);
       expect(refusalReason(entry.stderr())).toBe(ERR_DISCOVERY_UNREADABLE);
       expect(entry.stdout()).toBe('');
