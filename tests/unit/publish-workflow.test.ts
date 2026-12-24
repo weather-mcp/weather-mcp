@@ -150,7 +150,7 @@ describe('build', () => {
   });
 
   it('packs once in the whole file', () => {
-    expect(lines.filter((l) => /npm pack\b/.test(l))).toHaveLength(1);
+    expect(lines.join('\n').match(/\bnpm\s+pack\b/g)).toHaveLength(1);
     expect(scriptOf(step('build', 'Pack'))).toContain('npm pack');
     expect(value(step('build', 'Pack'), 'id')).toBe('pack');
   });
@@ -188,7 +188,7 @@ describe('publish-npm', () => {
   });
 
   it('runs no build, no test and no script of the project', () => {
-    const forbidden = /\bnpm (ci|run|test|pack|exec)\b|\bnpx\b|scripts\//;
+    const forbidden = /\bnpm\s+(ci|run|test|pack|exec)\b|\bnpx\b|scripts\//;
     // The control: the same expression finds the commands of the build job.
     expect(steps('build').map(scriptOf).filter((script) => forbidden.test(script)).length).toBeGreaterThan(0);
     expect(steps('publish-npm').map(scriptOf).filter((script) => forbidden.test(script))).toEqual([]);
@@ -198,7 +198,7 @@ describe('publish-npm', () => {
     expect(scriptOf(step('publish-npm', 'Update npm'))).toMatch(
       /^npm install -g npm@\d+\.\d+\.\d+ --ignore-scripts && npm --version$/,
     );
-    const installs = steps('publish-npm').map(scriptOf).join('\n').match(/\bnpm (install|i|add)\b/g);
+    const installs = steps('publish-npm').map(scriptOf).join('\n').match(/\bnpm\s+(install|i|add)\b/g);
     expect(installs).toHaveLength(1);
   });
 
@@ -212,7 +212,17 @@ describe('publish-npm', () => {
       ['Publish to npm', unpublished],
       ['Verify publication', unpublished],
     ]);
-    expect(value(step('publish-npm', 'Skip if version already published'), 'id')).toBe('check');
+    const skip = step('publish-npm', 'Skip if version already published');
+    expect(value(skip, 'id')).toBe('check');
+    expect(block(skip, 'run')).toEqual([
+      '|',
+      'if npm view "@dangahagan/weather-mcp@${PKG_VERSION}" version >/dev/null 2>&1; then',
+      'echo "already_published=true" >> "$GITHUB_OUTPUT"',
+      'echo "::notice::v${PKG_VERSION} is already on npm — skipping publish"',
+      'else',
+      'echo "already_published=false" >> "$GITHUB_OUTPUT"',
+      'fi',
+    ]);
     expect(job('publish-npm').filter((l) => l.includes('continue-on-error'))).toEqual([]);
   });
 
@@ -228,6 +238,13 @@ describe('publish-npm', () => {
     expect(value(check, 'id')).toBe('tarball');
     expect(value(check, 'shell')).toBe('bash');
     expect(block(check, 'env')).toEqual([`EXPECTED_INTEGRITY: ${packedIntegrity}`]);
+    expect(scriptOf(check)).toMatch(
+      /\nTARBALL="\$\{TARBALLS\[0\]\}"\nINTEGRITY="sha512-\$\(openssl dgst -sha512 -binary "\$TARBALL" \| base64 -w0\)"\nif \[ "\$INTEGRITY" != "\$EXPECTED_INTEGRITY" \]; then\necho "::error::.*\nexit 1\nfi\n/,
+    );
+    expect(block(check, 'run').filter((l) => l.includes('GITHUB_OUTPUT'))).toEqual([
+      'echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"',
+      'echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"',
+    ]);
 
     const version = 'PKG_VERSION: ${{ steps.tarball.outputs.version }}';
     expect(block(step('publish-npm', 'Skip if version already published'), 'env')).toEqual([version]);
@@ -239,6 +256,9 @@ describe('publish-npm', () => {
     const verify = step('publish-npm', 'Verify publication');
     expect(value(verify, 'shell')).toBe('bash');
     expect(block(verify, 'env')).toEqual([version, `EXPECTED_INTEGRITY: ${packedIntegrity}`]);
+    expect(scriptOf(verify)).toMatch(
+      /\nif \[ "\$SERVED" = "\$EXPECTED_INTEGRITY" \]; then\necho .*\nexit 0\nfi\necho "::error::.*\nexit 1\nfi\n/,
+    );
   });
 
   it('writes the outputs of the check only after every check', () => {
@@ -369,6 +389,8 @@ describe('workflow hygiene', () => {
       ['attest-image', 0],
     ]);
     for (const script of [...jobs.keys()].flatMap(scripts)) expect(script).not.toContain('${{');
+    // GitHub fills in an expression in a shell comment too, and `lines` has no comments.
+    expect(read('publish.yml').split('\n').filter((l) => l.trimStart().startsWith('#') && l.includes('${{'))).toEqual([]);
   });
 
   it('pins the two artifact actions as bundle.yml does', () => {
