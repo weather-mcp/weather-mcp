@@ -62,12 +62,14 @@ function station(
   return { notation: id, stationReference: id, label: 'Weir', lat: 52.6, long: -1.3, measures: raw, ...fields } as unknown as EAStation;
 }
 
+const GOOD_DETAIL = async (): Promise<unknown> => ({ typicalRangeLow: 0.5, typicalRangeHigh: 3 });
+
 type Sent = Array<[string, TestMeasure[], Record<string, unknown>?]>;
 
-async function run(sent: Sent, args: Record<string, unknown> = {}) {
+async function run(sent: Sent, args: Record<string, unknown> = {}, detail: () => Promise<unknown> = GOOD_DETAIL) {
   const readings = new Map<string, EAJoinedReading>();
   const stations = sent.map(([id, measures, fields]) => station(id, measures, readings, fields));
-  const getStationDetail = vi.fn().mockResolvedValue({ typicalRangeLow: 0.5, typicalRangeHigh: 3 });
+  const getStationDetail = vi.fn(detail);
   const ea = {
     getStationsNear: vi.fn().mockResolvedValue({ stations, truncated: false }),
     getLatestLevelReadings: vi.fn().mockResolvedValue({ readings, truncated: false }),
@@ -108,10 +110,10 @@ async function stationLine(measures: TestMeasure[], args: Record<string, unknown
 }
 
 const AOD = ' above Ordnance Datum (a water-surface elevation, not river depth)';
-const ASD = " above the gauge datum (the gauge's own zero; this may not be the depth of the water)";
-const M = ' (the Environment Agency does not state the zero point; this may not be the depth of the water)';
+const ASD = " above the gauge datum (the gauge's own zero; may not be the water depth)";
+const M = ' (zero point not stated; may not be the water depth)';
 const NONE =
-  ' (the Environment Agency states neither the unit nor the zero point; read here as metres, and this may not be the depth of the water)';
+  ' (unit and zero point not stated; read here as metres; may not be the water depth)';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
@@ -311,7 +313,7 @@ describe('the time of a reading', () => {
   });
 
   it.each([ahead(5, 1), ahead(60), ahead(70, 0)])('is not known from there to 70 minutes ahead (age %d)', async (age) => {
-    expect(await block([stage(1.5, 'm', { age })])).toEqual([`- **Level:** 1.50 m${M}`, `- **Observed:** ${UNKNOWN_TIME}`, ...RANGE_LINES]);
+    expect(await block([stage(1.5, 'm', { age })])).toEqual([`- **Level:** 1.50 m${M}`, `- **Observed:** ${UNKNOWN_TIME}`]);
     expect(await stationLine([stage(1.5, 'm', { age })])).toBe(lineOf('1.50 m', UNKNOWN_TIME));
   });
 
@@ -401,10 +403,38 @@ describe('the order of preference', () => {
     expect(await block([bad, first])).toEqual(stated);
   });
 
+  it('puts a reading that names no moment after one ahead of the clock, in either order', async () => {
+    const [known, none] = [stage(1.5, 'm', { age: ahead(30) }), stage(2, 'm', { at: '2026-12-01T11:55:00' })];
+    const lines = [`- **Level:** 1.50 m${M}`, `- **Observed:** ${UNKNOWN_TIME}`];
+    expect(await block([known, none])).toEqual(lines);
+    expect(await block([none, known])).toEqual(lines);
+  });
+
   it('states a bad level in a unit that comes first', async () => {
-    const lines = [`- **Level:** 1.50 m${AOD}`, '- **Observed:** 5 minutes ago', NOT_SHOWN, ...RANGE_LINES];
+    const lines = [`- **Level:** 1.50 m${AOD}`, '- **Observed:** 5 minutes ago', NOT_SHOWN];
     expect(await block([stage(1.5, 'mAOD'), stage(1e25)])).toEqual(lines);
     expect(await stationLine([stage(1.5, 'mAOD'), stage(1e25)])).toMatch(/observed 5 minutes ago\. A reading that/);
+  });
+});
+
+describe('the typical range', () => {
+  const failed = async (): Promise<unknown> => {
+    throw new Error('no answer');
+  };
+
+  it.each([
+    ['a good level with a good time', [stage(1.5)], true],
+    ['a good level that comes before a bad one', [stage(1.5), downstream(1e25)], true],
+    ['a level with an unknown time', [stage(1.5, 'm', { age: ahead(60) })], false],
+    ['a level shown in place of one that is left out', [stage(1.5, 'mAOD'), stage(1e25)], false]
+  ])('has its lines only beside a current level that comes first: %s', async (_name, measures, expected) => {
+    for (const units of ['metric', 'imperial']) {
+      const good = await run([['G', measures, NAMED]], { units });
+      expect(good.text.match(/^- \*\*(Typical range|Against typical range):/gm) ?? []).toHaveLength(expected ? 2 : 0);
+      expect(good.detailCalls).toHaveLength(1);
+      const none = await run([['G', measures, NAMED]], { units }, failed);
+      expect(none.text.match(/^- \*\*Against typical range:\*\* not checked/gm) ?? []).toHaveLength(expected ? 1 : 0);
+    }
   });
 });
 

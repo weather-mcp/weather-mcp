@@ -830,16 +830,13 @@ function eaLevelBasis(unitName: unknown, clause = false): string {
     return `${joint}above Ordnance Datum (a water-surface elevation, not river depth)`;
   }
   if (unitName === 'mASD') {
-    return `${joint}above the gauge datum (the gauge's own zero; this may not be the depth of the water)`;
+    return `${joint}above the gauge datum (the gauge's own zero; may not be the water depth)`;
   }
   if (unitName === 'm') {
-    return ' (the Environment Agency does not state the zero point; this may not be the depth of the water)';
+    return ' (zero point not stated; may not be the water depth)';
   }
   // `---` or no unit: a level in any other unit is never chosen (`selectStageMeasure`).
-  return (
-    ' (the Environment Agency states neither the unit nor the zero point; read here as metres, ' +
-    'and this may not be the depth of the water)'
-  );
+  return ' (unit and zero point not stated; read here as metres; may not be the water depth)';
 }
 
 /** When a level was observed. An unknown age is said as such, so a time ahead of the clock never reads as current. */
@@ -1235,12 +1232,18 @@ async function formatEARiverConditions(
     const ref = station.notation ?? station.stationReference;
     const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
 
+    // The range belongs to a current reading in the unit of the station's usual Stage
+    // measure. A level with an unknown time may not be current, and one that took the
+    // place of a reading that is left out can have another zero point, so neither
+    // is set beside the range.
+    const comparable = selected.ageMinutes !== null && !unusableFirst;
+
     // Banded in display space with the same prefs used to print the level
     // above, so the words and the figures cannot disagree at a rounding edge.
     // A position report against the published range — never a flood category;
     // the EA publishes no action/minor/moderate/major equivalent on this API
     // and `typicalRangeHigh` is not a flood threshold.
-    const band = thresholds ? bandRiverLevel(selected, thresholds, prefs) : null;
+    const band = comparable && thresholds ? bandRiverLevel(selected, thresholds, prefs) : null;
 
     // **The range is printed only when it is comparable to the level above it.**
     // `bandRiverLevel` refuses a measure whose qualifier is not `Stage`, because
@@ -1267,7 +1270,7 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
-    } else if (!thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
+    } else if (comparable && !thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
       // The lookup failed for a gauge whose level would have been compared
       // (`bandRiverLevel` compares only a `Stage` measure). Say so in the
       // band's slot, so "could not check" never looks like "nothing to check".

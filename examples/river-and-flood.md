@@ -991,7 +991,7 @@ Also 5 level stations with no river name that report a level, listed below the r
 
 ### River Ouse — Viking Recorder
 - **Distance:** 0.4 km (0.2 mi)
-- **Level:** 3.41 ft (the Environment Agency does not state the zero point; this may not be the depth of the water)
+- **Level:** 3.41 ft (zero point not stated; may not be the water depth)
 - **Observed:** 35 minutes ago
 - **Typical range:** 0.15 ft to 6.23 ft
 - **Against typical range:** within the published typical range
@@ -1031,7 +1031,7 @@ Also 5 level stations with no river name that report a level, listed below the r
 The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.
 
 - **Station L2471B:** York Castle Mills Sluices, 0.8 km (0.5 mi) away. Water level 24.93 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
-- **Station L2407:** York Burdyke PS, 1.3 km (0.8 mi) away. Water level downstream of the structure 6.46 ft (the Environment Agency does not state the zero point; this may not be the depth of the water), water body not stated, observed 35 minutes ago.
+- **Station L2407:** York Burdyke PS, 1.3 km (0.8 mi) away. Water level downstream of the structure 6.46 ft (zero point not stated; may not be the water depth), water body not stated, observed 35 minutes ago.
 - **Station L2412:** Selby Wistow Sluices, 17.6 km (10.9 mi) away. Water level 6.91 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
 - **Station L2411:** Selby Wistow Sluices, 17.6 km (10.9 mi) away. Water level 9.44 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
 - **Station L2400:** Barmby, 24.5 km (15.2 mi) away. Water level downstream of the structure 1.82 ft above Ordnance Datum (a water-surface elevation, not river depth), water body not stated, observed 35 minutes ago.
