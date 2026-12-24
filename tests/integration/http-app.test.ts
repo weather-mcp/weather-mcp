@@ -32,7 +32,7 @@ vi.hoisted(() => {
 });
 
 // Import only the modules under test, never src/index.ts or src/http.ts (G61).
-import { createHttpApp } from '../../src/server/httpApp.js';
+import { createHttpApp, HTTP_MAX_BATCH_TOOL_CALLS } from '../../src/server/httpApp.js';
 import { createTokenVerifier } from '../../src/server/tokenVerifier.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { parseHttpConfig, type HttpConfig } from '../../src/config/http.js';
@@ -616,5 +616,134 @@ describe('16. remote callers never receive the store path', () => {
     expect(populated.isError).toBe(false);
     expect(populated.text).toContain('Seattle, WA');
     expectNoPath(populated.raw, dir);
+  });
+});
+
+// One POST counts as one request at the proxy, so the entry limits the calls in it.
+// 10, 11 and the refusal are written out, so a changed constant turns a row red (G160).
+describe('17. a POST holds at most 10 tool calls', () => {
+  const REFUSAL =
+    '{"jsonrpc":"2.0","error":{"code":-32600,"message":"A batch may hold at most 10 tool calls"},"id":null}';
+  const calls = (count: number): Array<Record<string, unknown>> =>
+    Array.from({ length: count }, (_, i) => ({ ...CALL_LIST_SAVED, id: 200 + i }));
+  let bearer = '';
+
+  beforeAll(async () => {
+    bearer = await issuer.sign({ claims: goodClaims() });
+  });
+
+  /** Post a batch that must be refused whole: D1's exact body, and no Server built. */
+  async function expectRefused(send: () => Promise<{ status: number; body: string }>): Promise<void> {
+    await waitFor(() => built === closed);
+    const builtBefore = built;
+    const { status, body } = await send();
+    expect(status).toBe(400);
+    expect(body).toBe(REFUSAL);
+    expect(built).toBe(builtBefore);
+  }
+
+  const post = async (body: unknown): Promise<{ status: number; body: string }> => {
+    const res = await mcpPost(main.base, body, bearer);
+    return { status: res.status, body: await res.text() };
+  };
+
+  it('the limit is 10', () => {
+    expect(HTTP_MAX_BATCH_TOOL_CALLS).toBe(10);
+  });
+
+  it('10 calls all run, on one Server', async () => {
+    await waitFor(() => built === closed);
+    const builtBefore = built;
+    const { status, body } = await post(calls(10));
+    expect(status).toBe(200);
+    const answers = JSON.parse(body) as Array<{ id: number; error?: unknown; result?: { isError?: boolean } }>;
+    expect(answers.map(a => a.id).sort((a, b) => a - b)).toEqual([200, 201, 202, 203, 204, 205, 206, 207, 208, 209]);
+    for (const answer of answers) {
+      expect(answer.error).toBeUndefined();
+      expect(answer.result).toBeDefined();
+      expect(answer.result?.isError).not.toBe(true);
+    }
+    expect(built - builtBefore).toBe(1);
+  });
+
+  it('11 calls are refused whole', async () => {
+    await expectRefused(() => post(calls(11)));
+  });
+
+  it('10 calls beside a tools/list all run', async () => {
+    const { status, body } = await post([...calls(10), LIST_TOOLS]);
+    expect(status).toBe(200);
+    expect(JSON.parse(body)).toHaveLength(11);
+  });
+
+  it('11 calls with no id are refused', async () => {
+    const withoutId = calls(11).map(({ jsonrpc, method, params }) => ({ jsonrpc, method, params }));
+    await expectRefused(() => post(withoutId));
+  });
+
+  it('11 calls with no bearer get the 401, and nothing about the limit', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    try {
+      const res = await mcpPost(main.base, calls(11));
+      expect(res.status).toBe(401);
+      expect(res.headers.get('www-authenticate') ?? '').toContain('resource_metadata="');
+      expect(await res.text()).not.toContain('batch');
+      const messages = warn.mock.calls.map(call => call[0]);
+      expect(messages).toContain('Access token rejected');
+      expect(messages).not.toContain('Batch refused');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('one call that is not in an array runs', async () => {
+    const { status, body } = await post(CALL_LIST_SAVED);
+    expect(status).toBe(200);
+    expect(JSON.parse(body)).toMatchObject({ id: 3, result: {} });
+  });
+
+  // The SDK reads the body itself when express did not, so no header form may go around the check.
+  for (const contentType of ['application/json;', 'Application/JSON', 'application/json; charset']) {
+    it(`11 calls under Content-Type "${contentType}" are refused`, async () => {
+      await expectRefused(() =>
+        rawRequest(main.port, {
+          method: 'POST',
+          path: '/mcp',
+          headers: { ...MCP_HEADERS, 'Content-Type': contentType, Authorization: `Bearer ${bearer}` },
+          body: JSON.stringify(calls(11))
+        })
+      );
+    });
+  }
+
+  it('elements that are not objects reach the SDK, which answers 400', async () => {
+    const { status, body } = await post([null, 1, 'x', []]);
+    expect(status).toBe(400);
+    expect(JSON.parse(body)).toMatchObject({ jsonrpc: '2.0', error: { code: -32700 } });
+  });
+
+  it('a refusal logs one warning with the count, and no tool name or argument', async () => {
+    const spies = (['debug', 'info', 'warn', 'error'] as const).map(level => vi.spyOn(logger, level));
+    try {
+      const marked = calls(11).map(call => ({
+        ...call,
+        params: { name: 'zqtool8842', arguments: { city_name: 'zqplace8842' } }
+      }));
+      await expectRefused(() => post(marked));
+
+      const recorded = (): unknown[][] => spies.flatMap(spy => spy.mock.calls as unknown[][]);
+      const named = (message: string): unknown[][] => recorded().filter(call => call[0] === message);
+      // The access line is written when the response closes, just after the client has it.
+      await waitFor(() => named('HTTP request').length > 0);
+
+      expect(named('Batch refused')).toEqual([['Batch refused', { toolCalls: 11, limit: 10, securityEvent: true }]]);
+      expect(named('HTTP request')).toHaveLength(1);
+      expect(named('HTTP request')[0][1]).toMatchObject({ method: 'POST', status: 400 });
+      const everything = JSON.stringify(recorded());
+      expect(everything).not.toContain('zqtool8842');
+      expect(everything).not.toContain('zqplace8842');
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 });

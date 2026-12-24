@@ -21,8 +21,9 @@
  *      missing-token check   classifies `missing` for the log; the SDK answers
  *      requireBearerAuth     401 with WWW-Authenticate naming the metadata URL,
  *                            403 for a missing required scope
- *   5. POST only: a 256 KB JSON body limit, then a fresh Server and transport
- *      per request (stateless transports are single-use)
+ *   5. POST only: a 256 KB JSON body limit, then a refusal of more than 10
+ *      tool calls in one body, then a fresh Server and transport per request
+ *      (stateless transports are single-use)
  *   6. any other method: 405, after auth, so the route never answers without a token
  *   7. a final error handler, so express never reaches its default handler,
  *      which writes err.stack to stderr through console.error
@@ -52,6 +53,12 @@ import { logTokenRejection } from './tokenVerifier.js';
 /** A tools/call is a few hundred bytes; the SDK's own 4 MiB default is far above any real request. */
 export const HTTP_BODY_LIMIT = '256kb';
 
+/**
+ * The most `tools/call` messages one POST may hold. The reverse proxy counts a
+ * POST as one request, whatever it holds, and the SDK's own limit is 100 messages.
+ */
+export const HTTP_MAX_BATCH_TOOL_CALLS = 10;
+
 export interface HttpAppDeps {
   config: HttpConfig;
   verifier: OAuthTokenVerifier;
@@ -64,6 +71,30 @@ export interface HttpAppDeps {
 
 function jsonRpcError(code: number, message: string): object {
   return { jsonrpc: '2.0', error: { code, message }, id: null };
+}
+
+/**
+ * How many `tools/call` messages a parsed batch holds, with or without an `id`.
+ * Anything else in it, a non-object included, counts as nothing; the SDK judges it.
+ */
+function countBatchToolCalls(body: unknown): number {
+  if (!Array.isArray(body)) return 0;
+  return body.filter(
+    (message: unknown) =>
+      typeof message === 'object' && message !== null && (message as { method?: unknown }).method === 'tools/call'
+  ).length;
+}
+
+/** Refuse a POST with too many tool calls whole, before a Server is built. Runs after the token check and the parse. */
+function limitBatchToolCalls(req: Request, res: Response, next: NextFunction): void {
+  const toolCalls = countBatchToolCalls(req.body);
+  if (toolCalls <= HTTP_MAX_BATCH_TOOL_CALLS) {
+    next();
+    return;
+  }
+  // The count only: a tool name or an argument is the caller's text.
+  logger.warn('Batch refused', { toolCalls, limit: HTTP_MAX_BATCH_TOOL_CALLS, securityEvent: true });
+  res.status(400).json(jsonRpcError(-32600, `A batch may hold at most ${HTTP_MAX_BATCH_TOOL_CALLS} tool calls`));
 }
 
 /** The SDK middleware's own test (bearerAuth.js): a "Bearer" type and a non-empty token. */
@@ -147,7 +178,7 @@ export function createHttpApp(deps: HttpAppDeps): express.Express {
   );
 
   // 5. One Server and one transport per request, closed when the response closes.
-  app.post(route, express.json({ limit: HTTP_BODY_LIMIT }), async (req: Request, res: Response) => {
+  app.post(route, express.json({ limit: HTTP_BODY_LIMIT }), limitBatchToolCalls, async (req: Request, res: Response) => {
     // Every caller of this entry is on another machine.
     const server = createServer({ locationStore, remoteCallers: true });
     const transport = new StreamableHTTPServerTransport({
