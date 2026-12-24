@@ -52,7 +52,7 @@ function assertWhole(collection, minimumZones) {
   if (!Number.isInteger(numberMatched) || numberMatched < minimumZones) {
     throw new Error(`numberMatched is ${numberMatched}, expected at least ${minimumZones}`);
   }
-  if (!Number.isInteger(numberReturned) || numberReturned > features.length) {
+  if (!Number.isInteger(numberReturned) || numberReturned < 0 || numberReturned > features.length) {
     throw new Error(`numberReturned is ${numberReturned}, but the page holds ${features.length} zones`);
   }
   if (features.length < numberMatched) {
@@ -96,9 +96,14 @@ function readOutlines(feature) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         throw new Error(`Zone ${feature.id} has a coordinate that is not a number`);
       }
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new Error(`Zone ${feature.id} has a coordinate out of range: ${lon}, ${lat}`);
+      }
       return [lat, lon];
     });
     if (keyOf(points[0]) === keyOf(points[points.length - 1])) points.pop();
+    // The source ring only: a real zone that the grid makes one point must stay.
+    if (new Set(points.map(keyOf)).size < 3) throw new Error(`Zone ${feature.id} has fewer than three different points`);
     return points;
   });
 }
@@ -207,5 +212,6 @@ export function buildEcccForecastZones(collection, options = {}) {
       outlines.push(encodeRing(finished));
     }
   }
+  if (outlines.length === 0) throw new Error(`No zone reaches ${NORTH_OF} degrees north`);
   return { version, outlines, points, errorKm };
 }

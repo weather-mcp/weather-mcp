@@ -47,6 +47,7 @@ describe('a collection that is not whole is refused', () => {
     ['numberMatched is text', collection([A, B], { numberMatched: '2' }), 'numberMatched is 2, expected'],
     ['no numberReturned', collection([A, B], { numberReturned: undefined }), 'numberReturned is undefined'],
     ['numberReturned is above the rows', collection([A, B], { numberReturned: 3 }), 'numberReturned is 3'],
+    ['numberReturned is negative', collection([A, B], { numberReturned: -1 }), 'numberReturned is -1'],
     ['a next page', collection([A, B], { links: [{ rel: 'next', href: 'x' }] }), 'next page'],
     ['no id', collection([A, zone(undefined, B.geometry)]), 'Feature 1 has no id'],
     ['an empty id', collection([A, zone('', B.geometry)]), 'Feature 1 has no id'],
@@ -55,6 +56,10 @@ describe('a collection that is not whole is refused', () => {
     ['a point', collection([A, zone('fea1-2', { type: 'Point', coordinates: [-100, 55] })]), 'Zone fea1-2 has no polygon'],
     ['an empty polygon', collection([A, zone('fea1-2', polygon())]), 'Zone fea1-2 has no polygon'],
     ['a coordinate is text', collection([A, zone('fea1-2', { type: 'Polygon', coordinates: [[['x', 55], [1, 2], [3, 4], ['x', 55]]] })]), 'not a number'],
+    ['latitude and longitude swapped', collection([A, zone('fea1-2', polygon(square(-100, 55)))]), 'out of range: 55, -100'],
+    ['a longitude past 180', collection([A, zone('fea1-2', polygon(square(55, -181)))]), 'out of range: -181, 55'],
+    ['a ring with two different points', collection([A, zone('fea1-2', polygon(ring([55, -100], [56, -100], [55, -100])))]), 'fewer than three different points'],
+    ['no zone in the north', collection([zone('fea1-1', polygon(square(45, -100)))]), 'No zone reaches 49.8 degrees north'],
     ['two versions', collection([A, zone('fea1-2', B.geometry, '2.0.0')]), 'Expected one version, found: 1.0.0, 2.0.0'],
     ['no version', collection([zone('fea1-1', A.geometry, null)]), 'Expected one version']
   ];
@@ -101,7 +106,8 @@ describe('the outlines', () => {
   });
 
   it('an outline stays from 49.8 degrees on, by its northernmost point', () => {
-    const at = (south: number) => build(collection([zone('z', polygon(square(south, -100)))])).outlines.length;
+    // A second zone that always stays, because a result with no outline is refused.
+    const at = (south: number) => build(collection([A, zone('z', polygon(square(south, -100)))])).outlines.length - 1;
     expect([at(40), at(48.79), at(48.8), at(48.9)]).toEqual([0, 0, 1, 1]);
   });
 

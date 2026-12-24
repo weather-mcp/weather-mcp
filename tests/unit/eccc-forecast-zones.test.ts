@@ -70,6 +70,9 @@ describe('isOutsideForecastZones', () => {
     ['south of Yellowknife', 62.195, -114.37, true], // 5.98 km
     ['north of Baker Lake', 64.545, -96.02, false], // 3.89 km
     ['north of Baker Lake', 64.565, -96.02, true], // 6.12 km
+    // About 1 m on each side of 5 km, so that a smaller margin shows.
+    ['north of Baker Lake', 64.55496604163856, -96.02, false],
+    ['north of Baker Lake', 64.55496605962499, -96.02, true],
     ['north of Iqaluit', 63.995, -68.52, false], // 3.89 km
     ['north of Iqaluit', 64.015, -68.52, true], // 6.12 km
     // Due west, so that a margin that forgets how short a degree of longitude is shows here (G269).
