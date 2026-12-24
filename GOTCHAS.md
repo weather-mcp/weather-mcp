@@ -5120,6 +5120,14 @@ the upstream weather APIs (NOAA, Open-Meteo) are reachable`. `docs/TOOLS.md` §7
 was still describing the pre-move wording at release and was corrected there
 (`226eb27`).
 
+2026-12-24 (alerts-tool-off-wording): the pointer need not stand in a tool
+description. Seven notes inside answers, and the server `instructions`, said to
+call `get_alerts` in an install without it; the life-threatening alert banner was
+one. A pointer can also travel on an error text, which no search of the render
+code finds. `src/utils/alertsToolPointer.ts` now holds both forms of each
+sentence, and `tests/unit/alerts-tool-off-wording.test.ts` counts the places in
+`src/` that name the tool.
+
 **Status:** active. Related: [G81], [G82] (the same release's other two), [G12]
 (one edit, every site). Lintable: partly — reach is mechanically checkable by
 dumping `tools/list` per preset; span is not.

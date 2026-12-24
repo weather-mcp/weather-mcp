@@ -117,6 +117,7 @@ import {
   withReadableTimes,
   type PeriodView
 } from '../utils/noaaForecastPeriod.js';
+import { alertsToolPointer } from '../utils/alertsToolPointer.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
@@ -194,8 +195,9 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
  * read as "no storm risk". It says who did not answer, never that NOAA does not cover the place
  * (G53), and gives no tip to force `source: "noaa"`, which fails in American Samoa.
  */
-const SEVERE_NOT_NOAA_NOTE =
-  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
+function severeNotNoaaNote(): string {
+  return `*Severe weather chances (\`include_severe_weather\`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. ${alertsToolPointer('notNoaaForecast')}*`;
+}
 
 /**
  * Stands above the error when NOAA's forecast is empty and no other forecast replaced it. The
@@ -204,7 +206,7 @@ const SEVERE_NOT_NOAA_NOTE =
  */
 function notShownWithoutNoaaLine(parts: string[], solar: boolean): string {
   const names = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. Call get_alerts for official warnings, and see https://www.weather.gov for the NWS forecast.*`;
+  return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. ${alertsToolPointer('emptyNoaaForecast')}*`;
 }
 
 /** Stands where the astronomy lines end when one of them had to be left out. */
@@ -489,7 +491,7 @@ function formatSevereWeather(properties: GridpointProperties): string {
     ? 'At least one NWS lightning activity level could not be read. '
     : '';
   const unknown = unknownChances + lowerBound + unreadableLevel;
-  const pointer = 'See the wind in the forecast above, and call get_alerts for official warnings.';
+  const pointer = `See the wind in the forecast above, and ${alertsToolPointer('severeWeather')}`;
 
   if (!hasData) {
     return `*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ${unknown}${pointer}*\n`;
@@ -1090,7 +1092,7 @@ export async function handleGetForecast(
   // solar section and the discussion. No point has both US lines and the Malaysian section, or
   // both national sections.
   if (include_severe_weather && !noaaAnswered && result.content.length > 0 && result.content[0]?.type === 'text') {
-    result.content[0].text += `\n${SEVERE_NOT_NOAA_NOTE}\n`;
+    result.content[0].text += `\n${severeNotNoaaNote()}\n`;
   }
   if (spcPromise) {
     const spcLines = await spcPromise;
