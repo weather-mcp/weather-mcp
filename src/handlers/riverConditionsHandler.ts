@@ -40,7 +40,7 @@ import {
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
-  hasNoStatedUnit,
+  hasUnusableFirstReading,
   bandRiverLevel,
   selectStationsWithinRadius,
   splitUnnamedStations,
@@ -835,13 +835,18 @@ function eaLevelBasis(unitName: unknown, clause = false): string {
   if (unitName === 'm') {
     return ' (the Environment Agency does not state the zero point; this may not be the depth of the water)';
   }
-  if (hasNoStatedUnit(unitName)) {
-    return (
-      ' (the Environment Agency states neither the unit nor the zero point; read here as metres, ' +
-      'and this may not be the depth of the water)'
-    );
-  }
-  return '';
+  // `---` or no unit: a level in any other unit is never chosen (`selectStageMeasure`).
+  return (
+    ' (the Environment Agency states neither the unit nor the zero point; read here as metres, ' +
+    'and this may not be the depth of the water)'
+  );
+}
+
+/** When a level was observed. An unknown age is said as such, so a time ahead of the clock never reads as current. */
+function eaObservedWhen(ageMinutes: number | null): string {
+  return ageMinutes === null
+    ? 'at an unknown time (the time that the Environment Agency gives is ahead of the clock)'
+    : formatObservationAge(ageMinutes);
 }
 
 /**
@@ -900,7 +905,10 @@ function appendParagraph(output: string, paragraph: string): string {
  * says itself that the water is not known, and it carries no range, band or word of comparison.
  * The name and the number come after our own words (G203).
  */
-function eaUnnamedStationLine({ station, distanceKm, selected }: EAUnnamedLevel, prefs: UnitPreferences): string {
+function eaUnnamedStationLine(
+  { station, distanceKm, selected, unusableFirst }: EAUnnamedLevel,
+  prefs: UnitPreferences
+): string {
   const number = singleLineText(station.notation) ?? singleLineText(station.stationReference);
   const place =
     distanceKm === undefined
@@ -911,7 +919,10 @@ function eaUnnamedStationLine({ station, distanceKm, selected }: EAUnnamedLevel,
   return (
     `- **Station${number === undefined ? '' : ` ${number}`}:** ${stationOwnName(station)}, ${place}. ` +
     `${quantity} ${formatStageLevel(selected.value, prefs).formatted}${eaLevelBasis(selected.unitName)}, ` +
-    `water body not stated, observed ${formatObservationAge(selected.ageMinutes)}.`
+    `water body not stated, observed ${eaObservedWhen(selected.ageMinutes)}.` +
+    (unusableFirst
+      ? ' A reading that this tool would use first is not shown, because its date or value cannot be right.'
+      : '')
   );
 }
 
@@ -1047,16 +1058,20 @@ async function formatEARiverConditions(
   // as sent. The river filter then establishes the coverage claim.
   const selection = selectStationsWithinRadius(stationsResult.stations, latitude, longitude, radius);
 
+  // One clock for the whole answer: two could disagree at a limit.
+  const now = new Date();
+  const { readings } = readingsResult;
   const withReadings = selection.stations
     .filter(({ station }) => filterStationsWithRiverName([station]).length > 0)
     .map(({ station, distanceKm }) => ({
       station,
-      selected: selectStageMeasure(station, readingsResult.readings),
+      selected: selectStageMeasure(station, readings, now),
+      unusableFirst: hasUnusableFirstReading(station, readings, now),
       distance: distanceKm
     }))
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
-  const { listed, notListed } = splitUnnamedStations(selection.stations, readingsResult.readings);
+  const { listed, notListed } = splitUnnamedStations(selection.stations, readings, now);
   const unnamed = summarizeUnnamedStations(notListed);
   const unnamedOptions = { radius, detail, prefs, besideNamed: withReadings.length > 0, readingsCut: readingsResult.truncated };
 
@@ -1186,7 +1201,7 @@ async function formatEARiverConditions(
     })
   );
 
-  for (const { station, selected, distance } of gaugesToShow) {
+  for (const { station, selected, unusableFirst, distance } of gaugesToShow) {
     const riverName = stationRiverName(station);
     const label = stationPlaceName(station);
     output += `### ${riverName}${label && label !== riverName ? ` — ${label}` : ''}\n`;
@@ -1196,10 +1211,14 @@ async function formatEARiverConditions(
     }
 
     if (!selected) {
-      // Honest absence: the station exists and is a river gauge, but no
-      // qualifying level reading is currently published for it. Never a value,
-      // and never anything that could read as "the river is fine".
-      output += `- **Level:** not currently reported by this gauge\n`;
+      // Honest absence: the station exists and is a river gauge, but there is no
+      // level to show. A reading that was sent and cannot be right is not "not
+      // reported" (G4). Never a value, and never anything that could read as
+      // "the river is fine".
+      output += unusableFirst
+        ? `- **Level:** not shown. The Environment Agency sent a reading for this gauge, but its date, value or ` +
+          `unit cannot be right. This does not mean that the level is normal.\n`
+        : `- **Level:** not currently reported by this gauge\n`;
       output += `\n`;
       continue;
     }
@@ -1208,7 +1227,10 @@ async function formatEARiverConditions(
     const downstream = selected.qualifier === 'Downstream Stage';
     output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
     output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
-    output += `- **Observed:** ${formatObservationAge(selected.ageMinutes)}\n`;
+    output += `- **Observed:** ${eaObservedWhen(selected.ageMinutes)}\n`;
+    if (unusableFirst) {
+      output += `- **Not shown:** a reading that this tool would use first, because its date, value or unit cannot be right\n`;
+    }
 
     const ref = station.notation ?? station.stationReference;
     const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
