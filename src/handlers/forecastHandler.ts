@@ -258,14 +258,16 @@ function hourlyEntryCap(detail: DetailLevel, days: number): number {
 
 /**
  * Maximum value among gridpoint intervals overlapping the next 48 h
- * (the interval in progress counts; the module owns the bound and warn)
+ * (the interval in progress counts; the module owns the bound and warn).
+ * `null` means the series has no readable value in the window. It is not 0:
+ * NWS sends the wind gust and tropical series with an empty list.
  * @param series - The gridpoint data series to process
  * @param hours - Number of hours to look ahead (default: 48)
  * @param maxEntries - Maximum number of entries to process for defense-in-depth (default: GRIDPOINT_MAX_ENTRIES, 500 ~ 1 week hourly data)
  */
-function getMaxProbabilityFromSeries(series: GridpointDataSeries | undefined, hours: number = 48, maxEntries: number = GRIDPOINT_MAX_ENTRIES): number {
+function getMaxProbabilityFromSeries(series: GridpointDataSeries | undefined, hours: number = 48, maxEntries: number = GRIDPOINT_MAX_ENTRIES): number | null {
   const nowMs = Date.now();
-  return maxOverlapping(series, nowMs, nowMs + hours * 3_600_000, maxEntries) ?? 0;
+  return maxOverlapping(series, nowMs, nowMs + hours * 3_600_000, maxEntries);
 }
 
 /**
@@ -300,16 +302,19 @@ function hasMalformedSevereSeries(properties: GridpointProperties): boolean {
 }
 
 /**
- * Format severe weather probabilities for display
+ * Format severe weather probabilities for display. A chance that NWS does not
+ * give is named as unknown, and an answer with no line to show says so: silence
+ * would read as "no risk".
  */
-function formatSevereWeather(properties: GridpointProperties): string | null {
+function formatSevereWeather(properties: GridpointProperties): string {
   let output = '';
   let hasData = false;
 
   output += `\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n`;
 
   // Thunder probability
-  const thunderProb = getMaxProbabilityFromSeries(properties.probabilityOfThunder);
+  const thunder = getMaxProbabilityFromSeries(properties.probabilityOfThunder);
+  const thunderProb = thunder ?? 0;
   if (thunderProb > 0) {
     hasData = true;
     const emoji = thunderProb > 50 ? '🌩️' : thunderProb > 20 ? '⚡' : '🌤️';
@@ -317,10 +322,14 @@ function formatSevereWeather(properties: GridpointProperties): string | null {
   }
 
   // Wind gust probabilities (show highest risk category)
-  const windGust60 = getMaxProbabilityFromSeries(properties.potentialOf60mphWindGusts);
-  const windGust50 = getMaxProbabilityFromSeries(properties.potentialOf50mphWindGusts);
-  const windGust40 = getMaxProbabilityFromSeries(properties.potentialOf40mphWindGusts);
-  const windGust30 = getMaxProbabilityFromSeries(properties.potentialOf30mphWindGusts);
+  const gust60 = getMaxProbabilityFromSeries(properties.potentialOf60mphWindGusts);
+  const gust50 = getMaxProbabilityFromSeries(properties.potentialOf50mphWindGusts);
+  const gust40 = getMaxProbabilityFromSeries(properties.potentialOf40mphWindGusts);
+  const gust30 = getMaxProbabilityFromSeries(properties.potentialOf30mphWindGusts);
+  const windGust60 = gust60 ?? 0;
+  const windGust50 = gust50 ?? 0;
+  const windGust40 = gust40 ?? 0;
+  const windGust30 = gust30 ?? 0;
 
   if (windGust60 > 0) {
     hasData = true;
@@ -338,8 +347,10 @@ function formatSevereWeather(properties: GridpointProperties): string | null {
   }
 
   // Tropical storm/hurricane winds (if present)
-  const tropicalStormProb = getMaxProbabilityFromSeries(properties.probabilityOfTropicalStormWinds);
-  const hurricaneProb = getMaxProbabilityFromSeries(properties.probabilityOfHurricaneWinds);
+  const tropicalStorm = getMaxProbabilityFromSeries(properties.probabilityOfTropicalStormWinds);
+  const hurricane = getMaxProbabilityFromSeries(properties.probabilityOfHurricaneWinds);
+  const tropicalStormProb = tropicalStorm ?? 0;
+  const hurricaneProb = hurricane ?? 0;
 
   if (hurricaneProb > 0) {
     hasData = true;
@@ -358,8 +369,35 @@ function formatSevereWeather(properties: GridpointProperties): string | null {
     output += `⚡ **Lightning Activity:** ${levelDesc} (Level ${maxLevel})\n`;
   }
 
+  // Name each chance with no value in the window. The lightning level is not a chance.
+  const gustTiers = [['30+', gust30], ['40+', gust40], ['50+', gust50], ['60+', gust60]] as const;
+  const missingTiers = gustTiers.filter(([, value]) => value === null).map(([tier]) => tier);
+  const missing: string[] = [];
+  if (thunder === null) {
+    missing.push('thunderstorms');
+  }
+  if (missingTiers.length === gustTiers.length) {
+    missing.push('wind gusts');
+  } else if (missingTiers.length > 0) {
+    missing.push(`wind gusts of ${missingTiers.join(', ')} mph`);
+  }
+  if (tropicalStorm === null) {
+    missing.push('tropical storm winds');
+  }
+  if (hurricane === null) {
+    missing.push('hurricane-force winds');
+  }
+  const unknown = missing.length > 0
+    ? `NWS gives no usable probability here for: ${missing.join('; ')}. That means unknown, not zero. `
+    : '';
+  const pointer = 'See the wind in the forecast above, and call get_alerts for official warnings.';
+
   if (!hasData) {
-    return null; // No severe weather data to display
+    return `*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ${unknown}${pointer}*\n`;
+  }
+
+  if (missing.length > 0) {
+    output += `\n*${unknown}${pointer}*\n`;
   }
 
   output += `\n*Note: These are probabilistic forecasts and may change. Always monitor local weather alerts for official warnings.*\n`;
