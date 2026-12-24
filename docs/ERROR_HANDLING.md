@@ -424,12 +424,16 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
-response is unaffected. When the fetch works but NWS sends no value for a chance,
-the answer names that chance as unknown. A chance that cannot be right (outside 0
-to 100, or in a unit other than percent) is named the same way. A lightning level
-that is not a whole number from 0 to 6 is reported in its own sentence: `At least
-one NWS lightning activity level could not be read.` None of these is an error, and
-none is an all-clear.
+response is unaffected. When the fetch works but NWS sends no value for a
+chance, the answer names that chance as unknown. A value outside 0 to 100, or
+one whose time cannot be read, is not used. The highest readable chance then
+shows as a lower bound, such as `at least 90% chance`, with this sentence:
+`Where it says "at least", one or more NWS values could not be read, so the
+chance can be higher.` With no readable chance above 0, the chance is named as
+unknown, and so is a chance in a unit other than percent. A lightning level that
+is not a whole number from 0 to 6, or whose time cannot be read, is reported in
+its own sentence: `At least one NWS lightning activity level could not be read.`
+None of these is an error, and none is an all-clear.
 
 When the forecast is not from NOAA, the option adds one line and no chances:
 `Severe weather chances (include_severe_weather) come only with a NOAA forecast,

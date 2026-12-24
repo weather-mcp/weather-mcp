@@ -47,6 +47,11 @@ const KEYS: Record<keyof Grid, string> = {
 
 const of = (...values: unknown[]): Series => ({ values });
 
+/** An entry with a value and a time that cannot be read. */
+class BadTime {
+  constructor(readonly value: unknown, readonly validTime: unknown = 'garbage') {}
+}
+
 function chancesAt(chance: Series, lightning: Series): Grid {
   return {
     thunder: chance, gust30: chance, gust40: chance, gust50: chance, gust60: chance,
@@ -66,7 +71,7 @@ function gridOf(grid: Grid) {
     const { values, uom } = grid[name];
     properties[KEYS[name]] = {
       ...(uom === undefined ? {} : { uom }),
-      values: values.map((value, i) => ({
+      values: values.map((value, i) => value instanceof BadTime ? { validTime: value.validTime, value: value.value } : ({
         validTime: `${new Date(NOW + (1 + 3 * i) * HOUR).toISOString()}/PT3H`,
         value,
       })),
@@ -136,6 +141,8 @@ const LAST_NOTE =
 const NOTE_START = '\n*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ';
 const POINTER = 'See the wind in the forecast above, and call get_alerts for official warnings.';
 const BAD_LEVEL = 'At least one NWS lightning activity level could not be read. ';
+
+const BOUND = 'Where it says "at least", one or more NWS values could not be read, so the chance can be higher. ';
 
 const LEVEL_2 = '⚡ **Lightning Activity:** Isolated thunderstorms (NWS level 2 of 6)\n';
 const LEVEL_3 = '⚡ **Lightning Activity:** Scattered thunderstorms (NWS level 3 of 6)\n';
@@ -210,7 +217,7 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
       + `${BAD_LEVEL}${POINTER}*\n`);
   });
 
-  it.each([['alone', of(130)], ['beside a 40', of(40, 130)]])(
+  it.each([['alone', of(130)], ['beside a 0', of(0, 130)], ['before a 0', of(130, 0)], ['twice', of(130, 130)]])(
     'names thunderstorms as unknown for a chance of 130 %s', async (_label, thunder) => {
       const text = await answerOf({ ...zeros(of()), thunder }, 'daily');
       expect(text.split(SOURCE_LINE)[1]).toBe(
@@ -234,8 +241,93 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
     ]);
   });
 
+  /** The answer for lines that hold a lower bound and nothing unknown. */
+  const bounded = (...lines: string[]): string =>
+    HEADING + lines.map((line) => `${line}\n`).join('') + `\n*${BOUND}${POINTER}*\n` + LAST_NOTE;
+
+  it.each([
+    ['above the range', of(90, 130)],
+    ['above the range, first', of(130, 90)],
+    ['below the range', of(90, -1)],
+    ['that is text', of(90, '50')],
+    ['with a time that cannot be read', of(90, new BadTime(95))],
+    ['with no time', of(new BadTime(95, null), 90)],
+  ])('shows a readable 90 as a lower bound beside a value %s', async (_label, thunder) => {
+    expect(await tailOf({ ...zeros(of()), thunder })).toBe(
+      bounded('🌩️ **Thunderstorms:** at least 90% chance'));
+  });
+
+  it('never prints a 0 as the bound', async () => {
+    expect(await tailOf({ ...zeros(of()), thunder: of(0, new BadTime(90)) })).toBe(
+      `${NOTE_START}NWS gives no usable probability here for: thunderstorms. That means unknown, not zero. ${POINTER}*\n`);
+    expect(await tailOf(chancesAt(of(0, 130), of()))).toBe(
+      NOTE_START
+      + 'NWS gives no usable probability here for: thunderstorms; wind gusts; tropical storm winds; hurricane-force winds. That means unknown, not zero. '
+      + `${POINTER}*\n`);
+  });
+
+  it('gives a low bound no calm symbol', async () => {
+    expect(await tailOf({ ...zeros(of()), thunder: of(5, 130) })).toBe(
+      bounded('⚡ **Thunderstorms:** at least 5% chance'));
+  });
+
+  it('shows a low bound for 30 mph gusts, which a sure 10 % does not get', async () => {
+    expect(await tailOf({ ...zeros(of()), gust30: of(10, 130) })).toBe(
+      bounded('💨 **Moderate Wind Gusts (30+ mph):** at least 10% chance'));
+    expect(await tailOf({ ...zeros(of()), gust30: of(10) })).toBe(`${NOTE_START}${POINTER}*\n`);
+  });
+
+  it('shows a lower bound that a higher tier would hide', async () => {
+    expect(await tailOf({
+      ...zeros(of()), gust60: of(1), gust50: of(60, 130), gust40: of(70), gust30: of(95, 130),
+      hurricane: of(1), tropical: of(85, 130),
+    })).toBe(bounded(
+      '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
+      '💨 **High Wind Gusts (50+ mph):** at least 60% chance',
+      '💨 **Moderate Wind Gusts (30+ mph):** at least 95% chance',
+      '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
+      '🌀 **Tropical Storm Winds (39-73 mph):** at least 85% chance'));
+  });
+
+  it.each([
+    ['thunder', '🌩️ **Thunderstorms:**'],
+    ['gust30', '💨 **Moderate Wind Gusts (30+ mph):**'],
+    ['gust40', '💨 **Strong Wind Gusts (40+ mph):**'],
+    ['gust50', '💨 **High Wind Gusts (50+ mph):**'],
+    ['gust60', '💨 **Very High Wind Gusts (60+ mph):**'],
+    ['tropical', '🌀 **Tropical Storm Winds (39-73 mph):**'],
+    ['hurricane', '🌀 **Hurricane-Force Winds (74+ mph):**'],
+  ] as const)('marks and explains a lower bound for %s alone', async (name, label) => {
+    expect(await tailOf({ ...zeros(of()), [name]: of(51, 130) })).toBe(bounded(`${label} at least 51% chance`));
+  });
+
+  it('prints 100 as it is: no value can be higher', async () => {
+    expect(await tailOf({ ...zeros(of()), thunder: of(100, 130) })).toBe(
+      HEADING + '🌩️ **Thunderstorms:** 100% chance\n' + LAST_NOTE);
+  });
+
+  it('keeps a series in another unit unknown, a bad value or not', async () => {
+    expect(await tailOf({ ...zeros(of()), thunder: { values: [40, 130, new BadTime(5)], uom: 'wmoUnit:m_s-1' } })).toBe(
+      `${NOTE_START}NWS gives no usable probability here for: thunderstorms. That means unknown, not zero. ${POINTER}*\n`);
+  });
+
+  it('prints the unknown chances, the lower bound and the level sentence in that order', async () => {
+    expect(await tailOf({ ...zeros(of(2, 7)), thunder: of(30, 130), hurricane: of(130) })).toBe(
+      HEADING + '⚡ **Thunderstorms:** at least 30% chance\n\n' + LEVEL_2
+      + '\n*NWS gives no usable probability here for: hurricane-force winds. That means unknown, not zero. '
+      + `${BOUND}${BAD_LEVEL}${POINTER}*\n` + LAST_NOTE);
+  });
+
+  it('counts a level with a time that cannot be read as unreadable', async () => {
+    expect(await tailOf(zeros(of(2, new BadTime(5))))).toBe(
+      HEADING + LEVEL_2 + `\n*${BAD_LEVEL}${POINTER}*\n` + LAST_NOTE);
+    expect(await tailOf(zeros(of(1, new BadTime(6))))).toBe(`${NOTE_START}${BAD_LEVEL}${POINTER}*\n`);
+  });
+
   it('gives the same texts on the hourly forecast', async () => {
     expect(await tailOf(zeros(of(3)), 'hourly')).toBe(HEADING + LEVEL_3 + LAST_NOTE);
+    expect(await tailOf({ ...zeros(of()), thunder: of(90, 130) }, 'hourly')).toBe(
+      bounded('🌩️ **Thunderstorms:** at least 90% chance'));
     expect(await tailOf({ ...zeros(of()), thunder: of(130) }, 'hourly')).toBe(
       `${NOTE_START}NWS gives no usable probability here for: thunderstorms. That means unknown, not zero. ${POINTER}*\n`);
   });

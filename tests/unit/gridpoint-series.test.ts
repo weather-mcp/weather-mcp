@@ -378,7 +378,7 @@ describe('accumulationInWindow', () => {
 describe('strict readers of a severe weather window', () => {
   const from = START_MS;
   const to = START_MS + 48 * H;
-  const BAD_VALUE = 'Gridpoint value out of range; treated as unknown';
+  const BAD_VALUE = 'Gridpoint value or time not usable; treated as unknown';
   const BAD_UNIT = 'Unrecognised gridpoint unit; line omitted';
   let warn: ReturnType<typeof vi.spyOn>;
 
@@ -391,7 +391,11 @@ describe('strict readers of a severe weather window', () => {
 
   /** Successive one-hour intervals from the start of the window. */
   const run = (...values: unknown[]) => ({ values: values.map((value, i) => entry(from + i * H, 'PT1H', value)) });
-  const chance = (series: unknown) => percentChanceOverlapping(series as never, 'probabilityOfThunder', from, to);
+  /** The chance as a number, or `{ atLeast }` for a lower bound. */
+  const chance = (series: unknown) => {
+    const { percent, atLeast } = percentChanceOverlapping(series as never, 'probabilityOfThunder', from, to);
+    return atLeast ? { atLeast: percent } : percent;
+  };
   const levels = (series: unknown) => lightningLevelsOverlapping(series as never, from, to);
 
   describe('percentChanceOverlapping', () => {
@@ -408,9 +412,16 @@ describe('strict readers of a severe weather window', () => {
     it.each([
       ['after', [40, 130]],
       ['before', [130, 40]]
-    ])('does not use a 40 when the bad value comes %s it', (_label, values) => {
-      expect(chance(run(...values))).toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
+    ])('gives a 40 as a lower bound when the bad value comes %s it', (_label, values) => {
+      expect(chance(run(...values))).toEqual({ atLeast: 40 });
+      expect(warn.mock.calls).toEqual([[BAD_VALUE, { field: 'probabilityOfThunder', uom: null }]]);
+    });
+
+    it('gives the largest readable value as the bound, never 0, and 100 as it is', () => {
+      expect(chance(run(4, 130, 9, -1, 2))).toEqual({ atLeast: 9 });
+      expect(chance(run(0, 130))).toBeNull();
+      expect(chance(run(130, 0, 0))).toBeNull();
+      expect(chance(run(130, 100))).toBe(100);
     });
 
     it('warns once for two bad values', () => {
@@ -431,9 +442,10 @@ describe('strict readers of a severe weather window', () => {
     });
 
     it.each([['a string', '130'], ['a numeric string in range', '30'], ['an object', {}], ['NaN', Number.NaN]])(
-      'makes the chance unknown for %s beside a 40', (_label, value) => {
-        expect(chance(run(value, 40))).toBeNull();
-        expect(chance(run(40, value))).toBeNull();
+      'makes a 40 a lower bound beside %s', (_label, value) => {
+        expect(chance(run(value, 40))).toEqual({ atLeast: 40 });
+        expect(chance(run(40, value))).toEqual({ atLeast: 40 });
+        expect(chance(run(value))).toBeNull();
       });
 
     it.each([['absent', {}], ['null', { uom: null }], ['percent', { uom: 'wmoUnit:percent' }]])(
@@ -506,13 +518,51 @@ describe('strict readers of a severe weather window', () => {
     });
 
     it('reads a malformed series as no value and does not throw', () => {
-      for (const series of [undefined, {}, { values: {} }, { values: [null] }, { values: [{ validTime: 5, value: 130 }] }]) {
+      for (const series of [undefined, {}, { values: {} }, { values: [null] }, { values: [{ validTime: 5 }] }]) {
         expect(chance(series)).toBeNull();
         expect(levels(series)).toEqual(none);
       }
       const withNull = { values: [null, entry(from, 'PT1H', 4)] };
       expect(chance(withNull)).toBe(4);
       expect(levels(withNull).highest).toBe(4);
+    });
+
+    it.each([
+      ['text', { validTime: 'garbage', value: 3 }],
+      ['a number', { validTime: 5, value: 3 }],
+      ['missing', { value: 3 }],
+      ['without a zone', { validTime: '2026-11-14T06:00:00/PT1H', value: 3 }],
+      ['without a duration', { validTime: iso(from), value: 3 }],
+      ['nowhere, because the entry is not an object', 3]
+    ])('counts an entry as bad when its time is %s', (_label, bad) => {
+      const good = entry(from, 'PT1H', 2);
+      for (const values of [[bad, good], [good, bad]]) {
+        expect(chance({ values })).toEqual({ atLeast: 2 });
+        expect(levels({ values })).toEqual({ highest: 2, dry: false, unreadable: true });
+      }
+      expect(warn).toHaveBeenCalledTimes(4);
+      expect(warn.mock.calls.every(([text]: unknown[]) => text === BAD_VALUE)).toBe(true);
+      expect(chance({ values: [bad] })).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(5);
+      expect(chance({ values: [bad, entry(from, 'PT1H', 0)] })).toBeNull();
+      expect(levels({ values: [bad] })).toEqual({ ...none, unreadable: true });
+    });
+
+    it('takes an entry with no value as no value, whatever its time', () => {
+      const values = [{ validTime: 'garbage', value: null }, { validTime: 5 }, entry(from, 'PT1H', 2)];
+      expect(chance({ values })).toBe(2);
+      expect(levels({ values })).toEqual({ highest: 2, dry: false, unreadable: false });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('leaves out past and later entries with a time that can be read', () => {
+      const values = [
+        entry(from - 5 * H, 'PT1H', 90), entry(from - 3 * H, 'PT3H', 130),
+        entry(from, 'PT1H', 1), entry(to + 1000, 'PT1H', 130), entry(to + 9 * H, 'P1D', 6)
+      ];
+      expect(chance({ values })).toBe(1);
+      expect(levels({ values })).toEqual({ highest: 1, dry: false, unreadable: false });
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('stops at 500 entries with one warn', () => {
