@@ -97,13 +97,15 @@ function dayHours(date: string, zone: string): number {
   return Math.round((dayEnd(date, zone) - dayStart(date, zone)) / (HOUR_MS / 4)) / 4;
 }
 
-/** Whether a whole date has the offset `nowOffset`: exactly 24 hours, one midnight, and that offset at both ends. */
+/**
+ * Whether a whole date has the offset `nowOffset`: one midnight, that offset there, and exactly 24 hours. The
+ * length finds every change, also on a date with no midnight (Santiago, 6 September 2026: the same offset at
+ * both ends, and 23 hours).
+ */
 function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
-  if (!existed(date, zone) || midnights(date, zone).length !== 1) return false;
-  const start = dayStart(date, zone);
-  const end = dayEnd(date, zone);
-  // A date with no midnight (Santiago, 6 September 2026) has the same offset at both ends, and 23 hours.
-  return end - start === DAY_MS && offsetAt(start, zone) === nowOffset && offsetAt(end - 1, zone) === nowOffset;
+  if (!existed(date, zone)) return false;
+  const [start, second] = midnights(date, zone);
+  return second === undefined && offsetAt(start, zone) === nowOffset && dayEnd(date, zone) - start === DAY_MS;
 }
 
 /** An offset in the form that Open-Meteo takes, for a whole number of minutes. */

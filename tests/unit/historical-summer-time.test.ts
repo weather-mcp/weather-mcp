@@ -220,7 +220,7 @@ describe('up to today, over a change: never an hour that has not passed', () => 
     ['in the first 1 AM hour', '2026-11-01T07:20:00Z', ['Nov 1, 2026, 12:00 AM', 'Nov 1, 2026, 1:00 AM MDT']],
     ['in the second', '2026-11-01T08:20:00Z', ['Nov 1, 2026, 12:00 AM', 'Nov 1, 2026, 1:00 AM MDT', 'Nov 1, 2026, 1:00 AM MST']],
   ])('on the day of the change itself, %s', async (_name, now, expected) => {
-    // Toronto has the change at the same local time; NOAA refuses it, so the archive answers.
+    // NOAA refuses the point, so the archive answers.
     const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
     const text = await ask(archiveService(MST), now, { ...DENVER, ...on('2026-11-01') }, noaa);
     expect(headings(text)).toEqual(expected);
@@ -234,6 +234,7 @@ describe('up to today, over a change: never an hour that has not passed', () => 
     expect(line(text, 'Number of days')).toBe('- **Number of days:** 47');
     expect(text).toContain('*Nov 1, 2026 is not over at this location: it is 6:00 PM there (America/Denver). The days below end with Oct 31, 2026,');
     expect(text).not.toContain('The clocks changed');
+    expect(text).not.toContain('Ask again');
   });
 
   it('by day: a day of 23 hours waits until its 24 hours are over', async () => {

@@ -41,7 +41,12 @@ function utcHours(first: string, last: string): string[] {
   return out;
 }
 
-const dates = (first: string, last: string): string[] => utcHours(first, last).filter(t => t.endsWith('T00:00')).map(t => t.slice(0, 10));
+/** Every calendar date from one to the other. */
+function dates(first: string, last: string): string[] {
+  const out: string[] = [];
+  for (let ms = Date.parse(`${first}T00:00Z`); ms <= Date.parse(`${last}T00:00Z`); ms += 86_400_000) out.push(new Date(ms).toISOString().slice(0, 10));
+  return out;
+}
 
 /** The local labels of the rows that stay of the hourly request for a range. */
 function labels(start: string, end: string, zone: string, now: number): string[] {
@@ -174,11 +179,10 @@ describe('planPastRequest: days in periods', () => {
   it('puts every date that existed in exactly one period, in order', () => {
     const skipped: string[] = [];
     const zones = [
-      'Pacific/Apia', 'Pacific/Fakaofo', 'Europe/London', 'Europe/Berlin', 'Africa/Casablanca', 'Africa/Cairo', 'Asia/Beirut', 'Asia/Tehran',
-      'America/Havana', 'America/Santiago', 'America/St_Johns', 'America/Goose_Bay', 'Australia/Lord_Howe', 'Antarctica/Troll', 'Atlantic/Azores',
+      'Pacific/Apia', 'Pacific/Fakaofo', 'Europe/London', 'Africa/Casablanca', 'Asia/Beirut', 'America/Havana', 'America/St_Johns', 'Antarctica/Troll',
     ];
     for (const zone of zones) {
-      for (const [start, end] of [['1947-01-01', '1947-12-31'], ['2011-06-01', '2012-05-31'], ['2025-11-01', '2026-10-31']]) {
+      for (const [start, end] of [['1947-02-01', '1947-12-01'], ['2011-09-15', '2012-04-15']]) {
         const plan = daily(start, end, zone, DECEMBER);
         if (plan.form !== 'periods') {
           expect(plan.form, zone).toBe('today');

@@ -335,8 +335,8 @@ export async function handleGetHistoricalWeather(
         const place = past
           ? { ...placeClock(routingNow.getTime(), undefined, undefined, placeZone), rowClock: routingNow.toISOString().slice(0, 16) }
           : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
-        // Only where the answer's own offset disagrees with our zone; else refused above.
-        if (!past && firstDate > place.date) {
+        // Only where the answer's own offset disagrees with our zone; else refused above. Never with `past`.
+        if (firstDate > place.date) {
           throw notBegunError(place.date, place.zone);
         }
         // The daily values of a day of 23 hours reach into the next day, so its date can be over before they are.
@@ -345,7 +345,8 @@ export async function handleGetHistoricalWeather(
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
         const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, placeZone) : untilNow;
-        // Only an answer for other dates than asked can leave no row.
+        // An answer for other dates than asked leaves no row, and so do the first minutes of a day where the
+        // whole UTC hours fall on the half hour.
         if ((unfinished || past) && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
           throw new Error('No weather data available in response');
         }
