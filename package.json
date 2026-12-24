@@ -86,7 +86,7 @@
     "url": "https://github.com/weather-mcp/weather-mcp/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "astronomy-engine": "2.1.19",
     "axios": "^1.22.0",
     "dotenv": "^18.0.10",
@@ -99,7 +99,7 @@
     "tz-lookup": "6.1.25"
   },
   "optionalDependencies": {
-    "mqtt": "^5.17.0"
+    "mqtt": "^5.18.0"
   },
   "overrides": {
     "fast-uri": "3.1.9"
