@@ -425,8 +425,16 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
 response is unaffected. When the fetch works but NWS sends no value for a chance,
-the answer names that chance as unknown. That is not an error, and it is not an
-all-clear.
+the answer names that chance as unknown. A chance that cannot be right (outside 0
+to 100, or in a unit other than percent) is named the same way. A lightning level
+that is not a whole number from 0 to 6 is reported in its own sentence: `At least
+one NWS lightning activity level could not be read.` None of these is an error, and
+none is an all-clear.
+
+When the forecast is not from NOAA, the option adds one line and no chances:
+`Severe weather chances (include_severe_weather) come only with a NOAA forecast,
+and this forecast is not from NOAA, so none are shown. That is not an all-clear.
+Call get_alerts for official warnings.` That is not an error either.
 
 ### Open-Meteo API Errors
 

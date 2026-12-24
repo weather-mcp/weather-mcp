@@ -84,7 +84,7 @@ Get weather forecast for any location worldwide.
 - `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published plus a line disclosing the shortfall; `source: "openmeteo"` gives the full 1-16 day range worldwide
 - `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
 - `include_precipitation_probability` (optional): Include rain chances (default: true)
-- `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false, NOAA forecasts only; other sources ignore it). NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk.
+- `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with a NOAA forecast; any other forecast says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. A chance outside 0 to 100, or in a unit other than percent, is named as unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`
 - `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`) except `granularity: "seasonal"`, where it is a validation error. Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
 - `include_solar` (optional): Append a `## Solar` section with each forecast day's solar irradiation in kWh/m² (equal to peak sun hours, the figure PV sizing multiplies by a system's kW) and its sunshine of daylight hours (default: false). It works on the NOAA and Open-Meteo paths, daily and hourly, from one Open-Meteo request. The figure is horizontal irradiation before panel tilt, orientation, shading and system losses, not panel output. With `granularity: "minutely"`, `granularity: "seasonal"`, `compare_models` or `ensemble_spread` it is a validation error. Not forwarded by `get_weather_summary`. See [Solar radiation section](#solar-radiation-section)
@@ -192,8 +192,9 @@ cannot. It shows the next two hours in eight 15-minute steps, in local time.
   publishes no 15-minute product. `source: "noaa"` is a validation error
   (NOAA has no 15-minute product); `"auto"` and `"openmeteo"` both reach the
   nowcast, US points included. `compare_models` and `ensemble_spread` are
-  validation errors with it, and so is `include_solar`. `days`, `detail`, `include_normals`,
-  `include_astronomy` and `include_severe_weather` are ignored. The output is
+  validation errors with it, and so is `include_solar`. `days`, `detail`, `include_normals`
+  and `include_astronomy` are ignored. `include_severe_weather` adds only the line
+  that says no severe weather chances are shown. The output is
   the same in imperial and metric apart from the clock format.
 - The life-threatening NWS alert banner appears above the nowcast exactly as it
   does above any other `get_forecast` answer.
@@ -294,6 +295,7 @@ Interactions, each deliberate:
 | `source: "noaa"` | **Validation error** — the comparison is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the comparison; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not among the compared models (`gfs_seamless` represents the US global model) |
 | `include_normals`, `include_astronomy` | **Silently ignored** — the comparison is a focused agreement product; both remain available in the standard view |
+| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with a NOAA forecast |
 | `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability: false` | Composes — the probability fragment is dropped from the precipitation line |
 | `detail` | `summary` → one compact line per day; `standard` → the per-day blocks; `full` → additionally one compact per-model values line per variable group |
@@ -349,7 +351,8 @@ Interactions, each deliberate:
 | `granularity: "seasonal"` | **Validation error**, as for "hourly" |
 | `source: "noaa"` | **Validation error** — the ensemble is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the spread; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not the model being spread |
-| `include_normals`, `include_astronomy`, `include_severe_weather` | **Silently ignored** — the spread is a focused confidence product; all remain available in the standard view |
+| `include_normals`, `include_astronomy` | **Silently ignored** — the spread is a focused confidence product; both remain available in the standard view |
+| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with a NOAA forecast |
 | `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability` | **Silently ignored.** Unlike `compare_models`, where probability was a separately fetched variable, the wet-member fraction *is* the precipitation story here — the ensemble endpoint publishes no probability of its own |
 | `detail` | `summary` → one compact line per day; `standard` → the per-day blocks; `full` → additionally one absolute-envelope line per day. Never member dumps at any level |
@@ -2478,8 +2481,8 @@ NWS discussion:
 
 ## SPC convective outlook line
 
-`get_forecast` adds one line per day, directly under the forecast, when the
-point lies inside a **Marginal or higher** area of the Storm Prediction
+`get_forecast` adds one line per day, below the forecast and any notice that
+severe weather chances are unavailable, when the point lies inside a **Marginal or higher** area of the Storm Prediction
 Center's categorical convective outlook for that day:
 
 ```

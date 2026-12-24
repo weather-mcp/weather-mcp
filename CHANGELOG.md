@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The lightning words in the severe weather section.** `include_severe_weather` on `get_forecast` called NWS lightning level 1 "Low", but NWS defines it as no thunderstorms. Levels 2 to 6 were called "Moderate" to "Very High", which are not NWS's words. The line now says what NWS says, such as "Isolated thunderstorms (NWS level 2 of 6)". Level 1 prints no line, and level 6, dry lightning, has a line of its own and no longer hides a level 5. If a level could not be read, the answer says so.
+- **A severe weather chance that cannot be right.** A chance outside 0 to 100, or in a unit other than percent, was printed as it came, such as "130% chance". The answer now names that chance as unknown. No such value has been seen from NWS so far.
+- **Severe weather chances without a NOAA forecast.** They come only from NOAA. Outside the US, in Guam and American Samoa, and for the 15-minute, model comparison and ensemble views, the option was ignored without a word, which could read as no risk. The answer now says that no chances are shown, and that this is not an all-clear.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed
