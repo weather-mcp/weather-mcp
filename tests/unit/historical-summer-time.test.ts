@@ -22,6 +22,9 @@ const APIA = { latitude: -13.8333, longitude: -171.7667 };
 const SANTIAGO = { latitude: -33.4489, longitude: -70.6693 };
 const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 
+const ST_JOHNS = { latitude: 47.5615, longitude: -52.7126 };
+const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+
 const DECEMBER = '2026-12-24T18:00:00Z';
 const JULY = '2026-07-20T18:00:00Z';
 const MST = -25200;
@@ -253,6 +256,17 @@ describe('up to today, over a change: never an hour that has not passed', () => 
     expect(text).toContain('*Nov 1, 2026 is not over at this location: it is 6:00 PM there (America/Denver). The days below end with Oct 31, 2026,');
     expect(text).not.toContain('The clocks changed');
     expect(text).not.toContain('Ask again');
+  });
+
+  it.each([
+    ['1 November', '2026-11-01', '2026-11-01T02:40:00Z', 'Nov 1, 2026, 12:10 AM', '2026-11-01T03:00:00Z', 'Nov 1, 2026, 12:30 AM'],
+    ['8 March', '2026-03-08', '2026-03-08T03:40:00Z', 'Mar 8, 2026, 12:10 AM', '2026-03-08T04:00:00Z', 'Mar 8, 2026, 12:30 AM'],
+  ])("St John's in the first half hour of %s: no value yet, which is no error", async (_name, day, now, clock, later, first) => {
+    const archive = archiveService(-9000);
+    expect(await ask(archive, now, { ...ST_JOHNS, ...on(day) })).toBe(
+      `No hourly values yet for ${day}. That day began less than an hour ago at this location (it is ${clock} there, America/St_Johns), and the weather archive has no value for it yet. Ask again in an hour.`
+    );
+    expect(headings(await ask(archive, later, { ...ST_JOHNS, ...on(day) }))).toEqual([first]);
   });
 
   it('by day: a day of 23 hours waits until its 24 hours are over', async () => {

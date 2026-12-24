@@ -345,8 +345,20 @@ export async function handleGetHistoricalWeather(
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
         const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, placeZone) : untilNow;
-        // An answer for other dates than asked leaves no row, and so do the first minutes of a day where the
-        // whole UTC hours fall on the half hour.
+        // St John's, in the first half hour of a day on which the clocks change: the whole UTC hours fall on
+        // the half hour, so the day has begun and none of its rows has passed. Nothing is wrong.
+        if (past?.form === 'utc' && unfinished && firstDate === place.date && weatherData.hourly?.time.length === 0) {
+          const clock = formatNamedDateTimeInZone(routingNow, prefs.timeFormat, placeZone);
+          return prependLocationLine({
+            content: [
+              {
+                type: 'text',
+                text: `No hourly values yet for ${firstDate}. That day began less than an hour ago at this location (it is ${clock} there, ${placeZone}), and the weather archive has no value for it yet. Ask again in an hour.`
+              }
+            ]
+          }, resolved);
+        }
+        // An answer for other dates than asked leaves no row.
         if ((unfinished || past) && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
           throw new Error('No weather data available in response');
         }
