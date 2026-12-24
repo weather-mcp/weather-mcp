@@ -424,7 +424,9 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
-response is unaffected.
+response is unaffected. When the fetch works but NWS sends no value for a chance,
+the answer names that chance as unknown. That is not an error, and it is not an
+all-clear.
 
 ### Open-Meteo API Errors
 

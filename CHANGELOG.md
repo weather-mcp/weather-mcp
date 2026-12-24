@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Severe weather chances that NWS does not give.** `include_severe_weather` on `get_forecast` promised wind gust and tropical storm chances, but NWS often sends no values for them. The answer was silent about it, or had no severe weather section at all, which could read as no risk. It now names each chance that NWS does not give, as unknown and not zero, and says when there is nothing to show. The lines with values are unchanged.
+
 ## [1.100.18] - 2026-12-23
 
 ### Fixed
