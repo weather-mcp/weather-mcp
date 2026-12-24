@@ -1,0 +1,121 @@
+/**
+ * The lines that name an untestable G-AIRMET, in the three branches of `renderGAirmetPart` that no
+ * test held (T3 of .devdocs/plan-untested-paths-impl.md; D3 of the design). Each row holds the
+ * branch's own text, so a row cannot pass from another branch (G96). The fourth push, in the branch
+ * with areas and no match, has its own test elsewhere.
+ *
+ * The builders copy `gairmet-snapshot-wording.test.ts`, which does not export them. Every instant
+ * is a literal (G160).
+ */
+import { describe, it, expect } from 'vitest';
+import { renderGAirmetPart, type FeedOutcome } from '../../src/handlers/aviationWeatherHandler.js';
+import type { AwcCoordinate, GAirmetAdvisory } from '../../src/types/aviationWeather.js';
+
+/** A closed rectangular ring with string coordinates, as `gairmet` sends them. */
+function rectStrings(latMin: number, latMax: number, lonMin: number, lonMax: number): AwcCoordinate[] {
+  return [
+    { lat: String(latMin), lon: String(lonMin) },
+    { lat: String(latMin), lon: String(lonMax) },
+    { lat: String(latMax), lon: String(lonMax) },
+    { lat: String(latMax), lon: String(lonMin) },
+    { lat: String(latMin), lon: String(lonMin) }
+  ];
+}
+
+function gairmet(
+  validTime: string,
+  forecastHour: number,
+  coords: AwcCoordinate[],
+  overrides: Partial<GAirmetAdvisory> = {}
+): GAirmetAdvisory {
+  return {
+    product: 'SIERRA',
+    hazard: 'IFR',
+    tag: '1W',
+    forecastHour,
+    validTime,
+    issueTime: 1795877100,
+    geometryType: 'AREA',
+    severity: null,
+    status: 'NRML',
+    due_to: 'CIG BLW 010/VIS BLW 3SM BR',
+    base: null,
+    top: null,
+    coords,
+    ...overrides
+  };
+}
+
+const ok = (rows: GAirmetAdvisory[]): FeedOutcome<GAirmetAdvisory> => ({ kind: 'ok', rows });
+
+// The 15:00Z cycle, read at 20:09Z: 18:00Z is the current snapshot.
+const NOW = new Date('2026-11-28T20:09:00Z');
+const T15 = '2026-11-28T15:00:00.000Z';
+const T18 = '2026-11-28T18:00:00.000Z';
+const T21 = '2026-11-28T21:00:00.000Z';
+const AREA = rectStrings(34, 36, -100, -98);
+const UNREADABLE_RING: AwcCoordinate[] = [{ lat: 'x', lon: 'y' }];
+
+/** The one advisory that cannot be tested: no other item has this product or hazard. */
+const ZULU = (validTime: string, coords: AwcCoordinate[]): GAirmetAdvisory =>
+  gairmet(validTime, 3, coords, { product: 'ZULU', hazard: 'ICE', tag: 'Z' });
+
+const NAMED = [
+  '- G-AIRMET ZULU, ICE',
+  'These could not be tested against this point. This is not an all-clear for them.'
+];
+const COVERAGE = 'G-AIRMETs cover the contiguous United States and its coastal waters only.';
+
+const P15 = gairmet(T15, 0, AREA, { tag: 'P15' });
+const P18 = gairmet(T18, 3, AREA, { tag: 'P18' });
+const P21 = gairmet(T21, 6, AREA, { tag: 'P21' });
+
+describe('G-AIRMET untestable advisories are named', () => {
+  it('during a cycle change with no match', () => {
+    // N21 says forecast hour 3 for 21:00Z, so it belongs to the 18:00Z cycle, not the 15:00Z one.
+    const next = gairmet(T21, 3, AREA, { tag: 'N21' });
+    const part = renderGAirmetPart([ok([P18, ZULU(T18, UNREADABLE_RING), next]), ok([]), ok([])], 45, -120, NOW);
+
+    expect(part).toBe(
+      [
+        ...NAMED,
+        'The G-AIRMET feed is changing forecast cycles, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.',
+        COVERAGE
+      ].join('\n\n')
+    );
+  });
+
+  it('beside a match', () => {
+    const part = renderGAirmetPart([ok([P15]), ok([P18, ZULU(T18, UNREADABLE_RING)]), ok([P21])], 35, -99, NOW);
+
+    expect(part).toBe(
+      [
+        [
+          '**IFR (ceiling below 1,000 ft or visibility below 3 SM)** — G-AIRMET SIERRA',
+          '**Snapshot valid:** 2026-11-28 18:00Z',
+          '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
+        ].join('\n'),
+        ...NAMED
+      ].join('\n\n')
+    );
+  });
+
+  it('when the current snapshot has no areas', () => {
+    // The snapshot holds only a line contour. The area's time has no zone, so it is in no snapshot.
+    const line = gairmet(T18, 3, [], { tag: 'L18', geometryType: 'LINE' });
+    const part = renderGAirmetPart(
+      [ok([P15]), ok([line, ZULU('2026-11-28T18:00:00', AREA)]), ok([P21])],
+      35,
+      -99,
+      NOW
+    );
+
+    expect(part).toBe(
+      [
+        'The G-AIRMET feed returned no areas in the snapshot valid 2026-11-28 18:00Z. Treat this as unconfirmed, not as an all-clear.',
+        ...NAMED,
+        COVERAGE
+      ].join('\n\n')
+    );
+  });
+});
