@@ -70,13 +70,19 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
 import {
   capLifecycleBaseFields,
+  chooseInfo,
   collapseAgreeingCapCopies,
+  countOtherBlocks,
   filterCapLifecycle,
+  hasInfoContent,
   judgeCapLifecycle,
-  parseCapReferences
+  otherInfoBlocks,
+  parseCapReferences,
+  SKIPPED_EMPTY_BLOCK,
+  type CapOtherBlock
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, parseCapDocument } from '../utils/capParse.js';
-import { readCapStatus } from '../utils/capStatus.js';
+import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
 import {
   isMeteoAlarmIndexStale,
   METEOALARM_DOCUMENT_ROOT,
@@ -307,7 +313,7 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
 }
 
 /**
- * MeteoAlarm's copy-agreement signature: the six shared lifecycle fields
+ * MeteoAlarm's copy-agreement signature: the shared lifecycle fields
  * (`capLifecycleBaseFields`) plus the warning disposition
  * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`.
  *
@@ -473,7 +479,7 @@ export class MeteoAlarmService {
     }
     const parsed = parseFeed(data);
     if (parsed.unreadableCount > 0) {
-      logger.warn('MeteoAlarm feed has warnings without an identifier', {
+      logger.warn('MeteoAlarm feed has warnings that could not be read', {
         country: countryCode,
         count: parsed.unreadableCount,
         securityEvent: true
@@ -676,8 +682,10 @@ export class MeteoAlarmService {
   /**
    * The answer from the unfiltered list at `now`: the warnings in force, and in `unreadableCount` the
    * entries with no identifier plus the warnings that would be in force if their unreadable status were
-   * `Actual`. An unread entry that is green or `AllClear` holds no warning and is not counted. The
-   * second number depends on the clock, so it is made here and never written into the cached list,
+   * `Actual` (an entry with no content is among them, `statusWithoutContent`), plus each second text in the
+   * chosen language that is in force, or the empty one in its place (`countOtherBlocks`). An
+   * unread entry or a second text that is green or `AllClear` holds no warning and is not counted. The
+   * last two numbers depend on the clock, so they are made here and never written into the cached list,
    * whose own `unreadableCount` is the parse-time number only (G6).
    * @private
    */
@@ -692,7 +700,21 @@ export class MeteoAlarmService {
         securityEvent: true
       });
     }
-    const view = withUnreadableCount(active, (list.unreadableCount ?? 0) + unreadWarnings);
+    const otherBlocks = countOtherBlocks<MeteoAlarmWarning>(
+      list,
+      now,
+      warnings => judgeCapLifecycle(warnings, now),
+      isMeteoAlarmNonWarning
+    );
+    if (otherBlocks > 0) {
+      logger.warn('MeteoAlarm alerts with a second text in one language not shown', {
+        country: countryCode,
+        count: otherBlocks,
+        reason: 'second-info-block',
+        securityEvent: true
+      });
+    }
+    const view = withUnreadableCount(active, (list.unreadableCount ?? 0) + unreadWarnings + otherBlocks);
     if (list.listUpdated !== undefined) {
       view.listUpdated = list.listUpdated;
     }
@@ -830,8 +852,8 @@ function unprovenEntries(record: MeteoAlarmWarning, document: MeteoAlarmListedDo
 
 /**
  * The one record of a CAP document, read with the rules of a JSON entry, or `undefined` when it gives none:
- * not XML, not a CAP alert, no identifier, or no `info`. A JSON feed may skip the last two in silence; here
- * the list named a warning, so the caller counts it (G4).
+ * not XML, not a CAP alert, no identifier, or no `info`. A JSON feed may skip the
+ * last two in silence; here the list named a warning, so the caller counts it once (G4).
  */
 function readDocument(body: unknown): MeteoAlarmWarning | undefined {
   if (typeof body !== 'string') {
@@ -923,10 +945,9 @@ function isMeteoAlarmFeed(data: unknown): data is MeteoAlarmFeedEnvelope {
 }
 
 /**
- * Whether an alert with no identifier still holds a warning: any status but
- * `Test`, `Exercise`, `System` and `Draft`, not a `Cancel`, and at least one
- * `info` block. An unreadable status can be a damaged `Actual`, so it counts.
- * Expiry and colour are not read.
+ * Whether an alert with no identifier still holds a warning: any status but `Test`, `Exercise`,
+ * `System` and `Draft`, not a `Cancel`, and at least one `info` block. An unreadable status can be a
+ * damaged `Actual`, so it counts. Expiry and colour are not read.
  */
 function holdsWarning(alert: MeteoAlarmCapAlert): boolean {
   return (
@@ -948,6 +969,14 @@ function presentText(value: unknown): string | undefined {
   return value === undefined || typeof value === 'string' ? value : '';
 }
 
+/** The awareness colour of one `info` block, or `undefined` when it has none that can be read. */
+function colourOf(info: MeteoAlarmCapInfo): string | undefined {
+  // The feed is unvalidated, and every block is read here, so a damaged one must not fail the country.
+  const parameters: unknown[] = Array.isArray(info.parameter) ? info.parameter : [];
+  const level = parameters.filter(isPlainObject).find(parameter => parameter.valueName === 'awareness_level');
+  return parseAwarenessColour(level?.value);
+}
+
 /**
  * A copy of the list that carries the count of unreadable entries. The
  * property is set only above 0, so a normal answer stays a plain array.
@@ -965,12 +994,16 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * already passed `isMeteoAlarmFeed`, so a missing list is not tolerated here.
  * An entry whose identifier is absent, empty or only white space never becomes a record, because the cancel and
  * update rules need the identifier; it is counted in `unreadableCount` when it
- * holds a warning (`holdsWarning`). Entries are skipped, uncounted, when they
- * have no `alert`, or no `info` content (nothing to render or track)
+ * holds a warning (`holdsWarning`). The block is the English or first one, or, when
+ * that one has no content and no colour, the first with some (`chooseInfo`). When none
+ * has, the record of an entry that is no `Cancel` gets the status of `statusWithoutContent`:
+ * `readView` never shows it and counts it, and it still stands for its identifier. Entries are
+ * skipped, uncounted, when they
+ * have no `alert`, or no `info` block (nothing to render or track)
  * — except an info-less `Cancel` with references. CAP 1.2 lets a
  * cancellation stand alone, and its `references` are what
  * `filterActiveWarnings` retires, so it becomes a lifecycle-only record with
- * no area. It never renders: the filter drops every `Cancel`. A record gets no
+ * no area. It never renders: the filter drops every `Cancel`. Any other record gets no
  * status test here, only `presentText`; the filter owns `Actual`/`Test`/`Exercise`.
  */
 function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
@@ -998,7 +1031,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     const sent = typeof alert.sent === 'string' ? alert.sent : undefined;
     const referenceIdentities = parseCapReferences(rawReferences);
 
-    const info = selectEnglishInfo(alert.info);
+    const hasContent = (block: MeteoAlarmCapInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
+    const { info, skippedEmpty } = chooseInfo(alert.info ?? [], selectEnglishInfo, hasContent);
     if (!info) {
       const references = parseReferences(rawReferences);
       if (alert.msgType === 'Cancel' && references.length > 0) {
@@ -1016,24 +1050,33 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       continue;
     }
 
-    const awarenessLevel = info.parameter?.find(
-      parameter => parameter.valueName === 'awareness_level'
-    )?.value;
+    const colour = colourOf(info);
+    const status = presentText(alert.status);
     // Narrowed like `sender` and `sent`: the feed is unvalidated, and the copy
     // signature and `isMeteoAlarmNonWarning` read strings only. Omitted when
     // nothing usable, so a feed that sends none parses as before.
     const responseType = parseResponseType(info.responseType);
+    const otherBlocks: CapOtherBlock[] = otherInfoBlocks(alert.info ?? [], info)
+      .filter(hasContent)
+      .map(block => ({
+        expires: presentText(block.expires ?? undefined),
+        responseType: parseResponseType(block.responseType),
+        colour: colourOf(block)
+      }));
+    if (skippedEmpty) {
+      otherBlocks.push(SKIPPED_EMPTY_BLOCK);
+    }
 
     warnings.push({
       identifier: alert.identifier,
-      status: presentText(alert.status),
+      status: alert.msgType === 'Cancel' || hasContent(info) ? status : statusWithoutContent(status),
       msgType: alert.msgType,
       references: parseReferences(rawReferences),
       sender,
       referenceIdentities,
       event: info.event,
       severity: info.severity,
-      colour: parseAwarenessColour(awarenessLevel),
+      colour,
       urgency: info.urgency,
       certainty: info.certainty,
       onset: info.onset,
@@ -1044,6 +1087,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       instruction: info.instruction,
       senderName: info.senderName,
       ...(responseType !== undefined ? { responseType } : {}),
+      ...(otherBlocks.length > 0 ? { otherBlocks } : {}),
       areaDesc: (info.area ?? [])
         .map(area => area.areaDesc)
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),

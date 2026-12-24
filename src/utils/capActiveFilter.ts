@@ -11,7 +11,9 @@
  * one identifier along an update chain, so a `Cancel` or `Update` retires
  * only the message its reference names: an exact triple match, else, for a
  * bare or partial reference (or a target with no triple to compare), the one
- * message that carries the identifier. An ambiguous or unmatched reference
+ * message that carries the identifier. A bare or partial reference never ends a
+ * message that was sent later than its own: it does not say which version it
+ * means. An ambiguous or unmatched reference
  * retires nothing; the failure is an extra alert on screen, never a
  * fabricated all-clear. `parseCapReferences` is the shared parser.
  *
@@ -197,7 +199,8 @@ function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'reference
  *  2. Otherwise the candidates are the same-identifier targets, counted as
  *     distinct messages (records sharing a full key count once; a record
  *     without one counts alone). Exactly one message → retire all its
- *     records. Zero or several → nothing.
+ *     records, unless it is a later one (`canEndByIdentifier`). Zero or
+ *     several → nothing.
  *
  * With `textOf`, both steps end in one more rule: when the records to retire
  * have more than one text, none is retired, because the reference does not say
@@ -245,10 +248,44 @@ function retiredBy<T extends CapLifecycleFields>(
       copies.push(record);
     }
   }
-  if (messages.size + unkeyed !== 1) {
+  if (messages.size + unkeyed !== 1 || !canEndByIdentifier(holder, targets)) {
     return [];
   }
   return unlessTextsDiffer(targets);
+}
+
+/**
+ * Whether `holder` may retire `targets`, the records of the one message that its reference fits by
+ * identifier alone (step 2 of `retiredBy`). Without the full triple the reference can fit a version
+ * that came after the holder, and that version is a warning in force.
+ *
+ *  - Both `sent` times can be read and differ: only the earlier message is retired.
+ *  - Else the times do not decide. Two `Update`s that name each other end neither, because nothing says
+ *    which one is the newer. Any other pair keeps the plain rule: some publishers send no better
+ *    reference, and without it a warning that has ended would come back.
+ *
+ * A reference of the target names the holder when it has the holder's identifier and is not the full
+ * triple of another message.
+ */
+function canEndByIdentifier<T extends CapLifecycleFields>(holder: T, targets: T[]): boolean {
+  // The targets are one message: they share a full key, or there is one record.
+  const holderSentMs = capInstantMs(holder.sent);
+  const targetSentMs = capInstantMs(targets[0].sent);
+  if (holderSentMs !== undefined && targetSentMs !== undefined && holderSentMs !== targetSentMs) {
+    return targetSentMs < holderSentMs;
+  }
+  if (holder.msgType !== 'Update') {
+    return true;
+  }
+  const holderKey = fullIdentityKey(holder);
+  const namesHolder = (reference: CapReference): boolean => {
+    const key = fullIdentityKey(reference);
+    return (
+      reference.identifier === holder.identifier &&
+      (key === undefined || holderKey === undefined || key === holderKey)
+    );
+  };
+  return !targets.some(target => target.msgType === 'Update' && referencesOf(target).some(namesHolder));
 }
 
 /**
@@ -353,6 +390,163 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(
   return judgeCapLifecycle(warnings, now, textOf).active;
 }
 
+/** The `info` fields that say something to a reader or to the lifecycle filter. */
+const INFO_CONTENT_FIELDS = ['event', 'headline', 'description', 'instruction', 'severity', 'expires'] as const;
+
+function isFilledText(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** Whether `test` holds for a value, or for one entry of it when it is an array. */
+function someValue(value: unknown, test: (entry: unknown) => boolean): boolean {
+  return Array.isArray(value) ? value.some(test) : test(value);
+}
+
+/** Whether a CAP `area` names a place: a name, a polygon text, or a geocode with a value. */
+function namesPlace(area: unknown): boolean {
+  if (typeof area !== 'object' || area === null) {
+    return false;
+  }
+  const { areaDesc, polygon, geocode } = area as Record<string, unknown>;
+  // The scheme name of a geocode (`valueName`) names no place.
+  const isGeocode = (entry: unknown): boolean =>
+    isFilledText(entry) ||
+    (typeof entry === 'object' && entry !== null && isFilledText((entry as Record<string, unknown>).value));
+  return isFilledText(areaDesc) || someValue(polygon, isFilledText) || someValue(geocode, isGeocode);
+}
+
+/**
+ * Whether a CAP `info` block says anything besides its language. A block with no content is not a
+ * message: as a plain record it would print an empty warning, and as an `Update` it would end the
+ * warning that it names. So both services choose another block when one has content (`chooseInfo`). When
+ * none has, and the message is not a `Cancel`, its record gets the status of `statusWithoutContent`
+ * (`capStatus.ts`): it is never shown, ends nothing, and stays a target of references.
+ *
+ * It reads unvalidated JSON, so no field is trusted and nothing throws. Blank text, an unreadable
+ * `expires` (`''`), an empty area and an empty geocode are no content. Urgency, certainty, the other
+ * times and the sender's name do not count. MeteoAlarm also asks for a colour, which is in a parameter.
+ */
+export function hasInfoContent(info: unknown): boolean {
+  if (typeof info !== 'object' || info === null) {
+    return false;
+  }
+  const fields = info as Record<string, unknown>;
+  return (
+    INFO_CONTENT_FIELDS.some(field => isFilledText(fields[field])) ||
+    (Array.isArray(fields.responseType) && fields.responseType.some(isFilledText)) ||
+    (Array.isArray(fields.area) && fields.area.some(namesPlace))
+  );
+}
+
+/**
+ * The block of a message to show: the one that `select` picks, or, when that one has no content, the one
+ * that `select` picks among the blocks that have some. `skippedEmpty` says that the first pick was passed
+ * over. With no content anywhere the first pick stays, and with no block `info` is `undefined`.
+ */
+export function chooseInfo<I>(
+  blocks: readonly I[],
+  select: (blocks: I[]) => I | undefined,
+  hasContent: (block: I) => boolean
+): { info: I | undefined; skippedEmpty: boolean } {
+  const first = select([...blocks]);
+  if (first === undefined || hasContent(first)) {
+    return { info: first, skippedEmpty: false };
+  }
+  const filled = select(blocks.filter(hasContent));
+  return filled === undefined ? { info: first, skippedEmpty: false } : { info: filled, skippedEmpty: true };
+}
+
+/**
+ * What the lifecycle needs of one more `info` block of a message: one in the language that was chosen, or
+ * the empty one that `chooseInfo` passed over. CAP lets a message hold several blocks, each with its own
+ * text and times, and a record shows only one. MeteoAlarm alone has a `colour`.
+ */
+export interface CapOtherBlock {
+  expires?: string;
+  responseType?: string[];
+  colour?: string;
+  /**
+   * Set on the empty block that `chooseInfo` passed over. It counts only while the text of its message is
+   * not shown because that text has ended or is an all-clear: what the preferred language has to say is
+   * not known, so the answer is then no all-clear.
+   */
+  onlyIfNotShown?: true;
+}
+
+/** The entry of `otherBlocks` for the empty block that `chooseInfo` passed over. */
+export const SKIPPED_EMPTY_BLOCK: Readonly<CapOtherBlock> = { onlyIfNotShown: true };
+
+/**
+ * The blocks of `info` in the language of `chosen` that say something else than it does. The language is
+ * compared as text, without outer space and case; two blocks without one are equal in it, and `en` and
+ * `en-GB` are two languages. A block that equals `chosen` in every field is a copy and is left out.
+ */
+export function otherInfoBlocks<I extends { language?: unknown }>(info: readonly I[], chosen: I): I[] {
+  const languageOf = (block: I): string =>
+    typeof block.language === 'string' ? block.language.trim().toLowerCase() : '';
+  const chosenText = JSON.stringify(chosen);
+  return info.filter(
+    block => block !== chosen && languageOf(block) === languageOf(chosen) && JSON.stringify(block) !== chosenText
+  );
+}
+
+/** How many further blocks one read judges (`countOtherBlocks`). */
+export const MAX_JUDGED_OTHER_BLOCKS = 200;
+
+/**
+ * How many further blocks (`otherBlocks`) hold a warning in force at `now` that no reader is shown.
+ * Each one counts for itself, whatever becomes of the block that is shown, so the caller counts them as
+ * not loaded and gives no all-clear.
+ *
+ * A block that has expired, or that `holdsNoWarning` calls an all-clear, is left out, and so is one with
+ * `onlyIfNotShown` while the text of its message is neither. Every other one is
+ * put in the place of its message, with the message's own status, text and references, and `judge`
+ * judges the whole list. So a block goes with its message: a `Test`, a `Cancel`, and a message that a
+ * `Cancel` or an `Update` ends never count. One with an unreadable status counts, as its message does.
+ *
+ * Each judgement reads the whole list, so only the first `MAX_JUDGED_OTHER_BLOCKS` are made. A block past
+ * them counts without one: at worst an all-clear is held back.
+ *
+ * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
+ * Pure: no input record is changed.
+ */
+export function countOtherBlocks<T extends CapCopyFields>(
+  warnings: T[],
+  now: Date,
+  judge: (list: T[]) => CapLifecycleView<T>,
+  holdsNoWarning: (record: T) => boolean
+): number {
+  let count = 0;
+  let judged = 0;
+  warnings.forEach((warning, index) => {
+    for (const block of warning.otherBlocks ?? []) {
+      if (block.onlyIfNotShown === true && !isExpired(warning, now) && !holdsNoWarning(warning)) {
+        continue;
+      }
+      // The three fields are written out: one that the block leaves out must not keep the message's value.
+      const inPlace: T = {
+        ...warning,
+        expires: block.expires,
+        responseType: block.responseType,
+        colour: block.colour
+      };
+      if (isExpired(inPlace, now) || holdsNoWarning(inPlace)) {
+        continue;
+      }
+      if (judged === MAX_JUDGED_OTHER_BLOCKS) {
+        count += 1;
+        continue;
+      }
+      judged += 1;
+      const { active, unread } = judge(warnings.map((other, position) => (position === index ? inPlace : other)));
+      if (active.includes(inPlace) || unread.includes(inPlace)) {
+        count += 1;
+      }
+    }
+  });
+  return count;
+}
+
 /** The CAP 1.2 message-identity fields: the triple a `references` entry names. */
 export interface CapIdentityFields {
   identifier: string;
@@ -386,6 +580,7 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
 export interface CapCopyFields extends CapLifecycleFields {
   onset?: string;
   responseType?: string[];
+  otherBlocks?: CapOtherBlock[];
 }
 
 /**
@@ -394,7 +589,7 @@ export interface CapCopyFields extends CapLifecycleFields {
  * with a merge that joins only the area: `filterCapLifecycle` reads `expires`,
  * `msgType`, `status`, `references` and `referenceIdentities`; national CAP's
  * `filterActiveCapWarnings` also drops a record whose `responseType` includes
- * `AllClear`. `onset` is kept from MeteoAlarm's original list. Arrays compare
+ * `AllClear`. `otherBlocks` decides a count (`countOtherBlocks`). `onset` is kept from MeteoAlarm's original list. Arrays compare
  * in order: the same entries in a different order count as a disagreement,
  * which is the conservative direction (the copies stay apart) and needs no
  * normalising.
@@ -410,9 +605,17 @@ export function capLifecycleSignature(record: CapCopyFields): string {
 }
 
 /**
- * The six fields `capLifecycleSignature` shares with MeteoAlarm's signature,
+ * The part of a signature for `otherBlocks`: nothing for a record without it, so that its signature is
+ * the text it always was.
+ */
+function otherBlocksPart(record: CapCopyFields): unknown[] {
+  return record.otherBlocks === undefined ? [] : [record.otherBlocks];
+}
+
+/**
+ * The fields `capLifecycleSignature` shares with MeteoAlarm's signature,
  * in order: `expires`, `msgType`, `status`, `references`,
- * `referenceIdentities`, `onset`. A feed whose active filter reads something
+ * `referenceIdentities`, `onset`, and `otherBlocks` when the record has it. A feed whose active filter reads something
  * other than the raw `responseType` builds its own signature from these plus
  * the field it does read (MeteoAlarm: the warning disposition,
  * `meteoAlarmCopySignature`).
@@ -424,7 +627,8 @@ export function capLifecycleBaseFields(record: CapCopyFields): unknown[] {
     record.status,
     record.references,
     record.referenceIdentities,
-    record.onset
+    record.onset,
+    ...otherBlocksPart(record)
   ];
 }
 
@@ -460,10 +664,12 @@ function capTextValues(record: CapTextFields): Array<string | undefined> {
  * What a warning says, as one string. Two records with equal signatures have
  * the same text. Exact string equality: nothing is trimmed and case counts, so
  * a small difference reads as different text. The times, `status`, `msgType`
- * and `responseType` are not text and are left out.
+ * and `responseType` are not text and are left out. A message whose empty block was
+ * passed over (`onlyIfNotShown`) differs from one without such a block.
  */
-export function capTextSignature(record: CapTextFields): string {
-  return JSON.stringify(capTextValues(record));
+export function capTextSignature(record: CapTextFields & Pick<CapCopyFields, 'otherBlocks'>): string {
+  const skippedEmpty = record.otherBlocks?.some(block => block.onlyIfNotShown === true) ?? false;
+  return JSON.stringify([...capTextValues(record), ...(skippedEmpty ? [true] : [])]);
 }
 
 /** The fields `capMessageSignature` compares. */
@@ -487,8 +693,8 @@ function hasDrawnArea(record: CapMessageFields): boolean {
 /**
  * National CAP's signature for `collapseEqualCapCopies`: two records with
  * one triple are one warning only when the reader would see the same warning.
- * It compares the text, the times, `status`, `msgType`, `responseType`, and
- * whether the copy has a drawn area.
+ * It compares the text, the times, `status`, `msgType`, `responseType`,
+ * whether the copy has a drawn area, and `otherBlocks` when it has them.
  *
  *  - The text, because SMN Argentina gives one triple to different warnings of
  *    a batch. Merged, only the first one's text is shown, and a place under a
@@ -510,7 +716,8 @@ export function capMessageSignature(record: CapMessageFields): string {
     record.status,
     record.msgType,
     record.responseType,
-    hasDrawnArea(record)
+    hasDrawnArea(record),
+    ...otherBlocksPart(record)
   ]);
 }
 

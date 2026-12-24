@@ -10049,6 +10049,10 @@ old warning stayed beside its replacement for up to 36 hours. A set keyed on `ca
 every partial reference has the key `undefined`.
 2026-12-20, T4 (`79c038b7`): the replay of T2 showed Hat Yai an all-clear 33 minutes early; Dan chose to wait for `effective`.
 
+**A bare or partial reference never ends a message sent later than its own** (2026-12-24, alert-safety-leftovers-2): it does not say which version it means. Two
+`Update`s that name each other with equal or unreadable times end neither. A full triple keeps its rule. (`canEndByIdentifier`, `src/utils/capActiveFilter.ts`;
+`npx vitest run tests/unit/cap-lifecycle-partial-reference.test.ts`.)
+
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
 
@@ -11869,6 +11873,10 @@ never ends a warning.
 
 **A replay of recorded 429 answers is not deterministic.** Compare only answers that were HTTP 200.
 
+**The same holds for a value in pieces and for a block that nobody is shown** (2026-12-24, alert-safety-leftovers-2). A `Cancel` split by CDATA is no `Cancel`. A second
+`info` in the chosen language is counted while it is in force, on each read. An empty element is no content: the parser gives `<polygon/><geocode/>` as `['']`,
+which a test for "not empty" takes for a place.
+
 **Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
 
 ---
@@ -11985,6 +11993,49 @@ first, widen it by the margin in latitude, and by the margin over the cosine of 
 (G269): with north and south points only, a box with no cosine stays green. Pin the margin itself with one point on each side of it.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/eccc-forecast-zones.test.ts`. Related: [G53], [G207], [G269].
+
+---
+
+## G345 — `fast-xml-parser` trims each piece of a value before it joins them
+
+**Found:** 2026-12-24, alert-safety-leftovers-2. **Trigger:** comparing an XML element with a word, or reading a time from one, with `trimValues: true`.
+
+**Rule:** when the document holds `<![CDATA[` or `<?` from its root element on, parse it a second time with `trimValues: false` and compare the two texts without their
+outer space. Where they differ, the value is unreadable. Look from the root on, not in the whole text: 9,583 of 10,285 recorded CAP documents have an
+`<?xml-stylesheet` line above the root, and a search of the whole text would parse almost every document twice.
+
+**Why:** `Can <![CDATA[cel]]>` reads `Cancel` although its text is `Can cel`. The text inside CDATA is not trimmed, so `Can<![CDATA[ cel]]>` keeps its space. A comment
+does not split a value; a processing instruction does.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/cap-parse-split-values.test.ts`. Related: [G336].
+
+---
+
+## G346 — Leaving a message out of a list changes what a reference to its identifier means
+
+**Found:** 2026-12-24, alert-safety-leftovers-2 (diff review). **Trigger:** a parser stops making a record for a message that the lifecycle filter used to see: an empty block,
+an unreadable field, a new "not a message" rule.
+
+**Rule:** the filter counts messages by identifier to decide whether a bare or partial reference is ambiguous. A message that is left out no longer makes it so, and a
+`Cancel` or an `Update` can then end the other message of that identifier. Keep the message as a record that shows nothing and ends nothing
+(`statusWithoutContent`, `src/utils/capStatus.ts`). Test the pair: the left-out message, a real warning with one identifier, and a bare `Cancel`.
+
+**Why:** a `Test` with an empty `info`, a wind warning with the same identifier and a bare `Cancel` gave a ✅ where the code before it listed the warning.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/cap-empty-info-block.test.ts`. Related: [G239], [G336].
+
+---
+
+## G347 — A request counter for a live check must list every host that the source uses
+
+**Found:** 2026-12-24, alert-safety-leftovers-2. **Trigger:** a limit on live requests, kept by counting calls to a source's own host.
+
+**What happened:** PAGASA's index is on `publicalert.pagasa.dost.gov.ph` and its documents are on `src.panahon.gov.ph`. A counter on the first host saw 1 request while
+94 documents were read.
+
+**Rule:** count at the socket, for all hosts, and stop there.
+
+**Status:** active. Related: [G207].
 
 ---
 

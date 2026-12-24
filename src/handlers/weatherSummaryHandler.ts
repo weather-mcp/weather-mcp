@@ -32,13 +32,14 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { ApiError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
-import { handleGetAlerts } from './alertsHandler.js';
+import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
-import { criticalAlertBannerFromError, resolveCriticalAlertBanner } from './criticalAlertBanner.js';
+import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBanner } from './criticalAlertBanner.js';
+import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { remainingToolBudgetMs } from '../utils/toolBudget.js';
@@ -51,6 +52,11 @@ import { remainingToolBudgetMs } from '../utils/toolBudget.js';
  * The wait is also capped by the budget's remainder.
  */
 export const BANNER_COUNTRY_HEAD_START_MS = 1500;
+
+/** Above the ✅ of the alerts section when the banner's own read, a moment earlier, had a real alert. */
+const LOOKS_DISAGREE_LINE =
+  '*The banner above and this list were read a moment apart and do not agree. ' +
+  'Do not take this as an all-clear: ask again.*\n\n';
 
 /**
  * The outcome of the summary's one reverse-country lookup. `failed` keeps the
@@ -261,9 +267,19 @@ export async function handleGetWeatherSummary(
     subArgs.source = source;
   }
 
-  // Resolved once for the whole summary and prepended outermost, so the reader
-  // meets the warning before the heading. The summary builds a string rather
-  // than mutating `content[0].text`, so this is plain concatenation and
+  // Shown once for the whole summary and prepended outermost, so the reader
+  // meets the warning before the heading.
+  //
+  // **Two looks.** The first is here, with one request and no retry. The second
+  // is at the end, only when this one gave no real banner: it reads the list that
+  // the alerts section got, with no request (`secondLookBanner`). The section
+  // reads the list later and with retries, so with the cache off, or after a
+  // failure here, it can show a tornado warning that this look did not see. The
+  // two reads are not made one: the banner must not wait for retries, and the
+  // section must not lose them (G216).
+  //
+  // The summary builds a string rather than mutating `content[0].text`, so the
+  // banner goes in front by plain concatenation and
   // `prependCriticalAlertBanner` is not used at this site.
   //
   // The falsy flag short-circuits before the `await`, so the no-flag path gains
@@ -320,15 +336,28 @@ export async function handleGetWeatherSummary(
     );
   }
 
-  const criticalBanner = criticalAlertBanner
-    ? await resolveCriticalAlertBanner(
-        noaaService,
-        headStartOutcome?.kind === 'code'
-          ? { ...resolved, country_code: headStartOutcome.code }
-          : resolved,
-        guessTimezoneFromCoords(resolved.latitude, resolved.longitude)
-      )
+  const bannerPlace =
+    headStartOutcome?.kind === 'code' ? { ...resolved, country_code: headStartOutcome.code } : resolved;
+  const bannerTimezone = criticalAlertBanner
+    ? guessTimezoneFromCoords(resolved.latitude, resolved.longitude)
+    : undefined;
+  const firstBanner = criticalAlertBanner
+    ? await resolveCriticalAlertBanner(noaaService, bannerPlace, bannerTimezone)
     : '';
+
+  // The alerts section's NOAA client: a stand-in that passes every call on and
+  // keeps the last list that `getAlerts` gave, for the second look. It inherits
+  // everything else. With no banner or no alerts section, the client itself.
+  let sectionAlerts: Awaited<ReturnType<NOAAService['getAlerts']>> | undefined;
+  let alertsNoaa = noaaService;
+  if (criticalAlertBanner && include.includes('alerts')) {
+    alertsNoaa = Object.create(noaaService) as NOAAService;
+    alertsNoaa.getAlerts = async (...args) => {
+      const alerts = await noaaService.getAlerts(...args);
+      sectionAlerts = alerts;
+      return alerts;
+    };
+  }
 
   // The alerts section's view of the same lookup: a one-shot stand-in that
   // awaits the shared promise, then answers the code or `null`, or rethrows
@@ -348,7 +377,7 @@ export async function handleGetWeatherSummary(
   const alertsKnownCountry =
     headStartOutcome?.kind === 'code' ? headStartOutcome.code : resolved.country_code;
 
-  let body = `${criticalBanner}# Weather Summary\n\n`;
+  let body = `# Weather Summary\n\n`;
   const locationLine = formatLocationLine(resolved);
   if (locationLine) {
     body += locationLine;
@@ -391,7 +420,7 @@ export async function handleGetWeatherSummary(
           // stand-in over its one shared lookup, and a code that arrived inside
           // the head start is passed as known; otherwise both are as before.
           sectionResult = await handleGetAlerts(
-            subArgs, noaaService, locationStore, geocodingService,
+            subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
             environmentAgencyService
@@ -415,7 +444,16 @@ export async function handleGetWeatherSummary(
         default:
           continue;
       }
-      body += textOf(sectionResult).trim();
+      let sectionText = textOf(sectionResult).trim();
+      if (section === 'alerts' && sectionAlerts?.features?.length === 0 && isCriticalAlertBanner(firstBanner)) {
+        // The banner stays, so the all-clear must not stand without a word about it. The line that is
+        // looked for is the handler's own constant; with no ✅ there is nothing to add.
+        sectionText = sectionText.replace(
+          NOAA_NO_ACTIVE_ALERTS_LINE,
+          () => `${LOOKS_DISAGREE_LINE}${NOAA_NO_ACTIVE_ALERTS_LINE}`
+        );
+      }
+      body += sectionText;
       body += `\n\n---\n\n`;
     } catch (error) {
       const message = sectionFailureText(error);
@@ -430,11 +468,16 @@ export async function handleGetWeatherSummary(
 
   body += `*Composite summary. Use the individual tools (get_forecast, get_current_conditions, get_alerts, ...) for deeper detail.*\n`;
 
+  const banner =
+    sectionAlerts === undefined
+      ? firstBanner
+      : await secondLookBanner(firstBanner, sectionAlerts, bannerPlace, bannerTimezone);
+
   return {
     content: [
       {
         type: 'text',
-        text: body
+        text: banner + body
       }
     ]
   };

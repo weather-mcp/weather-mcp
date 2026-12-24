@@ -135,7 +135,12 @@
  * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
  * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
  * (`judgeActiveCapWarnings`). `unavailableAt` adds this count in the same way. Its document is not
- * cached, so a corrected file is read at the next refresh.
+ * cached, so a corrected file is read at the next refresh. The same holds for a message whose `info` has
+ * no content: its record gets such a status (`statusWithoutContent`), so it is never shown and ends nothing.
+ *
+ * **A second text in one language.** A message can have more than one `info` block in the chosen language,
+ * and only the first is shown. Each other one that is in force counts unavailable, on every feed and in
+ * the same way (`countOtherCapBlocks`). It has not been seen in a real message.
  *
  * **References that leave out an ending.** A feed may set `referenceIdentifierSuffix`. The
  * publisher's edition then names the message that it replaces without the ending that the
@@ -187,6 +192,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_INDEX_ITEMS,
   countImpossibleExpiries,
+  countOtherCapBlocks,
   filterActiveCapWarnings,
   judgeActiveCapWarnings,
   flattenCapAlert,
@@ -1770,7 +1776,7 @@ export class NationalCapService {
    * empties when that warning expires inside the TTL.
    *
    * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
-   * impossible expiry or an unreadable status, one warn for each fault gives their number and no
+   * impossible expiry, an unreadable status or a second text, one warn for each fault gives their number and no
    * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in `active`, so
    * they never decide the refusal or the caching of an empty view.
    */
@@ -1799,6 +1805,14 @@ export class NationalCapService {
         country: countryCode,
         count: withheld.unreadableStatus,
         reason: 'unreadable-status',
+        securityEvent: true
+      });
+    }
+    if (withheld.otherBlocks > 0) {
+      logger.warn('National CAP alerts with a second text in one language not shown', {
+        country: countryCode,
+        count: withheld.otherBlocks,
+        reason: 'second-info-block',
         securityEvent: true
       });
     }
@@ -2233,8 +2247,8 @@ export class NationalCapService {
     }
 
     if (!record) {
-      // A well-formed document with no identifier, or no info block and not
-      // an info-less Cancel (`flattenCapAlert` keeps those for their
+      // A well-formed document with no identifier, or with no info block and
+      // not a Cancel (`flattenCapAlert` keeps those for their
       // references), is a shape failure, not an honest empty: count it, and
       // do not cache it as a successful document.
       logger.warn('National CAP document had an unusable shape', { country: countryCode });
@@ -2247,8 +2261,9 @@ export class NationalCapService {
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
     }
 
-    // A document with an unreadable status is read again at the next refresh, so a corrected file does
-    // not wait for the document TTL. It stays `loaded`: the read view counts it (`withheldAt`).
+    // A document with an unreadable status, or with no content (`statusWithoutContent`), is read again at the
+    // next refresh, so a corrected file does not wait for the document TTL. It stays `loaded`: the read view
+    // counts it (`withheldAt`).
     if (CacheConfig.enabled && readCapStatus(record.status) !== 'unreadable') {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
       const documentCache = this.documentCacheFor(countryCode, feed);
@@ -2548,15 +2563,19 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
  * on every feed, and an impossible expiry, on a feed that sets `discloseImpossibleExpiry`. No warning
  * is in both numbers, and none of them is in the active view: `countImpossibleExpiries` takes only a
  * record that the list as published neither shows nor counts for its status.
+ *
+ * `otherBlocks` counts texts, not messages: a second text in the chosen language of a message, on every
+ * feed. Its message can be in the active view or in another number, because that is about its first text.
  */
 function withheldAt(
   list: CachedList,
   now: Date,
   feed: NationalCapFeed
-): { impossibleExpiry: number; unreadableStatus: number } {
+): { impossibleExpiry: number; unreadableStatus: number; otherBlocks: number } {
   return {
     impossibleExpiry: feed.discloseImpossibleExpiry === true ? countImpossibleExpiries(list.warnings, now) : 0,
-    unreadableStatus: judgeActiveCapWarnings(list.warnings, now).unread.length
+    unreadableStatus: judgeActiveCapWarnings(list.warnings, now).unread.length,
+    otherBlocks: countOtherCapBlocks(list.warnings, now)
   };
 }
 
@@ -2567,8 +2586,8 @@ function withheldAt(
  * empty-view refusal and the cache decision agree. Computed on each read and never stored (G6).
  */
 function unavailableAt(list: CachedList, now: Date, feed: NationalCapFeed): number {
-  const { impossibleExpiry, unreadableStatus } = withheldAt(list, now, feed);
-  return list.unavailableCount + impossibleExpiry + unreadableStatus;
+  const { impossibleExpiry, unreadableStatus, otherBlocks } = withheldAt(list, now, feed);
+  return list.unavailableCount + impossibleExpiry + unreadableStatus + otherBlocks;
 }
 
 /**

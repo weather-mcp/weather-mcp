@@ -1,4 +1,4 @@
-import type { CapReference } from '../utils/capActiveFilter.js';
+import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
 
 /**
  * Types for the MeteoAlarm country warning feeds
@@ -118,6 +118,13 @@ export interface MeteoAlarmWarning {
    * (`meteoAlarmCopySignature`) reads it only through that disposition.
    */
   responseType?: string[];
+  /**
+   * What the lifecycle needs of each further `info` block in the chosen language that differs from the
+   * chosen one. No reader is shown such a block, so one in force counts as an entry that could not be
+   * read (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). An empty block that was passed over is here
+   * too (`onlyIfNotShown`). Present only when there is one.
+   */
+  otherBlocks?: CapOtherBlock[];
   /** Affected area descriptions (one per CAP `area` entry). */
   areaDesc: string[];
   sent?: string;
@@ -125,8 +132,9 @@ export interface MeteoAlarmWarning {
 
 /**
  * What `MeteoAlarmService.getWarnings` returns: the active warnings, with the
- * number of feed entries that hold a warning but no identifier, or a status
- * that cannot be read. Those entries are not in the array. The property is absent when there are none. Array
+ * number of feed entries that hold a warning but no identifier, an `info` block
+ * with no content, or a status that cannot be read. It also takes each second text
+ * in the chosen language that is in force (`otherBlocks`). Those entries are not in the array. The property is absent when there are none. Array
  * methods that return a new array (`filter`, `slice`) drop it.
  *
  * `listUpdated` and `documentOutcomes` are set only for a country read from MeteoAlarm's short list

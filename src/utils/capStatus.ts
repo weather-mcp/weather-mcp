@@ -20,3 +20,15 @@ export function readCapStatus(status: unknown): 'actual' | 'not-actual' | 'unrea
   }
   return capTestWord(status) === undefined ? 'unreadable' : 'not-actual';
 }
+
+/**
+ * The status for the record of a message whose `info` has no content. One of the four words that say "not
+ * real" stays: the filter drops the message in silence. Every other status becomes `''`, which reads as
+ * unreadable: the message is never shown, ends nothing as an `Update`, and counts as not loaded.
+ *
+ * The record is needed although it shows nothing. The filter counts messages by identifier, and without
+ * this one a bare reference could fit another message of the same identifier, and end it.
+ */
+export function statusWithoutContent(status: string | undefined): string | undefined {
+  return readCapStatus(status) === 'not-actual' ? status : '';
+}

@@ -716,7 +716,7 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 **NOAA cancellations and updates are labelled.** A NOAA message that cancels an alert shows ✖️ in place of the severity marker, ` — cancelled` after the event name and the note *This NWS message cancels the alert. It is no longer in effect.*, and is listed after every other alert; an update shows ` (update)` after the event name. With `active_only: false` the count reads `N alerts found` (not "active"), followed by `(K cancelled)` when any of them are cancellations, and an empty answer reads `No weather alerts for this location.` NWS sends at most 500 messages in one answer, the newest first. With `active_only: false` and 500 messages or more, one line under the count says that older ones may be missing and that one of them can still be in force.
 
-**NWS test messages are shown as tests.** NWS marks some messages as not real, with the status `Test`, `Exercise`, `System` or `Draft`, and sends them in the same list as the real alerts. No message is left out. At every `detail` level a marked one is headed `ℹ️ **TEST, not a real alert: Tsunami Warning**` (or `EXERCISE`, `SYSTEM MESSAGE`, `DRAFT`) in place of the severity marker and the event name, with ` (update)` or ` (cancellation)` after it where that applies, and the note *NWS sent this message with the status Test. It is not a real alert.* The rest of the entry prints as usual. Marked messages come after all real alerts and cancellations, and the count keeps them apart: `⚠️ **1 active alert found**, and 1 message marked Test that is not a real alert`. The `**Status:**` line then reads `Active messages only`, or `Active and ended messages` with `active_only: false`. When every message is marked, there is no ✅: the answer reads `ℹ️ **Every message that NWS sent for this location is marked Test (1 message).** *It is listed below. This is not an all-clear.*` Two rules lean towards a real alert: a status that is missing, cannot be read or is another word changes nothing, and a message with a VTEC code (NWS's own product code) that is not a test code (`/T.`) is shown as a real alert whatever its status says.
+**NWS test messages are shown as tests.** NWS marks some messages as not real, with the status `Test`, `Exercise`, `System` or `Draft`, and sends them in the same list as the real alerts. No message is left out. At every `detail` level a marked one is headed `ℹ️ **TEST, not a real alert: Tsunami Warning**` (or `EXERCISE`, `SYSTEM MESSAGE`, `DRAFT`) in place of the severity marker and the event name, with ` (update)` or ` (cancellation)` after it where that applies, and the note *NWS sent this message with the status Test. It is not a real alert.* The rest of the entry prints as usual. Marked messages come after all real alerts and cancellations, and the count keeps them apart: `⚠️ **1 active alert found**, and 1 message marked Test that is not a real alert`. The `**Status:**` line then reads `Active messages only`, or `Active and ended messages` with `active_only: false`. When every message is marked, there is no ✅: the answer reads `ℹ️ **Every message that NWS sent for this location is marked Test (1 message).** *It is listed below. This is not an all-clear.*` Two rules lean towards a real alert: a status that is missing, cannot be read or is another word changes nothing, and a message with a VTEC code (NWS's own product code) that is not a whole test code (`/T.…/`), or that has anything else beside it but a hydrologic code, is shown as a real alert whatever its status says.
 
 **A not-covered answer is never an all-clear.** Where the server has no source for a point, it says that no public weather warnings were checked and that this is not an all-clear, then lists the areas it covers. When the country of the point could not be looked up, it also says to ask again in a few minutes, because the point can lie in a covered country.
 
@@ -3133,7 +3133,11 @@ That distinction is the whole reason the banner is worded and built the way it
 is. It is a positive assertion only, so a failed lookup omits it silently rather
 than printing a warning that would train you to ignore the slot. If it announced
 that it had *checked*, its absence would silently become an implied all-clear —
-which is the worst thing a weather tool can do.
+which is the worst thing a weather tool can do. `get_weather_summary` with
+`alerts` included also looks at the list that its alerts section loaded, so a
+failed first lookup can still give a banner there. When there is a banner and
+that list is empty, the banner stays, and a line above the section's ✅ says
+that the two were read a moment apart and do not agree, so this is no all-clear.
 
 **A test never sets off the banner.** NWS sends some messages with the status
 `Test`, `Exercise`, `System` or `Draft`, and one of them can be a Tsunami Warning.
@@ -3154,7 +3158,8 @@ If you mention this message, say that it is a test. It says nothing about real a
 With real alerts below the gate, the last sentence ends with their number, for
 example `(1 active alert for this point)`. Beside a real banner the test is not
 mentioned; `get_alerts` lists it. A message whose status is missing or cannot be
-read counts as real, and so does one with a VTEC code that is not a test code.
+read counts as real, and so does one with a VTEC text that is not made only of
+whole test codes (`/T.…/`) and hydrologic codes.
 
 **What it covers, and what it does not:**
 

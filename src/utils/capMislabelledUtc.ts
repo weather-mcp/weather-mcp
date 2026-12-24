@@ -115,7 +115,9 @@ function contradictsFault(warning: NationalCapWarning, label: string, sentClockM
  *
  * `onset`, `effective` and `expires` are each read as UTC and written in local time with the same
  * label. One that is not a full stamp with the label stays as published. `sent` always stays as
- * published, and its corrected time goes in `issued`.
+ * published, and its corrected time goes in `issued`. The times in `otherBlocks` also stay as published,
+ * because the proof is about the shown text only: such a text can count up to three hours too long, and
+ * is never hidden.
  *
  * @param warning The flattened warning, as published
  * @param label The label that the publisher puts on UTC times (`NationalCapFeed.utcStampedAs`)

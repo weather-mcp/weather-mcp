@@ -1414,6 +1414,13 @@ placeholder, no "could not check". The weather report itself is unaffected and a
 as asked. The notice that takes the banner's place for an NWS test message comes from the same lookup,
 so it is omitted in the same way.
 
+`get_weather_summary` gets a second look when it includes `alerts`. If its first lookup gave no banner,
+it reads the list that its own alerts section loaded, with no extra request. So a failed first lookup can
+still give a banner there. When that section has no list either, the banner is omitted silently, as in the
+other two tools. For all three, no banner is not an all-clear. When the first lookup gave a banner and the
+section's list is empty, the banner stays, and a line above the section's ✅ says that the two were read a
+moment apart, do not agree, and are no all-clear.
+
 **This is the deliberate posture, not a swallowed error.** The banner is a *positive assertion
 only*: it appears when there is something to say and is absent otherwise. A "could not check the
 alerts" note would appear during every upstream hiccup and teach readers to skip the slot; worse,
@@ -1430,7 +1437,8 @@ logged that answer (a rate limit or a rejected request), otherwise by the banner
 warning carrying only the HTTP status and error type — never a URL and never the raw upstream
 error. It is **not retried**,
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
-reaches the tool result.
+reaches the tool result. The alerts section of `get_weather_summary` makes its own request, with its own
+retries and its own error text.
 
 When NWS answers that the alerts point is outside its area, the banner is omitted. A fresh refusal is logged at INFO. A cached refusal adds no log entry.
 
