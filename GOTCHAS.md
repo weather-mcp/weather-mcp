@@ -11683,6 +11683,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G330 — A 0 in an NWS `precipitationLastHour` is a trace, and the latest report often has no amount at all
+
+**Trigger:** reading or testing the precipitation fields of `api.weather.gov` observations.
+
+**Rule:** show `0` as a trace, and show nothing when the value is absent. Never print a dry hour from either. In a test or a live check, match the rendered station **and** time to the recorded report before comparing.
+
+**Why:** the API turns the METAR groups `P0000` and `60000` (a trace) into `value: 0`; a dry station sends no value (48 of 48 measured). `observations/latest` is often a 5-minute report with no `rawMessage` and no amounts, even while the METAR of that hour reports a trace, and a station ID alone does not say which report is on the screen.
+
+**Verify:** find a report with `P0000` in its `rawMessage` and read its `precipitationLastHour`.
+
+**Evidence:** 2026-12-24, current-conditions-small-faults: KROX 05:35Z; 13 of 14 stations at 06:22Z had a latest report with no amounts. A tiny negative also prints as 0 and is no trace, so test the sign before rounding (diff review `codex-R1`).
+
+**Status:** active. Related: [G4], [G36].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

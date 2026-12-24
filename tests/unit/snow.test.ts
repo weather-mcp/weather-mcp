@@ -106,6 +106,28 @@ describe('Snow/Ice Utilities', () => {
 
       expect(result?.value).toBe(5.0);
     });
+
+    it.each([
+      ['absent', {}],
+      ['null', { value: null }],
+      ['NaN', { value: NaN }],
+      ['Infinity', { value: Infinity }],
+      ['a string', { value: '0.3' }],
+    ])('gives no snow depth when the value is %s', (_shape, quantity) => {
+      const observation = {
+        snowDepth: { unitCode: 'wmoUnit:m', ...quantity }
+      } as unknown as ObservationProperties;
+
+      expect(extractSnowDepth(observation)).toBeUndefined();
+    });
+
+    it('still reads a depth of 0.3 m', () => {
+      const observation = {
+        snowDepth: { unitCode: 'wmoUnit:m', value: 0.3 }
+      } as ObservationProperties;
+
+      expect(extractSnowDepth(observation)).toEqual({ value: 11.8, unit: 'in', mm: 300 });
+    });
   });
 
   describe('extractSnowfallForecast', () => {

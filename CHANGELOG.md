@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A trace of rain or snow in the US.** When a US station recorded a trace in the last 1, 3 or 6 hours, `get_current_conditions` printed `0.00 in`, which reads as none. It now reads `trace`. So does any amount too small to show in your unit.
+- **A tornado in an airport report.** With `source: "metar"`, the code `+FC` read "Heavy funnel cloud". It is the code for a tornado or a waterspout, and the report now says so. A pressure, cloud height or elevation that the source leaves empty is now left out and not printed as 0. None has been seen so far.
+
 ## [1.101.2] - 2026-12-24
 
 ### Fixed

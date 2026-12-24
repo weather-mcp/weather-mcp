@@ -452,9 +452,10 @@ it is a useful second opinion carrying flight category and the raw METAR text.
 The tradeoff is deliberate and visible, which is why `"metar"` is never
 selected automatically: Open-Meteo estimates conditions *at your exact
 coordinates*, while a METAR measures them *at an airport* that may be tens of
-kilometers away. Neither strictly wins, so the choice stays yours. Every
-response names the station, its distance and 16-point bearing from the
-requested point, its elevation, and the observation time with its age.
+kilometers away. Neither strictly wins, so the choice stays yours. Each station
+report gives the station name, distance and 16-point bearing from the requested
+point, observation time and age. It includes the station elevation when
+available.
 
 Caveats are surfaced, not buried:
 - **Far station** — the nearest reporting station is 100–250 km away.
@@ -466,7 +467,8 @@ Caveats are surfaced, not buried:
 
 Sparse reports are normal: wind gusts appear in ~14% of observations and
 present-weather in ~8%, so absent fields are omitted rather than rendered
-blank. A visibility of `"10+"` keeps its qualifier (`+10 mi`) because "at
+blank. A missing pressure, cloud height or station elevation is left out too.
+A visibility of `"10+"` keeps its qualifier (`+10 mi`) because "at
 least 10" is a floor, not a measurement of exactly 10.
 
 Limits on this source: `include_normals` and `include_fire_weather` work (see
@@ -513,7 +515,7 @@ What's the weather right now in Tokyo?
 - Current temperature, humidity, wind, pressure
 - Heat index or wind chill (when applicable)
 - 24-hour temperature range
-- Recent precipitation
+- Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. `trace` means that the station recorded precipitation too small to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry
 - Cloud cover and visibility (the visibility descriptor — `clear`, `haze/mist`, `fog`, `dense fog` — is keyed on the figure **as displayed**, **in the unit the report prints**, so it follows the km figure under metric preferences rather than a hidden miles value)
 - Snow depth on ground (when available)
 - Climate normals comparison (when `include_normals=true`), plus the US record high/low for today's date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
@@ -634,15 +636,15 @@ absence of a bonus line needs no announcement.
 
 **Returns (worldwide, via `source="metar"`):**
 - Station name, ICAO identifier, distance and bearing from the requested
-  point, and station elevation
+  point, and elevation when available
 - Observation time in the station's local zone, with its age
 - Temperature with dew point and computed relative humidity
 - Thermal-stress context in extreme conditions (automatic, see above)
 - Wind direction (or "Variable") and speed, with gusts when reported
 - Visibility, preserving a `"10+"` qualifier
-- Sky condition layers with cloud bases
+- Sky condition layers with heights where reported
 - Present weather, decoded (e.g. `BCFG` → "Patches fog")
-- Pressure (altimeter setting, plus sea level when reported)
+- Pressure from the altimeter setting, sea-level pressure or both, when available
 - Flight category (VFR / MVFR / IFR / LIFR)
 - The raw METAR text, as the observation of record
 - Climate normals and US records (when `include_normals=true`)
