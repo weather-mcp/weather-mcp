@@ -11904,6 +11904,23 @@ row holds a value that the list never prints, such as a gust with no wind speed.
 
 ---
 
+## G340 — `error.response` does not tell whether an answer had begun
+
+**Found:** 2026-12-24, reused-connection-reset. **Trigger:** code that decides from an axios error whether a request may be sent again.
+
+**Rule:** look at the request and its socket, not at `error.response`. When a reset cuts a body off, `error.response` is absent; when a plain close does,
+it is present; and a status line or header that breaks off sets neither it nor `request.res`. The sure signs of "nothing arrived" are `request.res` absent
+**and** the socket's `bytesRead` where it was when the request got the socket (`src/utils/httpDeadline.ts`). A kept socket has a `bytesRead` from its
+earlier answers, so compare with a noted value, never with 0. Unknown means "do not send again".
+
+**In tests:** the agents of the seam belong to the module, so the first request to a server that several tests share can be on a reused connection.
+Use one server per test. A cancel by the caller reaches axios before the seam, so an integration row cannot lock the seam's own check of it.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/http-deadline-reused-reset.test.ts tests/integration/http-deadline-reused-reset.test.ts`.
+Related: [G114], [G124], [G293].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

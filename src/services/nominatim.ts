@@ -179,6 +179,8 @@ export class NominatimService {
       maxRedirects: 0,
       maxContentLength: NOMINATIM_MAX_RESPONSE_BYTES,
       adapter: withRequestDeadline(),
+      // One request a second: a repeat would start outside the spacer.
+      repeatOnReset: false,
     });
 
     // Add response interceptor for error handling

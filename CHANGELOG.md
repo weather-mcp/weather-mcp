@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The order of two Canadian river stations at the same distance** no longer depends on the language of the computer.
 - **Dependencies:** `@modelcontextprotocol/sdk` 1.32.3, `mqtt` 5.18.0 (optional) and `hono` 4.13.27. The last one closes a low advisory (GHSA-fchq-xxfc-3c5m). The advisory is about AWS Lambda adapters, which this server does not use.
 - **The publishing guide** no longer tells maintainers to run `npm publish` by hand. The pushed tag publishes the package.
+- **A section or a warning that went missing because of a closed connection.** The server keeps connections open to use them again. When a weather source closed one just as the next request was sent, that request failed although the source was up. A section could then be missing, or a warning counted as not loaded. The request is now sent once more on a new connection, inside the same time limit. If that fails too, the answer says the same as before. Sources that limit how often they may be asked are not asked twice.
 
 ## [1.102.0] - 2026-12-24
 
