@@ -4,8 +4,9 @@
  * SMN Argentina lists the same CAP message under two RSS URLs (live pairs d5/d10, d6/d9, d7/d8 of
  * 2026-12-04: equal sender, identifier and sent, byte-equal polygons). The index identity is the URL,
  * so both documents loaded and a point inside the polygon read "2 active warnings" for one warning.
- * `collapseCapIdentityDuplicates` (`src/utils/capActiveFilter.ts`) merges on the exact CAP identity
- * triple; the service runs it once per assembly, keeping the copy at the lower index position.
+ * `collapseEqualCapCopies` (`src/utils/capActiveFilter.ts`) merges copies with the exact CAP identity
+ * triple and an equal signature; the service runs it once per assembly, keeping the copy at the lower
+ * index position.
  *
  * Fixtures follow tests/unit/national-cap-argentina-feed.test.ts (the same axios seam, G70), anchored
  * to the probe instant (G67). Identifiers, sent times and the shared ring are the live d7/d8 pair's
@@ -45,7 +46,7 @@ vi.mock('axios', () => ({
 }));
 
 import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
-import { collapseCapIdentityDuplicates, mergeCapAreas } from '../../src/utils/capActiveFilter.js';
+import { collapseEqualCapCopies, mergeCapAreas } from '../../src/utils/capActiveFilter.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -55,6 +56,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import type { CapIdentityFields } from '../../src/utils/capActiveFilter.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
 
 const NOW = new Date('2026-12-04T07:50:28Z');
@@ -173,44 +175,51 @@ function count(text: string, needle: string): number {
 
 const keepFirst = <T,>(merged: T): T => merged;
 
-describe('collapseCapIdentityDuplicates (pure)', () => {
+/** Every record has the same signature, so only the identity key decides what merges. */
+function collapseByIdentity<T extends CapIdentityFields>(warnings: T[], merge: (merged: T, next: T) => T): T[] {
+  return collapseEqualCapCopies(warnings, merge, () => 'same');
+}
+
+describe('collapseEqualCapCopies: the identity key (pure)', () => {
   const base = { identifier: ID, sender: SENDER, sent: SENT };
 
   it('one triple at two positions → one record, at the first position', () => {
     const first = { ...base, tag: 'first' };
     const other = { identifier: 'other', sender: SENDER, sent: SENT, tag: 'other' };
     const second = { ...base, tag: 'second' };
-    expect(collapseCapIdentityDuplicates([first, other, second], keepFirst)).toEqual([first, other]);
+    expect(collapseByIdentity([first, other, second], keepFirst)).toEqual([first, other]);
   });
 
   it('merges in array order: merge(merged so far, next copy)', () => {
     const copies = ['a', 'b', 'c'].map(tag => ({ ...base, tag }));
-    const out = collapseCapIdentityDuplicates(copies, (merged, next) => ({ ...merged, tag: merged.tag + next.tag }));
+    const out = collapseByIdentity(copies, (merged, next) => ({ ...merged, tag: merged.tag + next.tag }));
     expect(out).toEqual([{ ...base, tag: 'abc' }]);
   });
 
   it('same identifier, different sent → two (an update chain is the lifecycle filter\'s job)', () => {
     const later = { ...base, sent: '2026-12-04T04:30:00-03:00' };
-    expect(collapseCapIdentityDuplicates([base, later], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([base, later], keepFirst)).toHaveLength(2);
   });
 
   it('same identifier, different sender → two', () => {
-    expect(collapseCapIdentityDuplicates([base, { ...base, sender: 'other@example.org' }], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([base, { ...base, sender: 'other@example.org' }], keepFirst)).toHaveLength(2);
   });
 
-  it('a record missing sent, or sender, is never merged', () => {
+  it('a record missing sent, sender or identifier is never merged', () => {
     const noSent = { identifier: ID, sender: SENDER };
     const noSender = { identifier: ID, sent: SENT };
     const emptySent = { ...base, sent: '' };
-    expect(collapseCapIdentityDuplicates([noSent, { ...noSent }], keepFirst)).toHaveLength(2);
-    expect(collapseCapIdentityDuplicates([noSender, { ...noSender }], keepFirst)).toHaveLength(2);
-    expect(collapseCapIdentityDuplicates([emptySent, { ...emptySent }], keepFirst)).toHaveLength(2);
+    const emptyIdentifier = { ...base, identifier: '' };
+    expect(collapseByIdentity([noSent, { ...noSent }], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([noSender, { ...noSender }], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([emptySent, { ...emptySent }], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([emptyIdentifier, { ...emptyIdentifier }], keepFirst)).toHaveLength(2);
   });
 
   it('the key is injective: delimiters inside a field do not collide', () => {
     const a = { identifier: 'b,c', sender: 'a', sent: 'd' };
     const b = { identifier: 'c', sender: 'a,b', sent: 'd' };
-    expect(collapseCapIdentityDuplicates([a, b], keepFirst)).toHaveLength(2);
+    expect(collapseByIdentity([a, b], keepFirst)).toHaveLength(2);
   });
 });
 
