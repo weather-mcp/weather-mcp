@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
@@ -168,5 +169,32 @@ describe('get_current_conditions: the fallback keeps its time', () => {
     // One limit for all of them: the first station spent it, so the others were not asked
     const asked = calls.filter(call => call.url.includes('/observations'));
     expect(asked.map(call => call.url)).toEqual(['/stations/PAMR/observations/latest']);
+  });
+});
+
+describe('get_historical_weather: the archive keeps its time', () => {
+  it('the rows of the office station hang: their read ends 25 s before the call does, and the archive answers', async () => {
+    const openMeteo = {
+      getHistoricalWeather: vi.fn(() => new Promise(resolve => setTimeout(() => resolve({
+        latitude: 61.22, longitude: -149.9, utc_offset_seconds: -32400, timezone: 'America/Anchorage', elevation: 30,
+        hourly: { time: ['2026-12-23T00:00'], temperature_2m: [7] },
+      }), 15_000))),
+      getWeatherDescription: vi.fn(() => 'Overcast'),
+    };
+    // The office takes 5 s first, so the two reads share the one limit
+    install([[/^\/offices\//, { body: OFFICE, ms: 5_000 }], [/^\/stations\/PAMR\/observations/, 'hang']]);
+    const state = start(() => handleGetHistoricalWeather(
+      { ...ANCHORAGE, start_date: '2026-12-23', end_date: '2026-12-23', units: 'imperial' }, noaa,
+      openMeteo as unknown as OpenMeteoService, {} as LocationStore, {} as GeocodingService
+    ).then(textOf), 55_000);
+
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(openMeteo.getHistoricalWeather).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.error).toBeUndefined();
+    expect(state.value).toContain('NOAA could not provide its observations for this location; showing Open-Meteo model data');
+    expect(state.value).toContain('**Temperature:** 7°F');
   });
 });

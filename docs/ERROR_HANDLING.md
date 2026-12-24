@@ -231,9 +231,10 @@ NOAA API Error: NWS gave no weather station near this location. For model data, 
 `get_weather_summary` with `source: "noaa"` shows the same sentences, without
 `NOAA API Error:`, under `## current (unavailable)`. The rest of the summary still answers.
 
-For past weather, only the nearest station is asked. A rate limit, a 5xx or a network
-failure on its rows is an error, and no row at all gives "No historical observations
-found", as at every other US point.
+For past weather, only the nearest station is asked. When its rows fail in any way (a rate
+limit, a 5xx and a timeout included), when it has no row, or when no row has a temperature,
+the Open-Meteo archive answers. You see an error only when the archive fails too. At a place
+that has a station list, a rate limit or a 5xx on the rows is still an error.
 
 When NWS answers with something that is not a station list, or with a list in which no
 entry has a station code, the same tools fall back in the same way. With `source: "noaa"`

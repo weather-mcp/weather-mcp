@@ -972,8 +972,8 @@ export class NOAAService {
    * Get historical observations for a location (convenience method), from its nearest station.
    *
    * With an empty station list the rows come from the nearest station of the forecast office within
-   * 25 km, named in `officeStation`. Rows of which none has a temperature are refused there, because
-   * the caller's archive has one; so is a point with no such station, or whose office list failed.
+   * 25 km, named in `officeStation`. There every failure is a marked one that the caller's archive
+   * answers: no such station, an office list or rows that failed, no row, no row with a temperature.
    */
   async getHistoricalObservations(
     latitude: number,
@@ -1025,11 +1025,26 @@ export class NOAAService {
       throw office.failed ? officeStationsUnreadableError() : noNearbyStationError();
     }
     const { name, stationIdentifier } = station.properties;
-    const rows = await this.getObservations(stationIdentifier, startTime, endTime, limit);
 
-    // The body is NWS's, whatever its declared type (G197). No row at all is the caller's to say
+    // The archive answers for this point without these rows, so any failure of theirs falls back
+    // too, a 5xx, a 429 and a timeout included, and their request leaves the archive its time
+    const readRows = () => this.getObservations(stationIdentifier, startTime, endTime, limit);
+    const remaining = remainingToolBudgetMs();
+    let rows: ObservationCollectionResponse;
+    try {
+      rows = remaining === undefined
+        ? await readRows()
+        : await runWithToolBudget(Math.max(0, remaining - OFFICE_STATION_RESERVE_MS), readRows);
+    } catch (error) {
+      if (!wasLogged(error)) {
+        logger.info('NWS office station rows not available', { service: 'NOAA', ...describeErrorForLogging(error) });
+      }
+      throw noOfficeReadingError();
+    }
+
+    // The body is NWS's, whatever its declared type (G197)
     const features: unknown = (rows as { features?: unknown } | null | undefined)?.features;
-    if (Array.isArray(features) && features.length > 0 && !(features as unknown[]).some(hasTemperature)) {
+    if (!Array.isArray(features) || !(features as unknown[]).some(hasTemperature)) {
       throw noOfficeReadingError();
     }
     // A copy: the cached rows must not say how this point came to them (G7)

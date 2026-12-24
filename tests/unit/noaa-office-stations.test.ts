@@ -52,7 +52,7 @@ import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import { CacheConfig } from '../../src/config/cache.js';
-import { formatErrorForUser } from '../../src/errors/ApiError.js';
+import { ServiceUnavailableError, formatErrorForUser } from '../../src/errors/ApiError.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -572,6 +572,11 @@ describe('recent past weather from the nearest office station', () => {
 
   it.each([
     ['the rows answer 404', [...OFFICE_OK, ...observed({ status: 404 })], ANCHORAGE],
+    ['the rows answer 429', [...OFFICE_OK, ...observed({ status: 429 })], ANCHORAGE],
+    ['the rows answer 503', [...OFFICE_OK, ...observed({ status: 503 })], ANCHORAGE],
+    ['the rows time out', [...OFFICE_OK, ...observed({ error: timeout() })], ANCHORAGE],
+    ['there is no row', [...OFFICE_OK, ...observed({ body: ROWS() })], ANCHORAGE],
+    ['the rows have no list', [...OFFICE_OK, ...observed({ body: {} })], ANCHORAGE],
     ['no row has a temperature', [...OFFICE_OK, ...observed({ body: ROWS(report('PAMR', DAY, NO_TEMPERATURE)) })], ANCHORAGE],
     [
       'the only temperature has no unit',
@@ -589,12 +594,25 @@ describe('recent past weather from the nearest office station', () => {
     expect(stationNotes(text)).toEqual([]);
   });
 
-  it('no row at all, and a 503 on the rows, are as at every US point (D8)', async () => {
-    route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ body: ROWS() })]);
-    const f = fakes();
-    expect(await callPast(f)).toContain('No historical observations found');
+  it('when the archive fails too, its error is shown', async () => {
     route([...EMPTY_GRID, ...OFFICE_OK, ...observed({ status: 503 })]);
-    await expect(callPast(fakes())).rejects.toThrow();
+    const f = fakes();
+    f.openMeteo.getHistoricalWeather.mockRejectedValue(new ServiceUnavailableError('OpenMeteo'));
+    expect(await errorText(callPast(f))).toContain('Open-Meteo API Error');
+  });
+
+  it('a full station list keeps its answers: no row says so, and a 429 or a 503 is an error', async () => {
+    const full = (answer: Answer): Table => [
+      [/^\/points\//, { body: POINTS }], [GRID_LIST_URL, { body: STATIONS }], ...observed(answer, 'PAAK'),
+    ];
+    const f = fakes();
+    route(full({ body: ROWS() }));
+    expect(await callPast(f)).toContain('No historical observations found');
+    for (const status of [429, 503]) {
+      route(full({ status }));
+      f.noaa = fakes().noaa;
+      await expect(callPast(f)).rejects.toThrow();
+    }
     expect(f.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
   });
 });

@@ -857,8 +857,9 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
     December 2026), the rows come from the nearest station of the NWS forecast office within 25 km
     (15.5 mi), and a line under the heading names it:
     `NWS gives no station list for this point. Showing Anchorage, Merrill Field Airport (PAMR), 1.7 mi from the requested point.`
-    With no station that near, with an office list that cannot be read, or when none of the
-    station's rows has a temperature, the Open-Meteo archive answers with the note above
+    With no station that near, with an office list that cannot be read, when the station's rows
+    fail in any way (a rate limit or a 5xx too), or when it has no row with a temperature, the
+    Open-Meteo archive answers with the note above
 
 - **Older than 7 days**: Uses Open-Meteo Historical Weather API
   - ✓ No API token required
