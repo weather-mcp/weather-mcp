@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.102.2] - 2026-12-24
+
 ### Fixed
 
 - **Weather warnings for the Netherlands.** `get_alerts` failed for every point in the Netherlands, because MeteoAlarm's feed for that country had grown to 38 MB and could not be read in time. The server now reads MeteoAlarm's short list and the warnings that it names, which takes about a second. That list leaves out warnings that start after tomorrow and warnings with no end time. So an answer for the Netherlands says this, gives the time of the list, and never gives an all-clear, even when nothing is in force. When the list cannot be read or is more than three hours old, the answer is an error that names the warning pages of KNMI. The answer also carries MeteoAlarm's link and its notice about delays. The other countries are unchanged.
@@ -4935,7 +4937,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...HEAD
+[1.102.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...v1.102.2
 [1.102.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.0...v1.102.1
 [1.102.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.5...v1.102.0
 [1.101.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.4...v1.101.5
