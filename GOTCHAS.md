@@ -9099,6 +9099,21 @@ Faroes, Gibraltar, the Crown dependencies and the UK territories have their own 
 serves the place:** Réunion got the warnings of mainland France, and would have got its ✅ in a cyclone. Compare the area names or polygons of the feed
 with the parts of the country, and test the point against the area the feed covers (`src/utils/meteoAlarmArea.ts`).
 
+**Remote islands too (62 spaced lookups, 2026-12-24).** A remote island of the same state also gets the parent's code: Fernando
+de Noronha `br`, the Kermadec Islands `nz`, Socorro `mx`, Isla del Coco `cr`, Tierra del Fuego `ar`, Alert `ca`. A feed
+chosen by country code is then asked for a place that it may not serve, and its empty list gave a ✅.
+
+Seen to be served (documents read up to 2026-12-24): Galápagos (305 of 827 INAMHI documents name it), the Chatham Islands (two MetService
+polygons), San Andrés, Providencia and Malpelo (IDEAM sea warnings only), the Andamans and Lakshadweep, Batanes, Palawan and Kalayaan, Temotu and
+Rennell, Pemba, Unguja and Mafia, Farasan; Natuna by its province only.
+
+No sign: Brazil's ocean islands (89 INMET documents), the Kermadec and subantarctic islands (212 MetService polygons), Guadalupe and
+Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tierra del Fuego (469 SMN documents and the warnings in force on 2026-12-24: no polygon south of −52.40°, one text names the province), and Alert, Eureka and Sable Island (no zone among ECCC's 419 public forecast zones).
+
+**Rule:** before a feed chosen by country code gives a ✅, look for a document that draws or names the remote place. No sign is not proof
+that the place is left out, so keep reading the feed and take away only the ✅. The list, its evidence and the proof that removes a
+row are in `src/utils/unservedAlertPlaces.ts`.
+
 **Rule:** take a territory's code from a live `reverse` call at the zoom the service uses, and record the call
 beside the test row. A routing decision that needs one country (`=== 'ca'`) is safe whatever a neighbour
 resolves to. A decision that lists neighbours' codes is not. Related: [G53], [G48].
@@ -11832,6 +11847,19 @@ never ends a warning.
 **A replay of recorded 429 answers is not deterministic.** Compare only answers that were HTTP 200.
 
 **Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
+
+---
+
+## G337 — A warning in a point answer can cover a different place
+
+**Found:** 2026-12-24, cap-remote-islands. **Trigger:** a listed warning at a point is taken as proof that the feed serves the point.
+
+**Rule:** look at the warning's own polygon or text. Mexico lists each warning in force that is drawn elsewhere, a feed with
+`polygonSource: 'none'` lists every warning in the country, and near Alert and Sable Island the marine section is not the public feed.
+
+**Evidence:** 2026-12-24, `codex-R1` on the impl plan. Live at Socorro on that day: two warnings listed, both for mainland states.
+
+**Status:** active. Related: [G207].
 
 ---
 
