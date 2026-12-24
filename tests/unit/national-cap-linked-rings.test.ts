@@ -41,8 +41,9 @@ const POLYGON_URL = `${BASE}polygon`;
 /** Far from New Delhi. */
 const RING = '10,70 10,71 11,71 10,70';
 const SECOND_RING = '12,72 12,73 13,73 12,72';
-/** Not closed, so it cannot be read. */
+/** Neither is closed, so neither can be read. */
 const OPEN_RING = '12,72 12,73 13,73 13,72';
+const SECOND_OPEN_RING = '14,74 14,75 15,75 15,74';
 
 const INDEX =
   `<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>` +
@@ -112,14 +113,15 @@ describe('National CAP: a linked area set that is only partly readable', () => {
   });
 
   it('keeps the readable ring, marks the set incomplete and says so in the log', async () => {
-    serve([RING, OPEN_RING]);
+    // One readable and two unreadable, so the dropped count differs from the kept count.
+    serve([RING, OPEN_RING, SECOND_OPEN_RING]);
 
     const result = await service().getWarnings('in');
 
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0].polygons).toHaveLength(1);
     expect(result.warnings[0].polygonUnavailable).toBe(true);
-    expect(result.warnings[0].ringsDropped).toBe(1);
+    expect(result.warnings[0].ringsDropped).toBe(2);
     expect(result.polygonUnavailableCount).toBe(1);
     expect(result.unavailableCount).toBe(0);
     const dropped = (warn.mock.calls as unknown as [string, Record<string, unknown>?][]).filter(
@@ -127,6 +129,22 @@ describe('National CAP: a linked area set that is only partly readable', () => {
     );
     expect(dropped).toHaveLength(1);
     expect(dropped[0][1]?.securityEvent).toBe(true);
+  });
+
+  it('marks the set incomplete again when a later refresh reads it from the document cache', async () => {
+    serve([RING, OPEN_RING]);
+    const cap = service();
+    await cap.getWarnings('in');
+
+    // Only the list is dropped, so the refresh reads the polygon document from its cache.
+    (cap as unknown as { cache: { clear(): void } }).cache.clear();
+    const result = await cap.getWarnings('in');
+
+    const urls = mockGet.mock.calls.map(call => call[0] as string);
+    expect(urls.filter(url => url === NATIONAL_CAP_FEEDS.in.indexUrl)).toHaveLength(2);
+    expect(urls.filter(url => url === POLYGON_URL)).toHaveLength(1);
+    expect(result.warnings[0].polygonUnavailable).toBe(true);
+    expect(result.warnings[0].ringsDropped).toBe(1);
   });
 
   it('gives a point outside the kept ring the country-level warning and no all-clear', async () => {

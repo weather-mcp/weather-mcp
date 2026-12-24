@@ -85,6 +85,18 @@ describe('G-AIRMET untestable advisories are named', () => {
     );
   });
 
+  it('when a pull is empty and there is no match', () => {
+    const part = renderGAirmetPart([ok([P15]), ok([P18, ZULU(T18, UNREADABLE_RING)]), ok([])], 45, -120, NOW);
+
+    expect(part).toBe(
+      [
+        ...NAMED,
+        'At least one of the three G-AIRMET forecast pulls returned no advisories while another did, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.',
+        COVERAGE
+      ].join('\n\n')
+    );
+  });
+
   it('beside a match', () => {
     const part = renderGAirmetPart([ok([P15]), ok([P18, ZULU(T18, UNREADABLE_RING)]), ok([P21])], 35, -99, NOW);
 

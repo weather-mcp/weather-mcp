@@ -6,7 +6,7 @@
  * and the address it is asked for, and the answer is made from both, so an answer that a wrong
  * cache key hands to another request is seen. A fresh service for each test (G166).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 
 const { sent } = vi.hoisted(() => {
   process.env.CACHE_ENABLED = 'true';
@@ -108,5 +108,30 @@ describe('NOAA request identity', () => {
     expect((daily as unknown as { id: string }).id).toBe(`${API}/gridpoints/BOU/62,60/forecast?units=us`);
     expect((hourly as unknown as { id: string }).id).toBe(`${API}/gridpoints/BOU/62,60/forecast/hourly?units=us`);
     expect(sent).toHaveLength(2);
+  });
+});
+
+// Each read has a second copy of its address for the cache that is off. The setting is read at
+// load, so the service is imported again.
+describe('NOAA request identity with the cache off', () => {
+  let Uncached: typeof NOAAService;
+
+  beforeAll(async () => {
+    process.env.CACHE_ENABLED = 'false';
+    vi.resetModules();
+    ({ NOAAService: Uncached } = await import('../../src/services/noaa.js'));
+  });
+
+  afterAll(() => {
+    process.env.CACHE_ENABLED = 'true';
+  });
+
+  it.each(TABLE)('%s sends every request to its own address each time', async (_method, requests) => {
+    const service = new Uncached();
+    const addresses = requests.map(request => request.address);
+
+    expect(await askAll(service, requests)).toEqual(addresses);
+    expect(await askAll(service, requests)).toEqual(addresses);
+    expect(sent).toEqual([...addresses, ...addresses]);
   });
 });

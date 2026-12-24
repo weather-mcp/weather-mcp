@@ -1,5 +1,5 @@
 /**
- * What ten section reads answer when the tool call has no time left (T5 of
+ * What twelve section reads answer when the tool call has no time left (T5 of
  * .devdocs/plan-untested-paths-impl.md; D7 of the design, G249). Each passes its own out-of-time
  * callback to `sharedPull`.
  *
@@ -119,6 +119,18 @@ const SITES: Site[] = [
     call: () => new EcccHydrometricService().getLatestReadings(['02HC003']),
     message: HYDROMETRIC,
     log: { level: 'error', operation: 'getLatestReadings' },
+    logged: false
+  },
+  {
+    name: 'acis findNormalsStations',
+    call: () => new AcisService().findNormalsStations(37.3891, -5.9845),
+    message: ACIS,
+    logged: false
+  },
+  {
+    name: 'acis findObservedStations',
+    call: () => new AcisService().findObservedStations(37.3891, -5.9845, '2026-12-01', '2026-12-05'),
+    message: ACIS,
     logged: false
   },
   {
