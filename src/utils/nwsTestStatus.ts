@@ -7,19 +7,26 @@
 // than a test that is shown as a warning:
 // - only the four exact CAP words count (`capTestWord.ts`). An absent, damaged or unknown status is
 //   no mark;
-// - a message with a VTEC code of any class but test (`/T.`) is real whatever its status says. NWS
-//   puts `/T.` in the code of a test product, and no code in its monitoring messages.
+// - a message with a VTEC text that is not clearly a test's is real whatever its status says. Two forms
+//   leave the mark: a clean test code (`/T.`) and a hydrologic code (`/00000.0.`), both with no other
+//   class in the text. A damaged code (`/O NEW`, `/o.NEW`) can be an operational one. NWS puts `/T.` in
+//   the code of a test product, and no code in its monitoring messages.
 
 import { CAP_TEST_WORDS, capTestWord, type CapTestWord } from './capTestWord.js';
 
 export type NwsTestStatus = CapTestWord;
 
 /**
- * The start of an event's VTEC code: one letter for the product class. `O` is operational and `T`
- * is test. `E` (experimental) and `X` (experimental in an operational product) are no test. The
- * hydrologic code that can follow a flood code starts with a gauge or a severity, not with a class.
+ * The start of an event's VTEC code: one capital for the product class. `T` is test, `O` is
+ * operational. `E` (experimental) and `X` (experimental in an operational product) are no test.
  */
-const VTEC_CLASS = /^\s*\/([A-Z])\./;
+const TEST_CODE = /^\/T\./;
+
+/** The hydrologic code that can follow a flood code starts with a gauge or `00000`, not with a class. */
+const HYDROLOGIC_CODE = /^\/[A-Za-z0-9]{5}\./;
+
+/** A class other than test anywhere in the text. A small `t` is no test: NWS writes capitals. */
+const OTHER_CLASS = /\/(?!T\.)[A-Za-z]\./;
 
 /** The value of an own key of a plain object, else undefined. */
 function ownValue(record: unknown, key: string): unknown {
@@ -29,13 +36,20 @@ function ownValue(record: unknown, key: string): unknown {
   return Object.hasOwn(record, key) ? (record as Record<string, unknown>)[key] : undefined;
 }
 
-/** Does any VTEC entry of the message name a product of another class than test? */
+/**
+ * Does any VTEC text of the message say, or leave open, that it is not a test? A blank text and an entry
+ * that is no text are no code.
+ */
 function hasNonTestVtec(properties: unknown): boolean {
   const vtec = ownValue(ownValue(properties, 'parameters'), 'VTEC');
   const entries: unknown[] = Array.isArray(vtec) ? vtec : [vtec];
   return entries.some((entry) => {
-    const productClass = typeof entry === 'string' ? VTEC_CLASS.exec(entry)?.[1] : undefined;
-    return productClass !== undefined && productClass !== 'T';
+    const text = typeof entry === 'string' ? entry.trim() : '';
+    if (text === '') {
+      return false;
+    }
+    const isKnownForm = TEST_CODE.test(text) || HYDROLOGIC_CODE.test(text);
+    return !isKnownForm || OTHER_CLASS.test(text);
   });
 }
 
