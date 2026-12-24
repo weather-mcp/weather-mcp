@@ -6,7 +6,7 @@
  *
  * Each row tells apart a design alternative the plan rejected (G32): the per-field rows fail a
  * signature that drops a field (the `responseType` row is the one MeteoAlarm's old list missed),
- * the disagreement rows fail a first-wins merge (`collapseCapIdentityDuplicates`), and the A, A, B
+ * the disagreement rows fail an unconditional first-wins merge, and the A, A, B
  * row fails a pairwise agreement test.
  */
 
