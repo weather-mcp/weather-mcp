@@ -215,7 +215,7 @@ request URL or a raw HTTP error, every error message is a fixed pre-written
 string, and logs carry only a status code. Unit tests assert that a configured
 key appears in no thrown message and no log argument.
 
-Responses are cached **in memory only**, for 5 minutes per location, and
+Responses are cached **in memory only**, for 5 minutes per exact point, and
 nothing is written to disk — Google Maps Platform terms generally prohibit
 persisting API content. Five minutes is the same TTL the server already uses
 for NOAA, ECCC, MeteoAlarm, and the national CAP feeds: alert volatility is

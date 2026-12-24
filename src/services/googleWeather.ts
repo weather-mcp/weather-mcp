@@ -230,9 +230,10 @@ export class GoogleWeatherService {
       throw new Error('Google Weather API key is not configured.');
     }
 
-    // Rounded to 2 decimal places (~1.1km) — FIRMS/pollen precedent — plenty
-    // precise for a cache key while keeping nearby repeat queries as hits.
-    const cacheKey = Cache.generateKey('google-weather-alerts', latitude.toFixed(2), longitude.toFixed(2));
+    // The exact point, as the request sends it. Google matches alerts by polygon, so two points in one
+    // rounded cell can have different answers, and a shared one could hide a warning or show a false
+    // all-clear.
+    const cacheKey = Cache.generateKey('google-weather-alerts', latitude, longitude);
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
