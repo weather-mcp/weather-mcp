@@ -909,8 +909,8 @@ country and the warning documents that it names. If the country feed then ends i
 answer comes from that list. It is not an error, it says what the list leaves out, and it never has a ✅. The
 server does this after no other failure: a 404, a server error, a failed connection or an unexpected shape
 stays an error. You see the timeout or the "too large" message only when the short list did not help: it failed, did
-not come within 30 seconds, is more than 3 hours old, or none of its documents could be read. The call then ends at
-most about 50 seconds after it began.
+not come within 20 seconds, is more than 3 hours old, or none of the warnings that it names could be read. With the
+default `API_TIMEOUT_MS`, the call then ends at most about 40 seconds after it began.
 
 **The Netherlands.** This country is read from MeteoAlarm's short list and the warning documents that it
 names, not from the country feed, which is too large to read in time. Every message for the Netherlands
