@@ -292,8 +292,9 @@ const MAX_OFFSET_MINUTES = 14 * 60;
  *
  * The offset wins over the zone of the coordinates because that can be the wrong one. The one name that a supported Node
  * can lack is `America/Coyhaique` (zone data 2025b): `tz-lookup` gives `America/Santiago` there, an hour behind in winter.
- * In summer the two have one offset, but only Santiago changes its clock in April, so for that name step 3 comes before
- * step 2: one equal offset does not prove equal rules (G368).
+ * (On 2026-12-25 Open-Meteo did not send that name yet: it said `America/Santiago` there.) In summer the two have one
+ * offset, but only Santiago changes its clock in April, so for that name step 3 comes before step 2: one equal offset
+ * does not prove equal rules (G368).
  *
  * @param nowMs the instant at which the offset of the answer was in force: now, or when a stored answer arrived
  */

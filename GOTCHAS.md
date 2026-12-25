@@ -12451,12 +12451,13 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 that is fetched on its own, and the count of midnights. Compare an offset at the instant at which it was in force: for a stored answer that is its time of receipt, not the time of the read.
 
 **Why:** Santiago and Coyhaique have the same offset in summer. At 03:00Z on 4 April 2027 it is midnight in Coyhaique and 11 PM of the day before in Santiago. With the guess,
-the hourly list had 11 PM twice and every later row an hour early, although the labels of the source were right. In winter a stored answer kept yesterday for an hour. And when only
+the hourly list had 11 PM twice and every later row an hour early, although the labels of the answer were right. In winter a stored answer kept yesterday for an hour. And when only
 the rows got the right clock, the heat line below them in Delhi named another half hour.
 
 **Verify:** `npx vitest run tests/unit/clock-zone-of-answer.test.ts tests/unit/unknown-zone-answers.test.ts`. Take out the `America/Coyhaique` test in `clockZoneOfAnswer`: both files must go red.
 
-**Evidence:** 2026-12-25, zone-forecast-faults, plan review `codex-R1` to `codex-R3`. Relates to [G292], [G297], [G354].
+**Evidence:** 2026-12-25, zone-forecast-faults, plan review `codex-R1` to `codex-R3`, with planted answers. On that day Open-Meteo itself still said `America/Santiago` for Coyhaique and
+Cochrane, a name that every Node knows, so this code did not run there yet. Relates to [G292], [G297], [G354].
 
 **Status:** Active.
 
