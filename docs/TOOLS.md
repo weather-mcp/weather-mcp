@@ -3069,7 +3069,7 @@ Median peak 17.4 in around Apr 26.
   No coordinate is sent.
 - **Silent omit on failure.** The section is garnish: when the site list or the
   site's data cannot be fetched or read, the section is left out with no message
-  and no retry. It is also left out when its source needs more than 12 seconds.
+  and no retry. It is also left out when its source needs more than 20 seconds.
   Its absence does not mean there is no snow. When the observation
   itself fails, the error answer carries no section.
 - **Not in `get_weather_summary`.** The summary's current-conditions section does

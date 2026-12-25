@@ -400,7 +400,7 @@ fetched or read: a timeout, a refused or oversize answer, a body of the wrong
 shape, no data for the site, or a snow water equivalent in an unknown unit.
 There is no retry, a failed request is not cached, and the server logs one
 warning that carries no coordinate, site id or site name. The section is also
-left out when the two requests together take more than 12 seconds: the answer
+left out when the two requests together take more than 20 seconds: the answer
 waits no longer for it, the server logs one `info` line, and an answer that still
 arrives is kept for the next call. A snow depth in an
 unknown unit drops only the depth, with its own warning. The rest of the

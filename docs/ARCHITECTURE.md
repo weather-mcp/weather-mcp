@@ -93,7 +93,7 @@ src/
 │   ├── droughtMonitorLine.ts        # get_current_conditions include_fire_weather: the US Drought Monitor county line on all three paths; NWS-candidate
 │   │                                #   pre-filter (no timer or request outside), then a 12 s wait (`runBoundedSection`) around the Census county gate and the map rows; garnish (never
 │   │                                #   rejects, at most one line explains a missing line: its own warn, the service's, or the expired `info`), started before the source arms
-│   ├── snowpackSection.ts           # get_current_conditions' SNOTEL section: box gate (no timer or request outside), then a 12 s wait (`runBoundedSection`): nearest site within
+│   ├── snowpackSection.ts           # get_current_conditions' SNOTEL section: box gate (no timer or request outside), then a 20 s wait (`runBoundedSection`): nearest site within
 │   │                                #   25 km, season gate; silent omit + at most one line (its own warn, the service's, or the expired `info`), never rejects; appended below the footer on every path; not in the summary
 │   ├── singaporeSection.ts          # get_current_conditions' NEA Singapore section: box gate (no timer, request or log outside), a supplied non-`sg` country code ends it before the timer, four national files at once, nearest station with a value per product within 10 km,
 │   │                                #   country `sg` (positive test, only after a reading exists), one 6 s wait; each failed file drops its one line, one warn unless the service logged; never rejects; not in the summary

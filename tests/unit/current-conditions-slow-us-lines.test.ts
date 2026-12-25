@@ -1,5 +1,5 @@
 /**
- * `get_current_conditions` does not wait longer than 12 s for a slow US garnish source. Through
+ * `get_current_conditions` waits 20 s at most for the snowpack section and 12 s for the drought line. Through
  * `handleGetCurrentConditions`, on the NOAA path, with stand-in sources and one fake clock for the timers,
  * `Date` and `performance.now`. The limits are written as literals on purpose: a changed constant must fail here.
  */
@@ -120,13 +120,13 @@ describe('snowpack section', () => {
   it.each<[string, SnowpackSource]>([
     ['the site list never answers', { getStations: never, getSiteData: never }],
     ['the site list takes 8 s and the data never comes', { getStations: after(8_000, STATIONS), getSiteData: never }]
-  ])('%s: the answer comes at 12 s, without the section', async (_name, snotel) => {
+  ])('%s: the answer comes at 20 s, without the section', async (_name, snotel) => {
     const without = await plainAnswer(BRECKENRIDGE);
     const call = start(BRECKENRIDGE, { snotel });
-    await vi.advanceTimersByTimeAsync(11_999);
+    await vi.advanceTimersByTimeAsync(19_999);
     expect(call.afterMs).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(call).toEqual({ text: without, afterMs: 12_000 });
+    expect(call).toEqual({ text: without, afterMs: 20_000 });
     expect(info.mock.calls).toEqual([SNOW_EXPIRED]);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -134,9 +134,9 @@ describe('snowpack section', () => {
   it('two requests that end 1 ms before the limit: the section is shown, whole', async () => {
     const fast = await plainAnswer(BRECKENRIDGE, { snotel: { getStations: async () => STATIONS, getSiteData: async () => COPPER } });
     expect(fast).toContain(SNOW_HEADING);
-    const call = start(BRECKENRIDGE, { snotel: { getStations: after(6_000, STATIONS), getSiteData: after(5_999, COPPER) } });
-    await vi.advanceTimersByTimeAsync(11_999);
-    expect(call).toEqual({ text: fast, afterMs: 11_999 });
+    const call = start(BRECKENRIDGE, { snotel: { getStations: after(10_000, STATIONS), getSiteData: after(9_999, COPPER) } });
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(call).toEqual({ text: fast, afterMs: 19_999 });
     expect(info).not.toHaveBeenCalled();
   });
 
@@ -187,15 +187,15 @@ describe('drought line', () => {
     expect(call.afterMs).toBe(0);
   });
 
-  it('SNOTEL and the county both hang: the two waits run together, so the answer comes at 12 s', async () => {
+  it('SNOTEL and the county both hang: the two waits run together, so the answer comes at 20 s, not 32 s', async () => {
     const args = { ...BRECKENRIDGE, include_fire_weather: true };
     const without = await plainAnswer(args);
     const call = start(args, {
       snotel: { getStations: never, getSiteData: never },
       usdm: { getCountyFips: never, getCountyRows: never }
     });
-    await vi.advanceTimersByTimeAsync(12_000);
-    expect(call).toEqual({ text: without, afterMs: 12_000 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(call).toEqual({ text: without, afterMs: 20_000 });
     expect(info.mock.calls).toEqual(expect.arrayContaining([SNOW_EXPIRED, DROUGHT_EXPIRED]));
     expect(info).toHaveBeenCalledTimes(2);
   });
@@ -207,7 +207,7 @@ describe('a first answer that comes after the limit is kept for the next call', 
     new Promise((resolve, reject) => {
       const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
       urls.push(url);
-      const takes = url.includes(slow) ? 20_000 : 0;
+      const takes = url.includes(slow) ? 25_000 : 0;
       const limit = config.timeout ?? 0;
       if (limit > 0 && limit < takes) {
         setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED', isAxiosError: true })), limit);
@@ -218,14 +218,14 @@ describe('a first answer that comes after the limit is kept for the next call', 
     });
   type Client = { defaults: { adapter: AxiosAdapter } };
 
-  it.each<[string, string, string, Record<string, unknown>, (urls: string[]) => Sources]>([
-    ['the SNOTEL site list', '/stations', SNOW_HEADING, BRECKENRIDGE, (urls) => {
+  it.each<[string, number, string, string, Record<string, unknown>, (urls: string[]) => Sources]>([
+    ['the SNOTEL site list', 20_000, '/stations', SNOW_HEADING, BRECKENRIDGE, (urls) => {
       const service = new SnotelService();
       (service as unknown as { client: Client }).client.defaults.adapter =
         transport(urls, '/stations', { '/stations': STATIONS_BODY, '/data': DATA_BODY });
       return { snotel: service };
     }],
-    ['the county of the drought line', 'census.gov', DROUGHT_TEXT, CHICAGO_FIRE, (urls) => {
+    ['the county of the drought line', 12_000, 'census.gov', DROUGHT_TEXT, CHICAGO_FIRE, (urls) => {
       const service = new UsdmService();
       const clients = service as unknown as { censusClient: Client; usdmClient: Client };
       const adapter = transport(urls, 'census.gov', { 'census.gov': CENSUS_BODY, 'unl.edu': DROUGHT_BODY });
@@ -233,17 +233,18 @@ describe('a first answer that comes after the limit is kept for the next call', 
       clients.usdmClient.defaults.adapter = adapter;
       return { usdm: service };
     }]
-  ])('%s', async (_name, slow, shown, args, build) => {
+  ])('%s', async (_name, limitMs, slow, shown, args, build) => {
     const urls: string[] = [];
     // The service is built on the real clock: its cache has a clean-up timer.
     const sources = build(urls);
     startClock();
 
     const first = start(args, sources);
-    await vi.advanceTimersByTimeAsync(12_000);
-    expect(first.afterMs).toBe(12_000);
+    await vi.advanceTimersByTimeAsync(limitMs);
+    expect(first.afterMs).toBe(limitMs);
     expect(first.text).not.toContain(shown);
-    await vi.advanceTimersByTimeAsync(9_000);
+    // One second past the late answer, so that the request after it has its answer too.
+    await vi.advanceTimersByTimeAsync(26_000 - limitMs);
 
     const second = start(args, sources);
     await vi.advanceTimersByTimeAsync(0);
