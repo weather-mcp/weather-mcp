@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **How much rain or snow has fallen at US stations.** The newest report of a US station often says "Rain" or "Snow" and gives no amount, because its short 5-minute reports cannot carry one. Current conditions then showed no amount at all. They now show the amounts of the station's last hourly report, at most 90 minutes old, and each line says when its hour ended. When that report has no amount either, the answer is as before; that does not mean that it was dry.
+
 ### Changed
 
 - **Internal: the npm package is now published from a job of its own.** One job builds, tests and packs it, and a second one publishes that same file. No change to the published package.
