@@ -12147,6 +12147,21 @@ This settles the residue in G182's Status line.
 
 ---
 
+## G355 — A finite timestamp can describe a day the input never named
+
+**Found:** 2026-12-24, small-faults-1224 (diff review). **Trigger:** `Date.parse` or `new Date` used to decide whether a date from upstream or from a file a
+person can edit is real, before a date or a weather statement is printed.
+
+**Rule:** check the form and the calendar first (`isCalendarDate`, `src/utils/noaaForecastPeriod.ts`). For arrays that run side by side, also match the event to
+the date of its row. Test with a date that rolls into the next month and with a valid date of another row; a nonsense word tests only that it cannot be read.
+
+**Why:** 30 February becomes 2 March, `"0"` becomes 1 January 2000 and `null` a day in 1969 or 1970. Two such times one day apart read as "the sun stays above
+the horizon all day" in Paris.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts tests/unit/saved-location-dates.test.ts`. Related: [G272].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
