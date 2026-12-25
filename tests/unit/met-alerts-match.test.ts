@@ -7,9 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import { groupMetAlerts, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
 import { metAlertsPlace } from '../../src/utils/meteoAlarmArea.js';
-import { RECORDED_MET_ALERTS } from '../helpers/metAlertsFixture.js';
+import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 
-const { a4, b4, d2, skagerrak, nordenskioldLand, a3Cancelled, icingCancelled } = RECORDED_MET_ALERTS;
+const { a4, a5, b4, d2, skagerrak, nordenskioldLand, a3Cancelled, icingCancelled } = RECORDED_MET_ALERTS;
 
 const SVALBARD = { minLat: 74, maxLat: 81.5, minLon: 9, maxLon: 35.5 };
 const JAN_MAYEN = { minLat: 70.5, maxLat: 71.5, minLon: -10, maxLon: -7 };
@@ -40,6 +40,7 @@ const withProperties = (over: Record<string, unknown>, feature: { geometry: unkn
   properties: { ...feature.properties, ...over }
 });
 const withGeometry = (geometry: unknown): object => ({ ...a4, geometry });
+const line = (...positions: Array<[number, number]>): object => ({ type: 'Polygon', coordinates: [[...positions, positions[0]]] });
 
 describe('groupMetAlerts', () => {
   it('Longyearbyen is inside Nordenskiöld Land, and Ny-Ålesund is beside it', () => {
@@ -82,6 +83,9 @@ describe('groupMetAlerts', () => {
     ['another type', { type: 'Point', coordinates: [15, 78] }],
     ['no coordinates', { type: 'Polygon', coordinates: [] }],
     ['no parts', { type: 'MultiPolygon', coordinates: [] }],
+    ['one line along 78 degrees', line([14, 78], [15, 78], [16, 78])],
+    ['one line along 73 degrees, away from the place', line([14, 73], [15, 73], [16, 73])],
+    ['one sloping line', line([14.1, 78.1], [14.2, 78.2], [14.3, 78.3], [14.7, 78.7])],
     ['two points', { type: 'Polygon', coordinates: [[[10, 78], [12, 78], [10, 78]]] }],
     ['text for numbers', { type: 'Polygon', coordinates: [[['10', '77'], ['20', '77'], ['20', '80']]] }],
     ['a null position', { type: 'Polygon', coordinates: [[[10, 77], [20, 77], [20, 80], null]] }],
@@ -95,6 +99,37 @@ describe('groupMetAlerts', () => {
     const damaged = withGeometry({ type: 'MultiPolygon', coordinates: [a4.geometry.coordinates, null] });
     expect(at(SVALBARD, [78.2, 11], damaged)).toEqual({ over: ['A4'] });
     expect(at(SVALBARD, LONGYEARBYEN, damaged)).toEqual({ uncertain: ['A4'] });
+  });
+
+  it('one usable part and one with all points on a line: the same', () => {
+    const flat = [[[14, 73], [15, 73], [16, 73], [14, 73]]];
+    const mixed = withGeometry({ type: 'MultiPolygon', coordinates: [flat, a4.geometry.coordinates] });
+    expect(at(SVALBARD, [78.2, 11], mixed)).toEqual({ over: ['A4'] });
+    expect(at(SVALBARD, LONGYEARBYEN, mixed)).toEqual({ uncertain: ['A4'] });
+  });
+
+  // The midpoints of edges, exact in decimals, that a test for exact equality puts outside.
+  it.each<[string, object, Array<[number, number]>]>([
+    ['A4', a4, [
+      [79.74635, 18.869], [77.96875, 19.1], [77.87165, 13.33045], [78.19655, 12.63245], [78.21525, 12.0256],
+      [78.88465, 10.65125], [78.46665, 12.26245]
+    ]],
+    ['A5', a5, [
+      [79.7831, 26.61395], [79.38145, 25.43785], [79.279, 22.6877], [79.33945, 21.6547], [79.30085, 20.3015],
+      [77.68565, 24.28485], [77.70185, 21.11605]
+    ]],
+    ['B4', b4, [[77.0541, 17.75215], [76.5777, 16.632], [77.3305, 13.9402]]],
+    ['Nordenskiöld Land', nordenskioldLand, [[78.2, 14.53]]]
+  ])('a point on a sloping edge of %s is over the point', (_name, feature, points) => {
+    const missed = points.filter(point => at(SVALBARD, point, feature).over === undefined);
+    expect(missed).toEqual([]);
+  });
+
+  it('the slack at an edge is for rounding only: a centimetre away decides', () => {
+    expect(Object.keys(at(SVALBARD, [78.2, 14.5299999], nordenskioldLand))).toEqual(['around']);
+    expect(Object.keys(at(SVALBARD, [78.2, 14.5300001], nordenskioldLand))).toEqual(['over']);
+    // On the line through an edge, past its end.
+    expect(Object.keys(at(SVALBARD, [78.0, 14], withGeometry({ type: 'Polygon', coordinates: [[[15, 78], [16, 78], [16, 79]]] })))).toEqual(['around']);
   });
 
   it('a null entry, and one with nothing in it, stay as uncertain warnings', () => {
@@ -142,7 +177,9 @@ describe('readMetAlerts', () => {
     ['an unknown level', { awareness_level: '5; purple; Extreme', riskMatrixColor: 'Purple' }, undefined, 'inForce'],
     ['no level', { awareness_level: null, riskMatrixColor: null }, undefined, 'inForce'],
     ['a number for a level', { awareness_level: 1, riskMatrixColor: 3 }, undefined, 'inForce'],
-    ['the type Cancel', { type: 'Cancel' }, 'yellow', 'ended'],
+    ['the type Cancel', { type: 'Cancel' }, 'yellow', 'inForce'],
+    ['the type Cancel in green', { type: 'Cancel', awareness_level: '1; green; Minor' }, 'green', 'ended'],
+    ['the type Cancel with no level', { type: 'Cancel', awareness_level: null, riskMatrixColor: null }, undefined, 'inForce'],
     ['the type cancel in another case', { type: 'cancel' }, 'yellow', 'inForce']
   ])('%s', (_name, over, colour, state) => {
     expect(one(withProperties(over))).toMatchObject({ state });
@@ -157,10 +194,25 @@ describe('readMetAlerts', () => {
     expect(one(withProperties({ status })).state).toBe('inForce');
   });
 
-  it('keeps 500 entries and says so when more came', () => {
+  it('marks a cancellation only while it stays in force', () => {
+    const marks = [{}, { awareness_level: '1; green; Minor' }, { status: 'Test' }].map(
+      over => one(withProperties({ type: 'Cancel', ...over })).sentAsCancel
+    );
+    expect(marks).toEqual([true, undefined, undefined]);
+    expect(one(a4).sentAsCancel).toBeUndefined();
+  });
+
+  it('reads one whole answer as MET Norway served it', () => {
+    const list = readMetAlerts(recordedMetAlertsBody());
+    expect(list).toMatchObject({ trimmed: false, updated: '2026-12-25T21:37:29+00:00', entries: { length: 21 } });
+    expect(list?.entries.filter(entry => entry.state !== 'inForce' || !entry.outlineComplete || entry.colour !== 'yellow')).toEqual([]);
+    expect(areas(groupMetAlerts(list?.entries ?? [], SVALBARD, 78.2, 11))).toEqual({ over: ['A4'], around: ['A5', 'B4'] });
+  });
+
+  it('keeps 5000 entries and says so when more came', () => {
     const many = (count: number): unknown => ({ features: Array.from({ length: count }, () => a4) });
-    expect(readMetAlerts(many(500))).toMatchObject({ trimmed: false, entries: { length: 500 } });
-    expect(readMetAlerts(many(501))).toMatchObject({ trimmed: true, entries: { length: 500 } });
+    expect(readMetAlerts(many(5000))).toMatchObject({ trimmed: false, entries: { length: 5000 } });
+    expect(readMetAlerts(many(5001))).toMatchObject({ trimmed: true, entries: { length: 5000 } });
   });
 
   it.each([undefined, null, '', '<html>', [], {}, { features: null }, { features: {} }])('%j holds no list', body => {

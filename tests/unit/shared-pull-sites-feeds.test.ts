@@ -21,6 +21,7 @@ vi.mock('axios', () => ({
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
+import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
@@ -187,6 +188,14 @@ const SITES: Site[] = [
     make: () => new EcccSwobService(),
     call: s => (s as EcccSwobService).getReadingsNear(51.18, -115.57),
     body: () => json('eccc-swob/banff.json')
+  },
+  {
+    name: 'metalerts getWarnings',
+    message:
+      "MET Norway's warning list could not be read (timed out). This is not an all-clear. Official warnings: https://www.yr.no/en/weather-warnings",
+    make: () => new MetAlertsService(),
+    call: s => (s as MetAlertsService).getWarnings(),
+    body: () => ({ features: [] })
   },
   {
     name: 'met-malaysia getDistrictForecasts',

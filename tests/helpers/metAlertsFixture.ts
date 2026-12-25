@@ -1,4 +1,7 @@
-/** MET Norway's recorded warnings (tests/fixtures/metalerts-arctic.json), by the name of each entry. */
+/**
+ * MET Norway's recorded warnings (tests/fixtures/metalerts-arctic.json), by the name of each entry, and one
+ * whole answer exactly as it was served (tests/fixtures/metalerts-current.json, `current.json?lang=en`).
+ */
 
 import { readFileSync } from 'node:fs';
 
@@ -15,3 +18,6 @@ export const RECORDED_MET_ALERTS = (
     features: Record<Name, RecordedMetAlert>;
   }
 ).features;
+
+export const recordedMetAlertsBody = (): unknown =>
+  JSON.parse(readFileSync(new URL('../fixtures/metalerts-current.json', import.meta.url), 'utf8'));

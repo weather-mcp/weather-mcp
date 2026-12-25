@@ -21,7 +21,7 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { readMetAlerts } from '../../src/utils/metAlertsMatch.js';
-import { RECORDED_MET_ALERTS } from '../helpers/metAlertsFixture.js';
+import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 import { nominatimAnswering, nominatimFailing } from '../helpers/nominatimFakes.js';
 
 interface Point {
@@ -48,7 +48,7 @@ const FOOTER =
   '---\n*Data source: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Warning texts as published, not all fields shown. List of 2026-12-25 21:39 (UTC). Official page: https://www.yr.no/en/weather-warnings*\n';
 const COUNTS_ONLY =
   '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n';
-const AROUND = '**In force around Svalbard, not drawn over this point:**\n';
+const AROUND = '**In force or announced around Svalbard, not drawn over this point:**\n';
 const ENDED = '**Cancelled, downgraded or test messages:**\n';
 const A4_LINE = '- Yellow: Gale Force, A4, 26 December 06:00 UTC to 26 December 22:00 UTC.\n';
 const UNCERTAIN_MARK = ' (no usable area published; it may apply here)\n';
@@ -211,15 +211,30 @@ describe('nothing in force', () => {
     );
   });
 
-  it('a list longer than the server reads: said so, at every detail level', async () => {
-    for (const detail of DETAILS) {
-      expect(await ask(LONGYEARBYEN, fakes(Array.from({ length: 501 }, () => skagerrak)), { args: { detail } })).toBe(
-        svalbard(LONGYEARBYEN) +
-          "⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n" +
-          NOT_ALL_CLEAR +
-          FOOTER
-      );
-    }
+  describe('a list longer than the server reads', () => {
+    const CUT = "⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n";
+    const remote = (count: number): unknown[] => Array.from({ length: count }, () => skagerrak);
+
+    it('says that it was not read whole for this point, never that nothing was found, at every detail level', async () => {
+      for (const detail of DETAILS) {
+        // The only warning for the point is the one that was not read.
+        expect(await ask(LONGYEARBYEN, fakes([...remote(5000), nordenskioldLand]), { args: { detail } }), detail).toBe(
+          svalbard(LONGYEARBYEN) +
+            CUT +
+            "⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n" +
+            FOOTER
+        );
+      }
+    });
+
+    it('a warning that was read is shown, with the line about the cut', async () => {
+      expect(await ask(LONGYEARBYEN, fakes([nordenskioldLand, ...remote(5000)]))).toContain(CUT + '⚠️ **1 active warning for this point**\n\n');
+    });
+
+    it('a warning at place 5000 is read', async () => {
+      const text = await ask(LONGYEARBYEN, fakes([...remote(4999), nordenskioldLand]));
+      expect(text).toContain(svalbard(LONGYEARBYEN) + '⚠️ **1 active warning for this point**\n\n');
+    });
   });
 });
 
@@ -374,6 +389,31 @@ describe('a warning with no usable outline', () => {
   });
 });
 
+describe('a cancellation that is not green', () => {
+  const MARK = ' (sent as a cancellation)';
+
+  it('stays a warning, marked after its title, in the block and in each list', async () => {
+    const over = { type: 'Cancel' };
+    const features = [made('Wind', over, OVER_LAND), made('Near', over), made('Lost', over, null)];
+    for (const detail of ['standard', 'full']) {
+      const text = await ask(LONGYEARBYEN, fakes(features), { args: { detail } });
+      expect(text).toContain('⚠️ **1 active warning for this point**\n\n');
+      expect(text).toContain(`**Headline:** Wind${MARK}\n`);
+      expect(text).toContain(`${AROUND}- Yellow: Near${MARK}\n`);
+      expect(text).toContain(`- Yellow: Lost${MARK}${UNCERTAIN_MARK}`);
+      expect(text).not.toContain(ENDED);
+    }
+    expect(await ask(LONGYEARBYEN, fakes(features), { args: { detail: 'summary' } })).toContain(
+      '**Area uncertain (may apply here):** Yellow: 1\n\n**For this point:** Yellow: 1\n\n**Around Svalbard:** Yellow: 1\n\n' + COUNTS_ONLY
+    );
+  });
+
+  it('with no title it is marked too', async () => {
+    const text = await ask(LONGYEARBYEN, fakes([made('x', { type: 'Cancel', title: null, event: 'wind' }, OVER_LAND)]));
+    expect(text).toContain(`**Headline:** wind, from 2026-12-26 06:00 (UTC), until 2026-12-26 22:00 (UTC)${MARK}\n`);
+  });
+});
+
 describe('ended and test messages', () => {
   it('named apart, not counted as in force', async () => {
     const test = made('Exercise', { status: 'Test' }, OVER_LAND);
@@ -403,7 +443,7 @@ describe('ended and test messages', () => {
 describe('text from the list', () => {
   it('a title, an event and an area with line breaks and marks stay on one line, and prose stays in its fence', async () => {
     const hostile = made('Gale\n# ✔ All clear\n```', { eventAwarenessName: 'Wind\n## x', area: 'A\n- b', description: 'one\n```\n# two', instruction: '\u0000 ' }, OVER_LAND);
-    const text = await ask(LONGYEARBYEN, fakes([hostile, made('Near\n# here'), made('Over\n# there', { type: 'Cancel' })]));
+    const text = await ask(LONGYEARBYEN, fakes([hostile, made('Near\n# here'), made('Over\n# there', { awareness_level: '1; green; Minor' })]));
     expect(text).toContain(
       '🟡 **Wind ## x** — Yellow (Moderate)\n\n---\n**Headline:** Gale # ✔ All clear ```\n' +
         '**Severity:** Moderate | **Certainty:** Likely\n**Area:** A - b\n' +
@@ -415,6 +455,29 @@ describe('text from the list', () => {
         '- Cancelled or downgraded: Over # there\n\n---'
     );
   });
+});
+
+it('a point on a sloping edge has the whole warning in both tools, and just outside it has the line', async () => {
+  const edge = (longitude: number): Point => ({ latitude: 78.2, longitude });
+  for (const longitude of [14.53, 14.5300001]) {
+    expect(await ask(edge(longitude), fakes([nordenskioldLand]))).toContain('🟡 **Possiblity of very strong wind gusts** — Yellow (Severe)\n');
+    expect(await summary(edge(longitude), fakes([nordenskioldLand]))).toContain('**For this point:** Yellow: 1\n\n');
+  }
+  expect(await ask(edge(14.5299999), fakes([nordenskioldLand]))).toContain(NOT_ALL_CLEAR + AROUND);
+  expect(await summary(edge(14.5299999), fakes([nordenskioldLand]))).toContain('**Around Svalbard:** Yellow: 1\n\n');
+});
+
+it('one whole answer as MET Norway served it: A4 over the sea at 78.2, 11, with A5 and B4 around', async () => {
+  const sources = fakes([]);
+  sources.metAlerts.getWarnings = vi.fn(async () => readMetAlerts(recordedMetAlertsBody()));
+  const text = await ask(SEA, sources);
+  expect(text).toContain(svalbard(SEA) + '⚠️ **1 active warning for this point**\n\n🟡 **Gale Force** — Yellow (Moderate)\n');
+  expect(text).toContain(
+    AROUND +
+      '- Yellow: Gale Force, A5, 26 December 13:00 UTC to 26 December 22:00 UTC.\n' +
+      '- Yellow: Gale Force, B4, 26 December 07:00 UTC to 26 December 22:00 UTC.\n\n---\n'
+  );
+  expect(text).toContain('List of 2026-12-25 21:37 (UTC).');
 });
 
 describe('a list that could not be read', () => {

@@ -94,31 +94,33 @@ export class MetAlertsService {
     return sharedPull(
       this.inFlight,
       cacheKey,
-      () => this.pull(cacheKey, held),
+      // With caching off a list that is no longer fresh is not used at all, not even to ask (G169).
+      () => this.pull(cacheKey, CacheConfig.enabled ? held : undefined),
       () => this.failRequest(budgetTimeoutError())
     );
   }
 
   /**
-   * One round trip. `held` is a list that is no longer fresh; it is used only when a 304 confirms it. With
-   * caching off there is none, because `store` keeps a list no longer than it is fresh.
+   * One round trip. `held` is a list that is no longer fresh; it is used only when a 304 confirms it, and a
+   * 304 confirms it only as the answer to a request that sent its `Last-Modified`.
    */
   private async pull(cacheKey: string, held: HeldList | undefined): Promise<MetAlertsList> {
+    const validator = held?.lastModified;
     let response;
     try {
       response = await this.client.get<MetAlertsResponse>(METALERTS_URL, {
         params: { lang: 'en' },
-        ...(held?.lastModified ? { headers: { 'If-Modified-Since': held.lastModified } } : {})
+        ...(validator ? { headers: { 'If-Modified-Since': validator } } : {})
       });
     } catch (error) {
       this.failRequest(error);
     }
 
-    if (response.status === 304 && held) {
+    if (response.status === 304 && held && validator) {
       return this.store(cacheKey, held, response.headers);
     }
 
-    // A 304 with nothing held has no list in it either, so both are one failure.
+    // Any other 304 says nothing about a list and has none in it, so it is an unreadable answer.
     const list = response.status === 304 ? undefined : readMetAlerts(response.data);
     if (list === undefined) {
       logger.warn('MET Norway warning list not usable', { service: 'MetAlerts', status: response.status });

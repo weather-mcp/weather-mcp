@@ -16,6 +16,7 @@ import { MetAlertsService, METALERTS_MAX_RESPONSE_BYTES } from '../../src/servic
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 
 const START = Date.parse('2026-12-25T21:38:01Z');
 const MINUTE = 60_000;
@@ -27,14 +28,14 @@ const failure = (reason: string): string =>
 const feature = (area: string): object => ({ properties: { area, awareness_level: '2; yellow; Moderate' }, geometry: null });
 
 /** An answer sent now; `minutes` is how far `Expires` lies after `Date`. */
-function answer(data: unknown, { status = 200, minutes = 1, lastModified = LIST_TIME }: { status?: number; minutes?: number; lastModified?: string } = {}): object {
+function answer(data: unknown, { status = 200, minutes = 1, lastModified = LIST_TIME }: { status?: number; minutes?: number; lastModified?: string | null } = {}): object {
   return {
     status,
     data,
     headers: {
       date: new Date(Date.now()).toUTCString(),
       expires: new Date(Date.now() + minutes * MINUTE).toUTCString(),
-      'last-modified': lastModified
+      ...(lastModified === null ? {} : { 'last-modified': lastModified })
     }
   };
 }
@@ -163,6 +164,42 @@ describe('a conditional request', () => {
     expect(mockGet.mock.calls[1][1]).toEqual({ params: { lang: 'en' } });
   });
 
+  it.each([1, 20])('with caching off, not even at the very end of the fresh time (Expires after %s min)', async minutes => {
+    setCaching(false);
+    mockGet.mockImplementation(async () => answer(list('A4'), { minutes }));
+    for (const [past, requests] of [[-1, 1], [0, 2], [1, 2]]) {
+      vi.setSystemTime(START);
+      mockGet.mockClear();
+      const one = service();
+      await names(one);
+      vi.setSystemTime(START + Math.max(5, minutes) * MINUTE + past);
+      await names(one);
+      expect(mockGet.mock.calls, `${past} ms`).toEqual(
+        Array.from({ length: requests }, () => [expect.any(String), { params: { lang: 'en' } }])
+      );
+    }
+  });
+
+  it.each([['a warning', ['A4']], ['nothing', []]])(
+    'a 304 to a request that sent no validator does not renew a held list with %s',
+    async (_name, held) => {
+      mockGet.mockResolvedValueOnce(answer(list(...held), { lastModified: null }));
+      const one = service();
+      await names(one);
+      wait(6);
+      // Twice: the first failure left the list as stale as it was.
+      for (const requests of [2, 3]) {
+        mockGet.mockResolvedValueOnce(answer('', { status: 304 }));
+        await expect(one.getWarnings()).rejects.toThrow(failure('unreadable answer'));
+        expect(mockGet).toHaveBeenCalledTimes(requests);
+        expect(mockGet.mock.calls[requests - 1][1]).toEqual({ params: { lang: 'en' } });
+        wait(1);
+      }
+      mockGet.mockResolvedValueOnce(answer(list('B4')));
+      expect(await names(one)).toEqual(['B4']);
+    }
+  );
+
   it('a 304 with nothing held is a failure, not an empty list', async () => {
     mockGet.mockResolvedValue(answer(list('sentinel'), { status: 304 }));
     await expect(service().getWarnings()).rejects.toThrow(failure('unreadable answer'));
@@ -228,11 +265,18 @@ describe('a failure', () => {
   });
 });
 
-it('501 entries: 500 kept, the flag set, and one security event', async () => {
-  mockGet.mockResolvedValue(answer(list(...Array.from({ length: 501 }, (_value, index) => `area ${index}`))));
+it('one whole answer as MET Norway served it', async () => {
+  mockGet.mockResolvedValue(answer(recordedMetAlertsBody()));
   const read = await service().getWarnings();
-  expect([read.entries.length, read.trimmed]).toEqual([500, true]);
+  expect([read.entries.length, read.trimmed, read.updated]).toEqual([21, false, '2026-12-25T21:37:29+00:00']);
+  expect(read.entries.map(entry => entry.area)).toEqual(expect.arrayContaining(['A4', 'A5', 'B4', 'Forties']));
+});
+
+it('5001 entries: 5000 kept, the flag set, and one security event', async () => {
+  mockGet.mockResolvedValue(answer(list(...Array.from({ length: 5001 }, (_value, index) => `area ${index}`))));
+  const read = await service().getWarnings();
+  expect([read.entries.length, read.trimmed]).toEqual([5000, true]);
   expect(vi.mocked(logger.warn).mock.calls).toEqual([
-    ['MET Norway warning list exceeds max entries', { service: 'MetAlerts', maxEntries: 500, securityEvent: true }]
+    ['MET Norway warning list exceeds max entries', { service: 'MetAlerts', maxEntries: 5000, securityEvent: true }]
   ]);
 });

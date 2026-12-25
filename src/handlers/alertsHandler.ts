@@ -1242,11 +1242,15 @@ function metAlertsTime(iso: string | undefined): string | undefined {
   return formatPublishedTime(iso?.replace(/(T[\d:.]+)\+00:?00$/, '$1Z'));
 }
 
-/** The published title; without one, the event, the area and the times, so that no entry is a blank line. */
+/**
+ * The published title; without one, the event, the area and the times, so that no entry is a blank line.
+ * An entry that is in force although it was sent as a cancellation is marked.
+ */
 function metAlertsTitle(entry: MetAlertsEntry): string {
+  const mark = entry.sentAsCancel ? ' (sent as a cancellation)' : '';
   const title = singleLineText(entry.title);
   if (title) {
-    return title;
+    return title + mark;
   }
   const from = metAlertsTime(entry.from);
   const until = metAlertsTime(entry.expires);
@@ -1255,7 +1259,7 @@ function metAlertsTitle(entry: MetAlertsEntry): string {
     singleLineText(entry.area),
     from && `from ${from}`,
     until && `until ${until}`
-  ].filter(Boolean).join(', ');
+  ].filter(Boolean).join(', ') + mark;
 }
 
 /** "Orange: 1 | Yellow: 2", in the order of the list. */
@@ -1295,7 +1299,7 @@ function metAlertsBlock(entry: MetAlertsEntry, detail: Detail): string {
   let output = `${mark} **${singleLineText(entry.event) ?? 'Weather warning'}**${level}\n\n---\n`;
 
   const line = (label: string, value: string | undefined): string => (value ? `**${label}:** ${value}\n` : '');
-  output += line('Headline', singleLineText(entry.title));
+  output += line('Headline', singleLineText(entry.title) || entry.sentAsCancel ? metAlertsTitle(entry) : undefined);
   output += `**Severity:** ${severity ?? 'Unknown'} | **Certainty:** ${singleLineText(entry.certainty) ?? 'Unknown'}\n`;
   output += line('Area', singleLineText(entry.area));
   output += line('From', metAlertsTime(entry.from));
@@ -1356,7 +1360,10 @@ async function handleMetAlerts(
 
   output += over.length > 0
     ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point**\n\n`
-    : unservedPlaceHeadline('weather alert');
+    : list.trimmed
+      // The entries that were not read could be the ones for this point, so the cut never says "none found" (G8).
+      ? `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n`
+      : unservedPlaceHeadline('weather alert');
 
   if (uncertain.length > 0) {
     output += `**Area uncertain (may apply here):** ${metAlertsColourCounts(uncertain)}\n\n`;
@@ -1387,7 +1394,7 @@ async function handleMetAlerts(
     }
 
     if (around.length > 0) {
-      output += `**In force around ${place.name}, not drawn over this point:**\n`;
+      output += `**In force or announced around ${place.name}, not drawn over this point:**\n`;
       output += metAlertsLines(around, METALERTS_LINE_CAP - uncertainShown);
     }
     if (ended.length > 0) {

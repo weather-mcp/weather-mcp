@@ -3,7 +3,8 @@
  *
  * Contract data, so nothing is dropped without a word. A damaged entry stays an entry, an entry whose
  * outline cannot be used goes to a group of its own, and an entry is out of force only on a known sign:
- * the level green, the type `Cancel`, or one of the four CAP words for a message that is not real.
+ * the level green, or one of the four CAP words for a message that is not real. The type `Cancel` alone
+ * is not one (G371): such an entry stays in force and is marked.
  *
  * An end arrives as a green `Update` that can still have the severity `Severe`, so the colour decides
  * and the severity does not (recorded 2026-12-25: 13 of 568 entries, all "cancelled" or "downgraded").
@@ -16,7 +17,7 @@ import { capTestWord } from './capTestWord.js';
 import { pointInAnyRing, type Ring } from './pointInPolygon.js';
 
 /** The most entries that are read. The 30-day list had 568; the list that is read had 21. */
-export const METALERTS_MAX_FEATURES = 500;
+export const METALERTS_MAX_FEATURES = 5000;
 
 export type MetAlertsColour = 'red' | 'orange' | 'yellow' | 'green';
 
@@ -37,6 +38,8 @@ export interface MetAlertsEntry {
   /** The end of the interval. Named as `compareByColourThenSeverity` reads it. */
   expires?: string;
   state: 'inForce' | 'ended' | 'test';
+  /** In force by its level, although its type is `Cancel`. */
+  sentAsCancel?: true;
   /** The usable outer rings, `[lat, lon]`. */
   rings: readonly Ring[];
   /** Whether every part of the outline could be used, and there was at least one. */
@@ -101,7 +104,48 @@ function stateOf(properties: Record<string, unknown>, colour: MetAlertsColour | 
   if (capTestWord(properties.status) !== undefined) {
     return 'test';
   }
-  return colour === 'green' || properties.type === 'Cancel' ? 'ended' : 'inForce';
+  return colour === 'green' ? 'ended' : 'inForce';
+}
+
+type Position = Ring[number];
+
+/**
+ * Whether `point` is on the line through `a` and `b`, but for rounding. Decimal coordinates are not exact in
+ * binary, so the midpoint of a sloping edge can miss the line by a last digit. Each difference of two
+ * coordinates is wrong by about one rounding step of the larger one, so the slack is a few such steps times
+ * the length: less than a millimetre on the ground.
+ */
+function onLine([lat, lon]: Position, a: Position, b: Position): boolean {
+  const dLat = b[0] - a[0];
+  const dLon = b[1] - a[1];
+  const size = Math.max(Math.abs(lat), Math.abs(lon), Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1]));
+  const slack = 4 * Number.EPSILON * size * (Math.abs(dLat) + Math.abs(dLon));
+  return Math.abs(dLon * (lat - a[0]) - dLat * (lon - a[1])) <= slack;
+}
+
+/** Whether the point is on an edge of the ring. `pointInRing` accepts exact equality only. */
+function onEdge(point: Position, ring: Ring): boolean {
+  const between = (value: number, one: number, other: number): boolean =>
+    value >= Math.min(one, other) && value <= Math.max(one, other);
+  return ring.some((a, index) => {
+    const b = ring[(index + 1) % ring.length];
+    return between(point[0], a[0], b[0]) && between(point[1], a[1], b[1]) && onLine(point, a, b);
+  });
+}
+
+/** Whether all positions are on one line, so that the ring has no area. True for fewer than three places. */
+function isCollapsed(ring: Ring): boolean {
+  const first = ring[0];
+  let far = first;
+  let best = 0;
+  for (const point of ring) {
+    const distance = Math.abs(point[0] - first[0]) + Math.abs(point[1] - first[1]);
+    if (distance > best) {
+      best = distance;
+      far = point;
+    }
+  }
+  return ring.every(point => onLine(point, first, far));
 }
 
 /** One outer ring from GeoJSON's `[lon, lat]` to `[lat, lon]`; undefined when any position cannot be used. */
@@ -120,7 +164,7 @@ function readRing(value: unknown): Ring | undefined {
     }
     ring.push([lat, lon]);
   }
-  return new Set(ring.map(point => point.join())).size < 3 ? undefined : ring;
+  return isCollapsed(ring) ? undefined : ring;
 }
 
 /** The outer rings only. A hole is not subtracted, which is the cautious side; none was seen. */
@@ -139,6 +183,7 @@ function readEntry(value: unknown): MetAlertsEntry {
   const interval = record(feature.when).interval;
   const times: unknown[] = Array.isArray(interval) ? interval : [];
   const colour = colourOf(properties);
+  const state = stateOf(properties, colour);
   return {
     title: text(properties.title),
     event: text(properties.eventAwarenessName) ?? text(properties.event),
@@ -151,7 +196,8 @@ function readEntry(value: unknown): MetAlertsEntry {
     colour,
     from: text(times[0]),
     expires: text(times[1]),
-    state: stateOf(properties, colour),
+    state,
+    ...(state === 'inForce' && properties.type === 'Cancel' ? { sentAsCancel: true } : {}),
     ...readOutline(feature.geometry)
   };
 }
@@ -192,7 +238,9 @@ export function groupMetAlerts(
 ): MetAlertsGroups {
   const groups: MetAlertsGroups = { over: [], uncertain: [], around: [], ended: [] };
   for (const entry of entries) {
-    const where = pointInAnyRing(latitude, longitude, entry.rings)
+    const over =
+      pointInAnyRing(latitude, longitude, entry.rings) || entry.rings.some(ring => onEdge([latitude, longitude], ring));
+    const where = over
       ? 'over'
       : !entry.outlineComplete
         ? 'uncertain'
