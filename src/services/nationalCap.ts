@@ -842,6 +842,77 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // 2 of the 580 documents of 2025 and 2026, one in each language, are new warnings that expired before
     // they were sent.
     discloseImpossibleExpiry: true
+  },
+  cm: {
+    name: 'Cameroon',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/cm-meteo-fr/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas were not tested against towns, so they are not trusted. The area text can be wrong
+    // too: one warning for the West had the area "Adamawa, East, Center and South".
+    polygonSource: 'none',
+    preferLanguage: 'fr',
+    publisher: 'Cameroon National Meteorology Department',
+    attribution: 'Cameroon National Meteorology Department, via its public CAP feed (public domain)',
+    // As for `bw`, here and in the row below: the WMO register lists the exact index URL of each edition, and
+    // the path prefix is the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/cm-meteo-fr/'],
+    // Neither language is complete: in 2025 and 2026 a warning was in force in English only for 146 hours, and
+    // in French only for 1,058 (read 2026-12-25). `matchTranslations` is left out: two pairs have equal times,
+    // and one of them has the hazard code of another event. The register names a third feed, in Hausa
+    // (`cm-meteo-ha`), which has held nothing since July 2022, so it is not read.
+    languageName: 'French',
+    languageFeeds: [
+      {
+        language: 'en',
+        languageName: 'English',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/cm-meteo-en/rss.xml',
+        allowedPathPrefixes: ['/cm-meteo-en/']
+      }
+    ],
+    // Public domain. Largest document 7 KB, longest ring 163 points and no stated request rate, so no window,
+    // bound or rate is set. The feed has messages in every month of the year, so a quiet list means quiet.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text can name other regions than the description does.
+    descriptionAtStandard: true,
+    // One of the 128 documents is a new warning that expired before it was sent (2025-05-17).
+    discloseImpossibleExpiry: true
+  },
+  eg: {
+    name: 'Egypt',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/eg-ema-en/rss.xml',
+    indexKind: 'rss',
+    // As for `cm`: not tested, so not trusted. The area text can be only "Most parts of Egypt".
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Egyptian Meteorological Authority',
+    attribution: 'Egyptian Meteorological Authority, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/eg-ema-en/'],
+    // A warning was in force in Arabic only for 350 hours of 2025 and 2026 (read 2026-12-25).
+    // `matchTranslations` is left out: no pair has equal times, because each edition is typed by hand.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ar',
+        languageName: 'Arabic',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/eg-ema-ar/rss.xml',
+        allowedPathPrefixes: ['/eg-ema-ar/']
+      }
+    ],
+    // Public domain. 30 documents of 5 KB at most, longest ring 26 points and no stated request rate, so no
+    // window, bound or rate is set. None expired before it was sent. Some Arabic ones of January 2025 and
+    // January 2026 have the summer label +03:00, so they ended one hour early. All since February 2026 have
+    // +02:00.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is broad, and the description names the places and the days.
+    descriptionAtStandard: true,
+    // The feed was silent from 2026-03-13 to 2026-07-30 and from 2026-08-12 to 2026-12-12, so its silence
+    // does not show that nothing is in force.
+    withholdAllClear:
+      'The Egyptian Meteorological Authority sends few warnings through this feed, so a warning can be missing here.'
   }
 };
 
