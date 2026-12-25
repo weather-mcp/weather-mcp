@@ -25,9 +25,10 @@
  * `CORRECTED` (`WARK05` 2280 and `WARK04` 5472, 2026-12-24). It then replaces only the earlier
  * messages with that serial, never itself, or the warning in force would leave the answer.
  *
- * An extension that starts later than the warning it names replaces it only from its own start.
- * Until then the original is in effect to its own end; an extension cancelled before it starts
- * never replaces it. Every extension seen so far (15, December 2026) kept the original's start.
+ * An extension replaces only what was issued before it, and one that starts later than the warning
+ * it names replaces that only from its own start. Until then the original is in effect to its own
+ * end; an extension cancelled before it starts never replaces it. Every extension seen so far (15,
+ * December 2026) kept the original's start.
  *
  * A cancellation of a watch or a warning removes only what was issued before it, because NOAA can
  * use a serial again. For an alert or a summary it removes every message with the serial: those
@@ -131,7 +132,7 @@ export interface SwpcWatch extends SwpcRecordBase {
 export interface SwpcCancel extends SwpcRecordBase {
   kind: 'cancel';
   family: SwpcCancelFamily;
-  /** Removes `(code, cancelSerial)`. */
+  /** Names `(code, cancelSerial)`; a watch or warning only as issued before this (`swpcInEffect`). */
   cancelSerial: number;
   /**
    * Alert and summary cancels only: the single-line headline after the `CANCEL …:` marker (the
@@ -480,11 +481,10 @@ function issuedAfter(a: SwpcRecordBase, b: SwpcRecordBase): boolean {
 }
 
 /**
- * True when the extension `e` replaces the warning `w` that it names. Under the same serial (a
- * corrected extension) only the later of the two replaces, so none replaces itself. An extension
- * that starts later than `w` replaces it only from its own start, and never when it was cancelled
- * before that. One older than a cancellation of `w`'s serial says nothing about a `w` issued again
- * after that cancellation.
+ * True when the extension `e` replaces the warning `w` that it names. It replaces only what was
+ * issued before it, so a corrected extension under its own serial never replaces itself, and a
+ * warning issued again later stays. An extension that starts later than `w` replaces it only from
+ * its own start, and never when it was cancelled before that.
  */
 function replaces(
   e: SwpcWarning,
@@ -492,8 +492,7 @@ function replaces(
   nowMs: number,
   cancelsOf: (m: SwpcRecordBase) => SwpcCancel[]
 ): boolean {
-  if (e.serial === w.serial && !issuedAfter(e, w)) return false;
-  if (cancelsOf(w).some((c) => issuedAfter(c, e) && issuedAfter(w, c))) return false;
+  if (!issuedAfter(e, w)) return false;
   if (e.validFromMs <= w.validFromMs) return true;
   return e.validFromMs <= nowMs && !cancelsOf(e).some((c) => issuedAfter(c, e) && c.issueMs < e.validFromMs);
 }

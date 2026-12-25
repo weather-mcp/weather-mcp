@@ -1114,6 +1114,13 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
       expect(list([second, middle, first], at(18))).toEqual({ now: [102], later: [] });
     });
 
+    it('a chain whose second extension starts with the first: the original stays until then', () => {
+      const middle = extension('WARK04', 101, T('0600'), 100, T('1200'), T('1800'));
+      const second = extension('WARK04', 102, T('0700'), 101, T('1200'), T('2359'));
+      expect(list([second, middle, first], at(8))).toEqual({ now: [100], later: [102] });
+      expect(list([second, middle, first], at(12))).toEqual({ now: [102], later: [] });
+    });
+
     it('a corrected extension that starts later replaces its first issue from its own start', () => {
       const wrong = extension('WARK04', 101, T('0100'), 100, T('0000'), T('1200'));
       const fixed = extension('WARK04', 101, T('0200'), 101, T('1000'), T('2359'));
@@ -1138,6 +1145,8 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
     it('cancelled after its start, it had replaced the original', () => {
       const early = extension('WARK04', 101, T('0400'), 100, T('0600'), T('2359'));
       expect(list([cxl(102, T('0800'), 101), early, first], at(9))).toEqual({ now: [], later: [] });
+      // In the minute of its start counts as after it.
+      expect(list([cxl(102, T('0600'), 101), early, first], at(9))).toEqual({ now: [], later: [] });
     });
   });
 
@@ -1171,6 +1180,8 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
       expect(list([newer, again, cancelled, first], at(6)).now).toEqual([104]);
       const older = extension('WARK04', 101, T('0100'), 100, T('0000'), T('0600'));
       expect(list([again, cancelled, older, first], at(7)).now).toEqual([100]);
+      // Only the extension was cancelled; the warning is then issued again.
+      expect(list([again, cxl(102, T('0300'), 101), older, first], at(7)).now).toEqual([100]);
     });
 
     it('a cancellation under another code removes nothing', () => {
