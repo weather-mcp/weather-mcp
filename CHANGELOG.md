@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.102.5] - 2026-12-24
+
 ### Changed
 
 - **Internal: the npm package is now published from a job of its own.** One job builds, tests and packs it, and a second one publishes that same file. No change to the published package.
@@ -4983,7 +4985,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...HEAD
+[1.102.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...v1.102.5
 [1.102.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...v1.102.4
 [1.102.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...v1.102.3
 [1.102.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...v1.102.2
