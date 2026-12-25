@@ -38,12 +38,12 @@ import {
   dropOpenDays,
   hoursOfDate,
   keepLocalDays,
-  knowsRulesOf,
   localLabel,
   openDayNote,
   planPastRequest,
   type PastRequest,
 } from '../utils/pastClock.js';
+import { knowsRulesOf } from '../utils/zoneRules.js';
 import {
   formatNamedDateTimeInZone,
   formatWallClockDate,

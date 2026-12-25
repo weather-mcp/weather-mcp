@@ -13,6 +13,7 @@ import type { OpenMeteoDailyData, OpenMeteoHistoricalResponse } from '../types/o
 import { finiteSampleAt } from './finiteSample.js';
 import { formatWallClockDate } from './timezone.js';
 import { UNREADABLE_TIMES, isReadable } from './unfinishedDay.js';
+import { knowsRulesOf } from './zoneRules.js';
 
 /** Consecutive dates that began in the same offset, both ends included. */
 export interface PastPeriod {
@@ -45,29 +46,6 @@ export const ANSWER_MISMATCH =
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-
-/**
- * The zones whose rules changed not long ago, and the first zone data that knows it. A Node carries the data of
- * its build, and one that supports this server can be older. The archive's own offset is right there, so such a
- * Node must not replace it with its own. Vancouver, Edmonton and Winnipeg stayed on summer time after
- * 1 November 2026, Morocco went to UTC in September 2026, Paraguay stayed on summer time from March 2025.
- */
-const ZONE_DATA_NEEDED: Readonly<Record<string, string>> = {
-  'America/Vancouver': '2026e',
-  'America/Edmonton': '2026e',
-  'America/Yellowknife': '2026e',
-  'America/Inuvik': '2026e',
-  'America/Winnipeg': '2026e',
-  'Africa/Casablanca': '2026e',
-  'Africa/El_Aaiun': '2026e',
-  'America/Asuncion': '2025a',
-};
-
-/** Whether zone data of this version (`process.versions.tz`, `2026a`) has the present rules of the zone. */
-export function knowsRulesOf(zone: string, zoneData: string | undefined): boolean {
-  const needed = Object.hasOwn(ZONE_DATA_NEEDED, zone) ? ZONE_DATA_NEEDED[zone] : undefined;
-  return needed === undefined || (zoneData !== undefined && /^\d{4}[a-z]$/.test(zoneData) && zoneData >= needed);
-}
 
 /** Every calendar date from `startDate` to `endDate` (`YYYY-MM-DD`), both included. */
 function datesBetween(startDate: string, endDate: string): string[] {
