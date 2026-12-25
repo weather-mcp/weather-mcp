@@ -163,7 +163,7 @@ function noteOnly(list: string): string {
 const NOTHING_TO_SHOW =
   '\n*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. See the wind in the forecast above, and call get_alerts for official warnings.*\n';
 const NOT_RETRIEVED =
-  '\n*Note: Severe weather probability data could not be retrieved right now; try again later.*\n';
+  '\n*Note: Severe weather probability data could not be retrieved right now; try again later. This is not an all-clear. Call get_alerts for official warnings.*\n';
 
 const ALL_FOUR = 'thunderstorms; wind gusts; tropical storm winds; hurricane-force winds';
 const THUNDER_8 = '🌤️ **Thunderstorms:** 8% chance';

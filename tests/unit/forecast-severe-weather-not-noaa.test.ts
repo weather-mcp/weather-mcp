@@ -23,7 +23,7 @@ const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const ST_LOUIS = { latitude: 38.3, longitude: -90.0 };
 
 const LINE =
-  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
+  '*Severe weather chances (`include_severe_weather`) come only with the official forecast of the National Weather Service (NWS), and this answer does not use it, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
 
 type Fn = (...args: unknown[]) => unknown;
 interface Services {
@@ -335,7 +335,7 @@ describe('get_forecast include_severe_weather: a forecast that is not from NOAA'
     ['auto', 'the section', resolves(THUNDER_GRID), '⚡ **Thunderstorms:** 30% chance'],
     ['noaa', 'the section', resolves(THUNDER_GRID), '⚡ **Thunderstorms:** 30% chance'],
     ['auto', 'the note of a failed grid read', rejects(new Error('grid down')),
-      '*Note: Severe weather probability data could not be retrieved right now; try again later.*'],
+      '*Note: Severe weather probability data could not be retrieved right now; try again later. This is not an all-clear. Call get_alerts for official warnings.*'],
   ] as const)('leaves the line out of a NOAA answer, source %s: %s', async (source, _label, grid, printed) => {
     const text = await answer({ now: '2026-09-11T12:00:00Z', args: { ...SEATTLE, source }, services: noaaServices(grid) }, true);
     expect(text).toContain(printed);

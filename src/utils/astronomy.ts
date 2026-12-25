@@ -295,3 +295,19 @@ export function formatNextQuarters(quarters: NextMoonQuarters, timezone: string)
     dt.setZone(timezone).toLocaleString({ month: 'short', day: 'numeric' });
   return `**Next full moon:** ${fmt(quarters.nextFull)} · **Next new moon:** ${fmt(quarters.nextNew)}\n`;
 }
+
+/**
+ * The one sun line of a day on which the sun does not cross the horizon, or null for every other day.
+ *
+ * Open-Meteo sends no "none" there, but local midnights: `00:00` of the date twice when the sun stays
+ * down, and `00:00` of the date and of the next date when it stays up (339 polar days of five
+ * places, 2026-12-24). Any other pair, one missing or unreadable time included, is not such a day.
+ */
+export function polarSunLine(sunrise: unknown, sunset: unknown): string | null {
+  if (typeof sunrise !== 'string' || typeof sunset !== 'string' || !sunrise.endsWith('T00:00') || !sunset.endsWith('T00:00')) {
+    return null;
+  }
+  const days = (Date.parse(`${sunset}Z`) - Date.parse(`${sunrise}Z`)) / 86_400_000;
+  if (days === 0) return '**Sunrise / Sunset:** none, the sun stays below the horizon all day\n';
+  return days === 1 ? '**Sunrise / Sunset:** none, the sun stays above the horizon all day\n' : null;
+}

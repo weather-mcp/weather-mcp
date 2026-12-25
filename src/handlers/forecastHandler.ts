@@ -31,6 +31,7 @@ import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
 import { buildMalaysiaForecastSection, type MalaysiaForecastDeps } from './malaysiaForecastSection.js';
 import { buildCityForecastSection, type CityForecastDeps } from './cityForecastSection.js';
 import {
+  holdsFrostbiteLine,
   renderThermalStressByDay,
   resolveForecastThermalStress,
   resolveNoaaForecastThermalStress,
@@ -85,6 +86,7 @@ import {
   computeDayAstronomy,
   nextMoonQuarters,
   formatAstronomyBlock,
+  polarSunLine,
   formatNextQuarters,
 } from '../utils/astronomy.js';
 import { isInUS } from '../utils/geography.js';
@@ -203,7 +205,7 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
  * (G53), and gives no tip to force `source: "noaa"`, which fails in American Samoa.
  */
 function severeNotNoaaNote(): string {
-  return `*Severe weather chances (\`include_severe_weather\`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. ${alertsToolPointer('notNoaaForecast')}*`;
+  return `*Severe weather chances (\`include_severe_weather\`) come only with the official forecast of the National Weather Service (NWS), and this answer does not use it, so none are shown. That is not an all-clear. ${alertsToolPointer('notNoaaForecast')}*`;
 }
 
 /**
@@ -1346,7 +1348,7 @@ async function formatNOAAForecast(
   // pairs and its hourly product at ~156 hours, both shorter than the 16 days
   // `days` accepts — so a request can exceed the source's horizon, and the
   // disclosure line below reports that from the response rather than from a
-  // constant. `isDaytime` is required on ForecastPeriod, so no null guard.
+  // constant. A period with no `isDaytime` counts as no day, so the line needs a day.
   // An entry that is no object is no period.
   const publishedPeriods = entries.filter(isPeriodObject);
   const deliveredDays = publishedPeriods.filter(p => p.isDaytime).length;
@@ -1430,9 +1432,9 @@ async function formatNOAAForecast(
   // published. Not gated on `detail` — the horizon is a fact about the upstream
   // product, invariant under verbosity — and every number comes from the
   // response, so if NOAA ever extends either product the line says the new
-  // number with no code change.
+  // number with no code change. With no day flag at all there is no number to give.
   const hourlyHorizonShort = granularity === 'hourly' && deliveredHours < days * 24;
-  if (granularity !== 'hourly' && deliveredDays < days) {
+  if (granularity !== 'hourly' && deliveredDays > 0 && deliveredDays < days) {
     output += `*NOAA publishes a ${deliveredDays}-day forecast; showing all ${deliveredDays} of the ${days} days requested. For a longer horizon use source: "openmeteo".*\n\n`;
   } else if (hourlyHorizonShort) {
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
@@ -1542,11 +1544,15 @@ async function formatNOAAForecast(
       output += `${period.detailedForecast}\n\n`;
     }
 
-    // Thermal-stress lines: once per local date, after the date's first period
+    // Thermal-stress lines: once per local date, after the date's first period, or after its day
     if (thermalLines.size > 0 && granularity === 'daily' && period.startTime) {
       const thermalDate = DateTime.fromISO(period.startTime, { zone: timezone }).toISODate();
       const text = thermalDate ? thermalLines.get(thermalDate) : undefined;
-      if (thermalDate && text && !thermalDatesRendered.has(thermalDate)) {
+      // After midnight the first period of a date is the end of a night, and the heat comes in the day below it.
+      const waitsForDay = period.isDaytime === false && text !== undefined && !holdsFrostbiteLine(text) &&
+        periods.slice(periodIndex + 1).some(later => later.isDaytime === true && hasPeriodStart(later) &&
+          DateTime.fromISO(later.startTime, { zone: timezone }).toISODate() === thermalDate);
+      if (thermalDate && text && !waitsForDay && !thermalDatesRendered.has(thermalDate)) {
         thermalDatesRendered.add(thermalDate);
         output += `${text}\n`;
       }
@@ -1599,7 +1605,7 @@ async function formatNOAAForecast(
     }
     if (severeFailed) {
       // If severe weather data is unavailable, just note it without failing the whole request
-      output += `\n*Note: Severe weather probability data could not be retrieved right now; try again later.*\n`;
+      output += `\n*Note: Severe weather probability data could not be retrieved right now; try again later. This is not an all-clear. ${alertsToolPointer('severeWeatherFailed')}*\n`;
     } else if (severeWeatherSection) {
       output += `\n${severeWeatherSection}`;
     }
@@ -2286,7 +2292,8 @@ async function formatOpenMeteoForecast(
   const timezone = granularity === 'hourly' && forecast.hourly
     ? forecast.timezone
     : readableTimezone(forecast.timezone, latitude, longitude);
-  output += `**Timezone:** ${timezone}\n`;
+  // With no zone text at all the header names the guess. A name that cannot be read prints as it came.
+  output += `**Timezone:** ${hasText(timezone) ? timezone : readableTimezone(timezone, latitude, longitude)}\n`;
   const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
   output += `**Forecast Days:** ${shown}\n\n`;
   output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
@@ -2428,12 +2435,16 @@ async function formatOpenMeteoForecast(
       }
 
       // Include sunrise/sunset data with timezone
-      if (daily.sunrise?.[i]) {
+      const noSunTimes = polarSunLine(daily.sunrise?.[i], daily.sunset?.[i]);
+      if (noSunTimes !== null) {
+        output += noSunTimes;
+      }
+      if (noSunTimes === null && daily.sunrise?.[i]) {
         const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: timezone });
         output += `**Sunrise:** ${formatLuxonTime(sunrise, prefs)}\n`;
       }
 
-      if (daily.sunset?.[i]) {
+      if (noSunTimes === null && daily.sunset?.[i]) {
         const sunset = DateTime.fromISO(daily.sunset[i], { zone: timezone });
         output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
       }

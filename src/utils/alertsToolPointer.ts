@@ -31,6 +31,11 @@ const POINTERS = {
     on: 'call get_alerts for official warnings.',
     off: 'check https://www.weather.gov for official warnings.',
   },
+  /** The note of the same option when the chances could not be read. The words start a sentence. */
+  severeWeatherFailed: {
+    on: 'Call get_alerts for official warnings.',
+    off: 'Check https://www.weather.gov for official warnings.',
+  },
   /** The same option on a forecast that is not NOAA's: any country, so no US address. */
   notNoaaForecast: {
     on: 'Call get_alerts for official warnings.',

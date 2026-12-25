@@ -119,7 +119,7 @@ function gridOf(chances: 'zero' | 'thunder only'): { properties: Props } {
   return { properties };
 }
 
-function noaaFake(options: { alerts?: Props[]; grid?: 'zero' | 'thunder only'; empty?: true } = {}): NOAAService {
+function noaaFake(options: { alerts?: Props[]; grid?: 'zero' | 'thunder only' | 'fails'; empty?: true } = {}): NOAAService {
   const forecast = {
     properties: {
       units: 'us',
@@ -161,6 +161,7 @@ function noaaFake(options: { alerts?: Props[]; grid?: 'zero' | 'thunder only'; e
     },
     getGridpointData: async () => {
       if (options.grid === undefined) throw new Error('not needed');
+      if (options.grid === 'fails') throw new Error('the read failed');
       return gridOf(options.grid);
     },
     getGridpointDataByCoordinates: async () => {
@@ -311,8 +312,10 @@ const CAVEAT =
 const NOTHING_TO_SHOW = '*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ';
 const OTHERS_UNKNOWN =
   '*NWS gives no usable probability here for: wind gusts; tropical storm winds; hurricane-force winds. That means unknown, not zero. ';
+const NOT_RETRIEVED =
+  '*Note: Severe weather probability data could not be retrieved right now; try again later. This is not an all-clear. ';
 const NOT_NOAA =
-  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. ';
+  '*Severe weather chances (`include_severe_weather`) come only with the official forecast of the National Weather Service (NWS), and this answer does not use it, so none are shown. That is not an all-clear. ';
 const ONE_REGION =
   "*One region's forecast, separate from the model forecast above; the two can differ. It is not a warning service: ";
 const NO_NOAA_FORECAST =
@@ -392,6 +395,14 @@ const ROWS: Row[] = [
     on: `${OTHERS_UNKNOWN}See the wind in the forecast above, and call get_alerts for official warnings.*`,
     off: `${OTHERS_UNKNOWN}See the wind in the forecast above, and check https://www.weather.gov for official warnings.*`,
     keeps: ['**Thunderstorms:** 8% chance\n'],
+  },
+  {
+    name: 'severe weather after a failed read',
+    now: NOAA_NOW,
+    render: () => usForecast(noaaFake({ grid: 'fails' }), { include_severe_weather: true }),
+    on: `${NOT_RETRIEVED}Call get_alerts for official warnings.*`,
+    off: `${NOT_RETRIEVED}Check https://www.weather.gov for official warnings.*`,
+    keeps: [],
   },
   {
     name: 'severe weather on a forecast that is not NOAA\'s',
@@ -535,7 +546,7 @@ describe('the server instructions', () => {
 /** Files that may name the tool in a text, with the exact number of places and the reason. */
 const ALLOWED: Record<string, number> = {
   // The two texts chosen by the tool list.
-  'utils/alertsToolPointer.ts': 7,
+  'utils/alertsToolPointer.ts': 8,
   // One in the instructions (chosen by the tool list), six in prompts that are hidden with the tool off.
   'server/prompts.ts': 7,
   // The closing line of get_weather_summary: a list of tools, and no pointer to a warning.
