@@ -118,6 +118,39 @@ function hasBearerToken(header: string | undefined): boolean {
   return type.toLowerCase() === 'bearer' && Boolean(token);
 }
 
+const parseJsonBody = express.json({ limit: HTTP_BODY_LIMIT });
+
+/** Give an error of the body parser the `type` that `clientErrorStatus` asks for, when it has none. */
+function markAsClientError(err: object, status: number): void {
+  if (typeof (err as { type?: unknown }).type !== 'string') {
+    Object.assign(err, { type: 'request.unreadable', status });
+  }
+}
+
+/**
+ * express.json, with its two failures that are the caller's fault but do not say so. A body that does not
+ * match its `Content-Encoding` gives an error with a 4xx status and no `type`. A `Content-Type` that
+ * cannot be read makes the parser throw a plain TypeError. Only errors raised by this parser are marked,
+ * so an error of ours that carries a `status` stays a 500.
+ */
+function readJsonBody(req: Request, res: Response, next: NextFunction): void {
+  let handedOn = false;
+  try {
+    parseJsonBody(req, res, (err?: unknown) => {
+      handedOn = true;
+      if (typeof err === 'object' && err !== null) {
+        const { status } = err as { status?: unknown };
+        if (typeof status === 'number' && status >= 400 && status < 500) markAsClientError(err, status);
+      }
+      next(err);
+    });
+  } catch (err) {
+    if (handedOn) throw err; // Not the parser's: a later stage threw through its callback
+    if (err instanceof TypeError) markAsClientError(err, 415);
+    next(err);
+  }
+}
+
 /** A client-side body-parser failure carries a string `type` and a 4xx `status`. */
 function clientErrorStatus(err: unknown): number | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
@@ -192,7 +225,7 @@ export function createHttpApp(deps: HttpAppDeps): express.Express {
   );
 
   // 5. One Server and one transport per request, closed when the response closes.
-  app.post(route, express.json({ limit: HTTP_BODY_LIMIT }), limitBatchToolCalls, async (req: Request, res: Response) => {
+  app.post(route, readJsonBody, limitBatchToolCalls, async (req: Request, res: Response) => {
     // The client is gone: there is nobody to answer, and 'close' has already
     // fired, so nothing below would release a Server.
     if (res.closed) return;
