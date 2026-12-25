@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Internal: the npm package is now published from a job of its own.** One job builds, tests and packs it, and a second one publishes that same file. No change to the published package.
 
+### Fixed
+
+- **Boreholes in England are not river gauges.** The Environment Agency gives 49 groundwater stations the river name "Groundwater Level", so they were counted and listed as river gauges and could push a real one out of the list. They now stand in the section for stations with no river name, marked "not a river level".
+- **Three impossible river levels in England.** Downham Lane read 27.65 m below its own zero, and Penryn Trelawney Park and Ferring Outfall had the same fault. The answer now says that the reading cannot be right and shows no level.
+- **"The nearest river gauge that was found" was not always the nearest.** When no gauge in England is inside the radius, the answer now says that a gauge was found outside it, how far away it is, and that another may be nearer.
+- **Gauges that were not read are now stated.** When the country lookup fails for a point in or near Great Britain, the answer comes from the flood model; it now says that no measured gauge was read and how to ask for them. When an entry in the Agency's list cannot be read, a note says that a nearer gauge may be missing.
+
 ## [1.102.4] - 2026-12-24
 
 ### Changed
