@@ -349,6 +349,158 @@ describe('no amount found: the answer is the one without the section', () => {
   });
 });
 
+describe('a special report with an amount of its own', () => {
+  const OWN = '**Since the last hourly report (an hour at most):**';
+  const END = 'Dec 24, 2026, 9:54 PM EST';
+  const SPECIAL = report('2026-12-25T03:30:00+00:00', { precipitationLastHour: mm(2.3) });
+  const FULL_HOUR = report('2026-12-25T02:54:00+00:00', {
+    precipitationLastHour: mm(8.9), precipitationLast3Hours: mm(12.4),
+  });
+  const ownNote = (age: string): string => `*The amounts with a time are from the station's last hourly report (${age}).*`;
+  const listRequests = (): string[] => requests.filter(url => url.includes('?limit='));
+
+  it.each([
+    ['imperial', '12h', END, ['0.09 in', '0.35 in', '0.49 in']],
+    ['metric', '12h', END, ['2.3 mm', '8.9 mm', '12.4 mm']],
+    ['imperial', '24h', 'Dec 24, 2026, 21:54 EST', ['0.09 in', '0.35 in', '0.49 in']],
+    ['metric', '24h', 'Dec 24, 2026, 21:54 EST', ['2.3 mm', '8.9 mm', '12.4 mm']],
+  ])('%s, %s: its own label, then the full hour', async (units, time_format, end, [own, hour, three]) => {
+    world(SPECIAL, { body: listOf(SPECIAL, FULL_HOUR) });
+    const text = await call({ units, time_format });
+    expect(section(text)).toEqual([
+      HEADING, `${OWN} ${own}`, `**Hour to ${end}:** ${hour}`, `**3 hours to ${end}:** ${three}`,
+      '', ownNote('38 minutes ago'),
+    ]);
+    expect(text).toMatch(/[^\n]\n\n## Recent Precipitation\n/);
+    expect(text).not.toContain('Last Hour');
+    expect(listRequests()).toEqual([LIST_URL]);
+  });
+
+  it('asks whatever the text says', async () => {
+    world(report('2026-12-25T03:30:00+00:00', { precipitationLastHour: mm(2.3), textDescription: 'Cloudy' }), {
+      body: listOf(FULL_HOUR),
+    });
+    expect(section(await call())).toHaveLength(6);
+  });
+
+  it.each([
+    ['a trace', 2.3, 0, ['0.09 in', 'trace']],
+    ['smaller', 2.3, 0.5, ['0.09 in', '0.02 in']],
+    ['larger than a trace of its own', 0, 8.9, ['trace', '0.35 in']],
+  ])('the hourly amount is %s', async (_name, own, hour, [ownText, hourText]) => {
+    world(report('2026-12-25T03:30:00+00:00', { precipitationLastHour: mm(own) }), {
+      body: listOf(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(hour) })),
+    });
+    expect(section(await call())).toEqual([
+      HEADING, `${OWN} ${ownText}`, `**Hour to ${END}:** ${hourText}`, '', ownNote('38 minutes ago'),
+    ]);
+  });
+
+  it('a longer amount of its own keeps its label and stands before the hourly lines', async () => {
+    world(
+      report('2026-12-25T03:48:00+00:00', { precipitationLastHour: mm(2.3), precipitationLast6Hours: mm(24.6) }),
+      { body: listOf(FULL_HOUR) }
+    );
+    vi.setSystemTime(new Date('2026-12-25T03:50:00Z'));
+    expect(section(await call())).toEqual([
+      HEADING, `${OWN} 0.09 in`, '**Last 6 Hours:** 0.97 in',
+      `**Hour to ${END}:** 0.35 in`, `**3 hours to ${END}:** 0.49 in`, '', ownNote('56 minutes ago'),
+    ]);
+  });
+
+  it.each<[string, Answer, number]>([
+    ['the request answers 503', { status: 503 }, 1],
+    ['the list has no features', { body: {} }, 1],
+    ['the list is empty', { body: listOf() }, 0],
+    ['the hourly report has no value', { body: listOf(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(null) })) }, 0],
+  ])('%s: its own line stands alone', async (_name, list, logged) => {
+    world(SPECIAL, list);
+    expect(section(await call())).toEqual([HEADING, `${OWN} 0.09 in`]);
+    expect(listRequests()).toEqual([LIST_URL]);
+    expect(lookupFailures()).toHaveLength(logged);
+  });
+
+  it('the request hangs: its own line stands alone, at 2 s', async () => {
+    world(SPECIAL, 'hang');
+    let text: string | undefined;
+    void runWithToolBudget(55_000, () => call()).then(answer => { text = answer; });
+    await vi.advanceTimersByTimeAsync(1_990);
+    expect(requests).toContain(LIST_URL);
+    expect(text).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(section(text ?? '')).toEqual([HEADING, `${OWN} 0.09 in`]);
+  });
+
+  it('32 s of the call left or less: no request, and its own line stands alone', async () => {
+    world(SPECIAL, { body: listOf(FULL_HOUR) });
+    expect(section(await runWithToolBudget(32_000, () => call()))).toEqual([HEADING, `${OWN} 0.09 in`]);
+    expect(listRequests()).toEqual([]);
+    expect(section(await runWithToolBudget(32_001, () => call()))).toHaveLength(6);
+    expect(listRequests()).toEqual([LIST_URL]);
+  });
+
+  it('91 minutes old: its own label, no request', async () => {
+    vi.setSystemTime(new Date('2026-12-25T05:01:00Z'));
+    world(SPECIAL, { body: listOf(FULL_HOUR) });
+    expect(section(await call())).toEqual([HEADING, `${OWN} 0.09 in`]);
+    expect(requests).not.toContain(LIST_URL);
+  });
+
+  it('no readable time: its own label, although the minute reads 54, and no request', async () => {
+    const undated = report('2026-12-25T02:54:00', { precipitationLastHour: mm(2.3) });
+    world(undated, { body: listOf(FULL_HOUR) });
+    // An undated latest asks for three rows and then walks on to the next station
+    answers['/stations/KAAA/observations?limit=3'] = { body: listOf(undated) };
+    answers['/stations/KBBB/observations/latest'] = { status: 404 };
+    expect(section(await call())).toEqual([HEADING, `${OWN} 0.09 in`]);
+    expect(requests).not.toContain(LIST_URL);
+  });
+
+  it.each([
+    ['later than', '2026-12-25T02:15:00+00:00', '2026-12-25T02:54:00+00:00', '2026-12-25T03:32:00Z', 2],
+    ['earlier than', '2026-12-25T02:15:00+00:00', '2026-12-25T01:54:00+00:00', '2026-12-25T03:00:00Z', 5],
+  ])('an hourly report %s the one shown', async (_name, shown, hourly, clock, lines) => {
+    vi.setSystemTime(new Date(clock));
+    world(report(shown, { precipitationLastHour: mm(2.3) }), {
+      body: listOf(report(hourly, { precipitationLastHour: mm(8.9) })),
+    });
+    const got = section(await call());
+    expect(got[1]).toBe(`${OWN} 0.09 in`);
+    expect(got).toHaveLength(lines);
+    expect(requests).toContain(LIST_URL);
+  });
+
+  it('an hourly report keeps "Last Hour" and makes no request', async () => {
+    world(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(2.3) }), { body: listOf(FULL_HOUR) });
+    expect(section(await call())).toEqual([HEADING, '**Last Hour:** 0.09 in']);
+    expect(listRequests()).toEqual([]);
+  });
+
+  it.each([['Light Rain', 5], ['Cloudy', 0]])('rejected amounts never print: with %s, %i lines', async (textDescription, lines) => {
+    const rejected = { ...mm(2.3), qualityControl: 'X' };
+    world(
+      report('2026-12-25T03:30:00+00:00', {
+        textDescription,
+        precipitationLastHour: rejected, precipitationLast3Hours: rejected, precipitationLast6Hours: rejected,
+      }),
+      { body: listOf(FULL_HOUR) }
+    );
+    const text = await call();
+    expect(text).not.toContain('0.09 in');
+    expect(section(text)).toHaveLength(lines);
+    expect(text.includes(note('38 minutes ago'))).toBe(lines > 0);
+    expect(listRequests()).toEqual(lines > 0 ? [LIST_URL] : []);
+  });
+
+  it('stands once in a summary', async () => {
+    world(SPECIAL, { body: listOf(FULL_HOUR) });
+    const text = await call({ include: ['current'], source: undefined }, handleGetWeatherSummary);
+    expect(text.split(HEADING)).toHaveLength(2);
+    expect(text.split(OWN)).toHaveLength(2);
+    expect(text).toContain(`**Hour to ${END}:** 0.35 in`);
+  });
+});
+
 describe('NOAAService.getObservations', () => {
   const cacheEnabled = CacheConfig.enabled;
   const setCache = (enabled: boolean): void => {
