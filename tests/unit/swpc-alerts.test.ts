@@ -1184,6 +1184,16 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
       expect(list([again, cxl(102, T('0300'), 101), older, first], at(7)).now).toEqual([100]);
     });
 
+    it('an extension issued again after its own cancellation replaces the original', () => {
+      const cancelled = extension('WARK04', 101, T('0100'), 100, T('0600'), T('2200'));
+      const reissued = extension('WARK04', 101, T('0400'), 100, T('0600'), T('2359'));
+      const log = [reissued, cxl(103, T('0300'), 101), cancelled, first];
+      expect(list(log, at(5))).toEqual({ now: [100], later: [101] });
+      expect(list(log, at(6))).toEqual({ now: [101], later: [] });
+      expect(list(log, at(7))).toEqual({ now: [101], later: [] });
+      expect(swpcInEffect(parseSwpcAlerts(log), at(7)).warnings.map((w) => w.endMs)).toEqual([at(23, 59)]);
+    });
+
     it('a cancellation under another code removes nothing', () => {
       expect(list([cxl(102, T('0300'), 100, 'WARK05'), first], at(5)).now).toEqual([100]);
     });
@@ -1250,6 +1260,7 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
     it.each([
       ['at the named minute', at(12), [100]],
       ['59 s after it', at(12, 0, 59), [100]],
+      ['one millisecond before that minute ends', at(12, 1) - 1, [100]],
       ['60 s after it', at(12, 1), []]
     ])('%s', (_label, nowMs, expected) => {
       expect(list([first], nowMs).now).toEqual(expected);
