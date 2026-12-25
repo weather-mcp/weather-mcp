@@ -1,6 +1,6 @@
 /**
  * A national CAP refresh ends at its 40 s deadline by the clock, also when the timer that marks the
- * deadline is late (a busy event loop, G293). No new document or polygon starts after it, a warning
+ * deadline is late (a busy event loop, G293). No further document or polygon is taken up after it, a warning
  * that has already loaded is still shown, and a list cut short behind an index retry is not cached.
  *
  * The timers are fake and are not advanced in the clock rows: only `performance.now` moves, inside a

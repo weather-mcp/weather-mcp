@@ -5,8 +5,8 @@
  *
  * The field is set on copies of shipped entries, which are put back after each test, because the
  * renderer reads the shipped map (G225): Botswana (one language), Qatar (two languages), New Zealand
- * (areas are read, and it has remote places) and Mexico (warnings drawn elsewhere are listed). Each
- * row runs with the field and without it. Without it, the answer must have no trace of the rule.
+ * (areas are read, and it has remote places), Mexico (warnings drawn elsewhere are listed) and
+ * Argentina (a warning that names Tierra del Fuego is listed there). Each row runs with the field and without it. Without it, the answer must have no trace of the rule.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -29,14 +29,15 @@ const REASON = 'This publisher sends few warnings, so a warning can be missing h
 const NOTE = `⚠️ *${REASON} This is not a complete list.*`;
 const HEADLINE = 'ℹ️ **No active weather alert found for this point. This is not an all-clear.**';
 
-type Code = 'bw' | 'qa' | 'nz' | 'mx';
+type Code = 'bw' | 'qa' | 'nz' | 'mx' | 'ar';
 type Detail = 'summary' | 'standard' | 'full';
 const DETAILS: Detail[] = ['summary', 'standard', 'full'];
 const POINTS: Record<Code, { latitude: number; longitude: number }> = {
   bw: { latitude: -24.6282, longitude: 25.9231 },
   qa: { latitude: 25.2854, longitude: 51.531 },
   nz: { latitude: -41.2866, longitude: 174.7756 },
-  mx: { latitude: 19.4326, longitude: -99.1332 }
+  mx: { latitude: 19.4326, longitude: -99.1332 },
+  ar: { latitude: -54.8, longitude: -68.3 }
 };
 const KERMADEC = { latitude: -29.25, longitude: -177.92 };
 
@@ -92,7 +93,12 @@ const ROWS: Row[] = [
     answer: result({ warnings: [drawnElsewhere('nz')], uncertainEndCount: 1 })
   },
   { label: 'a list of undrawn warnings', code: 'mx', answer: result({ warnings: [drawnElsewhere('mx')] }) },
-  { label: 'a warning in force at a remote place', code: 'nz', answer: result({ warnings: [warning('nz')] }), point: KERMADEC }
+  { label: 'a warning in force at a remote place', code: 'nz', answer: result({ warnings: [warning('nz')] }), point: KERMADEC },
+  {
+    label: 'only a warning that names the place and draws another one',
+    code: 'ar',
+    answer: result({ warnings: [warning('ar', { polygons: [RING_FAR_AWAY], description: 'Viento en Tierra del Fuego.' })] })
+  }
 ];
 
 const google = {
@@ -178,7 +184,7 @@ describe.each<[string, Caller]>([['get_alerts', getAlerts], ['get_weather_summar
       if (row.inScope === undefined) {
         expect(text.replace(`${NOTE}\n\n`, '')).toBe(plain);
       } else {
-        const phrase = { bw: 'Botswana', qa: 'Qatar', nz: 'New Zealand', mx: 'Mexico' }[row.code];
+        const phrase = { bw: 'Botswana', qa: 'Qatar', nz: 'New Zealand', mx: 'Mexico', ar: 'Argentina' }[row.code];
         expect(plain).toContain(`✅ **No active weather alerts for your location in ${phrase}.**\n\n`);
         expect(
           text.replace(HEADLINE, `✅ **No active weather alerts for your location in ${phrase}.**`).replace(`. ${REASON}*`, '.*')
@@ -187,13 +193,17 @@ describe.each<[string, Caller]>([['get_alerts', getAlerts], ['get_weather_summar
     });
   });
 
-  it('at a remote place the reason of the place comes first, then the reason of the feed', async () => {
-    withhold('nz');
-    const place = unservedAlertPlace('nz', KERMADEC.latitude, KERMADEC.longitude);
+  it.each<[Code, { latitude: number; longitude: number }]>([
+    ['nz', KERMADEC],
+    ['ar', POINTS.ar]
+  ])('at a remote place with an empty list the reason of the place comes first, then the reason of the feed (%s)', async (code, point) => {
+    withhold(code);
+    const place = unservedAlertPlace(code, point.latitude, point.longitude);
     expect(place).toBeDefined();
-    const text = await call({ code: 'nz', answer: result(), point: KERMADEC }, 'standard');
+    const text = await call({ code, answer: result(), point }, 'standard');
     expect(text).toContain(` — no active warnings nationwide. ${place?.reason} ${REASON}*\n\n`);
     expect(count(text, REASON)).toBe(1);
+    expect(text).not.toContain('This is not a complete list.');
     expect(text).not.toContain('✅');
   });
 });

@@ -55,7 +55,8 @@
  * (a 3xx is an error); the response size is bounded at the transport as well
  * as after reading. Each feed has a request-start limiter consulted before
  * *every* request, and a whole refresh is bounded by a deadline. The clock judges it as well as the
- * timer: no new document or polygon starts after it, also when the timer is late.
+ * timer: after it no further document or polygon is taken up, also when the timer is late. A request
+ * already waiting in the limiter, or in a retry, can still start a little later.
  *
  * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
  * index entries whose stamp is provably older than that, measured from the

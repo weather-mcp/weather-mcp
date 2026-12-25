@@ -1428,6 +1428,7 @@ async function handleNationalCapAlerts(
   const emptyAndFullyRead =
     matched.length === 0 &&
     countryLevel.length === 0 &&
+    naming.length === 0 &&
     !showUndrawn &&
     !indexTrimmed &&
     unavailableCount === 0 &&
@@ -1593,7 +1594,8 @@ async function handleNationalCapAlerts(
         output += namedAs !== undefined && naming.length > 0
           ? namingHeadline(naming.length, namedAs) + joinedLine
           : unservedPlaceHeadline('weather alert');
-        const reasons = withheldReason === undefined ? unserved.reason : `${unserved.reason} ${withheldReason}`;
+        // With a warning listed by name, the reason of the feed is in the note under the header.
+        const reasons = withheldReason === undefined || !emptyAndFullyRead ? unserved.reason : `${unserved.reason} ${withheldReason}`;
         output += `*Checked against ${checkedAgainst} — ${scope}. ${reasons}*\n\n`;
         appendNamingOnly();
       } else if (withheldReason !== undefined) {
