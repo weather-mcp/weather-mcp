@@ -131,7 +131,7 @@ function markAsClientError(err: object, status: number): void {
  * express.json, with its two failures that are the caller's fault but do not say so. A body that does not
  * match its `Content-Encoding` gives an error with a 4xx status and no `type`. A `Content-Type` that
  * cannot be read makes the parser throw a plain TypeError. Only errors raised by this parser are marked,
- * so an error of ours that carries a `status` stays a 500.
+ * so an error of ours that carries a `status` and no `type` stays a 500.
  */
 function readJsonBody(req: Request, res: Response, next: NextFunction): void {
   let handedOn = false;

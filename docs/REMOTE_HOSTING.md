@@ -228,10 +228,11 @@ push (the `GET` event stream) is not offered. No tool sends server-initiated mes
 |---|---|
 | `401` | No token, an `Authorization` header that does not start `Bearer <token>`, or a token that fails any check above. The `WWW-Authenticate` header carries `resource_metadata="…"`, which MCP clients follow to log in |
 | `403` | The token lacks a scope in `WEATHER_OAUTH_REQUIRED_SCOPES` (the header carries `scope="…"`). Also any request whose `Host` is not the public URL's host |
-| `500` | The authorization server's JWKS could not be read (it timed out, refused the connection, answered with an error, or answered with something that is not a valid key set). This is deliberately not a `401`, so clients do not loop through logins during an outage |
+| `500` | The authorization server's JWKS could not be read (it timed out, refused the connection, answered with an error, or answered with something that is not a valid key set). This is deliberately not a `401`, so clients do not loop through logins during an outage. Also any fault inside the server; the log has the error's class and code |
 | `413` | The request body is larger than 256 KB |
 | `400` | The request body is not valid JSON or not a valid MCP message, or the server could not read it as JSON because of an unusual character in `Content-Type`. Also a body that does not match its `Content-Encoding`. Also a POST with more than 10 tool calls; none of them runs |
 | `415` | The `Content-Type` cannot be read or is not JSON, or the character set or `Content-Encoding` is not supported |
+| `406` | The `Accept` header does not name both `application/json` and `text/event-stream` |
 | `405` | A method other than `POST`, after the token check |
 
 The JWKS is fetched on the **first request**, not at startup, and is then cached (`jose` defaults:
