@@ -134,7 +134,7 @@
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
  * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
- * (a publisher that sends few warnings). The rule is in the renderer (`handleNationalCapAlerts`). This
+ * (a publisher that sends few warnings, or ends some before their own text does). The rule is in the renderer (`handleNationalCapAlerts`). This
  * service does not read the field and still reports what it read: a full list is never called trimmed
  * or unread to get the same effect.
  *
@@ -871,13 +871,18 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
       }
     ],
     // Public domain. Largest document 7 KB, longest ring 163 points and no stated request rate, so no window,
-    // bound or rate is set. The feed has messages in every month of the year, so a quiet list means quiet.
+    // bound or rate is set.
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text can name other regions than the description does.
     descriptionAtStandard: true,
     // One of the 128 documents is a new warning that expired before it was sent (2025-05-17).
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // In 4 of the 128 the text says "the next 24 hours" (or 12) and `expires` is 6.6 to 9.5 hours after `sent`
+    // (2026-02-18, 02-21, 06-05 and 06-07). The server follows `expires`, so an empty list can hide a warning
+    // that still holds.
+    withholdAllClear:
+      'The Cameroon National Meteorology Department ends some warnings in this feed hours before their own text does, so a warning can be missing here.'
   },
   eg: {
     name: 'Egypt',
@@ -902,13 +907,16 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
       }
     ],
     // Public domain. 30 documents of 5 KB at most, longest ring 26 points and no stated request rate, so no
-    // window, bound or rate is set. None expired before it was sent. Some Arabic ones of January 2025 and
+    // window, bound or rate is set. Some Arabic ones of January 2025 and
     // January 2026 have the summer label +03:00, so they ended one hour early. All since February 2026 have
     // +02:00.
     strictIndexShape: true,
     checkQuietLinkPath: true,
     // The area text is broad, and the description names the places and the days.
     descriptionAtStandard: true,
+    // None of the 30 documents expired before it was sent. Set all the same: each edition is typed by hand, and
+    // a warning with such a fault must be counted, not dropped without a word.
+    discloseImpossibleExpiry: true,
     // The feed was silent from 2026-03-13 to 2026-07-30 and from 2026-08-12 to 2026-12-12, so its silence
     // does not show that nothing is in force.
     withholdAllClear:

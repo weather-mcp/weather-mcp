@@ -1,9 +1,8 @@
 /**
  * The Cameroon and Egypt national CAP feeds, the shipped map entries, driven through the real
  * NationalCapService behind the axios seam, then through get_alerts and get_weather_summary. Each
- * publisher sends two languages through a feed of its own, and neither is complete. The contracts:
- * Cameroon has a ✅ only when both feeds were read and nothing is in force in either; Egypt never has
- * one, and says why once in every answer.
+ * publisher sends two languages through a feed of its own, and neither is complete. The contract:
+ * neither country ever has a ✅, and every answer says why, once.
  *
  * The documents carry the times, severity and public text of real ones. The sender and the contact are
  * placeholders, because the live ones are mail addresses.
@@ -53,8 +52,10 @@ const SENDER = 'forecaster@example.invalid';
 const CONTACT = 'placeholder contact';
 /** Every document draws an area that holds neither capital: the drawn areas are never used to leave a warning out. */
 const RING_ELSEWHERE = '8.4115,12.2651 7.4888,15.1655 10.1636,15.5347 13.0217,14.5151 8.4115,12.2651';
-const EGYPT_REASON =
-  'The Egyptian Meteorological Authority sends few warnings through this feed, so a warning can be missing here.';
+const REASON = {
+  cm: 'The Cameroon National Meteorology Department ends some warnings in this feed hours before their own text does, so a warning can be missing here.',
+  eg: 'The Egyptian Meteorological Authority sends few warnings through this feed, so a warning can be missing here.'
+};
 
 type Detail = 'summary' | 'standard' | 'full';
 type Edition = 'main' | 'other';
@@ -295,17 +296,16 @@ async function textOf(call: Caller, c: Country, detail: Detail): Promise<string>
   for (const forbidden of [SENDER, CONTACT, `${c.code}/${c.language.other.code}`, 'undefined']) {
     expect(text).not.toContain(forbidden);
   }
-  if (c.code === 'eg') {
-    // The forged headings of the fixtures are inside a fence; nothing else may hold the mark.
-    expect(text.replace(/```\n[\s\S]*?\n```/g, '')).not.toContain('✅');
-    expect(count(text, EGYPT_REASON)).toBe(1);
-  }
+  // The forged headings of the fixtures are inside a fence; nothing else may hold the mark.
+  expect(text.replace(/```\n[\s\S]*?\n```/g, '')).not.toContain('✅');
+  expect(count(text, REASON[c.code])).toBe(1);
   return text;
 }
 
-const ALL_CLEAR = '✅ **No active weather alerts for your location in Cameroon.**';
-const CHECKED_BOTH = `*Checked against ${CM.publisher}'s public CAP feeds in French and English — no active warnings nationwide.*`;
-const EGYPT_NOTE = `⚠️ *${EGYPT_REASON} This is not a complete list.*`;
+const NO_ALL_CLEAR = 'ℹ️ **No active weather alert found for this point. This is not an all-clear.**';
+const checkedBoth = (c: Country): string =>
+  `*Checked against ${c.publisher}'s public CAP feeds in ${c.language.main.name} and ${c.language.other.name} — no active warnings nationwide. ${REASON[c.code]}*`;
+const incomplete = (c: Country): string => `⚠️ *${REASON[c.code]} This is not a complete list.*`;
 const unread = (c: Country, edition: Edition): string =>
   `⚠️ *The ${c.language[edition].name} edition of the ${c.publisher} feed could not be read. A warning sent only in that language is not shown — this is not an all-clear.*`;
 const notLoaded = (c: Country): string =>
@@ -362,17 +362,18 @@ describe('the shipped entries', () => {
     ],
     strictIndexShape: true,
     checkQuietLinkPath: true,
-    descriptionAtStandard: true
+    descriptionAtStandard: true,
+    discloseImpossibleExpiry: true
   });
 
   it('carry these values and set no other option', () => {
-    expect(NATIONAL_CAP_FEEDS.cm).toStrictEqual({ ...common(CM), discloseImpossibleExpiry: true });
-    expect(NATIONAL_CAP_FEEDS.eg).toStrictEqual({ ...common(EG), withholdAllClear: EGYPT_REASON });
+    expect(NATIONAL_CAP_FEEDS.cm).toStrictEqual({ ...common(CM), withholdAllClear: REASON.cm });
+    expect(NATIONAL_CAP_FEEDS.eg).toStrictEqual({ ...common(EG), withholdAllClear: REASON.eg });
   });
 
-  it('Egypt is the only feed whose empty list is never an all-clear', () => {
+  it('they are the only feeds whose empty list is never an all-clear', () => {
     const withheld = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].withholdAllClear !== undefined);
-    expect(withheld).toEqual(['eg']);
+    expect(withheld).toEqual(['cm', 'eg']);
   });
 
   it('both are national CAP countries, and the Dominican Republic is not', () => {
@@ -383,21 +384,33 @@ describe('the shipped entries', () => {
 });
 
 describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
-  it.each(DETAILS)('Cameroon: both feeds quiet is an all-clear that names both languages, at %s', async detail => {
-    start(CM, CM.at.main);
-    const text = await textOf(call, CM, detail);
-    expect(lines(text)).toContain(ALL_CLEAR);
-    expect(lines(text)).toContain(CHECKED_BOTH);
+  describe.each([CM, EG])('$name: both feeds quiet', c => {
+    it.each(DETAILS)('is no all-clear, and the scope line says why, at %s', async detail => {
+      start(c, c.at.main);
+      const text = await textOf(call, c, detail);
+      expect(lines(text)).toContain(NO_ALL_CLEAR);
+      expect(lines(text)).toContain(checkedBoth(c));
+      expect(text).not.toContain('This is not a complete list.');
+    });
   });
 
-  it.each(DETAILS)('Egypt: both feeds quiet is no all-clear, and the scope line says why, at %s', async detail => {
-    start(EG, EG.at.main);
-    const text = await textOf(call, EG, detail);
-    expect(lines(text)).toContain('ℹ️ **No active weather alert found for this point. This is not an all-clear.**');
-    expect(lines(text)).toContain(
-      `*Checked against ${EG.publisher}'s public CAP feeds in English and Arabic — no active warnings nationwide. ${EGYPT_REASON}*`
-    );
-    expect(text).not.toContain('This is not a complete list.');
+  it('Cameroon on 5 June 2026: a warning "for the next 24 hours" that expired after 6.6 hours leaves no all-clear', async () => {
+    start(CM, new Date('2026-06-05T20:30:00Z'));
+    serve(CM, 'main', [{
+      ...CM.doc.main,
+      id: 'urn:oid:2.49.0.1.120.0.2026.6.5.13.24.9',
+      sent: '2026-06-05T14:24:09+01:00',
+      onset: '2026-06-05T15:00:00+01:00',
+      expires: '2026-06-05T21:00:00+01:00',
+      event: 'Fortes pluies',
+      headline: 'Fortes pluies',
+      description: 'Des pluies sont attendues au cours des prochaines 24 heures.'
+    }]);
+    for (const detail of DETAILS) {
+      const text = await textOf(call, CM, detail);
+      expect(lines(text)).toContain(NO_ALL_CLEAR);
+      expect(lines(text)).toContain(checkedBoth(CM));
+    }
   });
 
   describe.each(FEEDS)('a warning in force in %s only', (_folder, c, edition) => {
@@ -410,7 +423,7 @@ describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
       const text = await textOf(call, c, 'summary');
       expect(lines(text)).toContain(`**Country-level (no usable geometry):** ${c.doc[edition].severity ?? 'Moderate'}: 1`);
       expect(text).not.toContain('✅');
-      expect(text.includes(EGYPT_NOTE)).toBe(c.code === 'eg');
+      expect(lines(text)).toContain(incomplete(c));
     });
 
     it.each<Detail>(['standard', 'full'])('is listed for the whole country with its text, unchanged and in one fence, at %s', async detail => {
@@ -424,7 +437,7 @@ describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
       expect(lines(text)).toContain(`**Area:** ${d.areaDesc}`);
       // Outside the fence there is no mark, so the forged heading stays text.
       expect(text.replace(fenced(d), '')).not.toContain('✅');
-      expect(text.includes(EGYPT_NOTE)).toBe(c.code === 'eg');
+      expect(lines(text)).toContain(incomplete(c));
     });
   });
 
@@ -532,29 +545,40 @@ describe.each(CALLERS)('Cameroon and Egypt, through %s', (_name, call) => {
         replies.set(docUrl(EG, 'main', 1), 404);
         const text = await textOf(call, EG, detail);
         expect(lines(text)).toContain(notLoaded(EG));
-        expect(lines(text)).toContain(EGYPT_NOTE);
+        expect(lines(text)).toContain(incomplete(EG));
       }
     });
   });
 
-  it('a Cameroonian warning that expired before it was sent counts as not loaded for 24 hours, then quiet', async () => {
-    const early: Doc = {
-      ...CM.doc.other,
-      id: 'urn:oid:2.49.0.1.120.0.2025.5.17.22.15.49',
-      sent: '2025-05-17T23:15:49+01:00',
-      onset: '2025-05-17T17:40:00+01:00',
-      expires: '2025-05-17T00:00:00+01:00',
-      severity: 'Severe'
-    };
-    for (const edition of EDITIONS) {
-      start(CM, new Date('2025-05-18T20:00:00Z'));
-      serve(CM, edition, [early]);
-      const text = await textOf(call, CM, 'standard');
-      expect(lines(text)).toContain(notLoaded(CM));
-      expect(text).not.toContain('✅');
-      vi.setSystemTime(new Date('2025-05-18T22:15:50Z'));
-      expect(lines(await textOf(call, CM, 'standard'))).toContain(ALL_CLEAR);
-    }
+  describe.each(FEEDS)('a damaged end time in %s', (_folder, c, edition) => {
+    it('a warning that expired before it was sent counts as not loaded for 24 hours, then as ended', async () => {
+      // The times of the Cameroonian message of 17 May 2025. No Egyptian message has had the fault.
+      const early: Doc = {
+        ...c.doc[edition],
+        sent: '2025-05-17T23:15:49+01:00',
+        onset: '2025-05-17T17:40:00+01:00',
+        expires: '2025-05-17T00:00:00+01:00'
+      };
+      for (const detail of DETAILS) {
+        start(c, new Date('2025-05-18T20:00:00Z'));
+        serve(c, edition, [early]);
+        const text = await textOf(call, c, detail);
+        expect(lines(text)).toContain(notLoaded(c));
+        expect(lines(text)).toContain(incomplete(c));
+        expect(text).not.toContain('no active warnings nationwide');
+        vi.setSystemTime(new Date('2025-05-18T22:15:50Z'));
+        expect(lines(await textOf(call, c, detail))).toContain(checkedBoth(c));
+      }
+    });
+
+    it('a warning whose end is no certain moment is listed, and one line says so', async () => {
+      start(c, c.at[edition]);
+      const d: Doc = { ...c.doc[edition], expires: '2026-02-30T18:00:00+01:00' };
+      serve(c, edition, [d]);
+      const text = await textOf(call, c, 'standard');
+      expect(count(text, fenced(d))).toBe(1);
+      expect(count(text, 'the end time of 1 warning') + count(text, 'The end time of 1 warning')).toBe(1);
+    });
   });
 
   describe.each(FEEDS)('the folder check of %s', (folder, c, edition) => {

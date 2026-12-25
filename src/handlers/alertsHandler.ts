@@ -1294,7 +1294,7 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
- * A feed with `withholdAllClear` (Egypt) never gives a ✅ for any place. Its sentence is printed once in every
+ * A feed with `withholdAllClear` (Cameroon, Egypt) never gives a ✅ for any place. Its sentence is printed once in every
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either.
  *
