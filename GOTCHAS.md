@@ -10854,12 +10854,16 @@ a newer feed than the register does (Vanuatu).
 five feeds of CR, EC, PA, PY and LY. 2026-12-19, cap-impossible-expiry, the twelve older feeds: SB 2 of 636 and TH 1 of 38, all real
 warnings (setting on, commit `c89052d0`); AR 3 of 184, an ended period sent again (off); TC 1 of 92, and that one a test (off); none in the samples of the
 other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100). 2026-12-21: TZ 2 of 580, one in each language, both real (on,
-`3ca48567`); none in the 159 of QA and the 482 of BH. 2026-12-25, more-national-warnings: CM 1 of 128, real (on); none in the 30 of EG; the
+`3ca48567`); none in the 159 of QA and the 482 of BH. 2026-12-25, more-national-warnings: CM 1 of 128, real (on); none in the 30 of EG (on all the same, so that a first one is counted); the
 Dominican Republic 3 in twelve months (not added, see G279).
 
 **Two more faults of the same family, both left out for them (2026-12-25):** until 28 November 2026 Jordan wrote UTC times
 with its local label, so a warning ended 3 hours early. Eswatini sent a new warning marked `responseType` `AllClear`,
 which the filter reads as no warning.
+
+**Read `expires` against the text too.** In 4 of the 128 Cameroonian documents the text says "the next 24 hours" (or 12) and `expires` comes 6.6 to
+9.5 hours after `sent`. The dates are possible, so no rule finds the fault, and the empty list after `expires` would be a false ✅. Search the history
+for stated lengths ("next N hours", "prochaines N heures") and compare. Where some disagree, set `withholdAllClear`. The test drive found this, not the design.
 
 **Status:** active. Related: [G4], [G239], [G256].
 
@@ -10913,8 +10917,8 @@ other numbers in the two texts (on). Qatar: no pair with equal times (off). Tanz
 publisher gives a day's warnings the same times (off, never turn it on). **The folder does not prove the language** (`a782ad07`): a message in
 the wrong folder would have joined as a "translation" of another hazard, so the label comes from the document's own `language` when it states one.
 **2026-12-25, more-national-warnings:** Cameroon was in force in English only for 146 h and Egypt in Arabic only for 350 h, so both editions
-of each are read (no match for either). Reading both is not enough for Egypt: its feed was silent for months, and `withholdAllClear` takes its
-✅ away for good. The Dominican index is proven to be exactly the 50 newest messages: a warning in force stood outside it for 777 of 5,457 h.
+of each are read (no match for either). Reading both is not enough: Egypt's feed was silent for months, and Cameroon ends some
+warnings too early (G277), so `withholdAllClear` takes the ✅ of both away for good. The Dominican index is proven to be exactly the 50 newest messages: a warning in force stood outside it for 777 of 5,457 h.
 It is not added (G370).
 
 **Status:** active. Related: [G4], [G8], [G255], [G256].
@@ -12465,7 +12469,7 @@ doubt gets no national feed that can take its place, because a national feed is 
 
 **Verify:** the lookup goes through `dist/config/envFile.js` and `GoogleWeatherService`, never with a printed URL or error.
 
-**Evidence:** 2026-12-25, more-national-warnings, six lookups: Sydney covered, the open Pacific not; Cairo and Aswan not covered; Santo Domingo and
+**Evidence:** 2026-12-25, more-national-warnings, six lookups: Sydney covered, the open Pacific not; Cairo and Aswan not covered (and, in three more, Yaoundé and Garoua); Santo Domingo and
 Punta Cana covered with no alert, although the page marks no alerts for the Dominican Republic, Egypt or Cameroon. Egypt was added, the
 Dominican Republic was not.
 

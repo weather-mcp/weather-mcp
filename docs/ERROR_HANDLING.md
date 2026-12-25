@@ -106,10 +106,10 @@ loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-warning from Nigeria, Thailand, the Solomon Islands, Tanzania or Cameroon whose expiry is not after
+warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon or Egypt whose expiry is not after
 its own issue time is counted as could-not-be-loaded for 24 hours after that
 issue time, and the answer shows no ✅ anywhere in that country. These publishers
-have sent new warnings with a wrong date, often that of an earlier warning, and
+(except Egypt so far) have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
@@ -146,8 +146,9 @@ The next call tries the missing feed again. Only when every feed of the country 
 with the message for the main feed (French in Cameroon, English in the other five), for example
 `TCI Emergency Alerts service alert feed returned status 404`.
 
-Egypt's answer has no ✅ even when both its feeds were read and hold no warning, because the publisher
-sends few warnings through them. The answer says so. It is not an error result.
+The answers for Cameroon and Egypt have no ✅ even when both feeds were read and hold no warning. Cameroon
+ends some warnings hours before their own text does, and Egypt sends few warnings through its feeds. The
+answer says so. It is not an error result.
 
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
 connection that does not open within 5 seconds fails at 5 seconds with that service's timed-out
