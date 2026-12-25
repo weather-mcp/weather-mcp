@@ -28,6 +28,11 @@ export const USDM_MAX_ROWS = 16;
 export const USDM_WINDOW_DAYS = 35;
 export const USDM_TREND_DAYS = 28;
 export const USDM_STALE_DAYS = 14;
+/**
+ * The longest wait for the line: its two requests run one after the other. Measured 2026-12-25 over four cold
+ * pairs (county lookup plus map rows): 0.2 to 0.6 s.
+ */
+export const DROUGHT_LINE_WAIT_MS = 12_000;
 
 const DAY_MS = 86_400_000;
 const FIELD_MAX_CHARS = 80;

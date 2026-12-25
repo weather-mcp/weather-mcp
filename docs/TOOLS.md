@@ -3020,7 +3020,8 @@ every source: NOAA, Open-Meteo and METAR. For example:
   county (the US Virgin Islands), there is no line.
 - **Silent omit on failure.** The line is garnish: when either lookup fails, the
   answer is refused or the map is stale, the line is left out with no message and
-  no retry. Its absence does not mean there is no drought. `get_weather_summary`
+  no retry. It is also left out when its sources need more than 12 seconds.
+  Its absence does not mean there is no drought. `get_weather_summary`
   never asks for fire weather, so it never shows the line.
 
 ## Mountain snowpack section
@@ -3068,7 +3069,8 @@ Median peak 17.4 in around Apr 26.
   No coordinate is sent.
 - **Silent omit on failure.** The section is garnish: when the site list or the
   site's data cannot be fetched or read, the section is left out with no message
-  and no retry. Its absence does not mean there is no snow. When the observation
+  and no retry. It is also left out when its source needs more than 20 seconds.
+  Its absence does not mean there is no snow. When the observation
   itself fails, the error answer carries no section.
 - **Not in `get_weather_summary`.** The summary's current-conditions section does
   not include it.
