@@ -2,10 +2,10 @@
  * Corrections of `tz-lookup`: override boxes, and small cells for border towns.
  *
  * Point-override boxes for places where `tz-lookup` is wrong: by a calendar day at the
- * date line, and by an hour or so at six others. One of those is the Adak/Nome line at
+ * date line, and by an hour or so at eight others. One of those is the Adak/Nome line at
  * Umnak, which `tz-lookup` draws on a meridian near −168.75 while the real line runs
  * diagonally through Samalga Pass, so Nikolski reads `America/Adak` instead of
- * `America/Nome`. The other five are listed below.
+ * `America/Nome`. The other seven are listed below.
  *
  * `tz-lookup` 6.1.25 (pinned in `package.json`) stores coarse polygons, and at the
  * date line coarse is not an hour off but a whole day: Tutuila resolves to
@@ -54,6 +54,18 @@
  * that box, and Winterhaven (California, 32.739) north of the Yuma box. A Node with zone
  * data before `2025b` does not know `America/Coyhaique`; `zoneNameFromCoords` then asks
  * the library.
+ *
+ * **The two boxes beside Cuba, measured on 2026-12-25** against `geo-tz` 8.1.10. `tz-lookup`
+ * reads `America/Havana` in north-west Haiti, in the west of Gonâve island and at Guantanamo
+ * Bay, which matters since Cuba stayed on summer time in November 2026 (`./zoneRules.ts`). Cells
+ * alone cure the towns and not the airfield or the country between them. The Haiti box
+ * holds no Cuban point (at 0.01°: 11,817 of Haiti, 2,424 of open sea). The border of the
+ * base runs diagonally in the north-west, so its box holds the whole base (19.870 to
+ * 19.974, −75.232 to −75.087) and some of Cuba with it: 276 of 2,537 points at 0.0025°, no
+ * town of the list among them. Those get the clock of the base, an hour behind Cuba in the
+ * winter of 2026/27. What `tz-lookup` still wrongly gives to Cuba outside the boxes is sea
+ * and small cays without a town: in the Gulf of Gonâve, the south of the Bahamas, at Cay
+ * Sal Bank and south of the Florida Keys.
  *
  * Open sea inside a box gets the box's zone rather than a nautical `Etc/GMT±n`
  * zone, deliberately — a caller asking about the water off Tutuila wants Samoa
@@ -109,6 +121,8 @@ export const TIMEZONE_OVERRIDE_BOXES: readonly TimezoneOverrideBox[] = Object.fr
   box('Yuma (Arizona)', 32.7, 32.727, -114.66, -114.58, 'America/Phoenix'),
   box('Ceuta', 35.88, 35.92, -5.36, -5.27, 'Africa/Ceuta'),
   box('Cochrane (Chile)', -47.4, -47.1, -72.8, -72.4, 'America/Coyhaique'),
+  box('North-west Haiti and the west of Gonâve island', 18.7, 20.1, -73.6, -72.6, 'America/Port-au-Prince'),
+  box('Guantanamo Bay naval base', 19.87, 19.975, -75.2325, -75.0865, 'America/New_York'),
 ]);
 
 /**
