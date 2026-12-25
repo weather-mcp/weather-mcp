@@ -16,6 +16,7 @@ vi.hoisted(() => {
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { toolConfig } from '../../src/config/tools.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 
 let client: Client;
@@ -35,7 +36,9 @@ async function listed(remoteCallers: boolean): Promise<() => Promise<Array<Recor
 
 describe('a default place with the name of a tool that is off', () => {
   it.each([['local', false], ['remote', true]])('%s list, asked twice', async (_name, remoteCallers) => {
+    const isEnabled = vi.spyOn(toolConfig, 'isEnabled');
     const list = await listed(remoteCallers);
+    expect(isEnabled).not.toHaveBeenCalled();
     for (const tools of [await list(), await list()]) {
       expect(tools.length).toBeGreaterThan(10);
       for (const { latitude, location_name } of tools) {
@@ -44,5 +47,9 @@ describe('a default place with the name of a tool that is off', () => {
         expect(latitude).toMatch(/default location/);
       }
     }
+    const reads = isEnabled.mock.calls.length;
+    await list();
+    expect(isEnabled).toHaveBeenCalledTimes(reads);
+    isEnabled.mockRestore();
   });
 });

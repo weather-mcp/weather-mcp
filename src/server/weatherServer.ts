@@ -1042,6 +1042,13 @@ export const TOOL_DEFINITIONS = {
   }
 };
 
+/** The definitions of the enabled tools: the module's own objects, to be copied before any change. */
+function enabledToolList(): Tool[] {
+  return toolConfig.getEnabledTools()
+    .map(toolName => TOOL_DEFINITIONS[toolName])
+    .filter(Boolean); // Filter out any undefined tools
+}
+
 /**
  * The enabled tool definitions as a remote factory lists them: where a tool's `latitude` is
  * the shared `LOCATION_SCHEMA_PROPERTIES.latitude` object, a copy with the remote hint in
@@ -1052,9 +1059,7 @@ function remoteToolList(): Tool[] {
     ...LOCATION_SCHEMA_PROPERTIES.latitude,
     description: `${LATITUDE_DESCRIPTION}${REMOTE_DEFAULT_LOCATION_HINT}`
   };
-  return toolConfig.getEnabledTools()
-    .map(toolName => TOOL_DEFINITIONS[toolName])
-    .filter(Boolean)
+  return enabledToolList()
     .map((def: Tool): Tool => {
       const props = def.inputSchema.properties;
       if (props === undefined || props.latitude !== LOCATION_SCHEMA_PROPERTIES.latitude) return def;
@@ -1125,28 +1130,21 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
     }
   );
 
-  // A remote factory with a default set lists copies whose shared `latitude` carries the
-  // remote hint (no configured value). Built once per factory; the module objects are shared
-  // with the stdio factory and are never written. A tool with its own `latitude` object is
-  // returned as it is: the match is identity, not shape. The descriptions are cleaned after that match.
-  const remoteTools: Tool[] | undefined = remoteCallers && REMOTE_DEFAULT_LOCATION_HINT
-    ? remoteToolList().map(def => withoutToolsThatAreOff(def))
-    : undefined;
+  // The list that this server sends, built when a client first asks for it (the HTTP entry makes a
+  // server per request, and most of them never list). The module objects are shared by every server and
+  // are never written. A remote factory with a default set puts the remote hint (no configured value) in
+  // place of the shared `latitude` first: that match is identity, so it comes before the cleaning copies.
+  let listedTools: Tool[] | undefined;
 
   /**
    * Handler for listing available tools
    * Only returns tools that are enabled in the configuration, and their descriptions name no other tool
    */
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    if (remoteTools) return { tools: remoteTools };
-    const enabledTools = toolConfig.getEnabledTools();
-    const tools = enabledTools
-      .map(toolName => TOOL_DEFINITIONS[toolName])
-      .filter(Boolean) // Filter out any undefined tools
+    listedTools ??= (remoteCallers && REMOTE_DEFAULT_LOCATION_HINT ? remoteToolList() : enabledToolList())
       // The shared latitude text quotes the configured place, which can read like a tool name.
-      .map((def: Tool) => withoutToolsThatAreOff(def, LOCATION_SCHEMA_PROPERTIES.latitude.description));
-
-    return { tools };
+      .map(def => withoutToolsThatAreOff(def, LOCATION_SCHEMA_PROPERTIES.latitude.description));
+    return { tools: listedTools };
   });
 
   /**

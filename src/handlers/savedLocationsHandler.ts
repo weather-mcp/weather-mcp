@@ -845,13 +845,12 @@ export async function handleGetSavedLocation(
     output += `**Last Updated:** ${savedDateText(location.updated_at, date => formatNamedDateTime(date, timeFormat))}\n`;
   }
 
-  output += `\n`;
-  output += `---\n\n`;
   const literal = aliasLiteral(alias);
   const calls = ['get_forecast', 'get_current_conditions', 'get_alerts', 'get_air_quality']
     .filter(namesOnlyTools)
     .map((tool) => `${tool}(location_name=${literal})`);
   if (calls.length > 0) {
+    output += `\n---\n\n`;
     output += `**Usage Examples:**\n\n`;
     output += `${fenceRawText(calls.join('\n'))}\n`;
   }

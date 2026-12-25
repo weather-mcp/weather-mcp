@@ -10,6 +10,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Pinned before the static imports below evaluate (G61).
@@ -41,6 +42,9 @@ import { formatAuroraSection } from '../../src/utils/spaceWeather.js';
 import { namesOnlyTools, toolText, withoutToolsThatAreOff } from '../../src/utils/toolMention.js';
 import { placeClock, unfinishedDayNote } from '../../src/utils/unfinishedDay.js';
 import { textOf } from '../helpers/toolResult.js';
+
+/** The definitions as the module made them, read before any list is asked for. */
+const PRISTINE = JSON.stringify(TOOL_DEFINITIONS);
 
 const none = {} as never;
 const ALL: readonly ToolName[] = TOOL_NAMES;
@@ -162,6 +166,10 @@ const REMOVABLE = [
 ];
 
 describe('tools/list and the instructions', () => {
+  afterEach(() => {
+    expect(JSON.stringify(TOOL_DEFINITIONS)).toBe(PRISTINE);
+  });
+
   it.each(LISTS)('%s: they name only tools that are on', async (_name, tools) => {
     withTools(tools);
     const { tools: listed, instructions } = await sent();
@@ -210,10 +218,43 @@ describe('tools/list and the instructions', () => {
   });
 
   it('the definitions themselves are never written', () => {
-    const before = JSON.stringify(TOOL_DEFINITIONS);
+    for (const tools of [ALL, PRESETS.basic, []]) {
+      withTools(tools);
+      for (const tool of ALL) withoutToolsThatAreOff(TOOL_DEFINITIONS[tool]);
+      expect(JSON.stringify(TOOL_DEFINITIONS)).toBe(PRISTINE);
+    }
+  });
+
+  it('a frozen definition is copied at every depth', () => {
+    const frozen = <T>(value: T): T => {
+      if (typeof value === 'object' && value !== null) Object.values(Object.freeze(value)).forEach(frozen);
+      return value;
+    };
+    const text = 'First. Use get_forecast.';
+    const definition = frozen({
+      name: 'x', description: text,
+      inputSchema: { type: 'object' as const, properties: { a: { description: text, anyOf: [{ description: text, enum: ['get_forecast'] }] } } },
+    });
     withTools([]);
-    for (const tool of ALL) withoutToolsThatAreOff(TOOL_DEFINITIONS[tool]);
-    expect(JSON.stringify(TOOL_DEFINITIONS)).toBe(before);
+    expect(withoutToolsThatAreOff(definition)).toEqual({
+      name: 'x', description: 'First.',
+      inputSchema: { type: 'object', properties: { a: { description: 'First.', anyOf: [{ description: 'First.', enum: ['get_forecast'] }] } } },
+    });
+  });
+
+  it.each([['local', false], ['remote', true]])('%s: a server cleans its list once, and only when a client asks', async (_name, remoteCallers) => {
+    withTools(PRESETS.basic);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'tool-mention-test', version: '0.0.0' });
+    await createWeatherServer({ locationStore: store, remoteCallers }).connect(serverTransport);
+    await client.connect(clientTransport);
+    expect(toolConfig.isEnabled).not.toHaveBeenCalled();
+    const first = await client.listTools();
+    const reads = vi.mocked(toolConfig.isEnabled).mock.calls.length;
+    expect(reads).toBeGreaterThan(0);
+    expect(await client.listTools()).toEqual(first);
+    expect(toolConfig.isEnabled).toHaveBeenCalledTimes(reads);
+    await client.close();
   });
 
   it('without the summary, the instructions lose that one sentence', () => {
@@ -380,7 +421,7 @@ const ROWS: Row[] = [
   {
     name: 'get_saved_location, no example left', off: ['get_forecast', 'get_current_conditions', 'get_alerts', 'get_air_quality'],
     run: () => handleGetSavedLocation({ alias: 'home' }, store), setUp: () => write({ home: HOME }),
-    change: [['**Usage Examples:**\n\n```\nget_forecast(location_name="home")\nget_current_conditions(location_name="home")\nget_alerts(location_name="home")\nget_air_quality(location_name="home")\n```\n', '']],
+    change: [['\n---\n\n**Usage Examples:**\n\n```\nget_forecast(location_name="home")\nget_current_conditions(location_name="home")\nget_alerts(location_name="home")\nget_air_quality(location_name="home")\n```\n', '']],
   },
   {
     name: 'get_saved_location, not found', off: ['save_location', 'list_saved_locations'], run: () => handleGetSavedLocation({ alias: 'x' }, store),
@@ -466,6 +507,22 @@ describe('answers and errors', () => {
     expect(await answer()).toBe(on);
   });
 
+  it.each([
+    ['get_forecast', ['get_current_conditions', 'get_alerts', 'get_air_quality']],
+    ['get_current_conditions', ['get_forecast', 'get_alerts', 'get_air_quality']],
+    ['get_alerts', ['get_forecast', 'get_current_conditions', 'get_air_quality']],
+    ['get_air_quality', ['get_forecast', 'get_current_conditions', 'get_alerts']],
+  ] as Array<[ToolName, string[]]>)('without %s alone, the other examples stay, in order', async (off, left) => {
+    write({ home: HOME });
+    withTools(allBut(off));
+    const calls = left.map(tool => `${tool}(location_name="home")`);
+    expect(textOf(await handleGetSavedLocation({ alias: 'home' }, store))).toContain(
+      `\n\n---\n\n**Usage Examples:**\n\n\`\`\`\n${calls.join('\n')}\n\`\`\`\n`
+    );
+    const saved = calls.filter(call => !call.startsWith('get_air_quality')).map(call => `- \`${call}\`\n`).join('');
+    expect(textOf(await handleSaveLocation(SAVE_ARGS, store, none))).toContain(`any weather tool:\n\n${saved}- And all other weather tools\n`);
+  });
+
   it('an alias that reads like the name of a tool that is off keeps its examples', async () => {
     withTools(allBut('get_alerts'));
     const text = textOf(await handleSaveLocation({ ...SAVE_ARGS, alias: 'get_alerts' }, store, none));
@@ -478,14 +535,14 @@ describe('answers and errors', () => {
 // The source scan: a text in src/ that names a tool goes through the rule
 // ---------------------------------------------------------------------------
 
-/** Files with a text that names a tool outside `toolText(…)`, with the number of places and the reason. */
+/** Files with a text that names a tool outside `toolText(…)`, with the number of names and the reason. */
 const ALLOWED: Record<string, number> = {
   // The two texts for a server with and without the alerts tool.
   'utils/alertsToolPointer.ts': 8,
   // The instructions choose by the tool list; a prompt is hidden when a tool that it needs is off.
-  'server/prompts.ts': 10,
+  'server/prompts.ts': 11,
   // Descriptions, cleaned where the list is built.
-  'server/weatherServer.ts': 8,
+  'server/weatherServer.ts': 9,
   // Compares two models and asks for no call.
   'handlers/airQualityHandler.ts': 1,
   // Printed by the tool that they name.
@@ -494,44 +551,47 @@ const ALLOWED: Record<string, number> = {
   'handlers/savedLocationsHandler.ts': 3,
 };
 
-/** The source without comments and without every `toolText(…)` call. */
-function outsideTheRule(source: string): string {
-  let code = source.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '').replace(/^[ \t]*\/\/.*$/gm, '');
-  for (let at = code.indexOf('toolText('); at !== -1; at = code.indexOf('toolText(', at)) {
-    let end = at + 'toolText('.length;
-    let quote = '';
-    for (let depth = 1; depth > 0 && end < code.length; end++) {
-      const char = code[end];
-      if (char === '\\') end++;
-      else if (quote) quote = char === quote ? '' : quote;
-      else if (char === "'" || char === '"' || char === '`') quote = char;
-      else if (char === '(') depth++;
-      else if (char === ')') depth--;
-    }
-    code = code.slice(0, at) + code.slice(end);
-  }
-  return code;
-}
-
-/** The lines that name a tool in a longer text. A string that is only the name, a key and a member are code. */
+/**
+ * Every tool name in a text of the source, with its text. The first argument of `toolText(…)` is under the rule;
+ * the fallback is returned as it is, so it counts. A string that is only the name is code, a longer one is not.
+ */
 function placesNaming(source: string): string[] {
-  const name = `(?:${ALL.join('|')})`;
-  return outsideTheRule(source)
-    .replace(new RegExp(`'${name}'`, 'g'), '')
-    .replace(new RegExp(`^[ \\t]*${name}:`, 'gm'), '')
-    .replace(new RegExp(`TOOL_METADATA\\.${name}`, 'g'), '')
-    .split('\n')
-    .filter(line => named(line).length > 0);
+  const places: string[] = [];
+  if (named(source).length === 0) return places;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText() === 'toolText') {
+      node.arguments.slice(1).forEach(visit);
+      return;
+    }
+    const wholeName = ts.isStringLiteralLike(node) && (ALL as readonly string[]).includes(node.text);
+    if (!wholeName && (ts.isLiteralExpression(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node))) {
+      places.push(...named(node.text).map(name => `${name}: ${node.text}`));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true));
+  return places;
 }
 
 describe('a text that names a tool goes through the rule', () => {
-  it('control: what the scan counts', () => {
-    for (const text of ["x('Use get_forecast.');", 'x(`get_forecast(${a})`);', "toolText('a (get_alerts)') + 'Use get_forecast.'", "toolText('it\\'s) get_alerts'); 'Use get_forecast.'"]) {
-      expect(placesNaming(text), text).toHaveLength(1);
-    }
-    for (const code of ["toolText('Use get_forecast (or get_alerts).')", "toolText(\n  'Use get_forecast.'\n)", "call('get_forecast')", '  get_forecast: {', '  // get_forecast', '/**\n * get_forecast\n */']) {
-      expect(placesNaming(code), code).toEqual([]);
-    }
+  it.each([
+    ["x('Use get_forecast.')", 1],
+    ['x(`get_forecast(${a})`)', 1],
+    ['x(`${a} get_forecast ${b} get_alerts`)', 2],
+    [`x("Use 'get_forecast'.")`, 1],
+    ["x('Use get_forecast or get_alerts.')", 2],
+    ["x('Use get_forecast.'); x('Use get_alerts.')", 2],
+    ["toolText('a (get_alerts)') + 'Use get_forecast.'", 1],
+    ["toolText('it\\'s) get_alerts'); 'Use get_forecast.'", 1],
+    ["toolText('Use get_alerts.', 'Use get_forecast.')", 1],
+    ["toolText('Use get_alerts.', toolText('Use get_forecast.'))", 0],
+    ["toolText('Use get_forecast (or get_alerts).')", 0],
+    ["toolText(\n  'Use get_forecast.' + 'And get_alerts.'\n)", 0],
+    ["call('get_forecast')", 0],
+    ['x = { get_forecast: 1 }; x.get_forecast', 0],
+    ['// get_forecast\n/** get_forecast */', 0],
+  ])('control: %s', (source, count) => {
+    expect(placesNaming(source)).toHaveLength(count);
   });
 
   it('src/ holds exactly the known places', () => {
