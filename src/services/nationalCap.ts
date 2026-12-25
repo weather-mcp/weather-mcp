@@ -54,7 +54,8 @@
  * HTTPS host/path allowlist before it is fetched; redirects are not followed
  * (a 3xx is an error); the response size is bounded at the transport as well
  * as after reading. Each feed has a request-start limiter consulted before
- * *every* request, and a whole refresh is bounded by a deadline.
+ * *every* request, and a whole refresh is bounded by a deadline. The clock judges it as well as the
+ * timer: no new document or polygon starts after it, also when the timer is late.
  *
  * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
  * index entries whose stamp is provably older than that, measured from the
@@ -1881,6 +1882,10 @@ export class NationalCapService {
     const deadlineMs = REFRESH_DEADLINE_MS;
     const refreshStartedAt = performance.now();
     const refreshRemainingMs = (): number => deadlineMs - (performance.now() - refreshStartedAt);
+    // A timer can run late (a busy event loop), so the clock decides whether new work may start and
+    // whether a cut list may be cached (G293). A result that has arrived is judged by the flag alone:
+    // a warning that has loaded is shown, not thrown away.
+    const refreshOver = (): boolean => deadlinePassed || refreshRemainingMs() <= 0;
 
     const deadline = new Promise<void>(resolve => {
       timer = setTimeout(() => {
@@ -2025,7 +2030,7 @@ export class NationalCapService {
           }
         },
         deadline,
-        () => deadlinePassed,
+        refreshOver,
         fanOut
       );
 
@@ -2073,7 +2078,7 @@ export class NationalCapService {
             );
           },
           deadline,
-          () => deadlinePassed,
+          refreshOver,
           fanOut
         );
 
@@ -2105,7 +2110,7 @@ export class NationalCapService {
       // hide a recovered feed for the alerts TTL; before late retries were taken the same refresh
       // ended in an uncached error and the next call read the feed again. It is not cached.
       const cutAfterRetryRead =
-        progress.indexReadOnRetry && deadlinePassed && progress.settled.size < progress.entryCount;
+        progress.indexReadOnRetry && refreshOver() && progress.settled.size < progress.entryCount;
       // A list whose own answer is the empty-view refusal is not cached either: a cached refusal
       // would hide a recovered feed for the alerts TTL. The next call reads the index again, as it
       // does after a parse-time refusal. `readView` below throws for the same list and instant.
