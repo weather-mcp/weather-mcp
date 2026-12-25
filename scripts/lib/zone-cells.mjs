@@ -5,7 +5,8 @@
  * server gives today is wrong. A square is taken only when it makes no town worse, else it is cut in four.
  *
  * TWO SOURCES. A town counts as wrong only when the polygons (`zonesAt`) accept the GeoNames zone there too, so
- * no square rests on one source.
+ * no square rests on one source. In the West Bank and beside it they must also reject the zone of today
+ * (`needsBothSources`).
  *
  * UNITS. A square is `[lat, lon, size]` in whole 1/80 degrees. Its south and west edges belong to it, the north
  * and east edges do not. `zoneCellFor` in src/utils/timezoneOverrides.ts reads it with the same arithmetic.
@@ -23,14 +24,23 @@ export const MAX_WORSE_POINTS = 2;
 const SAMPLES = 5;
 
 /**
- * Whether a town is left out: two clocks are in use in Xinjiang and in the West Bank, so a point there keeps the
- * zone that it has. That is every pair with `Asia/Urumqi`, every pair of `Asia/Hebron` or `Asia/Gaza` with
- * `Asia/Jerusalem`, and every town of `Asia/Hebron`, which is the zone of the West Bank.
+ * Whether a town is left out: two clocks are in use in Xinjiang, so a point there keeps the zone that it has.
+ * That is every pair with `Asia/Urumqi`.
  */
 export function isLeftOut(townZone, base) {
+  return townZone === 'Asia/Urumqi' || base === 'Asia/Urumqi';
+}
+
+/**
+ * Whether the polygons must also reject the zone of today, and not only accept the zone of GeoNames. In much of the
+ * West Bank they accept two clocks, so there "accepts the other zone" does not say that ours is wrong. That is every
+ * town of `Asia/Hebron`, and every pair of `Asia/Jerusalem` with `Asia/Hebron` or `Asia/Gaza`.
+ *
+ * It is true for `Asia/Hebron` with itself: ask it only for two zones with different rules.
+ */
+export function needsBothSources(townZone, base) {
   const either = (zone) => townZone === zone || base === zone;
-  if (either('Asia/Urumqi') || townZone === 'Asia/Hebron') return true;
-  return either('Asia/Jerusalem') && (either('Asia/Hebron') || either('Asia/Gaza'));
+  return townZone === 'Asia/Hebron' || (either('Asia/Jerusalem') && (either('Asia/Hebron') || either('Asia/Gaza')));
 }
 
 /** The instants at which two zones are compared: noon UTC of every day of these years. A clock change can move a few days only. */
@@ -95,10 +105,11 @@ export function buildZoneCells(towns, { baseZone, zonesAt, rulesOf }) {
     let state = 'right';
     if (wrong) {
       counts.wrong += 1;
-      if (isLeftOut(town.zone, base)) {
+      const there = zonesAt(town.latitude, town.longitude);
+      if (isLeftOut(town.zone, base) || (needsBothSources(town.zone, base) && there.some((zone) => sameRules(zone, base)))) {
         state = 'keep';
         counts.leftOut += 1;
-      } else if (!zonesAt(town.latitude, town.longitude).some((zone) => sameRules(zone, town.zone))) {
+      } else if (!there.some((zone) => sameRules(zone, town.zone))) {
         state = 'keep';
         counts.disputed += 1;
       } else {
@@ -145,9 +156,12 @@ export function buildZoneCells(towns, { baseZone, zonesAt, rulesOf }) {
           const longitude = (b0 + ((j + 0.5) / SAMPLES) * size) / UNITS_PER_DEGREE;
           const there = zonesAt(latitude, longitude);
           const newIsRight = there.some((z) => sameRules(z, zone));
-          const oldIsRight = there.some((z) => sameRules(z, baseZone(latitude, longitude)));
+          const base = baseZone(latitude, longitude);
+          const oldIsRight = there.some((z) => sameRules(z, base));
+          // Where two clocks are accepted beside the West Bank, open land and small places keep the one they have.
+          const mustStay = !newIsRight || (!sameRules(zone, base) && needsBothSources(zone, base));
           if (newIsRight && !oldIsRight) better += 1;
-          if (oldIsRight && !newIsRight) worse += 1;
+          if (oldIsRight && mustStay) worse += 1;
         }
       }
       if (worse <= MAX_WORSE_POINTS) {

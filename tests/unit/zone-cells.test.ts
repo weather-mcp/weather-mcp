@@ -97,6 +97,31 @@ describe('border towns', () => {
   });
 
   it.each([
+    ['Tulkarm', 32.31156, 35.0269, 'Asia/Hebron', 'Asia/Jerusalem'],
+    ['As Samu', 31.39671, 35.06611, 'Asia/Hebron', 'Asia/Jerusalem'],
+    ['Baqa el Gharbiya', 32.42061, 35.04266, 'Asia/Jerusalem', 'Asia/Hebron'],
+    ['Muqeibila', 32.51423, 35.29622, 'Asia/Jerusalem', 'Asia/Hebron'],
+    ['Meisir', 32.44487, 35.04158, 'Asia/Jerusalem', 'Asia/Hebron'],
+    ['Nehusha', 31.63064, 34.9531, 'Asia/Jerusalem', 'Asia/Hebron'],
+    ['En Gedi', 31.45238, 35.38443, 'Asia/Jerusalem', 'Asia/Hebron'],
+    ['Netiv HaAsara', 31.57201, 34.53955, 'Asia/Jerusalem', 'Asia/Gaza'],
+    ['Erez', 31.56024, 34.56661, 'Asia/Jerusalem', 'Asia/Gaza'],
+  ] as const)('%s, beside the West Bank or Gaza, has its own zone', (_town, lat, lon, zone, library) => {
+    expect(tzLookup(lat, lon)).toBe(library);
+    expect(zoneNameFromCoords(lat, lon)).toBe(zone);
+    expect(guessTimezoneFromCoords(lat, lon)).toBe(zone);
+  });
+
+  it.each([
+    ["Ma'ale Adummim", 31.7774, 35.29875],
+    ["Al 'Ayzariyah", 31.77078, 35.26917],
+    ['Sheqef', 31.51656, 34.93783],
+  ])('%s, where the polygons accept both clocks or no square is small enough, is in no square', (_town, lat, lon) => {
+    expect(zoneCellFor(lat, lon)).toBeUndefined();
+    expect(guessTimezoneFromCoords(lat, lon)).toBe(tzLookup(lat, lon));
+  });
+
+  it.each([
     ['Denver', 39.7392, -104.9903, 'America/Denver'],
     ['Berlin', 52.52, 13.405, 'Europe/Berlin'],
     ['Tokyo', 35.6762, 139.6503, 'Asia/Tokyo'],
@@ -136,9 +161,10 @@ describe('the table', () => {
     for (const zone of Object.keys(ZONE_CELLS)) expect(IANAZone.isValidZone(zone), zone).toBe(true);
   });
 
-  it('leaves out Xinjiang and the West Bank', () => {
-    // Gaza and Israel have a few squares on the border with Egypt and Jordan.
-    for (const zone of ['Asia/Urumqi', 'Asia/Hebron']) expect(Object.keys(ZONE_CELLS)).not.toContain(zone);
+  it('leaves out Xinjiang, and has two squares only in the West Bank', () => {
+    expect(Object.keys(ZONE_CELLS)).not.toContain('Asia/Urumqi');
+    // As Samu and Tulkarm.
+    expect(ZONE_CELLS['Asia/Hebron']).toEqual([[2511, 2805, 1], [2584, 2802, 2]]);
   });
 });
 

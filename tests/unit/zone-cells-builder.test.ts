@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DateTime } from 'luxon';
-import { buildZoneCells, isLeftOut, rulesReader, type ZoneSources, type ZoneTown } from '../../scripts/lib/zone-cells.mjs';
+import { buildZoneCells, isLeftOut, needsBothSources, rulesReader, type ZoneSources, type ZoneTown } from '../../scripts/lib/zone-cells.mjs';
 import { presentZone } from '../../src/utils/zoneRules.js';
 
 const town = (latitude: number, longitude: number, zone: string, population = 1000): ZoneTown => ({
@@ -77,11 +77,6 @@ describe('buildZoneCells', () => {
   it.each([
     ['Asia/Urumqi', 'Asia/Shanghai'],
     ['Asia/Shanghai', 'Asia/Urumqi'],
-    ['Asia/Hebron', 'Asia/Jerusalem'],
-    ['Asia/Jerusalem', 'Asia/Hebron'],
-    ['Asia/Hebron', 'Asia/Amman'],
-    ['Asia/Gaza', 'Asia/Jerusalem'],
-    ['Asia/Jerusalem', 'Asia/Gaza'],
   ])('%s where the server gives %s is left out, and stops a square of a neighbour', (zone, base) => {
     expect(isLeftOut(zone, base)).toBe(true);
     const sources = { baseZone: (a: number): string => (a > 10.05 ? base : 'Old'), zonesAt: (): string[] => [zone, 'A1'] };
@@ -91,10 +86,77 @@ describe('buildZoneCells', () => {
     expect(cellsOf([town(10.08, 20.03, zone), town(10.03, 20.03, 'A1')], sources)).toEqual([{ zone: 'A1', cells: [[800, 1600, 4]] }]);
   });
 
+  describe.each([
+    ['Asia/Hebron', 'Asia/Jerusalem'],
+    ['Asia/Jerusalem', 'Asia/Hebron'],
+    ['Asia/Hebron', 'Asia/Amman'],
+    ['Asia/Gaza', 'Asia/Jerusalem'],
+    ['Asia/Jerusalem', 'Asia/Gaza'],
+  ])('%s where the server gives %s', (zone, base) => {
+    const baseZone = (a: number): string => (a > 10.05 ? base : 'Old');
+
+    it('is left out where the polygons accept both, and stops a square of a neighbour', () => {
+      expect(isLeftOut(zone, base)).toBe(false);
+      expect(needsBothSources(zone, base)).toBe(true);
+      const sources = { baseZone, zonesAt: (): string[] => [zone, base, 'A1'] };
+      const built = build([town(10.08, 20.03, zone)], sources);
+      expect(built.zones).toEqual([]);
+      expect(built.counts).toMatchObject({ wrong: 1, leftOut: 1, repairable: 0 });
+      expect(cellsOf([town(10.08, 20.03, zone), town(10.03, 20.03, 'A1')], sources)).toEqual([{ zone: 'A1', cells: [[800, 1600, 4]] }]);
+    });
+
+    it('is corrected where the polygons accept its own zone only', () => {
+      const built = build([town(10.08, 20.03, zone)], { baseZone, zonesAt: () => [zone] });
+      expect(built.zones).toEqual([{ zone, cells: [[800, 1600, 8]] }]);
+      expect(built.counts).toMatchObject({ wrong: 1, leftOut: 0, repairable: 1, cured: 1 });
+    });
+
+    it('is a town where the sources disagree when the polygons accept neither', () => {
+      const built = build([town(10.08, 20.03, zone)], { baseZone, zonesAt: () => ['Other/Zone'] });
+      expect(built.zones).toEqual([]);
+      expect(built.counts).toMatchObject({ leftOut: 0, disputed: 1 });
+    });
+  });
+
+  describe('a sample point where both zones are accepted', () => {
+    // The town's own point has its zone only. Of the south row of the square, `count` points have both.
+    const both = (zone: string, base: string, count: number) => (a: number, b: number): string[] =>
+      a < 10.015 && b < 20 + 0.02 * count - 0.001 ? [zone, base] : [zone];
+    const cells = (zone: string, base: string, count: number) =>
+      build([town(10.03, 20.03, zone)], { baseZone: () => base, zonesAt: both(zone, base, count) });
+
+    it('counts as worse beside the West Bank: 2 are taken, and not 3', () => {
+      const two = cells('Asia/Hebron', 'Asia/Jerusalem', 2);
+      expect(two.zones).toEqual([{ zone: 'Asia/Hebron', cells: [[800, 1600, 8]] }]);
+      expect(two.counts).toMatchObject({ betterPoints: 23, worsePoints: 2 });
+      expect(cells('Asia/Hebron', 'Asia/Jerusalem', 3).zones).not.toEqual([{ zone: 'Asia/Hebron', cells: [[800, 1600, 8]] }]);
+    });
+
+    it('does not count for any other pair', () => {
+      const three = cells('A1', 'Old', 3);
+      expect(three.zones).toEqual([{ zone: 'A1', cells: [[800, 1600, 8]] }]);
+      expect(three.counts).toMatchObject({ betterPoints: 22, worsePoints: 0 });
+    });
+
+    it('does not count where the zone of today is the new one already', () => {
+      const built = build([town(10.03, 20.03, 'Asia/Hebron')], {
+        baseZone: a => (a > 10.05 ? 'Asia/Hebron' : 'Asia/Jerusalem'), zonesAt: () => ['Asia/Hebron'],
+      });
+      expect(built.zones).toEqual([{ zone: 'Asia/Hebron', cells: [[800, 1600, 8]] }]);
+      expect(built.counts).toMatchObject({ worsePoints: 0 });
+    });
+  });
+
   it('other pairs with these zones are not left out: Jordan, and the borders of Egypt and Jordan', () => {
     expect(isLeftOut('Asia/Amman', 'Asia/Hebron')).toBe(false);
     expect(isLeftOut('Asia/Gaza', 'Africa/Cairo')).toBe(false);
     expect(isLeftOut('Asia/Jerusalem', 'Asia/Amman')).toBe(false);
+  });
+
+  it('and they need no second look: the polygons may accept the zone of today there', () => {
+    expect(needsBothSources('Asia/Amman', 'Asia/Hebron')).toBe(false);
+    expect(needsBothSources('Asia/Gaza', 'Africa/Cairo')).toBe(false);
+    expect(needsBothSources('Asia/Jerusalem', 'Asia/Amman')).toBe(false);
   });
 
   it('gives the same output for any order of the towns', () => {
