@@ -46,6 +46,8 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
+import { hoursOnPlaceClock, isAfterLastHour } from '../utils/answerClock.js';
+import { isReadable } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -2308,10 +2310,11 @@ async function formatOpenMeteoForecast(
 
   if (granularity === 'hourly' && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
-    const hourly = forecast.hourly;
+    const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz);
+    const hourly = placeHours.block;
     // The list starts at the running local hour, and the cap counts from there.
     const clockHour = localHourOf(Date.now(), forecast.timezone);
-    const start = firstHourIndex(hourly.time, clockHour);
+    const start = isAfterLastHour(placeHours, clockHour) ? hourly.time.length : firstHourIndex(hourly.time, clockHour);
     // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
     // for are never listed, so a value there keeps none.
     const listEnd = Math.min(hourly.time.length, start + days * 24);
@@ -2325,18 +2328,21 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
-    output += pressureTrendLines(hourly.time, hourly.pressure_msl, start, prefs);
+    output += pressureTrendLines(placeHours.sourceTime, hourly.pressure_msl, start, prefs);
     const visibilityLines = Array.from({ length: numHours }, (_, row) =>
       poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
     for (let i = start; i < start + numHours; i++) {
-      // A zone name nobody can read makes `formatInTimezone` throw; the time is already the place's own.
-      const heading = clockHour === undefined
+      // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
+      // clock change that no longer happens. A zone name nobody can read makes `formatInTimezone` throw.
+      const heading = clockHour === undefined || isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
         ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
         : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
-      output += `## ${heading}\n`;
+      // The hour that comes twice names its zone: 1:00 AM MDT, then 1:00 AM MST.
+      const zoneName = placeHours.corrected?.zoneNames[i];
+      output += `## ${heading}${zoneName ? ` ${zoneName}` : ''}\n`;
 
       const temperature = hourly.temperature_2m?.[i];
       if (temperature != null) {
