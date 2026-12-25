@@ -30,7 +30,8 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
-import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
+import { zoneNameFromCoords } from '../utils/timezone.js';
+import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
 import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
@@ -2708,7 +2709,9 @@ export class OpenMeteoService {
       start_date: '1991-01-01',
       end_date: '2020-12-31',
       daily: 'temperature_2m_max,temperature_2m_min,precipitation_sum',
-      timezone: 'UTC' // Use UTC for consistency
+      // The days of the place, not UTC days. The zone is that of the cell that the cache key names, and a plain
+      // name: `guessTimezoneFromCoords` can answer with a fixed offset of the present clock.
+      timezone: standardOffsetLabel(zoneNameFromCoords(roundCoordinate(latitude), roundCoordinate(longitude)))
     };
 
     try {

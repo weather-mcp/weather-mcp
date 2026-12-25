@@ -118,6 +118,17 @@ function gmtLabel(minutes: number): string {
 }
 
 /**
+ * The standard time of a zone as an offset that Open-Meteo takes: the smaller offset of 1 January and 1 July 2020.
+ *
+ * For a table over closed years that is kept for ever. With a zone name the archive uses the offset of the moment it
+ * is asked, so a table made in July would differ from one made in January. 2020 is over, so every Node gives the
+ * same label.
+ */
+export function standardOffsetLabel(zone: string): string {
+  return gmtLabel(Math.min(offsetAt(Date.UTC(2020, 0, 1), zone), offsetAt(Date.UTC(2020, 6, 1), zone)));
+}
+
+/**
  * How to ask the archive for the local dates `startDate` to `endDate` (`YYYY-MM-DD`) of a place in `zone`.
  *
  * - `today`: every date has the offset of `nowMs` from end to end. The request of `timezone=auto` is right.

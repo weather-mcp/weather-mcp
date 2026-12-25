@@ -166,7 +166,7 @@ describe('isNormalsTable', () => {
 describe('NORMALS_TABLE_KIND', () => {
   it('names the kind and its version', () => {
     expect(NORMALS_TABLE_KIND.name).toBe('normals');
-    expect(NORMALS_TABLE_KIND.version).toBe(1);
+    expect(NORMALS_TABLE_KIND.version).toBe(2);
     expect(NORMALS_TABLE_KIND.isValid).toBe(isNormalsTable);
   });
 });
