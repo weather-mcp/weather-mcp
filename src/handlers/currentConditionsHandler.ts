@@ -672,7 +672,7 @@ async function hourlyPrecipitationSection(
     if (!Array.isArray(features)) {
       throw new TypeError('The observation list has no features array');
     }
-    const hourly = pickHourlyPrecipitation(features, nowMs, stationId, fromOffice);
+    const hourly = pickHourlyPrecipitation(features, nowMs, fromOffice ? stationId : undefined);
     if (hourly === null) return '';
     const end = formatInTimezoneWithZone(hourly.timestamp, timezone, 'medium', prefs.timeFormat);
     const age = formatObservationAge(Math.round((nowMs - Date.parse(hourly.timestamp)) / 60000));

@@ -42,7 +42,7 @@ const at = (hhmm: string): string => `2026-12-25T${hhmm}:00+00:00`;
 const NOW = Date.parse(at('03:32'));
 const needs = (shown: ObservationResponse, unreadable: string[] = [], now = Date.parse(at('03:05'))) =>
   needsHourlyPrecipitation(shown, unreadable, now);
-const pick = (rows: unknown, now = NOW, fromOffice = false) => pickHourlyPrecipitation(rows, now, 'KBTV', fromOffice);
+const pick = (rows: unknown, now = NOW, own?: string) => pickHourlyPrecipitation(rows, now, own);
 
 describe('the limits', () => {
   it('asks for 20 rows in at most 2 seconds, and leaves 20 seconds of the call', () => {
@@ -178,18 +178,11 @@ describe('pickHourlyPrecipitation: which report', () => {
     expect(pick([row(at('02:59'), mm(null)), row(at('02:50'), mm(2))])?.timestamp).toBe(at('02:50'));
   });
 
-  it.each([false, true])('leaves out a row that names another station (office station: %s)', fromOffice => {
-    const other = row(at('02:59'), mm(9), { station: 'https://api.weather.gov/stations/KXXX' });
-    expect(pick([other], NOW, fromOffice)).toBeNull();
-    expect(pick([other, row(at('02:54'), mm(2))], NOW, fromOffice)?.lastHour.value).toBe(2);
-  });
-
-  it('leaves out a row that names no station only for an office station', () => {
-    const anonymous = row(at('02:59'), mm(9), { station: undefined });
-    expect(pick([anonymous])?.lastHour.value).toBe(9);
-    expect(pick([anonymous], NOW, true)).toBeNull();
-    expect(pick([anonymous, row(at('02:54'), mm(2))], NOW, true)?.lastHour.value).toBe(2);
-    expect(pick([row(at('02:54'), mm(2), { station: undefined, stationId: 'KBTV' })], NOW, true)).not.toBeNull();
+  it('leaves out a row of another station, when the office station is given', () => {
+    const rows = [row(at('02:54'), mm(2))];
+    expect(pick(rows, NOW, 'KBTV')).not.toBeNull();
+    expect(pick(rows, NOW, 'KXXX')).toBeNull();
+    expect(pick(rows)).not.toBeNull();
   });
 
   it('refuses a date that is not in the calendar, in the list and in the report shown', () => {

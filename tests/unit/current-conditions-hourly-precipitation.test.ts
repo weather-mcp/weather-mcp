@@ -13,6 +13,7 @@ import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { NOAAService } from '../../src/services/noaa.js';
+import { CacheConfig } from '../../src/config/cache.js';
 import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { logger } from '../../src/utils/logger.js';
@@ -206,11 +207,8 @@ describe('the section from the last hourly report', () => {
     expect(requests.filter(url => url.includes('?limit='))).toEqual(['/stations/KBBB/observations?limit=20']);
   });
 
-  it.each([['KAAA', 4], ['KZZZ', 0], [undefined, 0]])('an office station with a row of %s gives %i lines', async (id, lines) => {
-    const named = id === undefined ? id : `https://api.weather.gov/stations/${id}`;
-    world(LATEST, {
-      body: listOf(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(3.6), station: named })),
-    });
+  it.each([['KAAA', 4], ['KZZZ', 0]])('an office station with a row of %s gives %i lines', async (id, lines) => {
+    world(LATEST, { body: listOf(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(3.6) }, id)) });
     answers['/gridpoints/XYZ/1,1/stations'] = { body: listOf() };
     vi.spyOn(noaa, 'getOfficeStations').mockResolvedValue({
       stations: [station('KAAA')] as unknown as Awaited<ReturnType<NOAAService['getOfficeStations']>>['stations'],
@@ -286,37 +284,62 @@ describe('no amount found: the answer is the one without the section', () => {
     expect(requests).toContain(LIST_URL);
   });
 
-  it('in a summary, a list that hangs costs 2 s and the forecast is still there', async () => {
-    world(LATEST, 'hang');
-    answers['/gridpoints/XYZ/1,1/forecast?units=us'] = {
-      body: {
-        properties: {
-          periods: [{
-            number: 1, name: 'Tonight', startTime: '2026-12-24T22:00:00-05:00', endTime: '2026-12-25T06:00:00-05:00',
-            isDaytime: false, temperature: 30, temperatureUnit: 'F', windSpeed: '5 mph', windDirection: 'N',
-            shortForecast: 'Rain Likely', detailedForecast: 'Rain likely.',
-          }],
-        },
+  describe('in a summary, the forecast after it is still there', () => {
+    const FORECAST = {
+      properties: {
+        periods: [{
+          number: 1, name: 'Tonight', startTime: '2026-12-24T22:00:00-05:00', endTime: '2026-12-25T06:00:00-05:00',
+          isDaytime: false, temperature: 30, temperatureUnit: 'F', windSpeed: '5 mph', windDirection: 'N',
+          shortForecast: 'Rain Likely', detailedForecast: 'Rain likely.',
+        }],
       },
     };
-    let text = '';
-    void runWithToolBudget(55_000, () =>
-      call({ include: ['current', 'forecast'], source: undefined }, handleGetWeatherSummary)
-    ).then(answer => { text = answer; });
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(requests).toContain(LIST_URL);
-    expect(text).not.toContain(HEADING);
-    expect(text).not.toContain('(unavailable)');
-    expect(text).toContain('Rain Likely');
+
+    it.each([
+      ['the list hangs', 55_000, true],
+      ['800 ms of the call are left', 800, false],
+    ])('%s', async (_name, budgetMs, asked) => {
+      world(LATEST, 'hang');
+      answers['/gridpoints/XYZ/1,1/forecast?units=us'] = { body: FORECAST, afterMs: 100 };
+      let text = '';
+      void runWithToolBudget(budgetMs, () =>
+        call({ include: ['current', 'forecast'] }, handleGetWeatherSummary)
+      ).then(answer => { text = answer; });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(requests.includes(LIST_URL)).toBe(asked);
+      expect(text).not.toContain(HEADING);
+      expect(text).not.toContain('(unavailable)');
+      expect(text).toContain('Rain Likely');
+    });
   });
 });
 
 describe('NOAAService.getObservations', () => {
-  it.each([[undefined, 4], [0, 1], [1, 2]])('with maxRetries %s makes %i attempts on a 503', async (maxRetries, attempts) => {
+  const cacheEnabled = CacheConfig.enabled;
+  const setCache = (enabled: boolean): void => {
+    (CacheConfig as { enabled: boolean }).enabled = enabled;
+  };
+  afterEach(() => setCache(cacheEnabled));
+
+  it.each([
+    [true, undefined, 4], [true, 0, 1], [true, 1, 2],
+    [false, undefined, 4], [false, 0, 1], [false, 1, 2],
+  ])('cache %s, maxRetries %s: %i attempts on a 503', async (cache, maxRetries, attempts) => {
+    setCache(cache);
     world(LATEST, { status: 503 });
     const settled = noaa.getObservations('KAAA', undefined, undefined, 20, maxRetries).then(() => 'answer', () => 'failed');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await settled).toBe('failed');
     expect(requests).toEqual(Array.from({ length: attempts }, () => LIST_URL));
+  });
+
+  it('shares one cache entry between retry counts, and none between limits', async () => {
+    setCache(true);
+    world(LATEST, { body: listOf(HOURLY) });
+    answers['/stations/KAAA/observations?limit=3'] = { body: listOf(LATEST) };
+    await noaa.getObservations('KAAA', undefined, undefined, 20, 0);
+    await noaa.getObservations('KAAA', undefined, undefined, 20);
+    await noaa.getObservations('KAAA', undefined, undefined, 3);
+    expect(requests).toEqual([LIST_URL, '/stations/KAAA/observations?limit=3']);
   });
 });

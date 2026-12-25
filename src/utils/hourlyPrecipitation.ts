@@ -94,19 +94,17 @@ export interface HourlyPrecipitation {
  * ahead of the clock, the answer is `null`, never an older hour. With two reports in the hour the larger amount wins, because
  * the later one counts on from the same start; if equal, the newest.
  *
- * A row of another station than `stationId` is left out. For a station of the forecast office, so is a
- * row that names no station.
+ * `officeStationId` is given for a station of the forecast office: a row of another station is left out.
  */
 export function pickHourlyPrecipitation(
   features: unknown,
   nowMs: number,
-  stationId: string,
-  fromOffice: boolean
+  officeStationId?: string
 ): HourlyPrecipitation | null {
   if (!Array.isArray(features)) return null;
   const hourly = (features as unknown[])
     .filter(hasRealTime)
-    .filter(row => isReportOfStation(row.properties, stationId, fromOffice))
+    .filter(row => officeStationId === undefined || isReportOfStation(row.properties, officeStationId))
     .filter(row => isHourlyReport(row.properties))
     .map(row => ({ row, at: Date.parse(row.properties.timestamp) }));
   const clockHour = (at: number): number => Math.floor(at / HOUR_MS);
