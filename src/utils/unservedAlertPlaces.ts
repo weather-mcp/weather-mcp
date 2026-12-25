@@ -2,7 +2,8 @@
  * Places that the alert source for their country code is not seen to serve. `get_alerts` prints no ✅
  * for them when that source lists nothing.
  *
- * Most are remote islands. OpenStreetMap gives such an island the code of its parent country, so the
+ * Malta is listed as a whole country, because its feed has not been seen to hold a warning. Most other
+ * places are remote islands. OpenStreetMap gives such an island the code of its parent country, so the
  * country code alone sends the point to a source that may not cover it (GOTCHAS G207). A row speaks
  * only of what the source draws or names, never of whose warnings should count at the place. The source is still
  * read, and a warning that it holds for the place is still listed: only the all-clear goes away.
@@ -31,6 +32,9 @@
  *       list on the southern tip and the shore.
  *   co: 47 IDEAM warnings of 2, 14, 23 and 25 December: 12 for the sea, some of them around these
  *       islands, and 35 for land, of which none names the archipelago.
+ *   mt: MeteoAlarm's Maltese feed was empty on 24 and 25 December. Of 30 archived lists (August 2021 to
+ *       October 2026) 7 were read, the largest ones among them, and all were empty. The other 23 were
+ *       judged by size only: none is as large as a Cypriot list with one warning.
  *
  * A warning can name a place and draw another one. On 2026-12-22 SMN sent 20 documents with one text
  * about Tierra del Fuego, and those that were read draw other places. A row with `namedAs` has such
@@ -42,7 +46,8 @@
  * Remove a row only on this proof, and record the proof in G207: for `br`, `nz`, `mx`, `ar` and `il`,
  * a warning area drawn over the place; for `cr`, a text that names Isla del Coco; for `co`, a land
  * warning that names the archipelago, never a sea warning; for `ca`, a public alert or forecast zone
- * that covers the point, never a marine warning; for `us`, a public forecast zone for the island.
+ * that covers the point, never a marine warning; for `us`, a public forecast zone for the island; for
+ * `mt`, one list of its feed with a warning.
  */
 
 import type { NationalCapWarning } from '../types/cap.js';
@@ -82,6 +87,8 @@ const marineZoneOnly = (name: string): string =>
   `NWS has a marine zone around ${name} but no public forecast zone for the island, ${MAY_BE_MISSING}`;
 const seaOnly = (name: string): string =>
   `IDEAM's sea warnings cover ${name}, but in an earlier check of this feed no land warning named this place, ${MAY_BE_MISSING}`;
+const noWarningSeen = (): string =>
+  `In an earlier check, no list of this feed was seen to hold a warning, ${MAY_BE_MISSING}`;
 
 /**
  * Boxes do not overlap within a country, so the order of the rows has no meaning. One exception: the
@@ -100,6 +107,7 @@ const PLACES: readonly PlaceRow[] = [
   { countryCode: 'ar', name: 'Tierra del Fuego', box: [-55.4, -52.5, -69.0, -63.5], reasonFor: namedButNotDrawn, namedAs: 'Tierra del Fuego' },
   { countryCode: 'il', name: 'the Golan Heights', box: [32.68, 33.03, 35.652, 35.95], reasonFor: notDrawn },
   { countryCode: 'il', name: 'the Golan Heights', box: [33.03, 33.35, 35.692, 35.95], reasonFor: notDrawn },
+  { countryCode: 'mt', name: 'Malta', box: [35.5, 36.4, 13.9, 14.9], reasonFor: noWarningSeen },
   { countryCode: 'us', name: 'Wake Island', box: [19.2, 19.4, 166.5, 166.75], reasonFor: marineZoneOnly },
   { countryCode: 'co', name: 'San Andrés and Providencia', box: [12.4, 13.5, -81.85, -81.25], reasonFor: seaOnly },
   { countryCode: 'ca', name: 'Alert', box: [82.2, 82.8, -64.0, -60.5], reasonFor: noForecastZone },

@@ -63,7 +63,7 @@
  * was checked, are reworded whenever the marine read ran.
  *
  * A few places carry the code of a country whose source is not seen to serve them (Fernando de
- * Noronha, Alert, the Golan Heights, Wake Island and others: `src/utils/unservedAlertPlaces.ts`). On
+ * Noronha, Alert, the Golan Heights, Malta, Wake Island and others: `src/utils/unservedAlertPlaces.ts`). On
  * the national CAP, GeoMet, MeteoAlarm and NOAA arms the source is still asked and its warnings are
  * still listed; an empty answer there gives no ✅. In Canada the same holds for every point that no public forecast zone
  * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
@@ -990,9 +990,9 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
  * enough: `feed.source === 'atom'` (the Netherlands, always read this way, so a missing time cannot bring the ✅
  * back) and `listUpdated` (any other country, whose full feed did not arrive).
  *
- * At a place that the feed's areas are not seen to cover (the Golan Heights, `unservedAlertPlaces.ts`) the
- * plain ✅ gives way to a not-an-all-clear line with the reason. Every other answer there is unchanged:
- * warnings in force are listed, and an unreadable entry or a short list keeps its own text.
+ * At a place that the feed is not seen to serve (the Golan Heights, Malta; `unservedAlertPlaces.ts`) the
+ * plain ✅ gives way to a not-an-all-clear line with the reason. An empty answer with an unreadable entry or
+ * from a short list keeps its own text, and the reason follows it. Warnings in force are listed as usual.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1077,6 +1077,10 @@ async function handleMeteoAlarmAlerts(
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
         : `✅ **No active weather alerts for ${countryName}.**\n\n`;
+    }
+    // The plain answer above has the reason already; the two other empty answers have their own headline.
+    if (unserved && (shortList || unreadableCount > 0)) {
+      output += `*${unserved.reason}*\n\n`;
     }
     output += nonWarningLine;
   } else {
