@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { IANAZone } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { TIMEZONE_OVERRIDE_BOXES, timezoneOverrideFor } from '../../src/utils/timezoneOverrides.js';
-import { guessTimezoneFromCoords, isValidTimezone } from '../../src/utils/timezone.js';
+import { guessTimezoneFromCoords, isValidTimezone, zoneNameFromCoords } from '../../src/utils/timezone.js';
 
 /** The design plan's table, digit for digit (codex-R1: an independent literal pin). */
 const EXPECTED_BOXES = [
@@ -24,11 +24,13 @@ const EXPECTED_BOXES = [
   { minLat: 32.7, maxLat: 32.727, minLon: -114.66, maxLon: -114.58, zone: 'America/Phoenix' },
   { minLat: 35.88, maxLat: 35.92, minLon: -5.36, maxLon: -5.27, zone: 'Africa/Ceuta' },
   { minLat: -47.4, maxLat: -47.1, minLon: -72.8, maxLon: -72.4, zone: 'America/Coyhaique' },
+  { minLat: 18.7, maxLat: 20.1, minLon: -73.6, maxLon: -72.6, zone: 'America/Port-au-Prince' },
+  { minLat: 19.87, maxLat: 19.975, minLon: -75.2325, maxLon: -75.0865, zone: 'America/New_York' },
 ] as const;
 
 describe('timezone overrides', () => {
   describe('the table matches the measured design table', () => {
-    it('has exactly the eleven measured boxes, bound for bound', () => {
+    it('has exactly the thirteen measured boxes, bound for bound', () => {
       expect(
         TIMEZONE_OVERRIDE_BOXES.map(({ minLat, maxLat, minLon, maxLon, zone }) => ({ minLat, maxLat, minLon, maxLon, zone }))
       ).toEqual(EXPECTED_BOXES);
@@ -93,6 +95,10 @@ describe('timezone overrides', () => {
       ['Yuma', 32.7253, -114.6244, 'America/Phoenix'],
       ['Ceuta', 35.8894, -5.3198, 'Africa/Ceuta'],
       ['Cochrane', -47.2539, -72.5733, 'America/Coyhaique'],
+      ['the airfield of Guantanamo Bay', 19.9065, -75.2071, 'America/New_York'],
+      ['the east of the Guantanamo Bay base', 19.9067, -75.0967, 'America/New_York'],
+      ['the country of north-west Haiti', 19.8, -73.3, 'America/Port-au-Prince'],
+      ['the west of Gonâve island', 18.9, -73.25, 'America/Port-au-Prince'],
     ] as const)('%s → %s', (_place, lat, lon, zone) => {
       expect(guessTimezoneFromCoords(lat, lon)).toBe(zone);
     });
@@ -112,6 +118,10 @@ describe('timezone overrides', () => {
       ['the north edge of Yuma', 32.725, -114.638, 'America/Los_Angeles'],
       ['the east of Ceuta', 35.88, -5.331, 'Africa/Casablanca'],
       ['Cochrane', -47.2539, -72.5733, 'America/Argentina/Rio_Gallegos'],
+      ['the airfield of Guantanamo Bay', 19.9065, -75.2071, 'America/Havana'],
+      ['the east of the Guantanamo Bay base', 19.9067, -75.0967, 'America/Havana'],
+      ['the country of north-west Haiti', 19.8, -73.3, 'America/Havana'],
+      ['the west of Gonâve island', 18.9, -73.25, 'America/Havana'],
     ] as const)('tz-lookup alone puts %s in %s', (_place, lat, lon, zone) => {
       expect(tzLookup(lat, lon)).toBe(zone);
     });
@@ -143,6 +153,17 @@ describe('timezone overrides', () => {
     // Not through guessTimezoneFromCoords: on an old Node that gives Morocco's present offset.
     expect(timezoneOverrideFor(35.879, -5.331)).toBeUndefined();
     expect(tzLookup(35.879, -5.331)).toBe('Africa/Casablanca');
+  });
+
+  it.each([
+    ['Caimanera', 19.9947, -75.1597],
+    ['Guantánamo', 20.1444, -75.2092],
+    ['the Cuban shore east of the base', 19.9, -75.08],
+    ['Maisí', 20.2447, -74.1536],
+  ] as const)('%s, Cuba, is in no box', (_place, lat, lon) => {
+    // Not through guessTimezoneFromCoords: before zone data 2026f that gives Cuba's present offset.
+    expect(timezoneOverrideFor(lat, lon)).toBeUndefined();
+    expect(zoneNameFromCoords(lat, lon)).toBe('America/Havana');
   });
 
   describe('points inside a box that tz-lookup already had right stay right', () => {
