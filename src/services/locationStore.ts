@@ -6,8 +6,6 @@
 import {
   mkdirSync,
   existsSync,
-  lstatSync,
-  readlinkSync,
   statSync,
   openSync,
   writeSync,
@@ -19,10 +17,10 @@ import {
 } from 'fs';
 import { randomBytes } from 'crypto';
 import { homedir } from 'os';
-import { join, dirname, basename, resolve, isAbsolute } from 'path';
+import { join, dirname, basename, sep } from 'path';
 import type { SavedLocation, SavedLocationsStore } from '../types/savedLocations.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
-import { readRegularFileSync, UnusableFileError } from '../utils/regularFile.js';
+import { readRegularFileSync, resolveWriteTarget, UnusableFileError } from '../utils/regularFile.js';
 import {
   MAX_SAVED_LOCATIONS,
   findSavedLocationLimitViolation,
@@ -104,30 +102,42 @@ export class LocationStoreUnreadableError extends Error {
  *
  * `message` names the path, because the machine's owner needs it to act.
  * `remoteMessage` says the same thing to a caller on another machine, with no
- * path. The underlying cause goes to the log, never into either.
+ * path. The underlying cause goes to the log, never into either. A failure with
+ * another remedy than "make it writable" gives its own `remoteMessage`.
  */
 export class LocationStoreWriteError extends Error {
   readonly storePath: string;
   readonly remoteMessage: string;
 
-  constructor(message: string, storePath: string) {
+  constructor(message: string, storePath: string, remoteMessage?: string) {
     super(message);
     this.name = 'LocationStoreWriteError';
     this.storePath = storePath;
-    this.remoteMessage =
+    this.remoteMessage = remoteMessage ??
       'The server could not save to its saved locations file, so nothing was changed. ' +
       "The server's operator must check that the file and its directory are writable.";
   }
 }
 
-/** Most symlink hops followed when resolving the write target. A cycle must not spin. */
-const MAX_SYMLINK_HOPS = 32;
-
 /**
- * Largest file the store reads. The store's own limits allow about 4 MB, and a real file is
- * under 1 KB; a larger one is refused, never read in part and never replaced.
+ * Largest file the store reads, and so the largest that it writes. The store's own limits allow
+ * about 4 MB, and a real file is under 1 KB; a larger one is refused, never read in part and
+ * never replaced.
  */
 const MAX_STORE_FILE_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The file text for `locations`, or `undefined` when the store could not read it back. Indented,
+ * unless only the compact form fits: a compact file made by hand can grow past the limit when it
+ * is indented, and a remove must still work on it (G324).
+ */
+function storeText(locations: SavedLocationsStore): string | undefined {
+  const fits = (text: string): boolean => Buffer.byteLength(text, 'utf8') <= MAX_STORE_FILE_BYTES;
+  const indented = JSON.stringify(locations, null, 2);
+  if (fits(indented)) return indented;
+  const compact = JSON.stringify(locations);
+  return fits(compact) ? compact : undefined;
+}
 
 export class LocationStore {
   private readonly storePath: string;
@@ -240,63 +250,39 @@ export class LocationStore {
   }
 
   /**
-   * Save all locations to disk
+   * Save all locations to disk. A result that the store could not read back is
+   * refused before anything is created, so the old file stays as it was.
    * @private
    */
   private save(locations: SavedLocationsStore): void {
-    this.ensureDirectoryExists();
-
     try {
-      const data = JSON.stringify(locations, null, 2);
+      const data = storeText(locations);
+      if (data === undefined) {
+        logger.warn('Saved locations not written: the file would be over the size limit', {
+          path: this.storePath
+        });
+        throw new LocationStoreWriteError(
+          `Saved locations were not changed: ${this.storePath} would be larger than 16 MiB, the most that the server reads. ` +
+          'Remove a location, or make the file smaller.',
+          this.storePath,
+          'Nothing was changed: the saved locations file on the server would be larger than the server reads. ' +
+          "Remove a location, or ask the server's operator to make the file smaller."
+        );
+      }
+      this.ensureDirectoryExists();
       this.writeAtomically(data);
       logger.info('Saved locations to disk', {
         count: Object.keys(locations).length,
         path: this.storePath
       });
     } catch (error) {
+      // Said already, with its own text: the size refusal, or a directory that could not be made.
+      if (error instanceof LocationStoreWriteError) throw error;
       logger.error('Failed to save locations', error as Error, {
         path: this.storePath
       });
       throw new LocationStoreWriteError(`Failed to save locations to ${this.storePath}`, this.storePath);
     }
-  }
-
-  /**
-   * Resolve the pathname this store should actually write, by walking the symlink
-   * chain from `storePath`.
-   *
-   * `realpathSync` cannot be used here: it reports `ENOENT` both for a path that is
-   * absent and for a symlink whose target is absent, so falling back to the literal
-   * path on `ENOENT` renames **over the symlink**, destroying it and writing the
-   * JSON at the link's own pathname. Dotfile managers and synced folders make a
-   * not-yet-created link target an ordinary first-run state.
-   *
-   * @private
-   */
-  private resolveWriteTarget(): string {
-    let current = this.storePath;
-
-    for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
-      let stats;
-      try {
-        stats = lstatSync(current);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          // Absent: a fresh install, or the intended target of a dangling link.
-          return current;
-        }
-        throw error;
-      }
-
-      if (!stats.isSymbolicLink()) {
-        return current;
-      }
-
-      const link = readlinkSync(current);
-      current = isAbsolute(link) ? link : resolve(dirname(current), link);
-    }
-
-    throw new Error(`Symlink chain too deep at ${this.storePath}`);
   }
 
   /**
@@ -312,7 +298,7 @@ export class LocationStore {
    * @private
    */
   private writeAtomically(data: string): void {
-    const target = this.resolveWriteTarget();
+    const target = resolveWriteTarget(this.storePath);
 
     // A rename replaces the directory entry, where an in-place write goes through
     // it — so an existing file's permission bits have to be carried over
@@ -332,10 +318,9 @@ export class LocationStore {
       mode = undefined;
     }
 
-    const tmp = join(
-      dirname(target),
-      `.${basename(target)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-    );
+    // Not `join`: it would shorten a `..` that the filesystem has to read (`resolveWriteTarget`).
+    const tmp =
+      `${dirname(target)}${sep}.${basename(target)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
 
     let fd: number | undefined;
     try {
