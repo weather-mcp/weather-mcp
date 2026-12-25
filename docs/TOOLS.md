@@ -155,6 +155,8 @@ says how many. When no day is left (`days: 1`), Open-Meteo is asked again.
 **15-minute nowcast (`granularity: "minutely"`).**
 Answers "will it rain in the next half hour?" — the question an hourly bucket
 cannot. It shows the next two hours in eight 15-minute steps, in local time.
+When the clocks change inside the two hours, the header names both zones, such
+as `local time (MST, then MDT)`.
 
 - **Coverage.** Native 15-minute precipitation exists only behind two regional
   models: **HRRR** (NOAA; the contiguous US and nearby Canada and Mexico,
@@ -401,6 +403,7 @@ reason it strips `compare_models`.
 - Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone
+- A line on days over a clock change, automatically, on Open-Meteo daily forecasts, with `compare_models` and `ensemble_spread`, and in the summary. Open-Meteo counts all days of a forecast in one UTC offset, so after a change a day covers, for example, 1 AM to 1 AM. The line names the date of the change and says which days are up to one hour off: `*The clocks change at this location on Mar 14, 2027. The source keeps one clock for all days of a forecast, so the values for that day and the days after it are for 24 hours that are up to one hour off the local day. Sunrise and sunset are in local time.*`
 
 A value the model did not publish is omitted rather than rendered as zero. On
 the Open-Meteo path a sample past a model's horizon or outside its coverage
@@ -1312,7 +1315,7 @@ Get comprehensive air quality data for any location worldwide.
 *Coordinates not required when `location_name` or `city_name` is provided.
 
 **Description:**
-Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. The forecast starts at the current local hour, by the clock of the computer that the server runs on, also when a stored answer is used again in a later hour; the reading above it keeps its own time. Days with no UV data omit the UV clause. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
+Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. The forecast starts at the current local hour, by the clock of the computer that the server runs on, also when a stored answer is used again in a later hour; the reading above it keeps its own time. The hours are on the clock of the place, also after a clock change inside the forecast. Ranges print whole hours, so in a place with a part-hour UTC offset `5 PM` can stand for the value of 5:30 PM. Days with no UV data omit the UV clause. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
 
 **Hours of strong sun.** With `forecast=true`, each day whose UV index reaches 3 has a line directly under its heading that gives the hours:
 
@@ -1453,7 +1456,7 @@ An Open-Meteo daily forecast that is reused after local midnight leaves out the 
 
 **Waves through the day (automatic):**
 
-With `forecast=true`, each of the first three forecast days also shows the lowest and highest modelled wave height for each 6 hours of the day, in the local time of the place. `12 AM – 5 AM` covers the six hourly values from midnight to 5 AM. There is no parameter. When both ends of a range round to the same number, that unit shows one value, such as `1.1m (3.5–3.7ft)`. One day from off Sydney Heads, captured 2026-12-21:
+With `forecast=true`, each of the first three forecast days also shows the lowest and highest modelled wave height for each 6 hours of the day, in the local time of the place. `12 AM – 5 AM` covers the six hourly values from midnight to 5 AM. In places with a part-hour UTC offset, and after a clock change in the range, the 6-hour wave ranges can be up to one hour off. There is no parameter. When both ends of a range round to the same number, that unit shows one value, such as `1.1m (3.5–3.7ft)`. One day from off Sydney Heads, captured 2026-12-21:
 
 ```
 **Thu, Dec 24:**
@@ -2706,6 +2709,12 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
 - **Start hour.** The first row is the current hour at the place, and the row limits (24 at
   `detail: "summary"`, 48 at `"standard"`) count from there. `days` still counts local calendar days from
   today, so with `days: 1` the list ends at midnight and is short late in the day.
+- **The clock.** Each row is on the clock of the place at that hour. Open-Meteo gives a whole forecast in one UTC
+  offset, and the server corrects its labels. Where the offset has a part hour, as in India, Nepal, Adelaide or
+  Newfoundland, the rows read `5:30 PM`, not `5:00 PM`. Over a clock change the hour that comes twice names its zone
+  (`1:00 AM MDT`, then `1:00 AM MST`), and an hour that does not exist has no row. A list with a change in it has
+  one row less in spring and ends at 10:00 PM in autumn; in places behind UTC by a part hour it ends at 10:30 PM.
+  When the time zone in the answer cannot be read, the times are those of the source.
 - **Pressure.** The line compares the first row with the value 24 hours later, also when the rows shown stop
   before that. It needs both values, so it is not there with `days: 1`: use `days: 2` or more. It says which way the pressure goes and makes no claim about the weather that follows.
 - **Visibility.** Only an hour whose visibility shows as less than 5.0 km (3.1 mi) gets the line. An hour
@@ -2734,7 +2743,8 @@ anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
   which is permanent ice.
 - **Freezing level** is the lowest and highest height of the day where the air is at 0 °C, above sea level, in
   steps of 100 ft or 50 m by your distance unit. `from the ground` and `at or below the ground` mean that it
-  freezes at the ground for part of the day or for all of it. A day on which the level stays more than 3,000 m
+  freezes at the ground for part of the day or for all of it. `all day` needs a value for each of the 24 clock
+  hours, so the day on which the clocks go forward never has these words. A day on which the level stays more than 3,000 m
   (about 10,000 ft) above the ground gets no freezing level part, as in most of the tropics.
 - **Any precipitation falls as snow above** is the height where falling snow no longer melts. It does not say that any will fall. It is there only
   when the model gives it for the whole day, usually for the first few days, and only when it differs from
