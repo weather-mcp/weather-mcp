@@ -137,8 +137,10 @@ export interface MeteoAlarmWarning {
  * in the chosen language that is in force (`otherBlocks`). Those entries are not in the array. The property is absent when there are none. Array
  * methods that return a new array (`filter`, `slice`) drop it.
  *
- * `listUpdated` and `documentOutcomes` are set only for a country read from MeteoAlarm's short list
- * (`source: 'atom'`): the `updated` time of that list as published, and what became of its documents.
+ * `listUpdated` and `documentOutcomes` are set only on an answer from MeteoAlarm's short list: always for a
+ * country with `source: 'atom'`, and for any other when its full feed was too slow or too large. They are the
+ * `updated` time of that list as published, and what became of its documents. The list leaves out some
+ * warnings, so an answer with `listUpdated` never has an all-clear.
  */
 export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
   unreadableCount?: number;
@@ -172,7 +174,8 @@ export interface MeteoAlarmCountryFeed {
   service?: string;
   /**
    * `'atom'`: read MeteoAlarm's short Atom list and the CAP documents it names, not the JSON feed. That
-   * list leaves out some warnings, so an answer made from it never has an all-clear. Absent: the JSON feed.
+   * list leaves out some warnings, so an answer made from it never has an all-clear. Absent: the JSON feed, and
+   * the short list only when that feed is too slow or too large.
    */
   source?: 'atom';
   /**

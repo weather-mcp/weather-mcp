@@ -559,7 +559,7 @@ describe('MeteoAlarmService.getWarnings', () => {
       expectFixed(
         await rejectWith({ code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' }),
         'MeteoAlarm request timed out',
-        1
+        2 // the feed, then the short list, each once
       );
     });
 
@@ -567,7 +567,7 @@ describe('MeteoAlarmService.getWarnings', () => {
       expectFixed(
         await rejectWith({ code: 'ETIMEDOUT' }),
         'MeteoAlarm request timed out',
-        1
+        2
       );
     });
 

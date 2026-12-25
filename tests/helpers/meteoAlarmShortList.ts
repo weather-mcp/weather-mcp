@@ -5,10 +5,11 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import { AxiosError, type AxiosAdapter, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 // axios's own unsafe subpath export, as in stubAdapter.ts
 import settle from 'axios/unsafe/core/settle.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 
 const FIXTURES = new URL('../fixtures/meteoalarm-netherlands/', import.meta.url);
 
@@ -16,6 +17,17 @@ const FIXTURES = new URL('../fixtures/meteoalarm-netherlands/', import.meta.url)
 export const SAVED_AT = new Date('2026-12-24T10:20:00Z');
 export const INDEX_PATH = '/feeds/meteoalarm-legacy-atom-netherlands';
 export const DOCUMENT_FOLDER = '/api/v1/warnings/feeds-netherlands/';
+
+/** A country whose list is made here: the end of its addresses, and the code at the end of its list's `id`. */
+export interface ListCountry {
+  slug: string;
+  code: string;
+}
+const NETHERLANDS: ListCountry = { slug: 'netherlands', code: 'NL' };
+
+export function documentFolder({ slug }: ListCountry): string {
+  return `/api/v1/warnings/feeds-${slug}/`;
+}
 export const KNMI_ENDING =
   ' This is not an all-clear. See the official warnings of KNMI: https://www.knmi.nl/nederland-nu/weer/waarschuwingen (land) ' +
   'and https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)';
@@ -85,28 +97,40 @@ export interface ListEntry {
 }
 
 /** A short list with one entry for each document. */
-export function shortList(entries: readonly (string | ListEntry)[], updated = '2026-12-24T10:10:40.140450Z'): string {
+export function shortList(
+  entries: readonly (string | ListEntry)[],
+  updated = '2026-12-24T10:10:40.140450Z',
+  country = NETHERLANDS
+): string {
   const body = entries
     .map(entry => (typeof entry === 'string' ? { name: entry } : entry))
     .map(({ name, severity = 'Moderate', link, identifier = `NL.${name}` }: ListEntry) =>
       `<entry><cap:severity>${severity}</cap:severity>` +
       (identifier === null ? '' : `<cap:identifier>${identifier}</cap:identifier>`) +
       `<link type="application/cap+xml" ` +
-      `href="${link ?? `https://feeds.meteoalarm.org${DOCUMENT_FOLDER}${name}`}"/><id>${name}</id></entry>`)
+      `href="${link ?? `https://feeds.meteoalarm.org${documentFolder(country)}${name}`}"/><id>${name}</id></entry>`)
     .join('');
   return (
     '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">' +
-    `<id>tag:meteoalarm.org,2021-02-19:NL</id><title>MeteoAlarm</title><updated>${updated}</updated>${body}</feed>`
+    `<id>tag:meteoalarm.org,2021-02-19:${country.code}</id><title>MeteoAlarm</title><updated>${updated}</updated>${body}</feed>`
   );
 }
 
 /** A list of made documents, and the documents. */
-export function madeReplies(names: readonly string[], updated?: string): Replies {
-  const replies: Replies = { [INDEX_PATH]: shortList(names, updated) };
+export function madeReplies(names: readonly string[], updated?: string, country = NETHERLANDS): Replies {
+  const replies: Replies = {
+    [`/feeds/meteoalarm-legacy-atom-${country.slug}`]: shortList(names, updated, country)
+  };
   for (const name of names) {
-    replies[DOCUMENT_FOLDER + name] = capDocument(name);
+    replies[documentFolder(country) + name] = capDocument(name);
   }
   return replies;
+}
+
+export interface ExchangeOptions {
+  deadline?: boolean;
+  /** The service's own timeout, in place of `API_TIMEOUT_MS`. */
+  timeout?: number;
 }
 
 export interface Exchange {
@@ -124,13 +148,19 @@ function pathOf(config: InternalAxiosRequestConfig): string {
   return new URL(url.startsWith('http') ? url : `${config.baseURL ?? ''}${url}`).pathname;
 }
 
-/** `replies` is read at each request, so a test may change it between calls. An unknown path rejects. */
-export function exchange(replies: Replies): Exchange {
-  const service = new MeteoAlarmService();
+/**
+ * `replies` is read at each request, so a test may change it between calls. An unknown path rejects.
+ *
+ * A stub adapter takes the place of the service's own, and with it goes the deadline of each request and the
+ * clamp to the tool budget. `deadline: true` puts them back around the stub, which then ends a delayed answer at
+ * the request's signal, as a real request does.
+ */
+export function exchange(replies: Replies, { deadline = false, timeout }: ExchangeOptions = {}): Exchange {
+  const service = new MeteoAlarmService(timeout === undefined ? {} : { timeout });
   const requests: InternalAxiosRequestConfig[] = [];
   let open = 0;
   let most = 0;
-  (service as unknown as { client: AxiosInstance }).client.defaults.adapter = async config => {
+  const answer: AxiosAdapter = async config => {
     requests.push(config);
     const reply = replies[pathOf(config)];
     if (reply === undefined) {
@@ -140,7 +170,16 @@ export function exchange(replies: Replies): Exchange {
     most = Math.max(most, open);
     try {
       if (typeof reply === 'object' && 'delay' in reply && reply.delay !== undefined) {
-        await new Promise(resolve => setTimeout(resolve, reply.delay));
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, reply.delay);
+          config.signal?.addEventListener?.('abort', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        if (config.signal?.aborted) {
+          throw new AxiosError('canceled', AxiosError.ERR_CANCELED, config);
+        }
       }
       if (typeof reply === 'object' && 'throws' in reply) {
         throw reply.throws;
@@ -156,5 +195,8 @@ export function exchange(replies: Replies): Exchange {
       open--;
     }
   };
+  (service as unknown as { client: AxiosInstance }).client.defaults.adapter = deadline
+    ? withRequestDeadline(answer)
+    : answer;
   return { service, requests, paths: () => requests.map(pathOf), mostOpen: () => most };
 }
