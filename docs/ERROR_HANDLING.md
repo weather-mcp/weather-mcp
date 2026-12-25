@@ -116,6 +116,8 @@ expired. It is not an error result.
 A warning from any national feed whose CAP `status` cannot be read is counted in the same way for as
 long as it would be in force, because it can be a real warning or a test. The answer shows no ✅, and
 it is not an error result. The file is read again at the next refresh, so a corrected one is shown.
+A message marked as an all-clear (`responseType` `AllClear`) that names no earlier message is counted in
+the same way, because some publishers put that mark on a new warning.
 
 They also cover warnings that SMN Argentina refuses because of its request limit. After
 a refusal the server asks for no warning document for 11 minutes, because each request

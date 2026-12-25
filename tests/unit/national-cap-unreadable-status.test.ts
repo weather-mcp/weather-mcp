@@ -251,7 +251,7 @@ describe('a national warning whose status cannot be read', () => {
   });
 
   it.each<[string, Record<string, Doc>]>([
-    ['an all-clear', { a: { status: DAMAGED, responseType: 'AllClear' } }],
+    ['an all-clear', { a: { status: DAMAGED, responseType: 'AllClear', names: 'x' } }],
     ['an ended warning', { a: { status: DAMAGED, expires: ENDED } }],
     ['a Cancel', { a: { status: DAMAGED, msgType: 'Cancel', names: 'x' } }],
     ['a warning that a readable Cancel ends', { a: { status: DAMAGED }, c: { msgType: 'Cancel', names: 'a' } }],
