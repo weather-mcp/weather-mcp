@@ -3,6 +3,7 @@
  * a day missing at the change, metadata of a wrong type, and times that do not exist. The value of a row is the UTC
  * hour that it stands for. Labels are literals. Only `Date` is faked.
  */
+import { DateTime } from 'luxon';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
@@ -132,9 +133,11 @@ describe('a time that does not exist', () => {
 });
 
 describe('the bytes of the hourly headings', () => {
-  // Luxon prints U+202F before AM and PM for its own zones UTC and GMT, and a plain space for every other one.
+  // For its own zones UTC and GMT Luxon prints the space of this Node's language data: U+202F on Node 22 and 24, a
+  // plain space on Node 26. Every other zone has a plain space.
+  const luxonSpace = DateTime.utc(2027, 1, 15, 10).setLocale('en-US').toLocaleString(DateTime.TIME_SIMPLE).charAt(5);
   it.each([
-    ['UTC', 0, '\u202F', '10:00'], ['GMT', 0, '\u202F', '10:00'], ['Africa/Accra', 0, ' ', '10:00'], ['America/Denver', -25200, ' ', '3:00'],
+    ['UTC', 0, luxonSpace, '10:00'], ['GMT', 0, luxonSpace, '10:00'], ['Africa/Accra', 0, ' ', '10:00'], ['America/Denver', -25200, ' ', '3:00'],
   ])('%s', async (zone, offsetSeconds, space, clock) => {
     vi.setSystemTime(Date.parse('2027-01-15T10:15Z'));
     const text = await forecast(hourlyBody({ zone, offsetSeconds, from: '2027-01-15', days: 2 }));
