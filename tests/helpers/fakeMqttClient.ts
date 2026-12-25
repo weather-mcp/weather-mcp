@@ -45,6 +45,8 @@ export function createFakeMqttClient(
   let subscribeCallIndex = 0;
 
   const client = {
+    /** What mqtt.js reads when it starts a reconnect timer; the service changes it after a refusal. */
+    options: { reconnectPeriod: 5000 },
     on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       (handlers[event] ??= []).push(cb);
       if (event === 'connect' && connect === 'immediate') {

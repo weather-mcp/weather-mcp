@@ -1,7 +1,8 @@
 /**
  * Callers that wait on a first broker connection that fails twice: the real `mqtt` client against an
  * in-process `aedes` broker behind a server that resets the first two connections. (It must be
- * a transport failure: mqtt.js does not reconnect by itself after a refusal in the CONNACK.)
+ * a transport failure: after a refusal in the CONNACK the service waits longer than 5 s.
+ * `lightning-refused-connection.test.ts` covers that.)
  *
  * mqtt.js queues a subscribe that is sent while it is offline, and still sends the packet after a
  * later failure has ended its callback. The broker would then feed tiles that the service does not

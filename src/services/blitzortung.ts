@@ -197,6 +197,17 @@ export function isEncryptedBrokerUrl(url: string): boolean {
   return ENCRYPTED_BROKER_SCHEMES.has(protocol.slice(0, -1).toLowerCase());
 }
 
+/** The CONNACK return code "server unavailable" (MQTT 3.1.1, 3.2.2.3): the one refusal that can end soon. */
+const CONNACK_SERVER_UNAVAILABLE = 3;
+
+/**
+ * Whether an `error` event of mqtt.js is the broker refusing a connection. Its numeric code is then
+ * the CONNACK return code, 1 to 5. A network failure has a string code, and a protocol fault 128 or more.
+ */
+function isConnackRefusal(code: unknown): code is number {
+  return typeof code === 'number' && Number.isInteger(code) && code >= 1 && code <= 5;
+}
+
 export class BlitzortungService {
   private client: MqttClient | null = null;
   // SECURITY WARNING: Default broker uses PLAINTEXT MQTT (port 1883)
@@ -218,7 +229,10 @@ export class BlitzortungService {
   // credentials in userinfo or the query, and mqtt forwards both to the broker.
   private readonly brokerDisplay = redactUrlForLogging(this.brokerUrl);
   private readonly topicPrefix = 'blitzortung/1.1';
-  private readonly reconnectPeriod = 5000; // 5 seconds
+  private readonly reconnectPeriod = 5000; // 5 seconds, after a lost or failed connection
+  // After a refused connection: the first wait, which doubles at each refusal, and the longest.
+  private readonly refusedFirstWaitMs = 15_000;
+  private readonly refusedLongestWaitMs = 600_000;
   private readonly connectTimeout = 30000; // 30 seconds
 
   // Rolling buffer of recent strikes (last 2 hours). Only `parseStrike` output enters it
@@ -306,7 +320,7 @@ export class BlitzortungService {
 
     if (this.client) {
       // A client that exists but is neither connected nor connecting is one mqtt.js is reconnecting
-      // by itself (reconnectPeriod), and the `connect` handler below subscribes every tracked tile
+      // by itself (after `reconnectPeriod`, or longer when the broker refused it), and the `connect` handler below subscribes every tracked tile
       // again. Wait for THAT client's next connect. Never open a second one: the first would keep its handlers,
       // mark this service connected for a client it no longer holds, and bump the shared loss
       // generation on its own close (RF-24). Decided in the same synchronous run as the two guards
@@ -349,14 +363,21 @@ export class BlitzortungService {
         encrypted: !isPlaintext
       });
 
-      this.client = mqtt.connect(this.brokerUrl, {
+      // Held here and not read through `this.client`, which is null after `disconnect()`.
+      const client = mqtt.connect(this.brokerUrl, {
         reconnectPeriod: this.reconnectPeriod,
         connectTimeout: this.connectTimeout,
         // The client's own resubscribe reports no result, so a refused topic would go unnoticed.
         // The `connect` handler subscribes again instead.
         resubscribe: false,
+        // Without this, mqtt.js never tries again after a refusal, and the feed stays down until a
+        // restart. The `error` handler sets how long it waits.
+        reconnectOnConnackError: true,
         clientId: `weather-mcp-${Math.random().toString(16).slice(2, 10)}`
       });
+      this.client = client;
+      // Refusals since this client was last accepted.
+      let refusals = 0;
 
       await new Promise<void>((resolve, reject) => {
         const timeoutId = setTimeout(() => {
@@ -365,10 +386,14 @@ export class BlitzortungService {
 
         // Runs on the first connect and on every mqtt.js reconnect of this client. On a reconnect
         // the `clearTimeout` and `resolve` below are no-ops on a spent timer and a settled promise.
-        this.client!.on('connect', () => {
+        client.on('connect', () => {
           clearTimeout(timeoutId);
           this.isConnected = true;
           this.isConnecting = false;
+          if (refusals > 0) {
+            refusals = 0;
+            client.options.reconnectPeriod = this.reconnectPeriod;
+          }
           logger.info('Connected to Blitzortung MQTT broker');
           // Before the waiters are released, so a waiting query finds its tiles already asked for.
           this.resubscribeTracked();
@@ -379,7 +404,7 @@ export class BlitzortungService {
           resolve();
         });
 
-        this.client!.on('error', (error) => {
+        client.on('error', (error) => {
           clearTimeout(timeoutId);
           this.isConnecting = false;
           this.connectionLossGeneration++;
@@ -392,10 +417,17 @@ export class BlitzortungService {
             name: failure.name,
             code: failure.code
           });
+          const code: unknown = failure.code;
+          if (!this.isConnected && isConnackRefusal(code)) {
+            // Set here and with no `await`: mqtt.js reads the wait when this handler returns, and
+            // starts its timer. Any other error leaves the wait in force as it is.
+            client.options.reconnectPeriod = this.refusedWaitMs(code, refusals);
+            refusals++;
+          }
           reject(error);
         });
 
-        this.client!.on('close', () => {
+        client.on('close', () => {
           this.isConnected = false;
           this.connectionLossGeneration++;
           // A new connection starts with no subscription, and a late result belongs to the old one.
@@ -405,12 +437,23 @@ export class BlitzortungService {
           logger.warn('MQTT connection closed');
         });
 
-        this.client!.on('message', this.handleMessage.bind(this));
+        client.on('message', this.handleMessage.bind(this));
       });
     } catch (error) {
       this.isConnecting = false;
       throw error;
     }
+  }
+
+  /**
+   * How long to wait after a refused connection, given the refusals before it. "Server unavailable"
+   * can end soon, so its wait starts short and doubles. The other codes refuse this client (its
+   * protocol version, id, login or rights), which time alone does not change.
+   */
+  private refusedWaitMs(code: number, refusalsBefore: number): number {
+    return code === CONNACK_SERVER_UNAVAILABLE
+      ? Math.min(this.refusedLongestWaitMs, this.refusedFirstWaitMs * 2 ** refusalsBefore)
+      : this.refusedLongestWaitMs;
   }
 
   /**
