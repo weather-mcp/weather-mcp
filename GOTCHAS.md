@@ -12572,6 +12572,25 @@ Dominican Republic was not.
 
 ---
 
+## G374 — A closing mqtt.js client still counts as connected, and `end(false)` has no limit
+
+**Trigger:** code that calls `end` on an mqtt.js client, waits for its `close`, or decides from a connected flag whether the feed is watched.
+
+**Rule:** Ask `client.disconnecting` beside the connected flag: a query must not start on a closing connection, and a closing one backs no coverage. Bound `end(false)` with a ref'd timer, then force it with `client.stream.destroy()` and take the stream's `close` as the end. Three traps:
+- A second `end(true)` does nothing. The client is `disconnecting` already, so it calls back and leaves the socket open.
+- To see that the close is past, read `client.connected === false`, not `stream.closed`. Over TCP `closed` is true a moment before mqtt.js has handled the `close`.
+- A WebSocket that failed on a bad frame is `destroyed` already, so `destroy()` does nothing and its `close` can come 30 s later. It needs a second, short timer, and the service's `close` handler must then ignore a client that is no longer its own.
+
+**Why:** `end(false)` waits for the answer to every open SUBSCRIBE (`outgoingEmpty`), and then for the broker to close its half. If the broker closes while a SUBSCRIBE is open, it never calls back. The shutdown then ran into its 1.5 s limit and exited 1.
+
+**Verify:** `npx vitest run --project integration tests/integration/lightning-disconnect-bound.test.ts`. Remove `stream.destroy()`, or the second timer, in `disconnect()` of `src/services/blitzortung.ts`: it must go red. Run it again when `mqtt` moves.
+
+**Evidence:** 2026-12-25, mqtt 5.18.0 and loopback brokers: over 11 s before, about 250 ms after, about 300 ms for the failed WebSocket.
+
+**Status:** active. Related: [G20], [G44], [G114], [G124], [G314], [G315].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
