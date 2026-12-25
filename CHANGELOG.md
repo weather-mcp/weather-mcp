@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.103.0] - 2026-12-25
+
 ### Fixed
 
 - **How much rain or snow has fallen at US stations.** The newest report of a US station often says "Rain" or "Snow" and gives no amount, because its short 5-minute reports cannot carry one. Current conditions then showed no amount at all. They now show the amounts of the station's last hourly report, at most 90 minutes old, and each line says when its hour ended. When that report has no amount either, the answer is as before; that does not mean that it was dry.
@@ -4994,7 +4996,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...HEAD
+[1.103.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...v1.103.0
 [1.102.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...v1.102.5
 [1.102.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...v1.102.4
 [1.102.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...v1.102.3
