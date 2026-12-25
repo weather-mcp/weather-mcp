@@ -109,6 +109,7 @@ import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
+import { capInstantMs } from '../utils/capTime.js';
 import { overseasArea, type OverseasArea } from '../utils/meteoAlarmArea.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -865,8 +866,8 @@ function appendedMarineSection(marine: MarineReadResult): string {
 
 /**
  * The link and the disclaimer that MeteoAlarm's terms ask of every redistributor (section 5, read
- * 2026-12-24). The quoted part is MeteoAlarm's own text: do not reword it. Printed for a short-list country
- * only; the other countries' answers have neither.
+ * 2026-12-24). The quoted part is MeteoAlarm's own text: do not reword it. Printed under every MeteoAlarm
+ * answer.
  */
 const METEOALARM_DELAY_NOTICE =
   '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org."*';
@@ -881,6 +882,21 @@ function shortListNote(feed: MeteoAlarmCountryFeed, listUpdated: string | undefi
     `*This answer uses MeteoAlarm's short list for ${withArticle(feed.name)}${updated ? ` (updated ${updated})` : ''}. ` +
     `The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it.${page}*\n\n`
   );
+}
+
+/**
+ * The first and the last time of issue of the counted warnings, for `detail: "summary"`: MeteoAlarm's terms ask
+ * for the time of issue in every form. One time where the two read the same; a time that names no certain
+ * moment is left out.
+ */
+function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
+  const times = warnings
+    .map(({ sent }) => ({ ms: capInstantMs(sent), text: formatPublishedTime(sent) }))
+    .filter((time): time is { ms: number; text: string } => time.ms !== undefined && time.text !== undefined)
+    .sort((a, b) => a.ms - b.ms);
+  const first = times[0]?.text;
+  const last = times[times.length - 1]?.text;
+  return `**Issued:** ${first === undefined ? 'not stated' : first === last ? first : `${first} to ${last}`}\n`;
 }
 
 /**
@@ -1021,6 +1037,7 @@ async function handleMeteoAlarmAlerts(
           .map(([colour, count]) => `${capitalize(colour)}: ${count}`)
           .join(' | ')}\n`;
       }
+      output += issuedRangeLine(listed);
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -1100,9 +1117,7 @@ async function handleMeteoAlarmAlerts(
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
   output += `---\n`;
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
-  if (shortList) {
-    output += `${METEOALARM_DELAY_NOTICE}\n`;
-  }
+  output += `${METEOALARM_DELAY_NOTICE}\n`;
   if (floods) {
     output += `${EA_FLOOD_FOOTER}\n`;
   }

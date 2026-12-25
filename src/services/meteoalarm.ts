@@ -111,32 +111,42 @@ export interface MeteoAlarmServiceConfig {
  * `republic-of-north-macedonia`). A country absent from this map routes to
  * the not-covered message by design, so the map degrades gracefully; never
  * add an unverified slug.
+ *
+ * A `service` is the publisher's own name, as the feed gives it in `senderName` where no page was read. Cyprus,
+ * Luxembourg, Malta, North Macedonia and Romania have none: their feeds were empty on 2026-12-24.
  */
 export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   at: { slug: 'austria', name: 'Austria', service: 'GeoSphere Austria' },
   be: { slug: 'belgium', name: 'Belgium', service: 'Royal Meteorological Institute of Belgium' },
-  ba: { slug: 'bosnia-herzegovina', name: 'Bosnia and Herzegovina' },
-  bg: { slug: 'bulgaria', name: 'Bulgaria' },
+  ba: {
+    slug: 'bosnia-herzegovina',
+    name: 'Bosnia and Herzegovina',
+    // Two services publish into the one feed.
+    service:
+      'Hydrometeorological Institute of Federation of Bosnia and Herzegovina and ' +
+      'Republic Hydrometeorological Service of the Republic of Srpska'
+  },
+  bg: { slug: 'bulgaria', name: 'Bulgaria', service: 'NIMH' },
   hr: { slug: 'croatia', name: 'Croatia', service: 'DHMZ' },
   cy: { slug: 'cyprus', name: 'Cyprus' },
   cz: { slug: 'czechia', name: 'Czechia', service: 'CHMI' },
   dk: { slug: 'denmark', name: 'Denmark', service: 'Danish Meteorological Institute' },
-  ee: { slug: 'estonia', name: 'Estonia' },
+  ee: { slug: 'estonia', name: 'Estonia', service: 'Estonian Environment Agency' },
   fi: { slug: 'finland', name: 'Finland', service: 'Finnish Meteorological Institute' },
   fr: { slug: 'france', name: 'France', service: 'Météo-France' },
   de: { slug: 'germany', name: 'Germany', service: 'Deutscher Wetterdienst' },
   gr: { slug: 'greece', name: 'Greece', service: 'Hellenic National Meteorological Service' },
-  hu: { slug: 'hungary', name: 'Hungary' },
+  hu: { slug: 'hungary', name: 'Hungary', service: 'Hungarian Meteorological Service' },
   is: { slug: 'iceland', name: 'Iceland', service: 'Icelandic Meteorological Office' },
   ie: { slug: 'ireland', name: 'Ireland', service: 'Met Éireann' },
   il: { slug: 'israel', name: 'Israel', service: 'Israel Meteorological Service' },
-  it: { slug: 'italy', name: 'Italy' },
-  lv: { slug: 'latvia', name: 'Latvia' },
-  lt: { slug: 'lithuania', name: 'Lithuania' },
+  it: { slug: 'italy', name: 'Italy', service: 'Italian Air Force National Meteorological Service' },
+  lv: { slug: 'latvia', name: 'Latvia', service: 'Latvian Environment, Geology and Meteorology Centre' },
+  lt: { slug: 'lithuania', name: 'Lithuania', service: 'Lithuanian Hydrometeorological Service under the Ministry of Environment' },
   lu: { slug: 'luxembourg', name: 'Luxembourg' },
   mt: { slug: 'malta', name: 'Malta' },
-  md: { slug: 'moldova', name: 'Moldova' },
-  me: { slug: 'montenegro', name: 'Montenegro' },
+  md: { slug: 'moldova', name: 'Moldova', service: 'Autoritatea de Meteorologie și Monitoring de Mediu' },
+  me: { slug: 'montenegro', name: 'Montenegro', service: 'Zavod za hidrometeorologiju i seizmologiju' },
   nl: {
     slug: 'netherlands',
     name: 'Netherlands',
@@ -152,14 +162,14 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   pl: { slug: 'poland', name: 'Poland', service: 'IMGW-PIB' },
   pt: { slug: 'portugal', name: 'Portugal', service: 'IPMA' },
   ro: { slug: 'romania', name: 'Romania' },
-  rs: { slug: 'serbia', name: 'Serbia' },
+  rs: { slug: 'serbia', name: 'Serbia', service: 'RHMS Serbia' },
   sk: { slug: 'slovakia', name: 'Slovakia', service: 'SHMÚ' },
   si: { slug: 'slovenia', name: 'Slovenia', service: 'ARSO' },
   es: { slug: 'spain', name: 'Spain', service: 'AEMET' },
   se: { slug: 'sweden', name: 'Sweden', service: 'SMHI' },
   ch: { slug: 'switzerland', name: 'Switzerland', service: 'MeteoSwiss' },
   gb: { slug: 'united-kingdom', name: 'United Kingdom', service: 'UK Met Office' },
-  ua: { slug: 'ukraine', name: 'Ukraine' }
+  ua: { slug: 'ukraine', name: 'Ukraine', service: 'Ukrainian Hydrometeorological Center' }
 };
 
 /**

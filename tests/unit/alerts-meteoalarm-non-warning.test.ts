@@ -7,7 +7,7 @@
  * Every case drives the real `handleGetAlerts` (or `handleGetWeatherSummary`, G19) with a MeteoAlarm fake whose
  * `getWarnings` returns hand-built records: the service seam is T1's (`meteoalarm-non-warning.test.ts`), and here
  * the stub is the honest seam (G70). Countries are real MeteoAlarm codes (G225), passed as known so the reverse
- * lookup is never reached: Serbia (`rs`, no national service named), Denmark, Germany, and the United Kingdom with
+ * lookup is never reached: Serbia (`rs`), Denmark, Germany, and the United Kingdom with
  * an Environment Agency fake. Rendered lines are pinned whole (G65).
  *
  * Mutation rows (each red when its line is mutated, then reverted):
@@ -80,7 +80,7 @@ const NON_WARNING_EVENTS = [G1, G2, G3, ALL_CLEAR].map((entry) => entry.event as
 const MIX: MeteoAlarmWarning[] = [G1, Y1, G2, ALL_CLEAR, G3, Y2];
 
 const SERBIA_LINE_4 =
-  "*4 entries not listed: the national weather service marks them as no warning (green on MeteoAlarm's scale) or as over.*";
+  "*4 entries not listed: RHMS Serbia marks them as no warning (green on MeteoAlarm's scale) or as over.*";
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -175,6 +175,7 @@ describe('MeteoAlarm: a mix of warnings and non-warning entries', () => {
       `⚠️ **2 active warnings for Serbia**\n\n${SERBIA_LINE_4}\n\n` +
         '**By severity:** Moderate: 2\n' +
         '**By colour:** Yellow: 2\n' +
+        '**Issued:** 2026-12-09 06:00 (+00:00)\n' +
         '\n*Counts only at detail="summary".'
     );
     expect(text).not.toContain('Green');
@@ -331,7 +332,7 @@ describe('MeteoAlarm: the display cap with many non-warning entries', () => {
     const text = await serbia([...greens, ...yellows]);
 
     expect(text).toContain(
-      "⚠️ **12 active warnings for Serbia**\n\n*30 entries not listed: the national weather service marks them as no warning (green on MeteoAlarm's scale) or as over.*\n\n"
+      "⚠️ **12 active warnings for Serbia**\n\n*30 entries not listed: RHMS Serbia marks them as no warning (green on MeteoAlarm's scale) or as over.*\n\n"
     );
     expect(text.match(/^🟡 \*\*Yellow warning/gm)).toHaveLength(10);
     expect(text).toContain('*…and 2 more warnings, mostly Moderate. Use detail="full" to see more.*\n\n');
@@ -363,7 +364,10 @@ describe('MeteoAlarm: no non-warning entry renders as before', () => {
     '*Showing standard detail. Use detail="full" for complete warning descriptions.*\n' +
     '\n' +
     '---\n' +
-    '*Data source: EUMETNET – MeteoAlarm. Alerts shown unmodified as issued; times as published.*\n';
+    '*Data source: EUMETNET – MeteoAlarm (national warnings: RHMS Serbia). Alerts shown unmodified as issued; times as published.*\n' +
+    '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are ' +
+    'possible. For the most up-to-date awareness information as published by the participating National Meteorological and ' +
+    'Hydrological Services, please refer to www.meteoalarm.org."*\n';
 
   it('plain: a yellow-only list renders the whole answer exactly, with no disclosure line', async () => {
     const text = await serbia([warning({ responseType: ['None'] })]);
@@ -382,7 +386,10 @@ describe('MeteoAlarm: no non-warning entry renders as before', () => {
         '✅ **No active weather alerts for Serbia.**\n' +
         '\n' +
         '---\n' +
-        '*Data source: EUMETNET – MeteoAlarm. Alerts shown unmodified as issued; times as published.*\n'
+        '*Data source: EUMETNET – MeteoAlarm (national warnings: RHMS Serbia). Alerts shown unmodified as issued; times as published.*\n' +
+        '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are ' +
+        'possible. For the most up-to-date awareness information as published by the participating National Meteorological and ' +
+        'Hydrological Services, please refer to www.meteoalarm.org."*\n'
     );
   });
 
