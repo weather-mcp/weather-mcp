@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.102.4] - 2026-12-24
+
 ### Changed
 
 - **What the marine tool promises.** The description of `get_marine_conditions` offered "a safety assessment" and named "safe to boat". Its safety line looks at wave height only, so the description now says "one line of advice, judged on wave height only, not on wind, currents or storms".
@@ -4973,7 +4975,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...HEAD
+[1.102.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...v1.102.4
 [1.102.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...v1.102.3
 [1.102.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...v1.102.2
 [1.102.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.0...v1.102.1
