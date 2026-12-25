@@ -129,7 +129,7 @@ export interface EABulkReadingItem {
   date?: string; // Calendar date, e.g. "2026-09-02"
   dateTime?: string; // ISO 8601 datetime
   measure?: string; // URL identifying the measure this reading belongs to
-  value?: number;
+  value?: number | string | unknown[] | null; // A number; two boreholes send a list (2026-12-25)
 }
 
 /**

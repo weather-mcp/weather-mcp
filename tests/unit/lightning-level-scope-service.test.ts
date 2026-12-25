@@ -87,7 +87,7 @@ describe('a 2 km lightning request, through the real service', () => {
     const text = await report(COAST, { radius: 2 });
 
     expect(heading(text)).toBe('## 🔴 Safety Status: EXTREME');
-    expect(text).toContain('Its nearest strike, 3.0 km away and 0.2 minutes ago, is outside the requested 2 km, ');
+    expect(text).toContain('*The nearest strike, 3.0 km away and 0.2 minutes ago, is outside the 2 km you asked for, ');
     expect(text).toContain('**Total Strikes:** 0\n');
   });
 

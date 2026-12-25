@@ -310,7 +310,8 @@ export const CacheConfig = {
     // real-time station nationally, cached whole). Stations are commissioned and
     // retired on the order of months. This entry carries station metadata
     // only (number, name, province, position) and never a reading (G7): the
-    // latest reading is fetched per station and cached at ecccReading.
+    // latest reading is fetched per station and cached at ecccReading. A list
+    // with unreadable or missing stations is cached at ecccReading too.
     ecccStations: 24 * HOUR,
 
     // ECCC latest reading per station (GeoMet hydrometric-realtime). ECCC

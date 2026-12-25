@@ -796,6 +796,20 @@ describe('formatECCCRiverConditions — unreadable rows of the station list', ()
     expect(text).not.toContain('absence of gauging');
   });
 
+  it.each(['metric', 'imperial'])('says that a station is missing when the list gives another one twice, in %s units', async (units) => {
+    const row = (at: { latitude: number; longitude: number }) => ({
+      geometry: { type: 'Point', coordinates: [at.longitude, at.latitude] },
+      properties: { STATION_NUMBER: '99ZZ001', STATION_NAME: 'TEST RIVER', PROV_TERR_STATE_LOC: 'ON', REAL_TIME: 1 }
+    });
+    const repeated = (at: { latitude: number; longitude: number }) =>
+      parseEcccStations({ numberMatched: 2, features: [row(at), row(at)] });
+    const near = await render(repeated(WESTON), { units });
+    expect(near).toContain(`${SOURCE}\n\n${LINES[0][1]}\n\n📊 **Found 1 ECCC hydrometric station**\n\n### TEST RIVER (99ZZ001)`);
+    const none = await render(repeated(FAR), { units });
+    expect(none).toContain(`${SOURCE}\n\n${LINES[0][1]}\n\n**No ECCC real-time hydrometric station was found within 25 km among the rows that could be read.**`);
+    expect(none).toContain('That is not an all-clear: rivers here may be in flood.');
+  });
+
   it('drops the larger-radius advice at the maximum radius here too', async () => {
     const text = await render(listWith(FAR, 1), { radius: 500, latitude: 0, longitude: 0 });
     expect(text).toContain('That is not an all-clear: rivers here may be in flood. Use `source: "openmeteo"`');

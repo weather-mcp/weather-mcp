@@ -61,8 +61,10 @@ export interface LightningSafetyAssessment {
   nearestStrikeDistance: number | null;
   nearestStrikeTime: Date | null;
   isActiveThunderstorm: boolean;
+  // Set only when the storm is active because of strikes outside the requested window or radius.
+  activeOutsideRequest?: true;
   // Set only when the nearest strike the level looked at is outside the requested window or radius,
-  // so the statistics and the list leave it out.
+  // so the strike count and the list leave it out.
   nearestOutsideRequest?: {
     distance: number;       // km from the query point
     minutesAgo: number;     // never below 0

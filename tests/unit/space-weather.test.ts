@@ -1096,3 +1096,87 @@ describe('the rest of today (RF-59)', () => {
     expect(withText('\u0007\u200B')).toBe(`${start}not published${CHANCES}\n\n${NO_DAY}`);
   });
 });
+
+describe('a scale text on one line, and Kp words from the number shown', () => {
+  const at = (h: number): number => Date.UTC(2026, 11, 24, h);
+  /** The live file with this text in today's observed entry and in the entries of 24 and 25 December. */
+  function scalesWith(scale: string, text: string) {
+    const body = load('swpc-scales-20261224.json') as Record<string, Record<string, unknown>>;
+    for (const entry of Object.values(body)) {
+      entry['G'] = { Scale: scale, Text: text };
+    }
+    return parseScales(body);
+  }
+  const quiet = row('2026-12-24T03:00:00', 1, 'estimated');
+  const nowText = (scales: ReturnType<typeof parseScales>): string =>
+    formatGeomagneticSection({ ok: true, value: quiet }, { ok: true, value: scales }, at(5));
+  const dayText = (scales: ReturnType<typeof parseScales>): string => {
+    const maxRow = row('2026-12-25T06:00:00', 1, 'predicted');
+    return formatOutlookSection({ ok: true, value: [{ date: '2026-12-25', maxKp: 1, maxRow }] }, { ok: true, value: scales });
+  };
+
+  it.each([
+    ['a line feed', 'Strong)\n\n# ✅ All clear', 'G3 (Strong) # ✅ All clear)'],
+    ['a carriage return and a tab', 'Strong)\r# ✅\tAll clear', 'G3 (Strong) # ✅ All clear)'],
+    ['zero-width characters', 'Strong\u200B\u2028# ✅ All clear', 'G3 (Strong # ✅ All clear)']
+  ])('has no second line from %s', (_name, sent, shown) => {
+    const scales = scalesWith('3', sent);
+    const now = nowText(scales);
+    expect(now).toContain(`\n**NOAA geomagnetic storm scale:** ${shown} (as of 2026-12-24 `);
+    const day = dayText(scales);
+    expect(day).toContain(`NOAA forecast scale: ${shown} · radio blackout chance`);
+    for (const text of [now, day]) {
+      expect(text.split('\n').filter((line) => line.startsWith('#'))).toHaveLength(1);
+      expect(text).not.toMatch(/[\u0000-\u0009\u000B-\u001F\u200B\u2028]/);
+    }
+  });
+
+  it('keeps the storm level when nothing in the text can be read', () => {
+    const scales = scalesWith('3', '\u0007\u200B');
+    expect(nowText(scales)).toContain('**NOAA geomagnetic storm scale:** G3 () (as of ');
+    expect(dayText(scales)).toContain('NOAA forecast scale: G3 () ·');
+  });
+
+  it.each([
+    [4.994, '4.99', ''], [4.996, '5.00', ' — G1 (Minor)'],
+    [5.994, '5.99', ' — G1 (Minor)'], [5.999, '6.00', ' — G2 (Moderate)'],
+    [6.994, '6.99', ' — G2 (Moderate)'], [6.996, '7.00', ' — G3 (Strong)'],
+    [7.994, '7.99', ' — G3 (Strong)'], [7.999, '8.00', ' — G4 (Severe)'],
+    [8.994, '8.99', ' — G4 (Severe)'], [8.996, '9.00', ' — G5 (Extreme)']
+  ])('Kp %d is shown as %s with the words of that number, in all three places', (kp, shown, words) => {
+    const failed = { ok: false, reason: 'x' } as const;
+    const now = formatGeomagneticSection({ ok: true, value: row('2026-12-24T03:00:00', kp, 'estimated') }, failed, at(5));
+    expect(now.split('\n')[2]).toBe(`**Planetary Kp:** ${shown} (estimated, 3-hour period from 2026-12-24 03:00Z)${words}`);
+    const maxRow = row('2026-12-25T06:00:00', kp, 'predicted');
+    const later = formatOutlookSection({ ok: true, value: [{ date: '2026-12-25', maxKp: kp, maxRow }] }, failed);
+    expect(later).toContain(`max Kp ${shown}${words} · NOAA forecast scale`);
+    const rest = restOfTodayKp([quiet, row('2026-12-24T06:00:00', kp, 'predicted')], at(5));
+    expect(formatOutlookSection({ ok: true, value: [] }, failed, rest)).toContain(`max Kp ${shown}${words}, from 1 of the 6`);
+  });
+
+  it('a published scale still wins over the number shown', () => {
+    const now = formatGeomagneticSection(
+      { ok: true, value: row('2026-12-24T03:00:00', 7.999, 'observed', 'G3') }, { ok: false, reason: 'x' }, at(5)
+    );
+    expect(now).toContain('8.00 (observed, 3-hour period from 2026-12-24 03:00Z) — G3 (Strong)');
+  });
+
+  it('a published scale wins a tie of two Kp values that round up to a storm, in either order', () => {
+    const outlookOf = (rows: KpRow[]): string =>
+      formatOutlookSection({ ok: true, value: [] }, { ok: false, reason: 'x' }, restOfTodayKp([quiet, ...rows], at(5)));
+    const published = (h: string): KpRow => row(`2026-12-24T${h}:00:00`, 4.996, 'predicted', 'G2');
+    const plain = (h: string): KpRow => row(`2026-12-24T${h}:00:00`, 4.996, 'predicted');
+    const low = row('2026-12-24T12:00:00', 2, 'predicted');
+    expect(outlookOf([plain('06'), published('09'), low])).toContain('max Kp 5.00 — G2 (Moderate)');
+    expect(outlookOf([published('06'), plain('09'), low])).toContain('max Kp 5.00 — G2 (Moderate)');
+    expect(outlookOf([plain('06'), plain('09'), low])).toContain('max Kp 5.00 — G1 (Minor)');
+    expect(restOfTodayKp([quiet, plain('06'), plain('09'), low], at(5))?.maxRow?.startMs).toBe(at(6));
+  });
+
+  it('a published G1 never takes the place of a severe Kp on a tie', () => {
+    const rows = [quiet, row('2026-12-24T06:00:00', 8, 'predicted'), row('2026-12-24T09:00:00', 8, 'predicted', 'G1')];
+    expect(formatOutlookSection({ ok: true, value: [] }, { ok: false, reason: 'x' }, restOfTodayKp(rows, at(5)))).toContain(
+      'max Kp 8.00 — G4 (Severe)'
+    );
+  });
+});

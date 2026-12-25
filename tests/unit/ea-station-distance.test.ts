@@ -36,9 +36,9 @@ describe('stationDistanceKm', () => {
     expect(stationDistanceKm(at(52.1, -1), 52, -1)).toBeCloseTo(11.119493, 5);
   });
 
-  it('is never NaN at the antipode, where rounding breaks the formula', () => {
-    expect(calculateDistance(50.06, -1.5, -50.06, 178.5)).toBeNaN();
-    expect(stationDistanceKm(at(-50.06, 178.5), 50.06, -1.5)).toBeUndefined();
+  it('is half the circumference at the antipode, where rounding once gave NaN', () => {
+    expect(calculateDistance(50.06, -1.5, -50.06, 178.5)).toBeCloseTo(20015.087, 3);
+    expect(stationDistanceKm(at(-50.06, 178.5), 50.06, -1.5)).toBeCloseTo(20015.087, 3);
     expect(stationDistanceKm(at([-50.06, 50.06], [178.5, -1.5]), 50.06, -1.5)).toBe(0);
     expect(stationDistanceKm(at([50.06, -50.06], [-1.5, 178.5]), 50.06, -1.5)).toBe(0);
   });

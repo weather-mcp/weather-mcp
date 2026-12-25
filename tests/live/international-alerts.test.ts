@@ -362,6 +362,8 @@ describe('International alerts — live smoke test (tolerant of network flake)',
   it('reads the Dutch short list and its documents', async (ctx) => {
     const service = new MeteoAlarmService();
     let list: MeteoAlarmWarningList | undefined;
+    // Before the call: the service judges the list's age on arrival, and the documents take time after it
+    const askedAt = Date.now();
     try {
       list = await service.getWarnings('nl');
     } catch (error) {
@@ -376,7 +378,7 @@ describe('International alerts — live smoke test (tolerant of network flake)',
     const outcomeText = `${JSON.stringify(list.documentOutcomes)}, unread=${unread}, updated=${list.listUpdated}`;
     console.log(`${list.length} warning(s) in force; ${outcomeText}`);
 
-    const age = Date.now() - Date.parse(list.listUpdated ?? '');
+    const age = askedAt - Date.parse(list.listUpdated ?? '');
     expect(age).toBeLessThan(3 * 3_600_000);
 
     // One bad document is the publisher's and is already counted in the answer (G33); none loaded is ours.

@@ -165,6 +165,26 @@ describe('parseEcccStations: unreadable rows', () => {
     expect(parseEcccStations({ features: [...good, ...notRealTime] })).not.toHaveProperty('unreadableRows');
     expect(parseEcccStations({ features: [] })).not.toHaveProperty('unreadableRows');
   });
+  it.each([
+    { name: 'two counted, one station twice', numberMatched: 2, rows: ['A', 'A'], missing: 1, kept: 2 },
+    { name: 'three rows, two counted, two stations', numberMatched: 2, rows: ['A', 'A', 'B'], missing: undefined, kept: 3 },
+    { name: 'three counted, a repeat and an unreadable row', numberMatched: 3, rows: ['A', 'A', null], missing: 2, kept: 2 },
+    { name: 'no count, one station twice', numberMatched: undefined, rows: ['A', 'A'], missing: undefined, kept: 2 },
+    { name: 'a count that is a text', numberMatched: '2', rows: ['A', 'A'], missing: undefined, kept: 2 },
+    { name: 'a count of 0 with rows', numberMatched: 0, rows: ['A', null], missing: 1, kept: 1 }
+  ])('counts a station that the list counts but does not give: $name', ({ numberMatched, rows, missing, kept }) => {
+    const features = rows.map((n) => (n === null ? null : stationFeature(n, -114, 51)));
+    const list = parseEcccStations({ numberMatched, features });
+    expect(list.unreadableRows).toBe(missing);
+    expect('unreadableRows' in list).toBe(missing !== undefined);
+    expect(list.truncated).toBe(false);
+    expect(list.stations).toHaveLength(kept);
+  });
+  it('does not call a station missing that is only not real-time', () => {
+    const list = parseEcccStations({ numberMatched: 2, features: [good[0], notRealTime[0]] });
+    expect(list).not.toHaveProperty('unreadableRows');
+    expect(list.stations.map((s) => s.stationNumber)).toEqual(['A']);
+  });
   it('has no count on an incomplete list', () => {
     const list = parseEcccStations({ numberMatched: 130, features: [...good, null] });
     expect(list.truncated).toBe(true);

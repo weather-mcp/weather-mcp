@@ -408,13 +408,18 @@ const WIDE = [
   { name: '120 min and 500 km', request: { timeWindow: 120, radius: 500 }, watched: 90, strikes: [[15, 80], [300, 100]], recorded: WIDEST_LIMITED }
 ] as const;
 
-const SCOPE = (minutes: number, km: number) =>
-  `*The safety level looks at the last ${minutes} minutes and out to ${km} km, which is more than you asked for. `;
-const COVERS_ONLY = 'The statistics and the list below cover only what you asked for.*';
+/** The line when the request lists the nearest strike, or there is none: what is wider, and what was asked. */
+const WIDER = (looks: string, asked: string) =>
+  `*The safety level looks at ${looks}, not only ${asked}. The strike count and list below keep to your request.*`;
+/** The line when the request leaves the nearest strike out: that strike, and the limit it is outside of. */
+const OUTSIDE = (where: string, limit: string) =>
+  `*The nearest strike, ${where}, is outside the ${limit} you asked for, so the strike count and list below leave it out.*`;
+const isScopeLine = (line: string) =>
+  line.startsWith('*The safety level looks at') || line.startsWith('*The nearest strike, ');
 
 /** The line after the level's message; fails when the report has no such line. */
 function scopeLine(text: string): string {
-  const lines = text.split('\n').filter(line => line.startsWith('*The safety level looks at'));
+  const lines = text.split('\n').filter(isScopeLine);
   expect(lines).toHaveLength(1);
   return lines[0];
 }
@@ -433,10 +438,9 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
     const { response, text } = await report({ timeWindow: 5 });
 
     expect(response.safety.level).toBe(level);
-    expect(scopeLine(text)).toBe(SCOPE(30, 100) + (ago === null
-      ? COVERS_ONLY
-      : `Its nearest strike, 3.0 km away and ${ago} minutes ago, is outside the requested 5 minutes, ` +
-        'so the statistics and the list below leave it out.*'));
+    expect(scopeLine(text)).toBe(ago === null
+      ? WIDER('the last 30 minutes', '5')
+      : OUTSIDE(`3.0 km away and ${ago} minutes ago`, '5 minutes'));
     expect(response.strikes).toEqual([]);
     expect(response.statistics.totalStrikes).toBe(0);
     expect(text).toContain('**Total Strikes:** 0\n');
@@ -455,10 +459,9 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
 
     expect(response.safety.level).toBe(level);
     expect(response.strikes).toEqual([]);
-    expect(scopeLine(text)).toBe(SCOPE(60, 50) + (shown === null
-      ? COVERS_ONLY
-      : `Its nearest strike, ${shown} km away and 1.0 minutes ago, is outside the requested 2 km, ` +
-        'so the statistics and the list below leave it out.*'));
+    expect(scopeLine(text)).toBe(shown === null
+      ? WIDER('everything within 50 km', '2')
+      : OUTSIDE(`${shown} km away and 1.0 minutes ago`, '2 km'));
     if (shown !== null) {
       expect(response.safety.message).toContain(`${shown} km`);
     }
@@ -467,7 +470,7 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
   it.each([
     { radius: 1, asked: 50.05 },
     { radius: 49, asked: 50.05 },
-    { radius: 50, asked: 50 },
+    { radius: 50, asked: 50.05 },
     { radius: 51, asked: 51 }
   ])('a $radius km request asks the service for $asked km, for the strikes and for the coverage', async ({ radius, asked }) => {
     await report({ radius, timeWindow: 45 });
@@ -485,10 +488,7 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
     const { response, text } = await report({ timeWindow: 5, radius: 2 });
     expect(response.safety.level).toBe('extreme');
     expect(response.safety.nearestOutsideRequest).toMatchObject({ outsideWindow: true, outsideRadius: true });
-    expect(scopeLine(text)).toBe(
-      SCOPE(30, 50) + 'Its nearest strike, 3.0 km away and 6.7 minutes ago, is outside the requested ' +
-      '5 minutes and 2 km, so the statistics and the list below leave it out.*'
-    );
+    expect(scopeLine(text)).toBe(OUTSIDE('3.0 km away and 6.7 minutes ago', '5 minutes and 2 km'));
   });
 
   it.each([
@@ -497,37 +497,34 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
   ])('names only the limit that the strike is outside of: $limit', async ({ km, minutes, limit }) => {
     strike(km, minutes);
     const { text } = await report({ timeWindow: 5, radius: 2 });
-    expect(scopeLine(text)).toContain(` is outside the requested ${limit}, so `);
+    expect(scopeLine(text)).toContain(` is outside the ${limit} you asked for, so `);
   });
 
   it.each([
     // Rounded to a tenth, each strike would read as inside the limit that it is outside of
-    { name: 'the radius', radius: 2.03, timeWindow: 60, km: 2.04, minutes: 1, minutesOfLevel: 60,
+    { name: 'the radius', radius: 2.03, timeWindow: 60, km: 2.04, minutes: 1,
       where: 'just beyond 2.03 km away and 1.0 minutes ago', limit: '2.03 km' },
-    { name: 'the window', radius: 100, timeWindow: 5.03, km: 3, minutes: 5.04, minutesOfLevel: 30,
+    { name: 'the window', radius: 100, timeWindow: 5.03, km: 3, minutes: 5.04,
       where: '3.0 km away and just over 5.03 minutes ago', limit: '5.03 minutes' },
-    { name: 'both', radius: 2.03, timeWindow: 5.03, km: 2.04, minutes: 5.04, minutesOfLevel: 30,
+    { name: 'both', radius: 2.03, timeWindow: 5.03, km: 2.04, minutes: 5.04,
       where: 'just beyond 2.03 km away and just over 5.03 minutes ago', limit: '5.03 minutes and 2.03 km' },
     // Rounded, equal to the limit
-    { name: 'a whole radius', radius: 2, timeWindow: 60, km: 2.04, minutes: 1, minutesOfLevel: 60,
+    { name: 'a whole radius', radius: 2, timeWindow: 60, km: 2.04, minutes: 1,
       where: 'just beyond 2 km away and 1.0 minutes ago', limit: '2 km' },
-    { name: 'a whole window', radius: 100, timeWindow: 5, km: 3, minutes: 5.04, minutesOfLevel: 30,
+    { name: 'a whole window', radius: 100, timeWindow: 5, km: 3, minutes: 5.04,
       where: '3.0 km away and just over 5 minutes ago', limit: '5 minutes' },
     // The next tenth is outside as printed, so the figures stay
-    { name: 'both, by a tenth', radius: 2, timeWindow: 5, km: 2.06, minutes: 5.06, minutesOfLevel: 30,
+    { name: 'both, by a tenth', radius: 2, timeWindow: 5, km: 2.06, minutes: 5.06,
       where: '2.1 km away and 5.1 minutes ago', limit: '5 minutes and 2 km' },
     // Inside the window, so only the radius is put in words
-    { name: 'the radius alone, at the window', radius: 2, timeWindow: 5, km: 2.04, minutes: 4.96, minutesOfLevel: 30,
+    { name: 'the radius alone, at the window', radius: 2, timeWindow: 5, km: 2.04, minutes: 4.96,
       where: 'just beyond 2 km away and 5.0 minutes ago', limit: '2 km' }
   ])('never prints an omitted strike as inside the limit: $name', async c => {
     strike(c.km, c.minutes);
     const { response, text } = await report({ radius: c.radius, timeWindow: c.timeWindow });
     expect(response.strikes).toEqual([]);
     expect(response.safety.level).toBe('extreme');
-    expect(scopeLine(text)).toBe(
-      SCOPE(c.minutesOfLevel, c.radius === 100 ? 100 : 50) + `Its nearest strike, ${c.where}, is outside the ` +
-      `requested ${c.limit}, so the statistics and the list below leave it out.*`
-    );
+    expect(scopeLine(text)).toBe(OUTSIDE(c.where, c.limit));
   });
 
   it('lists a strike inside the request, and the line names none, though a farther one is left out', async () => {
@@ -537,7 +534,7 @@ describe('a request narrower than 30 minutes or 50 km does not lower the level',
     expect(response.safety).not.toHaveProperty('nearestOutsideRequest');
     expect(response.strikes).toHaveLength(1);
     expect(text).toContain('**Nearest Strike:** 1.5 km away');
-    expect(scopeLine(text)).toBe(SCOPE(30, 50) + COVERS_ONLY);
+    expect(scopeLine(text)).toBe(WIDER('the last 30 minutes within 50 km', '5 minutes and 2 km'));
   });
 
   it('puts the line after the level’s message, with a blank line on each side', async () => {
@@ -644,6 +641,181 @@ describe('the list and the statistics keep the caller’s request', () => {
   });
 });
 
+describe('the line names only what is wider than the request', () => {
+  it.each([
+    { request: { timeWindow: 5 }, line: '*The safety level looks at the last 30 minutes, not only 5. The strike count and list below keep to your request.*' },
+    { request: { timeWindow: 29.5, radius: 50 }, line: '*The safety level looks at the last 30 minutes, not only 29.5. The strike count and list below keep to your request.*' },
+    { request: { radius: 10 }, line: '*The safety level looks at everything within 50 km, not only 10. The strike count and list below keep to your request.*' },
+    { request: { radius: 49.9, timeWindow: 30 }, line: '*The safety level looks at everything within 50 km, not only 49.9. The strike count and list below keep to your request.*' },
+    { request: { timeWindow: 5, radius: 10 }, line: '*The safety level looks at the last 30 minutes within 50 km, not only 5 minutes and 10 km. The strike count and list below keep to your request.*' }
+  ])('$request', async ({ request, line }) => {
+    expect((await report(request)).text.split('\n').filter(isScopeLine)).toEqual([line]);
+    // A strike that the request lists changes nothing in the line
+    strike(4, 1);
+    const { response, text } = await report(request);
+    expect(response.strikes).toHaveLength(1);
+    expect(text.split('\n').filter(isScopeLine)).toEqual([line]);
+  });
+
+  it('names the nearest strike and nothing else when the request leaves it out', async () => {
+    strike(1.5, 5.2);
+    expect(scopeLine((await report({ timeWindow: 5 })).text)).toBe(
+      '*The nearest strike, 1.5 km away and 5.2 minutes ago, is outside the 5 minutes you asked for, ' +
+      'so the strike count and list below leave it out.*'
+    );
+  });
+});
+
+describe('an active storm outside the request', () => {
+  const PLAIN = '**Active Thunderstorm:** Yes';
+  const OUTSIDE_WORDS = '**Active Thunderstorm:** Yes (counting strikes outside your request)';
+  const activeLine = (text: string) => text.split('\n').find(line => line.startsWith('**Active Thunderstorm:**'));
+
+  it('says so when only a strike that is left out is recent', async () => {
+    strike(5, 20);
+    strike(45, 2);
+    const { response, text } = await report({ radius: 10 });
+    expect(response.safety).toMatchObject({ isActiveThunderstorm: true, activeOutsideRequest: true });
+    expect(activeLine(text)).toBe(OUTSIDE_WORDS);
+    // The nearest strike is in the list, so no line names one
+    expect(scopeLine(text)).toBe(WIDER('everything within 50 km', '10'));
+  });
+
+  it('is a plain Yes when a listed strike is recent too', async () => {
+    strike(5, 2);
+    strike(45, 2);
+    const { response, text } = await report({ radius: 10 });
+    expect(response.safety).not.toHaveProperty('activeOutsideRequest');
+    expect(activeLine(text)).toBe(PLAIN);
+  });
+
+  it('is a plain Yes for a 5-minute request with a listed strike', async () => {
+    strike(5, 4);
+    expect(activeLine((await report({ timeWindow: 5 })).text)).toBe(PLAIN);
+  });
+
+  it('says so when only the rate over the level’s circle is high', async () => {
+    strike(5, 20);
+    for (let i = 0; i < 15; i++) {
+      strike(45, 12 + i / 2);
+    }
+    // 16 in 30 minutes is over 0.5 a minute; 1 in 30 minutes is not. No strike is under 10 minutes old
+    const { response, text } = await report({ radius: 10, timeWindow: 30 });
+    expect(response.strikes).toHaveLength(1);
+    expect(activeLine(text)).toBe(OUTSIDE_WORDS);
+  });
+
+  it('is a plain Yes when the rate of the request alone is high', async () => {
+    for (let i = 0; i < 8; i++) {
+      strike(5, 12 + i / 4);
+    }
+    expect(activeLine((await report({ timeWindow: 15, radius: 10 })).text)).toBe(PLAIN);
+  });
+
+  it('judges both at one moment, also when the clock moves during the call', async () => {
+    strike(5, 9.9999);
+    // Every reading of the clock is 100 ms after the last, so a second one would find the strike too old
+    let reads = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => NOW + 100 * reads++);
+    const { response, text } = await report();
+    expect(response.safety.isActiveThunderstorm).toBe(true);
+    expect(response.safety).not.toHaveProperty('activeOutsideRequest');
+    expect(activeLine(text)).toBe(PLAIN);
+  });
+
+  it('is No, with no words, when nothing is active', async () => {
+    strike(5, 20);
+    strike(45, 21);
+    expect(activeLine((await report({ radius: 10 })).text)).toBe('**Active Thunderstorm:** No');
+  });
+});
+
+describe('whose nearest strike the statistics give', () => {
+  const nearestLine = (text: string) => text.split('\n').find(line => line.startsWith('**Nearest Strike:**'));
+
+  it('says so when another strike is named above', async () => {
+    strike(1.5, 5.2);
+    strike(4.6, 1);
+    const { text } = await report({ timeWindow: 5 });
+    expect(scopeLine(text)).toBe(OUTSIDE('1.5 km away and 5.2 minutes ago', '5 minutes'));
+    expect(nearestLine(text)).toBe('**Nearest Strike:** 4.6 km away (of those you asked for)');
+  });
+
+  it.each([
+    { name: 'the default call', request: {} },
+    { name: 'a narrow request that lists the nearest', request: { timeWindow: 5 } }
+  ])('says nothing more for $name', async ({ request }) => {
+    strike(4.6, 1);
+    strike(30, 5.2);
+    expect(nearestLine((await report(request)).text)).toBe('**Nearest Strike:** 4.6 km away');
+  });
+});
+
+describe('a strike that prints as 50.0 km', () => {
+  it.each([
+    { radius: 49, where: '50.0 km away', limit: '49 km' },
+    { radius: 50, where: 'just beyond 50 km away', limit: '50 km' },
+    { radius: 50.02, where: 'just beyond 50.02 km away', limit: '50.02 km' },
+    { radius: 51, where: null, limit: null }
+  ])('is ELEVATED for a radius of $radius km', async ({ radius, where, limit }) => {
+    strike(50.04, 1);
+    const { response, text } = await report({ radius });
+    expect(heading(text)).toBe('## 🟡 Safety Status: ELEVATED');
+    expect(response.safety.message).toBe('Lightning detected 50.0 km away. Thunderstorm in the vicinity.');
+    expect(response.strikes).toHaveLength(where === null ? 1 : 0);
+    expect(text.split('\n').filter(isScopeLine)).toEqual(
+      where === null ? [] : [OUTSIDE(`${where} and 1.0 minutes ago`, String(limit))]
+    );
+  });
+
+  it('is the limit: a strike at 50.06 km is SAFE at a radius of 50 km, with no line', async () => {
+    for (const plant of [() => undefined, () => strike(50.06, 1)]) {
+      plant();
+      const { response, text } = await report({ radius: 50 });
+      expect(heading(text)).toBe('## 🟢 Safety Status: SAFE');
+      expect(response.safety.message).toBe('No significant lightning activity detected in the area.');
+      expect(text.split('\n').filter(isScopeLine)).toEqual([]);
+    }
+  });
+
+  it('never gives a lower level than v1.107.0, for random strikes and radii near 50 km', async () => {
+    let seed = 20261226;
+    const random = (): number => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const RANK = ['safe', 'elevated', 'high', 'extreme'];
+    /** v1.107.0: a radius of 50 or more was the level's circle, and a smaller one gave 50.05. */
+    const oldRank = (radius: number, timeWindow: number): number => {
+      const circle = radius >= 50 ? radius : 50.05;
+      const nearest = buffer.query(HERE.latitude, HERE.longitude, circle, Math.max(timeWindow, 30), NOW)[0]?.distance;
+      if (nearest === undefined) return 0;
+      const shown = Number(nearest.toFixed(1));
+      return shown > 50 ? 0 : shown > 16 ? 1 : shown > 8 ? 2 : 3;
+    };
+    let higher = 0;
+    let same = 0;
+    for (let round = 0; round < 600; round++) {
+      buffer = new StrikeBuffer({ maxSize: 10_000, retentionMs: 120 * MINUTE });
+      const count = Math.floor(random() * 4);
+      for (let i = 0; i < count; i++) {
+        strike(random() < 0.8 ? 49.9 + random() * 0.2 : random() * 60, random() * 60);
+      }
+      const radius = random() < 0.3 ? 50 : 49.9 + random() * 0.2;
+      const timeWindow = 5 + random() * 60;
+      const { response } = await report({ radius, timeWindow });
+      const rank = RANK.indexOf(response.safety.level);
+      const old = oldRank(radius, timeWindow);
+      expect(rank).toBeGreaterThanOrEqual(old);
+      if (rank > old) higher += 1;
+      else same += 1;
+    }
+    // The comparison met both kinds of case
+    expect(higher).toBeGreaterThan(20);
+    expect(same).toBeGreaterThan(100);
+  });
+});
+
 describe('coverage is judged over the look-back', () => {
   it.each([
     { watched: 6, shown: '6.0' },
@@ -674,7 +846,7 @@ describe('coverage is judged over the look-back', () => {
     expect(text).toContain('spans 6.0 of the requested 60 minutes (since ');
     expect(text).toContain('covers only 6.0 of the requested 60 minutes — treat');
     expect(text).toContain('**Monitoring Coverage:** 6.0 of 60 minutes ⚠️\n');
-    expect(scopeLine(text)).toBe(SCOPE(60, 50) + COVERS_ONLY);
+    expect(scopeLine(text)).toBe(WIDER('everything within 50 km', '2'));
   });
 
   it('calls the distance "above" an upper limit when only the line names the strike', async () => {
@@ -701,8 +873,7 @@ describe('an outage under a narrow request', () => {
     expect(text).toContain(
       '\n\nA buffered strike from earlier monitoring is named below, but the live lightning feed could not be ' +
       'reached for this query, so current conditions are unknown. This is not an all-clear.\n\n' +
-      SCOPE(30, 100) + 'Its nearest strike, 80.0 km away and 9.0 minutes ago, is outside the requested 5 minutes, ' +
-      'so the statistics and the list below leave it out.*\n\n' +
+      OUTSIDE('80.0 km away and 9.0 minutes ago', '5 minutes') + '\n\n' +
       '⚠️ **Live feed unavailable:** The connection to the lightning detection feed failed for this query, so ' +
       'live strike collection for this area spans 12.0 of the last 30 minutes (since 2026-06-15T17:48:00.000Z) — ' +
       'from earlier monitoring only, if any. The nearest-strike distance above is therefore an upper limit — a ' +
@@ -718,7 +889,7 @@ describe('an outage under a narrow request', () => {
     expect(text).toContain(
       '\n\nBuffered strikes from earlier monitoring are shown below, but the live lightning feed could not be ' +
       'reached for this query, so current conditions are unknown. This is not an all-clear.\n\n' +
-      SCOPE(30, 100) + COVERS_ONLY
+      WIDER('the last 30 minutes', '5')
     );
     expect(text).toContain('The nearest-strike distance below is therefore an upper limit');
   });
@@ -734,7 +905,7 @@ describe('an outage under a narrow request', () => {
     expect(heading(text)).toBe(urgent);
     expect(text).toContain('⚠️ **Live feed unavailable:** ');
     expect(scopeLine(text)).toContain(
-      `Its nearest strike, ${km}.0 km away and 6.0 minutes ago, is outside the requested 5 minutes, `
+      `*The nearest strike, ${km}.0 km away and 6.0 minutes ago, is outside the 5 minutes you asked for, `
     );
     expect(response.strikes).toEqual([]);
     expect(text).toContain('**Total Strikes:** 0\n');
@@ -747,7 +918,7 @@ describe('an outage under a narrow request', () => {
     const { response, text } = await report({ timeWindow: 5 });
     expect(heading(text)).toBe('## 🔴 Safety Status: EXTREME');
     expect(text).toContain('⚠️ **Live feed unavailable:** ');
-    expect(scopeLine(text)).toContain('Its nearest strike, 3.0 km away and 6.0 minutes ago, is outside');
+    expect(scopeLine(text)).toContain('*The nearest strike, 3.0 km away and 6.0 minutes ago, is outside');
     expect(response.strikes).toHaveLength(1);
     expect(text).toContain('**Nearest Strike:** 80.0 km away');
   });
@@ -758,7 +929,7 @@ describe('an outage under a narrow request', () => {
       const { response, text } = await report(request);
       expect(response.coverage).toMatchObject({ feedUnavailable: true, isComplete: false });
       expect(heading(text)).toBe(UNKNOWN);
-      expect(scopeLine(text)).toContain(COVERS_ONLY);
+      expect(scopeLine(text)).toContain('The strike count and list below keep to your request.*');
     }
   );
 });

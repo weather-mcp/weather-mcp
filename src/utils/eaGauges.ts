@@ -248,7 +248,7 @@ export function stationDistanceKm(station: EAStation, latitude: number, longitud
   for (const lat of positionValues(station.lat, 90)) {
     for (const long of longitudes) {
       const distance = calculateDistance(latitude, longitude, lat, long);
-      // Rounding can make the distance to the exact antipode NaN.
+      // `calculateDistance` is a number for every finite position; a second guard for the sort.
       if (!Number.isFinite(distance)) continue;
       if (nearest === undefined || distance < nearest) nearest = distance;
     }
@@ -536,7 +536,9 @@ function resolveMeasureReading(
   if (joined === undefined) {
     return null;
   }
-  if (joined.value == null || typeof joined.value !== 'number' || !Number.isFinite(joined.value) || typeof joined.dateTime !== 'string') {
+  // A `NaN` passes: the service joins it for a value that was sent and is not a number, and
+  // `isPossibleLevel` refuses it, so the gauge reads "not shown" and never "not reported".
+  if (joined.value == null || typeof joined.value !== 'number' || typeof joined.dateTime !== 'string') {
     return null;
   }
   return { value: joined.value, dateTime: joined.dateTime };
@@ -566,7 +568,7 @@ function isLevelUnit(unitName: unknown): boolean {
   return hasNoStatedUnit(unitName) || (typeof unitName === 'string' && EA_UNIT_PREFERENCE_ORDER.includes(unitName));
 }
 
-/** Whether a value, in metres as published, can be a level. */
+/** Whether a value, in metres as published, can be a level. `NaN` (sent, and not a number) cannot. */
 function isPossibleLevel(value: number): boolean {
   return Math.abs(value) <= EA_MAX_LEVEL_METERS && value !== EA_LOGGER_FLOOR_VALUE;
 }
