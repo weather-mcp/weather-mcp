@@ -102,6 +102,7 @@ import {
   HOURLY_PRECIPITATION_BUDGET_MS,
   HOURLY_PRECIPITATION_RESERVE_MS,
   HOURLY_PRECIPITATION_ROWS,
+  isHourlyReport,
   needsHourlyPrecipitation,
   observedPrecipitationMm,
   pickHourlyPrecipitation
@@ -651,21 +652,26 @@ function formatObservedPrecipitation(
 }
 
 /**
- * The Recent Precipitation section from the station's last hourly report, or an empty string. Garnish:
+ * The amount lines of the station's last hourly report with its age, or `null`. Garnish:
  * one request with no retry and a short limit, only while the tool call has ample time for what comes
  * after it, and every failure leaves the answer as it was. Each line names the time its period ended,
  * so none can be read as "now".
- * An empty string says nothing about whether it was dry.
+ * `null` says nothing about whether it was dry.
+ *
+ * `beforeMs` is given when the report shown has an amount of its own, which counts from the last hourly
+ * report: a cached report can be older than the list, and an hourly report that is not earlier than it is
+ * then not the one its amount counts from.
  */
-async function hourlyPrecipitationSection(
+async function hourlyPrecipitation(
   noaaService: NOAAService,
   stationId: string,
   fromOffice: boolean,
   timezone: string,
-  prefs: UnitPreferences
-): Promise<string> {
+  prefs: UnitPreferences,
+  beforeMs?: number
+): Promise<{ lines: string; age: string } | null> {
   const leftMs = remainingToolBudgetMs() ?? Infinity;
-  if (leftMs <= HOURLY_PRECIPITATION_BUDGET_MS + HOURLY_PRECIPITATION_RESERVE_MS) return '';
+  if (leftMs <= HOURLY_PRECIPITATION_BUDGET_MS + HOURLY_PRECIPITATION_RESERVE_MS) return null;
   try {
     const list = await runWithToolBudget(HOURLY_PRECIPITATION_BUDGET_MS, () =>
       noaaService.getObservations(stationId, undefined, undefined, HOURLY_PRECIPITATION_ROWS, 0)
@@ -677,20 +683,22 @@ async function hourlyPrecipitationSection(
     // Read now, not before the requests: the age limit is on the time of the answer
     const nowMs = Date.now();
     const hourly = pickHourlyPrecipitation(features, nowMs, fromOffice ? stationId : undefined);
-    if (hourly === null) return '';
+    if (hourly === null) return null;
+    const hourlyMs = Date.parse(hourly.timestamp);
+    if (beforeMs !== undefined && hourlyMs >= beforeMs) return null;
     const end = formatInTimezoneWithZone(hourly.timestamp, timezone, 'medium', prefs.timeFormat);
-    const age = formatObservationAge(Math.round((nowMs - Date.parse(hourly.timestamp)) / 60000));
-    return `\n## Recent Precipitation\n` +
+    const age = formatObservationAge(Math.round((nowMs - hourlyMs) / 60000));
+    const lines =
       formatObservedPrecipitation(`Hour to ${end}`, hourly.lastHour, prefs) +
       formatObservedPrecipitation(`3 hours to ${end}`, hourly.last3Hours, prefs) +
-      formatObservedPrecipitation(`6 hours to ${end}`, hourly.last6Hours, prefs) +
-      `\n*From the station's last hourly report (${age}), because the report above gives no amounts. Rain or snow after that time is not counted.*\n`;
+      formatObservedPrecipitation(`6 hours to ${end}`, hourly.last6Hours, prefs);
+    return { lines, age };
   } catch (error) {
     logger.info('NOAA hourly precipitation lookup failed', {
       station: stationId,
       ...describeErrorForLogging(error)
     });
-    return '';
+    return null;
   }
 }
 
@@ -1320,17 +1328,28 @@ async function formatNOAACurrentConditions(
     }
   }
 
-  // Precipitation section: the heading prints only with a line under it.
+  // Precipitation section: the heading prints only with a line under it. Only an hourly report's amount
+  // covers the last hour; a special report's counts from the last hourly one, whose amounts then follow.
+  const lastHourLabel = isHourlyReport(picked.observation, picked.unreadable)
+    ? 'Last Hour'
+    : 'Since the last hourly report (an hour at most)';
   const precipitationLines =
-    formatObservedPrecipitation('Last Hour', props.precipitationLastHour, prefs) +
+    formatObservedPrecipitation(lastHourLabel, props.precipitationLastHour, prefs) +
     formatObservedPrecipitation('Last 3 Hours', props.precipitationLast3Hours, prefs) +
     formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
-  if (precipitationLines) {
-    output += `\n## Recent Precipitation\n${precipitationLines}`;
-  } else if (needsHourlyPrecipitation(picked.observation, picked.unreadable, Date.now())) {
-    output += await hourlyPrecipitationSection(
-      noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, prefs
-    );
+  const hourly = needsHourlyPrecipitation(picked.observation, picked.unreadable, Date.now())
+    ? await hourlyPrecipitation(
+        noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, prefs,
+        precipitationLines ? Date.parse(props.timestamp) : undefined
+      )
+    : null;
+  if (precipitationLines || hourly) {
+    output += `\n## Recent Precipitation\n${precipitationLines}${hourly?.lines ?? ''}`;
+  }
+  if (hourly) {
+    output += precipitationLines
+      ? `\n*The amounts with a time are from the station's last hourly report (${hourly.age}).*\n`
+      : `\n*From the station's last hourly report (${hourly.age}), because the report above gives no amounts. Rain or snow after that time is not counted.*\n`;
   }
 
   // Winter Weather section (snow depth if available)
