@@ -130,6 +130,13 @@ describe('the start of the list when the running hour is missing', () => {
     expect(lines(text)[1]).toBe('8 AM – 11 AM = 8-11');
   });
 
+  it('two hours past the last row, with one left out, is no longer its hour: the reading decides', async () => {
+    // One hour more than was left out still counts, because the clock can go forward in between.
+    const answer = body({ ...ONE_DAY, reading: '2027-01-10T22:00' }, { 23: null });
+    expect(await render(answer, '2027-01-11T00:05:00Z')).toContain(NO_FORECAST);
+    expect(lines(await render(answer, '2027-01-11T01:05:00Z'))).toEqual(['Sunday, Jan 10 ^22', '10 PM – 10 PM = 22']);
+  });
+
   it('with an unreadable zone the reading alone decides, and still never goes back', async () => {
     const text = await render(body({ ...ONE_DAY, zone: 'Not/AZone' }, { 23: null }), '2027-01-10T23:05:00Z');
     expect(text).toContain(NO_FORECAST);
@@ -182,6 +189,18 @@ describe('the hours of strong sun', () => {
     const text = await render(body(row, { 12: null }), '2027-01-10T08:10:00Z');
     expect(text.match(/- \*\*UV 3 or higher:\*\* hours not known/g)).toHaveLength(2);
     expect(text).not.toContain('through');
+  });
+
+  it('the UV of a missing hour goes with it, and the hour after it keeps its own', async () => {
+    const peakAt = (hour: number): Row => ({ ...UTC, uv: uv.map((_, h) => (h === hour ? 11 : 1)) });
+    const days = async (hour: number): Promise<string[]> =>
+      (await render(body(peakAt(hour), { 12: null }), '2027-01-10T08:10:00Z')).split('### ').slice(1);
+    const [gone] = await days(12);
+    expect(gone).toContain('· UV 1 (Low)');
+    expect(gone).not.toContain('UV 3 or higher');
+    const [kept] = await days(13);
+    expect(kept).toContain('· UV 11 (Extreme)');
+    expect(kept).toContain('- **UV 3 or higher:** hours not known');
   });
 
   it('a day with no strong sun gets no line', async () => {

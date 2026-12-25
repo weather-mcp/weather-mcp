@@ -145,6 +145,40 @@ describe('where nothing is known, nothing is cut', () => {
   });
 });
 
+describe('an unreadable name with a coordinate that cannot be used', () => {
+  const { latitude, longitude } = POINT;
+  const UNUSABLE: [string, object][] = [
+    ['no coordinates', {}],
+    ['no longitude', { latitude }],
+    ['no latitude', { longitude }],
+    ['a latitude of 95', { latitude: 95, longitude }],
+    ['a longitude of 181', { latitude, longitude: 181 }]
+  ];
+  const cases = ['Not/AZone', 'local', 'LOCAL', 'system', 'default'].flatMap(zone => UNUSABLE.map(([text, c]) => [zone, text, c] as const));
+
+  // Each hour of a day in turn, so one of the steps passes midnight on this computer, whatever its zone is.
+  it.each(cases)('%s, %s: never cut, and stored', async (zone, _text, coordinates) => {
+    for (let hour = 0; hour < 24; hour++) {
+      service = new OpenMeteoService();
+      const get = stub([forecast([D1, D2, D3], zone, coordinates)]);
+      const start = Date.UTC(2025, 0, 10, hour, 30);
+      vi.setSystemTime(start);
+      const first = await service.getForecast(latitude, longitude, 3);
+      vi.setSystemTime(start + 3_600_000);
+      expect(await service.getForecast(latitude, longitude, 3)).toBe(first);
+      expect(get).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(UNUSABLE)('a name that Node knows needs none: %s', async (_text, coordinates) => {
+    stub([forecast([D1, D2, D3], 'America/Regina', coordinates)]);
+    at(AT_2330);
+    await service.getForecast(latitude, longitude, 3);
+    at(AT_0030);
+    expect((await service.getForecast(latitude, longitude, 3)).daily?.time).toEqual([D2, D3]);
+  });
+});
+
 describe('through the tools, loaded at 23:55 and read at 00:05', () => {
   const noaa = new Proxy({}, { get: () => vi.fn().mockRejectedValue(new Error('NOAA not expected')) }) as never;
   const isDaily = (p: Record<string, unknown>): boolean => 'daily' in p && String(p.daily).includes('sunrise');

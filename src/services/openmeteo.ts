@@ -139,13 +139,14 @@ interface ForecastEntry {
 /**
  * The zone to count local midnights in. A zone name that Node cannot read (one newer than its zone data) or that
  * names this computer's own zone (`local`) gives the zone at the coordinates. Near a border that can be an hour off,
- * where counting no midnight would keep yesterday for the whole lifetime of the entry. A body that names no zone, or
- * has no usable coordinates, keeps what it has, and nothing is cut.
+ * where counting no midnight would keep yesterday for the whole lifetime of the entry. `undefined`, so that nothing is
+ * cut, for a body that names no zone, and for such a name without two usable coordinates.
  */
 function midnightZone({ timezone, latitude, longitude }: MidnightBody): unknown {
-  if (typeof timezone !== 'string' || timezone === '') return timezone;
-  if (typeof latitude !== 'number' || !(Math.abs(latitude) <= 90)) return timezone;
-  if (typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)) return timezone;
+  if (typeof timezone !== 'string' || timezone === '') return undefined;
+  if (IANAZone.isValidZone(timezone)) return timezone;
+  if (typeof latitude !== 'number' || !(Math.abs(latitude) <= 90)) return undefined;
+  if (typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)) return undefined;
   return readableTimezone(timezone, latitude, longitude);
 }
 

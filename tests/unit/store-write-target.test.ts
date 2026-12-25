@@ -189,7 +189,75 @@ describe.skipIf(process.platform === 'win32')('where nothing may be written', ()
     }
   );
 
-  it('the walk ends at 32 links, and names the path that it began with', () => {
+  /** `link` as the first of `links` relative links, the last of them to `end`. */
+  function chain(link: string, links: number, end: string): void {
+    for (let i = 1; i < links; i++) fs.symlinkSync(`hop${i + 1}`, i === 1 ? link : join(config, `hop${i}`));
+    fs.symlinkSync(end, join(config, `hop${links}`));
+  }
+
+  it('locations.json: a chain of 31 links is written, one of 32 is refused', () => {
+    for (const [links, name] of [[31, 'written'], [32, 'kept']] as const) {
+      fs.rmSync(config, { recursive: true, force: true });
+      fs.mkdirSync(config);
+      chain(join(config, 'locations.json'), links, name);
+      fs.writeFileSync(join(config, name), '{}');
+      const save = (): unknown => new LocationStore().set('home', SEATTLE);
+      if (links === 31) save();
+      else expect(save).toThrow(LocationStoreWriteError);
+      expect(new LocationStore().count()).toBe(links === 31 ? 1 : 0);
+      expect(leftovers()).toEqual([]);
+    }
+  });
+
+  it('analytics-salt: a chain of 31 links is written, one of 32 is not', () => {
+    for (const [links, name] of [[31, 'written'], [32, 'kept']] as const) {
+      fs.rmSync(config, { recursive: true, force: true });
+      fs.mkdirSync(config);
+      chain(join(config, 'analytics-salt'), links, name);
+      fs.writeFileSync(join(config, name), '');
+      const salt = loadAnalyticsConfig().salt;
+      expect(salt).toMatch(HEX64);
+      expect(fs.readFileSync(join(config, name), 'utf8')).toBe(links === 31 ? salt : '');
+      expect(loadAnalyticsConfig().salt === salt).toBe(links === 31);
+      expect(leftovers()).toEqual([]);
+    }
+  });
+
+  // Linux only: macOS refuses a file name that is not UTF-8.
+  it.skipIf(process.platform !== 'linux').each(['locations.json', 'analytics-salt'])(
+    '%s: a link to a name that is not UTF-8 is not written, and nor is the file that the name reads as', file => {
+      fs.mkdirSync(config);
+      const init = file === 'locations.json' ? '{}' : '';
+      const real = Buffer.concat([Buffer.from(join(config, 'target-')), Buffer.from([0xff])]);
+      const other = join(config, 'target-\uFFFD');
+      fs.writeFileSync(real, init);
+      fs.writeFileSync(other, SENTINEL);
+      const link = join(config, file);
+      fs.symlinkSync(real, link);
+
+      if (file === 'locations.json') {
+        expect(() => new LocationStore().set('home', SEATTLE)).toThrow(LocationStoreWriteError);
+        expect(new LocationStore().count()).toBe(0);
+      } else {
+        const salt = loadAnalyticsConfig().salt;
+        expect(salt).toMatch(HEX64);
+        expect(loadAnalyticsConfig().salt).not.toBe(salt);
+      }
+      expect(fs.readFileSync(other, 'utf8')).toBe(SENTINEL);
+      expect(fs.readFileSync(real, 'utf8')).toBe(init);
+      expect(isLink(link)).toBe(true);
+      expect(fs.readdirSync(config)).toHaveLength(3);
+    }
+  );
+
+  it('a link to a name that holds the character U+FFFD itself is written', () => {
+    fs.mkdirSync(config);
+    fs.symlinkSync('store-\uFFFD-é', join(config, 'locations.json'));
+    new LocationStore().set('home', SEATTLE);
+    expect(JSON.parse(fs.readFileSync(join(config, 'store-\uFFFD-é'), 'utf8')).home.name).toBe(SEATTLE.name);
+  });
+
+  it('the walk ends at a loop, and names the path that it began with', () => {
     const link = join(home, 'loop');
     fs.symlinkSync('loop', link);
     expect(() => resolveWriteTarget(link)).toThrow(`Symlink chain too deep at ${link}`);

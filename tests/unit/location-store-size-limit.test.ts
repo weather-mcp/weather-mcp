@@ -116,6 +116,19 @@ describe('the size of a saved file', () => {
     expect(new LocationStore(path).count()).toBe(1);
   });
 
+  it('a remove works when the indented text cannot be made at all', () => {
+    // Deep nesting can take the indented text over the longest string of V8; the failure is simulated, not allocated.
+    const big = { ...HOME, extra: [[[0]]] };
+    writeFileSync(path, JSON.stringify({ home: HOME, big }));
+    const stringify = JSON.stringify;
+    vi.spyOn(JSON, 'stringify').mockImplementation(((value: unknown, replacer: null, space?: number) => {
+      if (space !== undefined) throw new RangeError('Invalid string length');
+      return stringify(value, replacer);
+    }) as typeof JSON.stringify);
+    expect(new LocationStore(path).removeAndCount('home')).toBe(1);
+    expect(readFileSync(path, 'utf8')).toBe(stringify({ big }));
+  });
+
   it('an error with no remote text of its own keeps the general one', () => {
     expect(new LocationStoreWriteError('text', path).remoteMessage).toContain('its directory are writable');
   });

@@ -129,14 +129,19 @@ const MAX_STORE_FILE_BYTES = 16 * 1024 * 1024;
 /**
  * The file text for `locations`, or `undefined` when the store could not read it back. Indented,
  * unless only the compact form fits: a compact file made by hand can grow past the limit when it
- * is indented, and a remove must still work on it (G324).
+ * is indented, and a remove must still work on it (G324). The compact form is made first, because
+ * the indented one of deep nesting can pass the longest string there is, which throws.
  */
 function storeText(locations: SavedLocationsStore): string | undefined {
   const fits = (text: string): boolean => Buffer.byteLength(text, 'utf8') <= MAX_STORE_FILE_BYTES;
-  const indented = JSON.stringify(locations, null, 2);
-  if (fits(indented)) return indented;
   const compact = JSON.stringify(locations);
-  return fits(compact) ? compact : undefined;
+  if (!fits(compact)) return undefined;
+  try {
+    const indented = JSON.stringify(locations, null, 2);
+    return fits(indented) ? indented : compact;
+  } catch {
+    return compact;
+  }
 }
 
 export class LocationStore {

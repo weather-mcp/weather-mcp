@@ -82,7 +82,7 @@ export function readRegularFileSync(path: string, maxBytes: number): string {
   }
 }
 
-/** Most symlink hops followed when resolving the write target. A cycle must not spin. */
+/** Most paths looked at when resolving the write target: 31 links and the file. A cycle must not spin. */
 const MAX_SYMLINK_HOPS = 32;
 
 /**
@@ -100,8 +100,8 @@ const MAX_SYMLINK_HOPS = 32;
  * must build its temporary path from `dirname(target)` and `sep` too, never with `join`. Windows
  * reads a `..` as text itself, so `resolve` stays there.
  *
- * @throws the system error of a failed `lstat` other than `ENOENT`, or an `Error` for a chain over
- *   `MAX_SYMLINK_HOPS`. Nothing may be written then.
+ * @throws the system error of a failed `lstat` other than `ENOENT`, or an `Error` for a link whose bytes
+ *   are not UTF-8 or for a chain that is too long. Nothing may be written then.
  */
 export function resolveWriteTarget(path: string): string {
   let current = path;
@@ -122,7 +122,12 @@ export function resolveWriteTarget(path: string): string {
       return current;
     }
 
-    const link = readlinkSync(current);
+    // A name that is not UTF-8 would come back as another name, and that can be another file.
+    const bytes = readlinkSync(current, { encoding: 'buffer' });
+    const link = bytes.toString('utf8');
+    if (!Buffer.from(link, 'utf8').equals(bytes)) {
+      throw new Error(`A symlink names a path that is not UTF-8 text, from ${path}`);
+    }
     if (isAbsolute(link)) current = link;
     else if (process.platform === 'win32') current = resolve(dirname(current), link);
     else current = `${dirname(current)}${sep}${link}`;
