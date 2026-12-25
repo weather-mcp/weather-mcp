@@ -24,7 +24,8 @@
  * Evidence, 2026-12-25:
  *   il: MeteoAlarm's Israeli feed, lists of 19 to 24 December: none of 37 area names is on the Golan
  *       Heights, and no polygon reaches past 35.691 E. Three archived lists (January and July 2026)
- *       name none either. The western edges of the two boxes follow the areas that the feed draws.
+ *       name none either. The western edges of the two boxes lie just past the easternmost drawn areas:
+ *       35.6512 E south of 33.03 N, and 35.6915 E north of it.
  *   us: NWS has one zone at Wake Island, the marine zone PMZ191, with a hole over the atoll, and no
  *       public zone. So NWS refuses most of the island as out of bounds, and answers 200 with an empty
  *       list on the southern tip and the shore.
@@ -97,8 +98,8 @@ const PLACES: readonly PlaceRow[] = [
   { countryCode: 'mx', name: 'the Revillagigedo Islands', box: [18.0, 19.7, -115.1, -110.4], reasonFor: notDrawn },
   { countryCode: 'cr', name: 'Isla del Coco', box: [5.2, 5.9, -87.4, -86.7], reasonFor: notNamed },
   { countryCode: 'ar', name: 'Tierra del Fuego', box: [-55.4, -52.5, -69.0, -63.5], reasonFor: namedButNotDrawn, namedAs: 'Tierra del Fuego' },
-  { countryCode: 'il', name: 'the Golan Heights', box: [32.68, 33.03, 35.655, 35.95], reasonFor: notDrawn },
-  { countryCode: 'il', name: 'the Golan Heights', box: [33.03, 33.35, 35.695, 35.95], reasonFor: notDrawn },
+  { countryCode: 'il', name: 'the Golan Heights', box: [32.68, 33.03, 35.652, 35.95], reasonFor: notDrawn },
+  { countryCode: 'il', name: 'the Golan Heights', box: [33.03, 33.35, 35.692, 35.95], reasonFor: notDrawn },
   { countryCode: 'us', name: 'Wake Island', box: [19.2, 19.4, 166.5, 166.75], reasonFor: marineZoneOnly },
   { countryCode: 'co', name: 'San Andrés and Providencia', box: [12.4, 13.5, -81.85, -81.25], reasonFor: seaOnly },
   { countryCode: 'ca', name: 'Alert', box: [82.2, 82.8, -64.0, -60.5], reasonFor: noForecastZone },

@@ -76,6 +76,8 @@ const LISTED: Row[] = [
   ['Majdal Shams', 'il', 33.27, 35.77, GOLAN],
   ['Katzrin', 'il', 32.99, 35.69, GOLAN],
   ['Banias', 'il', 33.248, 35.697, GOLAN],
+  ['the spring of Banias', 'il', 33.2486, 35.6944, GOLAN],
+  ['just west of Mevo Hama', 'il', 32.7375, 35.6535, GOLAN],
   ['Wake Island', 'us', 19.28, 166.65, WAKE],
   ['San Andrés', 'co', 12.58, -81.7, SAN_ANDRES],
   ['Providencia', 'co', 13.35, -81.37, SAN_ANDRES],
@@ -97,6 +99,12 @@ const NOT_LISTED: Array<[string, string, number, number]> = [
   ['Ein Gev', 'il', 32.783, 35.64],
   ['Dan', 'il', 33.24, 35.652],
   ['Metula', 'il', 33.28, 35.578],
+  ['Snir', 'il', 33.242, 35.677],
+  ['Dafna', 'il', 33.231, 35.639],
+  ["She'ar Yashuv", 'il', 33.226, 35.647],
+  ['Kfar Szold', 'il', 33.195, 35.658],
+  ['Shamir', 'il', 33.167, 35.661],
+  ['Gonen', 'il', 33.122, 35.648],
   ['Kiryat Shmona', 'il', 33.207, 35.57],
   ['Bogotá', 'co', 4.71, -74.07],
   ['Cartagena', 'co', 10.4, -75.51],
@@ -180,14 +188,14 @@ describe('unservedAlertPlace', () => {
       unservedAlertPlace('il', latitude, longitude)?.name;
 
     const inside: Array<[number, number]> = [
-      [32.68, 35.8], [33.35, 35.8], [32.9, 35.655], [32.9, 35.95], [33.2, 35.695], [33.2, 35.95],
-      [33.02, 35.8], [33.03, 35.8], [33.04, 35.8], [33.03, 35.655], [32.9, 35.67]
+      [32.68, 35.8], [33.35, 35.8], [32.9, 35.652], [32.9, 35.95], [33.2, 35.692], [33.2, 35.95],
+      [33.02, 35.8], [33.03, 35.8], [33.04, 35.8], [33.03, 35.652], [32.9, 35.67]
     ];
     expect(inside.map(point => at(...point))).toEqual(inside.map(() => GOLAN));
 
     const outside: Array<[number, number]> = [
-      [32.67, 35.8], [33.36, 35.8], [32.9, 35.645], [32.9, 35.96], [33.2, 35.685], [33.2, 35.96],
-      [33.04, 35.655], [33.2, 35.67]
+      [32.67, 35.8], [33.36, 35.8], [32.9, 35.651], [32.9, 35.96], [33.2, 35.691], [33.2, 35.96],
+      [33.04, 35.652], [33.2, 35.67]
     ];
     expect(outside.map(point => at(...point))).toEqual(outside.map(() => undefined));
   });
