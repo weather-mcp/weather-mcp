@@ -470,8 +470,9 @@ export interface NationalCapResult {
    * Count of alerts that could not be fetched or parsed, plus, for a feed with
    * `discloseImpossibleExpiry`, those whose impossible expiry hides them at the read instant. On every
    * feed it also takes the warnings in force whose status cannot be read, the messages with no content
-   * (`statusWithoutContent`, `src/utils/capStatus.ts`), and each second text in the
-   * chosen language that is in force (`otherBlocks`).
+   * (`statusWithoutContent`, `src/utils/capStatus.ts`), each second text in the
+   * chosen language that is in force (`otherBlocks`), and the messages in force that are marked
+   * `AllClear` and name no earlier message (`countFirstAllClears`, `src/utils/capParse.ts`).
    */
   unavailableCount: number;
   /** Count of alerts whose polygons could not be fetched/parsed. */
@@ -489,8 +490,8 @@ export interface NationalCapResult {
    * (normalisation drops, SACHET HTML unpaired links, non-element members and unrecognised
    * structured envelope members of a strict or windowed index: index losses that count towards
    * `unavailableCount` without incrementing any document outcome) equals `unavailableCount`, with one
-   * exception: a document that counts for an impossible expiry, an unreadable status, no content or a
-   * second text was read, so it is `loaded` here and also counts in `unavailableCount`. Always set by `NationalCapService`; optional so hand-built
+   * exception: a document that counts for an impossible expiry, an unreadable status, no content, a
+   * second text or a first `AllClear` was read, so it is `loaded` here and also counts in `unavailableCount`. Always set by `NationalCapService`; optional so hand-built
    * results need not carry it. The counts are not printed. `get_alerts` reads `loaded` to tell a
    * list that failed from a list with nothing in force; an absent field reads as nothing loaded.
    */

@@ -318,7 +318,7 @@ describe('Thailand, a point outside the drawn area', () => {
 
   it.each<[string, Record<string, Doc>]>([
     ['a readable Cancel ends it', { a: { expires: NO_ZONE }, c: { msgType: 'Cancel', names: 'a' } }],
-    ['it is an all-clear', { a: { expires: NO_ZONE, responseType: 'AllClear' } }],
+    ['it is an all-clear', { a: { expires: NO_ZONE, responseType: 'AllClear', names: 'x' } }],
     ['it is a test', { a: { expires: NO_ZONE, status: 'Test' } }],
     ['the end is certain', { a: {} }]
   ])('no sentence, and the ✅ stays, when %s', async (_name, docs) => {

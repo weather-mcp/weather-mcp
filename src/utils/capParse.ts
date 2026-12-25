@@ -73,6 +73,7 @@ import {
   countOtherBlocks,
   hasInfoContent,
   judgeCapLifecycle,
+  namesEarlierMessage,
   otherInfoBlocks,
   SKIPPED_EMPTY_BLOCK,
   parseCapReferences
@@ -2009,6 +2010,8 @@ export function filterActiveCapWarnings(warnings: NationalCapWarning[], now: Dat
  * `filterActiveCapWarnings` returns. `unread` holds the warnings that would be in it if their
  * unreadable status were `Actual` (`judgeCapLifecycle`). They are not shown, because the word can be a
  * damaged `Test`. A caller counts them as not loaded and gives no all-clear.
+ *
+ * An `AllClear` in neither list may still have to be counted: see `countFirstAllClears`.
  */
 export function judgeActiveCapWarnings(
   warnings: NationalCapWarning[],
@@ -2021,6 +2024,29 @@ export function judgeActiveCapWarnings(
 
 function isAllClear(warning: NationalCapWarning): boolean {
   return (warning.responseType ?? []).includes('AllClear');
+}
+
+/**
+ * How many messages marked `AllClear` would be in force at `now` and name no earlier message. Such a
+ * message ends nothing, and some publishers put the word on a new warning, so the caller counts it as
+ * not loaded and gives no all-clear. It is not shown, because it can also be a true end (Solomon Islands).
+ *
+ * One that names an earlier message is a true end in the feeds that ship, and never counts. Its
+ * validity runs on for hours after `sent`, so MeteoAlarm's test of the times (`isMeteoAlarmNonWarning`)
+ * would be wrong here (G371).
+ *
+ * Both lists of `judgeCapLifecycle` are read, so an unreadable status counts here once and an ended,
+ * cancelled, replaced or `Test` message does not count. A message whose empty preferred text was
+ * passed over is left to `countOtherCapBlocks`, which already counts it. Computed on each read (G6).
+ */
+export function countFirstAllClears(warnings: NationalCapWarning[], now: Date): number {
+  const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
+  return [...active, ...unread].filter(
+    warning =>
+      isAllClear(warning) &&
+      !namesEarlierMessage(warning) &&
+      !(warning.otherBlocks ?? []).some(block => block.onlyIfNotShown === true)
+  ).length;
 }
 
 /**
