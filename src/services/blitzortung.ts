@@ -296,6 +296,8 @@ export class BlitzortungService {
   // opens a connection after it nor joins a later one. Read and compared inside one call only, and
   // apart from `connectionLossGeneration`, which counts losses that mqtt.js repairs.
   private disconnects = 0;
+  // The close in progress. Cleared together with `client`, so no new client can exist before it is over.
+  private closing: Promise<void> | null = null;
   // Ends the first connect in progress. Set only while `ensureConnected` waits for it.
   private abandonFirstConnect: (() => void) | null = null;
 
@@ -401,6 +403,9 @@ export class BlitzortungService {
         clientId: `weather-mcp-${Math.random().toString(16).slice(2, 10)}`
       });
       this.client = client;
+      // A failed stream can send its `error` and `close` long after `disconnect()` gave it up. The
+      // state is then the next client's.
+      const retired = (): boolean => this.client !== null && this.client !== client;
       // Refusals since this client was last accepted.
       let refusals = 0;
 
@@ -434,6 +439,9 @@ export class BlitzortungService {
         });
 
         client.on('error', (error) => {
+          if (retired()) {
+            return;
+          }
           clearTimeout(timeoutId);
           this.isConnecting = false;
           this.connectionLossGeneration++;
@@ -457,9 +465,7 @@ export class BlitzortungService {
         });
 
         client.on('close', () => {
-          // A failed stream can close long after `disconnect()` gave it up. The state is then the next
-          // client's.
-          if (this.client !== null && this.client !== client) {
+          if (retired()) {
             return;
           }
           this.isConnected = false;
@@ -1423,86 +1429,92 @@ export class BlitzortungService {
    * Disconnect from MQTT broker
    * This method is available for graceful shutdown scenarios. It settles within about 300 ms: an
    * accepted connection that has not closed by then is destroyed, which counts as a success.
+   * Calls that overlap share one close.
    */
   async disconnect(): Promise<void> {
     this.disconnects++;
     if (this.client) {
-      logger.info('Disconnecting from Blitzortung MQTT broker', {
-        activeSubscriptions: this.subscribedGeohashes.size
-      });
+      this.closing ??= this.closeClient(this.client);
+      await this.closing;
+    }
+  }
 
-      this.abandonFirstConnect?.();
-      this.rejectWaiters();
+  private async closeClient(client: MqttClient): Promise<void> {
+    logger.info('Disconnecting from Blitzortung MQTT broker', {
+      activeSubscriptions: this.subscribedGeohashes.size
+    });
 
-      const client = this.client;
-      const accepted = this.isConnected;
-      // Both ref'd (G114): they bound a caller.
-      let grace: ReturnType<typeof setTimeout> | undefined;
-      let backstop: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await new Promise<void>((resolve, reject) => {
-          let settled = false;
-          const settle = (forced: boolean, error?: Error): void => {
-            // After a forced close `end` can still call back, when a new connection may be open.
-            if (settled) {
-              return;
-            }
-            settled = true;
-            this.isConnected = false;
-            this.subscribedGeohashes.clear();
-            this.geohashFirstSubscribed.clear();
-            this.geohashAttempts.clear();
-            this.clearFailedGeohashes();
-            this.geohashAccepted.clear();
-            if (error) {
-              // No log here: mqtt's errors can carry the broker host. The caller (the shutdown
-              // coordinator) logs the failure by name and code only.
-              reject(error);
-              return;
-            }
-            if (forced) {
-              // The client's `close` event may still be to come.
-              this.connectionLossGeneration++;
-              logger.info('Disconnected from Blitzortung MQTT broker', { forced: true });
-            } else {
-              logger.info('Disconnected from Blitzortung MQTT broker');
-            }
-            resolve();
-          };
+    this.abandonFirstConnect?.();
+    this.rejectWaiters();
 
-          if (accepted) {
-            // A plain `end` waits for the answer to every SUBSCRIBE and UNSUBSCRIBE, and then for the
-            // broker to close its side, both with no limit. A second `end(true)` does nothing, so the
-            // stream is destroyed here.
-            grace = setTimeout(() => {
-              // Already closed, with an answer open: `end` never calls back. Not `stream.closed`,
-              // which can be true before mqtt.js has handled the `close`.
-              if (client.connected === false) {
-                settle(true);
-                return;
-              }
-              const stream = client.stream;
-              const failedBefore = stream.destroyed;
-              stream.once('close', () => settle(true));
-              stream.destroy();
-              if (failedBefore && client.connected) {
-                // A WebSocket that failed can keep its `close` back for 30 s, and this `destroy` did
-                // nothing.
-                backstop = setTimeout(() => settle(true), FAILED_STREAM_GRACE_MS);
-              }
-            }, DISCONNECT_GRACE_MS);
+    const accepted = this.isConnected;
+    // Both ref'd (G114): they bound a caller.
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const settle = (forced: boolean, error?: Error): void => {
+          // After a forced close `end` can still call back, when a new connection may be open.
+          if (settled) {
+            return;
           }
-          // Forced while there is no accepted connection: a plain `end` then sends nothing and leaves
-          // the socket of a connect in progress open, and the broker can still accept it.
-          client.end(!accepted, {}, (error?: Error) => settle(false, error));
-        });
-      } finally {
-        clearTimeout(grace);
-        clearTimeout(backstop);
-        this.client = null;
-        // Callers that came while the client was closing. Also when the close reports an error.
-        this.rejectWaiters();
-      }
+          settled = true;
+          this.isConnected = false;
+          this.subscribedGeohashes.clear();
+          this.geohashFirstSubscribed.clear();
+          this.geohashAttempts.clear();
+          this.clearFailedGeohashes();
+          this.geohashAccepted.clear();
+          if (error) {
+            // No log here: mqtt's errors can carry the broker host. The caller (the shutdown
+            // coordinator) logs the failure by name and code only.
+            reject(error);
+            return;
+          }
+          if (forced) {
+            // The client's `close` event may still be to come.
+            this.connectionLossGeneration++;
+            logger.info('Disconnected from Blitzortung MQTT broker', { forced: true });
+          } else {
+            logger.info('Disconnected from Blitzortung MQTT broker');
+          }
+          resolve();
+        };
+
+        if (accepted) {
+          // A plain `end` waits for the answer to every SUBSCRIBE and UNSUBSCRIBE, and then for the
+          // broker to close its side, both with no limit. A second `end(true)` does nothing, so the
+          // stream is destroyed here.
+          grace = setTimeout(() => {
+            // Already closed, with an answer open: `end` never calls back. Not `stream.closed`,
+            // which can be true before mqtt.js has handled the `close`.
+            if (client.connected === false) {
+              settle(true);
+              return;
+            }
+            const stream = client.stream;
+            const failedBefore = stream.destroyed;
+            stream.once('close', () => settle(true));
+            stream.destroy();
+            if (failedBefore && client.connected) {
+              // A WebSocket that failed can keep its `close` back for 30 s, and this `destroy` did
+              // nothing.
+              backstop = setTimeout(() => settle(true), FAILED_STREAM_GRACE_MS);
+            }
+          }, DISCONNECT_GRACE_MS);
+        }
+        // Forced while there is no accepted connection: a plain `end` then sends nothing and leaves
+        // the socket of a connect in progress open, and the broker can still accept it.
+        client.end(!accepted, {}, (error?: Error) => settle(false, error));
+      });
+    } finally {
+      clearTimeout(grace);
+      clearTimeout(backstop);
+      this.client = null;
+      this.closing = null;
+      // Callers that came while the client was closing. Also when the close reports an error.
+      this.rejectWaiters();
     }
   }
 }

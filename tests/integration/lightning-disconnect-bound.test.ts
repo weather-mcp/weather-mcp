@@ -201,10 +201,13 @@ describe('over TCP', () => {
     await prewarm();
     expect(coverageStart()).not.toBeNull();
 
-    const closing = service.disconnect();
+    let closed = false;
+    const closing = service.disconnect().finally(() => { closed = true; });
     const queries = Promise.all([query(PLACE), query(OTHER)]);
     const startDuring = coverageStart();
     expect((await within(3000, queries)).map(reasonOf)).toEqual(['connection_error', 'connection_error']);
+    // Refused at once, not at the end of the close.
+    expect(closed).toBe(false);
     await within(3000, closing);
     // The connection still counted as accepted, and was watched no more.
     expect(startDuring).toBeNull();
@@ -251,6 +254,21 @@ describe('over TCP', () => {
     expect(reasonOf(await within(SOON_MS, strikes))).toBe('connection_error');
     expect(closed).toBe(false);
     await closing;
+  });
+
+  it('calls that overlap share one close, and leave the next connection alone', async () => {
+    closesAfterMs = null;
+    await prewarm();
+    const first = service.disconnect();
+    await within(SOON_MS, service.disconnect());
+    expect(disconnectedLines()).toEqual([{ forced: true }]);
+
+    await expectNewConnectionWorks();
+    await first;
+    expect(coverageStart()).not.toBeNull();
+    // The service still holds the second connection, so it opens no third.
+    await prewarm();
+    expect(count(CONNECT)).toBe(2);
   });
 
   it('a broker that closes with the SUBSCRIBE open does not hold it', async () => {
@@ -310,7 +328,7 @@ describe('over WebSocket', () => {
     await vi.waitFor(() => expect(socket.readableEnded).toBe(true), { timeout: 5000, interval: 10 });
   });
 
-  it('a connection that failed on a bad frame does not hold it, and its late close touches nothing', async () => {
+  it('a connection that failed on a bad frame does not hold it, and its late end touches nothing', async () => {
     await prewarm();
     const [old] = sockets;
     const { stream } = (service as unknown as { client: { stream: Duplex } }).client;
@@ -325,9 +343,12 @@ describe('over WebSocket', () => {
     // The new connection does not hide from the older query that its own was lost.
     expect(reasonOf(await within(5000, strikes))).toBe('connection_error');
 
+    const healthy = runWithToolBudget(500, () => query());
+    await new Promise<void>(resolve => process.nextTick(resolve));
     const closed = new Promise(resolve => stream.once('close', resolve));
     old.destroy();
     await within(5000, closed);
     expect(coverageStart()).not.toBeNull();
+    expect(reasonOf(await within(5000, healthy))).toBeUndefined();
   });
 });

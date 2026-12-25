@@ -33,6 +33,20 @@ import { logger } from '../utils/logger.js';
  */
 export const SHUTDOWN_DEADLINE_MS = 1500;
 
+/**
+ * The analytics flush's own deadline, in both entries. It must end before the coordinator's, with
+ * room for the steps after it: the MQTT disconnect ends within about 300 ms (`DISCONNECT_GRACE_MS` in
+ * `blitzortung.ts`). A constant, not an env var: garnish is not tuned per install.
+ */
+export const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
+
+/**
+ * How long the HTTP entry's `server.close()` may wait for in-flight requests before every
+ * connection is destroyed. 400 + the analytics flush (750) + the MQTT disconnect (about 300 at most)
+ * fits the deadline, which still bounds a hung step.
+ */
+export const HTTP_FORCE_CLOSE_MS = 400;
+
 export interface ShutdownStep {
   name: string;
   run: () => Promise<void> | void;
