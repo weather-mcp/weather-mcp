@@ -19,6 +19,7 @@ import {
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
 import { formatNamedDate, formatNamedDateTime } from '../utils/timezone.js';
+import { isCalendarDate } from '../utils/noaaForecastPeriod.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 import {
   UNSAFE_TEXT_CHARS,
@@ -620,9 +621,12 @@ export async function handleSaveLocation(
   };
 }
 
-/** A stored date as text. The file can be edited by hand, and `new Date(null)` is a date in 1969 or 1970, which is false. */
+/**
+ * A stored date as text. The file can be edited by hand, and `Date` makes a false date of much that is
+ * none: 1970 of `null`, 2000 of `"0"`, 2 March of 30 February. So only an ISO date that the calendar has counts.
+ */
 function savedDateText(value: unknown, format: (date: Date) => string): string {
-  const at = typeof value === 'string' ? new Date(value) : undefined;
+  const at = isCalendarDate(value) ? new Date(value) : undefined;
   return at && !Number.isNaN(at.getTime()) ? format(at) : 'not known';
 }
 
