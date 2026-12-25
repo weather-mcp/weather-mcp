@@ -2,7 +2,7 @@
 
 Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
-> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README.
+> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README. A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
 
 > **Common parameters (all location-based tools):** Every weather tool accepts the location in one of three ways — `latitude`+`longitude`, a saved `location_name` (e.g. `"home"`), or a free-text `city_name` (e.g. `"Bend, Oregon"`, geocoded on demand). Precedence: coordinates > `location_name` > `city_name`. When a name is used, the response echoes the resolved place in a `**Location:**` header. If the server sets `WEATHER_DEFAULT_LOCATION`, all location parameters may be omitted — the configured default is used and disclosed as `— server default` in that header. The high-volume tools (`get_forecast`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`) also accept `detail`: `summary` | `standard` (default) | `full`.
 >
@@ -2280,7 +2280,7 @@ The location only. There is no `detail`, `units`, `source` or date parameter. Wi
 4. **`## Aurora at <place>`** — the place is the saved name, or the coordinates to 2 decimal places. The name renders on one line.
    - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one.
    - A darkness line from the Sun's altitude at the point now, computed locally: `Dark here now: the Sun is 40° below the horizon.` or `Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).` Dark means the Sun is more than 12° below the horizon (nautical twilight or darker).
-   - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Cloud cover is not part of this tool.
+   - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Without `get_current_conditions` enabled: `*This chance does not include cloud cover.*` Cloud cover is not part of this tool.
 5. **A footer:** `*Source: NOAA Space Weather Prediction Center (SWPC)*`.
 
 **Times are UTC (Z)**, and the outlook days are UTC days, whatever the point's time zone.
@@ -3300,7 +3300,7 @@ tools to call and how to report. It calls no tool and makes no upstream request 
   cannot blur where it ends.
 - **Instructions.** One ASCII paragraph: how to pass a location, to prefer `get_weather_summary` for a
   general question, that units follow the server's settings, and that `get_alerts` is the tool for
-  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing. It also says an answer may list more than one source, and a no-warnings line speaks only for its own source. When `ENABLED_TOOLS` leaves out `get_alerts`, the instructions and the notes in other answers that name the tool send the reader to an official website or the national weather service instead.
+  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing. It also says an answer may list more than one source, and a no-warnings line speaks only for its own source. The sentence about `get_weather_summary` is there only while that tool is enabled. When `ENABLED_TOOLS` leaves out `get_alerts`, the instructions and the notes in other answers that name the tool send the reader to an official website or the national weather service instead.
 - **Cost.** Prompts and instructions are not part of `tools/list`, so its size is unchanged.
 - **Privacy.** A prompt request is logged with its name and argument names only, never a value.
 
