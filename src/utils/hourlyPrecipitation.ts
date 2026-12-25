@@ -20,10 +20,10 @@ export const HOURLY_PRECIPITATION_ROWS = 20;
 /** The most time that the request may add to an answer. */
 export const HOURLY_PRECIPITATION_BUDGET_MS = 2_000;
 /**
- * What must be left of the tool call after that time, or no request is made: 5 s (`MIN_RETRY_ATTEMPT_MS`)
- * for each of the four sections that can follow in a summary. A slow list may not cost a forecast or alerts.
+ * What must be left of the tool call after that time, or no request is made: the usual timeout of one whole
+ * request (30 s), so that a slow list never costs the next section of a summary its answer.
  */
-export const HOURLY_PRECIPITATION_RESERVE_MS = 20_000;
+export const HOURLY_PRECIPITATION_RESERVE_MS = 30_000;
 
 const FIRST_HOURLY_MINUTE = 50;
 const MAX_AGE_MS = HOURLY_PRECIPITATION_MAX_AGE_MINUTES * 60_000;
@@ -40,8 +40,12 @@ export function observedPrecipitationMm(quantity: QuantitativeValue | null | und
   return Number.isFinite(mm) && mm >= 0 ? mm : null;
 }
 
+/** The units an amount from the list may have. Any other, or none, gives no amount: 3.6 of an unknown unit is not 3.6 in. */
+const KNOWN_UNIT = /^(?:wmoUnit:|unit:)?(?:mm|\[in_i\]|in)$/;
+
 function acceptedMm(quantity: QuantitativeValue | null | undefined): number | null {
-  return REFUSED_FLAGS.includes(quantity?.qualityControl) ? null : observedPrecipitationMm(quantity);
+  if (typeof quantity?.unitCode !== 'string' || !KNOWN_UNIT.test(quantity.unitCode)) return null;
+  return REFUSED_FLAGS.includes(quantity.qualityControl) ? null : observedPrecipitationMm(quantity);
 }
 
 /** A readable time whose date is in the calendar: `Date.parse` reads 31 November as 1 December. */

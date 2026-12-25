@@ -45,9 +45,9 @@ const needs = (shown: ObservationResponse, unreadable: string[] = [], now = Date
 const pick = (rows: unknown, now = NOW, own?: string) => pickHourlyPrecipitation(rows, now, own);
 
 describe('the limits', () => {
-  it('asks for 20 rows in at most 2 seconds, and leaves 20 seconds of the call', () => {
+  it('asks for 20 rows in at most 2 seconds, and leaves 30 seconds of the call', () => {
     expect([HOURLY_PRECIPITATION_ROWS, HOURLY_PRECIPITATION_BUDGET_MS, HOURLY_PRECIPITATION_RESERVE_MS]).toEqual([
-      20, 2_000, 20_000,
+      20, 2_000, 30_000,
     ]);
   });
 });
