@@ -25,6 +25,17 @@
  * `CORRECTED` (`WARK05` 2280 and `WARK04` 5472, 2026-12-24). It then replaces only the earlier
  * messages with that serial, never itself, or the warning in force would leave the answer.
  *
+ * An extension replaces only what was issued before it, and one that starts later than the warning
+ * it names replaces that only from its own start. Until then the original is in effect to its own
+ * end; an extension cancelled before it starts never replaces it. Every extension seen so far (15,
+ * December 2026) kept the original's start.
+ *
+ * A cancellation of a watch or a warning removes only what was issued before it, because NOAA can
+ * use a serial again. For an alert or a summary it removes every message with the serial: those
+ * are events that have happened, not warnings in force.
+ *
+ * NOAA gives times to the minute, so a warning is in effect to the end of the minute it names.
+ *
  * NOAA's log can hold one message several times, with the same product, the same `message`
  * text and another `issue_datetime` (`WARK04` 5466, three times). A repeat is read once; two messages with the same
  * serial and any difference in the text both stay.
@@ -50,10 +61,12 @@ import {
 export const SWPC_ALERTS_MAX_MESSAGES = 600;
 /** A `message` longer than this is not read. */
 export const SWPC_ALERTS_MAX_MESSAGE_CHARS = 8_192;
-/** Rendered rows per list; the in-effect set itself is never trimmed. */
+/** Rendered rows per list, plus one for each `kept` warning; the in-effect set itself is never trimmed. */
 export const SWPC_ALERTS_MAX_LIST_ROWS = 10;
 /** Alerts and summaries are listed when issued within this window before `nowMs`. */
 export const SWPC_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** The resolution of NOAA's times: a warning is in effect to the end of the minute it names. */
+const MINUTE_MS = 60 * 1000;
 
 export const SWPC_WATCHES_HEADING = 'SWPC Watches and Warnings';
 const RECENT_HEADING = 'Alerts and summaries, last 24 hours';
@@ -119,7 +132,7 @@ export interface SwpcWatch extends SwpcRecordBase {
 export interface SwpcCancel extends SwpcRecordBase {
   kind: 'cancel';
   family: SwpcCancelFamily;
-  /** Removes `(code, cancelSerial)`. */
+  /** Names `(code, cancelSerial)`; a watch or warning only as issued before this (`swpcInEffect`). */
   cancelSerial: number;
   /**
    * Alert and summary cancels only: the single-line headline after the `CANCEL …:` marker (the
@@ -182,6 +195,12 @@ export interface SwpcInEffect {
    * always sets it.
    */
   upcoming?: SwpcWarning[];
+  /**
+   * How many of `warnings` and of `upcoming` a later message names, or have only their last minute
+   * left, and are listed all the same. Each adds a row to its list, so it never pushes out another
+   * warning. Absent when both are 0.
+   */
+  kept?: { warnings: number; upcoming: number };
   unreadable: SwpcUnreadable[];
   /** Alerts and summaries not cancelled, and alert/summary cancellations, issued in the last 24 h. */
   recent: Array<SwpcEvent | SwpcCancel>;
@@ -462,19 +481,34 @@ function laterWatch(a: SwpcWatch, b: SwpcWatch): boolean {
   return a.order < b.order;
 }
 
+/** True when `a` was issued after `b`: issue time, then the place in the file, which is newest first. */
+function issuedAfter(a: SwpcRecordBase, b: SwpcRecordBase): boolean {
+  return a.issueMs > b.issueMs || (a.issueMs === b.issueMs && a.order < b.order);
+}
+
 /**
- * True when an extension replaces `w`. Under another serial it always does; under the same serial
- * (a corrected extension) only when it is the later of the two, so none replaces itself.
+ * True when the extension `e` replaces the warning `w` that it names. It replaces only what was
+ * issued before it, so a corrected extension under its own serial never replaces itself, and a
+ * warning issued again later stays. An extension that starts later than `w` replaces it only from
+ * its own start, and never when it was cancelled before that.
  */
-function isReplaced(w: SwpcWarning, extensions: SwpcWarning[] | undefined): boolean {
-  return (extensions ?? []).some(
-    (e) => e.serial !== w.serial || e.issueMs > w.issueMs || (e.issueMs === w.issueMs && e.order < w.order)
-  );
+function replaces(
+  e: SwpcWarning,
+  w: SwpcWarning,
+  nowMs: number,
+  cancelsOf: (m: SwpcRecordBase) => SwpcCancel[]
+): boolean {
+  if (!issuedAfter(e, w)) return false;
+  if (e.validFromMs <= w.validFromMs) return true;
+  return e.validFromMs <= nowMs && !cancelsOf(e).some((c) => issuedAfter(c, e) && c.issueMs < e.validFromMs);
 }
 
 /** What is in effect at `nowMs`, computed from the whole log on every call (G6). */
 export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
-  const cancelled = new Set<string>();
+  /** The cancellations by the key of the message they name. */
+  const cancelsByKey = new Map<string, SwpcCancel[]>();
+  const cancelsOf = (m: SwpcRecordBase): SwpcCancel[] => cancelsByKey.get(idKey(m.code, m.serial)) ?? [];
+  const isCancelled = (m: SwpcRecordBase): boolean => cancelsOf(m).some((c) => issuedAfter(c, m));
   /** The extensions by the key of the warning they name. */
   const extensionsOf = new Map<string, SwpcWarning[]>();
   const warnings: SwpcWarning[] = [];
@@ -485,7 +519,8 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
     if (m.kind === 'cancel') {
       // Keys are `code#serial` under the cancel's own code, so a watch or warning cancel (WAT/WAR)
       // and an alert or summary cancel (ALT/SUM) can never name each other's messages.
-      cancelled.add(idKey(m.code, m.cancelSerial));
+      const key = idKey(m.code, m.cancelSerial);
+      cancelsByKey.set(key, [...(cancelsByKey.get(key) ?? []), m]);
       if (m.family === 'alert' || m.family === 'summary') cancels.push(m);
     } else if (m.kind === 'warning') {
       warnings.push(m);
@@ -499,22 +534,29 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
 
   const standing = warnings
     .filter((w) => {
-      const key = idKey(w.code, w.serial);
-      return !isReplaced(w, extensionsOf.get(key)) && !cancelled.has(key);
+      const extensions = extensionsOf.get(idKey(w.code, w.serial)) ?? [];
+      return !isCancelled(w) && !extensions.some((e) => replaces(e, w, nowMs, cancelsOf));
     })
     .sort(
       (a, b) =>
         a.validFromMs - b.validFromMs || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0) || a.serial - b.serial
     );
-  const inEffectWarnings = standing.filter((w) => w.validFromMs <= nowMs && nowMs <= w.endMs);
+  const inEffectWarnings = standing.filter((w) => w.validFromMs <= nowMs && nowMs < w.endMs + MINUTE_MS);
   const upcoming = standing.filter((w) => w.validFromMs > nowMs);
+
+  // Listed although an extension or a cancellation names its serial, or its named end has passed.
+  const isKept = (w: SwpcWarning): boolean =>
+    nowMs > w.endMs ||
+    cancelsOf(w).length > 0 ||
+    (extensionsOf.get(idKey(w.code, w.serial)) ?? []).some((e) => e.serial !== w.serial || issuedAfter(e, w));
+  const kept = { warnings: inEffectWarnings.filter(isKept).length, upcoming: upcoming.filter(isKept).length };
 
   let latest: SwpcWatch | undefined;
   for (const w of watches) {
     if (latest === undefined || laterWatch(w, latest)) latest = w;
   }
   let watch: SwpcInEffectWatch | undefined;
-  if (latest !== undefined && !cancelled.has(idKey(latest.code, latest.serial))) {
+  if (latest !== undefined && !isCancelled(latest)) {
     const today = utcDateKey(nowMs);
     const days = latest.days.filter((d) => d.date >= today);
     if (days.some((d) => d.level >= 1)) {
@@ -532,7 +574,8 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
 
   const inWindow = (m: SwpcRecordBase): boolean => nowMs - SWPC_RECENT_WINDOW_MS < m.issueMs;
   const recent = [
-    ...events.filter((e) => !cancelled.has(idKey(e.code, e.serial)) && inWindow(e)),
+    // Any cancellation of the serial, whatever its time: an event, not a warning in force.
+    ...events.filter((e) => cancelsOf(e).length === 0 && inWindow(e)),
     ...cancels.filter(inWindow)
   ].sort((a, b) => b.issueMs - a.issueMs || a.order - b.order);
 
@@ -541,6 +584,7 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
     watchUnreadableNewer,
     warnings: inEffectWarnings,
     upcoming,
+    ...(kept.warnings + kept.upcoming > 0 ? { kept } : {}),
     unreadable,
     recent,
     newestIssueMs: log.newestIssueMs
@@ -555,9 +599,11 @@ function zulu(ms: number): string {
   return formatZulu(ms) ?? 'an unknown time';
 }
 
-function capped(items: string[]): string[] {
-  if (items.length <= SWPC_ALERTS_MAX_LIST_ROWS) return items;
-  return [...items.slice(0, SWPC_ALERTS_MAX_LIST_ROWS), `- and ${items.length - SWPC_ALERTS_MAX_LIST_ROWS} more`];
+/** At most `SWPC_ALERTS_MAX_LIST_ROWS` rows and `extraRows`, then the count of the rest. */
+function capped(items: string[], extraRows = 0): string[] {
+  const rows = SWPC_ALERTS_MAX_LIST_ROWS + extraRows;
+  if (items.length <= rows) return items;
+  return [...items.slice(0, rows), `- and ${items.length - rows} more`];
 }
 
 function watchDayText(day: SwpcWatchDay): string {
@@ -605,7 +651,8 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
         ...capped(
           v.warnings.map(
             (w) => `- Valid ${zulu(w.validFromMs)} to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
-          )
+          ),
+          v.kept?.warnings
         )
       );
     } else if (!warningUnreadable) {
@@ -620,7 +667,8 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
           ...capped(
             upcoming.map(
               (w) => `- Starts ${zulu(w.validFromMs)}, valid to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
-            )
+            ),
+            v.kept?.upcoming
           )
         ].join('\n')
       );

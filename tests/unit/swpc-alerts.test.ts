@@ -1067,3 +1067,200 @@ describe('a corrected extension names its own serial (live 2026-12-24)', () => {
     expect(v.upcoming?.map((w) => w.serial)).toEqual([50]);
   });
 });
+
+describe('swpcInEffect — a warning stays listed until its own end', () => {
+  const T = (hhmm: string, day = 25): string => `2026 Dec ${day} ${hhmm} UTC`;
+  const at = (h: number, m = 0, s = 0, day = 25): number => Date.UTC(2026, 11, day, h, m, s);
+  const list = (entries: SwpcAlertEntry[], nowMs: number): { now: number[]; later: number[] } => {
+    const v = swpcInEffect(parseSwpcAlerts([...entries, OLD_ALERT]), nowMs);
+    return { now: v.warnings.map((w) => w.serial), later: (v.upcoming ?? []).map((w) => w.serial) };
+  };
+  const cxl = (serial: number, issue: string, target: number, code = 'WARK04'): SwpcAlertEntry =>
+    cancel(code, serial, issue, target, 'CANCEL WARNING: Geomagnetic K-index of 4 expected');
+
+  const first = warning('WARK04', 100, T('0000'), T('0000'), T('1200'));
+  const later = extension('WARK04', 101, T('0600'), 100, T('1200'), T('2359'));
+
+  describe('an extension that starts later than its original', () => {
+    it('leaves the original in effect and is listed as coming', () => {
+      expect(render(parseSwpcAlerts([later, first, OLD_ALERT]), at(7))).toBe(
+        `${HEADING}\n\n**Geomagnetic storm watch:** none in effect.\n**Warnings in effect:**\n` +
+          '- Valid 2026-12-25 00:00Z to 2026-12-25 12:00Z: WARNING: Geomagnetic K-index of 4 expected\n\n' +
+          '**Warnings issued, not started yet:**\n' +
+          '- Starts 2026-12-25 12:00Z, valid to 2026-12-25 23:59Z (extended): WARNING: Geomagnetic K-index of 4 expected'
+      );
+    });
+
+    it('replaces the original from its own start', () => {
+      expect(list([later, first], at(11, 59, 59))).toEqual({ now: [100], later: [101] });
+      expect(list([later, first], at(12))).toEqual({ now: [101], later: [] });
+      expect(list([later, first], at(13))).toEqual({ now: [101], later: [] });
+      const early = extension('WARK04', 101, T('0500'), 100, T('0600'), T('2359'));
+      expect(list([early, first], at(7))).toEqual({ now: [101], later: [] });
+    });
+
+    it('a gap between the end of the original and the start of the extension', () => {
+      const gap = extension('WARK04', 101, T('0600'), 100, T('1500'), T('2359'));
+      expect(list([gap, first], at(11))).toEqual({ now: [100], later: [101] });
+      expect(list([gap, first], at(13))).toEqual({ now: [], later: [101] });
+      expect(list([gap, first], at(15))).toEqual({ now: [101], later: [] });
+    });
+
+    it('a chain of two extensions: one is in effect at each time', () => {
+      const second = extension('WARK04', 102, T('0700'), 101, T('1800'), T('2359'));
+      const middle = extension('WARK04', 101, T('0600'), 100, T('1200'), T('1800'));
+      expect(list([second, middle, first], at(8))).toEqual({ now: [100], later: [101, 102] });
+      expect(list([second, middle, first], at(13))).toEqual({ now: [101], later: [102] });
+      expect(list([second, middle, first], at(18))).toEqual({ now: [102], later: [] });
+    });
+
+    it('a chain whose second extension starts with the first: the original stays until then', () => {
+      const middle = extension('WARK04', 101, T('0600'), 100, T('1200'), T('1800'));
+      const second = extension('WARK04', 102, T('0700'), 101, T('1200'), T('2359'));
+      expect(list([second, middle, first], at(8))).toEqual({ now: [100], later: [102] });
+      expect(list([second, middle, first], at(12))).toEqual({ now: [102], later: [] });
+    });
+
+    it('a corrected extension that starts later replaces its first issue from its own start', () => {
+      const wrong = extension('WARK04', 101, T('0100'), 100, T('0000'), T('1200'));
+      const fixed = extension('WARK04', 101, T('0200'), 101, T('1000'), T('2359'));
+      expect(list([fixed, wrong, first], at(3))).toEqual({ now: [101], later: [101] });
+      expect(swpcInEffect(parseSwpcAlerts([fixed, wrong, first]), at(11)).warnings.map((w) => w.endMs)).toEqual([at(23, 59)]);
+    });
+
+    it('both still to come: both are listed, unless the extension starts no later', () => {
+      const original = warning('WARK04', 100, T('0000'), T('0900'), T('1200'));
+      expect(list([later, original], at(7))).toEqual({ now: [], later: [100, 101] });
+      const same = extension('WARK04', 101, T('0600'), 100, T('0900'), T('2359'));
+      expect(list([same, original], at(7))).toEqual({ now: [], later: [101] });
+    });
+
+    it('cancelled before it starts, it never ends the original', () => {
+      expect(list([cxl(102, T('0700'), 101), later, first], at(8))).toEqual({ now: [100], later: [] });
+      // The extension would have started at 06:00Z, inside the time of the original.
+      const early = extension('WARK04', 101, T('0400'), 100, T('0600'), T('2359'));
+      expect(list([cxl(102, T('0500'), 101), early, first], at(7))).toEqual({ now: [100], later: [] });
+    });
+
+    it('cancelled after its start, it had replaced the original', () => {
+      const early = extension('WARK04', 101, T('0400'), 100, T('0600'), T('2359'));
+      expect(list([cxl(102, T('0800'), 101), early, first], at(9))).toEqual({ now: [], later: [] });
+      // In the minute of its start counts as after it.
+      expect(list([cxl(102, T('0600'), 101), early, first], at(9))).toEqual({ now: [], later: [] });
+    });
+  });
+
+  describe('a serial that is issued again after its cancellation', () => {
+    const again = warning('WARK04', 100, T('0400'), T('0400'), T('1200'));
+
+    it('is in effect again', () => {
+      expect(list([again, cxl(102, T('0300'), 100), first], at(5))).toEqual({ now: [100], later: [] });
+      expect(list([cxl(102, T('0300'), 100), first], at(5))).toEqual({ now: [], later: [] });
+    });
+
+    it('in the same minute, the place in the file decides (newest first)', () => {
+      const cancelled = cxl(102, T('0400'), 100);
+      expect(list([again, cancelled], at(5)).now).toEqual([100]);
+      expect(list([cancelled, again], at(5)).now).toEqual([]);
+    });
+
+    it('a watch cancelled and issued again is in effect', () => {
+      const day = 'Dec 25:  G1 (Minor)   Dec 26:  G2 (Moderate)';
+      const w = (issue: string): SwpcAlertEntry => watch('WATA20', 30, issue, day);
+      const c = cancel('WATA20', 31, T('0300'), 30, 'CANCEL WATCH: Geomagnetic Storm Category G1 Predicted');
+      const inEffect = (entries: SwpcAlertEntry[]): number | undefined =>
+        swpcInEffect(parseSwpcAlerts(entries), at(5)).watch?.watch.issueMs;
+      expect(inEffect([w(T('0400')), c, w(T('0000'))])).toBe(at(4));
+      expect(inEffect([c, w(T('0000'))])).toBeUndefined();
+    });
+
+    it('an extension issued after it replaces it; one from before the cancellation does not', () => {
+      const cancelled = cxl(103, T('0300'), 100);
+      const newer = extension('WARK04', 104, T('0500'), 100, T('0400'), T('2359'));
+      expect(list([newer, again, cancelled, first], at(6)).now).toEqual([104]);
+      const older = extension('WARK04', 101, T('0100'), 100, T('0000'), T('0600'));
+      expect(list([again, cancelled, older, first], at(7)).now).toEqual([100]);
+      // Only the extension was cancelled; the warning is then issued again.
+      expect(list([again, cxl(102, T('0300'), 101), older, first], at(7)).now).toEqual([100]);
+    });
+
+    it('a cancellation under another code removes nothing', () => {
+      expect(list([cxl(102, T('0300'), 100, 'WARK05'), first], at(5)).now).toEqual([100]);
+    });
+  });
+
+  describe('a warning that is kept never takes the row of another', () => {
+    /** `count` other warnings, each with a later start than the one before it. */
+    const others = (count: number, hour: number): SwpcAlertEntry[] =>
+      Array.from({ length: count }, (_, i) => {
+        const start = T(`${String(hour).padStart(2, '0')}${String(i).padStart(2, '0')}`);
+        return warning('WARK05', 200 + i, T('0000'), start, T('2000'), `WARNING: Other ${i}`);
+      });
+    const rows = (entries: SwpcAlertEntry[], nowMs: number, heading: string): string[] => {
+      const text = render(parseSwpcAlerts(entries), nowMs);
+      return text.slice(text.indexOf(heading)).split('\n\n')[0].split('\n').slice(1);
+    };
+    const IN_EFFECT = '**Warnings in effect:**';
+    const COMING = '**Warnings issued, not started yet:**';
+
+    it('an original beside ten others: eleven rows and no count', () => {
+      const list = rows([later, first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(11);
+      expect(list[0]).toContain('- Valid 2026-12-25 00:00Z to 2026-12-25 12:00Z');
+      expect(list[10]).toContain('WARNING: Other 9');
+    });
+
+    it('beside twelve others, the rest is counted', () => {
+      const list = rows([later, first, ...others(12, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(12);
+      expect(list[10]).toContain('WARNING: Other 9');
+      expect(list[11]).toBe('- and 2 more');
+    });
+
+    it('with none kept, the limit is ten', () => {
+      const list = rows([first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(11);
+      expect(list[10]).toBe('- and 1 more');
+    });
+
+    it('a correction under its own serial is not a kept one', () => {
+      const fixed = extension('WARK04', 100, T('0100'), 100, T('0000'), T('1200'));
+      expect(rows([fixed, first, ...others(10, 5)], at(7), IN_EFFECT)[10]).toBe('- and 1 more');
+    });
+
+    it('a warning issued again after its cancellation, and one in its last minute', () => {
+      const again = warning('WARK04', 100, T('0400'), T('0400'), T('1200'));
+      const issuedAgain = rows([again, cxl(102, T('0300'), 100), first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(issuedAgain).toHaveLength(11);
+      expect(issuedAgain[10]).toContain('WARNING: Other 9');
+      const lastMinute = rows([first, ...others(10, 5)], at(12, 0, 20), IN_EFFECT);
+      expect(lastMinute).toHaveLength(11);
+      expect(lastMinute[10]).toContain('WARNING: Other 9');
+    });
+
+    it('the same in the list of those to come', () => {
+      const original = warning('WARK04', 100, T('0000'), T('0800'), T('1200'));
+      const list = rows([later, original, ...others(9, 9)], at(7), COMING);
+      expect(list).toHaveLength(11);
+      expect(list[10]).toContain('(extended)');
+    });
+  });
+
+  describe('the last minute', () => {
+    it.each([
+      ['at the named minute', at(12), [100]],
+      ['59 s after it', at(12, 0, 59), [100]],
+      ['60 s after it', at(12, 1), []]
+    ])('%s', (_label, nowMs, expected) => {
+      expect(list([first], nowMs).now).toEqual(expected);
+    });
+
+    it('an extension valid to 23:59Z is in effect to midnight, with its end as published', () => {
+      const ext = extension('WARK04', 101, T('0600'), 100, T('0000'), T('2359'));
+      expect(render(parseSwpcAlerts([ext, first]), at(23, 59, 20))).toContain(
+        '- Valid 2026-12-25 00:00Z to 2026-12-25 23:59Z (extended): '
+      );
+      expect(list([ext, first], at(0, 0, 0, 26)).now).toEqual([]);
+    });
+  });
+});
