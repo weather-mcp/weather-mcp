@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Weather warnings for Iceland were not shown.** Since version 1.74.24 (December 9, 2026), `get_alerts` and `get_weather_summary` could say "No active weather alerts for Iceland" with a green check while warnings were in force. On the morning of December 25 five were hidden, for gales and blizzards. The Icelandic Meteorological Office marks all its warnings with a word that means "the danger is over", and the server believed the word. It now leaves out such an entry only when the entry itself shows that it is over: it replaces an earlier message, and it ends at the time it was sent. Entries at MeteoAlarm's green level, which means no warning, are left out as before. In all the European warnings that we have saved, only Icelandic ones change.
+
 ## [1.107.0] - 2026-12-25
 
 ### Fixed

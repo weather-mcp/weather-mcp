@@ -10019,7 +10019,7 @@ warning for the next period, sent early** (TMD: 33 and 83 minutes, once with a s
 must wait for the update's `effective` time (`CapReference.from`), or a place reads an all-clear while the old warning
 stands. Compare `sent` with `effective` before you let a new reference retire anything. A new `CapReference` field that the filter reads
 must be in the `mergeCapCopies` key, and a time that can end a warning needs a full stamp: `Date` reads `0` as a year. MeteoAlarm's render drops a record by its
-disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
+disposition (`isMeteoAlarmNonWarning`: green, or an `AllClear` that proves its end, [G240], [G371]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
 and a green-first pair read as ✅), and two yellow copies that differ only in `Prepare` against `None` still merge
@@ -10074,8 +10074,10 @@ active entries, or adding a filter on `awareness_level`, `responseType`, the eve
 
 **Rule:** an active MeteoAlarm entry whose awareness colour is `green` is the publisher's own statement that no
 warning is in force (MeteoAlarm's four-colour scale: green = no particular awareness required). An entry whose
-`responseType` includes `AllClear` says the event is over. Neither is a warning: `isMeteoAlarmNonWarning`
-(`src/services/meteoalarm.ts`) names both, and the render never lists or counts them. `responseType: ["None"]` is
+`responseType` includes `AllClear` says that the event is over, but **the word alone proves nothing** (corrected
+2026-12-25, [G371]): it counts only when the entry also names an earlier message and its `expires` is not after its own
+`sent`. `isMeteoAlarmNonWarning` (`src/services/meteoalarm.ts`) names both kinds, and the render never lists or counts
+them. `responseType: ["None"]` is
 **not** a no-warning signal: real yellow, orange and red warnings carry it. Entries with no `responseType` at all
 exist (Israel's green placeholders). Read the structured fields only, never the identifier suffix
 (`_NOWARNING`), the event or the description, in any language. The rule is positive-assertion-only: no colour or an
@@ -10098,10 +10100,11 @@ design's probe of all 38 MeteoAlarm feeds found green (level 1) entries in 11: D
 (0), Ireland 7 (0), Estonia 7 (`AllClear`; 30), France 4 (`AllClear`; 6). T1's live pre-check the same day: every
 level-1 `awareness_level` read `1; green; Minor` (729 entries in 11 feeds); level 2 yellow 761, 3 orange 53, 4 red 2.
 `responseType: None` on real warnings: Poland 193, Switzerland 167, Slovakia 101, Serbia 26, Greece 17, Sweden 10,
-Hungary 4. Germany carried one level-2 (yellow) `AllClear`.
+Hungary 4. Germany carried one level-2 (yellow) `AllClear`. Iceland's feed was empty that day, so its habit was not seen:
+a probe of one day does not show how a publisher uses a field.
 
 **Status:** active. Lint candidate: no. Related: [G6] (filter at read time), [G8] (a trimmed list is never "none"),
-[G239] (the copy signature reads `responseType`).
+[G239] (the copy signature reads `responseType`), [G371] (`AllClear` needs proof).
 
 ---
 
@@ -12433,6 +12436,22 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 **Verify:** `npx vitest run tests/unit/lightning-level-scope.test.ts tests/unit/lightning-level-scope-service.test.ts`. Set `SAFETY_LOOKBACK_MINUTES` to 5, or let the circle be the radius: both files must go red.
 
 **Evidence:** 2026-12-25, lightning-recent-strikes; the cutoff is plan review `codex-R1`. Relates to G309.
+
+**Status:** Active.
+
+---
+
+## G371 — A word that says "over" is a claim: ask the message for proof
+
+**Trigger:** Leaving out, hiding or not counting a warning because of one field that says it has ended or needs no action (CAP `responseType` `AllClear`, a status, an urgency of `Past`).
+
+**Rule:** Do not hide a warning on the word alone. Ask the rest of the message for proof. For MeteoAlarm an `AllClear` hides an entry only when it names an earlier message (`namesEarlierMessage`) and its `expires` is not after its own `sent`; compare the moments through `capInstantMs`, never the texts, and a time that names no certain moment proves nothing. Without proof the entry is listed. Do not write an exception for one publisher: the next one with the habit would be hidden again. Do not read the reference alone, or `msgType`: Iceland's updates name an earlier message and are warnings. Do not carry the rule for the times to another feed without its own evidence: the Philippine and Solomon Islands all-clears run on for hours after `sent`.
+
+**Why:** Some publishers put the word on every message. The Icelandic Meteorological Office marks all its warnings `AllClear`, so from v1.74.24 to v1.107.0 `get_alerts` gave a ✅ for Iceland with gale and blizzard warnings in force.
+
+**Verify:** `npx vitest run --project unit tests/unit/meteoalarm-all-clear-warnings.test.ts`. Let `AllClear` alone hide an entry: it must go red.
+
+**Evidence:** 2026-12-25, iceland-warnings. Of 21,094 saved MeteoAlarm entries (some saved twice), only Iceland's 15 change, from left out to listed; all 20 German cancellations in yellow or orange stay left out. Relates to G4, G239, G240, G277.
 
 **Status:** Active.
 
