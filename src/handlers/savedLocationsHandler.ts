@@ -620,6 +620,12 @@ export async function handleSaveLocation(
   };
 }
 
+/** A stored date as text. The file can be edited by hand, and `new Date(null)` is a date in 1969 or 1970, which is false. */
+function savedDateText(value: unknown, format: (date: Date) => string): string {
+  const at = typeof value === 'string' ? new Date(value) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? format(at) : 'not known';
+}
+
 /**
  * List all saved locations
  */
@@ -712,10 +718,10 @@ export async function handleListSavedLocations(
       output += `**Activities:** ${location.activities.map(a => escapeMarkdown(a)).join(', ')}\n`;
     }
 
-    output += `**Saved:** ${formatNamedDate(new Date(location.saved_at))}\n`;
+    output += `**Saved:** ${savedDateText(location.saved_at, formatNamedDate)}\n`;
 
     if (location.saved_at !== location.updated_at) {
-      output += `**Updated:** ${formatNamedDate(new Date(location.updated_at))}\n`;
+      output += `**Updated:** ${savedDateText(location.updated_at, formatNamedDate)}\n`;
     }
 
     output += `\n`;
@@ -820,10 +826,10 @@ export async function handleGetSavedLocation(
 
   // The tool has no unit parameters, so the server's own clock format applies.
   const { timeFormat } = resolveUnitPreferences(undefined);
-  output += `**Saved:** ${formatNamedDateTime(new Date(location.saved_at), timeFormat)}\n`;
+  output += `**Saved:** ${savedDateText(location.saved_at, date => formatNamedDateTime(date, timeFormat))}\n`;
 
   if (location.saved_at !== location.updated_at) {
-    output += `**Last Updated:** ${formatNamedDateTime(new Date(location.updated_at), timeFormat)}\n`;
+    output += `**Last Updated:** ${savedDateText(location.updated_at, date => formatNamedDateTime(date, timeFormat))}\n`;
   }
 
   output += `\n`;
