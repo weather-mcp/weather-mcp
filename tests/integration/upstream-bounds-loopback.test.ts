@@ -7,10 +7,11 @@
  * a retry shows up as a second `origin` hit. No test passes `maxRetries: 0`, so the
  * one-request counts prove the retry ladder is off for these failure classes.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
+import type { AxiosInstance } from 'axios';
 import { NOAAService } from '../../src/services/noaa.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { OpenMeteoService, OPENMETEO_MAX_RESPONSE_BYTES } from '../../src/services/openmeteo.js';
@@ -41,7 +42,10 @@ const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 /** The Dutch short list of MeteoAlarm: the list or its first document is over its limit, or is moved. */
 type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-oversize' | 'nl-document-redirect';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | ShortListMode;
+/** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
+type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
+
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -91,6 +95,36 @@ function answerShortList(path: string, answer: ShortListMode, res: http.ServerRe
     res.write(body.padEnd(2_000_001));
   } else {
     res.end(body);
+  }
+}
+
+/** The paths asked in a Swiss mode, in order, and how many hanging answers the client ended. */
+let swissPaths: string[] = [];
+let swissCuts = 0;
+
+function answerSwiss(path: string, answer: SwissFeedMode, res: http.ServerResponse): void {
+  swissPaths.push(path);
+  const isFeed = path === '/api/v1/warnings/feeds-switzerland';
+  const isList = path === '/feeds/meteoalarm-legacy-atom-switzerland';
+  if ((isFeed && answer !== 'ch-feed-oversize' && answer !== 'ch-feed-redirect') || (isList && answer === 'ch-both-hang')) {
+    res.on('close', () => swissCuts++);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.write('{');
+  } else if (isFeed && answer === 'ch-feed-redirect') {
+    res.writeHead(301, { location: `${target.url}${path}` });
+    res.end();
+  } else if (isFeed) {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(jsonPadded(2_000));
+  } else if (isList) {
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.end(dutchList().replaceAll('feeds-netherlands', 'feeds-switzerland').replace(':NL<', ':CH<'));
+  } else if (path.startsWith('/api/v1/warnings/feeds-switzerland/doc-')) {
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.end(dutchDocument(path.slice(path.lastIndexOf('/') + 1)));
+  } else {
+    res.writeHead(404);
+    res.end();
   }
 }
 
@@ -144,6 +178,10 @@ beforeAll(async () => {
   origin = await listen((req, res) => {
     if (mode === 'nl-list-oversize' || mode === 'nl-list-redirect' || mode === 'nl-document-oversize' || mode === 'nl-document-redirect') {
       answerShortList(req.url ?? '', mode, res);
+      return;
+    }
+    if (mode === 'ch-feed-hangs' || mode === 'ch-feed-oversize' || mode === 'ch-feed-redirect' || mode === 'ch-both-hang') {
+      answerSwiss(req.url ?? '', mode, res);
       return;
     }
     if (mode === 'redirect') {
@@ -523,5 +561,55 @@ describe('upstream response bounds on the real transport', () => {
     expect(list.documentOutcomes).toMatchObject({ loaded: 2, [fault]: 1 });
     expect(origin.hits).toBe(4);
     expect(target.hits).toBe(0);
+  });
+
+  describe('MeteoAlarm: the short list of Switzerland in place of its full feed', () => {
+    const SWISS_FEED = '/api/v1/warnings/feeds-switzerland';
+    const SWISS_LIST = '/feeds/meteoalarm-legacy-atom-switzerland';
+    const swissService = (): MeteoAlarmService =>
+      new MeteoAlarmService({ baseURL: `${origin.url}/api/v1/warnings`, timeout: 1_000 });
+
+    beforeEach(() => {
+      swissPaths = [];
+      swissCuts = 0;
+    });
+
+    function expectShortList(list: Awaited<ReturnType<MeteoAlarmService['getWarnings']>>): void {
+      expect(list.map(warning => warning.identifier)).toEqual(['doc-0', 'doc-1', 'doc-2']);
+      expect(list.listUpdated).toBeDefined();
+      expect(list).not.toHaveProperty('unreadableCount');
+      expect(swissPaths.slice(0, 2)).toEqual([SWISS_FEED, SWISS_LIST]);
+      expect(swissPaths.slice(2).sort()).toEqual([0, 1, 2].map(i => `${SWISS_FEED}/doc-${i}`));
+    }
+
+    it('(ai) a feed that stops after one byte: the list answers, and the feed\'s connection is closed', async () => {
+      mode = 'ch-feed-hangs';
+      expectShortList(await swissService().getWarnings('ch'));
+      await vi.waitFor(() => expect(swissCuts).toBe(1));
+    });
+
+    it('(aj) a feed over its limit: the list answers', async () => {
+      mode = 'ch-feed-oversize';
+      const service = swissService();
+      // A small limit in place of the 68 MiB of the service.
+      (service as unknown as { client: AxiosInstance }).client.defaults.maxContentLength = 1_000;
+      expectShortList(await service.getWarnings('ch'));
+    });
+
+    it('(ak) a feed that is moved with a 301: its own error, and no list', async () => {
+      mode = 'ch-feed-redirect';
+      const error = await rejection(swissService().getWarnings('ch'));
+      expect(error.message).toBe('MeteoAlarm API returned status 301');
+      expect(swissPaths).toEqual([SWISS_FEED]);
+      expect(target.hits).toBe(0);
+    });
+
+    it('(al) both stop: the feed\'s timeout, and both connections are closed', async () => {
+      mode = 'ch-both-hang';
+      const error = await rejection(swissService().getWarnings('ch'));
+      expect(error.message).toBe('MeteoAlarm request timed out');
+      expect(swissPaths).toEqual([SWISS_FEED, SWISS_LIST]);
+      await vi.waitFor(() => expect(swissCuts).toBe(2));
+    });
   });
 });
