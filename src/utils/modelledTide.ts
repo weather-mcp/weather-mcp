@@ -19,6 +19,7 @@ import { formatTemperature } from './buoyObs.js';
 import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
 import { TIDE_WINDOW_HOURS } from './tides.js';
+import { zoneAtInstant } from './timezone.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in tests/unit/modelled-tide.test.ts, G160)
@@ -238,7 +239,7 @@ function formatTideHeight(metres: number): string {
 }
 
 function zoned(ms: number, timezone: string): DateTime {
-  const dt = DateTime.fromMillis(ms, { zone: timezone, locale: 'en-US' });
+  const dt = DateTime.fromMillis(ms, { zone: zoneAtInstant(timezone, ms), locale: 'en-US' });
   return dt.isValid ? dt : DateTime.fromMillis(ms, { zone: 'UTC', locale: 'en-US' });
 }
 

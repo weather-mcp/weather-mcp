@@ -225,6 +225,24 @@ export function guessTimezoneFromCoords(latitude: number, longitude: number): st
 }
 
 /**
+ * The zone to print one instant in: `zone`, or the fixed offset that was in force there at that instant when this
+ * Node's zone data is older than the zone's present rules. For an instant that is not now, with a zone name:
+ * the offset of now would move an older time.
+ */
+export function zoneAtInstant(zone: string, ms: number): string {
+  return presentZone(zone, ms, process.versions.tz);
+}
+
+/** The zone that `tz-lookup` alone names, without our corrections; `undefined` when it names none. */
+export function libraryZoneFromCoords(latitude: number, longitude: number): string | undefined {
+  try {
+    return tzLookup(latitude, longitude);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The zone an upstream answer names, or the zone of the coordinates when it names none that can be read.
  * Luxon reads a missing zone and `local` as the zone of this computer, so only a real IANA name counts (G297).
  */
