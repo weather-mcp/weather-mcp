@@ -282,7 +282,7 @@ unit is left out too. A missing line is not a statement about the weather, and i
 one exception: when no period has a wind that can be read, the server logs one warning
 (`NOAA forecast has no readable wind in any period`). A period with no name and no start time that can be read
 has the heading `Time not given`. A time with no date, or a date that the calendar does not have, such as 30 February, counts
-as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
+as one that cannot be read. An Open-Meteo day with such a date has the heading `Date not given`. An Open-Meteo hour with such a time keeps its values under the heading `Time not given`. An entry with nothing in it is left out, and one line gives the number of such entries.
 
 #### Invalid Point (400 error)
 
@@ -459,7 +459,7 @@ an info line.
 
 A field in a NOAA station observation that cannot be read is left out, with no
 message, the same as a field the station did not send. That is a value of the
-wrong type, or a measurement with no unit: the server does not guess a unit,
+wrong type, a number that is not finite, or a measurement with no unit: the server does not guess a unit,
 because a wrong guess prints a wrong number. The rest of the observation still
 shows, and the server logs one warning with the field names and no place. This
 holds for `get_current_conditions`, `get_weather_summary` and the NOAA
