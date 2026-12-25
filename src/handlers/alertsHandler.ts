@@ -1291,6 +1291,10 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
+ * A feed with `withholdAllClear` never gives a ✅ for any place. Its sentence is printed once in every
+ * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
+ * the header, also above a list of warnings, which must not look complete either.
+ *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
  * on safety data.
@@ -1415,8 +1419,23 @@ async function handleNationalCapAlerts(
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
+  // Why no answer of this feed is an all-clear. It is printed once: in the scope line where everything
+  // was read and nothing is listed, else in the note under the header.
+  const withheldReason = feed?.withholdAllClear;
+  const emptyAndFullyRead =
+    matched.length === 0 &&
+    countryLevel.length === 0 &&
+    !showUndrawn &&
+    !indexTrimmed &&
+    unavailableCount === 0 &&
+    unreadLanguages.length === 0 &&
+    uncertainEndCount === 0;
+
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
+  if (withheldReason !== undefined && !emptyAndFullyRead) {
+    output += `⚠️ *${withheldReason} This is not a complete list.*\n\n`;
+  }
   // Set where the line about corrected times is printed; the footer reads it.
   let saysTimesCorrected = false;
 
@@ -1556,7 +1575,8 @@ async function handleNationalCapAlerts(
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
     // every language edition, no uncertain end), nothing covers this point. The
     // scope line says what was actually checked. The ✅ still goes at a
-    // place that the feed is not seen to serve (`unservedAlertPlace`).
+    // place that the feed is not seen to serve (`unservedAlertPlace`), and everywhere for a feed
+    // whose empty list proves nothing (`withholdAllClear`).
     if (showUndrawn) {
       // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
       // apply here: no ✅ while any is in force, and each is listed.
@@ -1570,8 +1590,13 @@ async function handleNationalCapAlerts(
         output += namedAs !== undefined && naming.length > 0
           ? namingHeadline(naming.length, namedAs) + joinedLine
           : unservedPlaceHeadline('weather alert');
-        output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
+        const reasons = withheldReason === undefined ? unserved.reason : `${unserved.reason} ${withheldReason}`;
+        output += `*Checked against ${checkedAgainst} — ${scope}. ${reasons}*\n\n`;
         appendNamingOnly();
+      } else if (withheldReason !== undefined) {
+        const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
+        output += unservedPlaceHeadline('weather alert');
+        output += `*Checked against ${checkedAgainst} — ${scope}. ${withheldReason}*\n\n`;
       } else {
         const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
         output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;

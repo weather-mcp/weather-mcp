@@ -133,6 +133,11 @@
  * On such a feed a warning whose `expires` names no certain moment is listed, and `readView` counts it in
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
+ * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
+ * (a publisher that sends few warnings). The rule is in the renderer (`handleNationalCapAlerts`). This
+ * service does not read the field and still reports what it read: a full list is never called trimmed
+ * or unread to get the same effect.
+ *
  * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
  * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
  * (`judgeActiveCapWarnings`). `unavailableAt` adds this count in the same way. Its document is not
