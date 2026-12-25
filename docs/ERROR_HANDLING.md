@@ -465,6 +465,14 @@ shows, and the server logs one warning with the field names and no place. This
 holds for `get_current_conditions`, `get_weather_summary` and the NOAA
 observations in `get_historical_weather`.
 
+When the newest report of a US station names rain or snow and gives no amounts, the
+server asks once for that station's recent reports, to show the amounts of its last
+hourly report. When that request fails or takes longer than 2 seconds, or when
+22 seconds or less of the call are left, the `Recent Precipitation` section is left out with no
+message. There is no retry, it is not an error result, and after a failed request the
+server logs `NOAA hourly precipitation lookup failed` as an info line with the station
+and the kind of error. The missing section does not mean that it was dry.
+
 When the nearest station's observation has no readable time, `get_current_conditions`
 and `get_weather_summary` first look for a dated reading: in that station's
 recent observations, then at the next stations. If another station answers, a

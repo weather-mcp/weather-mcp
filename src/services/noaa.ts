@@ -873,13 +873,14 @@ export class NOAAService {
   }
 
   /**
-   * Get observations from a station within a time range
+   * Get observations from a station within a time range. `maxRetries` left out keeps the service's own count.
    */
   async getObservations(
     stationId: string,
     startTime?: Date,
     endTime?: Date,
-    limit?: number
+    limit?: number,
+    maxRetries?: number
   ): Promise<ObservationCollectionResponse> {
     // Validate date range if both dates are provided
     if (startTime && endTime) {
@@ -927,7 +928,7 @@ export class NOAAService {
         return cached as ObservationCollectionResponse;
       }
 
-      const result = await this.productRequest<ObservationCollectionResponse>(url);
+      const result = await this.productRequest<ObservationCollectionResponse>(url, maxRetries);
 
       // A list with no range is "the latest N" (the nulled-latest fallback), so it ages on
       // the observations/latest clock; a ranged query keeps the history rule, from its END
@@ -959,7 +960,7 @@ export class NOAAService {
       return result;
     }
 
-    return this.productRequest<ObservationCollectionResponse>(url);
+    return this.productRequest<ObservationCollectionResponse>(url, maxRetries);
   }
 
   /**

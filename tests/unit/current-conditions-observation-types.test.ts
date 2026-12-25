@@ -219,8 +219,13 @@ async function renderFields(fields: Props, units: Units): Promise<string> {
     { latest: { KAAA: observation('KAAA', FRESH, fields) } },
     { units }
   );
-  // One bad field leaves the core readable, so no list is asked for.
-  expect(fakes.noaa.getObservations).not.toHaveBeenCalled();
+  // One bad field leaves the core readable, so no list is asked for in its place. The cold report
+  // says "Snow" and holds no amount, so it asks once for the station's last hourly report.
+  if (fields.textDescription === COLD.textDescription) {
+    expect(fakes.noaa.getObservations.mock.calls).toEqual([['KAAA', undefined, undefined, 20, 0]]);
+  } else {
+    expect(fakes.noaa.getObservations).not.toHaveBeenCalled();
+  }
   return text;
 }
 

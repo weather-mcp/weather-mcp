@@ -98,6 +98,14 @@ import {
   noOfficeReadingError,
   officeStationsUnreadableError
 } from '../utils/noaaProductFailure.js';
+import {
+  HOURLY_PRECIPITATION_BUDGET_MS,
+  HOURLY_PRECIPITATION_RESERVE_MS,
+  HOURLY_PRECIPITATION_ROWS,
+  needsHourlyPrecipitation,
+  observedPrecipitationMm,
+  pickHourlyPrecipitation
+} from '../utils/hourlyPrecipitation.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
@@ -633,12 +641,53 @@ function formatObservedPrecipitation(
   quantity: QuantitativeValue | undefined,
   prefs: UnitPreferences
 ): string {
-  const value = quantity?.value;
-  if (typeof value !== 'number') return '';
-  const mm = quantity?.unitCode?.includes('mm') ? value : value * 25.4;
-  if (!Number.isFinite(mm) || mm < 0) return '';
+  const mm = observedPrecipitationMm(quantity);
+  if (mm === null) return '';
   const amount = mm < TRACE_BELOW_MM || precipitationDisplayValue(mm, prefs) === 0 ? 'trace' : formatPrecipFromMm(mm, prefs);
   return `**${label}:** ${amount}\n`;
+}
+
+/**
+ * The Recent Precipitation section from the station's last hourly report, or an empty string. Garnish:
+ * one request with no retry and a short limit, only while the tool call has ample time for what comes
+ * after it, and every failure leaves the answer as it was. Each line names the time its period ended,
+ * so none can be read as "now".
+ * An empty string says nothing about whether it was dry.
+ */
+async function hourlyPrecipitationSection(
+  noaaService: NOAAService,
+  stationId: string,
+  fromOffice: boolean,
+  timezone: string,
+  nowMs: number,
+  prefs: UnitPreferences
+): Promise<string> {
+  const leftMs = remainingToolBudgetMs() ?? Infinity;
+  if (leftMs <= HOURLY_PRECIPITATION_BUDGET_MS + HOURLY_PRECIPITATION_RESERVE_MS) return '';
+  try {
+    const list = await runWithToolBudget(HOURLY_PRECIPITATION_BUDGET_MS, () =>
+      noaaService.getObservations(stationId, undefined, undefined, HOURLY_PRECIPITATION_ROWS, 0)
+    );
+    const features: unknown = list?.features;
+    if (!Array.isArray(features)) {
+      throw new TypeError('The observation list has no features array');
+    }
+    const hourly = pickHourlyPrecipitation(features, nowMs, fromOffice ? stationId : undefined);
+    if (hourly === null) return '';
+    const end = formatInTimezoneWithZone(hourly.timestamp, timezone, 'medium', prefs.timeFormat);
+    const age = formatObservationAge(Math.round((nowMs - Date.parse(hourly.timestamp)) / 60000));
+    return `\n## Recent Precipitation\n` +
+      formatObservedPrecipitation(`Hour to ${end}`, hourly.lastHour, prefs) +
+      formatObservedPrecipitation(`3 hours to ${end}`, hourly.last3Hours, prefs) +
+      formatObservedPrecipitation(`6 hours to ${end}`, hourly.last6Hours, prefs) +
+      `\n*From the station's last hourly report (${age}), because the report above gives no amounts. Rain or snow after that time is not counted.*\n`;
+  } catch (error) {
+    logger.info('NOAA hourly precipitation lookup failed', {
+      station: stationId,
+      ...describeErrorForLogging(error)
+    });
+    return '';
+  }
 }
 
 /**
@@ -1274,6 +1323,10 @@ async function formatNOAACurrentConditions(
     formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
   if (precipitationLines) {
     output += `\n## Recent Precipitation\n${precipitationLines}`;
+  } else if (needsHourlyPrecipitation(picked.observation, picked.unreadable, now)) {
+    output += await hourlyPrecipitationSection(
+      noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, now, prefs
+    );
   }
 
   // Winter Weather section (snow depth if available)
