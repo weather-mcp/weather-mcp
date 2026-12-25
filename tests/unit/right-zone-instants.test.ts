@@ -8,6 +8,7 @@ import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeather
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { handleGetWildfireInfo } from '../../src/handlers/wildfireHandler.js';
+import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { archiveService, valueAt } from '../helpers/pastArchive.js';
 import { textOf } from '../helpers/toolResult.js';
 
@@ -128,5 +129,50 @@ describe('past weather in Aysén, where the archive still has the zone of Santia
     const archive = archiveService(32400, 'Asia/Jayapura');
     await ask(archive, '2026-12-20T15:00Z', '2026-07-10', { latitude: -2.53371, longitude: 140.71813 });
     expect(archive.zoneRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('past weather in the six older override boxes, whose zone did not change', () => {
+  const ask = async (archive: ReturnType<typeof archiveService>, latitude: number, longitude: number, date: string) =>
+    textOf(await handleGetHistoricalWeather(
+      { latitude, longitude, start_date: date, end_date: date, units: 'metric', time_format: '12h' }, NONE, archive.service, NONE, NONE
+    ));
+
+  it.each([
+    ['Pago Pago', -14.2756, -170.702, 'Pacific/Pago_Pago', -39600, '2019-01-01'],
+    ['Fakaofo', -9.38, -171.25, 'Pacific/Fakaofo', 46800, '2019-01-01'],
+    ['Gambell', 63.78, -171.74, 'America/Nome', -32400, '2019-01-01'],
+    ['Little Diomede', 65.76, -168.93, 'America/Nome', -32400, '2019-01-01'],
+    // The library has summer time here and the Asian coast has none.
+    ['the water south of Big Diomede', 65.5, -168.99, 'Asia/Anadyr', 43200, '2019-07-01'],
+    ['Nikolski', 52.94, -168.86, 'America/Nome', -32400, '2019-01-01'],
+  ])('%s: one request, and stored days still answer while the archive is down', async (_name, lat, lon, zone, offset, date) => {
+    const archive = archiveService(offset, zone);
+    vi.setSystemTime(at('2026-12-24T18:00Z'));
+    const text = await ask(archive, lat, lon, date);
+    expect(archive.request).toHaveBeenCalledTimes(1);
+    expect(archive.request.mock.calls[0][1].timezone).toBe('auto');
+    const down = new ServiceUnavailableError('OpenMeteo');
+    archive.request.mockRejectedValue(down);
+    archive.zoneRequest.mockRejectedValue(down);
+    vi.setSystemTime(at('2027-01-15T18:00Z')); // The stored zone names are over.
+    expect(await ask(archive, lat, lon, date)).toBe(text);
+    expect(archive.zoneRequest).not.toHaveBeenCalled();
+  });
+
+  it('a newer box asks for the zone of the archive: the library has a clock change at Danmarkshavn', async () => {
+    const archive = archiveService(0, 'America/Danmarkshavn');
+    vi.setSystemTime(at('2026-12-24T18:00Z'));
+    await ask(archive, 76.7694, -18.6675, '2026-07-10');
+    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+    expect(archive.request.mock.calls[0][1].timezone).toBe('auto');
+  });
+
+  it('a corrected town needs the zone of the archive, and says so when that fails', async () => {
+    const archive = archiveService(-14400, 'America/Santiago');
+    archive.zoneRequest.mockRejectedValue(new ServiceUnavailableError('OpenMeteo'));
+    vi.setSystemTime(at('2027-07-15T15:00Z'));
+    await expect(ask(archive, COYHAIQUE.latitude, COYHAIQUE.longitude, '2026-12-20')).rejects.toThrow('currently unavailable');
+    expect(archive.request).not.toHaveBeenCalled();
   });
 });

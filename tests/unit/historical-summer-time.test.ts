@@ -172,7 +172,7 @@ describe('by hour', () => {
 
   it.each([
     ['Adelaide in winter, asked in December', ADELAIDE, '2026-07-10', 24, 'Jul 10, 2026, 12:30 AM', '2026-07-09T15:00Z'],
-    ['Havana, two midnights', HAVANA, '2026-11-01', 25, `Nov 1, 2026, 12:00 AM ${shortZone('2026-11-01T04:00Z', 'America/Havana')}`, '2026-11-01T04:00Z'],
+    ['Havana, two midnights', HAVANA, '2025-11-02', 25, `Nov 2, 2025, 12:00 AM ${shortZone('2025-11-02T04:00Z', 'America/Havana')}`, '2025-11-02T04:00Z'],
     ['Santiago, no midnight', SANTIAGO, '2026-09-06', 23, 'Sep 6, 2026, 1:00 AM', '2026-09-06T04:00Z'],
     ['Lord Howe, half an hour less', LORD_HOWE, '2026-10-04', 23, 'Oct 4, 2026, 12:30 AM', '2026-10-03T14:00Z'],
   ])('%s', async (_name, place, day, count, first, instant) => {

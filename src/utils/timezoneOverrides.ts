@@ -88,6 +88,8 @@ export interface TimezoneOverrideBox {
   readonly maxLon: number;
   /** IANA zone identifier. */
   readonly zone: string;
+  /** In use since 2026-11-27, before past weather asked the archive for its zone at a corrected place. */
+  readonly settled: boolean;
 }
 
 function box(
@@ -96,9 +98,10 @@ function box(
   maxLat: number,
   minLon: number,
   maxLon: number,
-  zone: string
+  zone: string,
+  settled = false
 ): TimezoneOverrideBox {
-  return Object.freeze({ place, minLat, maxLat, minLon, maxLon, zone });
+  return Object.freeze({ place, minLat, maxLat, minLon, maxLon, zone, settled });
 }
 
 /**
@@ -110,12 +113,12 @@ function box(
  * `minLon > maxLon`.
  */
 export const TIMEZONE_OVERRIDE_BOXES: readonly TimezoneOverrideBox[] = Object.freeze([
-  box('American Samoa — Tutuila, Aunu‘u, Manu‘a, Rose Atoll', -14.8, -14.0, -171.1, -167.9, 'Pacific/Pago_Pago'),
-  box('Tokelau', -9.7, -8.4, -172.7, -170.9, 'Pacific/Fakaofo'),
-  box('St Lawrence Island', 62.8, 64.0, -172.25, -168.4, 'America/Nome'),
-  box('Little Diomede and US waters north of it', 65.6, 66.0, -168.975, -168.7, 'America/Nome'),
-  box('Russian waters south of Big Diomede', 65.36, 65.64, -170.65, -168.98, 'Asia/Anadyr'),
-  box('Umnak, Samalga and Nikolski (Alaska time east of Samalga Pass)', 52.5, 53.5, -169.34, -168.7, 'America/Nome'),
+  box('American Samoa — Tutuila, Aunu‘u, Manu‘a, Rose Atoll', -14.8, -14.0, -171.1, -167.9, 'Pacific/Pago_Pago', true),
+  box('Tokelau', -9.7, -8.4, -172.7, -170.9, 'Pacific/Fakaofo', true),
+  box('St Lawrence Island', 62.8, 64.0, -172.25, -168.4, 'America/Nome', true),
+  box('Little Diomede and US waters north of it', 65.6, 66.0, -168.975, -168.7, 'America/Nome', true),
+  box('Russian waters south of Big Diomede', 65.36, 65.64, -170.65, -168.98, 'Asia/Anadyr', true),
+  box('Umnak, Samalga and Nikolski (Alaska time east of Samalga Pass)', 52.5, 53.5, -169.34, -168.7, 'America/Nome', true),
   box('Saint-Pierre and Miquelon', 46.7, 47.2, -56.5, -56.12, 'America/Miquelon'),
   box('Danmarkshavn (Greenland)', 76.6, 76.9, -19.2, -18.0, 'America/Danmarkshavn'),
   box('Yuma (Arizona)', 32.7, 32.727, -114.66, -114.58, 'America/Phoenix'),
@@ -127,10 +130,11 @@ export const TIMEZONE_OVERRIDE_BOXES: readonly TimezoneOverrideBox[] = Object.fr
 
 /**
  * The override zone for a coordinate, or `undefined` when no box contains it.
- * A non-finite coordinate matches no box (every comparison is false).
+ * A non-finite coordinate matches no box (every comparison is false). `settledOnly` passes over the newer boxes.
  */
-export function timezoneOverrideFor(latitude: number, longitude: number): string | undefined {
+export function timezoneOverrideFor(latitude: number, longitude: number, settledOnly = false): string | undefined {
   for (const b of TIMEZONE_OVERRIDE_BOXES) {
+    if (settledOnly && !b.settled) continue;
     if (latitude >= b.minLat && latitude <= b.maxLat && longitude >= b.minLon && longitude <= b.maxLon) {
       return b.zone;
     }

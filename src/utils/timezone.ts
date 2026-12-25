@@ -3,11 +3,11 @@
  * Uses Luxon for timezone support with native Intl API
  */
 
-import { DateTime, IANAZone } from 'luxon';
+import { DateTime, IANAZone, Zone, type ZoneOffsetFormat, type ZoneOffsetOptions } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { logger } from './logger.js';
 import { timezoneOverrideFor, zoneCellFor } from './timezoneOverrides.js';
-import { presentZone } from './zoneRules.js';
+import { isCorrected, presentZone } from './zoneRules.js';
 
 /**
  * Print a date with the month as a word (`Dec 21, 2026`), so no reader can swap day and month.
@@ -30,13 +30,36 @@ export function formatNamedDateTime(date: Date, timeFormat: '12h' | '24h' = '12h
   });
 }
 
+/** A named zone read with its present rules at every instant, so that a range can cross the start or end of a correction. */
+class CorrectedZone extends Zone {
+  constructor(private readonly zone: string, private readonly zoneData: string | undefined) { super(); }
+  get type(): string { return 'corrected'; }
+  get name(): string { return this.zone; }
+  get isUniversal(): boolean { return false; }
+  get isValid(): boolean { return true; }
+  private at(ms: number): IANAZone { return IANAZone.create(presentZone(this.zone, ms, this.zoneData)); }
+  offset(ms: number): number { return this.at(ms).offset(ms); }
+  offsetName(ms: number, options: ZoneOffsetOptions): string | null { return this.at(ms).offsetName(ms, options); }
+  formatOffset(ms: number, format: ZoneOffsetFormat): string { return this.at(ms).formatOffset(ms, format); }
+  equals(other: Zone): boolean { return other instanceof CorrectedZone && other.zone === this.zone; }
+}
+
+/** A zone name, or the clock of a zone whose rules this Node's zone data does not have. Its `name` is the zone. */
+export type ZoneClock = string | Zone;
+
+/** The clock of a named zone over a range of instants: the name itself where zone data of this version has its rules. */
+export function zoneClock(zone: string, zoneData: string | undefined): ZoneClock {
+  return isCorrected(zone, zoneData) ? new CorrectedZone(zone, zoneData) : zone;
+}
+
 /**
  * `formatNamedDateTime` in `timeZone`, with the zone's short name when that wall clock occurs twice:
  * when daylight time ends, `Nov 7, 2027, 1:05 AM MDT`, then `Nov 7, 2027, 1:05 AM MST`. The label comes
  * from the instant, never from the wall clock (G182), and is always `en-US` text.
  */
-export function formatNamedDateTimeInZone(date: Date, timeFormat: '12h' | '24h', timeZone: string): string {
-  const clock = formatNamedDateTime(date, timeFormat, timeZone);
+export function formatNamedDateTimeInZone(date: Date, timeFormat: '12h' | '24h', timeZone: ZoneClock): string {
+  const printed = typeof timeZone === 'string' ? timeZone : timeZone.formatOffset(date.getTime(), 'short');
+  const clock = formatNamedDateTime(date, timeFormat, printed);
   const zoned = DateTime.fromJSDate(date, { zone: timeZone }).setLocale('en-US');
   if (!zoned.isValid || zoned.getPossibleOffsets().length < 2) return clock;
   const label = zoned.offsetNameShort;
@@ -57,7 +80,7 @@ export function startOfNextLocalDay(date: string, timeZone: string): Date {
 }
 
 /** The calendar date (`YYYY-MM-DD`) of an instant in `timeZone`. */
-export function localDateOf(date: Date, timeZone: string): string {
+export function localDateOf(date: Date, timeZone: ZoneClock): string {
   return DateTime.fromJSDate(date, { zone: timeZone }).toISODate() ?? date.toISOString().slice(0, 10);
 }
 
@@ -233,10 +256,13 @@ export function zoneAtInstant(zone: string, ms: number): string {
   return presentZone(zone, ms, process.versions.tz);
 }
 
-/** The zone that `tz-lookup` alone names, without our corrections; `undefined` when it names none. */
-export function libraryZoneFromCoords(latitude: number, longitude: number): string | undefined {
+/**
+ * The zone without the corrections of border places: `tz-lookup`, and before it the settled override boxes, whose
+ * zones the archive has too. `undefined` when there is none.
+ */
+export function uncorrectedZoneFromCoords(latitude: number, longitude: number): string | undefined {
   try {
-    return tzLookup(latitude, longitude);
+    return timezoneOverrideFor(latitude, longitude, true) ?? tzLookup(latitude, longitude);
   } catch {
     return undefined;
   }

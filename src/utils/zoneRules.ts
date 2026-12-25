@@ -37,7 +37,8 @@ const ZONE_RULES: Readonly<Record<string, ZoneRule>> = {
   'Africa/Casablanca': MOROCCO,
   'Africa/El_Aaiun': MOROCCO,
   'America/Asuncion': { knownFrom: '2025a', offset: '-03:00', fromMs: Date.UTC(2024, 9, 15, 3) },
-  // The next change is on 7 November 2027, so the offset has an end. Past weather keeps its split of older ranges.
+  // The next change is on 7 November 2027, so the offset has an end. Past weather reads it through `zoneClock` and
+  // keeps its split of older ranges.
   'America/Havana': {
     knownFrom: '2026f',
     offset: '-04:00',
@@ -61,6 +62,12 @@ function hasRule(rule: ZoneRule, zoneData: string | undefined): boolean {
 export function knowsRulesOf(zone: string, zoneData: string | undefined): boolean {
   const rule = ruleOf(zone);
   return rule === undefined || rule.presentOnly === true || hasRule(rule, zoneData);
+}
+
+/** Whether `presentZone` can answer with another zone for some instant. */
+export function isCorrected(zone: string, zoneData: string | undefined): boolean {
+  const rule = ruleOf(zone);
+  return rule !== undefined && !hasRule(rule, zoneData);
 }
 
 /**
