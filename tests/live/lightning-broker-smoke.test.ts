@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { skipUnverified } from '../helpers/liveSkip.js';
+import { skipRationed, skipUnverified } from '../helpers/liveSkip.js';
 import { getLightningActivity } from '../../src/handlers/lightningHandler.js';
 import type { LightningActivityResponse } from '../../src/types/lightning.js';
 
@@ -21,6 +21,7 @@ const TRANSPORT_MESSAGES = ['MQTT connection timeout', 'MQTT subscribe timeout']
 
 describe('get_lightning_activity against the live broker', () => {
   it('returns a well-formed response, or skips on a transport failure', async (ctx) => {
+    skipRationed(ctx, 'Blitzortung broker');
     let result: LightningActivityResponse | undefined;
     try {
       result = await getLightningActivity({ latitude: 25.7617, longitude: -80.1918, radius: 100, timeWindow: 60 });
