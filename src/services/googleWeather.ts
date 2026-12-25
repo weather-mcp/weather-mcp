@@ -8,7 +8,7 @@
  * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina / Thailand /
  * the Solomon Islands / the Turks and Caicos Islands / Botswana / Belize / Madagascar /
  * Nigeria / Costa Rica / Ecuador / Panama / Paraguay / Libya / Qatar / Bahrain /
- * Tanzania → their national CAP feeds, and Japan → JMA's own disaster-prevention XML feed. **This service is only ever reached
+ * Tanzania / Cameroon / Egypt → their national CAP feeds, and Japan → JMA's own disaster-prevention XML feed. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities ever
  * contacts Google, key or no key.** An overseas place outside the MeteoAlarm feed of
  * France, the Netherlands or Norway (Réunion, Bonaire, Svalbard) is in that branch
