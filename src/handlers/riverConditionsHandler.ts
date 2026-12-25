@@ -361,6 +361,8 @@ export async function handleGetRiverConditions(
   // The Canada arm's lookup failed after a reported queue wait (codex-B2): the
   // NWPS empty branch must not ask again (see `withinCanadaArmDeadline`).
   let canadaArmFailedAfterQueue = false;
+  // The Canada arm's lookup gave no answer, so another source answers for a point that may be in Canada.
+  let canadaArmUnanswered = false;
   // The Great Britain lookup failed, so the model answers for a point that may have gauges.
   let gaugesNotRead = false;
   if (requestedSource === 'noaa') {
@@ -379,8 +381,11 @@ export async function handleGetRiverConditions(
       // own rate-limit slot (capped at CANADA_ARM_LOOKUP_DEADLINE_CAP_MS)
       // yields null, which falls through to the chain below unchanged
       // (codex-B1, row 221).
-      ({ countryCode: canadaArmCountryCode, failedAfterQueue: canadaArmFailedAfterQueue } =
-        await withinCanadaArmDeadline(onQueueWait => resolveCountryCode(
+      ({
+        countryCode: canadaArmCountryCode,
+        failedAfterQueue: canadaArmFailedAfterQueue,
+        unanswered: canadaArmUnanswered
+      } = await withinCanadaArmDeadline(onQueueWait => resolveCountryCode(
           resolved.country_code,
           latitude,
           longitude,
@@ -422,7 +427,7 @@ export async function handleGetRiverConditions(
     // the empty branch then skips the lookup and renders what joining that
     // failed pull rendered.
     const noaaCountryCode = canadaArmCountryCode ?? resolved.country_code;
-    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue));
+    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue, canadaArmUnanswered));
   } else if (route === 'ea') {
     output = await formatEARiverConditions(eaService, latitude, longitude, args, detail);
   } else if (route === 'eccc') {
@@ -443,7 +448,7 @@ export async function handleGetRiverConditions(
         pegelService, nominatimService, latitude, longitude, resolved.country_code, prefs, detail
       );
     }
-    output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead);
+    output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
     const section = await germanGauges;
     if (section) {
       output += `\n${section}\n`;
@@ -483,10 +488,14 @@ export async function handleGetRiverConditions(
  * would start a second request where joining used to be free (codex-B2). An
  * unqueued failure keeps false: that path re-asked before this arm waited on
  * the queue, and still does.
+ *
+ * `unanswered` is true when the lookup failed, rejected or passed the deadline, so
+ * no Canadian gauge was asked and the answer says so. A lookup that answered with
+ * no country (open water) and a server with no lookup give false.
  */
 function withinCanadaArmDeadline(
   start: (onQueueWait: QueueWaitObserver) => Promise<{ countryCode: string | null; lookupFailed: boolean }>
-): Promise<{ countryCode: string | null; failedAfterQueue: boolean }> {
+): Promise<{ countryCode: string | null; failedAfterQueue: boolean; unanswered: boolean }> {
   return new Promise(resolve => {
     let settled = false;
     let extended = false;
@@ -496,7 +505,7 @@ function withinCanadaArmDeadline(
       if (settled) return;
       settled = true;
       logger.info('Canada-arm country lookup exceeded its deadline; routing with no country signal', deadlineFields);
-      resolve({ countryCode: null, failedAfterQueue: false });
+      resolve({ countryCode: null, failedAfterQueue: false, unanswered: true });
     };
     let timer = setTimeout(fire, CANADA_ARM_LOOKUP_DEADLINE_MS);
     const onQueueWait: QueueWaitObserver = waitMs => {
@@ -513,13 +522,13 @@ function withinCanadaArmDeadline(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ countryCode, failedAfterQueue: extended && lookupFailed });
+        resolve({ countryCode, failedAfterQueue: extended && lookupFailed, unanswered: lookupFailed });
       },
       () => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ countryCode: null, failedAfterQueue: extended });
+        resolve({ countryCode: null, failedAfterQueue: extended, unanswered: true });
       }
     );
   });
@@ -540,7 +549,8 @@ async function formatNOAARiverConditions(
   detail: DetailLevel,
   resolvedCountryCode?: string,
   nominatimService?: NominatimService,
-  skipEmptyListLookup?: boolean
+  skipEmptyListLookup?: boolean,
+  canadianGaugesNotAsked?: boolean
 ): Promise<RenderOutcome> {
   // Validate radius parameter
   let radius = (args as RiverConditionsArgs)?.radius ?? 50; // default 50 km
@@ -660,6 +670,9 @@ async function formatNOAARiverConditions(
         output += `**Tip:** River gauges are typically located along major rivers and waterways.\n`;
       }
     } else {
+      if (canadianGaugesNotAsked) {
+        output += `${ECCC_NOT_ASKED_NOAA_LIST_NOTE}\n\n`;
+      }
       output += `📊 **Found ${gaugesWithDistance.length} river gauge${gaugesWithDistance.length > 1 ? 's' : ''}**\n\n`;
 
       // Show details for nearest gauges. detail="full" lifts the cap to 25 (still
@@ -854,6 +867,18 @@ function eaLevelBasis(unitName: unknown, clause = false): string {
 const EA_GAUGES_NOT_READ_NOTE =
   '*Note: the country lookup failed, so no measured river gauge was read for this point. ' +
   'For a place in England, call again with `source: "ea"` to read the Environment Agency\'s gauges.*';
+
+/** How to ask for the Canadian gauges. The box also holds the northern United States, so nothing is claimed (G53). */
+const ECCC_ASK_AGAIN =
+  'For a place in Canada, call again with `source: "eccc"` to read the gauges of Environment and Climate Change Canada.*';
+
+/** Under the model caveat, when the Canada arm's country lookup failed or was too slow. */
+const ECCC_NOT_ASKED_MODEL_NOTE =
+  `*Note: the country lookup gave no answer, so no measured river gauge was read for this point. ${ECCC_ASK_AGAIN}`;
+
+/** The same above a list of NOAA gauges, at Toronto and at Detroit alike: the server cannot tell them apart then. */
+const ECCC_NOT_ASKED_NOAA_LIST_NOTE =
+  `*Note: the country lookup gave no answer, so this list has NOAA gauges only. ${ECCC_ASK_AGAIN}`;
 
 /** When a level was observed. An unknown age is said as such, so a time ahead of the clock never reads as current. */
 function eaObservedWhen(ageMinutes: number | null): string {
@@ -1596,7 +1621,8 @@ async function formatOpenMeteoRiverConditions(
   longitude: number,
   args: unknown,
   detail: DetailLevel,
-  gaugesNotRead = false
+  gaugesNotRead = false,
+  canadianGaugesNotAsked = false
 ): Promise<string> {
   if (!openMeteoService) {
     throw new Error('Open-Meteo service is required for river conditions outside the US');
@@ -1624,6 +1650,9 @@ async function formatOpenMeteoRiverConditions(
   output += `${OPENMETEO_MODEL_CAVEAT}\n\n`;
   if (gaugesNotRead) {
     output += `${EA_GAUGES_NOT_READ_NOTE}\n\n`;
+  }
+  if (canadianGaugesNotAsked) {
+    output += `${ECCC_NOT_ASKED_MODEL_NOTE}\n\n`;
   }
 
   const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX);
