@@ -214,8 +214,8 @@ note that NOAA could not provide its observations.
 This step is two small requests with 6 seconds for both and no retry. The reads of the
 stations have 6 seconds more, all together. On `"auto"`, both leave the fallback its whole request timeout and 5 seconds more
 (35 seconds with the default `API_TIMEOUT_MS`). When a tool call has no more than that left,
-they are skipped. With `API_TIMEOUT_MS` at 50 seconds or more they are always skipped.
-`source: "noaa"` has no fallback, so there they are never skipped for its sake.
+they are skipped. So on `"auto"`, with `API_TIMEOUT_MS` at 50 seconds or more, they are always
+skipped. `source: "noaa"` has no fallback, so there they are never skipped for its sake.
 When it gives no reading, `get_current_conditions` on `"auto"` and the current section of
 `get_weather_summary` answer from Open-Meteo, with a note that NOAA could not provide its observations. The note does not
 say why; the log has one line. With `source: "noaa"`, `get_current_conditions` shows an

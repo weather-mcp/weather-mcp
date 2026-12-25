@@ -11,6 +11,7 @@ vi.hoisted(() => { process.env.API_TIMEOUT_MS = '50000'; });
 
 import { CacheConfig } from '../../src/config/cache.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { logger } from '../../src/utils/logger.js';
 import { OFFICE_STATION_RESERVE_MS } from '../../src/utils/officeStations.js';
@@ -77,6 +78,15 @@ describe('a budget of 55 s at an API timeout of 50 s', () => {
   it('source "noaa" answers from the office station', async () => {
     const text = await current('noaa', {});
     expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR\n');
+    expect(officeRequests()).toBe(2);
+  });
+
+  it('get_weather_summary passes source "noaa" on, so its current section has the station too', async () => {
+    const text = await runWithToolBudget(BUDGET_MS, async () => textOf(await handleGetWeatherSummary(
+      { ...ANCHORAGE, source: 'noaa', include: ['current'] }, noaa, NONE, { isAvailable: () => false } as never, NONE, NONE
+    )));
+    expect(text).toContain('**Station:** https://api.weather.gov/stations/PAMR\n');
+    expect(text).not.toContain('(unavailable)');
     expect(officeRequests()).toBe(2);
   });
 
