@@ -21,15 +21,16 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IANAZone } from 'luxon';
+import { DateTime } from 'luxon';
 import tzLookup from 'tz-lookup';
-import { buildZoneCells } from './lib/zone-cells.mjs';
+import { buildZoneCells, rulesReader } from './lib/zone-cells.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_PATH = resolve(ROOT, 'src', 'data', 'zoneCells.ts');
 const BOXES_PATH = resolve(ROOT, 'dist', 'utils', 'timezoneOverrides.js');
+const RULES_PATH = resolve(ROOT, 'dist', 'utils', 'zoneRules.js');
 
-/** Zones have the same rules when their offsets agree on the 5th and 20th of each month of these years. */
+/** Zones have the same rules when their offsets agree on every day of these years, by the rules of `zoneRules.ts`. */
 const FIRST_YEAR = 2025;
 const LAST_YEAR = 2027;
 /** The first zone data with the changes of 2026. Older data would call other towns wrong. */
@@ -51,23 +52,6 @@ function readTowns(text) {
   return towns;
 }
 
-function ruleReader() {
-  const instants = [];
-  for (let year = FIRST_YEAR; year <= LAST_YEAR; year += 1) {
-    for (let month = 0; month < 12; month += 1) instants.push(Date.UTC(year, month, 5), Date.UTC(year, month, 20));
-  }
-  const known = new Map();
-  return (zone) => {
-    let rules = known.get(zone);
-    if (rules === undefined) {
-      const at = IANAZone.create(zone);
-      rules = at.isValid ? instants.map((ms) => at.offset(ms)).join() : `unknown ${zone}`;
-      known.set(zone, rules);
-    }
-    return rules;
-  };
-}
-
 const number = (n) => n.toLocaleString('en-US');
 
 function renderModule({ zones, cells, counts }, { geoTzVersion, townDate, townSha256 }) {
@@ -84,7 +68,7 @@ function renderModule({ zones, cells, counts }, { geoTzVersion, townDate, townSh
     ' *     This file is an adaptation: simplified to squares.',
     ` *   - Check of each square: geo-tz ${geoTzVersion} (MIT), with the polygons of timezone-boundary-builder (ODbL).`,
     ' *     Only yes or no was read from them; no border of theirs is in this file.',
-    ` *   - Clock rules: zone data ${process.versions.tz}, ${FIRST_YEAR} to ${LAST_YEAR}`,
+    ` *   - Clock rules: zone data ${process.versions.tz} with the rules of \`src/utils/zoneRules.ts\`, every day of ${FIRST_YEAR} to ${LAST_YEAR}`,
     ' *',
     ` * Counts: ${number(counts.towns)} towns read, ${number(counts.wrong)} with a zone of other rules from the boxes and tz-lookup.`,
     ` * Of those ${number(counts.leftOut)} are left out on purpose (Xinjiang and the West Bank, where two clocks are in use), and in`,
@@ -119,11 +103,18 @@ async function main() {
   const geoTzManifest = resolve(geoTzFolder, 'node_modules', 'geo-tz', 'package.json');
   const geoTzVersion = JSON.parse(readFileSync(geoTzManifest, 'utf8')).version;
   const { timezoneOverrideFor } = await import(BOXES_PATH);
+  const { presentZone } = await import(RULES_PATH);
 
   const built = buildZoneCells(readTowns(bytes.toString('utf8')), {
     baseZone: (latitude, longitude) => timezoneOverrideFor(latitude, longitude) ?? tzLookup(latitude, longitude),
     zonesAt: (latitude, longitude) => find(latitude, longitude),
-    rulesOf: ruleReader(),
+    rulesOf: rulesReader({
+      presentZone,
+      zoneData: process.versions.tz,
+      offsetAt: (zone, ms) => DateTime.fromMillis(ms, { zone }).offset,
+      firstYear: FIRST_YEAR,
+      lastYear: LAST_YEAR,
+    }),
   });
   const output = renderModule(built, {
     geoTzVersion,

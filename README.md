@@ -202,7 +202,7 @@ All free, all public, no authentication required:
 | [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
 | [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
-| [GeoNames](https://www.geonames.org/) cities500 | Time zones of border towns, simplified (a table in the package; no request is made) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Global |
+| [GeoNames](https://www.geonames.org/) cities500 | Time zones of border towns, simplified (a table in the package; no request is made) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Checked against [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) ([ODbL](https://opendatacommons.org/licenses/odbl/)) | Global |
 
 Open-Meteo allows 10,000 requests/day for non-commercial use; caching keeps typical AI usage far below that. Please respect the upstream providers' fair-use terms.
 

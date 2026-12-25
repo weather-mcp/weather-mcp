@@ -44,7 +44,7 @@ import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
-import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
+import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 
 interface MarineConditionsArgs {
   latitude?: number;
@@ -102,6 +102,8 @@ export async function handleGetMarineConditions(
 
   // Get timezone for proper time formatting
   let timezone = guessTimezoneFromCoords(latitude, longitude); // fallback
+  // The tide list reaches 48 hours ahead, so it takes the name and finds the offset of each time.
+  let zoneName = zoneNameFromCoords(latitude, longitude);
   try {
     // Try to get timezone from station (preferred)
     const stations = await noaaService.getStations(latitude, longitude, 0);
@@ -111,6 +113,7 @@ export async function handleGetMarineConditions(
       // codex-B2); keep the coordinate guess instead.
       if (stationTimezone && isValidTimezone(stationTimezone)) {
         timezone = stationTimezone;
+        zoneName = stationTimezone;
       }
     }
   } catch {
@@ -164,7 +167,7 @@ export async function handleGetMarineConditions(
                 await appendObservedSection(output, observedPromise, timezone),
                 modelledPromise,
                 observedPromise,
-                timezone
+                zoneName
               )
             }
           ]
@@ -214,7 +217,7 @@ export async function handleGetMarineConditions(
           await appendObservedSection(output, observedPromise, timezone),
           modelledPromise,
           observedPromise,
-          timezone
+          zoneName
         )
       }
     ]

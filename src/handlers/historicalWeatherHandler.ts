@@ -2,6 +2,7 @@
  * Handler for get_historical_weather tool
  */
 
+import { DateTime } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -49,6 +50,7 @@ import {
   formatWallClockDate,
   formatWallClockDateTime,
   guessTimezoneFromCoords,
+  libraryZoneFromCoords,
   zoneNameFromCoords,
   localDateOf,
   startOfLocalDay,
@@ -327,10 +329,20 @@ export async function handleGetHistoricalWeather(
         // fixed offset that `placeZone` can be: an offset would hide a clock change in the range.
         const planIn = (zone: string): PastRequest =>
           planPastRequest(firstDate, lastDate, zone, routingNow.getTime(), useHourly, process.versions.tz);
-        const archiveZone = planIn(zoneNameFromCoords(latitude, longitude)).form === 'today'
-          ? undefined
-          : await openMeteoService.getArchiveZone(latitude, longitude, firstDate);
-        const plan: PastRequest = archiveZone === undefined ? { form: 'today' } : planIn(archiveZone);
+        // Where the server corrects the zone of the library, the archive can still have that zone, with a clock
+        // change that ours does not have (Aysén in Chile): then it is asked too.
+        const ourZone = zoneNameFromCoords(latitude, longitude);
+        const libraryZone = libraryZoneFromCoords(latitude, longitude);
+        const oursIsToday = planIn(ourZone).form === 'today';
+        const askArchive = !oursIsToday ||
+          (libraryZone !== undefined && libraryZone !== ourZone && planIn(libraryZone).form !== 'today');
+        const archiveZone = askArchive
+          ? await openMeteoService.getArchiveZone(latitude, longitude, firstDate)
+          : undefined;
+        // With our zone unchanged in the range and the archive on the same offset today, its own labels are right.
+        const labelsAreOurs = oursIsToday && archiveZone !== undefined &&
+          DateTime.fromJSDate(routingNow, { zone: archiveZone }).offset === DateTime.fromJSDate(routingNow, { zone: ourZone }).offset;
+        const plan: PastRequest = archiveZone === undefined || labelsAreOurs ? { form: 'today' } : planIn(archiveZone);
         // The zone of all that the changed form prints. Without a name the plan is `today`, which does not read it.
         const rangeZone = archiveZone ?? placeZone;
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);

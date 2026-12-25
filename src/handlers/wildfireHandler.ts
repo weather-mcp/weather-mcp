@@ -45,7 +45,7 @@ import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { validateDetail, validateSource, WILDFIRE_SOURCES } from '../utils/validation.js';
-import { guessTimezoneFromCoords, formatObservationAge, formatNamedDate } from '../utils/timezone.js';
+import { zoneAtInstant, zoneNameFromCoords, formatObservationAge, formatNamedDate } from '../utils/timezone.js';
 import { calculateDistance, kmToMiles } from '../utils/distance.js';
 import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -309,7 +309,7 @@ function formatNamedReport(fire: ReportedFire, timezone: string): string {
       : `${displayValue(fire.containment, 0)}% contained`,
     fire.discoveryDate === null
       ? 'discovery date not reported'
-      : `discovered ${formatNamedDate(fire.discoveryDate, timezone)}`,
+      : `discovered ${formatNamedDate(fire.discoveryDate, zoneAtInstant(timezone, fire.discoveryDate.getTime()))}`,
     ...(fire.typeReported ? [] : ['type not reported'])
   ];
   return `- ${name} — ${facts.join(', ')}\n`;
@@ -881,7 +881,7 @@ async function formatNIFCWildfire(
   coverage: 'covered' | 'outside' | 'unconfirmed' = 'covered'
 ): Promise<RenderOutcome> {
   // Get timezone for proper time formatting
-  const timezone = guessTimezoneFromCoords(latitude, longitude);
+  const timezone = zoneNameFromCoords(latitude, longitude);
 
   let output = `# Wildfire Information Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -1526,7 +1526,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
   if (fire.discoveryDate === null) {
     output += `**Discovery Date:** not reported\n`;
   } else {
-    output += `**Discovery Date:** ${formatNamedDate(fire.discoveryDate, timezone)}\n`;
+    output += `**Discovery Date:** ${formatNamedDate(fire.discoveryDate, zoneAtInstant(timezone, fire.discoveryDate.getTime()))}\n`;
     output += `**Days Active:** ${wholeDaysSince(fire.discoveryDate, nowMs)}\n`;
   }
 

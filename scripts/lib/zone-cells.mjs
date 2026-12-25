@@ -33,6 +33,35 @@ export function isLeftOut(townZone, base) {
   return either('Asia/Jerusalem') && (either('Asia/Hebron') || either('Asia/Gaza'));
 }
 
+/** The instants at which two zones are compared: noon UTC of every day of these years. A clock change can move a few days only. */
+function everyNoon(firstYear, lastYear) {
+  const instants = [];
+  for (let ms = Date.UTC(firstYear, 0, 1, 12); ms < Date.UTC(lastYear + 1, 0, 1); ms += 86_400_000) instants.push(ms);
+  return instants;
+}
+
+/**
+ * The `rulesOf` of the generator: the offsets of a zone on every day, by the rules that the server itself uses.
+ *
+ * `presentZone` is the function of `src/utils/zoneRules.ts`, so a rule that Node's zone data does not have (Cuba,
+ * winter 2026/27) counts here as it does in an answer. Without it a town beside Cuba looks right and is an hour off.
+ *
+ * @param offsetAt the offset in minutes of a zone name or a fixed offset (`-04:00`) at an instant, `NaN` for no zone
+ */
+export function rulesReader({ presentZone, zoneData, offsetAt, firstYear, lastYear }) {
+  const instants = everyNoon(firstYear, lastYear);
+  const known = new Map();
+  return (zone) => {
+    let rules = known.get(zone);
+    if (rules === undefined) {
+      const offsets = instants.map((ms) => offsetAt(presentZone(zone, ms, zoneData), ms));
+      rules = offsets.some(Number.isNaN) ? `unknown ${zone}` : offsets.join();
+      known.set(zone, rules);
+    }
+    return rules;
+  };
+}
+
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
