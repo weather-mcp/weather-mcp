@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
   clockChangeLine,
   hoursOnPlaceClock,
-  isAfterLastHour,
+  firstHourNotOver,
   sunOnPlaceClock,
   zoneOfAnswer
 } from '../../src/utils/answerClock.js';
@@ -99,13 +99,27 @@ describe('places with a part-hour offset', () => {
     expect(result.corrected?.zoneNames.every(name => name === '')).toBe(true);
   });
 
-  it('knows when the last row of a day is over, for a changed list only', () => {
+  it('finds the first row that is not over, by its instant', () => {
+    const start = (result: ReturnType<typeof run>['result'], now: string, hour: string | undefined) => firstHourNotOver(result, Date.parse(now), hour);
     const { result } = run({ zone: 'America/St_Johns', offsetSeconds: -12600, from: '2026-12-25', days: 1 });
-    expect(['2026-12-25T22', '2026-12-25T23', '2026-12-26T00', undefined].map(hour => isAfterLastHour(result, hour)))
-      .toEqual([false, true, false, false]);
+    // 10:10 PM is the row of 10:30 PM. At 11:10 PM no row of the day is left. The next day is not in the list.
+    expect(start(result, '2026-12-26T01:40Z', '2026-12-25T22')).toBe(22);
+    expect(start(result, '2026-12-26T02:40Z', '2026-12-25T23')).toBe(23);
+    expect(start(result, '2026-12-26T03:40Z', '2026-12-26T00')).toBeUndefined();
+    expect(start(result, '2026-12-26T01:40Z', undefined)).toBeUndefined();
+    // 1 AM comes twice in Denver, at 07Z and at 08Z.
+    const denver = run({ zone: 'America/Denver', offsetSeconds: -21600, from: '2027-11-07', days: 2 }).result;
+    expect(['2027-11-07T07:59Z', '2027-11-07T08:00Z', '2027-11-07T08:59Z'].map(now => start(denver, now, '2027-11-07T01'))).toEqual([1, 2, 2]);
     const plain = run({ zone: 'America/Regina', offsetSeconds: -21600, from: '2026-12-25', days: 1 }).block;
     plain.time.pop();
-    expect(isAfterLastHour(hoursOnPlaceClock(plain, -21600, 'America/Regina', NEW), '2026-12-25T23')).toBe(false);
+    expect(start(hoursOnPlaceClock(plain, -21600, 'America/Regina', NEW), '2026-12-26T05:10Z', '2026-12-25T23')).toBeUndefined();
+  });
+
+  it('names the one of two equal hours that the list holds, in the same block', () => {
+    // Santiago goes back from midnight to 11 PM. The day of the change ends with the first 11 PM.
+    const { block, result } = run({ zone: 'America/Santiago', offsetSeconds: -10800, from: '2027-04-03', days: 1 });
+    expect(result.block).toBe(block);
+    expect(result.corrected?.zoneNames).toEqual([...Array<string>(23).fill(''), expect.stringMatching(/^(GMT-3|CLST)$/)]);
   });
 });
 

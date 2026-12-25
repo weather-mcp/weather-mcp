@@ -30,7 +30,7 @@ export interface PlaceHours<T> {
   block: T;
   /** The labels of the source for the rows of `block`. No clock change is in them. */
   sourceTime: readonly string[];
-  /** Only for a changed block: the instant of each row, and the zone's short name (`MDT`) where the wall clock comes twice, else `''`. */
+  /** Only where a label changes or a wall clock comes twice: the instant of each row, and the zone's short name (`MDT`) where the wall clock comes twice, else `''`. */
   corrected?: { instants: readonly number[]; zoneNames: readonly string[] };
 }
 
@@ -102,7 +102,16 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
   if (!zoneAt) return same;
 
   const labels = instants.map(ms => wallClock(ms, zoneAt(ms)));
-  if (labels.every((label, i) => label === source[i])) return same;
+  const zoneNames = instants.map((ms, i) => {
+    const at = DateTime.fromMillis(ms, { zone: zoneAt(ms), locale: 'en-US' });
+    // The second test is for a midnight in Havana that is read in a fixed offset, which has no hour twice.
+    const isTwice = at.getPossibleOffsets().length > 1 || labels[i - 1] === labels[i] || labels[i + 1] === labels[i];
+    return isTwice ? at.offsetNameShort ?? '' : '';
+  });
+  if (labels.every((label, i) => label === source[i])) {
+    // A list can hold one of two equal hours only: Santiago's day of the change ends with the first 11 PM.
+    return zoneNames.every(name => name === '') ? same : { ...same, corrected: { instants, zoneNames } };
+  }
 
   const first = source[0].slice(0, 10);
   const last = source[source.length - 1].slice(0, 10);
@@ -111,24 +120,21 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
   const out = Object.fromEntries(
     Object.entries(block).map(([key, value]) => [key, key === 'time' ? kept(labels) : Array.isArray(value) ? kept(value) : value])
   ) as T;
-  const zoneNames = instants.map((ms, i) => {
-    const at = DateTime.fromMillis(ms, { zone: zoneAt(ms), locale: 'en-US' });
-    // The second test is for a midnight in Havana that is read in a fixed offset, which has no hour twice.
-    const isTwice = at.getPossibleOffsets().length > 1 || labels[i - 1] === labels[i] || labels[i + 1] === labels[i];
-    return isTwice ? at.offsetNameShort ?? '' : '';
-  });
   return { block: out, sourceTime: kept(source), corrected: { instants: kept(instants), zoneNames: kept(zoneNames) } };
 }
 
 /**
- * Whether every row of a changed block is over although its last day is not. A list that ends at 10 or 10:30 PM has
- * no row for the last hour of the day, and a reader that finds none must not begin again at midnight. `hour` is the
- * running local hour, `2027-03-14T23`.
+ * The first row that is not over at `ms`: at or after the running local `hour` (`2027-03-14T23`), and less than an
+ * hour old. The label alone cannot tell the two passes of an hour that comes twice. A list that ends at 10 or
+ * 10:30 PM has no row for the last hour of its day; the answer is then its length, so that a reader does not begin
+ * again at midnight. `undefined` for a block with no `corrected`, and for a clock that is on no day of the list.
  */
-export function isAfterLastHour(hours: PlaceHours<{ time: string[] }>, hour: string | undefined): boolean {
-  const last = hours.block.time[hours.block.time.length - 1];
-  if (!hours.corrected || hour === undefined || last === undefined) return false;
-  return hour.slice(0, 10) === last.slice(0, 10) && hour > last.slice(0, 13);
+export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
+  const { block: { time }, corrected } = hours;
+  if (!corrected || hour === undefined) return undefined;
+  const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] > ms - HOUR_MS);
+  if (index !== -1) return index;
+  return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;
 }
 
 /** A sunrise or sunset on the clock of the place. `dates` are the days of the answer. What cannot be read comes back as it is. */
