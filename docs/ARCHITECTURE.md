@@ -43,7 +43,8 @@ src/
 │   │                                #   paths; garnish, never rejects, one warn per failure; tide list omitted when the CO-OPS list renders
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
 │   │                                #   clean infrared + outlines, no-coverage note off every disk; outlines best-effort on radar and satellite)
-│   ├── lightningHandler.ts
+│   ├── lightningHandler.ts          # get_lightning_activity: safety level from the nearest strike, and the coverage texts (first lookup, reconnect, full buffer, outage);
+│   │                                #   with incomplete coverage the nearest distance is an upper limit and no "no immediate threat" line prints; an outage reads UNKNOWN, but never weakens ELEVATED, HIGH or EXTREME
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere; a country lookup that failed inside the GB box is stated there: no gauge was read); on `auto` the German gauge section is started beside the
 │   │                                #   model request and appended below the complete model answer (a supplement, not a route); the NWPS box holds the whole search circle except across 180° (the wider of `sphericalCapBoxes` and the centre-latitude estimate);
 │   │                                #   a crest's year is read in the search point's zone; unreadable ECCC rows are stated above the answer, which then claims only the rows that could be read
@@ -170,7 +171,9 @@ src/
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
 │   │                        #   garnish calls (station METAR, PIREP) never retried
-│   ├── blitzortung.ts       # Blitzortung MQTT lightning: one connection, at most 50 geohash subscriptions; `getCoverageStart` is the latest of the subscription stamp, the last connect and the newest strike the full buffer dropped, and names which one decided (`CoverageStartBound`)
+│   ├── blitzortung.ts       # Blitzortung MQTT lightning: one connection, at most 50 geohash subscriptions. The service subscribes every tracked tile again itself on a reconnect (`resubscribe: false`), because mqtt.js reports no refusal from its own resubscribe; a caller that shared a failed first connect waits for the next one before it subscribes, because mqtt.js keeps an offline packet after it has ended its callback;
+│   │                        #   a tile counts as watched only from its acceptance by the broker on the current connection, and a result counts only for the newest attempt; a refused tile is dropped from tracking, an unanswered one stays tracked until the next connect;
+│   │                        #   a query whose area holds either ends as a feed failure (`subscribe_failed`); `getCoverageStart` is the later of the latest acceptance and the newest strike the full buffer dropped, null when a tile has no acceptance, and names which one decided (`CoverageStartBound`)
 │   ├── rainviewer.ts        # RainViewer radar tiles
 │   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites; scan time from `layer-time-actual`, one HEAD for the single frame, stored with each satellite tile and composite
 │   ├── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)

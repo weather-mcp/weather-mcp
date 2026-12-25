@@ -90,7 +90,10 @@ function createFakeMqttClient() {
       }
       return client;
     }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
+    subscribe: vi.fn(
+      (topics: string[], cb: (error: Error | null, subs: unknown[], packet: { granted: number[] }) => void) =>
+        cb(null, [], { granted: topics.map(() => 0) })
+    ),
     unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
     end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
   };

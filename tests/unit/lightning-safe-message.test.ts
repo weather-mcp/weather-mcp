@@ -90,10 +90,13 @@ describe('Lightning safe-message coherence (T1-T3 lock)', () => {
 
       const formatted = formatLightningActivityResponse(result, detail);
 
-      expect(formatted).toContain('Nearest lightning 203.2 km away');
+      expect(formatted).toContain(
+        'The nearest strike in this report is 203.2 km away. A closer strike may have been missed.'
+      );
+      expect(formatted).not.toContain('no immediate lightning threat');
       expect(formatted).not.toContain('No lightning strikes observed');
       expect(formatted).not.toContain('No significant lightning');
-      expect(formatted).toContain('The nearest-strike distance below is therefore a floor');
+      expect(formatted).toContain('The nearest-strike distance below is therefore an upper limit');
 
       const totalMatch = formatted.match(/\*\*Total Strikes:\*\* (\d+)/);
       expect(totalMatch).not.toBeNull();
@@ -175,29 +178,29 @@ describe('Lightning safe-message coherence (T1-T3 lock)', () => {
     expect(stateExtreme.safety.recommendations.some(r => r.includes('⚠️ TAKE IMMEDIATE SHELTER'))).toBe(true);
   });
 
-  it('the ⚠️ floor sentence appears only in state B, and neither floor nor absence sentence appears under complete coverage', async () => {
-    // State B: strikes + partial → floor sentence.
+  it('the ⚠️ upper-limit sentence appears only in state B, and neither upper-limit nor absence sentence appears under complete coverage', async () => {
+    // State B: strikes + partial → upper-limit sentence.
     mockGetLightningStrikes.mockResolvedValue(buildFarStrikes());
     mockGetCoverageStart.mockReturnValue(partialCoverageStart());
     const stateB = await getLightningActivity({ latitude: LAT, longitude: LON, timeWindow: 60 });
     const formattedB = formatLightningActivityResponse(stateB);
     expect(formattedB).toContain(
-      'The nearest-strike distance below is therefore a floor'
+      'The nearest-strike distance below is therefore an upper limit'
     );
 
-    // State A: empty + partial → floor sentence absent (absence sentence used instead).
+    // State A: empty + partial → upper-limit sentence absent (absence sentence used instead).
     mockGetLightningStrikes.mockResolvedValue([]);
     mockGetCoverageStart.mockReturnValue(partialCoverageStart());
     const stateA = await getLightningActivity({ latitude: LAT, longitude: LON, timeWindow: 60 });
     const formattedA = formatLightningActivityResponse(stateA);
-    expect(formattedA).not.toContain('The nearest-strike distance below is therefore a floor');
+    expect(formattedA).not.toContain('The nearest-strike distance below is therefore an upper limit');
 
     // State C: strikes + complete coverage → no ⚠️ block, so neither sentence appears.
     mockGetLightningStrikes.mockResolvedValue(buildFarStrikes());
     mockGetCoverageStart.mockReturnValue(completeCoverageStart());
     const stateC = await getLightningActivity({ latitude: LAT, longitude: LON, timeWindow: 60 });
     const formattedC = formatLightningActivityResponse(stateC);
-    expect(formattedC).not.toContain('The nearest-strike distance below is therefore a floor');
+    expect(formattedC).not.toContain('The nearest-strike distance below is therefore an upper limit');
     expect(formattedC).not.toContain(
       'An absence of strikes in this report does not confirm an absence of lightning'
     );
@@ -207,7 +210,7 @@ describe('Lightning safe-message coherence (T1-T3 lock)', () => {
     mockGetCoverageStart.mockReturnValue(completeCoverageStart());
     const stateD = await getLightningActivity({ latitude: LAT, longitude: LON, timeWindow: 60 });
     const formattedD = formatLightningActivityResponse(stateD);
-    expect(formattedD).not.toContain('The nearest-strike distance below is therefore a floor');
+    expect(formattedD).not.toContain('The nearest-strike distance below is therefore an upper limit');
     expect(formattedD).not.toContain(
       'An absence of strikes in this report does not confirm an absence of lightning'
     );
@@ -231,12 +234,12 @@ describe('Lightning safe-message coherence (T1-T3 lock)', () => {
     const formatted = formatLightningActivityResponse(result);
     const claimsAbsence = formatted.includes('No lightning strikes observed') ||
                           formatted.includes('No significant lightning');
-    const claimsFloor = formatted.includes('The nearest-strike distance below is therefore a floor');
+    const claimsUpperLimit = formatted.includes('The nearest-strike distance below is therefore an upper limit');
 
     // Exactly one of the two framings, never both — they contradict each other.
-    expect(claimsAbsence && claimsFloor).toBe(false);
+    expect(claimsAbsence && claimsUpperLimit).toBe(false);
     // And with no distance to report, the caveat must not promise one.
-    expect(claimsFloor).toBe(false);
+    expect(claimsUpperLimit).toBe(false);
   });
 
   describe('nearest-strike distance seam (T1 lock: `??` not `||`)', () => {

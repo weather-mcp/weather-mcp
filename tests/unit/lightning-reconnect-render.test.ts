@@ -94,12 +94,12 @@ async function summaryText(a: Arranged): Promise<string> {
   return (await settle(callSummary(a))).content[0].text;
 }
 
-function reconnectWhy(reconnectAt: Date): string {
+function reconnectWhy(acceptedAt: Date): string {
   return (
     '*Why: the connection to the live Blitzortung.org lightning feed dropped and was ' +
-    `re-established at ${reconnectAt.toISOString()}. Strikes during the gap were not received ` +
-    'and cannot be backfilled, so coverage of this area restarts at the reconnect and builds ' +
-    'over the following minutes.*'
+    're-established. Strikes during the gap were not received and cannot be backfilled, so ' +
+    `coverage of this area restarts at ${acceptedAt.toISOString()}, when the feed accepted the ` +
+    'area again, and builds over the following minutes.*'
   );
 }
 
@@ -172,7 +172,7 @@ describe('lightning reconnect render — real service through the handler and th
 
     expect(text).not.toContain('LIMITED DATA');
     expect(text).not.toContain('Limited monitoring coverage');
-    expect(text).not.toContain('re-established at');
+    expect(text).not.toContain('was re-established');
     expect(text).not.toContain('only begins buffering');
     expect(text).toContain('**Monitoring Coverage:** 60.0 of 60 minutes');
   });
@@ -186,7 +186,7 @@ describe('lightning reconnect render — real service through the handler and th
 
     expect(text).not.toContain('LIMITED DATA');
     expect(text).not.toContain('Limited monitoring coverage');
-    expect(text).not.toContain('re-established at');
+    expect(text).not.toContain('was re-established');
   });
 
   it('C4: a first query with no loss renders the cold-start block and carries no reconnectBounded key', async () => {
@@ -201,7 +201,7 @@ describe('lightning reconnect render — real service through the handler and th
     expect(block.why.startsWith('*Why: lightning is monitored via a live feed that only begins buffering')).toBe(true);
     expect(block.why).toContain('first lookup starts near zero coverage');
     expect(block.caveat).toContain('Re-check in a few minutes');
-    expect(text).not.toContain('re-established at');
+    expect(text).not.toContain('was re-established');
     expect(text).not.toContain('dropped');
   });
 
@@ -232,7 +232,7 @@ describe('lightning reconnect render — real service through the handler and th
 
     expect(text).toContain('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
     expect(text).toContain('Live feed unavailable');
-    expect(text).not.toContain('re-established at');
+    expect(text).not.toContain('was re-established');
     expect(text).not.toContain('Limited monitoring coverage');
   });
 });
@@ -309,7 +309,7 @@ describe('lightning reconnect render — formatter only', () => {
     const coldText = formatLightningActivityResponse(fixture({}));
     expect(formatLightningActivityResponse(fixture({ reconnectBounded: false }))).toBe(coldText);
     expect(formatLightningActivityResponse(fixture({ reconnectBounded: true, monitoringSince: null }))).not.toContain(
-      're-established at'
+      'was re-established'
     );
   });
 
@@ -318,6 +318,6 @@ describe('lightning reconnect render — formatter only', () => {
     outage.coverage.feedUnavailable = true;
     const text = formatLightningActivityResponse(outage);
     expect(text).toContain('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
-    expect(text).not.toContain('re-established at');
+    expect(text).not.toContain('was re-established');
   });
 });

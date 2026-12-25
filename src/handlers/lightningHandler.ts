@@ -300,11 +300,11 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   const coverage: LightningMonitoringCoverage = {
     monitoringSince: coverageStart,
     coverageMinutes,
-    // A failed feed cannot have covered the requested window, whatever the subscription stamps
-    // say. `geohashFirstSubscribed` is written before the subscribe call, and mqtt reconnects in
-    // the background, so an outage can otherwise coexist with a non-null coverage start and a
-    // complete-looking window - and every caveat below is gated on `!isComplete`, so the outage
-    // text would be skipped entirely. `coverageMinutes` stays honest about earlier monitoring.
+    // A failed feed cannot have covered the requested window, whatever the coverage start says.
+    // The start is read after the failure: the feed can reconnect and accept the area again inside
+    // one query, so an outage can coexist with a non-null start - and every caveat below is gated
+    // on `!isComplete`, so a window that looked complete would skip the outage text entirely.
+    // `coverageMinutes` stays honest about the time that was watched.
     isComplete: coverageMinutes >= timeWindow && !feedUnavailable,
     feedUnavailable,
     // Added only when true, so every existing state keeps its exact object shape.
@@ -322,11 +322,10 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     // gate, because "treat this as inconclusive" above an EXTREME DANGER warning would degrade a
     // life-safety message.
     if (coverage.feedUnavailable) {
-      // An outage always leaves the buffer's own story intact, so both arms are needed. With no
-      // distance there is nothing to report at all; with one, the `safe` band would otherwise
-      // print "no immediate lightning threat at this location" - an affirmative all-clear - one
-      // line under an UNKNOWN heading. `elevated`/`high`/`extreme` never reach this gate, so a
-      // buffered urgent verdict is never weakened.
+      // First of the four, because an outage can also be buffer-bounded. With no distance there is
+      // nothing to report at all; with one, the strikes listed below need their own explanation
+      // under an UNKNOWN heading. `elevated`/`high`/`extreme` never reach this gate, so a buffered
+      // urgent verdict is never weakened.
       safety.message = safety.nearestStrikeDistance === null
         ? 'The live lightning feed could not be reached, so no strikes could be observed for ' +
           'this area. This is not an all-clear.'
@@ -345,6 +344,12 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         `The nearest strike still in the buffer is ` +
         `${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. ` +
         'A closer strike may have been removed.';
+    } else {
+      // "In this report", because a buffered strike can be older than the coverage start.
+      safety.message =
+        `The nearest strike in this report is ` +
+        `${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. ` +
+        'A closer strike may have been missed.';
     }
     safety.recommendations.unshift(
       coverage.feedUnavailable
@@ -353,7 +358,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         ? 'The live lightning feed was unreachable for this query — consult official weather ' +
           'services (the NWS or your national authority) before making safety decisions.'
         : `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the requested ` +
-          `${timeWindow} minutes — treat this result as inconclusive and re-check shortly.`
+          `${timeWindow} minutes — treat this result as inconclusive and ` +
+          // While a storm keeps the buffer full, a second look finds it full again.
+          (coverage.bufferBounded === true ? 'consult official weather services.' : 're-check shortly.')
     );
   }
 
@@ -405,8 +412,8 @@ export function formatLightningActivityResponse(
   // not a fifth level - and only `safe` is overridden, so a buffered EXTREME keeps its own heading.
   const feedDown = response.coverage.feedUnavailable === true;
   // Strict `=== true` for the same reason: a fixture without the field reads as a cold start.
-  const reconnectedAt = response.coverage.monitoringSince;
-  const reconnected = response.coverage.reconnectBounded === true && reconnectedAt !== null;
+  const coverageRestartedAt = response.coverage.monitoringSince;
+  const reconnected = response.coverage.reconnectBounded === true && coverageRestartedAt !== null;
   const bufferLimited = response.coverage.bufferBounded === true;
   const statusSuffix = limitedData && response.safety.level === 'safe' ? ' (LIMITED DATA)' : '';
   if (feedDown && response.safety.level === 'safe') {
@@ -428,10 +435,14 @@ export function formatLightningActivityResponse(
     // same value the verdict was banded on, not on `strikes.length`, so the sentence can never
     // contradict the message above it. The distance itself is deliberately not repeated here: it
     // is rendered below, and a second copy is a second rounding site that could disagree with it.
+    // With a full buffer the minutes were watched and their strikes then removed, unless the feed
+    // is also down: an outage has minutes that nobody watched.
     const coverageCaveat = response.safety.nearestStrikeDistance === null
       ? `An absence of strikes in this report does not confirm an absence of lightning. `
-      : `The nearest-strike distance below is therefore a floor — a closer strike could have ` +
-        `occurred during the minutes that were not monitored. `;
+      : `The nearest-strike distance below is therefore an upper limit — a closer strike ` +
+        (bufferLimited && !feedDown
+          ? `may be among those that were removed. `
+          : `could have occurred during the minutes that were not monitored. `);
     // An outage selector above both existing variants, not a replacement for either: the two
     // states have different causes and different remedies, and telling someone to re-check in a
     // few minutes is advice that cannot work while the feed is down.
@@ -457,7 +468,8 @@ export function formatLightningActivityResponse(
         `⚠️ **Limited monitoring coverage:** Live strike collection for this area spans ` +
         `${response.coverage.coverageMinutes.toFixed(1)} of the requested ${response.timeWindow} minutes${since}. ` +
         coverageCaveat +
-        `Re-check in a few minutes or consult official weather services before making safety decisions.`
+        (bufferLimited ? `Consult` : `Re-check in a few minutes or consult`) +
+        ` official weather services before making safety decisions.`
       );
       lines.push('');
       // Explain WHY coverage is limited so a fresh/near-zero reading is not mistaken for
@@ -468,9 +480,9 @@ export function formatLightningActivityResponse(
       lines.push(
         reconnected
           ? '*Why: the connection to the live Blitzortung.org lightning feed dropped and was ' +
-            `re-established at ${reconnectedAt.toISOString()}. Strikes during the gap ` +
-            'were not received and cannot be backfilled, so coverage of this area restarts at the reconnect ' +
-            'and builds over the following minutes.*'
+            're-established. Strikes during the gap were not received and cannot be backfilled, ' +
+            `so coverage of this area restarts at ${coverageRestartedAt.toISOString()}, when the feed ` +
+            'accepted the area again, and builds over the following minutes.*'
           : bufferLimited
           ? `*Why: the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
             'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
