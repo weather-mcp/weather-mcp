@@ -14,9 +14,12 @@ import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
 import { buildSingaporeAirSection } from '../../src/handlers/singaporeAirSection.js';
 import { buildSingaporeSection } from '../../src/handlers/singaporeSection.js';
 import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
+import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { logger } from '../../src/utils/logger.js';
+import { markLogged } from '../../src/utils/loggedFailure.js';
+import { parseSnotelData, parseSnotelStations, type SnotelSiteData } from '../../src/utils/snowpack.js';
 
 const prefs = IMPERIAL_PREFERENCES;
 let now: number;
@@ -162,5 +165,77 @@ describe('swedish stations, a line written on the way', () => {
     expect(await buildSmhiSection({ getStations } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)).toBe('');
     expect(warn.mock.calls.map(c => c[0])).toEqual(['Swedish station section omitted']);
     expect(info.mock.calls).toEqual([['Swedish station section omitted: wait expired', { service: 'SMHI' }]]);
+  });
+});
+
+describe('snowpack', () => {
+  const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
+  const list = parseSnotelStations(fixture('snotel-stations-20261129.json'));
+  const copper = parseSnotelData(fixture('snotel-data-415-CO-20261129.json'), '415:CO:SNTL')!;
+  const expiredLine = [['SNOTEL snowpack section omitted: wait expired', { service: 'SNOTEL' }]];
+  const unavailable = 'SNOTEL snowpack unavailable; section omitted';
+  type Source = Parameters<typeof fetchSnowpackSection>[0];
+  /** Breckenridge, Colorado: Copper Mountain is the nearest site. */
+  const build = (source: Source, latitude = 39.4817, longitude = -106.0384): Promise<string> =>
+    fetchSnowpackSection(source, latitude, longitude, prefs, Date.UTC(2026, 10, 30, 15));
+  const withData = (data: SnotelSiteData | undefined, ms = 0): Source => ({
+    getStations: async () => list,
+    getSiteData: async () => { now += ms; return data; }
+  });
+
+  it.each<[string, (read: Read) => Source]>([
+    ['site list', read => ({ getStations: read, getSiteData: async () => copper })],
+    ['site data', read => ({ getStations: async () => list, getSiteData: read })]
+  ])('a failed %s: the expired line only past the wait, its own warn once inside it', async (_name, source) => {
+    expect(await build(source(failAfter(60_000)))).toBe('');
+    expect(info.mock.calls).toEqual(expiredLine);
+    expect(warn).not.toHaveBeenCalled();
+
+    info.mockClear();
+    warn.mockImplementation(() => { now += 60_000; });
+    expect(await build(source(failAfter(0)))).toBe('');
+    expect(warn.mock.calls).toEqual([[unavailable, { service: 'SNOTEL', errorClass: 'Error' }]]);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a failure that the service logged writes no line inside the wait', async () => {
+    const logged = async (): Promise<never> => {
+      const error = new Error('logged');
+      markLogged(error);
+      throw error;
+    };
+    expect(await build({ getStations: logged, getSiteData: logged })).toBe('');
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, SnotelSiteData | undefined]>([
+    ['no-data', undefined],
+    ['no-swe', { ...copper, swe: undefined }],
+    ['unknown-unit', { ...copper, swe: undefined, unknownUnit: true }]
+  ])('%s stays the only line, also when the clock passes the limit while it is written', async (reason, data) => {
+    warn.mockImplementation(() => { now += 60_000; });
+    expect(await build(withData(data))).toBe('');
+    expect(warn.mock.calls).toEqual([[unavailable, { service: 'SNOTEL', reason }]]);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a text finished past the limit, before the timer ran, is shown', async () => {
+    expect(await build(withData(copper, 60_000))).toContain('## Mountain Snowpack (SNOTEL)');
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a point outside the box starts no timer, sends no request and writes no line', async () => {
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const source = { getStations: vi.fn(async () => list), getSiteData: vi.fn(async () => copper) };
+    expect(await build(source, 41.8781, -87.6298)).toBe('');
+    expect(timer).not.toHaveBeenCalled();
+    expect(source.getStations).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+
+    // Control: a point inside starts one.
+    expect(await build(source)).not.toBe('');
+    expect(timer).toHaveBeenCalledTimes(1);
   });
 });
