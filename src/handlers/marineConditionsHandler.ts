@@ -44,7 +44,8 @@ import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
-import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
+import { hasText } from '../utils/noaaForecastPeriod.js';
+import { clockZoneOfAnswer, formatInTimezone, guessTimezoneFromCoords, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 
 interface MarineConditionsArgs {
   latitude?: number;
@@ -319,7 +320,9 @@ function formatOpenMeteoMarineConditions(
 ): string {
   let output = `# Marine Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Timezone:** ${data.timezone}\n`;
+  // The clock of the place. A name that this Node does not know still prints as it came.
+  const zone = clockZoneOfAnswer(data.timezone, data.utc_offset_seconds, latitude, longitude, Date.now());
+  output += `**Timezone:** ${hasText(data.timezone) ? data.timezone : zone}\n`;
   output += `\n`;
 
   // Important disclaimer at the top
@@ -335,7 +338,7 @@ function formatOpenMeteoMarineConditions(
   }
 
   const current = data.current;
-  output += `**Observation Time:** ${formatInTimezone(current.time, data.timezone)}\n\n`;
+  output += `**Observation Time:** ${formatInTimezone(current.time, zone)}\n\n`;
 
   // Overall safety assessment
   const safety = getSafetyAssessment(
@@ -482,7 +485,7 @@ function formatOpenMeteoMarineConditions(
 
       for (let i = 0; i <= lastIdx; i++) {
         // Open-Meteo daily dates are location-local; parse in the location timezone
-        const dt = DateTime.fromISO(daily.time[i], { zone: data.timezone });
+        const dt = DateTime.fromISO(daily.time[i], { zone });
         const dayName = dt.toLocaleString({ weekday: 'short', month: 'short', day: 'numeric' });
 
         output += `**${dayName}:**\n`;

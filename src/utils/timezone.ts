@@ -278,6 +278,45 @@ export function readableTimezone(timezone: unknown, latitude: number, longitude:
     : guessTimezoneFromCoords(latitude, longitude);
 }
 
+/** The most hours that a zone is from UTC. An offset beyond it is no offset. */
+const MAX_OFFSET_MINUTES = 14 * 60;
+
+/**
+ * The zone to read the clock of an upstream answer in, also when this Node does not know the name that it gives.
+ * The result is a clock and not a name: where the source gave a text, print that text.
+ *
+ * 1. The name of the answer, when it is a real one.
+ * 2. The zone of the coordinates (as in `readableTimezone`), when it has the answer's offset at `nowMs`, or when the
+ *    answer has no usable offset: whole minutes, 14 hours at most.
+ * 3. The answer's offset as a fixed zone (`-03:00`).
+ *
+ * The offset wins over the zone of the coordinates because that can be the wrong one. The one name that a supported Node
+ * can lack is `America/Coyhaique` (zone data 2025b): `tz-lookup` gives `America/Santiago` there, an hour behind in winter.
+ * In summer the two have one offset, but only Santiago changes its clock in April, so for that name step 3 comes before
+ * step 2: one equal offset does not prove equal rules (G368).
+ *
+ * @param nowMs the instant at which the offset of the answer was in force: now, or when a stored answer arrived
+ */
+export function clockZoneOfAnswer(
+  timezone: unknown,
+  offsetSeconds: unknown,
+  latitude: number,
+  longitude: number,
+  nowMs: number
+): string {
+  if (typeof timezone === 'string' && IANAZone.isValidZone(timezone)) return timezone;
+  const guess = presentZone(zoneNameFromCoords(latitude, longitude), nowMs, process.versions.tz);
+  if (typeof offsetSeconds !== 'number') return guess;
+  const minutes = offsetSeconds / 60;
+  if (!Number.isInteger(minutes) || Math.abs(minutes) > MAX_OFFSET_MINUTES) return guess;
+  const guessHasOtherRules = timezone === 'America/Coyhaique' && minutes === -180;
+  if (!guessHasOtherRules && IANAZone.create(guess).offset(nowMs) === minutes) return guess;
+  // Sign and digits apart: rounding a negative number down would make -03:30 of it -04:30.
+  const size = Math.abs(minutes);
+  const twoDigits = (n: number): string => String(n).padStart(2, '0');
+  return `${minutes < 0 ? '-' : '+'}${twoDigits(Math.floor(size / 60))}:${twoDigits(size % 60)}`;
+}
+
 /**
  * Format an observation age (in minutes) as a human-readable "N ago" string.
  *

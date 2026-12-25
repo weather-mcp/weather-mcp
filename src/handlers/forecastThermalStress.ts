@@ -57,6 +57,7 @@ import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
 import { hoursOnPlaceClock } from '../utils/answerClock.js';
+import { clockZoneOfAnswer } from '../utils/timezone.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
 
@@ -162,7 +163,9 @@ export async function resolveForecastThermalStress(
   longitude: number,
   days: number,
   forecast: OpenMeteoForecastResponse,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  // For the hourly list: read these hours on the clock of the place also when the zone name cannot be read, as its rows are.
+  onListClock = false
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
@@ -218,7 +221,10 @@ export async function resolveForecastThermalStress(
     };
 
     // This answer has an offset of its own: it can have been stored on the other side of a clock change.
-    const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, hours.timezone, process.versions.tz);
+    const zone = onListClock
+      ? clockZoneOfAnswer(hours.timezone, hours.utc_offset_seconds, latitude, longitude, Date.now())
+      : hours.timezone;
+    const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, zone, process.versions.tz);
     // Then the last hour of a day of the source can be the next local day, so every shown day is looked at. No hour of
     // a day that fails the gates can reach a band.
     const dates = placeHours.block === sourceSeries ? passing : daily.time.slice(0, count);

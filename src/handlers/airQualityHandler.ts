@@ -37,7 +37,8 @@ import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAi
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
-import { formatWallClockDateTime } from '../utils/timezone.js';
+import { hasText } from '../utils/noaaForecastPeriod.js';
+import { clockZoneOfAnswer, formatWallClockDateTime } from '../utils/timezone.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
@@ -407,7 +408,8 @@ function formatAirQuality(
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Timezone:** ${data.timezone}\n`;
+  // Only this line: the list below starts at the reading where the zone cannot be read.
+  output += `**Timezone:** ${hasText(data.timezone) ? data.timezone : clockZoneOfAnswer(data.timezone, data.utc_offset_seconds, latitude, longitude, nowMs)}\n`;
   output += `**Elevation:** ${Math.round(data.elevation)}m\n`;
   output += `\n`;
 
