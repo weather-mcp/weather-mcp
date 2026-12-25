@@ -44,8 +44,8 @@ const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
 
 /**
  * How long `server.close()` may wait for in-flight requests before every
- * connection is destroyed. 400 + the analytics flush (750) + the measured MQTT
- * disconnect (~316) fits the 1500 ms deadline, which still bounds a hung step.
+ * connection is destroyed. 400 + the analytics flush (750) + the MQTT
+ * disconnect (about 300 at most) fits the 1500 ms deadline, which still bounds a hung step.
  */
 const HTTP_FORCE_CLOSE_MS = 400;
 

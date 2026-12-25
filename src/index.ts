@@ -24,8 +24,9 @@ import { UPGRADE_INSTRUCTIONS_URL, NPX_LATEST_COMMAND, DOCKER_PULL_COMMAND } fro
 
 /**
  * The shutdown flush's own deadline. It must end before the coordinator's, with room for the
- * steps after it: the MQTT disconnect measured 316 ms with a live broker. Half the budget leaves
- * 750 ms for those steps. A constant, not an env var: garnish is not tuned per install.
+ * steps after it: the MQTT disconnect ends within about 300 ms (`DISCONNECT_GRACE_MS` in
+ * `blitzortung.ts`). Half the budget leaves 750 ms for those steps. A constant, not an env var:
+ * garnish is not tuned per install.
  */
 const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
 
