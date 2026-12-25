@@ -36,8 +36,9 @@
  *   merged into one record at the first copy's position, with `areaDesc`
  *   unioned, before the list is cached, so a count and the display cap see one
  *   message, but only when every copy agrees on its lifecycle fields
- *   (`expires`, `msgType`, `status`, `references`, `onset`); a group that
- *   disagrees keeps every copy. A record missing any part of the triple is
+ *   (`expires`, `msgType`, `status`, `references`, `onset`) and on its level
+ *   and event (`colour`, `severity`, `event`); a group that disagrees keeps
+ *   every copy, each listed and counted with its own level and areas. A record missing any part of the triple is
  *   never merged: identity is the full triple, never the identifier alone.
  * - Payloads are large and uncompressed (Germany 2.76 MB) — the parsed
  *   result is cached for the alerts TTL (5 min) and the feed is never
@@ -313,8 +314,8 @@ export function filterActiveWarnings(warnings: MeteoAlarmWarning[], now: Date): 
 
 /**
  * Merge two copies of one CAP message: the first copy's record with the union
- * of both copies' `areaDesc`. Call it only for copies whose lifecycle fields
- * agree (`collapseAgreeingCopies` checks). It is local, not `mergeCapAreas`, because a
+ * of both copies' `areaDesc`. Call it only for copies whose lifecycle fields,
+ * level and event agree (`collapseAgreeingCopies` checks). It is local, not `mergeCapAreas`, because a
  * MeteoAlarm record carries no `polygons`. The union only adds areas the
  * publisher stated, so the second half of a split message is never dropped.
  * Areas keep order, exact duplicates are dropped, and neither input is mutated.
@@ -332,10 +333,10 @@ export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoA
 /**
  * Collapse copies of one CAP message (equal full `sender`, `identifier`,
  * `sent` triple) into one record at the first copy's position, areas unioned,
- * but only when every copy in the group agrees on its lifecycle fields. A
- * group with any disagreement passes through unchanged, every copy at its
- * original position, so the lifecycle filter judges each copy as before. A
- * record missing any part of the triple always passes through.
+ * but only when every copy in the group agrees on its lifecycle fields, its
+ * level and its event. A group with any disagreement passes through unchanged,
+ * every copy at its original position, so the lifecycle filter judges each copy
+ * as before. A record missing any part of the triple always passes through.
  *
  * The rule lives in `collapseAgreeingCapCopies` (`src/utils/capActiveFilter.ts`),
  * shared with national CAP; the signature is MeteoAlarm's own
@@ -348,21 +349,34 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
 /**
  * MeteoAlarm's copy-agreement signature: the shared lifecycle fields
  * (`capLifecycleBaseFields`) plus the warning disposition
- * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`.
+ * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`,
+ * plus the level (`colour`, `severity`) and the `event`.
+ *
+ * The level and the event are compared because the merged record is the first copy
+ * with the areas of both: a yellow copy would hide an orange one, or give its own level
+ * to the areas of the other. Copies that differ stay entries of their own, each listed and
+ * counted. An absent level differs from a present one. Headline, description, instruction
+ * and areas are not compared: copies that differ only there still merge.
  *
  * The disposition is what the render reads to keep or drop a record, so a
  * green (or ended `AllClear`) copy and a warning copy of one message never merge:
  * a first-wins merge would carry the first copy's colour and hide the
  * warning behind a false all-clear. An `AllClear` copy that ends nothing is a
- * warning too, and still never merges with a copy without the word: the two can
- * differ in colour, and the first would hide the higher one. The raw array is not
- * compared, so two warning copies that differ only in a non-`AllClear`
- * `responseType` (`Prepare` against `None`) merge.
+ * warning too, and still never merges with a copy without the word, also when the
+ * two have one colour. The raw array is not compared, so two warning copies that
+ * differ only in a non-`AllClear` `responseType` (`Prepare` against `None`) merge.
  */
 export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
   const nonWarning = isMeteoAlarmNonWarning(warning);
   const warningMarkedAllClear = !nonWarning && (warning.responseType?.includes('AllClear') ?? false);
-  return JSON.stringify([...capLifecycleBaseFields(warning), nonWarning, warningMarkedAllClear]);
+  return JSON.stringify([
+    ...capLifecycleBaseFields(warning),
+    nonWarning,
+    warningMarkedAllClear,
+    warning.colour,
+    warning.severity,
+    warning.event
+  ]);
 }
 
 /** What a failed request means for one document of a short list (`MeteoAlarmDocumentOutcomes`). */
