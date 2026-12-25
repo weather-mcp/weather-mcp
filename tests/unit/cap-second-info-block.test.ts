@@ -204,7 +204,8 @@ const ROWS: Array<[name: string, messages: Message[], view: View]> = [
   ['first ended, second with no expiry', one({ ...RAIN, expires: ENDED }, { ...FLOOD, expires: null }), { events: [], count: 1 }],
   ['both in force', one(RAIN, FLOOD), { events: ['Rain'], count: 1 }],
   ['second ended', one(RAIN, { ...FLOOD, expires: ENDED }), { events: ['Rain'], count: 0 }],
-  ['second an AllClear', one({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), { events: [], count: 0 }],
+  // The message names no earlier one, so its AllClear ends nothing and counts as not loaded (G371).
+  ['second an AllClear', one({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), { events: [], count: 1 }],
   ['equal blocks', one(RAIN, RAIN), { events: ['Rain'], count: 0 }],
   ['two languages', one(RAIN, { ...FLOOD, language: 'fr' }), { events: ['Rain'], count: 0 }],
   ['en and en-GB', one(RAIN, { ...FLOOD, language: 'en-GB' }), { events: ['Rain'], count: 0 }],
@@ -231,7 +232,9 @@ const ROWS: Array<[name: string, messages: Message[], view: View]> = [
 
 /** MeteoAlarm reads `AllClear` as an end only on a message that names an earlier one and ends when it was sent (G371). */
 const METEOALARM_ROWS = ROWS.map((row): (typeof ROWS)[number] =>
-  row[0] === 'second an AllClear' ? [row[0], endedAtIssue({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), row[2]] : row
+  row[0] === 'second an AllClear'
+    ? [row[0], endedAtIssue({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), { events: [], count: 0 }]
+    : row
 );
 
 const EMPTY: Block = { empty: true };

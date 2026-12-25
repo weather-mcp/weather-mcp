@@ -214,6 +214,121 @@ describe('a national message marked AllClear', () => {
   });
 });
 
+describe('a national message with two texts in one language', () => {
+  const EARLY = '2026-12-24T13:00:00+00:00';
+  const FIRST_END = Date.parse(EARLY);
+  const LAST_END = Date.parse(EXPIRES);
+
+  interface Text {
+    expires: string;
+    /** Marked `AllClear` unless this is `false`. */
+    marked?: boolean;
+  }
+
+  /** The document of `serve` with these texts in place of its own, and other fields of the message. */
+  function serveTexts(references: string, texts: Text[], { msgType = 'Alert', status = 'Actual', emptyFirst = false } = {}): void {
+    serve('ph', references, msgType);
+    const url = `${FOLDER.ph}A.xml`;
+    const xml = bodies.get(url) ?? '';
+    const own = xml.slice(xml.indexOf('<info>'), xml.indexOf('</alert>'));
+    const infos = texts.map(({ expires, marked }, i) => {
+      const text = own.replace(EXPIRES, expires).replaceAll('A</', `A${i}</`);
+      return marked === false ? text.replace('<responseType>AllClear</responseType>', '') : text;
+    });
+    bodies.set(
+      url,
+      xml.replace('>Actual<', `>${status}<`).replace(own, (emptyFirst ? '<info><language>en</language></info>' : '') + infos.join(''))
+    );
+  }
+
+  /** The number of alerts that could not be loaded, from both tools; 0 needs the ✅, any other number forbids it. */
+  async function counted(cap: NationalCapService, at: number): Promise<number> {
+    clock = at;
+    vi.setSystemTime(at);
+    const numbers = [await alerts(cap), await summary(cap)].map(text => {
+      const count = Number(/(\d+) alerts? in the PAGASA-DOST feed could not be loaded/.exec(text)?.[1] ?? 0);
+      expect(text.includes('✅')).toBe(count === 0);
+      expect(text).not.toContain('Headline');
+      return count;
+    });
+    expect(numbers[1]).toBe(numbers[0]);
+    return numbers[0];
+  }
+
+  describe.each([
+    ['the one that ends first stands first', [{ expires: EARLY }, { expires: EXPIRES }]],
+    ['the one that ends first stands last', [{ expires: EXPIRES }, { expires: EARLY }]]
+  ])('both marked AllClear, %s', (_order, texts) => {
+    it.each([['none'], [OWN_TRIPLE], ['B']])('with the reference %s: each counts until its own end', async references => {
+      serveTexts(references, texts);
+      const cap = capService();
+      const counts: number[] = [];
+      for (const at of [NOW, FIRST_END - 1, FIRST_END, FIRST_END + 1, LAST_END - 1, LAST_END]) {
+        counts.push(await counted(cap, at));
+      }
+      expect(counts).toEqual([2, 2, 1, 1, 1, 0]);
+    });
+
+    it('with the triple of another message: a true end, never counted', async () => {
+      serveTexts(`${ME},B,2026-12-24T05:00:00+00:00`, texts, { msgType: 'Update' });
+      const cap = capService();
+      expect([await counted(cap, NOW), await counted(cap, FIRST_END), await counted(cap, LAST_END)]).toEqual([0, 0, 0]);
+    });
+
+    it.each([
+      ['a Test', { status: 'Test' }],
+      ['a Cancel', { msgType: 'Cancel' }]
+    ])('%s never counts', async (_label, fields) => {
+      serveTexts('none', texts, fields);
+      expect(await counted(capService(), FIRST_END)).toBe(0);
+    });
+
+    it('with an unreadable status: the same counts', async () => {
+      serveTexts('none', texts, { status: 'actual' });
+      const cap = capService();
+      expect([await counted(cap, NOW), await counted(cap, FIRST_END), await counted(cap, LAST_END)]).toEqual([2, 1, 0]);
+    });
+  });
+
+  it('two equal texts are one', async () => {
+    serve('ph', 'none');
+    const url = `${FOLDER.ph}A.xml`;
+    bodies.set(url, (bodies.get(url) ?? '').replace(/(<info>.*<\/info>)/, '$1$1'));
+    expect(await counted(capService(), NOW)).toBe(1);
+  });
+
+  it('a skipped empty text before one marked AllClear: one count, as before', async () => {
+    serveTexts('none', [{ expires: EXPIRES }], { emptyFirst: true });
+    expect(await counted(capService(), NOW)).toBe(1);
+  });
+
+  it('beside a listed text the marked one is counted', async () => {
+    serveTexts('none', [{ expires: EXPIRES, marked: false }, { expires: EXPIRES }]);
+    const text = await alerts(capService());
+    expect(text).toContain(COUNT);
+    expect(text).toContain('**Headline:** Headline A0');
+    expect(text).not.toContain('Headline A1');
+  });
+
+  it.each([['Cancel'], ['Update']])('a later %s that names it ends both texts', async msgType => {
+    serveTexts('none', [{ expires: EARLY }, { expires: EXPIRES }]);
+    const { indexUrl } = NATIONAL_CAP_FEEDS.ph;
+    const first = bodies.get(`${FOLDER.ph}A.xml`) ?? '';
+    const index = bodies.get(indexUrl) ?? '';
+    const entry = index.slice(index.indexOf('<entry>'), index.indexOf('</feed>'));
+    bodies.set(indexUrl, index.replace('</feed>', `${entry.replace('<id>A<', '<id>Z<').replace('A.xml', 'Z.xml')}</feed>`));
+    bodies.set(
+      `${FOLDER.ph}Z.xml`,
+      first
+        .replace('<identifier>A<', '<identifier>Z<')
+        .replace('<msgType>Alert<', `<msgType>${msgType}<`)
+        .replace('<references>none<', `<references>${OWN_TRIPLE}<`)
+        .replace(EARLY, EXPIRES)
+    );
+    expect(await counted(capService(), FIRST_END)).toBe(0);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // MeteoAlarm
 // ---------------------------------------------------------------------------
