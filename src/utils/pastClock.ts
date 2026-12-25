@@ -3,8 +3,9 @@
  *
  * Open-Meteo prints every row of an answer in one UTC offset, the one in force when the request is made,
  * for `timezone=auto` and for an IANA name alike. A range that had another offset is asked for in UTC
- * (hourly) or in periods with the offset that they had (daily), and read here. Pure: no I/O, no logger,
- * no clock read. The instant is an argument.
+ * (hourly) or in periods with the offset that they had (daily), and read here. The archive takes no date after
+ * the UTC date of now, so hours of a day that UTC has not reached are asked for in UTC too (`utcHoursOf`).
+ * Pure: no I/O, no logger, no clock read. The instant is an argument.
  */
 
 import { DateTime, IANAZone } from 'luxon';
@@ -82,7 +83,7 @@ function midnights(date: string, zone: ZoneClock): number[] {
  * midnight), but the second where the clock showed the date before again in between (St John's before 2012
  * went back from 12:01 AM to 11:01 PM).
  */
-function dayStart(date: string, zone: ZoneClock): number {
+export function dayStart(date: string, zone: ZoneClock): number {
   const all = midnights(date, zone);
   const last = all[all.length - 1];
   return DateTime.fromMillis(last - 1, { zone }).toISODate() === date ? all[0] : last;
@@ -129,15 +130,27 @@ export function standardOffsetLabel(zone: string): string {
 }
 
 /**
+ * The UTC dates that hold the local dates `startDate` to `endDate`, never after the UTC date of `nowMs` (the
+ * archive refuses a later one) and never before the first date of the archive. Both dates existed at the place.
+ */
+export function utcHoursOf(startDate: string, endDate: string, zone: ZoneClock, nowMs: number): PastUtcRequest {
+  const first = utcDateOf(midnights(startDate, zone)[0]);
+  const last = utcDateOf(dayEnd(endDate, zone) - 1);
+  const now = utcDateOf(nowMs);
+  const earliest = ApiConstants.historicalEarliestDate;
+  return { form: 'utc', startDate: first < earliest ? earliest : first, endDate: last > now ? now : last };
+}
+
+/**
  * How to ask the archive for the local dates `startDate` to `endDate` (`YYYY-MM-DD`) of a place in `zoneName`.
  *
  * - `today`: every date has the offset of `nowMs` from end to end. The request of `timezone=auto` is right.
  *   A zone that this Node does not know, or whose present rules its zone data (`zoneData`) is too old for,
- *   gives this too: the archive's own offset is then the better one.
- * - `utc` (hourly): the UTC dates that hold the range, never after the UTC date of `nowMs` and never before
- *   the first date of the archive.
+ *   gives this too: the archive's own offset is then the better one. The caller still has to keep the end of
+ *   the request at the UTC date of `nowMs`.
+ * - `utc` (hourly): `utcHoursOf`.
  * - `periods` (daily): dates that begin in the same offset, rounded to 15 minutes, form one period. A date
- *   that the place skipped is in none.
+ *   that the place skipped is in none, and neither is one after the UTC date of `nowMs`.
  * - `none`: the place had no date of the range.
  */
 export function planPastRequest(startDate: string, endDate: string, zoneName: string, nowMs: number, hourly: boolean, zoneData: string | undefined): PastRequest {
@@ -149,17 +162,13 @@ export function planPastRequest(startDate: string, endDate: string, zoneName: st
   const dates = all.filter(date => existed(date, zone));
   if (dates.length === 0) return { form: 'none' };
 
-  if (hourly) {
-    const first = utcDateOf(midnights(dates[0], zone)[0]);
-    const last = utcDateOf(dayEnd(dates[dates.length - 1], zone) - 1);
-    const now = utcDateOf(nowMs);
-    const earliest = ApiConstants.historicalEarliestDate;
-    return { form: 'utc', startDate: first < earliest ? earliest : first, endDate: last > now ? now : last };
-  }
+  if (hourly) return utcHoursOf(dates[0], dates[dates.length - 1], zone, nowMs);
 
+  const utcDate = utcDateOf(nowMs);
   const periods: PastPeriod[] = [];
   let previous = '';
   for (const date of dates) {
+    if (date > utcDate) break;
     const minutes = Math.round(offsetAt(dayStart(date, zone), zone) / 15) * 15;
     const open = periods[periods.length - 1];
     const follows = previous !== '' && Date.parse(`${date}T00:00Z`) - Date.parse(`${previous}T00:00Z`) === DAY_MS;
