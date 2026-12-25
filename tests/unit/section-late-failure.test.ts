@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
 import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
+import { resolveDroughtLine } from '../../src/handlers/droughtMonitorLine.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
@@ -17,6 +18,7 @@ import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
+import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
 import { logger } from '../../src/utils/logger.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { parseSnotelData, parseSnotelStations, type SnotelSiteData } from '../../src/utils/snowpack.js';
@@ -238,4 +240,86 @@ describe('snowpack', () => {
     expect(await build(source)).not.toBe('');
     expect(timer).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('drought line', () => {
+  const rows = parseUsdmCountyRows(readFileSync(new URL('../fixtures/usdm-county-17031.json', import.meta.url), 'utf8'));
+  const expiredLine = [['US Drought Monitor line omitted: wait expired', { service: 'USDM' }]];
+  const failed = 'US Drought Monitor lookup failed; omitting the drought line';
+  const mapDate = Date.UTC(2026, 10, 24);
+  const DAY = 86_400_000;
+  interface Source { getCountyFips: () => Promise<string | null>; getCountyRows: () => Promise<typeof rows> }
+  /** Chicago, two days after the newest map of the fixture. */
+  const build = (source: Source, code?: unknown, latitude = 41.8781, longitude = -87.6298, nowMs = mapDate + 2 * DAY): Promise<string> =>
+    resolveDroughtLine(source as never, latitude, longitude, code as string | undefined, nowMs);
+  const withRows = (answer: typeof rows, ms = 0): Source => ({
+    getCountyFips: async () => '17031',
+    getCountyRows: async () => { now += ms; return answer; }
+  });
+
+  it.each<[string, string, (ms: number) => Source]>([
+    ['county', 'Census', ms => ({ getCountyFips: failAfter(ms), getCountyRows: async () => rows })],
+    ['statistics', 'USDM', ms => ({ getCountyFips: async () => '17031', getCountyRows: failAfter(ms) })],
+    // Shares that contradict each other: the summary refuses the row.
+    ['parse', 'USDM', ms => withRows([{ ...rows[0]!, d0: 10, d1: 20 }], ms)]
+  ])('a failure at %s: the expired line only past the wait, its own warn once inside it', async (stage, service, source) => {
+    expect(await build(source(60_000))).toBe('');
+    expect(info.mock.calls).toEqual(expiredLine);
+    expect(warn).not.toHaveBeenCalled();
+
+    info.mockClear();
+    warn.mockImplementation(() => { now += 60_000; });
+    expect(await build(source(0))).toBe('');
+    expect(warn.mock.calls).toEqual([[failed, { service, stage, errorType: 'Error', securityEvent: true }]]);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a failure that the service logged writes no line inside the wait', async () => {
+    const logged = async (): Promise<never> => {
+      const error = new Error('logged');
+      markLogged(error);
+      throw error;
+    };
+    expect(await build({ getCountyFips: logged, getCountyRows: logged })).toBe('');
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a stale map stays the only line, also when the clock passes the limit while it is written', async () => {
+    warn.mockImplementation(() => { now += 60_000; });
+    expect(await build(withRows(rows), undefined, 41.8781, -87.6298, mapDate + 15 * DAY)).toBe('');
+    expect(warn.mock.calls).toEqual([
+      ['US Drought Monitor map is stale; omitting the drought line', { service: 'USDM', stage: 'stale', errorType: 'stale' }]
+    ]);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a text finished past the limit, before the timer ran, is shown', async () => {
+    expect(await build(withRows(rows, 60_000))).toContain('Cook County, IL');
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, number, number, string | undefined]>([
+    ['Athens', 37.9838, 23.7275, undefined],
+    ['a US point with the code of Greece', 41.8781, -87.6298, 'gr']
+  ])('%s starts no timer, sends no request and writes no line', async (_name, latitude, longitude, code) => {
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const source = { getCountyFips: vi.fn(async () => '17031'), getCountyRows: vi.fn(async () => rows) };
+    expect(await build(source, code, latitude, longitude)).toBe('');
+    expect(timer).not.toHaveBeenCalled();
+    expect(source.getCountyFips).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+
+    // Control: Chicago starts one.
+    expect(await build(source)).not.toBe('');
+    expect(timer).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, unknown]>([['a number', 5], ['null', null], ['an object', { code: 'us' }]])(
+    'a stored country code that is %s counts as absent',
+    async (_name, code) => {
+      expect(await build(withRows(rows), code)).toContain('Cook County, IL');
+    }
+  );
 });

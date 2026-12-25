@@ -10,6 +10,8 @@ import { handleGetCurrentConditions } from '../../src/handlers/currentConditions
 import type { SnowpackSource } from '../../src/handlers/snowpackSection.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { SnotelService } from '../../src/services/snotel.js';
+import { UsdmService } from '../../src/services/usdm.js';
+import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
 import { logger } from '../../src/utils/logger.js';
 import { parseSnotelData, parseSnotelStations } from '../../src/utils/snowpack.js';
 
@@ -19,12 +21,19 @@ const DATA_BODY: unknown = JSON.parse(text('snotel-data-415-CO-20261129.json'));
 const STATIONS = parseSnotelStations(STATIONS_BODY);
 const COPPER = parseSnotelData(DATA_BODY, '415:CO:SNTL')!;
 
+const CENSUS_BODY = text('census-geographies-chicago.json');
+const DROUGHT_BODY = text('usdm-county-17031.json');
+const COOK_ROWS = parseUsdmCountyRows(DROUGHT_BODY);
+
 const BRECKENRIDGE = { latitude: 39.4817, longitude: -106.0384 };
-/** The day after the newest SNOTEL day of the fixture. */
+const CHICAGO_FIRE = { latitude: 41.8781, longitude: -87.6298, include_fire_weather: true };
+/** The day after the newest SNOTEL day of the fixture, six days after the newest drought map. */
 const NOW_MS = Date.UTC(2026, 10, 30, 15);
 
 const SNOW_HEADING = '\n## Mountain Snowpack (SNOTEL)\n';
 const SNOW_EXPIRED = ['SNOTEL snowpack section omitted: wait expired', { service: 'SNOTEL' }];
+const DROUGHT_TEXT = '**Drought (US Drought Monitor, map of 2026-11-24):** Cook County, IL';
+const DROUGHT_EXPIRED = ['US Drought Monitor line omitted: wait expired', { service: 'USDM' }];
 
 let info: MockInstance;
 let warn: MockInstance;
@@ -141,34 +150,105 @@ describe('snowpack section', () => {
   });
 });
 
-it('a site list that comes after the limit is kept: the next call asks for no list and shows the section', async () => {
-  const service = new SnotelService();
-  const paths: Array<string | undefined> = [];
-  // A transport that obeys the client's own time limit, so that a shorter one would lose the late list.
-  const adapter: AxiosAdapter = (config) =>
+describe('drought line', () => {
+  beforeEach(startClock);
+
+  it.each<[string, object]>([
+    ['the county never answers', { getCountyFips: never, getCountyRows: never }],
+    ['the county takes 8 s and the map data never comes', { getCountyFips: after(8_000, '17031'), getCountyRows: never }]
+  ])('%s: the answer comes at 12 s, without the line', async (_name, usdm) => {
+    const without = await plainAnswer(CHICAGO_FIRE);
+    expect(without).toContain('## Fire Weather');
+    const call = start(CHICAGO_FIRE, { usdm });
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(call.afterMs).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(call).toEqual({ text: without, afterMs: 12_000 });
+    expect(info.mock.calls).toEqual([DROUGHT_EXPIRED]);
+    // The failed gridpoint has a warn of its own; the drought line has none.
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('Drought');
+  });
+
+  it('two requests that end 1 ms before the limit: the line is shown, whole', async () => {
+    const fast = await plainAnswer(CHICAGO_FIRE, { usdm: { getCountyFips: async () => '17031', getCountyRows: async () => COOK_ROWS } });
+    expect(fast).toContain(DROUGHT_TEXT);
+    const call = start(CHICAGO_FIRE, { usdm: { getCountyFips: after(6_000, '17031'), getCountyRows: after(5_999, COOK_ROWS) } });
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(call).toEqual({ text: fast, afterMs: 11_999 });
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('an observation that fails while the county hangs: the error comes at once', async () => {
+    const failure = new ServiceUnavailableError('NOAA', 'NOAA API is currently unavailable');
+    const noaa = { ...noaaFake(), getStations: async (): Promise<never> => { throw failure; } };
+    const call = start(CHICAGO_FIRE, { usdm: { getCountyFips: never, getCountyRows: never }, noaa });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(call.error).toBe(failure);
+    expect(call.afterMs).toBe(0);
+  });
+
+  it('SNOTEL and the county both hang: the two waits run together, so the answer comes at 12 s', async () => {
+    const args = { ...BRECKENRIDGE, include_fire_weather: true };
+    const without = await plainAnswer(args);
+    const call = start(args, {
+      snotel: { getStations: never, getSiteData: never },
+      usdm: { getCountyFips: never, getCountyRows: never }
+    });
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(call).toEqual({ text: without, afterMs: 12_000 });
+    expect(info.mock.calls).toEqual(expect.arrayContaining([SNOW_EXPIRED, DROUGHT_EXPIRED]));
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a first answer that comes after the limit is kept for the next call', () => {
+  /** A transport that obeys the client's own time limit, so that a shorter one would lose the late answer. */
+  const transport = (urls: string[], slow: string, bodies: Record<string, unknown>): AxiosAdapter => (config) =>
     new Promise((resolve, reject) => {
-      paths.push(config.url);
-      const isList = config.url === '/stations';
-      const takes = isList ? 20_000 : 0;
+      const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
+      urls.push(url);
+      const takes = url.includes(slow) ? 20_000 : 0;
       const limit = config.timeout ?? 0;
       if (limit > 0 && limit < takes) {
         setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED', isAxiosError: true })), limit);
         return;
       }
-      setTimeout(() => resolve({ data: isList ? STATIONS_BODY : DATA_BODY, status: 200, statusText: 'OK', headers: {}, config }), takes);
+      const data = Object.entries(bodies).find(([part]) => url.includes(part))?.[1];
+      setTimeout(() => resolve({ data, status: 200, statusText: 'OK', headers: {}, config }), takes);
     });
-  (service as unknown as { client: { defaults: { adapter: AxiosAdapter } } }).client.defaults.adapter = adapter;
-  startClock();
+  type Client = { defaults: { adapter: AxiosAdapter } };
 
-  const first = start(BRECKENRIDGE, { snotel: service });
-  await vi.advanceTimersByTimeAsync(12_000);
-  expect(first.afterMs).toBe(12_000);
-  expect(first.text).not.toContain(SNOW_HEADING);
-  await vi.advanceTimersByTimeAsync(9_000);
+  it.each<[string, string, string, Record<string, unknown>, (urls: string[]) => Sources]>([
+    ['the SNOTEL site list', '/stations', SNOW_HEADING, BRECKENRIDGE, (urls) => {
+      const service = new SnotelService();
+      (service as unknown as { client: Client }).client.defaults.adapter =
+        transport(urls, '/stations', { '/stations': STATIONS_BODY, '/data': DATA_BODY });
+      return { snotel: service };
+    }],
+    ['the county of the drought line', 'census.gov', DROUGHT_TEXT, CHICAGO_FIRE, (urls) => {
+      const service = new UsdmService();
+      const clients = service as unknown as { censusClient: Client; usdmClient: Client };
+      const adapter = transport(urls, 'census.gov', { 'census.gov': CENSUS_BODY, 'unl.edu': DROUGHT_BODY });
+      clients.censusClient.defaults.adapter = adapter;
+      clients.usdmClient.defaults.adapter = adapter;
+      return { usdm: service };
+    }]
+  ])('%s', async (_name, slow, shown, args, build) => {
+    const urls: string[] = [];
+    // The service is built on the real clock: its cache has a clean-up timer.
+    const sources = build(urls);
+    startClock();
 
-  const second = start(BRECKENRIDGE, { snotel: service });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(second.afterMs).toBe(0);
-  expect(second.text).toContain(SNOW_HEADING);
-  expect(paths.filter((path) => path === '/stations')).toHaveLength(1);
+    const first = start(args, sources);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(first.afterMs).toBe(12_000);
+    expect(first.text).not.toContain(shown);
+    await vi.advanceTimersByTimeAsync(9_000);
+
+    const second = start(args, sources);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.afterMs).toBe(0);
+    expect(second.text).toContain(shown);
+    expect(urls.filter((url) => url.includes(slow))).toHaveLength(1);
+  });
 });
