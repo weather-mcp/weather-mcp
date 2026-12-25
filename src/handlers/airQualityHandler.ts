@@ -38,6 +38,7 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
+import { isReadable } from '../utils/unfinishedDay.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 interface AirQualityArgs {
@@ -696,8 +697,10 @@ function formatHourlyForecast(
   // Skip hours before the reading. ISO local timestamps compare lexicographically. Over a clock change the instants
   // decide: the reading stands in the offset of the answer, and one hour comes twice.
   const clockHour = localHourOf(nowMs, timezone);
-  const nowHour = currentTime.slice(0, 13);
-  const readingMs = typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
+  // A reading whose time does not exist (30 February) cuts nothing: the hour of the server decides alone.
+  const readable = isReadable(currentTime, 'YYYY-MM-DDTHH:MM');
+  const nowHour = readable ? currentTime.slice(0, 13) : clockHour ?? '';
+  const readingMs = readable && typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
   let startIdx = firstHourNotOver(placeHours, readingMs, localHourOf(readingMs, timezone))
     ?? Math.max(0, times.findIndex((t) => t.slice(0, 13) >= nowHour));
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
