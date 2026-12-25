@@ -130,9 +130,11 @@ describe('what does not change', () => {
     expect((await post(headers as Record<string, string>, body)).status).toBe(status);
   });
 
-  it.each<[string, () => Error]>([
+  it.each<[string, () => unknown]>([
     ['with a 4xx status', () => Object.assign(new Error('ours'), { status: 404 })],
-    ['that is a TypeError', () => new TypeError('ours')]
+    ['that is a TypeError', () => new TypeError('ours')],
+    ['with a type and a 5xx status', () => Object.assign(new Error('ours'), { type: 'ours', status: 503 })],
+    ['that is no object', () => 'ours']
   ])('an error of ours %s stays a 500', async (_name, make) => {
     createServer = () => { throw make(); };
     expect(await post({}, LIST_TOOLS)).toEqual({ status: 500, body: answer(-32603, 'Internal server error') });
