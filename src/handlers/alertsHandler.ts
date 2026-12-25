@@ -17,14 +17,16 @@
  *     (see .devdocs/archive/completed/plan-national-cap-alerts.md D1),
  *   Philippines / Solomon Islands / Turks and Caicos Islands / Botswana /
  *     Belize / Madagascar / Nigeria / Costa Rica / Ecuador / Panama / Paraguay /
- *     Libya / Qatar / Bahrain / Tanzania → their national CAP feeds (PAGASA, Solomon
+ *     Libya / Qatar / Bahrain / Tanzania / Cameroon / Egypt → their national CAP feeds (PAGASA, Solomon
  *     Islands Meteorological Service, TCI Emergency Alerts, Botswana Department
  *     of Meteorological Services, National Meteorological Service of Belize,
  *     Météo Madagascar, NiMet, IMN, INAMHI, IMHPA, DMH-DINAC, Libyan National
  *     Meteorological Center, Qatar Civil Aviation Authority, Bahrain
- *     Meteorological Directorate, Tanzania Meteorological Authority), listed at
+ *     Meteorological Directorate, Tanzania Meteorological Authority, Cameroon National
+ *     Meteorology Department, Egyptian Meteorological Authority), listed at
  *     country level, because the areas they draw leave out places that their
- *     warnings name, or (Libya, Tanzania) were not measured and so are not trusted,
+ *     warnings name, or (Libya, Tanzania, Cameroon,
+ *     Egypt) were not measured and so are not trusted,
  *   Japan → JMA's disaster-prevention XML feed, matched to the requested point
  *     by a committed class10 area geometry artifact (src/data/jmaAreas.ts),
  *   elsewhere → the optional keyed Google Weather API fallback when a
@@ -364,7 +366,8 @@ export async function handleGetAlerts(
   // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico, Colombia,
   //     Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
   //     the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria,
-  //     Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania):
+  //     Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania,
+  //     Cameroon, Egypt):
   //     keyless jurisdictional authorities, so they sit ahead of Google exactly as
   //     NOAA/ECCC/MeteoAlarm do. Unlike Europe many of these carry polygon geometry
   //     that can be used, so warnings are matched to the requested point; the rest
@@ -1252,7 +1255,7 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
  * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
  * the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica,
- * Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania) — the
+ * Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt) — the
  * fifth CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
  * Google ones rather than forking them.
  *
@@ -1264,14 +1267,14 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * caveat Europe gets, because dropping it would be a fabricated all-clear.
  * The Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana,
  * Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya,
- * Qatar, Bahrain and Tanzania always take that block: their geometry is skipped on purpose
+ * Qatar, Bahrain, Tanzania, Cameroon and Egypt always take that block: their geometry is skipped on purpose
  * (`polygonSource: 'none'`), because the areas they draw leave out places that
  * their warnings name, so a point outside every ring could still be under a
- * warning. The areas of Libya and Tanzania were not measured, so they are not
+ * warning. The areas of Libya, Tanzania, Cameroon and Egypt were not measured, so they are not
  * trusted either.
  *
- * A feed with `languageFeeds` (the Turks and Caicos Islands, Qatar, Bahrain and
- * Tanzania) is read in several language editions, and a warning can be in force
+ * A feed with `languageFeeds` (the Turks and Caicos Islands, Qatar, Bahrain,
+ * Tanzania, Cameroon and Egypt) is read in several language editions, and a warning can be in force
  * in one of them only. An edition that could not be read is named under the header and takes the ✅ away,
  * because a warning sent only there is missing from this answer. Where the feed
  * also sets `matchTranslations`, messages that are safely the same warning
@@ -1290,6 +1293,10 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * nothing for the point gives no ✅: it says that this is not an all-clear, and why.
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
+ *
+ * A feed with `withholdAllClear` (Cameroon, Egypt) never gives a ✅ for any place. Its sentence is printed once in every
+ * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
+ * the header, also above a list of warnings, which must not look complete either.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
@@ -1415,8 +1422,24 @@ async function handleNationalCapAlerts(
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
+  // Why no answer of this feed is an all-clear. It is printed once: in the scope line where everything
+  // was read and nothing is listed, else in the note under the header.
+  const withheldReason = feed?.withholdAllClear;
+  const emptyAndFullyRead =
+    matched.length === 0 &&
+    countryLevel.length === 0 &&
+    naming.length === 0 &&
+    !showUndrawn &&
+    !indexTrimmed &&
+    unavailableCount === 0 &&
+    unreadLanguages.length === 0 &&
+    uncertainEndCount === 0;
+
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
+  if (withheldReason !== undefined && !emptyAndFullyRead) {
+    output += `⚠️ *${withheldReason} This is not a complete list.*\n\n`;
+  }
   // Set where the line about corrected times is printed; the footer reads it.
   let saysTimesCorrected = false;
 
@@ -1556,7 +1579,8 @@ async function handleNationalCapAlerts(
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
     // every language edition, no uncertain end), nothing covers this point. The
     // scope line says what was actually checked. The ✅ still goes at a
-    // place that the feed is not seen to serve (`unservedAlertPlace`).
+    // place that the feed is not seen to serve (`unservedAlertPlace`), and everywhere for a feed
+    // whose empty list proves nothing (`withholdAllClear`).
     if (showUndrawn) {
       // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
       // apply here: no ✅ while any is in force, and each is listed.
@@ -1570,8 +1594,14 @@ async function handleNationalCapAlerts(
         output += namedAs !== undefined && naming.length > 0
           ? namingHeadline(naming.length, namedAs) + joinedLine
           : unservedPlaceHeadline('weather alert');
-        output += `*Checked against ${checkedAgainst} — ${scope}. ${unserved.reason}*\n\n`;
+        // With a warning listed by name, the reason of the feed is in the note under the header.
+        const reasons = withheldReason === undefined || !emptyAndFullyRead ? unserved.reason : `${unserved.reason} ${withheldReason}`;
+        output += `*Checked against ${checkedAgainst} — ${scope}. ${reasons}*\n\n`;
         appendNamingOnly();
+      } else if (withheldReason !== undefined) {
+        const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
+        output += unservedPlaceHeadline('weather alert');
+        output += `*Checked against ${checkedAgainst} — ${scope}. ${withheldReason}*\n\n`;
       } else {
         const scope = warnings.length > 0 ? `${othersScope}, none covering this point` : quiet;
         output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
@@ -2904,7 +2934,7 @@ function notCoveredResult(
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
   output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and `;
-  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
+  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
   if (reverseLookupFailed) {

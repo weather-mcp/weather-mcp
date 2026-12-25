@@ -100,16 +100,16 @@ same length, counted from when it starts, so it never takes on the deadline of
 whichever call started it. Each call still answers within its own budget: a call
 whose budget runs out first gets that service's timed-out message, while the
 request goes on for the other calls and fills the cache. The alert feeds of
-India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain and Tanzania are the one exception to "timed-out
+India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon and Egypt are the one exception to "timed-out
 message": a call whose budget ends while a feed is loading gets the alerts
 loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-warning from Nigeria, Thailand, the Solomon Islands or Tanzania whose expiry is not after
+warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon or Egypt whose expiry is not after
 its own issue time is counted as could-not-be-loaded for 24 hours after that
 issue time, and the answer shows no ✅ anywhere in that country. These publishers
-have sent new warnings with a wrong date, often that of an earlier warning, and
+(except Egypt so far) have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
@@ -123,8 +123,9 @@ during a refusal makes it last longer. The warnings that it did not ask for are 
 as could-not-be-loaded too, and the answer says when to ask again. It is not an error
 result.
 
-Four countries have one feed for each language: the Turks and Caicos Islands (English, Haitian
-Creole and Spanish), Qatar and Bahrain (English and Arabic) and Tanzania (English and Swahili).
+Six countries have one feed for each language: the Turks and Caicos Islands (English, Haitian
+Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili)
+and Cameroon (French and English).
 When some of a country's feeds cannot be read, for any reason, `get_alerts` and the alerts
 section of `get_weather_summary` still answer from the others. It is not an error result. The
 answer shows no ✅, and one line names each language that is missing:
@@ -142,8 +143,12 @@ Checked against TCI Emergency Alerts service's public CAP feeds in English and S
 ```
 
 The next call tries the missing feed again. Only when every feed of the country fails is the call an error,
-with the message for the English feed, for example
+with the message for the main feed (French in Cameroon, English in the other five), for example
 `TCI Emergency Alerts service alert feed returned status 404`.
+
+The answers for Cameroon and Egypt have no ✅ even when both feeds were read and hold no warning. Cameroon
+ends some warnings hours before their own text does, and Egypt sends few warnings through its feeds. The
+answer says so. It is not an error result.
 
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
 connection that does not open within 5 seconds fails at 5 seconds with that service's timed-out
@@ -1293,7 +1298,7 @@ and it is not retried, because the same request would get the same answer. On a 
 One exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer
 there gives the partial answer described in [Wildfire (NIFC) Errors](#wildfire-nifc-errors), which says
 that fires may be missing and is not an all-clear. One language feed of a country that has several
-(the Turks and Caicos Islands, Qatar, Bahrain, Tanzania) that is too large also gives a partial answer, described under [NOAA API Errors](#noaa-api-errors): it names the
+(the Turks and Caicos Islands, Qatar, Bahrain, Tanzania, Cameroon, Egypt) that is too large also gives a partial answer, described under [NOAA API Errors](#noaa-api-errors): it names the
 language and is not an all-clear. For the Netherlands, a short list that is too large is an error, and one warning
 document that is too large adds 1 to the number of entries that could not be read.
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave

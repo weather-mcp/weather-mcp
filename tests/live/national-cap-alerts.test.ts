@@ -6,7 +6,8 @@
  * Meteorological Services, National Meteorological Service of Belize, Météo Madagascar and
  * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay, the
  * Libyan National Meteorological Center, and the Qatar Civil Aviation Authority, the Bahrain
- * Meteorological Directorate and the Tanzania Meteorological Authority (two language feeds each) — see
+ * Meteorological Directorate, the Tanzania Meteorological Authority, the Cameroon National Meteorology
+ * Department and the Egyptian Meteorological Authority (two language feeds each) — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -48,11 +49,12 @@
  * age of the newest entry reads high.
  *
  * **Publishers with several language feeds.** Turks and Caicos (English, Haitian Creole `ht`, Spanish
- * `es`), Qatar and Bahrain (English, Arabic `ar`) and Tanzania (English, Swahili `sw`) send each language
- * through a feed of its own. The document loop reads each edition alone, from a copy of the shipped entry
- * with that edition's index, path prefix and language, so a shape fault in one fails by its own name. One
- * more test per country reads the joined `getWarnings`; it skips when the result names an unread edition,
- * because the edition cases already read each edition's index and documents.
+ * `es`), Qatar, Bahrain and Egypt (English, Arabic `ar`), Tanzania (English, Swahili `sw`) and Cameroon
+ * (French `fr`, English) send each language through a feed of its own. The document loop reads each
+ * edition alone, from a copy of the shipped entry with that edition's index, path prefix and language, so
+ * a shape fault in one fails by its own name. One more test per country reads the joined `getWarnings`; it skips when the result names an unread edition,
+ * because the edition cases already read each edition's index and documents. Cameroon has a third feed, in
+ * Hausa, that the server does not read, because it is empty. The last test fails when it lists a message.
  *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
@@ -90,14 +92,14 @@ import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
-/** The twenty-four national CAP feeds this file smoke-tests. */
+/** The twenty-six national CAP feeds this file smoke-tests. */
 const FEED_CODES = [
   'in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng',
-  'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz'
+  'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg'
 ] as const;
 
 /** The feeds read in several language editions. */
-const EDITION_CODES = ['tc', 'qa', 'bh', 'tz'] as const;
+const EDITION_CODES = ['tc', 'qa', 'bh', 'tz', 'cm', 'eg'] as const;
 
 /** The feeds that leave `senderName` out, because the publisher puts a person or an account there. */
 const OMITS_SENDER_NAME: ReadonlySet<string> = new Set(['tc', 'bh']);
@@ -108,7 +110,7 @@ const OMITS_SENDER_NAME: ReadonlySet<string> = new Set(['tc', 'bh']);
  * from the parsed documents (see `SHARED_BUCKET_LANGUAGE`).
  */
 const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
-  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz'
+  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg'
 ]);
 
 /**
@@ -149,7 +151,7 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  */
 const CAP_SMOKE_MAX_ENTRIES = {
   co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20, sb: 40, tc: 20, bw: 20, bz: 40, mg: 40, ng: 30,
-  cr: 20, ec: 60, pa: 40, py: 40, ly: 40, qa: 20, bh: 30, tz: 40
+  cr: 20, ec: 60, pa: 40, py: 40, ly: 40, qa: 20, bh: 30, tz: 40, cm: 20, eg: 40
 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
@@ -159,6 +161,7 @@ const CAP_SMOKE_MAX_ENTRIES = {
 // bw, bz, mg and ng: 5, 13, 10 and 6 entries on 2026-12-16.
 // cr, ec, pa, py and ly: 4, 16, 8, 7 and 10 items on 2026-12-16.
 // qa, bh and tz, for each edition: 4 + 4, 5 + 6 and 1 + 10 items on 2026-12-21.
+// cm and eg, for each edition: 1 + 2 and 10 + 0 items on 2026-12-25.
 
 /**
  * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
@@ -635,10 +638,12 @@ const DOCUMENT_CASES: DocumentCase[] = [
   })),
   ...editionCases('qa'),
   ...editionCases('bh'),
-  ...editionCases('tz')
+  ...editionCases('tz'),
+  ...editionCases('cm'),
+  ...editionCases('eg')
 ];
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain and Tanzania (two editions each) freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon and Egypt (two editions each) freshness and document path (fan-out guarded, tolerant of network flake)', () => {
   for (const { label, cc, service: makeService, language } of DOCUMENT_CASES) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${label}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
@@ -888,5 +893,40 @@ describe('National CAP alerts — the language editions joined (tolerant of netw
     if (result.warnings.length === 0) {
       console.log(`National CAP warnings (${cc}, joined) list is empty right now.`);
     }
+  });
+});
+
+describe('National CAP alerts — the Cameroonian feed that is not read (tolerant of network flake)', () => {
+  it('the Hausa feed lists no message', async (ctx) => {
+    const service = new NationalCapService({
+      feeds: {
+        cm: {
+          ...NATIONAL_CAP_FEEDS.cm,
+          indexUrl: 'https://cap-sources.s3.amazonaws.com/cm-meteo-ha/rss.xml',
+          allowedPathPrefixes: ['/cm-meteo-ha/'],
+          languageFeeds: undefined,
+          languageName: undefined
+        }
+      }
+    });
+    let result: IndexSmokeResult;
+    try {
+      result = await service.getIndex('cm');
+    } catch (err) {
+      if (isTransportFailure(err)) {
+        skipUnverified(
+          ctx,
+          `National CAP (cm, Hausa) index: transport failure (${err instanceof Error ? err.message : String(err)})`
+        );
+      } else {
+        throw err;
+      }
+    }
+    console.log(`National CAP index (cm, Hausa): ${result.entries.length} entries, dropped=${result.dropped}`);
+    // Content on purpose, the one exception to G33: the server leaves this feed out because it is empty.
+    expect(
+      result.entries.length + result.dropped,
+      'the unread Hausa feed of Cameroon is in use again: a warning sent only there is missing from the answer'
+    ).toBe(0);
   });
 });

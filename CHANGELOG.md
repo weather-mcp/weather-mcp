@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official warnings for Cameroon and Egypt.** `get_alerts` and `get_weather_summary` now read the warnings of Cameroon's National Meteorology Department (French and English) and of the Egyptian Meteorological Authority (English and Arabic). Both languages are read, because a warning is sometimes sent in one of them only. All warnings in force are listed for the whole country, with their text as issued. Neither country ever gets a ✅. Cameroon ends some warnings hours before their own text does, and Egypt sends few warnings this way, so the answer says that an empty list is not an all-clear, and why.
+
+### Fixed
+
+- **National warnings at the time limit.** A slow national warning list has 40 seconds to load. When the server was busy at the end of that time, it could still ask for one more warning document. It now looks at the clock before it takes up another document, and counts what it did not read as not loaded, as before.
+
 ## [1.107.1] - 2026-12-25
 
 ### Fixed

@@ -461,6 +461,9 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-24 on the built dist with get_marine_conditions' description promising one line of advice
  * and no safety assessment (plan-small-faults-1224): basic 14,974 and standard 23,895 unchanged (the tool is in
  * neither), full 41,945 (`all` the same), 42 bytes longer. Budgets unchanged: `full` keeps 55 bytes of headroom.
+ * Re-measured 2026-12-25 on the built dist with get_alerts' description naming Cameroon and Egypt and a shorter
+ * sentence about the Google key (plan-more-national-warnings): basic 14,952, standard 23,873, full 41,923
+ * (`all` the same), each 22 bytes shorter. Budgets unchanged: `basic` keeps 48 bytes of headroom and `full` 77.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

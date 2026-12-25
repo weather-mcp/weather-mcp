@@ -485,12 +485,12 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       });
     });
 
-    it('only ph and the twelve later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
-      const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz'];
+    it('only ph and the fourteen later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
+      const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
         expect(feed.omitSenderName, code).toBe(['tc', 'bh'].includes(code) ? true : undefined);
         expect(feed.matchTranslations, code).toBe(['tc', 'bh'].includes(code) ? true : undefined);
-        if (!['tc', 'qa', 'bh', 'tz'].includes(code)) expect([feed.languageFeeds, feed.languageName], code).toEqual([undefined, undefined]);
+        if (!['tc', 'qa', 'bh', 'tz', 'cm', 'eg'].includes(code)) expect([feed.languageFeeds, feed.languageName], code).toEqual([undefined, undefined]);
         if (laterInBucket.includes(code)) continue;
         // The area text of Turks and Caicos names the whole territory, and the description names the part.
         expect(feed.descriptionAtStandard, code).toBe(code === 'tc' ? true : undefined);

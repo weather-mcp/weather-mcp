@@ -54,7 +54,9 @@
  * HTTPS host/path allowlist before it is fetched; redirects are not followed
  * (a 3xx is an error); the response size is bounded at the transport as well
  * as after reading. Each feed has a request-start limiter consulted before
- * *every* request, and a whole refresh is bounded by a deadline.
+ * *every* request, and a whole refresh is bounded by a deadline. The clock judges it as well as the
+ * timer: after it no further document or polygon is taken up, also when the timer is late. A request
+ * already waiting in the limiter, or in a retry, can still start a little later.
  *
  * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
  * index entries whose stamp is provably older than that, measured from the
@@ -131,6 +133,11 @@
  * fresh, and it is never written into the cached list or the refresh's progress.
  * On such a feed a warning whose `expires` names no certain moment is listed, and `readView` counts it in
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
+ *
+ * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
+ * (a publisher that sends few warnings, or ends some before their own text does). The rule is in the renderer (`handleNationalCapAlerts`). This
+ * service does not read the field and still reports what it read: a full list is never called trimmed
+ * or unread to get the same effect.
  *
  * **Unreadable status.** A warning whose CAP `status` is none of the five words can be real or a test,
  * so it is not shown and, on every feed, counts unavailable for as long as it would be in force
@@ -836,6 +843,85 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // 2 of the 580 documents of 2025 and 2026, one in each language, are new warnings that expired before
     // they were sent.
     discloseImpossibleExpiry: true
+  },
+  cm: {
+    name: 'Cameroon',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/cm-meteo-fr/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas were not tested against towns, so they are not trusted. The area text can be wrong
+    // too: one warning for the West had the area "Adamawa, East, Center and South".
+    polygonSource: 'none',
+    preferLanguage: 'fr',
+    publisher: 'Cameroon National Meteorology Department',
+    attribution: 'Cameroon National Meteorology Department, via its public CAP feed (public domain)',
+    // As for `bw`, here and in the row below: the WMO register lists the exact index URL of each edition, and
+    // the path prefix is the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/cm-meteo-fr/'],
+    // Neither language is complete: in 2025 and 2026 a warning was in force in English only for 146 hours, and
+    // in French only for 1,058 (read 2026-12-25). `matchTranslations` is left out: two pairs have equal times,
+    // and one of them has the hazard code of another event. The register names a third feed, in Hausa
+    // (`cm-meteo-ha`), which has held nothing since July 2022, so it is not read.
+    languageName: 'French',
+    languageFeeds: [
+      {
+        language: 'en',
+        languageName: 'English',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/cm-meteo-en/rss.xml',
+        allowedPathPrefixes: ['/cm-meteo-en/']
+      }
+    ],
+    // Public domain. Largest document 7 KB, longest ring 163 points and no stated request rate, so no window,
+    // bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text can name other regions than the description does.
+    descriptionAtStandard: true,
+    // One of the 128 documents is a new warning that expired before it was sent (2025-05-17).
+    discloseImpossibleExpiry: true,
+    // In 4 of the 128 the text says "the next 24 hours" (or 12) and `expires` is 6.6 to 9.5 hours after `sent`
+    // (2026-02-18, 02-21, 06-05 and 06-07). The server follows `expires`, so an empty list can hide a warning
+    // that still holds.
+    withholdAllClear:
+      'The Cameroon National Meteorology Department ends some warnings in this feed hours before their own text does, so a warning can be missing here.'
+  },
+  eg: {
+    name: 'Egypt',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/eg-ema-en/rss.xml',
+    indexKind: 'rss',
+    // As for `cm`: not tested, so not trusted. The area text can be only "Most parts of Egypt".
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Egyptian Meteorological Authority',
+    attribution: 'Egyptian Meteorological Authority, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/eg-ema-en/'],
+    // A warning was in force in Arabic only for 350 hours of 2025 and 2026 (read 2026-12-25).
+    // `matchTranslations` is left out: no pair has equal times, because each edition is typed by hand.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ar',
+        languageName: 'Arabic',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/eg-ema-ar/rss.xml',
+        allowedPathPrefixes: ['/eg-ema-ar/']
+      }
+    ],
+    // Public domain. 30 documents of 5 KB at most, longest ring 26 points and no stated request rate, so no
+    // window, bound or rate is set. Some Arabic ones of January 2025 and
+    // January 2026 have the summer label +03:00, so they ended one hour early. All since February 2026 have
+    // +02:00.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is broad, and the description names the places and the days.
+    descriptionAtStandard: true,
+    // None of the 30 documents expired before it was sent. Set all the same: each edition is typed by hand, and
+    // a warning with such a fault must be counted, not dropped without a word.
+    discloseImpossibleExpiry: true,
+    // The feed was silent from 2026-03-13 to 2026-07-30 and from 2026-08-12 to 2026-12-12, so its silence
+    // does not show that nothing is in force.
+    withholdAllClear:
+      'The Egyptian Meteorological Authority sends few warnings through this feed, so a warning can be missing here.'
   }
 };
 
@@ -1881,6 +1967,10 @@ export class NationalCapService {
     const deadlineMs = REFRESH_DEADLINE_MS;
     const refreshStartedAt = performance.now();
     const refreshRemainingMs = (): number => deadlineMs - (performance.now() - refreshStartedAt);
+    // A timer can run late (a busy event loop), so the clock decides whether new work may start and
+    // whether a cut list may be cached (G293). A result that has arrived is judged by the flag alone:
+    // a warning that has loaded is shown, not thrown away.
+    const refreshOver = (): boolean => deadlinePassed || refreshRemainingMs() <= 0;
 
     const deadline = new Promise<void>(resolve => {
       timer = setTimeout(() => {
@@ -2025,7 +2115,7 @@ export class NationalCapService {
           }
         },
         deadline,
-        () => deadlinePassed,
+        refreshOver,
         fanOut
       );
 
@@ -2073,7 +2163,7 @@ export class NationalCapService {
             );
           },
           deadline,
-          () => deadlinePassed,
+          refreshOver,
           fanOut
         );
 
@@ -2105,7 +2195,7 @@ export class NationalCapService {
       // hide a recovered feed for the alerts TTL; before late retries were taken the same refresh
       // ended in an uncached error and the next call read the feed again. It is not cached.
       const cutAfterRetryRead =
-        progress.indexReadOnRetry && deadlinePassed && progress.settled.size < progress.entryCount;
+        progress.indexReadOnRetry && refreshOver() && progress.settled.size < progress.entryCount;
       // A list whose own answer is the empty-view refusal is not cached either: a cached refusal
       // would hide a recovered feed for the alerts TTL. The next call reads the index again, as it
       // does after a parse-time refusal. `readView` below throws for the same list and instant.
