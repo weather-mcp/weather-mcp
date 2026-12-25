@@ -35,7 +35,8 @@ export const OFFICE_STATION_BUDGET_MS = 6_000;
  * Time of the tool call that the office step and the reads of its stations leave alone: the whole
  * timeout of one fallback request, so a slow model answer that worked without this step still
  * arrives, and one more attempt for a retry or a later section (G220). With an `API_TIMEOUT_MS` of
- * 50 s or more nothing is left for the step, and it is skipped.
+ * 50 s or more nothing is left for the step, and it is skipped. A caller with no fallback
+ * (`source: "noaa"`) passes a reserve of 0 instead.
  */
 export const OFFICE_STATION_RESERVE_MS = CacheConfig.apiTimeoutMs + MIN_RETRY_ATTEMPT_MS;
 

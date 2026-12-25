@@ -98,6 +98,7 @@ import {
   noOfficeReadingError,
   officeStationsUnreadableError
 } from '../utils/noaaProductFailure.js';
+import { hasText } from '../utils/noaaForecastPeriod.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
@@ -320,7 +321,9 @@ export async function handleGetCurrentConditions(
           prefs,
           acisService,
           droughtPromise,
-          resolved.country_code
+          resolved.country_code,
+          // A forced source has no fallback to leave time for
+          requestedSource === 'noaa' ? 0 : undefined
         );
       } catch (error) {
         // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -612,6 +615,9 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
   return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
 }
 
+/** Half of 0.01 in, the smallest amount a US station can report. NWS sometimes sends a trace as 0.1 mm. */
+const TRACE_BELOW_MM = 0.127;
+
 /**
  * One line of the NOAA path's Recent Precipitation section, or an empty string
  * when the report holds no usable amount for the period.
@@ -619,7 +625,8 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
  * An amount that would print as 0 reads `trace`. A US station sends no value
  * when it was dry; for a trace it sends `P0000` (last hour) or `60000` (3 and
  * 6 hours), and the NWS API turns both into 0. The test is on the number as it
- * prints in the caller's unit, so an amount too small to show is a trace too.
+ * prints in the caller's unit, so an amount too small to show is a trace too,
+ * and so is one under TRACE_BELOW_MM, which no station can measure.
  */
 function formatObservedPrecipitation(
   label: string,
@@ -630,7 +637,7 @@ function formatObservedPrecipitation(
   if (typeof value !== 'number') return '';
   const mm = quantity?.unitCode?.includes('mm') ? value : value * 25.4;
   if (!Number.isFinite(mm) || mm < 0) return '';
-  const amount = precipitationDisplayValue(mm, prefs) === 0 ? 'trace' : formatPrecipFromMm(mm, prefs);
+  const amount = mm < TRACE_BELOW_MM || precipitationDisplayValue(mm, prefs) === 0 ? 'trace' : formatPrecipFromMm(mm, prefs);
   return `**${label}:** ${amount}\n`;
 }
 
@@ -648,7 +655,8 @@ async function formatNOAACurrentConditions(
   prefs: UnitPreferences,
   acisService?: AcisService,
   droughtLine?: Promise<string>,
-  countryCode?: string
+  countryCode?: string,
+  fallbackReserveMs: number = OFFICE_STATION_RESERVE_MS
 ): Promise<string> {
   // One station-list fetch drives the freshness loop, the substitution note,
   // and the timezone — replacing the old getCurrentConditions wrapper call
@@ -656,13 +664,13 @@ async function formatNOAACurrentConditions(
   const stations = await noaaService.getStations(latitude, longitude);
 
   // An empty list is a fault at NWS (a list that failed or was damaged has thrown above). The forecast
-  // office's own stations near the point stand in for it. The caller's fallback is always possible
-  // here, so these stations must earn their place: only a fresh report with a temperature is shown,
-  // never the last resorts that a normal list allows, and their reads leave the fallback its time.
+  // office's own stations near the point stand in for it. These stations must earn their place: only a fresh report with a temperature is
+  // shown, never the last resorts that a normal list allows. With `source: "auto"` a fallback can follow,
+  // so their reads leave it its time; with `source: "noaa"` none can, and the caller passes a reserve of 0.
   const fromOffice = stations.features.length === 0;
   let listed: readonly ListedStation[] = stations.features;
   if (fromOffice) {
-    const office = await noaaService.getOfficeStations(latitude, longitude);
+    const office = await noaaService.getOfficeStations(latitude, longitude, fallbackReserveMs);
     if (office.stations.length === 0) {
       throw office.failed ? officeStationsUnreadableError() : noNearbyStationError();
     }
@@ -765,7 +773,7 @@ async function formatNOAACurrentConditions(
   // A nested budget replaces the outer one, so each read takes the smaller of the two.
   const officeReadsEndAt = fromOffice
     ? performance.now() +
-      Math.min(OFFICE_STATION_BUDGET_MS, (remainingToolBudgetMs() ?? Infinity) - OFFICE_STATION_RESERVE_MS)
+      Math.min(OFFICE_STATION_BUDGET_MS, (remainingToolBudgetMs() ?? Infinity) - fallbackReserveMs)
     : undefined;
   const readInTime = async (stationId: string): Promise<StationReport | null> => {
     if (officeReadsEndAt === undefined) {
@@ -1055,7 +1063,7 @@ async function formatNOAACurrentConditions(
   output += `\n`;
 
   // Main conditions
-  if (props.textDescription) {
+  if (hasText(props.textDescription)) {
     output += `**Conditions:** ${props.textDescription}\n`;
   }
 
@@ -1880,17 +1888,19 @@ function describeMetarWeather(wxString: string): string {
   const groups = wxString.trim().split(/\s+/).filter(Boolean);
 
   const described = groups.map(group => {
-    // `+` is not an intensity here: `+FC` is the code for a tornado or a waterspout.
-    if (group === '+FC') return 'tornado or waterspout';
+    // No sign is an intensity before `FC`: `+FC` is the code for a tornado or a waterspout, and
+    // no code means a light funnel cloud.
+    const funnelFirst = /^[+-](?:VC)?FC/.test(group);
+    const tornado = funnelFirst && group.startsWith('+');
 
     let rest = group;
     const qualifiers: string[] = [];
 
     if (rest.startsWith('-')) {
-      qualifiers.push('light');
+      if (!funnelFirst) qualifiers.push('light');
       rest = rest.slice(1);
     } else if (rest.startsWith('+')) {
-      qualifiers.push('heavy');
+      if (!funnelFirst) qualifiers.push('heavy');
       rest = rest.slice(1);
     }
     if (rest.startsWith('VC')) {
@@ -1903,6 +1913,9 @@ function describeMetarWeather(wxString: string): string {
       const code = rest.slice(i, i + 2);
       if (code.length < 2) break;
       parts.push(METAR_WEATHER_CODES[code] ?? code);
+    }
+    if (tornado) {
+      parts.splice(0, 1, parts.length > 1 ? 'tornado or waterspout with' : 'tornado or waterspout');
     }
 
     if (parts.length === 0) return group;
@@ -1923,7 +1936,12 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   const clouds = pick.observation.clouds;
   if (!clouds || clouds.length === 0) return undefined;
 
-  const layers = clouds.map(layer => {
+  const layers = clouds.flatMap(layer => {
+    if (!hasText(layer?.cover)) {
+      return layer?.base != null && Number.isFinite(layer.base)
+        ? [`Cloud at ${formatHeightFromFt(layer.base, prefs)} (cover not given)`]
+        : [];
+    }
     const description = METAR_CLOUD_COVER[layer.cover] ?? layer.cover;
     // `base` is feet AGL — verified against the raw text (SCT110 -> 11000).
     return layer.base != null && Number.isFinite(layer.base)
@@ -2155,7 +2173,7 @@ async function formatMetarCurrentConditions(
     output += `**Sky:** ${sky}\n`;
   }
 
-  if (obs.wxString) {
+  if (hasText(obs.wxString)) {
     output += `**Weather:** ${describeMetarWeather(obs.wxString)}\n`;
   }
 

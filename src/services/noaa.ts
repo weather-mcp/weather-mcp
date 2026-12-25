@@ -775,15 +775,19 @@ export class NOAAService {
    * Two small requests, `/offices/{cwa}` and `/stations?id=…`, and the parsed list of the office is
    * kept 24 hours under the office's code. Distances are worked out for each call. A garnish step in
    * front of a contract: it never rejects, never retries, takes at most 6 s in all, and is skipped
-   * when that would leave the caller's fallback short of time (`OFFICE_STATION_RESERVE_MS`). A
-   * failure is one log line with no place, office or station in it. An answer with members that
+   * when that would leave the caller's fallback short of time (`OFFICE_STATION_RESERVE_MS`;
+   * a caller with no fallback passes 0). A failure is one log line with no place, office or station in it. An answer with members that
    * cannot be read gives the others, is not kept, and counts as failed when none of them is near.
    */
-  async getOfficeStations(latitude: number, longitude: number): Promise<OfficeStations> {
+  async getOfficeStations(
+    latitude: number,
+    longitude: number,
+    fallbackReserveMs: number = OFFICE_STATION_RESERVE_MS
+  ): Promise<OfficeStations> {
     const remaining = remainingToolBudgetMs();
     const budgetMs = remaining === undefined
       ? OFFICE_STATION_BUDGET_MS
-      : Math.min(OFFICE_STATION_BUDGET_MS, remaining - OFFICE_STATION_RESERVE_MS);
+      : Math.min(OFFICE_STATION_BUDGET_MS, remaining - fallbackReserveMs);
     if (budgetMs <= 0) {
       return this.officeStationsFailed({ reason: 'no time left' });
     }

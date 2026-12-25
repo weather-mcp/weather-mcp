@@ -56,6 +56,7 @@ import {
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
+import { hasText } from '../utils/noaaForecastPeriod.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import type { TemperatureUnit } from '../config/units.js';
 import {
@@ -715,12 +716,13 @@ export async function handleGetHistoricalWeather(
       for (const obs of usable) {
         const props = obs.properties;
         output += `## ${formatNamedDateTimeInZone(new Date(props.timestamp), prefs.timeFormat, timeZone)}\n`;
+        const headingEnd = output.length;
 
         if (props.temperature?.value != null) {
           output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
         }
 
-        if (props.textDescription) {
+        if (hasText(props.textDescription)) {
           output += `- **Conditions:** ${props.textDescription}\n`;
         }
 
@@ -739,6 +741,10 @@ export async function handleGetHistoricalWeather(
           output += `- **Pressure:** ${formatPressureFromPa(props.seaLevelPressure.value, prefs)}\n`;
         }
 
+        // The report can hold other values, so the line names the five that this list prints
+        if (output.length === headingEnd) {
+          output += `- *This report gives no temperature, conditions, wind, humidity or pressure.*\n`;
+        }
         output += `\n`;
       }
 

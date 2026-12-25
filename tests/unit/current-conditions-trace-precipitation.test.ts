@@ -133,7 +133,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('an amount that prints as 0 is a trace', () => {
+describe('an amount that prints as 0, or is less than a station can measure, is a trace', () => {
   for (const units of UNITS) {
     it.each([
       ['Last Hour', { last1: mm(0), last3: ABSENT, last6: ABSENT }],
@@ -148,13 +148,17 @@ describe('an amount that prints as 0 is a trace', () => {
 
   it.each<[Units, number, string]>([
     ['imperial', 0.1, 'trace'],
-    ['metric', 0.1, '0.1 mm'],
+    ['metric', 0.1, 'trace'],
+    ['metric', 0.126, 'trace'],
+    ['metric', 0.127, '0.1 mm'],
+    ['imperial', 0.254, '0.01 in'],
+    ['metric', 0.254, '0.3 mm'],
     ['imperial', 0.126, 'trace'],
     ['imperial', 0.127, '0.01 in'],
     ['imperial', 0.13, '0.01 in'],
     ['metric', 0.04, 'trace'],
-    ['metric', 0.05, '0.1 mm'],
-    ['metric', 0.06, '0.1 mm'],
+    ['metric', 0.05, 'trace'],
+    ['metric', 0.06, 'trace'],
     ['imperial', 0.3, '0.01 in'],
     ['metric', 0.3, '0.3 mm'],
   ])('%s: %d mm prints %s', async (units, amount, expected) => {
