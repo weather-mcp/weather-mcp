@@ -82,6 +82,20 @@ describe('the heat line of a date', () => {
     expect(under(await render([OVERNIGHT, second, TODAY]), HEAT)).toEqual(['Today']);
   });
 
+  it.each([[undefined], ['true'], [1], [null]])('a period with the flag %j between the night and the day does not take the lines', async flag => {
+    const unknown = period('Unknown', '15T05', '15T06', flag, 85);
+    // HeatRisk 3 on both days
+    const grid = { ...HOT, heatRisk: series(() => 3, 'x') };
+    const text = await render([OVERNIGHT, unknown, TODAY], grid);
+    expect(under(text, HEAT)).toEqual(['Today']);
+    expect(under(text, '🌡️ **NWS HeatRisk')).toEqual(['Today']);
+  });
+
+  it('two days of one date: the first one has the lines, once', async () => {
+    const afternoon = period('This Afternoon', '15T12', '15T18', true, 108);
+    expect(under(await render([OVERNIGHT, TODAY, afternoon]), HEAT)).toEqual(['Today']);
+  });
+
   it.each<[string, Period[], string[]]>([
     ['a day first', [TODAY, TONIGHT, THURSDAY], ['Today', 'Thursday']],
     ['"Tonight" first', [TONIGHT, THURSDAY], ['Tonight', 'Thursday']],

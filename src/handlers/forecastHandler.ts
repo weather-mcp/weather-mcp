@@ -1370,7 +1370,8 @@ async function formatNOAAForecast(
         prefs
       )
     : new Map<string, string>();
-  const thermalDatesRendered = new Set<string>();
+  /** The index of the period that prints the lines of a local date. */
+  const thermalPeriodOf = new Map<string, number>();
 
   const gridpointRead = decidingRead ?? await readGridpoint();
 
@@ -1548,13 +1549,19 @@ async function formatNOAAForecast(
     if (thermalLines.size > 0 && granularity === 'daily' && period.startTime) {
       const thermalDate = DateTime.fromISO(period.startTime, { zone: timezone }).toISODate();
       const text = thermalDate ? thermalLines.get(thermalDate) : undefined;
-      // After midnight the first period of a date is the end of a night, and the heat comes in the day below it.
-      const waitsForDay = period.isDaytime === false && text !== undefined && !holdsFrostbiteLine(text) &&
-        periods.slice(periodIndex + 1).some(later => later.isDaytime === true && hasPeriodStart(later) &&
-          DateTime.fromISO(later.startTime, { zone: timezone }).toISODate() === thermalDate);
-      if (thermalDate && text && !waitsForDay && !thermalDatesRendered.has(thermalDate)) {
-        thermalDatesRendered.add(thermalDate);
-        output += `${text}\n`;
+      if (thermalDate && text) {
+        // The place is chosen once, at the first period of the date. After midnight that is the end of
+        // a night, and the heat comes in the first day below it.
+        if (!thermalPeriodOf.has(thermalDate)) {
+          const day = period.isDaytime === false && !holdsFrostbiteLine(text)
+            ? periods.findIndex((later, index) => index > periodIndex && later.isDaytime === true && hasPeriodStart(later) &&
+                DateTime.fromISO(later.startTime, { zone: timezone }).toISODate() === thermalDate)
+            : -1;
+          thermalPeriodOf.set(thermalDate, day === -1 ? periodIndex : day);
+        }
+        if (thermalPeriodOf.get(thermalDate) === periodIndex) {
+          output += `${text}\n`;
+        }
       }
     }
 
@@ -2435,7 +2442,7 @@ async function formatOpenMeteoForecast(
       }
 
       // Include sunrise/sunset data with timezone
-      const noSunTimes = polarSunLine(daily.sunrise?.[i], daily.sunset?.[i]);
+      const noSunTimes = polarSunLine(dates[i], daily.sunrise?.[i], daily.sunset?.[i]);
       if (noSunTimes !== null) {
         output += noSunTimes;
       }

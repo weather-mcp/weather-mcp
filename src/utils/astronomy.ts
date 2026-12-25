@@ -300,14 +300,19 @@ export function formatNextQuarters(quarters: NextMoonQuarters, timezone: string)
  * The one sun line of a day on which the sun does not cross the horizon, or null for every other day.
  *
  * Open-Meteo sends no "none" there, but local midnights: `00:00` of the date twice when the sun stays
- * down, and `00:00` of the date and of the next date when it stays up (339 polar days of five
- * places, 2026-12-24). Any other pair, one missing or unreadable time included, is not such a day.
+ * down, and `00:00` of the date and of the next date when it stays up (339 polar days of five places,
+ * 2026-12-24). Any other pair is not such a day: one time missing or unreadable, a date that the calendar
+ * does not have, or the midnights of another date than `date`, the row's own (`YYYY-MM-DD`).
  */
-export function polarSunLine(sunrise: unknown, sunset: unknown): string | null {
-  if (typeof sunrise !== 'string' || typeof sunset !== 'string' || !sunrise.endsWith('T00:00') || !sunset.endsWith('T00:00')) {
+export function polarSunLine(date: string, sunrise: unknown, sunset: unknown): string | null {
+  const day = DateTime.fromFormat(date, 'yyyy-MM-dd', { zone: 'UTC' });
+  if (!day.isValid || sunrise !== `${date}T00:00`) {
     return null;
   }
-  const days = (Date.parse(`${sunset}Z`) - Date.parse(`${sunrise}Z`)) / 86_400_000;
-  if (days === 0) return '**Sunrise / Sunset:** none, the sun stays below the horizon all day\n';
-  return days === 1 ? '**Sunrise / Sunset:** none, the sun stays above the horizon all day\n' : null;
+  if (sunset === sunrise) {
+    return '**Sunrise / Sunset:** none, the sun stays below the horizon all day\n';
+  }
+  return sunset === `${day.plus({ days: 1 }).toISODate()}T00:00`
+    ? '**Sunrise / Sunset:** none, the sun stays above the horizon all day\n'
+    : null;
 }
