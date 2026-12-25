@@ -77,6 +77,18 @@ describe('air quality hours over a clock change', () => {
     ]);
   });
 
+  it.each<[string, number]>([['stored before the change', -21600], ['fresh', -25200]])(
+    'autumn, in the second 1 AM hour: the hour that is over is not in the range (%s)', async (_name, offsetSeconds) => {
+      const answer: OneOffset = { ...DENVER_AUTUMN, offsetSeconds, from: '2027-11-07', days: 1 };
+      expect(lines(await render(body(answer, '2027-11-07T07:00Z'), '2027-11-07T07:50:00Z'))[1]).toBe('1 AM – 5 AM = 7-12');
+      // The reading can be from the first pass or from the second.
+      for (const reading of ['2027-11-07T07:45Z', '2027-11-07T08:15Z']) {
+        expect(lines(await render(body(answer, reading), '2027-11-07T08:20:00Z'))[1]).toBe('1 AM – 5 AM = 8-12');
+      }
+      // A clock that is behind the reading.
+      expect(lines(await render(body(answer, '2027-11-07T08:15Z'), '2027-11-07T07:50:00Z'))[1]).toBe('1 AM – 5 AM = 8-12');
+    });
+
   it('an answer stored before the change and read after it', async () => {
     const service = new OpenMeteoService();
     const get = vi.fn().mockResolvedValue({ data: body({ ...DENVER_SPRING, from: '2027-03-14', days: 2 }, '2027-03-14T08:00Z') });

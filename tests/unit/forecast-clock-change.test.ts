@@ -210,10 +210,30 @@ describe('a stored answer', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it('in the second 1 AM hour the list still starts with the first', async () => {
+  it.each<[string, OneOffset]>([
+    ['stored before the change', DENVER_AUTUMN], ['fresh', { ...DENVER_AUTUMN, offsetSeconds: -25200 }]
+  ])('in the second 1 AM hour the list starts with the second, not with the hour that is over (%s)', async (_name, answer) => {
+    const service = () => fake(body({ ...answer, from: '2027-11-07', days: 2 }));
+    at('2027-11-07T07:59:00Z');
+    expect(rows(await forecast(service(), { days: 2 }))[0]).toBe('Nov 7, 2027, 1:00 AM MDT | 7');
     at('2027-11-07T08:20:00Z');
-    const list = rows(await forecast(fake(body({ ...DENVER_AUTUMN, from: '2027-11-07', days: 2 })), { days: 2 }));
-    expect(list.slice(0, 2)).toEqual(['Nov 7, 2027, 1:00 AM MDT | 7', 'Nov 7, 2027, 1:00 AM MST | 8']);
+    expect(rows(await forecast(service(), { days: 2 })).slice(0, 2)).toEqual(['Nov 7, 2027, 1:00 AM MST | 8', 'Nov 7, 2027, 2:00 AM | 9']);
+  });
+
+  it('Lord Howe goes back by 30 minutes: at 1:36 AM the hour that began at 1:00 AM is over', async () => {
+    at('2027-04-03T15:06:00Z');
+    const answer: OneOffset = { zone: 'Australia/Lord_Howe', offsetSeconds: 39600, from: '2027-04-04', days: 2 };
+    expect(rows(await forecast(fake(body(answer)), { days: 2 }))[0]).toMatch(/^Apr 4, 2027, 1:30 AM \S+ \| 15$/);
+  });
+
+  it('Santiago, where the day of the change is the last: the first 11 PM names its zone, and in the second nothing is left', async () => {
+    const answer: OneOffset = { zone: 'America/Santiago', offsetSeconds: -10800, from: '2027-04-03', days: 1 };
+    at('2027-04-03T15:10:00Z');
+    const list = rows(await forecast(fake(body(answer)), { days: 1 }));
+    expect(list.at(-1)).toMatch(/^Apr 3, 2027, 11:00 PM (GMT-3|CLST) \| 2$/);
+    expect(list.filter(row => /GMT|CL/.test(row))).toHaveLength(1);
+    at('2027-04-04T03:20:00Z');
+    expect(rows(await forecast(fake(body(answer)), { days: 1 }))).toEqual([]);
   });
 });
 
@@ -317,6 +337,29 @@ describe('the daily form', () => {
     const text = await forecast(fake(daily(answer, rise, set)), { granularity: 'daily', days: answer.days });
     expect([sun(text, 'Sunrise'), sun(text, 'Sunset')]).toEqual([rises, sets]);
     expect(clockLines(text)).toEqual(line ? [line] : []);
+  });
+
+  it('sun times have the plain space of before, in the forecast and in the summary', async () => {
+    // Not normalised: for the zone `UTC` Luxon prints U+202F before AM.
+    at('2027-01-12T17:00:00Z');
+    const data = daily({ zone: 'America/Phoenix', offsetSeconds: -25200, from: '2027-01-12', days: 1 }, ['2027-01-12T14:33Z'], ['2027-01-13T00:44Z']);
+    const service = fake(data) as unknown as OpenMeteoService;
+    const day = textOf(await handleGetForecast({ ...POINT, source: 'openmeteo', days: 1 }, NONE, service, NONE, NONE));
+    const all = textOf(await handleGetWeatherSummary({ ...POINT, include: ['forecast'], source: 'openmeteo' }, NONE, service, NONE, NONE, NONE));
+    for (const text of [day, all]) {
+      expect(text).toContain('**Sunrise:** 7:33\u0020AM\n**Sunset:** 5:44\u0020PM');
+    }
+  });
+
+  it('snow totals stay with their dates over the change, and the line says that their hours are off', async () => {
+    at('2027-03-13T17:00:00Z');
+    const data = daily({ ...DENVER_SPRING, from: '2027-03-13', days: 3 });
+    data.daily.precipitation_sum = [0.1, 0.2, 0.3];
+    data.daily.snowfall_sum = [1, 2, 3];
+    const text = await forecast(fake(data), { granularity: 'daily', days: 3 });
+    const snow = text.split('\n## ').slice(1).map(part => `${part.split('\n')[0]}: ${/snow[^\d]*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)[^\d\n]*snow/i.exec(part)?.slice(1).find(Boolean)}`);
+    expect(snow.slice(0, 3)).toEqual(['Saturday, March 13: 1.0', 'Sunday, March 14: 2.0', 'Monday, March 15: 3.0']);
+    expect(clockLines(text)).toEqual([LINE('Mar 14, 2027', AND_AFTER)]);
   });
 
   it('a polar day is found in the times of the source', async () => {
