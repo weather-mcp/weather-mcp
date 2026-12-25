@@ -11229,15 +11229,18 @@ minutes before that stamp.
 
 ---
 
-## G297 — `isValidTimezone` accepts a missing zone as the server's own zone
+## G297 — Luxon reads a missing zone, `local` or a number as a zone, so an upstream zone must be a real name
 
 **Trigger:** a time zone taken from an upstream answer (`points.properties.timeZone`) that decides which day a text means.
 
-**Rule:** accept it only when it is a string and `IANAZone.isValidZone` (Luxon) accepts it. Else use the caller's fallback zone, and give the
-same zone to the date arithmetic and to the formatter.
+**Rule:** accept it only when it is a string and `IANAZone.isValidZone` (Luxon) accepts it. `isValidTimezone` does exactly that since 2026-12-25; never ask
+`DateTime.setZone(...).isValid`. Else use the caller's fallback zone, and give the same zone to the date arithmetic and to the formatter.
 
-**Why:** Luxon reads `undefined`, `null`, `0` and `'local'` as the host's zone, so `isValidTimezone` answers true. The day names are then right on a
-developer's machine and wrong on a UTC host.
+**Why:** Luxon reads `undefined`, `null` and `'local'` as the host's zone, and a number as an offset in minutes: a station zone of `123` printed `UTC+2:3`. The
+day names are then right on a developer's machine and wrong on a UTC host.
+
+**The fallback can be wrong where the answer itself is right.** An Open-Meteo answer has its own UTC offset. `tz-lookup` names Santiago for Coyhaique, an hour
+behind in winter. Read the clock of an answer through `clockZoneOfAnswer`, which compares the two. See [G368].
 
 **`system` and `default` too, in any case (2026-12-25).** An upstream name must pass `IANAZone.isValidZone` before Luxon counts midnights in it. Without a
 valid name and without two usable coordinates, nothing is cut (`tests/unit/openmeteo-unreadable-zone-cut.test.ts`).
@@ -12322,7 +12325,9 @@ and five towns in Haiti, which `tz-lookup` calls Havana, went from right to wron
 - **A fixed offset is right for one instant, not for a range.** `guessTimezoneFromCoords` can return `-07:00`. To choose a request for past dates use `zoneNameFromCoords`, since an
   offset hides the clock change; for another day ask `presentZone` with an instant of that day. Known rest: MET Norway keeps one zone for all its samples (own row).
 - **An old Node can lack the name itself** (`America/Coyhaique`, data `2025b`): `Intl` then throws a `RangeError`. Check each name with `IANAZone.isValidZone` and let the library answer else.
-- **A town is corrected only when GeoNames and the `geo-tz` polygons agree.** The generator never reads `guessTimezoneFromCoords`: a second run would find every town cured. Compare
+- **A town is corrected only when GeoNames and the `geo-tz` polygons agree.** The polygons can accept two zones at one point, so "they accept the town's zone" is not
+  "they say that ours is wrong". In 112 West Bank towns they accept both clocks. There a town is corrected only when they also reject the zone of today
+  (`needsBothSources`), and a sample point where both are accepted counts as worse. The generator never reads `guessTimezoneFromCoords`: a second run would find every town cured. Compare
   by name too: El Paso and Ciudad Juárez have the same rules now and others before 2022.
 - Run zone tests on an old and a new Node, and take the zone of an expected text through `presentZone`.
 
@@ -12433,6 +12438,25 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 **Verify:** `npx vitest run tests/unit/lightning-level-scope.test.ts tests/unit/lightning-level-scope-service.test.ts`. Set `SAFETY_LOOKBACK_MINUTES` to 5, or let the circle be the radius: both files must go red.
 
 **Evidence:** 2026-12-25, lightning-recent-strikes; the cutoff is plan review `codex-R1`. Relates to G309.
+
+**Status:** Active.
+
+---
+
+## G368 — One equal offset does not prove that two zones have the same rules
+
+**Trigger:** a zone that Node cannot read is replaced by a guess, for a list of hours, a stored answer, or anything else that covers more than one instant.
+
+**Rule:** test the guess on both sides of the next clock change of each zone, not only now. Use one function for every reader of the answer (`clockZoneOfAnswer`): the rows, the heat line
+that is fetched on its own, and the count of midnights. Compare an offset at the instant at which it was in force: for a stored answer that is its time of receipt, not the time of the read.
+
+**Why:** Santiago and Coyhaique have the same offset in summer. At 03:00Z on 4 April 2027 it is midnight in Coyhaique and 11 PM of the day before in Santiago. With the guess,
+the hourly list had 11 PM twice and every later row an hour early, although the labels of the source were right. In winter a stored answer kept yesterday for an hour. And when only
+the rows got the right clock, the heat line below them in Delhi named another half hour.
+
+**Verify:** `npx vitest run tests/unit/clock-zone-of-answer.test.ts tests/unit/unknown-zone-answers.test.ts`. Take out the `America/Coyhaique` test in `clockZoneOfAnswer`: both files must go red.
+
+**Evidence:** 2026-12-25, zone-forecast-faults, plan review `codex-R1` to `codex-R3`. Relates to [G292], [G297], [G354].
 
 **Status:** Active.
 
