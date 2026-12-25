@@ -133,6 +133,17 @@ async function parsedVia(...alerts: MeteoAlarmCapAlert[]): Promise<MeteoAlarmWar
   return new MeteoAlarmService().getWarnings('hr');
 }
 
+/**
+ * The German shape of a cancellation: it names an earlier message, and its validity (`FUTURE` in `makeInfo`)
+ * ends when it was sent. `sent` is ahead of the clock, so the entry passes the lifecycle filter.
+ */
+const ENDED_AT_ISSUE = {
+  msgType: 'Update',
+  sent: FUTURE,
+  references: 'https://www.metoffice.gov.uk/,TEST-ID-0,2026-08-13T08:20:02+00:00'
+};
+const ENDED_RECORD = { sent: FUTURE, expires: FUTURE, references: ['TEST-ID-0'] };
+
 /** Parse one alert through the real seam and judge the parsed record. */
 async function judged(info: MeteoAlarmCapInfo, alert: Partial<MeteoAlarmCapAlert> = {}): Promise<boolean> {
   const warnings = await parsedVia(makeAlert({ ...alert, info: [info] }));
@@ -161,13 +172,13 @@ describe('isMeteoAlarmNonWarning — row 1: non-warning entries', () => {
   });
 
   it('yellow with AllClear (Germany shape)', async () => {
-    expect(isMeteoAlarmNonWarning({ colour: 'yellow', responseType: ['AllClear'] })).toBe(true);
-    expect(await judged(infoAt(YELLOW, ['AllClear']))).toBe(true);
+    expect(isMeteoAlarmNonWarning({ ...ENDED_RECORD, colour: 'yellow', responseType: ['AllClear'] })).toBe(true);
+    expect(await judged(infoAt(YELLOW, ['AllClear']), ENDED_AT_ISSUE)).toBe(true);
   });
 
   it('AllClear anywhere in a longer responseType list', async () => {
-    expect(isMeteoAlarmNonWarning({ colour: 'yellow', responseType: ['Monitor', 'AllClear'] })).toBe(true);
-    expect(await judged(infoAt(YELLOW, ['Monitor', 'AllClear']))).toBe(true);
+    expect(isMeteoAlarmNonWarning({ ...ENDED_RECORD, colour: 'yellow', responseType: ['Monitor', 'AllClear'] })).toBe(true);
+    expect(await judged(infoAt(YELLOW, ['Monitor', 'AllClear']), ENDED_AT_ISSUE)).toBe(true);
   });
 });
 
@@ -320,8 +331,8 @@ describe('MeteoAlarm non-warning entries and the cache — row 4 (G6)', () => {
 describe('MeteoAlarm copy agreement reads the warning disposition — row 5', () => {
   it('a warning copy and an AllClear copy of one message both stay', async () => {
     const warnings = await parsedVia(
-      makeAlert({ identifier: 'COPY-1', info: [infoAt(YELLOW, ['Prepare'], { area: [{ areaDesc: 'North' }] })] }),
-      makeAlert({ identifier: 'COPY-1', info: [infoAt(YELLOW, ['AllClear'], { area: [{ areaDesc: 'South' }] })] })
+      makeAlert({ ...ENDED_AT_ISSUE, identifier: 'COPY-1', info: [infoAt(YELLOW, ['Prepare'], { area: [{ areaDesc: 'North' }] })] }),
+      makeAlert({ ...ENDED_AT_ISSUE, identifier: 'COPY-1', info: [infoAt(YELLOW, ['AllClear'], { area: [{ areaDesc: 'South' }] })] })
     );
     expect(warnings).toHaveLength(2);
     expect(warnings.map(warning => warning.responseType)).toEqual([['Prepare'], ['AllClear']]);

@@ -948,9 +948,9 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
  * Without the EA section (every other country, and `gb` with no service) the
  * head is unchanged.
  *
- * Non-warning entries (green, MeteoAlarm's own "no warning" level, or a
- * `responseType` of `AllClear`; `isMeteoAlarmNonWarning`) are never listed or
- * counted; one line under the verdict states how many there were.
+ * Non-warning entries (green, MeteoAlarm's own "no warning" level, or marked
+ * `AllClear` with proof in the entry that it is over; `isMeteoAlarmNonWarning`)
+ * are never listed or counted; one line under the verdict states how many there were.
  *
  * Entries that hold a warning but could not be read (`unreadableCount`) are in
  * neither count. One line above the verdict states how many there were, at

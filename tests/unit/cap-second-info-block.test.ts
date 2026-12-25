@@ -194,6 +194,11 @@ const RAIN: Block = { event: 'Rain' };
 const FLOOD: Block = { event: 'Flood' };
 const one = (...blocks: Block[]): Message[] => [{ id: 'A', blocks }];
 
+/** One message that names an earlier one and was sent at `SOON`, when its last block ends. */
+const endedAtIssue = (first: Block, last: Block): Message[] => [
+  { id: 'A', msgType: 'Update', names: 'X', sent: SOON, blocks: [first, { ...last, expires: SOON }] }
+];
+
 const ROWS: Array<[name: string, messages: Message[], view: View]> = [
   ['first ended, second in force', one({ ...RAIN, expires: ENDED }, FLOOD), { events: [], count: 1 }],
   ['first ended, second with no expiry', one({ ...RAIN, expires: ENDED }, { ...FLOOD, expires: null }), { events: [], count: 1 }],
@@ -223,6 +228,11 @@ const ROWS: Array<[name: string, messages: Message[], view: View]> = [
     { events: ['Newer'], count: 0 }
   ]
 ];
+
+/** MeteoAlarm reads `AllClear` as an end only on a message that names an earlier one and ends when it was sent (G371). */
+const METEOALARM_ROWS = ROWS.map((row): (typeof ROWS)[number] =>
+  row[0] === 'second an AllClear' ? [row[0], endedAtIssue({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), row[2]] : row
+);
 
 const EMPTY: Block = { empty: true };
 const PLUIE: Block = { event: 'Pluie', language: 'fr' };
@@ -279,8 +289,9 @@ describe('a message whose chosen block has no content', () => {
   it('an empty block and an AllClear give no all-clear', async () => {
     const messages = one(EMPTY, { ...PLUIE, responseType: 'AllClear' });
     expect((await nationalView(messages)).count).toBe(1);
-    expect((await germanView(messages)).count).toBe(1);
-    expect((await dutchView(messages)).count).toBe(1);
+    const ended = endedAtIssue(EMPTY, { ...PLUIE, responseType: 'AllClear' });
+    expect((await germanView(ended)).count).toBe(1);
+    expect((await dutchView(ended)).count).toBe(1);
   });
 
   it('national CAP: the drawn area of the block that is shown never excludes a point', () => {
@@ -314,11 +325,11 @@ describe('a second block in the chosen language', () => {
     expect(await nationalView(messages)).toEqual(view);
   });
 
-  it.each(ROWS)('MeteoAlarm, JSON: %s', async (_name, messages, view) => {
+  it.each(METEOALARM_ROWS)('MeteoAlarm, JSON: %s', async (_name, messages, view) => {
     expect(await germanView(messages)).toEqual(view);
   });
 
-  it.each(ROWS)('MeteoAlarm, documents: %s', async (_name, messages, view) => {
+  it.each(METEOALARM_ROWS)('MeteoAlarm, documents: %s', async (_name, messages, view) => {
     expect(await dutchView(messages)).toEqual(view);
   });
 

@@ -114,7 +114,7 @@ export interface MeteoAlarmWarning {
   /**
    * CAP `responseType` of the selected `info` (the same variant every other
    * field reads), string elements only; absent when the feed sends none.
-   * Read by `isMeteoAlarmNonWarning`; the copy-agreement signature
+   * Read by `isMeteoAlarmNonWarning`, which never trusts `AllClear` alone (G371); the copy-agreement signature
    * (`meteoAlarmCopySignature`) reads it only through that disposition.
    */
   responseType?: string[];

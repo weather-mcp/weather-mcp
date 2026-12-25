@@ -74,7 +74,13 @@ const Y2 = yellow('Yellow snow-ice warning Sumadija', { areaDesc: ['Sumadija'] }
 const G1 = green('Wind Banat green');
 const G2 = green('Snow-ice Sumadija green', { areaDesc: ['Sumadija'] });
 const G3 = green('Fog Backa green', { responseType: undefined, areaDesc: ['Backa'] }); // Israel shape: no responseType
-const ALL_CLEAR = yellow('Thunderstorm Srem all clear', { responseType: ['AllClear'], areaDesc: ['Srem'] });
+/** The German shape of a cancellation: it names an earlier message, and its validity ends when it was sent. */
+const ENDED_AT_ISSUE: Partial<MeteoAlarmWarning> = {
+  references: ['test-earlier'],
+  sent: '2026-12-09T06:00:00+00:00',
+  expires: '2026-12-09T06:00:00+00:00'
+};
+const ALL_CLEAR = yellow('Thunderstorm Srem all clear', { ...ENDED_AT_ISSUE, responseType: ['AllClear'], areaDesc: ['Srem'] });
 const NON_WARNING_EVENTS = [G1, G2, G3, ALL_CLEAR].map((entry) => entry.event as string);
 
 const MIX: MeteoAlarmWarning[] = [G1, Y1, G2, ALL_CLEAR, G3, Y2];
@@ -284,7 +290,7 @@ describe('MeteoAlarm: which entries are warnings', () => {
     const text = await callAlerts({
       point: BERLIN,
       country: 'de',
-      list: [yellow('Thunderstorm warning ended', { responseType: ['AllClear'] })]
+      list: [yellow('Thunderstorm warning ended', { ...ENDED_AT_ISSUE, responseType: ['AllClear'] })]
     });
 
     expect(text).toContain(
@@ -300,7 +306,7 @@ describe('MeteoAlarm: which entries are warnings', () => {
       list: [
         yellow('Wind gusts'),
         warning({ event: 'Extreme storm', severity: 'Severe', colour: 'red', responseType: ['None'] }),
-        yellow('Frost ended', { responseType: ['Monitor', 'AllClear'] })
+        yellow('Frost ended', { ...ENDED_AT_ISSUE, responseType: ['Monitor', 'AllClear'] })
       ]
     });
 

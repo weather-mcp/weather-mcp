@@ -78,6 +78,7 @@ import {
   filterCapLifecycle,
   hasInfoContent,
   judgeCapLifecycle,
+  namesEarlierMessage,
   otherInfoBlocks,
   parseCapReferences,
   SKIPPED_EMPTY_BLOCK,
@@ -85,6 +86,7 @@ import {
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, parseCapDocument } from '../utils/capParse.js';
 import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
+import { capInstantMs } from '../utils/capTime.js';
 import {
   isMeteoAlarmIndexStale,
   METEOALARM_DOCUMENT_ROOT,
@@ -229,8 +231,12 @@ function parseResponseType(value: unknown): string[] | undefined {
 /**
  * Whether an active MeteoAlarm entry states that no warning is in force:
  * its awareness colour is `green` (MeteoAlarm's own "no particular awareness
- * required" level), or its `responseType` includes `AllClear` (exact string,
- * as national CAP's `filterActiveCapWarnings` reads it).
+ * required" level), or its `responseType` includes `AllClear` (exact string)
+ * **and** the entry itself shows that it is over (`isOverAtIssue`).
+ *
+ * `AllClear` alone proves nothing: the Icelandic Meteorological Office puts it
+ * on every warning, first messages and updates alike, and reading the word
+ * alone gave a ✅ for Iceland with five warnings in force (G371).
  *
  * Positive-assertion-only: an entry with no colour or an unknown colour stays
  * a warning. `responseType: ["None"]` is **not** a no-warning signal: Poland,
@@ -239,9 +245,24 @@ function parseResponseType(value: unknown): string[] | undefined {
  * event, headline, description), in any language.
  */
 export function isMeteoAlarmNonWarning(
-  warning: Pick<MeteoAlarmWarning, 'colour' | 'responseType'>
+  warning: Pick<MeteoAlarmWarning, 'colour' | 'responseType'> & ValidityFields
 ): boolean {
-  return warning.colour === 'green' || (warning.responseType?.includes('AllClear') ?? false);
+  return (
+    warning.colour === 'green' || ((warning.responseType?.includes('AllClear') ?? false) && isOverAtIssue(warning))
+  );
+}
+
+/** The fields that show whether a message was over when it was sent. */
+type ValidityFields = Partial<Pick<MeteoAlarmWarning, 'sent' | 'expires' | 'references' | 'referenceIdentities'>>;
+
+/**
+ * Whether a message names an earlier one and its validity ends no later than its own `sent`: the shape of all
+ * 20 saved German cancellations. A time that names no certain moment proves no end.
+ */
+function isOverAtIssue(warning: ValidityFields): boolean {
+  const sent = capInstantMs(warning.sent);
+  const expires = capInstantMs(warning.expires);
+  return namesEarlierMessage(warning) && sent !== undefined && expires !== undefined && expires <= sent;
 }
 
 /**
@@ -330,11 +351,11 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
  * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`.
  *
  * The disposition is what the render reads to keep or drop a record, so a
- * green (or `AllClear`) copy and a warning copy of one message never merge:
+ * green (or ended `AllClear`) copy and a warning copy of one message never merge:
  * a first-wins merge would carry the first copy's colour and hide the
  * warning behind a false all-clear. The raw array is not compared, so two
- * warning copies that differ only in a non-`AllClear` `responseType`
- * (`Prepare` against `None`) still merge, as they did before the parser read it.
+ * warning copies that differ only in their `responseType` (`Prepare` against
+ * `None`, or an `AllClear` that ends nothing) merge.
  */
 export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
   return JSON.stringify([...capLifecycleBaseFields(warning), isMeteoAlarmNonWarning(warning)]);
@@ -892,7 +913,7 @@ export class MeteoAlarmService {
    * entries with no identifier plus the warnings that would be in force if their unreadable status were
    * `Actual` (an entry with no content is among them, `statusWithoutContent`), plus each second text in the
    * chosen language that is in force, or the empty one in its place (`countOtherBlocks`). An
-   * unread entry or a second text that is green or `AllClear` holds no warning and is not counted. The
+   * unread entry or a second text that `isMeteoAlarmNonWarning` names holds no warning and is not counted. The
    * last two numbers depend on the clock, so they are made here and never written into the cached list,
    * whose own `unreadableCount` is the parse-time number only (G6).
    * @private

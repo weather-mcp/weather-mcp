@@ -53,16 +53,17 @@ interface Fields {
   level?: string;
   responseType?: string[];
   names?: string;
+  sent?: string;
 }
 
 const ABSENT = Symbol('absent');
 
 function entry(status: unknown, fields: Fields = {}): Record<string, unknown> {
-  const { identifier, msgType = 'Alert', expires = LATER, level = YELLOW, responseType, names } = fields;
+  const { identifier, msgType = 'Alert', expires = LATER, level = YELLOW, responseType, names, sent = SENT } = fields;
   return {
     ...(identifier !== undefined ? { identifier } : {}),
     sender: SENDER,
-    sent: SENT,
+    sent,
     ...(status === ABSENT ? {} : { status }),
     msgType,
     ...(names !== undefined ? { references: `${SENDER},${names},${SENT}` } : {}),
@@ -202,7 +203,7 @@ describe('the count of an unreadable MeteoAlarm status', () => {
 
   it.each<[string, Record<string, unknown>[]]>([
     ['a green entry', [entry(DAMAGED, { identifier: 'A', level: GREEN })]],
-    ['an AllClear entry', [entry(DAMAGED, { identifier: 'A', responseType: ['AllClear'] })]],
+    ['an AllClear entry', [entry(DAMAGED, { identifier: 'A', responseType: ['AllClear'], names: 'B', sent: LATER, expires: LATER })]],
     ['an ended warning', [entry(DAMAGED, { identifier: 'A', expires: '2026-12-24T11:00:00+00:00' })]],
     ['a warning that a readable Cancel ends', [
       entry(DAMAGED, { identifier: 'A' }),

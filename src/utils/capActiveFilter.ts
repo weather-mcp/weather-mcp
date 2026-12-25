@@ -185,6 +185,16 @@ function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'reference
 }
 
 /**
+ * Whether a message names an earlier one in its `references`. One that does not is a first message, whatever
+ * its `msgType` says, so it can end nothing (G371).
+ */
+export function namesEarlierMessage(
+  record: Partial<Pick<CapLifecycleFields, 'references' | 'referenceIdentities'>>
+): boolean {
+  return (record.referenceIdentities ?? record.references ?? []).length > 0;
+}
+
+/**
  * The records reference `reference`, held by `holder`, retires, drawn from
  * `pool` (the whole input array).
  *

@@ -1,0 +1,161 @@
+{
+  "warnings": [
+    {
+      "alert": {
+        "identifier": "2.49.0.0.352.0.IS.261224094327.11245",
+        "sender": "sender@example.org",
+        "sent": "2026-12-24T09:43:27-00:00",
+        "status": "Actual",
+        "msgType": "Alert",
+        "scope": "Public",
+        "info": [
+          {
+            "language": "is-IS",
+            "category": [
+              "Met"
+            ],
+            "event": "Veðurviðvörun: Hríð",
+            "responseType": [
+              "AllClear"
+            ],
+            "urgency": "Future",
+            "severity": "Moderate",
+            "certainty": "Likely",
+            "onset": "2026-12-25T07:00:00-00:00",
+            "expires": "2026-12-25T15:00:00-00:00",
+            "senderName": "IMO - Meteorologist on duty",
+            "headline": "Suðvestan hríð",
+            "description": "Suðvestan 15-23 m/s með slyddu, snjókomu, skafrenningi og slæmu skyggni, einkum á fjallvegum og Tröllaskaga. Versnandi akstursskilyrði.",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "area": [
+              {
+                "areaDesc": "Strandir og norðurland vestra"
+              }
+            ]
+          },
+          {
+            "language": "en-GB",
+            "category": [
+              "Met"
+            ],
+            "event": "Weather Warning: Snow Storm",
+            "responseType": [
+              "AllClear"
+            ],
+            "urgency": "Future",
+            "severity": "Moderate",
+            "certainty": "Likely",
+            "onset": "2026-12-25T07:00:00-00:00",
+            "expires": "2026-12-25T15:00:00-00:00",
+            "senderName": "IMO - Meteorologist on duty",
+            "headline": "Southwest blizzard",
+            "description": "Southwest gale or strong gale force winds with sleet, snow, blowing snow and poor visibility, mainly on mountain roads and Tröllaskaga. Deteriorating road conditions.",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "area": [
+              {
+                "areaDesc": "Northwest Iceland"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "alert": {
+        "identifier": "2.49.0.0.352.0.IS.261225062030.11265",
+        "sender": "sender@example.org",
+        "sent": "2026-12-25T06:20:30-00:00",
+        "status": "Actual",
+        "msgType": "Update",
+        "scope": "Public",
+        "references": "sender@example.org,2.49.0.0.352.0.IS.261224205002.11260,2026-12-24T20:50:02+00:00",
+        "info": [
+          {
+            "language": "is-IS",
+            "category": [
+              "Met"
+            ],
+            "event": "Veðurviðvörun: Vindur",
+            "responseType": [
+              "AllClear"
+            ],
+            "urgency": "Future",
+            "severity": "Moderate",
+            "certainty": "Observed",
+            "onset": "2026-12-25T06:00:00-00:00",
+            "expires": "2026-12-25T15:00:00-00:00",
+            "senderName": "IMO - Meteorologist on duty",
+            "headline": "Suðvestan stormur",
+            "description": "Suðvestan 18-25 m/s og vindhviður við fjöll gætu farið yfir 35-40 m/s. Snjókoma eða skafrenningur til fjalla vestantil. Varasamt ferðaveður og lausamunir geta fokið.",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "1; Wind",
+                "valueName": "awareness_type"
+              }
+            ],
+            "area": [
+              {
+                "areaDesc": "Norðurland eystra"
+              }
+            ]
+          },
+          {
+            "language": "en-GB",
+            "category": [
+              "Met"
+            ],
+            "event": "Weather Warning: Wind",
+            "responseType": [
+              "AllClear"
+            ],
+            "urgency": "Future",
+            "severity": "Moderate",
+            "certainty": "Observed",
+            "onset": "2026-12-25T06:00:00-00:00",
+            "expires": "2026-12-25T15:00:00-00:00",
+            "senderName": "IMO - Meteorologist on duty",
+            "headline": "Southwest severe gale",
+            "description": "Southwest 18-25 m/s, wind gusts near mountains could reach over 35-40 m/s. Snow or blowing snow in mountain areas in the west part. Hazardous travel conditions and loose things may blow away.",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "1; Wind",
+                "valueName": "awareness_type"
+              }
+            ],
+            "area": [
+              {
+                "areaDesc": "Northeast Iceland"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
