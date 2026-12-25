@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.109.0] - 2026-12-25
+
 ### Added
 
 - **Official warnings for Svalbard and Jan Mayen.** `get_alerts` and the alerts section of `get_weather_summary` now read MET Norway's own list there, also for the sea around them. Until now the answer was that nothing had been checked. A warning whose area covers your point is shown in full. The others around the place are listed in one line each, so in Longyearbyen you see a gale warning for the sea just outside. A warning whose area cannot be read is listed as one that may apply to you, and cancelled, downgraded or test messages are named apart. There is never a ✅: the only land warnings we have seen for Svalbard were for the area around Longyearbyen, and none for Jan Mayen. If the list cannot be read, the answer is an error that says where to look. Avalanche warnings are not in this list. No key is needed.
@@ -5089,7 +5091,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.109.0...HEAD
+[1.109.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.1...v1.109.0
 [1.108.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.0...v1.108.1
 [1.108.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.1...v1.108.0
 [1.107.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.0...v1.107.1
