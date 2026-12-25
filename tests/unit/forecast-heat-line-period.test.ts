@@ -120,6 +120,12 @@ describe('the horizon line', () => {
     expect(text).toContain('**Showing:** 2 periods\n');
   });
 
+  it.each([['a text', 'true'], ['a number', 1]])('does not count %s as a day', async (_name, flag) => {
+    expect(await render([{ ...TODAY, isDaytime: flag }, TONIGHT])).not.toMatch(LINE);
+    const beside = await render([TODAY, TONIGHT, { ...THURSDAY, isDaytime: flag }]);
+    expect(LINE.exec(beside)?.[0]).toContain('NOAA publishes a 1-day forecast; showing all 1 of the 2 days requested.');
+  });
+
   it('counts the days when one period says so', async () => {
     const text = await render([TODAY, { ...TONIGHT, isDaytime: undefined }]);
     expect(LINE.exec(text)?.[0]).toContain('NOAA publishes a 1-day forecast; showing all 1 of the 2 days requested.');

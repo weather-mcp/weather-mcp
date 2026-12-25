@@ -1348,10 +1348,10 @@ async function formatNOAAForecast(
   // pairs and its hourly product at ~156 hours, both shorter than the 16 days
   // `days` accepts — so a request can exceed the source's horizon, and the
   // disclosure line below reports that from the response rather than from a
-  // constant. A period with no `isDaytime` counts as no day, so the line needs a day.
+  // constant. Only `isDaytime: true` counts as a day, so the line needs a day.
   // An entry that is no object is no period.
   const publishedPeriods = entries.filter(isPeriodObject);
-  const deliveredDays = publishedPeriods.filter(p => p.isDaytime).length;
+  const deliveredDays = publishedPeriods.filter(p => p.isDaytime === true).length;
   const deliveredHours = publishedPeriods.length;
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
