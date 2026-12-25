@@ -20,6 +20,9 @@
  *
  * The named boxes give the place its true name and its official warning service. They are read only for a
  * point outside its parent's feed box, and only among the places of that parent.
+ *
+ * Svalbard and Jan Mayen have a source of their own: MET Norway's MetAlerts list (`metAlertsPlace`,
+ * `src/services/metAlerts.ts`). Their two boxes also pick the warnings that are shown as "around" the place.
  */
 
 /** A place that shares a parent state with a MeteoAlarm feed which does not cover it. */
@@ -75,7 +78,8 @@ const PARENT_OF_OWN_CODE: ReadonlyMap<string, string> = new Map([
 const METEO_FRANCE = 'Météo-France';
 const KNMI_CARIBBEAN =
   'https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/caribisch-nederland';
-const YR_WARNINGS = 'https://www.yr.no/en/weather-warnings';
+/** MET Norway's own page of its warnings. */
+export const YR_WARNINGS = 'https://www.yr.no/en/weather-warnings';
 
 /** Boxes are disjoint within a parent. Every page was opened 2026-12-24. Exported for the disjointness test. */
 export const OVERSEAS_PLACES: ReadonlyArray<OverseasPlace> = [
@@ -134,4 +138,22 @@ export function overseasArea(
   return parentOfOwnCode === undefined
     ? { name: `this part of ${parentName}`, parentName, feedCovers }
     : { parentName, feedCovers };
+}
+
+/**
+ * Svalbard or Jan Mayen, when MET Norway's own warning list is to be read for the point, else `undefined`.
+ *
+ * The code is compared first: `no` (what OpenStreetMap gives there), `sj` (what other geocoders give), and
+ * `null` for a point with no known country, because the open sea has none and no other land lies in the two
+ * boxes. `countryCode` is lowercase.
+ */
+export function metAlertsPlace(
+  countryCode: string | null,
+  latitude: number,
+  longitude: number
+): OverseasPlace | undefined {
+  if (countryCode !== null && countryCode !== 'no' && countryCode !== 'sj') {
+    return undefined;
+  }
+  return OVERSEAS_PLACES.find((row) => row.parent === 'no' && isInBox(row, latitude, longitude));
 }

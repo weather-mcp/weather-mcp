@@ -397,6 +397,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'imos.ts', state: 'none' },
   { file: 'jma.ts', state: 'none' },
   { file: 'locationStore.ts', state: 'no-upstream' },
+  { file: 'metAlerts.ts', state: 'none' },
   { file: 'metMalaysia.ts', state: 'none' },
   { file: 'meteoalarm.ts', state: 'none' },
   { file: 'meteoSwiss.ts', state: 'none' },

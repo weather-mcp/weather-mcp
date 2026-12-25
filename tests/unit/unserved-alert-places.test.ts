@@ -18,6 +18,7 @@ const FUEGO = 'Tierra del Fuego';
 const GOLAN = 'the Golan Heights';
 const WAKE = 'Wake Island';
 const SAN_ANDRES = 'San Andrés and Providencia';
+const MALTA = 'Malta';
 
 const REASONS: Record<string, string> = {
   [NORONHA]:
@@ -44,6 +45,8 @@ const REASONS: Record<string, string> = {
     'NWS has a marine zone around Wake Island but no public forecast zone for the island, so a warning for this place may be missing here.',
   [SAN_ANDRES]:
     "IDEAM's sea warnings cover San Andrés and Providencia, but in an earlier check of this feed no land warning named this place, so a warning for this place may be missing here.",
+  [MALTA]:
+    'In an earlier check, no list of this feed was seen to hold a warning, so a warning for this place may be missing here.',
   Alert:
     'Environment Canada has no public forecast zone for Alert, so a warning for this place may be missing here.',
   Eureka:
@@ -81,6 +84,8 @@ const LISTED: Row[] = [
   ['Wake Island', 'us', 19.28, 166.65, WAKE],
   ['San Andrés', 'co', 12.58, -81.7, SAN_ANDRES],
   ['Providencia', 'co', 13.35, -81.37, SAN_ANDRES],
+  ['Valletta', 'mt', 35.9, 14.51, MALTA],
+  ['Gozo', 'mt', 36.05, 14.25, MALTA],
   ['Alert', 'ca', 82.5, -62.35, 'Alert'],
   ['Eureka', 'ca', 79.98, -85.93, 'Eureka'],
   ['Sable Island', 'ca', 43.93, -59.91, 'Sable Island'],
@@ -106,6 +111,8 @@ const NOT_LISTED: Array<[string, string, number, number]> = [
   ['Shamir', 'il', 33.167, 35.661],
   ['Gonen', 'il', 33.122, 35.648],
   ['Kiryat Shmona', 'il', 33.207, 35.57],
+  ['Limassol', 'cy', 34.68, 33.04],
+  ['Pozzallo', 'it', 36.73, 14.85],
   ['Bogotá', 'co', 4.71, -74.07],
   ['Cartagena', 'co', 10.4, -75.51],
   ['Malpelo', 'co', 4.0, -81.61],
@@ -133,6 +140,7 @@ const EDGES: Array<[string, string, number, number, number, number]> = [
   ['ar', FUEGO, -55.4, -52.5, -69.0, -63.5],
   ['us', WAKE, 19.2, 19.4, 166.5, 166.75],
   ['co', SAN_ANDRES, 12.4, 13.5, -81.85, -81.25],
+  ['mt', MALTA, 35.5, 36.4, 13.9, 14.9],
   ['ca', 'Alert', 82.2, 82.8, -64.0, -60.5],
   ['ca', 'Eureka', 79.7, 80.2, -87.5, -84.0],
   ['ca', 'Sable Island', 43.7, 44.2, -60.6, -59.4],
@@ -152,8 +160,8 @@ describe('unservedAlertPlace', () => {
   });
 
   it.each(LISTED)('%s is not listed under any other code', (_place, code, latitude, longitude) => {
-    const others = ['br', 'nz', 'mx', 'cr', 'ar', 'ca', 'cl', 'us', 'il', 'co', 'sy', ''].filter(other => other !== code);
-    expect(others).toHaveLength(11);
+    const others = ['br', 'nz', 'mx', 'cr', 'ar', 'ca', 'cl', 'us', 'il', 'co', 'mt', 'sy', ''].filter(other => other !== code);
+    expect(others).toHaveLength(12);
     for (const other of others) {
       expect(unservedAlertPlace(other, latitude, longitude), `code "${other}"`).toBeUndefined();
     }

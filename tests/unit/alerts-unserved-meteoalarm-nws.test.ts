@@ -1,6 +1,7 @@
 /**
  * get_alerts at places that MeteoAlarm, NWS or IDEAM answers for but is not seen to serve
- * (plan-alert-coverage-leftovers D1 to D4): the Golan Heights, Wake Island, San Andrés and Providencia.
+ * (plan-alert-coverage-leftovers D1 to D4, plan-arctic-warnings D10 and D11): the Golan Heights, Malta, Wake
+ * Island, San Andrés and Providencia.
  * The source is still read and its warnings are still listed; an empty answer gives no ✅.
  *
  * Whole answers are compared (G96), and every expected text is a literal, never built from
@@ -35,6 +36,13 @@ const BOGOTA: Point = { latitude: 4.71, longitude: -74.07 };
 const NOT_ALL_CLEAR = 'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n';
 const GOLAN_REASON =
   "*Checked against MeteoAlarm's feed for Israel. In an earlier check of this feed, no warning area was drawn over the Golan Heights, so a warning for this place may be missing here.*\n\n";
+/** The reason alone, below a headline that already names the feed. */
+const GOLAN_REASON_LINE =
+  '*In an earlier check of this feed, no warning area was drawn over the Golan Heights, so a warning for this place may be missing here.*\n\n';
+const MALTA_REASON_LINE =
+  '*In an earlier check, no list of this feed was seen to hold a warning, so a warning for this place may be missing here.*\n\n';
+const MALTA_REASON =
+  "*Checked against MeteoAlarm's feed for Malta. In an earlier check, no list of this feed was seen to hold a warning, so a warning for this place may be missing here.*\n\n";
 const WAKE_REASON =
   '*Checked against the National Weather Service. NWS has a marine zone around Wake Island but no public forecast zone for the island, so a warning for this place may be missing here.*\n\n';
 const SAN_ANDRES_REASON =
@@ -173,33 +181,36 @@ describe('MeteoAlarm: the Golan Heights', () => {
     );
   });
 
-  it('an unreadable entry: the text as before', async () => {
+  it('an unreadable entry: its text, then the reason', async () => {
     expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { unreadableCount: 1 }))).toBe(
       headFor('Israel', MAJDAL_SHAMS) +
         COVERAGE_NOTE +
         UNREADABLE_LINE +
         'ℹ️ **No active weather alert for Israel among the entries that could be read.**\n\n' +
+        GOLAN_REASON_LINE +
         IL_FOOTER
     );
   });
 
-  it('the short list: the text as before, with what that list leaves out', async () => {
+  it('the short list: what that list leaves out, then the reason', async () => {
     expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { listUpdated: '2026-12-24T10:10:40Z' }))).toBe(
       headFor('Israel', MAJDAL_SHAMS) +
         COVERAGE_NOTE +
         SHORT_LIST_NOTE +
         "ℹ️ **MeteoAlarm's short list has no active weather warning for Israel.** This is not an all-clear.\n\n" +
+        GOLAN_REASON_LINE +
         IL_FOOTER
     );
   });
 
-  it('the short list with an unreadable document: both disclosures as before', async () => {
+  it('the short list with an unreadable document: both disclosures, then the reason once', async () => {
     expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { listUpdated: '2026-12-24T10:10:40Z', unreadableCount: 1 }))).toBe(
       headFor('Israel', MAJDAL_SHAMS) +
         COVERAGE_NOTE +
         UNREADABLE_LINE +
         SHORT_LIST_NOTE +
         'ℹ️ **No active weather alert for Israel among the entries that could be read.**\n\n' +
+        GOLAN_REASON_LINE +
         IL_FOOTER
     );
   });
@@ -207,6 +218,47 @@ describe('MeteoAlarm: the Golan Heights', () => {
   it('get_weather_summary prints the same answer', async () => {
     const text = await summaryOf(MAJDAL_SHAMS, 'il', meteoAlarm([]));
     expect(text).toContain(NOT_ALL_CLEAR + GOLAN_REASON);
+    expect(text).not.toContain('✅');
+  });
+});
+
+describe('MeteoAlarm: Malta', () => {
+  const VALLETTA: Point = { latitude: 35.9, longitude: 14.51 };
+  const GOZO: Point = { latitude: 36.05, longitude: 14.25 };
+
+  it.each([
+    ['Valletta', VALLETTA],
+    ['Gozo', GOZO]
+  ])('%s, a quiet feed: no ✅, and the reason', async (_place, point) => {
+    for (const detail of ['summary', 'standard', 'full']) {
+      expect(await ask(point, 'mt', meteoAlarm([]), { detail }), detail).toBe(
+        headFor('Malta', point) + COVERAGE_NOTE + NOT_ALL_CLEAR + MALTA_REASON + meteoAlarmFooter()
+      );
+    }
+  });
+
+  it('an unreadable entry: its text, then the reason', async () => {
+    expect(await ask(VALLETTA, 'mt', meteoAlarm([], { unreadableCount: 1 }))).toBe(
+      headFor('Malta', VALLETTA) +
+        COVERAGE_NOTE +
+        UNREADABLE_LINE +
+        'ℹ️ **No active weather alert for Malta among the entries that could be read.**\n\n' +
+        MALTA_REASON_LINE +
+        meteoAlarmFooter()
+    );
+  });
+
+  it('a warning in force, with an unreadable entry too: listed, and no reason', async () => {
+    for (const unreadableCount of [0, 1]) {
+      const text = await ask(VALLETTA, 'mt', meteoAlarm([european('W-1', { areaDesc: ['Malta'] })], { unreadableCount }));
+      expect(text).toContain('⚠️ **1 active warning for Malta**\n\n🟡 **Strong wind** — Yellow (Moderate)\n');
+      expect(text).not.toContain('In an earlier check');
+    }
+  });
+
+  it('get_weather_summary prints the same answer', async () => {
+    const text = await summaryOf(VALLETTA, 'mt', meteoAlarm([]));
+    expect(text).toContain(NOT_ALL_CLEAR + MALTA_REASON);
     expect(text).not.toContain('✅');
   });
 });
@@ -219,6 +271,8 @@ describe('MeteoAlarm: every other place keeps its answer', () => {
     ['Metula', 'il', { latitude: 33.28, longitude: 35.578 }, 'Israel', IL_FOOTER],
     ['Jerusalem', 'il', { latitude: 31.77, longitude: 35.21 }, 'Israel', IL_FOOTER],
     ['Simferopol', 'ua', { latitude: 44.95, longitude: 34.1 }, 'Ukraine', meteoAlarmFooter('Ukrainian Hydrometeorological Center')],
+    ['Limassol', 'cy', { latitude: 34.68, longitude: 33.04 }, 'Cyprus', meteoAlarmFooter()],
+    ['Pozzallo', 'it', { latitude: 36.73, longitude: 14.85 }, 'Italy', meteoAlarmFooter('Italian Air Force National Meteorological Service')],
     ['Kyrenia', 'cy', { latitude: 35.34, longitude: 33.32 }, 'Cyprus', meteoAlarmFooter()]
   ];
 

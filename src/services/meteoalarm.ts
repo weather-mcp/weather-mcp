@@ -118,7 +118,8 @@ export interface MeteoAlarmServiceConfig {
  * add an unverified slug.
  *
  * A `service` is the publisher's own name, as the feed gives it in `senderName` where no page was read. Cyprus,
- * Luxembourg, Malta, North Macedonia and Romania have none: their feeds were empty on 2026-12-24.
+ * Luxembourg, Malta, North Macedonia and Romania have none: their feeds were empty on 2026-12-24. Malta's was
+ * never seen to hold a warning, so an empty Maltese list gives no ✅ (`unservedAlertPlaces.ts`).
  */
 export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   at: { slug: 'austria', name: 'Austria', service: 'GeoSphere Austria' },

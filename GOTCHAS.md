@@ -9151,6 +9151,7 @@ answer outside them is no all-clear: `src/utils/ecccForecastZones.ts`.
 | San Andrés, Providencia `co` | Sea only: 12 of 47 warnings are for the sea ("Caribbean western north" holds the islands), none of the 35 for land names them. The San Andrés and Providencia in the texts are towns on the mainland | no |
 | Crimea `ua` | 17 of 44 entries name Crimean areas, and their polygons hold the towns | yes |
 | Northern Cyprus `cy` | One area for the whole island (`CY001`) | yes |
+| Malta `mt` (whole country) | MeteoAlarm's list was empty on 24 and 25 December; of 30 archived lists (August 2021 to October 2026) 7 were read, all empty, and 23 judged by size only. One list with a warning removes the row | no |
 
 **Rule:** an NWS 200 can come from a marine zone alone, and a zone can have a hole over the island. A 200 with an empty list proves that some zone holds the
 point, not that a public one does. And a sea warning over an island does not show that land warnings reach it.
@@ -12567,6 +12568,22 @@ Dominican Republic was not.
 **Verify:** `npx vitest run --project unit tests/unit/meteoalarm-colour-order.test.ts`. Sort with `compareBySeverityThenExpiry`, or put the severity before the colour: it must go red.
 
 **Evidence:** 2026-12-25, alert-list-order. MeteoAlarm's archived Atom list for Israel of 14 January 2026: 221 entries, but 16 messages. Counted by area, 10 yellow ones stood in the first 25 at 2026-01-13T03:35:57Z, and 27 of the 42 orange ones did not. As messages, at most 8 were in force at one time, so no answer of that storm was cut; only the order was wrong. 63 saved JSON lists at three moments each: every answer is equal under both orders. Relates to G10, G32, G117, G239.
+
+**Status:** Active.
+
+---
+
+## G373 — MET Norway's list: its times say when the list was made, and an end arrives as a green `Update`
+
+**Trigger:** Reading MetAlerts 2.0 (`api.met.no/weatherapi/metalerts`): caching it, printing a time from it, or deciding which of its entries are in force.
+
+**Rule:** `lastChange` and `Last-Modified` are the time at which the list was **made**, not the time of the last change to a warning. Print it as the time of the list, never as a time of issue; the GeoJSON has no time of issue, and the identifier is not one. Decide "in force" by the colour (`awareness_level`, else `riskMatrixColor`), never by `severity` or by the word `Cancel`: only green (or a test word) ends a warning, and a `Cancel` with another level stays in force, counted, and marked `(sent as a cancellation)`. The interval is on the feature (`when.interval`), not in `properties`, and `eventEndingTime` is often missing.
+
+**Why:** An ended warning stays in the list as a green `Update`, and it keeps the severity of the warning that it ends, `Severe` too. By severity it would be listed as in force, and by `type` alone it would never end: no `Cancel` was seen. The other way round, a yellow warning in force can have the severity `Severe`, so the mark follows the colour too ([G372]). A conditional request after `Expires` (50 s to 2 min) mostly gets a 200 with a new time and the same warnings.
+
+**Verify:** `npx vitest run --project unit tests/unit/met-alerts-match.test.ts tests/unit/met-alerts-service.test.ts`. Let the severity decide in `stateOf` (`src/utils/metAlertsMatch.ts`): the row "green with the severity Severe" must go red. Let `Cancel` end an entry there: the row "the type Cancel" must go red.
+
+**Evidence:** 2026-12-25, arctic-warnings. The 30-day list: 568 entries, 13 of them green, all `Update` with "This warning is cancelled" or "The warning is downgraded", one with `Severe`; no `Cancel`; `eventEndingTime` absent on 226. A gale warning for the sea area A5 went from yellow to green between 21:39 and 22:11 UTC. Relates to [G43], [G336], [G371], [G372].
 
 **Status:** Active.
 

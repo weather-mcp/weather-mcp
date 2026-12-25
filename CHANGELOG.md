@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official warnings for Svalbard and Jan Mayen.** `get_alerts` and the alerts section of `get_weather_summary` now read MET Norway's own list there, also for the sea around them. Until now the answer was that nothing had been checked. A warning whose area covers your point is shown in full. The others around the place are listed in one line each, so in Longyearbyen you see a gale warning for the sea just outside. A warning whose area cannot be read is listed as one that may apply to you, and cancelled, downgraded or test messages are named apart. There is never a ✅: the only land warnings we have seen for Svalbard were for the area around Longyearbyen, and none for Jan Mayen. If the list cannot be read, the answer is an error that says where to look. Avalanche warnings are not in this list. No key is needed.
+
+### Changed
+
+- **Malta no longer gets a ✅.** MeteoAlarm's list for Malta was empty every time we looked at it, also in the older copies we could read, so an empty list does not show that there is no warning. The answer now says that this is not an all-clear, and why. A warning in the list is shown as before.
+- **With a `GOOGLE_WEATHER_API_KEY`, Svalbard and Jan Mayen are no longer asked of Google.** MET Norway's own list is used instead, as in every other place where the server reads the national service itself.
+
 ### Fixed
 
 - **The lightning connection now closes in time when the server stops.** A broker that did not answer could hold the shutdown until its limit.
+- **The Golan Heights: the reason is always given.** When an entry of the list could not be read, or when MeteoAlarm's short list was used, the answer had no ✅ but did not say that the list may leave this place out. Now it does.
 
 ## [1.108.1] - 2026-12-25
 

@@ -40,7 +40,8 @@ not checked. Near Canadian waters (41–84° N, 141–52° W) Environment Canada
 marine warnings are read as well, and the note says instead that the country is
 unknown and that Google's list may be incomplete. A third exception: the
 overseas places of France, the Netherlands and Norway, such as Réunion, Bonaire
-and Svalbard. The European feeds do not cover them, so Google is asked. That
+and Bouvet Island (not Svalbard and Jan Mayen, where the server reads MET
+Norway's own warnings). The European feeds do not cover them, so Google is asked. That
 answer shows no ✅ and says that the official warnings of the place were not read.
 
 ## Before you start — the honest caveat

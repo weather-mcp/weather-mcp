@@ -360,9 +360,17 @@ export const CacheConfig = {
     // point. Its Locationforecast page asks for "every 30 mins for the Nordic
     // region, or every 3rd hour for the rest of the world", and its terms forbid
     // a repeat before `Expires`. One number, the longer one, is used everywhere;
-    // a later `Expires` extends it. It holds with CACHE_ENABLED=false too, the
-    // one exception to that setting (Dan, 2026-12-18).
+    // a later `Expires` extends it. It holds with CACHE_ENABLED=false too (Dan,
+    // 2026-12-18), as the warning list below does.
     metnoRepeat: 3 * HOUR,
+
+    // MET Norway's warning list (MetAlerts, Svalbard and Jan Mayen). It is fresh
+    // for `alerts`, or until a later `Expires`, but never for longer than
+    // `metAlertsFreshMax`, with CACHE_ENABLED=false too. `metAlerts` is how long
+    // it is kept so that `If-Modified-Since` has a list to renew; it must be the
+    // longer of the two, and an old list is never an answer to a failure.
+    metAlertsFreshMax: 30 * MINUTE,
+    metAlerts: 1 * HOUR,
 
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the
     // not-covered null sentinel only. Model domains are a slow-changing fact,

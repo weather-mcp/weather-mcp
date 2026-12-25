@@ -71,7 +71,7 @@ import { isAxiosLikeError, mapRequestFailure, type FixedFailureTexts } from '../
 const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
 
 /**
- * Descriptive User-Agent for this service only, per the METAR precedent — does
+ * Descriptive User-Agent for this service and `metAlerts.ts` only, per the METAR precedent — does
  * not touch the shared `getUserAgent()`.
  *
  * met.no's ToS: *"All requests must (if possible) include an identifying User
@@ -80,7 +80,7 @@ const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/c
  * warning."* The shared helper returns a bare `weather-mcp/<version>` with no
  * contact at all, which would satisfy neither half of that sentence.
  */
-const METNO_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
+export const METNO_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 
 /**
  * How long an aggregate is served with no request to met.no at all, with caching
@@ -220,8 +220,8 @@ export class MetnoService {
     // it cannot shift the boundary of any earlier component.
     const cacheKey = Cache.generateKey('metno', 'forecast', lat, lon, timezone);
 
-    // The read is not gated on `CacheConfig.enabled`. It is the one deliberate
-    // exception to CACHE_ENABLED=false (Dan, 2026-12-18): met.no limits how soon
+    // The read is not gated on `CacheConfig.enabled`. It is a deliberate exception
+    // to CACHE_ENABLED=false (Dan, 2026-12-18), as in `metAlerts.ts`: met.no limits how soon
     // a request may be repeated, so `store` holds an answer for that time, and
     // no longer, with caching off too.
     const held = this.cache.get(cacheKey);
