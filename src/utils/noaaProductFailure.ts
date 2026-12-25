@@ -26,6 +26,7 @@
 
 import { DataNotFoundError } from '../errors/ApiError.js';
 import type { StationResponse } from '../types/noaa.js';
+import { toolText } from './toolMention.js';
 
 const productFailures = new WeakSet<object>();
 const emptyForecasts = new WeakSet<object>();
@@ -70,12 +71,12 @@ export function isNoaaProductFailure(error: unknown): boolean {
 }
 
 /** Both station-list errors end with the sources that can still answer. */
-const OTHER_SOURCES =
-  'For model data, use source "openmeteo". ' +
-  'For the nearest airport report, call get_current_conditions with source "metar".';
+const otherSources = (): string =>
+  'For model data, use source "openmeteo".' +
+  toolText(' For the nearest airport report, call get_current_conditions with source "metar".');
 
 function stationListError(reason: string): DataNotFoundError {
-  const error = new DataNotFoundError('NOAA', `${reason} ${OTHER_SOURCES}`);
+  const error = new DataNotFoundError('NOAA', `${reason} ${otherSources()}`);
   markNoaaProductFailure(error);
   return error;
 }

@@ -17,6 +17,7 @@
 
 import { singleLineText } from './upstreamText.js';
 import { formatZulu } from './zuluTime.js';
+import { toolText } from './toolMention.js';
 
 export const OVATION_LON_COUNT = 360;
 export const OVATION_LAT_COUNT = 181;
@@ -797,6 +798,6 @@ export function formatAuroraSection(input: AuroraSectionInput): string {
   if (typeof input.sunAltitudeDeg === 'number' && Number.isFinite(input.sunAltitudeDeg)) {
     lines.push(darknessLine(input.sunAltitudeDeg));
   }
-  lines.push('*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*');
+  lines.push(`*This chance does not include cloud cover${toolText('; get_current_conditions gives the cloud cover here')}.*`);
   return `## ${heading}\n\n${lines.join('\n')}`;
 }

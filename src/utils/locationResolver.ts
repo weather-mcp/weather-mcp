@@ -13,6 +13,7 @@ import { NominatimService, type QueueWaitObserver } from '../services/nominatim.
 import { logger, describeErrorForLogging } from './logger.js';
 import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { singleLineText } from './upstreamText.js';
+import { toolText } from './toolMention.js';
 
 export interface LocationInput {
   latitude?: number;
@@ -336,8 +337,8 @@ export function resolveLocation(
     if (exact !== undefined && !isSavedLocationEntry(exact)) {
       // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
       throw new SavedLocationCoordinateError(
-        `Saved location "${quoteCallerValue(locationName)}" cannot be used: the entry is not an object. ` +
-        `Replace it with save_location, or remove it with remove_saved_location.`
+        `Saved location "${quoteCallerValue(locationName)}" cannot be used: the entry is not an object.` +
+        toolText(' Replace it with save_location, or remove it with remove_saved_location.')
       );
     }
 
@@ -376,9 +377,9 @@ export function resolveLocation(
       throw new CallerInputError(
         `Saved location "${quoteCallerValue(locationName)}" not found.\n\n` +
         (available.length > 0
-          ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}\n\n`
-          : 'No saved locations yet. Use save_location to create one.\n\n') +
-        `Use list_saved_locations to see all saved locations.`
+          ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+          : `No saved locations yet.${toolText(' Use save_location to create one.')}`) +
+        toolText('\n\nUse list_saved_locations to see all saved locations.')
       );
     }
 
@@ -426,8 +427,8 @@ export function resolveLocation(
     'Either location_name OR (latitude + longitude) must be provided.\n\n' +
     'Examples:\n' +
     '  - Using coordinates: latitude=47.6062, longitude=-122.3321\n' +
-    '  - Using saved location: location_name="home"\n\n' +
-    'Use save_location to save frequently used locations.'
+    '  - Using saved location: location_name="home"' +
+    toolText('\n\nUse save_location to save frequently used locations.')
   );
 }
 
@@ -501,8 +502,8 @@ export async function resolveLocationAsync(
     if (!results || results.length === 0) {
       throw new CallerInputError(
         `Could not find a location matching "${quoteCallerValue(cityName)}".\n\n` +
-        'Try a more specific name (e.g. "Paris, France" or "Bend, Oregon"), ' +
-        'or use search_location to look up coordinates.'
+        'Try a more specific name (e.g. "Paris, France" or "Bend, Oregon")' +
+        toolText(', or use search_location to look up coordinates.', '.')
       );
     }
 
@@ -543,7 +544,8 @@ export async function resolveLocationAsync(
     '  - Using coordinates: latitude=47.6062, longitude=-122.3321\n' +
     '  - Using saved location: location_name="home"\n' +
     '  - Using a city name: city_name="Paris, France"\n\n' +
-    'Use save_location to save frequently used locations. The server operator can ' +
+    toolText('Use save_location to save frequently used locations. ') +
+    'The server operator can ' +
     'also set the WEATHER_DEFAULT_LOCATION environment variable to supply a ' +
     'fallback location for calls like this one.'
   );

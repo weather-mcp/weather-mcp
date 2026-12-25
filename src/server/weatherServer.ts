@@ -117,6 +117,7 @@ import {
   quoteCallerValue
 } from '../utils/validation.js';
 import { assertPlaceArgumentsDeclared } from '../utils/locationResolver.js';
+import { withoutToolsThatAreOff } from '../utils/toolMention.js';
 
 /**
  * Server information
@@ -1127,21 +1128,23 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
   // A remote factory with a default set lists copies whose shared `latitude` carries the
   // remote hint (no configured value). Built once per factory; the module objects are shared
   // with the stdio factory and are never written. A tool with its own `latitude` object is
-  // returned as it is: the match is identity, not shape.
+  // returned as it is: the match is identity, not shape. The descriptions are cleaned after that match.
   const remoteTools: Tool[] | undefined = remoteCallers && REMOTE_DEFAULT_LOCATION_HINT
-    ? remoteToolList()
+    ? remoteToolList().map(def => withoutToolsThatAreOff(def))
     : undefined;
 
   /**
    * Handler for listing available tools
-   * Only returns tools that are enabled in the configuration
+   * Only returns tools that are enabled in the configuration, and their descriptions name no other tool
    */
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     if (remoteTools) return { tools: remoteTools };
     const enabledTools = toolConfig.getEnabledTools();
     const tools = enabledTools
       .map(toolName => TOOL_DEFINITIONS[toolName])
-      .filter(Boolean); // Filter out any undefined tools
+      .filter(Boolean) // Filter out any undefined tools
+      // The shared latitude text quotes the configured place, which can read like a tool name.
+      .map((def: Tool) => withoutToolsThatAreOff(def, LOCATION_SCHEMA_PROPERTIES.latitude.description));
 
     return { tools };
   });

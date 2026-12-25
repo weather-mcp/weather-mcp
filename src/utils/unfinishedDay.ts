@@ -9,6 +9,7 @@
 
 import { DateTime, IANAZone } from 'luxon';
 import { formatWallClockDate, formatWallClockDateTime } from './timezone.js';
+import { toolText } from './toolMention.js';
 
 /** The wall clock at a place: its date, `YYYY-MM-DDTHH:MM`, and the zone name to print beside it. */
 export interface PlaceClock {
@@ -129,8 +130,8 @@ export function unfinishedDayNote(place: PlaceClock, form: string, timeFormat: '
   const day = formatWallClockDate(place.date);
   const time = formatWallClockDateTime(place.clock, timeFormat).split(', ').pop();
   const lead = `${day} is not over at this location: it is ${time} there (${place.zone}).`;
-  const rest = 'For the rest of the day, use `get_forecast`.';
+  const rest = toolText(' For the rest of the day, use `get_forecast`.');
   return form === 'hourly'
-    ? `*${lead} Hours still to come are not shown, and the lines above do not count them: the source has only forecast values for them. ${rest} The newest hours shown are model values, not measurements, and can still change.*`
-    : `*${lead} The days below end with ${formatWallClockDate(form)}, and the lines above count no later day, because its values would be partly a forecast. For the hours of ${day} so far, ask for that date alone. ${rest}*`;
+    ? `*${lead} Hours still to come are not shown, and the lines above do not count them: the source has only forecast values for them.${rest} The newest hours shown are model values, not measurements, and can still change.*`
+    : `*${lead} The days below end with ${formatWallClockDate(form)}, and the lines above count no later day, because its values would be partly a forecast. For the hours of ${day} so far, ask for that date alone.${rest}*`;
 }

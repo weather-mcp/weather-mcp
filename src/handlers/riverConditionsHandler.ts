@@ -68,6 +68,7 @@ import { logger } from '../utils/logger.js';
 import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, FloodCategories } from '../types/noaa.js';
 import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
 import type { DetailLevel } from '../utils/validation.js';
+import { toolText } from '../utils/toolMention.js';
 
 /**
  * Countries NWPS actually gauges. Measured live 2026-08-28 against
@@ -1633,8 +1634,8 @@ async function formatOpenMeteoRiverConditions(
     output += `ℹ️ **No river data for this location**\n\n`;
     output += `The flood model has no river channel within ~8 km of this point. `;
     output += `This is expected over open ocean, arid regions, and small islands.\n\n`;
-    output += `**Tip:** Try a point closer to a named river, or use `;
-    output += `get_marine_conditions for coastal and open-water conditions.\n`;
+    output += `**Tip:** Try a point closer to a named river`;
+    output += `${toolText(', or use get_marine_conditions for coastal and open-water conditions')}.\n`;
     return output + formatOpenMeteoFooter();
   }
 

@@ -70,6 +70,7 @@ import {
   selectPireps,
   type ListedPirep
 } from '../utils/pilotReports.js';
+import { toolText } from '../utils/toolMention.js';
 
 export interface AviationHandlerResult {
   content: Array<{ type: string; text: string }>;
@@ -99,14 +100,15 @@ export const NO_TAF_NEAR_SENTENCE = `No TAF-issuing airport within ${Math.round(
 const STATION_LOCATION_CONFLICT_MESSAGE =
   'Provide either station or a location (latitude and longitude, location_name, or city_name), not both.';
 
-const NO_REFERENCE_MESSAGE =
+const noReferenceMessage = (): string =>
   'Provide one of: an ICAO station, coordinates (latitude + longitude), a saved location_name, or a city_name.\n\n' +
   'Examples:\n' +
   '  - Using an airport: station="KJFK"\n' +
   '  - Using coordinates: latitude=47.6062, longitude=-122.3321\n' +
   '  - Using saved location: location_name="home"\n' +
   '  - Using a city name: city_name="Paris, France"\n\n' +
-  'Use save_location to save frequently used locations. The server operator can ' +
+  toolText('Use save_location to save frequently used locations. ') +
+  'The server operator can ' +
   'also set the WEATHER_DEFAULT_LOCATION environment variable to supply a ' +
   'fallback location for calls like this one.';
 
@@ -192,7 +194,7 @@ export async function resolveAviationReference(
     // An empty or absent location field counts as not given, as an empty `station` already does;
     // any supplied value keeps the resolver's own answer.
     if (LOCATION_FIELDS.every(field => !isSupplied(record[field])) && getDefaultLocation() === undefined) {
-      throw new Error(NO_REFERENCE_MESSAGE);
+      throw new Error(noReferenceMessage());
     }
     const resolved = await resolveLocationAsync(record as LocationInput, locationStore, geocodingService);
     return { latitude: resolved.latitude, longitude: resolved.longitude, resolved };

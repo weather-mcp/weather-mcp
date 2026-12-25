@@ -140,6 +140,7 @@ import {
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import type { ListedStation, ObservationResponse, QuantitativeValue } from '../types/noaa.js';
+import { toolText } from '../utils/toolMention.js';
 
 interface CurrentConditionsArgs extends UnitArgs {
   latitude?: number;
@@ -155,8 +156,9 @@ interface CurrentConditionsArgs extends UnitArgs {
 const KNOTS_TO_MPS = 0.514444;
 
 /** Printed under the header when the NOAA observation shown has an empty core. */
-const NO_CORE_READINGS_NOTE =
-  'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".';
+const noCoreReadingsNote = (): string =>
+  'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
+  toolText(' For an airport report, call get_current_conditions with source "metar".');
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
@@ -1107,7 +1109,7 @@ async function formatNOAACurrentConditions(
   // replace a nulled body.
   const coreEmpty = isObservationCoreEmpty(props);
   if (coreEmpty) {
-    output += `\n${NO_CORE_READINGS_NOTE}\n`;
+    output += `\n${noCoreReadingsNote()}\n`;
   }
   output += `\n`;
 
@@ -1509,7 +1511,7 @@ async function formatNOAACurrentConditions(
   // Every block after the header opens with its own newline, so a note with no
   // reading under it would end in two blank lines. Keep one.
   return coreEmpty
-    ? output.replace(`${NO_CORE_READINGS_NOTE}\n\n\n`, `${NO_CORE_READINGS_NOTE}\n\n`)
+    ? output.replace(`${noCoreReadingsNote()}\n\n\n`, `${noCoreReadingsNote()}\n\n`)
     : output;
 }
 
