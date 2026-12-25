@@ -1,0 +1,436 @@
+{
+ "note": "MET Norway, MetAlerts 2.0, lang=en, recorded 2026-12-25 (CC BY 4.0). Links and unused fields left out. nordenskioldLand is from the archive of February 2026.",
+ "lastChange": "2026-12-25T21:37:29+00:00",
+ "features": {
+  "a4": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [10.0, 80.0],
+      [10.0, 77.5],
+      [20.0, 77.5],
+      [20.0, 79.4927],
+      [17.738, 80.0],
+      [16.6232, 80.0],
+      [17.5547, 79.8792],
+      [19.8297, 79.1858],
+      [19.8002, 78.3825],
+      [18.3998, 77.555],
+      [13.6557, 77.55],
+      [13.0052, 78.1933],
+      [12.2597, 78.1998],
+      [11.7915, 78.2307],
+      [10.9967, 78.456],
+      [10.4165, 78.8085],
+      [10.4673, 78.8908],
+      [10.8352, 78.8785],
+      [11.8327, 78.429],
+      [12.2402, 78.2125],
+      [12.9847, 78.1998],
+      [11.5402, 78.7335],
+      [10.6463, 79.5273],
+      [10.6465, 79.771],
+      [11.2872, 79.8525],
+      [15.6422, 79.864],
+      [15.9692, 80.0],
+      [11.0, 80.0],
+      [10.0, 80.0]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-26T06:00:00+00:00",
+     "2026-12-26T22:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "A4",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Likely",
+    "consequences": "Moderately high waves: Waves with breaking crests forming spindrift. Considerable airborne spray.",
+    "description": "East gale 8.",
+    "event": "gale",
+    "eventAwarenessName": "Gale Force",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261225100000.0835_1_0",
+    "instruction": "Do not go out in a small boat: High risk of dangerous situations when in a small boat at sea",
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Gale Force, A4, 26 December 06:00 UTC to 26 December 22:00 UTC.",
+    "type": "Update"
+   }
+  },
+  "a5": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [20.0, 79.4527],
+      [20.0, 77.5],
+      [30.0, 77.5],
+      [30.0, 80.0],
+      [27.4737, 80.0],
+      [25.7542, 79.5662],
+      [25.8797, 79.4877],
+      [25.735, 79.4327],
+      [25.1407, 79.3302],
+      [24.1572, 79.1932],
+      [23.6577, 79.1617],
+      [22.8232, 79.2288],
+      [22.5522, 79.3292],
+      [20.7572, 79.3497],
+      [20.3242, 79.4312],
+      [20.2788, 79.1705],
+      [21.449, 78.8327],
+      [22.1988, 78.4045],
+      [24.3242, 77.82],
+      [24.2455, 77.5513],
+      [20.8258, 77.5437],
+      [21.4063, 77.86],
+      [20.7847, 78.0637],
+      [20.5825, 78.3983],
+      [20.0847, 78.4718],
+      [20.1222, 79.4495],
+      [20.0, 79.4527]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-26T13:00:00+00:00",
+     "2026-12-26T22:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "A5",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Likely",
+    "consequences": "Moderately high waves: Waves with breaking crests forming spindrift. Considerable airborne spray.",
+    "description": "Northeast gale 8.",
+    "event": "gale",
+    "eventAwarenessName": "Gale Force",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261225100000.0836_1_0",
+    "instruction": "Do not go out in a small boat: High risk of dangerous situations when in a small boat at sea",
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Gale Force, A5, 26 December 13:00 UTC to 26 December 22:00 UTC.",
+    "type": "Alert"
+   }
+  },
+  "b4": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [10.0, 75.0],
+      [20.0, 75.0],
+      [20.0, 77.5],
+      [18.357, 77.5],
+      [17.1473, 76.6082],
+      [16.1167, 76.5472],
+      [14.1997, 77.161],
+      [13.6807, 77.5],
+      [10.0, 77.5],
+      [10.0, 75.0]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-26T07:00:00+00:00",
+     "2026-12-26T22:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "B4",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Likely",
+    "consequences": "Moderately high waves: Waves with breaking crests forming spindrift. Considerable airborne spray.",
+    "description": "East gale 8.",
+    "event": "gale",
+    "eventAwarenessName": "Gale Force",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261225100000.0841_1_0",
+    "instruction": "Do not go out in a small boat: High risk of dangerous situations when in a small boat at sea",
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Gale Force, B4, 26 December 07:00 UTC to 26 December 22:00 UTC.",
+    "type": "Update"
+   }
+  },
+  "skagerrak": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       [10.0108, 59.0533],
+       [10.047414, 58.956424],
+       [10.048167, 58.9565],
+       [10.224667, 58.972667],
+       [10.652384, 59.043537],
+       [10.6532, 59.0437],
+       [10.9042, 58.9392],
+       [10.9277, 58.9447],
+       [10.9847, 58.9612],
+       [11.0682, 58.9792],
+       [11.0942, 58.9947],
+       [11.1012, 59.0012],
+       [11.1182, 59.0177],
+       [11.1532, 59.0787],
+       [11.1777, 59.0825],
+       [11.2097, 59.0857],
+       [11.2262, 59.0877],
+       [11.1948, 59.1252],
+       [11.1317, 59.1482],
+       [10.8377, 59.1942],
+       [10.7432, 59.2767],
+       [10.7407, 59.3152],
+       [10.7018, 59.3328],
+       [10.6793, 59.4235],
+       [10.7112, 59.4867],
+       [10.6952, 59.493],
+       [10.6752, 59.4917],
+       [10.6642, 59.5087],
+       [10.6457, 59.5218],
+       [10.6052, 59.5312],
+       [10.4392, 59.5232],
+       [10.3553, 59.5158],
+       [10.318, 59.4777],
+       [10.3803, 59.436],
+       [10.4658, 59.4128],
+       [10.4472, 59.3612],
+       [10.4883, 59.3197],
+       [10.4822, 59.2905],
+       [10.4087, 59.219],
+       [10.0108, 59.0533],
+       [10.0108, 59.0533]
+      ]
+     ],
+     [
+      [
+       [9.435, 58.9227],
+       [9.594862, 58.85211],
+       [9.595, 58.852167],
+       [9.784667, 58.93],
+       [10.047389, 58.956422],
+       [10.0107, 59.0532],
+       [9.8402, 59.0517],
+       [9.7702, 59.0647],
+       [9.435, 58.9227],
+       [9.435, 58.9227]
+      ]
+     ],
+     [
+      [
+       [9.0262, 58.6808],
+       [9.152789, 58.628408],
+       [9.153667, 58.629],
+       [9.369167, 58.759667],
+       [9.594862, 58.85211],
+       [9.435, 58.9227],
+       [9.2227, 58.7972],
+       [9.0262, 58.6808],
+       [9.0262, 58.6808]
+      ]
+     ]
+    ],
+    "type": "MultiPolygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-26T12:00:00+00:00",
+     "2026-12-26T21:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "Swedish border - Lyngoer",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Likely",
+    "consequences": "Sea heaps up: Moderate amounts of airborne spray. ",
+    "description": "Saturday afternoon increasing to southwest near gale force 7. ",
+    "event": "gale",
+    "eventAwarenessName": "Gale",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.20261225132017.004",
+    "instruction": "Consider not taking the boat out: Risk of dangerous situations when in a small boat at sea. Consider not taking the boat out: Risk of dangerous situations when in a small boat at sea. If the engine stops you can float towards land. ",
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Gale, yellow level, Swedish border - Lyngoer, 2026-12-26T12:00:00+00:00, 2026-12-26T21:00:00+00:00",
+    "type": "Alert"
+   }
+  },
+  "d2": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [-10.0, 70.0],
+      [-5.0, 70.0],
+      [0.0, 70.0],
+      [0.0, 72.5],
+      [-10.0, 72.5],
+      [-10.0, 70.0]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-25T10:00:00+00:00",
+     "2026-12-25T12:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "D2",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Likely",
+    "consequences": "Moderately high waves: Waves with breaking crests forming spindrift. Considerable airborne spray.",
+    "description": "East gale 8.",
+    "event": "gale",
+    "eventAwarenessName": "Gale Force",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261225100000.0852_1_0",
+    "instruction": "Do not go out in a small boat: High risk of dangerous situations when in a small boat at sea",
+    "riskMatrixColor": "Yellow",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Gale Force, D2, 25 December 10:00 UTC to 25 December 12:00 UTC.",
+    "type": "Alert"
+   }
+  },
+  "nordenskioldLand": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [15.68, 78.35],
+      [13.38, 78.05],
+      [13.75, 77.63],
+      [17.5, 77.87],
+      [18.0, 78.53],
+      [15.68, 78.35],
+      [15.68, 78.35]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-02-25T06:00:00+00:00",
+     "2026-02-26T05:00:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "Nordenskiöld Land at Spitsbergen",
+    "awareness_level": "2; yellow; Moderate",
+    "certainty": "Possible",
+    "consequences": "Secure loose objects: Loose objects can be blown away, posing a danger to life and property. Traffic obstructions: Roads may be closed due to fallen trees or other objects in the roadway. Many journeys may experience longer travel times. Bridges and exposed road sections may be closed. Risk of cancelled departures: There is a risk of cancelled flights, ferries and other transport disruptions. Risk of power outages: Risk of damage to infrastructure. The power supply may be affected, for example, due to trees breaking or coming into contact with the electrical network. Locally high waves: Strong winds may cause locally high waves in fjords and lakes. ",
+    "description": "From Wednesday morning to early Thursday morning locally strong wind gusts at 35-39 m/s from south-southeast and storm force 10 at exposed areas are expected. There is a possibility of locally very strong wind gusts at 40-44 m/s from south-southeast, and hurricane force 12 at exposed areas. The warning will be upgraded to orange level if the weather situation indicates it.",
+    "event": "wind",
+    "eventAwarenessName": "Possiblity of very strong wind gusts",
+    "geographicDomain": "land",
+    "id": "2.49.0.1.578.0.20260224085144.012",
+    "instruction": "Secure loose objects: Consider taking precautions to prevent damage before the event occurs. Avoid travel in exposed areas. Traffic obstructions: Allow extra time for travel and driving, and consider whether your journey is necessary. Follow advice and check the status from transport operators. Check road reports on vegvesen.no/trafikk. Risk of cancelled departures: Follow advice and check the status from transport operators. Locally high waves: Exercise caution when traveling on water. ",
+    "riskMatrixColor": "Yellow",
+    "severity": "Severe",
+    "status": "Actual",
+    "title": "Possiblity of very strong wind gusts, yellow level, Nordenskiöld Land at Spitsbergen, 2026-02-25T06:00:00+00:00, 2026-02-26T05:00:00+00:00",
+    "type": "Update"
+   }
+  },
+  "a3Cancelled": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [0.0, 77.5],
+      [10.0, 77.5],
+      [10.0, 80.0],
+      [2.5, 80.0],
+      [0.0, 80.0],
+      [0.0, 77.5]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-25T10:00:00+00:00",
+     "2026-12-25T10:50:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "A3",
+    "awareness_level": "1; green; Minor",
+    "certainty": "Likely",
+    "description": "This warning is cancelled. Keep updated with yr.no for forecasts.",
+    "event": "gale",
+    "eventAwarenessName": "Gale Force",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261225100000.0834_1_0",
+    "instruction": "",
+    "riskMatrixColor": "Green",
+    "severity": "Moderate",
+    "status": "Actual",
+    "title": "Cancelled Gale Force, A3, 26 December 09:00 UTC to 26 December 10:00 UTC.",
+    "type": "Update"
+   }
+  },
+  "icingCancelled": {
+   "type": "Feature",
+   "geometry": {
+    "coordinates": [
+     [
+      [15.5, 80.75],
+      [11.0, 80.4],
+      [11.0, 80.0],
+      [15.9692, 80.0],
+      [16.26, 80.06],
+      [18.3, 80.35],
+      [20.0, 80.54],
+      [22.8, 80.5],
+      [27.0, 80.2],
+      [30.0, 80.2],
+      [30.0, 81.6],
+      [19.5, 81.2],
+      [15.5, 80.75]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "when": {
+    "interval": [
+     "2026-12-24T22:00:00+00:00",
+     "2026-12-24T22:50:00+00:00"
+    ]
+   },
+   "properties": {
+    "area": "BnS",
+    "awareness_level": "1; green; Minor",
+    "certainty": "Likely",
+    "description": "This warning is cancelled. Keep updated with yr.no for forecasts.",
+    "event": "icing",
+    "eventAwarenessName": "Severe icing on ships",
+    "geographicDomain": "marine",
+    "id": "2.49.0.1.578.0.261224220000.52077_7_0",
+    "instruction": "",
+    "riskMatrixColor": "Green",
+    "severity": "Severe",
+    "status": "Actual",
+    "title": "Cancelled Severe icing on ships, orange level, BnS, 24 December 10:00 UTC to 25 December 00:00 UTC.",
+    "type": "Update"
+   }
+  }
+ }
+}
