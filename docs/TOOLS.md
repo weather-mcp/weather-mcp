@@ -1723,16 +1723,22 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   so the verdict can never disagree with the number shown:
   - **Extreme** (≤8 km): Active thunderstorm, dangerous conditions
   - **High** (>8–16 km): Seek shelter immediately
-  - **Elevated** (>16–50 km): Monitor conditions, plan indoor access
+  - **Elevated** (>16–50 km): Monitor conditions, plan indoor access. A strike shown as 50.0 km is Elevated at
+    every `radius`. With `radius: 50` the list can then be empty, and the line under the level names the strike
   - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed
-- With a `timeWindow` under 30 minutes or a `radius` under 50 km, one line under the level that gives the
-  minutes and the distance it looked at. When its nearest strike is outside your request, the line names that
-  strike, with its distance and age, because the statistics and the list leave it out. So a strike 3 km away and
-  6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
+- With a `timeWindow` under 30 minutes or a `radius` under 50 km, one line under the level that names what the
+  level adds to your request, and only that: `The safety level looks at the last 30 minutes, not only 5.` or
+  `The safety level looks at everything within 50 km, not only 10.` When the nearest strike is outside your
+  request, the line names that strike instead, with its distance and age, because the strike count and the list
+  leave it out. So a strike 3 km away and 6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
 - Comprehensive statistics:
   - Total strikes and strike density (per sq km)
   - Strikes per minute rate
-  - Distance to nearest strike
+  - Distance to nearest strike. It ends with `(of those you asked for)` when the line under the level names a
+    nearer one
+  - `Active Thunderstorm`: Yes with a strike in the last 10 minutes or a high strike rate, over everything that the
+    level looks at. When the strikes of your request alone would not make it Yes, it reads
+    `Yes (counting strikes outside your request)`
   - Average distance of all strikes (a mean over the strikes that carry a distance)
   - A distance that is unknown reads `unavailable` rather than a figure, at the
     nearest-strike line, the average line and the per-strike rows alike — so a printed
@@ -1753,8 +1759,8 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
 - Geographic region-optimized data retrieval
 
 **What is watched.** The server listens to the feed in map tiles (geohashes), and picks every tile that
-overlaps the search circle, so a strike anywhere inside the radius can be received. For a radius under 50 km
-it listens to the circle of about 50 km that the safety level looks at.
+overlaps the search circle, so a strike anywhere inside the radius can be received. For a radius of 50 km
+or less it listens to the circle of just over 50 km that the safety level looks at.
 
 **Coverage states.** Coverage is counted over the time that the safety level looks at: your `timeWindow`, or
 the last 30 minutes when you ask for less. A plain SAFE needs all of it. Strikes are collected into a live buffer that only fills while an area is
@@ -1855,7 +1861,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
   - `mAOD`: `above Ordnance Datum (a water-surface elevation, not river depth)`. In December 2026 this was 294 of the 2,470 river gauges that reported a level
   - `---`, or no unit: `(unit and zero point not stated; read here as metres; may not be the water depth)`. 12 river gauges had this in December 2026
 - A level measured below a structure says so: `2.14 ft, downstream of the structure, above the gauge datum (…)`. It is never compared with the typical range
-- A reading is checked before one is chosen. It is not used when its time names no moment (no time zone, or a date that does not exist), when its time is more than 70 minutes ahead of the clock, when its value is more than 1,000 m above or below zero or exactly -32.768 (the lowest value of a logger), or when its unit is not one of the four above. It is also not used when it is a `Stage` or `Downstream Stage` level in `mASD`, the Agency gives a `datumOffset` above 1 m for the station, and the level is below minus half of that offset: the offset was probably taken off twice. The limit of one half is this project's own. In December 2026 three gauges were like this: Downham Lane (-27.65 m), Penryn Trelawney Park (-13.01 m) and Ferring Outfall (-3.41 m). When the reading that would come first is left out, the answer says so, and the gauge stays in the list and in the count:
+- A reading is checked before one is chosen. It is not used when its time names no moment (no time zone, or a date that does not exist), when its time is more than 70 minutes ahead of the clock, when its value is more than 1,000 m above or below zero or exactly -32.768 (the lowest value of a logger), when its value is a text or a list (no number is made from it), or when its unit is not one of the four above. It is also not used when it is a `Stage` or `Downstream Stage` level in `mASD`, the Agency gives a `datumOffset` above 1 m for the station, and the level is below minus half of that offset: the offset was probably taken off twice. The limit of one half is this project's own. In December 2026 three gauges were like this: Downham Lane (-27.65 m), Penryn Trelawney Park (-13.01 m) and Ferring Outfall (-3.41 m). When the reading that would come first is left out, the answer says so, and the gauge stays in the list and in the count:
   - With nothing else to show: `Level: not shown. The Environment Agency sent a reading for this gauge, but its date, value or unit cannot be right. This does not mean that the level is normal.`
   - With another level shown: `Not shown: a reading that this tool would use first, because its date, value or unit cannot be right`. That level is not compared with the typical range, because the range can belong to another zero point
 - A reading that is more than 5 and up to 70 minutes ahead of the clock is shown, but never as current: `Observed: at an unknown time (the time that the Environment Agency gives is ahead of the clock)`. It is not compared with the typical range. A reading more than 6 hours old is not shown; a gauge with nothing newer reads `not currently reported by this gauge`
@@ -1895,7 +1901,7 @@ produce **different** messages, and none is an all-clear.
 - **No forecast.** Use `source: "openmeteo"` for a modeled forecast
 - The search reads ECCC's whole list of active real-time stations (one request, cached for 24 hours), so the nearest stations and the count cover every station in the radius, at any radius up to 500 km
 - When no station is within the radius: *"No ECCC real-time hydrometric station was found within N km"*, stated as an absence of gauging, not an all-clear, with a pointer to `source: "openmeteo"`; below the 500 km maximum it also suggests a larger `radius`. If ECCC returned a partial station list (by its own counts, or because the page says that more follows), the report says so, names no station and gives no count, and never claims there is no station
-- When some rows of ECCC's station list could not be read, a line above the answer says how many, with or without a station in range: `⚠️ *3 rows of ECCC's station list could not be read, so a station near this point may be missing — this is not an all-clear.*` An empty answer then claims only "among the rows that could be read", and is not called an absence of gauging
+- When some rows of ECCC's station list could not be read, a line above the answer says how many, with or without a station in range: `⚠️ *3 rows of ECCC's station list could not be read, so a station near this point may be missing — this is not an all-clear.*` An empty answer then claims only "among the rows that could be read", and is not called an absence of gauging. The number includes a station that the list counts but does not give, because another station stands in it twice
 
 Coverage is the **ECCC hydrometric network**: *"river, lake and coastal stations in Canada, plus a few near its border"*, as the report states. A failed ECCC request is an error result (`isError: true`), never an empty station list.
 
@@ -2299,7 +2305,7 @@ The location only. There is no `detail`, `units`, `source` or date parameter. Wi
 **The reply, in this order:**
 
 1. **`## Geomagnetic Activity Now`**
-   - `**Planetary Kp:** 2.00 (estimated, 3-hour period from 2026-11-30 21:00Z)`. The value is the latest observed or estimated row of NOAA's planetary Kp file whose 3-hour UTC period contains the present time. A predicted row never supplies the current reading. At Kp 5 or above, the line adds NOAA's storm level, for example ` — G1 (Minor)`: the `noaa_scale` NOAA publishes on the row, or NOAA's Kp thresholds when the row publishes none (G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9).
+   - `**Planetary Kp:** 2.00 (estimated, 3-hour period from 2026-11-30 21:00Z)`. The value is the latest observed or estimated row of NOAA's planetary Kp file whose 3-hour UTC period contains the present time. A predicted row never supplies the current reading. At Kp 5 or above, the line adds NOAA's storm level, for example ` — G1 (Minor)`: the `noaa_scale` NOAA publishes on the row, or NOAA's Kp thresholds, applied to the number as shown, when the row publishes none (G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9).
    - `**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 21:00Z)`. This is the G scale from NOAA's scales file, as published, with its time. A level of 1 to 5 reads `G1 (Minor)` and so on. When the file has no usable G entry, or its newest observed entry is not from today (UTC), the line says `not published`, so an old or future-dated scale is never shown as the current one.
    - `**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 21:00Z)` and `**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 21:00Z)`. These are the R and S scales from the same entry of the same file, with the same rules: a level of 1 to 5 reads `R1 (minor)` or `S1 (minor)` with the file's own text, and a value the entry does not publish reads `not published`, with no time.
 2. **`## SWPC Watches and Warnings`** — what is in effect now in SWPC's message log, and what is issued and not started yet, computed on every call from the log's last 30 days. NOAA's log can hold one message several times; an exact repeat is read once.
