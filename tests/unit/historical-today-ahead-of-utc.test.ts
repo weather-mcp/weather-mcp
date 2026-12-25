@@ -83,6 +83,13 @@ async function ask(archive: Archive, now: string, args: Record<string, unknown>,
     { geocode: others.geocode } as never,
     ...((others.sections ?? []) as never[])
   );
+  // The fake answers the same for every place, so the coordinates of each request are checked here
+  if (typeof args.latitude === 'number') {
+    for (const [, params] of [...archive.request.mock.calls, ...archive.zoneRequest.mock.calls]) {
+      expect(new Set(String(params.latitude).split(',').map(Number))).toEqual(new Set([args.latitude]));
+      expect(new Set(String(params.longitude).split(',').map(Number))).toEqual(new Set([args.longitude]));
+    }
+  }
   return norm(result.content.map(block => block.text).join('\n'));
 }
 
@@ -299,6 +306,15 @@ describe('by hour', () => {
     await expect(ask(archive, '2026-12-24T21:00:00Z', { ...TOKYO, ...on('2026-12-25') })).rejects.toThrow(
       /^Unable to retrieve historical data: No weather data available in response$/
     );
+  });
+
+  it('an archive that names another zone than ours: the hours are on its clock', async () => {
+    const archive = guardedArchive(36000, 'Australia/Brisbane');
+    const text = await ask(archive, '2026-10-03T20:00:00Z', { ...SYDNEY, ...on('2026-10-04') });
+    expect(zoneLine(text)).toBe('- **Timezone:** Australia/Brisbane');
+    expect(rows(text)).toHaveLength(7);
+    expect(rows(text)[2]).toEqual(row('Oct 4, 2026, 2:00 AM', '2026-10-03T16:00Z'));
+    expect(rows(text)[6]).toEqual(row('Oct 4, 2026, 6:00 AM', '2026-10-03T20:00Z'));
   });
 
   it('an archive that names no zone for a clock-change day: the hours are on our clock', async () => {
