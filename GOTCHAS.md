@@ -11580,27 +11580,34 @@ with a refused tile read plain SAFE an hour after the reconnect.
 
 ---
 
-## G315 — An offline subscribe outlives its callback, and a refusing CONNACK ends the reconnects
+## G315 — An offline subscribe outlives its callback, and a refusing CONNACK ends the reconnects by default
 
 **Trigger:** any `subscribe`, `unsubscribe` or `publish` on an mqtt.js client that may not be connected,
-or a test that fails a connection on purpose.
+a change to how the client reconnects, or a test that fails a connection on purpose.
 
 **Rule:** send packets only on a live connection: wait for `connect`, then subscribe. To fail a
 connection in a test, reset the socket. Do not answer with a refusing CONNACK, unless that is the case
-under test.
+under test: it is not a network failure, and the service waits longer after it. Set the wait after a refusal
+in the `error` handler, synchronously. Later is too late for that try.
 
 **Why:** mqtt.js 5.17.0 queues a packet that is sent offline. The next failed attempt ends its callback
 with `Connection closed`, but the packet stays in the queue and goes out on the next connect. The caller
 has rolled back by then, so the broker feeds a filter that nothing tracks. `resubscribe: false` does not
 change this. Separately, a CONNACK with a refusal code raises `error` and `close`, and then the client
-never tries again (`reconnectOnConnackError` is off by default).
+never tries again (`reconnectOnConnackError` is off by default). The service now sets that option. mqtt.js
+(read at 5.18.0) emits `error` first and then starts its timer with `options.reconnectPeriod` as it is at that
+moment, so the handler can still change it. `error.code` is a number, 1 to 5, for a refusal, and a string for a
+network failure.
 
 **Verify:** `npx vitest run tests/integration/lightning-failed-first-connects.test.ts`. Remove the wait
-after the 100 ms poll in `ensureConnected`: it must go red.
+after the 100 ms poll in `ensureConnected`: it must go red. For the refusal:
+`npx vitest run tests/integration/lightning-refused-connection.test.ts`. Remove `reconnectOnConnackError`, or
+set the wait in a microtask: it must go red.
 
 **Evidence:** 2026-12-23, lightning-refused-tile (diff review codex B1, widened at triage). Two areas
 waiting while two connects failed: none tracked, both filters installed. The older test C5 pinned the
-offline subscribe as harmless, because its fake client has no queue.
+offline subscribe as harmless, because its fake client has no queue. 2026-12-25, lightning-recent-strikes: one
+refusal had kept the feed down until a restart.
 
 **Status:** active. Related: [G314], [G44].
 
@@ -12410,6 +12417,22 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 **Verify:** `tests/unit/air-quality-unreadable-time.test.ts`, "the start of the list when the running hour is missing"; `air-quality-forecast-start.test.ts` pins the wrong-clock case.
 
 **Evidence:** 2026-12-25, plan review `codex-R2`. Relates to G354.
+
+**Status:** Active.
+
+---
+
+## G367 — A safety level that reads the caller's filter can be switched to SAFE by the caller
+
+**Trigger:** A verdict, band or all-clear computed from a list that a request parameter (radius, window, limit, minimum) has cut.
+
+**Rule:** Give the verdict its own scope, never narrower than what its words claim, and let the parameter shape the list only. Everything the verdict rests on goes with it: the upstream query, the coverage and the failure check. When the verdict comes from something that the list leaves out, name it. To cut the list, compare in the same way as the source of the list: the same number, not a `Date` made from it (a `Date` drops the fraction of a millisecond), and only on the limit that is really narrower.
+
+**Why:** `get_lightning_activity` with `timeWindow: 5` said SAFE with a strike 3 km away and 6 minutes ago, and with `radius: 2` it did not even listen for it. The usual advice is to wait 30 minutes after the last thunder, and the ELEVATED band ends at 50 km.
+
+**Verify:** `npx vitest run tests/unit/lightning-level-scope.test.ts tests/unit/lightning-level-scope-service.test.ts`. Set `SAFETY_LOOKBACK_MINUTES` to 5, or let the circle be the radius: both files must go red.
+
+**Evidence:** 2026-12-25, lightning-recent-strikes; the cutoff is plan review `codex-R1`. Relates to G309.
 
 **Status:** Active.
 
