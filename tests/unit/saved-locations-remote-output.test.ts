@@ -3,7 +3,11 @@
  * owner, and never to a remote caller. Most of these are successful
  * responses, so the error formatter cannot be what keeps the path out.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// The texts here name the saved-location tools, which the default tool list does not have.
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'full'; });
+
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';

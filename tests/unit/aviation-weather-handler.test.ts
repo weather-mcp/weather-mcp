@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 
+// The texts here name the saved-location tools, which the default tool list does not have.
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'full'; });
+
 import {
   handleGetAviationWeather,
   AVIATION_BRIEFING_DISCLAIMER,

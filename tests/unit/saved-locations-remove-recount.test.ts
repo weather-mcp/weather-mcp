@@ -4,6 +4,10 @@
  * Expected texts are whole literals, not imports from the source.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// The texts here name the saved-location tools, which the default tool list does not have.
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'full'; });
+
 import { mkdtempSync, openSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
