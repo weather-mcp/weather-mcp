@@ -6018,7 +6018,7 @@ yourself, bounded, and distinguish the two states `realpathSync` conflates:
 - `lstatSync(p)` throws `ENOENT` ⇒ **`p` is the target** (nothing there yet).
 - `lstatSync(p)` says not a symlink ⇒ **`p` is the target**.
 - `lstatSync(p)` says symlink ⇒ `readlinkSync(p)`; `p` becomes the link text
-  when absolute, otherwise `resolve(dirname(p), link)`. Continue.
+  when absolute, otherwise the link appended to `dirname(p)` **as it is written** (corrected 2026-12-25, below). Continue.
 - A hop cap (32 here) ⇒ fail. A link cycle must not spin.
 
 **Why:** `realpathSync` resolves the *whole* chain and throws `ENOENT` both when
@@ -6047,6 +6047,11 @@ blocker by the `/plan-review` codex leg (R2) against the plan text, with a
 direct `/tmp` reproduction of the proposed code:
 `{"targetWasLiteralLink":true,"linkIsSymlinkAfterRename":false,"intendedTargetExists":false}`.
 The plan had explicitly claimed the fallback "covers a dangling link".
+
+**Correction, 2026-12-25 (small-faults-1225).** Append a relative link to its folder as it is written (`dirname(current) + sep + link`), and build the temporary path from `dirname(target) + sep`. Never use `path.resolve` or `path.join` on either: both take a `..` off as text. Windows keeps `resolve`. Read each link as bytes and refuse one that does not survive UTF-8 (`readlinkSync(current, { encoding: 'buffer' })`, then compare the round trip).
+**Why:** Where the config folder is itself a link (`~/.weather-mcp -> sync/config`, in it `locations.json -> ../locations.json`), the reader opens `~/sync/locations.json`, and the shortened path is `~/locations.json`. A save replaced that other file. In the same way a link to a name with the byte FF reads as the name with U+FFFD, which can be another file.
+**Verify:** `tests/unit/store-write-target.test.ts` (both files, a sentinel at the shortened path). The walk is now `resolveWriteTarget` in `src/utils/regularFile.ts`, used by the store and the analytics salt.
+**Evidence:** 2026-12-25, plan review `codex-R1` and diff review B1.
 
 **Status:** active. Lint candidate — `realpathSync` appearing anywhere near a
 `renameSync` is greppable. Related: [G102] (the other way the same atomic write
@@ -11234,6 +11239,9 @@ same zone to the date arithmetic and to the formatter.
 **Why:** Luxon reads `undefined`, `null`, `0` and `'local'` as the host's zone, so `isValidTimezone` answers true. The day names are then right on a
 developer's machine and wrong on a UTC host.
 
+**`system` and `default` too, in any case (2026-12-25).** An upstream name must pass `IANAZone.isValidZone` before Luxon counts midnights in it. Without a
+valid name and without two usable coordinates, nothing is cut (`tests/unit/openmeteo-unreadable-zone-cut.test.ts`).
+
 **Verify:** `npx vitest run tests/unit/rip-current-section.test.ts`: the Guam rows force the default zone to UTC.
 
 **Evidence:** 2026-12-21, us-rip-current-risk (plan review, codex R1), `9b9b4d31`.
@@ -11734,9 +11742,11 @@ offline subscribe as harmless, because its fake client has no queue.
 
 **Rule:** compare the largest file that the writer can make with the read limit, indentation included. When a write limit rises or a new field comes, do it again. If the writer can pass the limit, check the size between `JSON.stringify` and the write.
 
-**Why:** `LocationStore` refuses to read more than 16 MiB, and `save()` does not check what it writes. Two-space indentation can make a compact file about six times larger: a hand-made file of 3 MB became 18 MB on a remove, which reported success, and every later read was refused. The store's own limits allow about 4 MB, so only a hand-made file gets there today.
+**Why:** `LocationStore` refuses to read more than 16 MiB, and `save()` did not check what it wrote. Two-space indentation can make a compact file about six times larger: a hand-made file of 3 MB became 18 MB on a remove, which reported success, and every later read was refused. The store's own limits allow about 4 MB, so only a hand-made file gets there today.
 
-**Verify:** no test; the follow-up row is on the roadmap. The read limit is in `tests/unit/regular-file.test.ts`.
+**Cured for the store, 2026-12-25.** `save()` makes the compact text first and refuses when that is over 16 MiB. It then writes the indented text, or the compact one when the indented one is over the limit or cannot be made: indentation grows with the nesting depth, so a 186 KB file can pass the longest string of V8, and `JSON.stringify` throws a `RangeError`.
+
+**Verify:** `tests/unit/location-store-size-limit.test.ts`. The read limit is in `tests/unit/regular-file.test.ts`.
 
 **Evidence:** 2026-12-24, named-pipe-store-files: plan review and diff review `codex-R1`, test drive observation 2.
 
@@ -12386,6 +12396,22 @@ character from the running Node (`toLocaleString(DateTime.TIME_SIMPLE)`), or mak
 Node 26 too before a release push (a `node:26` container with the checkout mounted read-only is enough).
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/clock-change-review.test.ts` on Node 26. Related: [G75].
+
+---
+
+## G366 — Rows left out of a list can bring back the past
+
+**Trigger:** Filtering damaged rows out of an hourly series before the code that looks for "now" in it.
+
+**Rule:** After the filter, "not found" has two meanings: the running row was left out, or the clock is far off. Tell the search how many rows were left out. Take the first row at or after now; when there is none and now is no further past the last row than the rows left out (plus one for a clock change), the list is over. Never fall back to row 0.
+
+**Why:** `Math.max(0, findIndex(…))` was right while every hour was present. With the last hour of the day gone, it printed 23 hours that were over as a forecast.
+
+**Verify:** `tests/unit/air-quality-unreadable-time.test.ts`, "the start of the list when the running hour is missing"; `air-quality-forecast-start.test.ts` pins the wrong-clock case.
+
+**Evidence:** 2026-12-25, plan review `codex-R2`. Relates to G354.
+
+**Status:** Active.
 
 ---
 
