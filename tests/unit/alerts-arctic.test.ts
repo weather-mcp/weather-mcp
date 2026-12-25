@@ -264,6 +264,19 @@ describe('warnings', () => {
     expect(text).toContain(`${AROUND}- Warning: Near\n`);
   });
 
+  it('red, with every other field missing, and a list with no time: still a whole block', async () => {
+    const sources = fakes([]);
+    sources.metAlerts.getWarnings = vi.fn(async () =>
+      readMetAlerts({ features: [{ geometry: OVER_LAND, properties: { awareness_level: '4; red; Extreme' } }] })
+    );
+    expect(await ask(LONGYEARBYEN, sources)).toBe(
+      svalbard(LONGYEARBYEN) +
+        '⚠️ **1 active warning for this point**\n\n🔴 **Weather warning** — Red\n\n---\n' +
+        '**Severity:** Unknown | **Certainty:** Unknown\n\n' +
+        FOOTER.replace(' List of 2026-12-25 21:39 (UTC).', '')
+    );
+  });
+
   it('counts at summary', async () => {
     const orange = made('Orange', { awareness_level: '3; orange; Severe' }, OVER_LAND);
     const noLevel = made('None', { awareness_level: null }, OVER_LAND);
