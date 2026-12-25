@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Internal: the npm package is now published from a job of its own.** One job builds, tests and packs it, and a second one publishes that same file. No change to the published package.
 
+### Fixed
+
+- **Remote hosting:** a request with a broken `Content-Type` now gets status 415, and a body that does not match its `Content-Encoding` gets 400. Both were answered with 500, as if the server had failed. Nothing ran in either case.
+
 ## [1.102.4] - 2026-12-24
 
 ### Changed

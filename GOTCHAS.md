@@ -12164,6 +12164,23 @@ the horizon all day" in Paris.
 
 ---
 
+## G356 — body-parser reports two caller faults without the marks of one
+
+**Found:** 2026-12-24, small-faults-1224 (D11). **Trigger:** deciding from an error's `status` and `type` whether a request that could not be read is the
+caller's fault.
+
+**Rule:** mark such errors where the parser raises them (`readJsonBody`, `src/server/httpApp.ts`). Do not loosen `clientErrorStatus` to any error with a 4xx
+`status`: an error of our own that carries one would then read as the caller's fault and hide a server fault.
+
+**Why:** a plain body marked `gzip`, `deflate`, `br` or `zstd` gives an error with status 400 and no `type`. A `Content-Type` such as `;application/json` makes
+the parser throw a plain `TypeError` with no status, type or code. Both were answered with 500.
+
+- The `handedOn` flag in `readJsonBody` is a defence that no test can turn red: the router catches a later stage's error and never lets it unwind into the parser.
+
+**Status:** active. **Verify:** `npx vitest run tests/integration/http-unreadable-body.test.ts`.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
