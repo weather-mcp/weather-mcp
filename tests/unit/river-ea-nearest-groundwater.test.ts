@@ -117,6 +117,18 @@ describe('a gauge outside the radius is never called the nearest', () => {
   });
 });
 
+describe('a river name behind many blank ones', () => {
+  it.each([8, 9, 40])('is read after the borehole name and %i blank members', async (blanks) => {
+    const mixed = raw('M', [measure('Stage', 1)], { riverName: ['Groundwater Level', ...Array<string>(blanks).fill(''), 'River Wey'] });
+    const alone = await serviceFor([mixed]).service.getStationsNear(52.5, -1.5, 25);
+    expect(alone.stations).toHaveLength(1);
+    expect(alone.unreadable).toBeUndefined();
+    const text = await report([mixed, river('A')]);
+    expect(text).toContain('**Found 2 river gauges**');
+    expect(headings(text).some((line) => line.startsWith('### River Wey'))).toBe(true);
+  });
+});
+
 describe('an entry that could not be read', () => {
   const ONE =
     "📊 **Found 1 river gauge**\n\n*Note: 1 entry in the Environment Agency's list could not be read, so a nearer river gauge may be missing here.*\n\n### River A — A\n";
@@ -144,7 +156,8 @@ describe('an entry that could not be read', () => {
   it('is not a count for a list over the limit', async () => {
     const many = Array.from({ length: 10_001 }, (_, i) => ({ notation: `S${i}`, riverName: 'R' }));
     const { service } = serviceFor([], [null, ...many]);
-    expect(await service.getStationsNear(52.5, -1.5, 25)).toEqual({ stations: [], truncated: true });
+    expect(await service.getStationsNear(52.5, -1.5, 25)).toStrictEqual({ stations: [], truncated: true });
+    expect(await service.getStationsNear(52.5, -1.5, 25)).toStrictEqual({ stations: [], truncated: true });
     expect(await ask(service)).not.toContain('could not be read');
   });
 
