@@ -7,6 +7,7 @@ import { DateTime, IANAZone } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { logger } from './logger.js';
 import { timezoneOverrideFor, zoneCellFor } from './timezoneOverrides.js';
+import { presentZone } from './zoneRules.js';
 
 /**
  * Print a date with the month as a word (`Dec 21, 2026`), so no reader can swap day and month.
@@ -210,14 +211,17 @@ export function zoneNameFromCoords(latitude: number, longitude: number): string 
 }
 
 /**
- * The time zone at a coordinate, for the present clock: `zoneNameFromCoords`.
+ * The time zone at a coordinate, for the present clock: `zoneNameFromCoords`, or the fixed
+ * offset in force there now (`-07:00`) when this Node's zone data is older than the zone's
+ * present rules (`./zoneRules.ts`). A range of past dates needs `zoneNameFromCoords`: a
+ * fixed offset hides a clock change.
  *
  * @param latitude - Latitude
  * @param longitude - Longitude
- * @returns IANA timezone identifier
+ * @returns IANA timezone identifier, or a fixed offset
  */
 export function guessTimezoneFromCoords(latitude: number, longitude: number): string {
-  return zoneNameFromCoords(latitude, longitude);
+  return presentZone(zoneNameFromCoords(latitude, longitude), Date.now(), process.versions.tz);
 }
 
 /**

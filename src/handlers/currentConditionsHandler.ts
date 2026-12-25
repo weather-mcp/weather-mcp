@@ -129,6 +129,7 @@ import {
   isValidTimezone,
   formatObservationAge
 } from '../utils/timezone.js';
+import { presentZone } from '../utils/zoneRules.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import type { ListedStation, ObservationResponse, QuantitativeValue } from '../types/noaa.js';
@@ -1609,7 +1610,8 @@ function withUtcOffset(time: string, offsetSeconds: number | null | undefined): 
  * Open-Meteo's `**Time:**` text: the naive wall clock, labelled with the zone of the offset the reading
  * was taken in (`withUtcOffset`). The offset-pinned label is used only when the pinned instant shows the
  * same wall clock as the naive read, so the printed clock can never move; an offset that disagrees with
- * the zone falls back to the naive read and its label.
+ * the zone falls back to the naive read and its label. Both read the zone's present rules at that instant, so
+ * on an old Node a reading in Vancouver says `GMT-7` and not `PST` (`zoneRules.ts`).
  */
 function formatOpenMeteoTime(
   time: string,
@@ -1617,14 +1619,14 @@ function formatOpenMeteoTime(
   timezone: string,
   timeFormat: '12h' | '24h'
 ): string {
-  const naive = formatInTimezoneWithZone(time, timezone, 'medium', timeFormat);
   const pinned = withUtcOffset(time, offsetSeconds);
   if (pinned === time) {
-    return naive;
+    return formatInTimezoneWithZone(time, timezone, 'medium', timeFormat);
   }
+  const zone = presentZone(timezone, Date.parse(pinned), process.versions.tz);
   const sameClock =
-    formatInTimezone(pinned, timezone, 'medium', timeFormat) === formatInTimezone(time, timezone, 'medium', timeFormat);
-  return sameClock ? formatInTimezoneWithZone(pinned, timezone, 'medium', timeFormat) : naive;
+    formatInTimezone(pinned, zone, 'medium', timeFormat) === formatInTimezone(time, zone, 'medium', timeFormat);
+  return formatInTimezoneWithZone(sameClock ? pinned : time, zone, 'medium', timeFormat);
 }
 
 /**

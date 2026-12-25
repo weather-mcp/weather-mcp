@@ -80,6 +80,7 @@ import {
   hasWinterWeather
 } from '../utils/snow.js';
 import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
+import { presentZone } from '../utils/zoneRules.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
@@ -1211,7 +1212,7 @@ async function formatMinutelyNowcast(
 
   const { label, cadence } = NOWCAST_MODELS[model];
   const shortName = label.split(' ')[0];
-  const zoneName = DateTime.fromMillis(nowMs, { zone: timezone }).offsetNameShort ?? timezone;
+  const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
   const timeLabel = (iso: string): string => formatLuxonTime(DateTime.fromISO(iso, { zone: timezone }), prefs);
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
@@ -2412,6 +2413,10 @@ async function formatOpenMeteoForecast(
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
 
+    // The moon and twilight times are instants, so they need the zone's present rules (`zoneRules.ts`), taken at
+    // noon of the day. The sun times beside them come from Open-Meteo as wall clock.
+    const astronomyZone = (date: string): string =>
+      presentZone(timezone, DateTime.fromISO(`${date}T12:00`, { zone: timezone }).toMillis(), process.versions.tz);
     let astronomyIncomplete = false;
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
@@ -2458,7 +2463,8 @@ async function formatOpenMeteoForecast(
 
       // Astronomy block: moon phase/rise/set and twilight, right after the sun lines
       if (include_astronomy) {
-        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, dt), prefs));
+        const localDay = DateTime.fromISO(dates[i], { zone: astronomyZone(dates[i]) });
+        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, localDay), prefs));
         output += day ?? '';
         astronomyIncomplete ||= day === null;
       }
@@ -2520,8 +2526,9 @@ async function formatOpenMeteoForecast(
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
-      const firstDay = DateTime.fromISO(dates[0], { zone: timezone });
-      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), timezone));
+      const firstZone = astronomyZone(dates[0]);
+      const firstDay = DateTime.fromISO(dates[0], { zone: firstZone });
+      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), firstZone));
       output += quarters === null ? '' : `${quarters}\n`;
       output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
     }

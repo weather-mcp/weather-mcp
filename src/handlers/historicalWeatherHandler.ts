@@ -49,6 +49,7 @@ import {
   formatWallClockDate,
   formatWallClockDateTime,
   guessTimezoneFromCoords,
+  zoneNameFromCoords,
   localDateOf,
   startOfLocalDay,
   startOfNextLocalDay,
@@ -217,8 +218,8 @@ export async function handleGetHistoricalWeather(
   const notBegunError = (today: string, zone: string): CallerInputError => new CallerInputError(
     `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
   );
-  // Not for a zone whose present rules this Node does not know: its date can be a day behind for an hour after
-  // midnight. The archive's own offset then decides, in the late refusal below.
+  // `placeZone` has the present rules, so this refusal is right on an old Node too. `knowsRulesOf` still guards a
+  // zone whose correction has not begun: there the archive's own offset decides, in the late refusal below.
   const placeDate = localDateOf(routingNow, placeZone);
   if (start_date.split('T')[0] > placeDate && knowsRulesOf(placeZone, process.versions.tz)) {
     throw notBegunError(placeDate, placeZone);
@@ -322,10 +323,11 @@ export async function handleGetHistoricalWeather(
         // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
         // the request, its cache key and the text are as ever, when the whole range has today's offset.
         // Our zone can be a wrong one near a border, so only the zone that the archive names moves a range to
-        // another clock. With no usable name the archive's own labels stay.
+        // another clock. With no usable name the archive's own labels stay. The zone name decides here, never the
+        // fixed offset that `placeZone` can be: an offset would hide a clock change in the range.
         const planIn = (zone: string): PastRequest =>
           planPastRequest(firstDate, lastDate, zone, routingNow.getTime(), useHourly, process.versions.tz);
-        const archiveZone = planIn(placeZone).form === 'today'
+        const archiveZone = planIn(zoneNameFromCoords(latitude, longitude)).form === 'today'
           ? undefined
           : await openMeteoService.getArchiveZone(latitude, longitude, firstDate);
         const plan: PastRequest = archiveZone === undefined ? { form: 'today' } : planIn(archiveZone);

@@ -132,12 +132,17 @@ describe('timezone overrides', () => {
       ['Fortune, Newfoundland', 47.0711, -55.8311, 'America/St_Johns'],
       ['Winterhaven, California', 32.7392, -114.6347, 'America/Los_Angeles'],
       ['the Greenland coast south of Danmarkshavn', 76.5, -18.7, 'America/Godthab'],
-      ['the Moroccan side of Ceuta', 35.87, -5.35, 'Africa/Casablanca'],
       ['Chile north of Cochrane', -46.5, -72.7, 'America/Santiago'],
     ] as const)('%s keeps %s', (_place, lat, lon, zone) => {
       expect(timezoneOverrideFor(lat, lon)).toBeUndefined();
       expect(guessTimezoneFromCoords(lat, lon)).toBe(zone);
     });
+  });
+
+  it('the Moroccan side of Ceuta is in no box', () => {
+    // Not through guessTimezoneFromCoords: on an old Node that gives Morocco's present offset.
+    expect(timezoneOverrideFor(35.879, -5.331)).toBeUndefined();
+    expect(tzLookup(35.879, -5.331)).toBe('Africa/Casablanca');
   });
 
   describe('points inside a box that tz-lookup already had right stay right', () => {
