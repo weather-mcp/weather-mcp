@@ -169,14 +169,25 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
 const SAFETY_LOOKBACK_MINUTES = 30;
 /** The edge of ELEVATED, in km as shown. A request with a smaller radius does not shrink the level's circle. */
 const SAFETY_EDGE_KM = 50;
-/** The circle read for a smaller radius: every strike that prints as 50.0 km is inside it. */
+/**
+ * The least circle that the level reads, also for a radius of exactly 50: every strike that prints
+ * as 50.0 km is inside it, and the band is taken from the printed number.
+ */
 const SAFETY_RADIUS_KM = 50.05;
+
+/**
+ * An active storm: a strike in the last 10 minutes, or a high strike rate. It runs on the level's
+ * strikes and again on the caller's, so both runs take one moment, `nowMs`, and never the clock.
+ */
+function isActive(strikes: LightningStrike[], strikesPerMinute: number, nowMs: number): boolean {
+  return strikesPerMinute > 0.5 || strikes.some(s => (nowMs - s.timestamp.getTime()) / (1000 * 60) <= 10);
+}
 
 /**
  * Assess safety level based on lightning activity. `strikes` are those of the level's own circle
  * and look-back, which can be wider than the caller's.
  */
-function assessSafety(strikes: LightningStrike[], strikesPerMinute: number): LightningSafetyAssessment {
+function assessSafety(strikes: LightningStrike[], strikesPerMinute: number, nowMs: number): LightningSafetyAssessment {
   const nearestStrike = strikes[0] || null;
   // `??`, never `||`: a strike at exactly 0 km is falsy, and `|| null` would send it down the
   // `nearestDistance === null` arm below and render a green SAFE all-clear for a strike overhead.
@@ -187,13 +198,7 @@ function assessSafety(strikes: LightningStrike[], strikesPerMinute: number): Lig
   // different verdicts (issue #80). Per the caller contract shared with getFrostbiteRisk/getWbgtCategory.
   const shownDistance = nearestDistance === null ? null : displayValue(nearestDistance, 1);
 
-  // Determine if there's active thunderstorm activity
-  // Active if: strikes in last 10 minutes OR high strike rate
-  const recentStrikes = strikes.filter(s => {
-    const ageMinutes = (Date.now() - s.timestamp.getTime()) / (1000 * 60);
-    return ageMinutes <= 10;
-  });
-  const isActiveThunderstorm = recentStrikes.length > 0 || strikesPerMinute > 0.5;
+  const isActiveThunderstorm = isActive(strikes, strikesPerMinute, nowMs);
 
   let level: LightningSafetyLevel;
   let message: string;
@@ -261,20 +266,25 @@ function coverageSpan(coverage: LightningMonitoringCoverage, timeWindow: number)
 }
 
 /**
- * The line that says what the level looked at, or null when the request is at least that wide.
- * It names the nearest strike when the request leaves it out, because nothing below it does.
+ * The line that says where the level looks wider than the request, or null when it does not.
+ * When the request leaves out the nearest strike, the line names that strike instead, because
+ * nothing below it does. That can also be at a radius of 50 to 50.05 km.
  */
 function levelScopeLine(response: LightningActivityResponse): string | null {
   const { searchRadius, timeWindow, coverage } = response;
-  if (coverage.lookbackMinutes === undefined && searchRadius >= SAFETY_EDGE_KM) {
-    return null;
-  }
-  const scope =
-    `The safety level looks at the last ${coverage.lookbackMinutes ?? timeWindow} minutes and out to ` +
-    `${Math.max(searchRadius, SAFETY_EDGE_KM)} km, which is more than you asked for. `;
   const outside = response.safety.nearestOutsideRequest;
   if (outside === undefined) {
-    return `*${scope}The statistics and the list below cover only what you asked for.*`;
+    const longer = coverage.lookbackMinutes !== undefined;
+    const farther = searchRadius < SAFETY_EDGE_KM;
+    if (!longer && !farther) {
+      return null;
+    }
+    const looks = longer
+      ? `the last ${coverage.lookbackMinutes} minutes${farther ? ` within ${SAFETY_EDGE_KM} km` : ''}`
+      : `everything within ${SAFETY_EDGE_KM} km`;
+    const asked = longer && farther ? `${timeWindow} minutes and ${searchRadius} km` : longer ? timeWindow : searchRadius;
+    // "The strike count", not "the statistics": the coverage in that block counts the level's minutes
+    return `*The safety level looks at ${looks}, not only ${asked}. The strike count and list below keep to your request.*`;
   }
   const limits = [
     ...(outside.outsideWindow ? [`${timeWindow} minutes`] : []),
@@ -291,8 +301,8 @@ function levelScopeLine(response: LightningActivityResponse): string | null {
     ? `just over ${timeWindow}`
     : shownMinutes.toFixed(1);
   return (
-    `*${scope}Its nearest strike, ${distance} km away and ${minutes} minutes ago, is outside the requested ${limits}, so the statistics ` +
-    'and the list below leave it out.*'
+    `*The nearest strike, ${distance} km away and ${minutes} minutes ago, is outside the ${limits} you asked for, ` +
+    'so the strike count and list below leave it out.*'
   );
 }
 
@@ -305,10 +315,10 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
 
   const { latitude, longitude, radius = 100, timeWindow = 60 } = params;
   // A short window or a small radius shapes the statistics and the list, never the level: a strike
-  // 3 km away and 6 minutes ago is a danger whatever was asked for. Not `Math.max` for the circle:
-  // a radius of exactly 50 stays 50, as it always was.
+  // 3 km away and 6 minutes ago is a danger whatever was asked for. A radius of exactly 50 asks for the
+  // wider circle too, or a strike at 50.04 km would be left out here and print as 50.0 km elsewhere.
   const lookbackMinutes = Math.max(timeWindow, SAFETY_LOOKBACK_MINUTES);
-  const safetyRadius = radius >= SAFETY_EDGE_KM ? radius : SAFETY_RADIUS_KM;
+  const safetyRadius = Math.max(radius, SAFETY_RADIUS_KM);
 
   // Redact coordinates for logging to protect user privacy
   const redacted = redactCoordinatesForLogging(latitude, longitude);
@@ -350,8 +360,12 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // the request alone would call active.
   const safety = assessSafety(
     safetyStrikes,
-    Math.max(statistics.strikesPerMinute, safetyStrikes.length / lookbackMinutes)
+    Math.max(statistics.strikesPerMinute, safetyStrikes.length / lookbackMinutes),
+    now.getTime()
   );
+  if (safety.isActiveThunderstorm && !isActive(strikes, statistics.strikesPerMinute, now.getTime())) {
+    safety.activeOutsideRequest = true;
+  }
   const nearest = safetyStrikes[0];
   if (nearest?.distance != null && (isOutsideWindow(nearest) || isOutsideRadius(nearest))) {
     safety.nearestOutsideRequest = {
@@ -632,7 +646,8 @@ export function formatLightningActivityResponse(
     lines.push(
       response.statistics.nearestDistance === null
         ? '**Nearest Strike:** distance unavailable'
-        : `**Nearest Strike:** ${response.statistics.nearestDistance.toFixed(1)} km away`
+        : `**Nearest Strike:** ${response.statistics.nearestDistance.toFixed(1)} km away` +
+          (response.safety.nearestOutsideRequest === undefined ? '' : ' (of those you asked for)')
     );
     lines.push(
       response.statistics.averageDistance === null
@@ -641,7 +656,10 @@ export function formatLightningActivityResponse(
     );
     lines.push(`**Strike Rate:** ${response.statistics.strikesPerMinute.toFixed(2)} strikes/minute`);
     lines.push(`**Density:** ${response.statistics.densityPerSqKm.toFixed(4)} strikes/km²`);
-    lines.push(`**Active Thunderstorm:** ${response.safety.isActiveThunderstorm ? 'Yes' : 'No'}`);
+    lines.push(
+      `**Active Thunderstorm:** ${response.safety.isActiveThunderstorm ? 'Yes' : 'No'}` +
+      (response.safety.activeOutsideRequest === true ? ' (counting strikes outside your request)' : '')
+    );
     lines.push('');
 
     // Recent strikes. detail="full" lifts the cap to 25 (still capped, not
