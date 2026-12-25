@@ -437,7 +437,7 @@ via `src/utils/unitFormat.ts`.
 - **NWPS gauge status (list + stage/flow series):** 30 minutes (per-refresh readings; observations are roughly hourly)
 - **EA bulk latest readings:** 15 minutes (every EA gauge measure publishes on a 15-minute period)
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
-- **ECCC hydrometric station list (`ecccStations`):** 24 hours (the national active real-time list, cached whole under one key; station metadata only, never a reading, G7)
+- **ECCC hydrometric station list (`ecccStations`):** 24 hours (the national active real-time list, cached whole under one key; station metadata only, never a reading, G7); 15 minutes (`ecccReading`) when `unreadableRows` is over 0, so that a corrected list is seen soon
 - **ECCC latest reading per station (`ecccReading`):** 15 minutes (published at 5-minute steps but transmitted in batches)
 - **ECCC AQHI community list (`aqhiStations`):** 24 hours (the whole parsed list under one key; community metadata only, never a reading)
 - **ECCC AQHI latest observation (`aqhiObservation`):** 15 minutes (one reading an hour; the none-published answer shares the key)
@@ -742,7 +742,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.107.0 — Production Ready ✅
-- **Test Coverage:** 29,682 tests, 100% pass rate
+- **Test Coverage:** 29,700 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
