@@ -94,7 +94,7 @@ function dayEnd(date: string, zone: string): number {
 }
 
 /** The length of a local day in hours, to a quarter of an hour. */
-function dayHours(date: string, zone: string): number {
+export function dayHours(date: string, zone: string): number {
   return Math.round((dayEnd(date, zone) - dayStart(date, zone)) / (HOUR_MS / 4)) / 4;
 }
 
@@ -103,7 +103,7 @@ function dayHours(date: string, zone: string): number {
  * there. The length finds every change, also on a date with two midnights, and on one with none (Santiago,
  * 6 September 2026: the same offset at both ends, and 23 hours).
  */
-function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
+export function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
   if (!existed(date, zone)) return false;
   const start = midnights(date, zone)[0];
   return offsetAt(start, zone) === nowOffset && dayEnd(date, zone) - start === DAY_MS;
