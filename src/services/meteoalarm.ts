@@ -346,9 +346,10 @@ type RequestFault = 'refused' | 'unusable' | 'unreachable';
  * retry decision — read by `makeRequest`, decided in exactly one place. `fault` is read only for the
  * documents of a short list, and is not `transient`: a timeout is not retried but is `unreachable`. A plain
  * `Error` subclass on purpose: MeteoAlarm is outside `ApiServiceName` (CLAUDE.md,
- * Error Handling), so `formatErrorForUser` renders `Error: <message>` unchanged.
+ * Error Handling), so `formatErrorForUser` renders `Error: <message>` unchanged. Exported for the alerts
+ * handler, which adds where to look (`withWhereToLook`) to these errors only.
  */
-class MeteoAlarmRequestError extends Error {
+export class MeteoAlarmRequestError extends Error {
   constructor(
     message: string,
     public readonly transient: boolean,

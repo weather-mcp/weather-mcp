@@ -101,7 +101,9 @@ describe('alert-feed wrong-shaped 200 through the MCP dispatch', () => {
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(result.isError).toBe(true);
-    expect(text).toBe(`Error: ${METEOALARM_MSG}`);
+    expect(text).toBe(
+      `Error: ${METEOALARM_MSG}. This is not an all-clear. For the official warnings, see https://www.meteoalarm.org or Deutscher Wetterdienst.`
+    );
     expect(text).not.toContain(ALL_CLEAR);
   });
 
@@ -147,7 +149,9 @@ describe('alert-feed wrong-shaped 200 through the MCP dispatch', () => {
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(result.isError).toBe(true);
-    expect(text).toBe(`Error: ${METEOALARM_MSG}`);
+    expect(text).toBe(
+      `Error: ${METEOALARM_MSG}. This is not an all-clear. For the official warnings, see https://www.meteoalarm.org or Deutscher Wetterdienst.`
+    );
     expect(text).not.toContain(ALL_CLEAR);
   });
 
