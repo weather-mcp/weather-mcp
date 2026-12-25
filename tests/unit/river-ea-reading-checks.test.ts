@@ -564,4 +564,56 @@ describe('a value that is not a number, through the real service parse', () => {
     ]);
     expect(listed.split('\n').filter((line) => line.startsWith('- **Station'))).toHaveLength(2);
   });
+
+  describe('several for one measure', () => {
+    /** One gauge with one measure, and the bulk rows as sent; the same service answers every call. */
+    function gaugeOf(items: unknown[]): () => Promise<string | undefined> {
+      const service = new EnvironmentAgencyService();
+      const get = vi.fn().mockResolvedValue({ data: { items }, status: 200 });
+      (service as unknown as { client: { get: typeof get } }).client = { get };
+      const stations = [station('G', [{ qualifier: 'Stage', unitName: 'm' }], new Map(), NAMED)];
+      vi.spyOn(service, 'getStationsNear').mockResolvedValue({ stations, truncated: false });
+      vi.spyOn(service, 'getStationDetail').mockImplementation(GOOD_DETAIL as never);
+      return async () => {
+        const result = await handleGetRiverConditions(
+          { latitude: 52.5, longitude: -1.5, source: 'ea', units: 'metric' },
+          {} as NOAAService, {} as LocationStore, {} as GeocodingService, {} as OpenMeteoService, undefined, service
+        );
+        expect(get).toHaveBeenCalledTimes(1);
+        return textOf(result).split('\n').find((line) => line.startsWith('- **Level:**'));
+      };
+    }
+    const sent = (value: unknown, minutes: number) => ({ measure: 'G-0', value, dateTime: new Date(NOW - minutes * 60_000).toISOString() });
+
+    it('an old one never hides a fresh one, in either order', async () => {
+      const [old, fresh] = [sent([1], 400), sent('abc', 1)];
+      expect(await gaugeOf([old, fresh])()).toBe(NOTHING_SHOWN);
+      expect(await gaugeOf([fresh, old])()).toBe(NOTHING_SHOWN);
+      expect(await gaugeOf([old])()).toBe(NOT_REPORTED);
+    });
+
+    it('keeps the warning when the older one passes 6 hours in the cache', async () => {
+      const [first, second] = [sent([1], 355), sent('abc', 1)];
+      for (const items of [[first, second], [second, first]]) {
+        vi.setSystemTime(NOW);
+        const read = gaugeOf(items);
+        for (const minutes of [0, 2, 7]) {
+          vi.setSystemTime(NOW + minutes * 60_000);
+          expect(await read()).toBe(NOTHING_SHOWN);
+        }
+      }
+    });
+
+    it.each([['absent', {}], ['null', { dateTime: null }], ['empty', { dateTime: '' }], ['a word', { dateTime: 'x' }]])(
+      'is stated when its time is %s, also beside an old one', async (_name, time) => {
+        for (const value of ['abc', [7.77]]) {
+          const row = { measure: 'G-0', value, ...time };
+          for (const items of [[row], [row, sent([1], 400)], [sent([1], 400), row]]) {
+            expect(await gaugeOf(items)()).toBe(NOTHING_SHOWN);
+          }
+        }
+        expect(await gaugeOf([{ measure: 'G-0', value: null, ...time }])()).toBe(NOT_REPORTED);
+      }
+    );
+  });
 });

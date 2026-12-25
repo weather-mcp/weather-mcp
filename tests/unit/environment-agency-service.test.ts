@@ -145,6 +145,34 @@ describe('EnvironmentAgencyService', () => {
       }
     );
 
+    it.each([['absent', {}], ['null', { dateTime: null }], ['a number', { dateTime: 5 }], ['empty', { dateTime: '' }]])(
+      'keeps a text or a list whose time is %s, with no time made up', async (_name, time) => {
+        for (const value of ['abc', [1.1]]) {
+          mockGet.mockImplementation(() => jsonResponse({ items: [{ measure: 'm1', value, ...time }] }));
+          expect((await makeService().getLatestLevelReadings()).readings.get('m1')).toEqual({ dateTime: '', value: NaN });
+        }
+      }
+    );
+
+    it('still drops a null value and a number that have no time', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: [{ measure: 'm1', value: null }, { measure: 'm2', value: 1.2 }] }));
+      expect((await makeService().getLatestLevelReadings()).readings.size).toBe(0);
+    });
+
+    it('keeps the newest of the values that are not a number, by the moment and in any order', async () => {
+      const at = (dateTime?: string) => ({ measure: 'm1', value: 'abc', ...(dateTime === undefined ? {} : { dateTime }) });
+      // 20:00+01:00 is 19:00Z, so the text that sorts last is the older one
+      const [older, newer, unreadable] = [at('2026-09-02T20:00:00+01:00'), at('2026-09-02T19:15:00Z'), at('yesterday')];
+      const cases: Array<[unknown[], string]> = [
+        [[older, newer], '2026-09-02T19:15:00Z'], [[newer, older], '2026-09-02T19:15:00Z'],
+        [[older, unreadable, newer], 'yesterday'], [[unreadable, older], 'yesterday'], [[older, at()], '']
+      ];
+      for (const [items, expected] of cases) {
+        mockGet.mockImplementation(() => jsonResponse({ items }));
+        expect((await makeService().getLatestLevelReadings()).readings.get('m1')).toEqual({ dateTime: expected, value: NaN });
+      }
+    });
+
     it('never puts a list in the place of a number for the same measure, in either order', async () => {
       const number = { measure: 'm1', dateTime: '2026-09-02T19:15:00Z', value: 3.4 };
       const list = { measure: 'm1', dateTime: '2026-09-02T19:30:00Z', value: [1.1] };

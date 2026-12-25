@@ -190,6 +190,31 @@ describe('EcccHydrometricService', () => {
       debugSpy.mockRestore();
     });
 
+    it.each([
+      ['a repeated station', stationPage(['A', 'A'])],
+      ['an unreadable row', { features: [null, ...stationPage(['A']).features] }]
+    ])('asks again after 15 minutes, not after a day, for a list with %s', async (_label, damaged) => {
+      const start = Date.now();
+      mockGet.mockImplementation(() => ok(damaged));
+      const service = new EcccHydrometricService();
+      expect((await service.getStations()).unreadableRows).toBe(1);
+      mockGet.mockImplementation(() => ok(stationPage(['A', 'B'])));
+
+      vi.setSystemTime(start + 14 * 60_000);
+      expect((await service.getStations()).unreadableRows).toBe(1);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(start + 15 * 60_000 + 1);
+      const corrected = await service.getStations();
+      expect(corrected).not.toHaveProperty('unreadableRows');
+      expect(corrected.stations.map((s) => s.stationNumber)).toEqual(['A', 'B']);
+
+      // The corrected list is kept for a day
+      vi.setSystemTime(start + 23 * 3_600_000);
+      await service.getStations();
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
     it('logs nothing for a clean list', async () => {
       mockGet.mockImplementation(() => ok(stationPage(['02AA001'])));
       const list = await new EcccHydrometricService().getStations();

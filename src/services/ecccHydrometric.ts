@@ -139,7 +139,7 @@ export class EcccHydrometricService {
    */
   private async pull<T>(
     cacheKey: string,
-    ttlMs: number,
+    ttlMs: number | ((value: T) => number),
     fetcher: () => Promise<T>,
     operation: string
   ): Promise<T> {
@@ -155,7 +155,7 @@ export class EcccHydrometricService {
         (async (): Promise<T> => {
           const value = await fetcher();
           if (CacheConfig.enabled) {
-            this.cache.set(cacheKey, value, ttlMs);
+            this.cache.set(cacheKey, value, typeof ttlMs === 'function' ? ttlMs(value) : ttlMs);
           }
           return value;
         })(),
@@ -170,11 +170,16 @@ export class EcccHydrometricService {
    * An incomplete list is flagged, carries no stations (G8) and is logged. Rows
    * that could not be read are logged once per fetch, as a count with no row
    * content; the count is cached with the list, so every later answer has it.
+   * Such a list is kept only as long as a reading, so that a corrected one is
+   * seen soon and a missing station does not stay missing for a day.
    */
   getStations(): Promise<EcccStationList> {
     const cacheKey = Cache.generateKey('eccc', 'stations');
 
-    return this.pull(cacheKey, CacheConfig.ttl.ecccStations, async () => {
+    const ttlFor = (list: EcccStationList): number =>
+      (list.unreadableRows ?? 0) > 0 ? CacheConfig.ttl.ecccReading : CacheConfig.ttl.ecccStations;
+
+    return this.pull(cacheKey, ttlFor, async () => {
       let response;
       try {
         response = await this.client.get<unknown>(`${this.baseUrl}/collections/hydrometric-stations/items`, {
