@@ -2276,6 +2276,22 @@ Saved locations will work again as soon as that is done; no restart is needed.
 
 The operator finds the path and the cause in the server's stderr log, as below.
 
+**A save that would make the file too large is refused.** The server reads at most 16 MiB, so it never
+writes more. It writes compact JSON when indentation would take the file over that limit. When that is
+too large as well, nothing is written and the old file stays as it was:
+
+```
+Saved locations were not changed: <path> would be larger than 16 MiB, the most that the server reads. Remove a location, or make the file smaller.
+```
+
+Over the HTTP entry:
+
+```
+Nothing was changed: the saved locations file on the server would be larger than the server reads. Remove a location, or ask the server's operator to make the file smaller.
+```
+
+The limits of `save_location` keep a normal file far below this. Only a file edited by hand can reach it.
+
 **The file is never modified, renamed, copied, or replaced.** The server does not quarantine it,
 does not write a `.corrupt` copy beside it, and does not overwrite it with an empty store. Your
 bytes are exactly where you left them, which is what makes repairing them possible.
