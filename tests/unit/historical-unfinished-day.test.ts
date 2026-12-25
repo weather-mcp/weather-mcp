@@ -18,6 +18,7 @@ import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.j
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { markNoaaProductFailure } from '../../src/utils/noaaProductFailure.js';
+import { archiveService } from '../helpers/pastArchive.js';
 
 const PARIS = { latitude: 48.8566, longitude: 2.3522 };
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
@@ -396,10 +397,16 @@ describe('a place ahead of UTC by a part hour', () => {
     expect(headerOf(text)).toContain(hourlyNote('Dec 24, 2026', there, 'Asia/Kolkata'));
   });
 
-  // In the first half hour of the day its first row is still ahead, and no call can ask for that day: until UTC
-  // reaches the date, at 05:30 there, every place gets the refusal that needs no location.
-  it('today alone always has a row: the date is refused until UTC reaches it, and then six hours have passed', async () => {
-    await expect(ask(archiveOf(recorded()), '2026-12-23T23:59:59Z', TODAY)).rejects.toThrow('cannot be in the future');
+  // In the first half hour of the day its first row is still ahead. Until UTC reaches the date, at 05:30 there, the
+  // hours come in UTC, so that part has the fake archive: the recorded body is in local time.
+  it('today alone: refused before local midnight, then a sentence, then a row for each hour that has passed', async () => {
+    await expect(ask(archiveOf(recorded()), '2026-12-23T18:29:59Z', TODAY)).rejects.toThrow(
+      'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (Asia/Kolkata).'
+    );
+    expect(await ask(archiveService(19800).service, '2026-12-23T18:45:00Z', TODAY)).toBe(
+      'No hourly values yet for 2026-12-24. That day began less than an hour ago at this location (it is Dec 24, 2026, 00:15 there, Asia/Kolkata), and the weather archive has no value for it yet. Ask again in an hour.'
+    );
+    expect(rowsOf(await ask(archiveService(19800).service, '2026-12-23T19:05:00Z', TODAY))).toEqual(['Dec 24, 2026, 00:30']);
     const rows = rowsOf(await ask(archiveOf(recorded()), '2026-12-24T00:00:00Z', TODAY));
     expect([rows.length, rows[5]]).toEqual([6, 'Dec 24, 2026, 05:00']);
   });

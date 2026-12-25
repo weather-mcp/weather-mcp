@@ -107,13 +107,13 @@ describe('validateHistoricalDateRange: order and future, text unchanged', () => 
   it('refuses a future start, as a plain Error', () => {
     const error = caught('2026-12-05', '2026-12-06');
     expect(error).not.toBeInstanceOf(CallerInputError);
-    expect((error as Error).message).toBe('Start date (2026-12-05) cannot be in the future. Current date is 2026-12-04.');
+    expect((error as Error).message).toBe('Start date (2026-12-05) cannot be in the future. Current date is 2026-12-04 (UTC).');
   });
 
   it('refuses a future end, as a plain Error', () => {
     const error = caught('2026-12-01', '2026-12-05');
     expect(error).not.toBeInstanceOf(CallerInputError);
-    expect((error as Error).message).toBe('End date (2026-12-05) cannot be in the future. Current date is 2026-12-04.');
+    expect((error as Error).message).toBe('End date (2026-12-05) cannot be in the future. Current date is 2026-12-04 (UTC).');
   });
 
   it("accepts today's date: its UTC midnight is not after now", () => {
@@ -121,6 +121,36 @@ describe('validateHistoricalDateRange: order and future, text unchanged', () => 
       start_date: '2026-12-04',
       end_date: '2026-12-04',
     });
+  });
+});
+
+describe('validateHistoricalDateRange: latestDate', () => {
+  const TOMORROW = '2026-12-05';
+  const futureStart = 'Start date (2026-12-06) cannot be in the future. Current date is 2026-12-04 (UTC).';
+  const futureEnd = 'End date (2026-12-06) cannot be in the future. Current date is 2026-12-04 (UTC).';
+
+  it('accepts the latest date, as start and as end', () => {
+    const range = { start_date: '2026-12-05', end_date: '2026-12-05' };
+    expect(validateHistoricalDateRange('2026-12-05', '2026-12-05', NOW, TOMORROW)).toEqual(range);
+    const coords = { latitude: 35.68, longitude: 139.69 };
+    expect(validateHistoricalWeatherParams({ ...coords, ...range }, NOW, TOMORROW)).toEqual({ ...coords, ...range });
+  });
+
+  it('refuses the day after it, and names today in UTC and not the latest date', () => {
+    expect(() => validateHistoricalDateRange('2026-12-06', '2026-12-06', NOW, TOMORROW)).toThrow(exactly(futureStart));
+    expect(() => validateHistoricalDateRange('2026-12-05', '2026-12-06', NOW, TOMORROW)).toThrow(exactly(futureEnd));
+    expect(() =>
+      validateHistoricalWeatherParams({ latitude: 1, longitude: 2, start_date: '2026-12-06', end_date: '2026-12-06' }, NOW, TOMORROW)
+    ).toThrow(exactly(futureStart));
+  });
+
+  it('left out: tomorrow in UTC is refused, for start and for end', () => {
+    expect((caught('2026-12-05', '2026-12-05') as Error).message).toContain('Start date (2026-12-05) cannot be in the future.');
+    expect((caught('2026-12-04', '2026-12-05') as Error).message).toContain('End date (2026-12-05) cannot be in the future.');
+  });
+
+  it('future still runs ahead of span', () => {
+    expect(() => validateHistoricalDateRange('2026-12-06', '2030-01-01', NOW, TOMORROW)).toThrow(exactly(futureStart));
   });
 });
 
@@ -139,7 +169,7 @@ describe('validateHistoricalDateRange: first failure wins', () => {
 
   it('future runs ahead of span', () => {
     expect((caught('2026-12-05', '2030-01-01') as Error).message).toBe(
-      'Start date (2026-12-05) cannot be in the future. Current date is 2026-12-04.'
+      'Start date (2026-12-05) cannot be in the future. Current date is 2026-12-04 (UTC).'
     );
   });
 
@@ -223,7 +253,7 @@ describe('validateHistoricalWeatherParams runs the same contract', () => {
   it('reads the now it is given for the future check', () => {
     expect(() =>
       validateHistoricalWeatherParams({ ...coords, start_date: '2026-12-01', end_date: '2026-12-05' }, NOW)
-    ).toThrow(exactly('End date (2026-12-05) cannot be in the future. Current date is 2026-12-04.'));
+    ).toThrow(exactly('End date (2026-12-05) cannot be in the future. Current date is 2026-12-04 (UTC).'));
   });
 
   it('returns the dates unchanged on success', () => {

@@ -36,6 +36,7 @@ import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js
 import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
   clockChangeNote,
+  dayStart,
   dropOpenDays,
   hoursOfDate,
   keepLocalDays,
@@ -43,6 +44,7 @@ import {
   openDayNote,
   planPastRequest,
   type PastRequest,
+  utcHoursOf,
 } from '../utils/pastClock.js';
 import { knowsRulesOf } from '../utils/zoneRules.js';
 import {
@@ -179,15 +181,17 @@ export async function handleGetHistoricalWeather(
   nominatimService?: NominatimService,
   meteoSwissService?: MeteoSwissService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  // A refused date costs no lookup and a geocoder failure cannot hide it: every
-  // date refusal (format, calendar, floor, order, future, span) runs on the raw
-  // dates before the location is resolved. validationNow is read first and passed
-  // to both validators, so the pre-lookup and the post-resolution checks agree on
-  // one instant. validateHistoricalWeatherParams re-runs the same check on the
-  // resolved coordinates; routing reads its own clock (routingNow) below.
+  // A date that no place can have costs no lookup and a geocoder failure cannot hide it:
+  // these refusals (format, calendar, floor, order, future, span) run on the raw
+  // dates before the location is resolved. No place is more than a day ahead of UTC, so
+  // "future" is a date after tomorrow in UTC here, and the place's own date decides below.
+  // validationNow is read first and passed to both validators, so the pre-lookup and the
+  // post-resolution checks agree on one instant. validateHistoricalWeatherParams re-runs the
+  // same check on the resolved coordinates; routing reads its own clock (routingNow) below.
   const validationNow = new Date();
+  const latestDate = new Date(validationNow.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const rawDates = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
-  validateHistoricalDateRange(rawDates.start_date, rawDates.end_date, validationNow);
+  validateHistoricalDateRange(rawDates.start_date, rawDates.end_date, validationNow, latestDate);
 
   // Resolve location (coordinates, saved name, or geocoded city), then validate
   // the date range. Coordinates from resolution are re-validated by
@@ -197,7 +201,7 @@ export async function handleGetHistoricalWeather(
     ...(args as Record<string, unknown>),
     latitude: resolved.latitude,
     longitude: resolved.longitude
-  }, validationNow);
+  }, validationNow, latestDate);
   const prefs = resolveUnitPreferences(args as UnitArgs);
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -208,24 +212,28 @@ export async function handleGetHistoricalWeather(
   const startTime = new Date(start_date);
   const endTime = new Date(end_date);
 
-  // Routing clock: read after resolution, used for the refusal of a start that has not
-  // begun, the US local range (the NOAA end clamp and the archive threshold) and the cut
-  // of an archive answer at the present hour. The UTC future refusal already ran on
-  // validationNow.
+  // Routing clock: read after resolution, used for the refusals of a start or an end that has
+  // not begun, the US local range (the NOAA end clamp and the archive threshold), the last date
+  // that the archive takes and the cut of its answer at the present hour.
   const routingNow = new Date();
+  const utcDate = routingNow.toISOString().slice(0, 10);
 
   // A date is a day of the place, everywhere. A start that has not begun there is refused
-  // before any section or weather request. The refusal names only the date and the zone,
-  // never a country (G53).
+  // before any section or weather request, and so is an end that has begun neither there nor in
+  // UTC. The refusal names only the date and the zone, never a country (G53).
   const placeZone = guessTimezoneFromCoords(latitude, longitude);
-  const notBegunError = (today: string, zone: string): CallerInputError => new CallerInputError(
-    `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
+  const notBegunError = (today: string, zone: string, label = 'Start', date = start_date): CallerInputError => new CallerInputError(
+    `${label} date (${quoteCallerValue(date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
   );
   // `placeZone` has the present rules, so this refusal is right on an old Node too. `knowsRulesOf` still guards a
   // zone whose correction has not begun: there the archive's own offset decides, in the late refusal below.
   const placeDate = localDateOf(routingNow, placeZone);
   if (start_date.split('T')[0] > placeDate && knowsRulesOf(placeZone, process.versions.tz)) {
     throw notBegunError(placeDate, placeZone);
+  }
+  // Tomorrow's date at a place behind UTC stays accepted once UTC has reached it: the rows end now.
+  if (end_date > placeDate && end_date > utcDate) {
+    throw notBegunError(placeDate, placeZone, 'End', end_date);
   }
 
   // For a point in the US box the dates are also instants, in the zone that the rows
@@ -324,10 +332,12 @@ export async function handleGetHistoricalWeather(
 
         // The archive prints a whole answer in the offset of today. A range that had another one is
         // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
-        // the request, its cache key and the text are as ever, when the whole range has today's offset.
+        // the request, its cache key and the text are as ever, when the whole range has today's offset and does not
+        // end after the UTC date. The archive refuses a later date, so the hours of such a day are asked for in UTC.
         // Our zone can be a wrong one near a border, so only the zone that the archive names moves a range to
-        // another clock. With no usable name the archive's own labels stay. The zone name decides here, never the
-        // fixed offset that `placeZone` can be: an offset would hide a clock change in the range.
+        // another clock. With no usable name the archive's own labels stay, except for hours that end after the UTC
+        // date: those are on our clock. The zone name decides here, never the fixed offset that `placeZone` can be:
+        // an offset would hide a clock change in the range.
         const planIn = (zone: string): PastRequest =>
           planPastRequest(firstDate, lastDate, zone, routingNow.getTime(), useHourly, process.versions.tz);
         // Where a cell or a newer box corrects the zone of the library, the archive can still have that zone, with a clock
@@ -338,19 +348,22 @@ export async function handleGetHistoricalWeather(
         const askArchive = !oursIsToday ||
           (earlierZone !== undefined && earlierZone !== ourZone && planIn(earlierZone).form !== 'today');
         const archiveZone = askArchive
-          ? await openMeteoService.getArchiveZone(latitude, longitude, firstDate)
+          ? await openMeteoService.getArchiveZone(latitude, longitude, firstDate < utcDate ? firstDate : utcDate)
           : undefined;
         // With our zone unchanged in the range and the archive on the same offset today, its own labels are right.
         const offsetNow = (zone: string): number => DateTime.fromJSDate(routingNow, { zone: zoneClock(zone, process.versions.tz) }).offset;
         const labelsAreOurs = oursIsToday && archiveZone !== undefined &&
           offsetNow(archiveZone) === offsetNow(ourZone);
         const plan: PastRequest = archiveZone === undefined || labelsAreOurs ? { form: 'today' } : planIn(archiveZone);
-        // The zone of all that the changed form prints. Without a name the plan is `today`, which does not read it.
+        // The zone of all that the changed form prints: the archive's where it was asked, else ours.
         const rangeZone = archiveZone ?? placeZone;
         // The clock of that zone: its present rules, also where this Node has older ones (Havana).
         const rangeClock = zoneClock(rangeZone, process.versions.tz);
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
-        const past = plan.form === 'today' ? undefined : plan;
+        // At a place ahead of UTC the hours of today so far are hours of the UTC dates up to now.
+        const endsAheadOfUtc = lastDate > utcDate;
+        const hoursAhead = useHourly && endsAheadOfUtc ? utcHoursOf(firstDate, lastDate, rangeClock, routingNow.getTime()) : undefined;
+        const past = plan.form === 'today' ? hoursAhead : plan;
         // The refusal above read our zone. Here the archive's zone can still be on the day before.
         if (past && firstDate > localDateOf(routingNow, rangeClock)) {
           throw notBegunError(localDateOf(routingNow, rangeClock), rangeZone);
@@ -360,7 +373,8 @@ export async function handleGetHistoricalWeather(
           latitude,
           longitude,
           firstDate,
-          lastDate,
+          // By day the date after the UTC date is not over, so its row would be cut below.
+          endsAheadOfUtc && !past ? utcDate : lastDate,
           useHourly,
           prefs,
           ...(past ? [past] as const : [])
@@ -384,9 +398,11 @@ export async function handleGetHistoricalWeather(
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
         const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, rangeClock) : untilNow;
-        // St John's, in the first half hour of a day on which the clocks change: the whole UTC hours fall on
-        // the half hour, so the day has begun and none of its rows has passed. Nothing is wrong.
-        if (past?.form === 'utc' && unfinished && firstDate === place.date && weatherData.hourly?.time.length === 0) {
+        // The start of a day at a place with a part-hour offset (ahead of UTC, or St John's when the clocks
+        // change): the whole UTC hours fall at 12:30 or 12:45, so the day has begun and none of its rows has
+        // passed. Nothing is wrong. An empty list later in the day is a fault, so the clock is read too.
+        if (past?.form === 'utc' && unfinished && firstDate === place.date && weatherData.hourly?.time.length === 0
+          && routingNow.getTime() - dayStart(firstDate, rangeClock) < 60 * 60 * 1000) {
           const clock = formatNamedDateTimeInZone(routingNow, prefs.timeFormat, rangeClock);
           return prependLocationLine({
             content: [

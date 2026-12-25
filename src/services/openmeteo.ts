@@ -713,7 +713,8 @@ export class OpenMeteoService {
    * @param startDate - Start date in ISO format (YYYY-MM-DD)
    * @param endDate - End date in ISO format (YYYY-MM-DD)
    * @param useHourly - Whether to request hourly data (default: true)
-   * @param past - How to ask when the range had another UTC offset than today (`planPastRequest`);
+   * @param past - How to ask when the range had another UTC offset than today, or its hours end after the UTC
+   *   date (`planPastRequest`, `utcHoursOf`);
    *   without it the request is that of `timezone=auto`
    * @returns Historical weather data; with a `utc` plan its times are in UTC
    */
@@ -769,7 +770,8 @@ export class OpenMeteoService {
    * The IANA zone that the archive itself uses for a point, or `undefined` when its answer names none that
    * this Node knows. `guessTimezoneFromCoords` is wrong in some areas near a border (Yuma, the Hopi lands,
    * Ceuta), and a range is only moved to another clock on the archive's word. A failed request throws the
-   * error of the archive. Only a usable name is stored, for the point and not for the date.
+   * error of the archive, so `date` must not be after the UTC date. Only a usable name is stored, for the point
+   * and not for the date.
    */
   async getArchiveZone(latitude: number, longitude: number, date: string): Promise<string | undefined> {
     validateLatitude(latitude);

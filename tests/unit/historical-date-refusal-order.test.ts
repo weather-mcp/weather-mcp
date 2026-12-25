@@ -12,8 +12,8 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 
-const FUTURE_START = /^Start date \(2999-01-01\) cannot be in the future\. Current date is \d{4}-\d{2}-\d{2}\.$/;
-const FUTURE_END = /^End date \(2999-01-01\) cannot be in the future\. Current date is \d{4}-\d{2}-\d{2}\.$/;
+const FUTURE_START = /^Start date \(2999-01-01\) cannot be in the future\. Current date is \d{4}-\d{2}-\d{2} \(UTC\)\.$/;
+const FUTURE_END = /^End date \(2999-01-01\) cannot be in the future\. Current date is \d{4}-\d{2}-\d{2} \(UTC\)\.$/;
 
 const CASES: Array<[string, string, string, string | RegExp]> = [
   ['format', 'March 7', '2024-03-08', 'Invalid start_date: "March 7" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).'],

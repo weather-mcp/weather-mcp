@@ -2578,22 +2578,35 @@ every place where the date has not begun, inside and outside the US:
 Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).
 ```
 
+An `end_date` that has begun neither at the location nor in UTC is refused in the same way:
+
+```
+End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).
+```
+
 On a Node with older time zone data the text can name an offset, such as `(-07:00)` for Vancouver, in place of a zone.
 
 Ask for a date that has begun there. In a US evening tomorrow's date is still accepted as `end_date`, and
 the rows end now.
 
-This one refusal needs the location, so it comes after the lookup, and before any weather request. In
-rare cases it comes after the archive has answered: when the archive's own clock for the place differs
-from the server's and the date has not begun by it. That can happen only when the whole range has today's
-UTC offset. The text is the same. It names the offset, for
+These two refusals need the location, so they come after the lookup, and before any weather request. In
+rare cases the one for `start_date` comes after the archive has answered: when the archive's own clock
+for the place differs from the server's and the date has not begun by it. That can happen only when the whole range has today's
+UTC offset and does not end after the UTC date. The text is the same. It names the offset, for
 example `(UTC-05:00)`, when no zone name fits.
-Every other date refusal above, and the order and future-date refusals, is made before the location is
-looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
+Every other date refusal above, and the order refusal, is made before the location is looked up. So is the
+refusal of a date after tomorrow in UTC, which has begun nowhere:
 
-**An archive answer that is not the one asked for.** When a range has another UTC offset than today, the
-server asks the archive for the hours in UTC, or for the days in the offsets that they had. It then checks
-that the answer has those offsets, and for days exactly those dates. If not, there is no partial answer:
+```
+Start date (2026-12-26) cannot be in the future. Current date is 2026-12-24 (UTC).
+```
+
+A `city_name` request with such a date therefore costs no geocoder lookup. Tomorrow's date in UTC costs one, because
+it can have begun at the place.
+
+**An archive answer that is not the one asked for.** When a range has another UTC offset than today, or its
+hours end on a day that UTC has not reached, the server asks the archive for the hours in UTC, or for the days in the offsets that they had. It then
+checks that the answer has those offsets, and for days exactly those dates. If not, there is no partial answer:
 
 ```
 Unable to retrieve historical data: The answer of the weather archive does not match the days asked for, so none of it is shown.
