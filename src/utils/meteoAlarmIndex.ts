@@ -18,10 +18,10 @@ import { capSeverityRank } from './alertOrder.js';
 import { isAllowedFeedUrl, normalizeIndexEntries, parseCapIndex, parseXml } from './capParse.js';
 import { capInstantMs } from './capTime.js';
 
-/** Largest list read, in bytes: about 76 times the Dutch list of 2026-12-24 (55 KB). */
-export const METEOALARM_INDEX_MAX_BYTES = 4 * 1024 * 1024;
-/** Most entries read. A longer list is refused whole. */
-export const METEOALARM_INDEX_MAX_ENTRIES = 2_000;
+/** Largest list read, in bytes: 8 times the largest list of 2026-12-24 (Germany, 1.44 MB). */
+export const METEOALARM_INDEX_MAX_BYTES = 12 * 1024 * 1024;
+/** Most entries read: 8 times the German list (954). A longer list is refused whole. */
+export const METEOALARM_INDEX_MAX_ENTRIES = 8_000;
 /** Oldest `updated` that is still read: 18 missed rebuilds. */
 export const METEOALARM_INDEX_MAX_AGE_MS = 3 * 60 * 60_000;
 /** Most that `updated` may lie ahead of the clock. A later stamp proves nothing about the age. */
@@ -82,6 +82,16 @@ export function isMeteoAlarmIndexStale(updated: string, now: Date): boolean {
   return updatedMs === undefined || now.getTime() - updatedMs > METEOALARM_INDEX_MAX_AGE_MS;
 }
 
+/**
+ * Whether a feed `id` is that of this country's list: `tag:meteoalarm.org,<date>:<code>`, as in all 38 lists
+ * on 2026-12-24. The code is the country code in upper case, but `UK` for `gb`. The date is not tested:
+ * Ukraine's differs.
+ */
+function belongsTo(id: string | undefined, countryCode: string): boolean {
+  const code = countryCode === 'gb' ? 'UK' : countryCode.toUpperCase();
+  return /^tag:meteoalarm\.org,[^:]+:([A-Z]{2})$/.exec(id ?? '')?.[1] === code;
+}
+
 /** Run a parser and turn each of its errors into the one fixed `shape` error. */
 function parsedOrRefused<T>(parse: () => T): T {
   try {
@@ -126,9 +136,7 @@ function entryFactsById(feed: RawRecord): Map<string, EntryFacts> {
  * document. A document that several entries name is listed once, by its most severe entry; equal ones
  * keep the order of the list. A refused link counts once, however many entries carry it.
  *
- * The feed `id` must end in the country code in upper case (`…:NL`). Only the Netherlands is read this
- * way. The British list ends in `:UK` where the country code is `gb`, so check the `id` of a second
- * country before it is added.
+ * The feed `id` must be MeteoAlarm's own for this country (`belongsTo`).
  *
  * @throws {MeteoAlarmIndexError} for anything that is not a whole, current list of this country.
  */
@@ -149,7 +157,7 @@ export function readMeteoAlarmIndex(
   }));
 
   const feed = isRecord(root) ? root.feed : undefined;
-  if (index.trimmed || !isRecord(feed) || !textOf(feed.id)?.endsWith(`:${countryCode.toUpperCase()}`)) {
+  if (index.trimmed || !isRecord(feed) || !belongsTo(textOf(feed.id), countryCode)) {
     throw new MeteoAlarmIndexError('shape');
   }
 

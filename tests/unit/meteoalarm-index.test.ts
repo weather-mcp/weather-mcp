@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { COUNTRY_FEEDS } from '../../src/services/meteoalarm.js';
 import {
   isMeteoAlarmIndexStale,
   MeteoAlarmIndexError,
@@ -202,16 +203,16 @@ describe('limits', () => {
   const many = (count: number): string =>
     feed(Array.from({ length: count }, (_, i) => entry(`doc-${i}`)).join(''));
 
-  it('reads 2,000 entries and refuses 2,001', () => {
-    expect(read(many(2_000)).documents).toHaveLength(2_000);
-    expect(refusal(many(2_001))).toBe('shape');
+  it('reads 8,000 entries and refuses 8,001', () => {
+    expect(read(many(8_000)).documents).toHaveLength(8_000);
+    expect(refusal(many(8_001))).toBe('shape');
   });
 
-  it('refuses a body over 4 MiB', () => {
+  it('refuses a body over 12 MiB', () => {
     const body = feed(entry('a'));
     const padded = (bytes: number): string => body + ' '.repeat(bytes - Buffer.byteLength(body));
-    expect(names(read(padded(4 * 1024 * 1024)))).toEqual(['a']);
-    expect(refusal(padded(4 * 1024 * 1024 + 1))).toBe('shape');
+    expect(names(read(padded(12 * 1024 * 1024)))).toEqual(['a']);
+    expect(refusal(padded(12 * 1024 * 1024 + 1))).toBe('shape');
   });
 });
 
@@ -247,5 +248,73 @@ describe('an entry that names no usable document', () => {
     const index = read(feed(entry('a') + `<entry><link type="application/cap+xml" href="${FOLDER}other"/><id>a</id></entry>`));
     expect(names(index)).toEqual(['a']);
     expect(index.unreadable).toBe(1);
+  });
+});
+
+describe('the id of the list', () => {
+  /** As the 38 lists gave it on 2026-12-24. */
+  const IDS: Array<[string, string]> = [
+    ['at', 'tag:meteoalarm.org,2021-02-19:AT'],
+    ['be', 'tag:meteoalarm.org,2021-02-19:BE'],
+    ['ba', 'tag:meteoalarm.org,2021-02-19:BA'],
+    ['bg', 'tag:meteoalarm.org,2021-02-19:BG'],
+    ['hr', 'tag:meteoalarm.org,2021-02-19:HR'],
+    ['cy', 'tag:meteoalarm.org,2021-02-19:CY'],
+    ['cz', 'tag:meteoalarm.org,2021-02-19:CZ'],
+    ['dk', 'tag:meteoalarm.org,2021-02-19:DK'],
+    ['ee', 'tag:meteoalarm.org,2021-02-19:EE'],
+    ['fi', 'tag:meteoalarm.org,2021-02-19:FI'],
+    ['fr', 'tag:meteoalarm.org,2021-02-19:FR'],
+    ['de', 'tag:meteoalarm.org,2021-02-19:DE'],
+    ['gr', 'tag:meteoalarm.org,2021-02-19:GR'],
+    ['hu', 'tag:meteoalarm.org,2021-02-19:HU'],
+    ['is', 'tag:meteoalarm.org,2021-02-19:IS'],
+    ['ie', 'tag:meteoalarm.org,2021-02-19:IE'],
+    ['il', 'tag:meteoalarm.org,2021-02-19:IL'],
+    ['it', 'tag:meteoalarm.org,2021-02-19:IT'],
+    ['lv', 'tag:meteoalarm.org,2021-02-19:LV'],
+    ['lt', 'tag:meteoalarm.org,2021-02-19:LT'],
+    ['lu', 'tag:meteoalarm.org,2021-02-19:LU'],
+    ['mt', 'tag:meteoalarm.org,2021-02-19:MT'],
+    ['md', 'tag:meteoalarm.org,2021-02-19:MD'],
+    ['me', 'tag:meteoalarm.org,2021-02-19:ME'],
+    ['nl', 'tag:meteoalarm.org,2021-02-19:NL'],
+    ['mk', 'tag:meteoalarm.org,2021-02-19:MK'],
+    ['no', 'tag:meteoalarm.org,2021-02-19:NO'],
+    ['pl', 'tag:meteoalarm.org,2021-02-19:PL'],
+    ['pt', 'tag:meteoalarm.org,2021-02-19:PT'],
+    ['ro', 'tag:meteoalarm.org,2021-02-19:RO'],
+    ['rs', 'tag:meteoalarm.org,2021-02-19:RS'],
+    ['sk', 'tag:meteoalarm.org,2021-02-19:SK'],
+    ['si', 'tag:meteoalarm.org,2021-02-19:SI'],
+    ['es', 'tag:meteoalarm.org,2021-02-19:ES'],
+    ['se', 'tag:meteoalarm.org,2021-02-19:SE'],
+    ['ch', 'tag:meteoalarm.org,2021-02-19:CH'],
+    ['gb', 'tag:meteoalarm.org,2021-02-19:UK'],
+    ['ua', 'tag:meteoalarm.org,2023-11-02:UA']
+  ];
+  const readFor = (country: string, id: string): MeteoAlarmIndex =>
+    readMeteoAlarmIndex(feed('', { id }), country, 'any', NOW);
+
+  it('names every member country once', () => {
+    expect(IDS.map(([country]) => country).sort()).toEqual(Object.keys(COUNTRY_FEEDS).sort());
+  });
+
+  it.each(IDS)('%s: %s is read', (country, id) => {
+    expect(readFor(country, id).documents).toEqual([]);
+  });
+
+  it.each([
+    ['gb', 'tag:meteoalarm.org,2021-02-19:GB'],
+    ['ua', 'tag:meteoalarm.org,2021-02-19:UK'],
+    ['ch', 'tag:meteoalarm.org,2021-02-19:DE'],
+    ['ch', 'tag:meteoalarm.org,2021-02-19:ch'],
+    ['ch', 'tag:meteoalarm.org,:CH'],
+    ['ch', 'tag:example.org,2021-02-19:CH'],
+    ['ch', 'tag:meteoalarm.org,2021:02-19:CH'],
+    ['ch', 'x tag:meteoalarm.org,2021-02-19:CH'],
+    ['ch', 'tag:meteoalarm.org,2021-02-19:CH:1']
+  ])('%s: %s is refused', (country, id) => {
+    expect(() => readFor(country, id)).toThrow(new MeteoAlarmIndexError('shape'));
   });
 });

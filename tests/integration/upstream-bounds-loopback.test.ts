@@ -85,7 +85,7 @@ function answerShortList(path: string, answer: ShortListMode, res: http.ServerRe
   const body = isList ? dutchList() : dutchDocument(path.slice(path.lastIndexOf('/') + 1));
   res.writeHead(200, { 'content-type': 'application/xml' });
   if (answer === 'nl-list-oversize' && isList) {
-    res.end(body.padEnd(4 * 1024 * 1024 + 1));
+    res.end(body.padEnd(12 * 1024 * 1024 + 1));
   } else if (answer === 'nl-document-oversize' && isFirst) {
     // One byte over and then no end: only the limit of the request can finish this one.
     res.write(body.padEnd(2_000_001));

@@ -118,7 +118,7 @@ describe('the saved Dutch list', () => {
       expect(request.responseType).toBe('text');
       expect(request.maxRedirects).toBe(0);
     }
-    expect(requests[0]).toMatchObject({ maxContentLength: 4 * 1024 * 1024, timeout: CacheConfig.apiTimeoutMs });
+    expect(requests[0]).toMatchObject({ maxContentLength: 12 * 1024 * 1024, timeout: CacheConfig.apiTimeoutMs });
     expect(requests[1]).toMatchObject({ maxContentLength: 2_000_000, timeout: 10_000 });
   });
 
