@@ -309,17 +309,12 @@ export function formatObservationAge(ageMinutes: number): string {
 }
 
 /**
- * Check if a timezone is valid IANA timezone identifier
- * @param timezone - Timezone string to validate
- * @returns true if valid, false otherwise
+ * Whether `timezone` is a zone name that this Node can read: an IANA name, or an offset such as `-07:00`.
+ * Everything that is no text is refused, and so are the words of Luxon's own that are no zone names: it reads a missing
+ * zone, `local`, `system` and `default` as the zone of this computer, and a number as an offset in minutes (G297).
  */
-export function isValidTimezone(timezone: string): boolean {
-  try {
-    DateTime.now().setZone(timezone);
-    return DateTime.now().setZone(timezone).isValid;
-  } catch {
-    return false;
-  }
+export function isValidTimezone(timezone: unknown): boolean {
+  return typeof timezone === 'string' && IANAZone.isValidZone(timezone);
 }
 
 /** Format an Open-Meteo `YYYY-MM-DD` as a calendar date (`Jan 5, 2025`). The string names a wall-clock

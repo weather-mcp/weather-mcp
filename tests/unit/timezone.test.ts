@@ -262,6 +262,15 @@ describe('Timezone Utilities', () => {
       expect(isValidTimezone('GMT')).toBe(true);
       expect(isValidTimezone('GMT+5')).toBe(false); // Not standard IANA format
     });
+
+    it.each([123, 0, null, undefined, {}, 'local', 'system', 'default', 'utc+3', 'UTC-7'])(
+      'refuses %s, which Luxon reads as an offset or as the zone of this computer', value => {
+        expect(isValidTimezone(value)).toBe(false);
+      });
+
+    it.each(['UTC', 'utc', 'GMT', 'Etc/GMT+5', '-07:00'])('accepts %s', zone => {
+      expect(isValidTimezone(zone)).toBe(true);
+    });
   });
 
   describe('days of a zone', () => {
