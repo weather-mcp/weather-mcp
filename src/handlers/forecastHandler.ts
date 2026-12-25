@@ -46,7 +46,7 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
-import { hoursOnPlaceClock, isAfterLastHour } from '../utils/answerClock.js';
+import { clockChangeLine, hoursOnPlaceClock, isAfterLastHour, sunOnPlaceClock } from '../utils/answerClock.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
@@ -2418,6 +2418,11 @@ async function formatOpenMeteoForecast(
     );
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
+    output += clockChangeLine(dates.slice(0, numDays), forecast.utc_offset_seconds, forecast.timezone, process.versions.tz, true);
+    const sunTime = (time: string): DateTime => DateTime.fromISO(
+      sunOnPlaceClock(time, dates, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz),
+      { zone: 'UTC' }
+    );
 
     // The moon and twilight times are instants, so they need the zone's present rules (`zoneRules.ts`), taken at
     // noon of the day. The sun times beside them come from Open-Meteo as wall clock.
@@ -2458,12 +2463,12 @@ async function formatOpenMeteoForecast(
         output += noSunTimes;
       }
       if (noSunTimes === null && daily.sunrise?.[i]) {
-        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: timezone });
+        const sunrise = sunTime(daily.sunrise[i]);
         output += `**Sunrise:** ${formatLuxonTime(sunrise, prefs)}\n`;
       }
 
       if (noSunTimes === null && daily.sunset?.[i]) {
-        const sunset = DateTime.fromISO(daily.sunset[i], { zone: timezone });
+        const sunset = sunTime(daily.sunset[i]);
         output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
       }
 
@@ -2921,6 +2926,7 @@ async function formatModelComparisonForecast(
   output += `**Models compared:** ${comparedModels.map(m => MODEL_LONG_NAMES[m] ?? m).join(', ')}\n`;
   output += `**Reference:** Open-Meteo best_match blend\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
+  output += clockChangeLine(comparison.days.map(day => day.date), response.utc_offset_seconds, response.timezone, process.versions.tz, false);
 
   // Never trust the HTTP 200 — a model can return all-null arrays at a given
   // location (live-verified), and silently comparing four models under a
@@ -3205,6 +3211,7 @@ async function formatEnsembleSpreadForecast(
   // a live run can publish a different number than the documentation does.
   output += `**Model:** ${ENSEMBLE_MODEL_LABEL} — ${spread.memberCount} perturbed members + control run\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
+  output += clockChangeLine(spread.days.map(day => day.date), response.utc_offset_seconds, response.timezone, process.versions.tz, false);
 
   const withDate = spread.days.length > WEEKDAY_ONLY_MAX_DAYS;
   output += ensembleOverallLine(spread, timezone, tempU, withDate);

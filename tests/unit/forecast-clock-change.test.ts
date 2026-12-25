@@ -6,7 +6,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
-import { dailyDates, hourlyBlock, type OneOffset } from '../helpers/oneOffsetAnswer.js';
+import { COMPARISON_MODELS } from '../../src/utils/modelComparison.js';
+import { dailyDates, fullOffsetLabel, hourlyBlock, type OneOffset } from '../helpers/oneOffsetAnswer.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const NONE = {} as never;
@@ -284,4 +285,130 @@ describe('the hours of heat and frostbite', () => {
       const text = await forecast(fake(data, hours), { granularity: 'daily', days: 2 }, true);
       expect(linesWith(text, '🥶')).toEqual([expect.stringContaining('around 6:00 AM')]);
     });
+});
+
+const LINE = (date: string, days: string, sun = true): string =>
+  `*The clocks change at this location on ${date}. The source keeps one clock for all days of a forecast, so the values for ` +
+  `${days} for 24 hours that are up to one hour off the local day.${sun ? ' Sunrise and sunset are in local time.' : ''}*`;
+const AND_AFTER = 'that day and the days after it are';
+const clockLines = (text: string): string[] => linesWith(text, 'The clocks change');
+
+describe('the daily form', () => {
+  const daily = (answer: OneOffset, sunrise?: string[], sunset?: string[]): Body => {
+    const data = body(answer);
+    if (sunrise) data.daily.sunrise = sunrise.map(t => fullOffsetLabel(t, answer.offsetSeconds));
+    if (sunset) data.daily.sunset = sunset.map(t => fullOffsetLabel(t, answer.offsetSeconds));
+    return data;
+  };
+  const sun = (text: string, name: string): string[] => linesWith(text, `**${name}:**`).map(l => l.replace(/^.*\*\* /, ''));
+
+  it.each<[string, OneOffset, string, string[], string[], string[], string[], string]>([
+    ['spring', { ...DENVER_SPRING, from: '2027-03-13', days: 2 }, '2027-03-13T17:00:00Z',
+      ['2027-03-13T13:18Z', '2027-03-14T13:16Z'], ['2027-03-14T01:04Z', '2027-03-15T01:05Z'],
+      ['6:18 AM', '7:16 AM'], ['6:04 PM', '7:05 PM'], LINE('Mar 14, 2027', 'that day are')],
+    ['autumn', { ...DENVER_AUTUMN, from: '2027-11-06', days: 2 }, '2027-11-06T17:00:00Z',
+      ['2027-11-06T13:35Z', '2027-11-07T13:36Z'], ['2027-11-06T23:52Z', '2027-11-07T23:51Z'],
+      ['7:35 AM', '6:36 AM'], ['5:52 PM', '4:51 PM'], LINE('Nov 7, 2027', 'that day are')],
+    // Sun times move by the full offset, so there is nothing to correct here.
+    ['Adelaide in January', { zone: 'Australia/Adelaide', offsetSeconds: 37800, from: '2027-01-10', days: 1 }, '2027-01-10T01:00:00Z',
+      ['2027-01-09T19:41Z'], ['2027-01-10T10:03Z'], ['6:11 AM'], ['8:33 PM'], '']
+  ])('sunrise and sunset, %s', async (_name, answer, now, rise, set, rises, sets, line) => {
+    at(now);
+    const text = await forecast(fake(daily(answer, rise, set)), { granularity: 'daily', days: answer.days });
+    expect([sun(text, 'Sunrise'), sun(text, 'Sunset')]).toEqual([rises, sets]);
+    expect(clockLines(text)).toEqual(line ? [line] : []);
+  });
+
+  it('a polar day is found in the times of the source', async () => {
+    // Longyearbyen keeps daylight from April to August. The source writes a day of sun as midnight to midnight.
+    at('2027-10-29T10:00:00Z');
+    const answer: OneOffset = { zone: 'Arctic/Longyearbyen', offsetSeconds: 7200, from: '2027-10-30', days: 3 };
+    const data = body(answer);
+    data.daily.sunrise = data.daily.time.map(d => `${d}T00:00`);
+    data.daily.sunset = data.daily.time.map(d => `${d}T00:00`);
+    const text = await forecast(fake(data), { granularity: 'daily', days: 3 });
+    expect(text).not.toMatch(/\*\*Sun(rise|set):\*\*/);
+    expect(clockLines(text)).toEqual([LINE('Oct 31, 2027', AND_AFTER)]);
+  });
+
+  it('the line stands after the header, as its own paragraph', async () => {
+    at('2027-03-12T17:00:00Z');
+    const text = await forecast(fake(daily(DENVER_SPRING)), { granularity: 'daily' });
+    expect(text).toContain(`**Forecast Days:** 4\n\n${LINE('Mar 14, 2027', AND_AFTER)}\n\n## `);
+    const cut = { ...daily({ ...DENVER_SPRING, from: '2027-03-13', days: 3 }), pastDaysDropped: 1 };
+    const after = await forecast(fake(cut), { granularity: 'daily' });
+    expect(after).toMatch(/before midnight local time[^\n]*\*\n\n\*The clocks change/);
+  });
+
+  it.each<[string, OneOffset, string]>([
+    ['a range that ends the day before', { ...DENVER_SPRING, days: 2 }, '2027-03-12T17:00:00Z'],
+    ['Denver in January', { ...DENVER_SPRING, from: '2027-01-10' }, '2027-01-10T17:00:00Z'],
+    ['Delhi', { zone: 'Asia/Kolkata', offsetSeconds: 19800, from: '2027-03-12', days: 4 }, '2027-03-12T04:00:00Z']
+  ])('no line: %s', async (_name, answer, now) => {
+    at(now);
+    expect(clockLines(await forecast(fake(daily(answer)), { granularity: 'daily', days: answer.days }))).toEqual([]);
+  });
+
+  it('no line for a day of the change that the model did not reach', async () => {
+    at('2027-03-12T17:00:00Z');
+    const data = daily({ ...DENVER_SPRING, days: 3 });
+    data.daily.temperature_2m_max = [60, 60, null];
+    data.daily.temperature_2m_min = [40, 40, null];
+    expect(clockLines(await forecast(fake(data), { granularity: 'daily', days: 3 }))).toEqual([]);
+  });
+
+  it('no line in the hourly form, but one when that form has only days to show', async () => {
+    at('2027-03-12T17:00:00Z');
+    expect(clockLines(await forecast(fake(daily(DENVER_SPRING))))).toEqual([]);
+    const onlyDays = { ...daily(DENVER_SPRING), hourly: undefined };
+    expect(clockLines(await forecast(fake(onlyDays)))).toHaveLength(1);
+  });
+
+  it('no line and no moved sun for Vancouver on old zone data', async () => {
+    pretendZoneData('2026a');
+    at('2027-03-13T18:00:00Z');
+    const answer: OneOffset = { zone: 'America/Vancouver', offsetSeconds: -25200, from: '2027-03-13', days: 2 };
+    const text = await forecast(fake(daily(answer, ['2027-03-13T14:29Z', '2027-03-14T14:27Z'])), { granularity: 'daily', days: 2 });
+    expect(clockLines(text)).toEqual([]);
+    expect(sun(text, 'Sunrise')).toEqual(['7:29 AM', '7:27 AM']);
+  });
+
+  it('the summary has the line', async () => {
+    at('2027-03-12T17:00:00Z');
+    expect(clockLines(await summary(fake(daily(DENVER_SPRING)), { days: 4 }))).toEqual([LINE('Mar 14, 2027', AND_AFTER)]);
+  });
+});
+
+describe('the comparison and the ensemble', () => {
+  const answer: OneOffset = { ...DENVER_SPRING, from: '2027-03-13', days: 3 };
+  /** Every model or member has the same highs, and none on the last `empty` days. */
+  function service(names: string[], empty: number) {
+    const data = body(answer);
+    const highs = data.daily.time.map((_, i, all) => (i < all.length - empty ? 60 + i : null));
+    data.daily = { time: data.daily.time, temperature_2m_max: highs };
+    for (const name of names) data.daily[`temperature_2m_max_${name}`] = highs;
+    return {
+      getModelComparison: vi.fn().mockResolvedValue(data),
+      getEnsembleSpread: vi.fn().mockResolvedValue(data),
+      getWeatherDescription: (code: number) => `WX-${code}`
+    };
+  }
+  const FORMS: [string, string[]][] = [
+    ['compare_models', [...COMPARISON_MODELS]], ['ensemble_spread', ['member01', 'member02', 'member03', 'member04']]
+  ];
+
+  it.each(FORMS.flatMap(([flag, names]) => ['summary', 'standard', 'full'].map(detail => [flag, detail, names] as const)))(
+    '%s at %s: the line, without the words on the sun', async (flag, detail, names) => {
+      at('2027-03-13T17:00:00Z');
+      const text = await forecast(service(names, 0), { granularity: 'daily', days: 3, detail, [flag]: true });
+      expect(clockLines(text)).toEqual([LINE('Mar 14, 2027', AND_AFTER, false)]);
+      expect(text.indexOf('The clocks change')).toBeLessThan(text.indexOf('Mar 13') === -1 ? text.length : text.indexOf('Mar 13'));
+    });
+
+  it.each(FORMS)('%s: only the days that it shows count', async (flag, names) => {
+    at('2027-03-13T17:00:00Z');
+    expect(clockLines(await forecast(service(names, 2), { granularity: 'daily', days: 3, [flag]: true }))).toEqual([]);
+    expect(clockLines(await forecast(service(names, 1), { granularity: 'daily', days: 3, [flag]: true })))
+      .toEqual([LINE('Mar 14, 2027', 'that day are', false)]);
+  });
 });
