@@ -2027,7 +2027,8 @@ function isAllClear(warning: NationalCapWarning): boolean {
 }
 
 /**
- * How many messages marked `AllClear` would be in force at `now` and name no earlier message. Such a
+ * How many messages marked `AllClear` would be in force at `now` and name no earlier message. A
+ * reference to nothing, to the message itself, or without a sender names none (`namesEarlierMessage`). Such a
  * message ends nothing, and some publishers put the word on a new warning, so the caller counts it as
  * not loaded and gives no all-clear. It is not shown, because it can also be a true end (Solomon Islands).
  *

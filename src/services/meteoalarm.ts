@@ -254,11 +254,12 @@ export function isMeteoAlarmNonWarning(
 }
 
 /** The fields that show whether a message was over when it was sent. */
-type ValidityFields = Partial<Pick<MeteoAlarmWarning, 'sent' | 'expires' | 'references' | 'referenceIdentities'>>;
+type ValidityFields = Partial<Pick<MeteoAlarmWarning, 'identifier' | 'sent' | 'expires' | 'references' | 'referenceIdentities'>>;
 
 /**
  * Whether a message names an earlier one and its validity ends no later than its own `sent`: the shape of all
- * 20 saved German cancellations. A time that names no certain moment proves no end.
+ * 20 saved German cancellations. A time that names no certain moment proves no end, and neither does a
+ * reference to nothing, to the message itself, or without a sender (`namesEarlierMessage`).
  */
 function isOverAtIssue(warning: ValidityFields): boolean {
   const sent = capInstantMs(warning.sent);

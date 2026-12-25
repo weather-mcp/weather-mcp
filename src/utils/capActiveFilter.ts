@@ -187,11 +187,30 @@ function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'reference
 /**
  * Whether a message names an earlier one in its `references`. One that does not is a first message, whatever
  * its `msgType` says, so it can end nothing (G371).
+ *
+ * A reference counts only when it can name an earlier message: it has a sender, and either another
+ * identifier than this message or the same one with a `sent` that is certainly earlier (some feeds keep one
+ * identifier through a chain of updates). So `none`, a bare identifier and the message's own triple name
+ * nothing. This does not decide what a reference ends (`retiredBy`). A record without
+ * `referenceIdentities` has no sender or time to read, so there any reference counts.
  */
 export function namesEarlierMessage(
-  record: Partial<Pick<CapLifecycleFields, 'references' | 'referenceIdentities'>>
+  record: Partial<Pick<CapLifecycleFields, 'identifier' | 'sent' | 'references' | 'referenceIdentities'>>
 ): boolean {
-  return (record.referenceIdentities ?? record.references ?? []).length > 0;
+  if (record.referenceIdentities === undefined) {
+    return (record.references ?? []).length > 0;
+  }
+  return record.referenceIdentities.some(reference => {
+    if (reference.sender === undefined) {
+      return false;
+    }
+    if (reference.identifier !== record.identifier) {
+      return true;
+    }
+    const named = capInstantMs(reference.sent);
+    const own = capInstantMs(record.sent);
+    return named !== undefined && own !== undefined && named < own;
+  });
 }
 
 /**
