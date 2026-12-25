@@ -152,7 +152,8 @@
  *
  * **A second text in one language.** A message can have more than one `info` block in the chosen language,
  * and only the first is shown. Each other one that is in force counts unavailable, on every feed and in
- * the same way (`countOtherCapBlocks`). It has not been seen in a real message.
+ * the same way (`countOtherCapBlocks`), also one marked `AllClear`, unless its message names an earlier one.
+ * It has not been seen in a real message.
  *
  * **References that leave out an ending.** A feed may set `referenceIdentifierSuffix`. The
  * publisher's edition then names the message that it replaces without the ending that the

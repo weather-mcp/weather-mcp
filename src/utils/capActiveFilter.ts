@@ -527,8 +527,9 @@ export const MAX_JUDGED_OTHER_BLOCKS = 200;
  * Each one counts for itself, whatever becomes of the block that is shown, so the caller counts them as
  * not loaded and gives no all-clear.
  *
- * A block that has expired, or that `holdsNoWarning` calls an all-clear, is left out, and so is one with
- * `onlyIfNotShown` while the text of its message is neither. Every other one is
+ * A block that has expired, or that `blockHoldsNoWarning` calls an all-clear, is left out, and so is one with
+ * `onlyIfNotShown` while the text of its message is neither expired nor hidden (`holdsNoWarning`). The two
+ * tests differ for national CAP only: there an all-clear can be hidden and still have to be counted. Every other one is
  * put in the place of its message, with the message's own status, text and references, and `judge`
  * judges the whole list. So a block goes with its message: a `Test`, a `Cancel`, and a message that a
  * `Cancel` or an `Update` ends never count. One with an unreadable status counts, as its message does.
@@ -543,7 +544,8 @@ export function countOtherBlocks<T extends CapCopyFields>(
   warnings: T[],
   now: Date,
   judge: (list: T[]) => CapLifecycleView<T>,
-  holdsNoWarning: (record: T) => boolean
+  holdsNoWarning: (record: T) => boolean,
+  blockHoldsNoWarning = holdsNoWarning
 ): number {
   let count = 0;
   let judged = 0;
@@ -559,7 +561,7 @@ export function countOtherBlocks<T extends CapCopyFields>(
         responseType: block.responseType,
         colour: block.colour
       };
-      if (isExpired(inPlace, now) || holdsNoWarning(inPlace)) {
+      if (isExpired(inPlace, now) || blockHoldsNoWarning(inPlace)) {
         continue;
       }
       if (judged === MAX_JUDGED_OTHER_BLOCKS) {

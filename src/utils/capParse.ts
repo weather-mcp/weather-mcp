@@ -2038,7 +2038,7 @@ function isAllClear(warning: NationalCapWarning): boolean {
  *
  * Both lists of `judgeCapLifecycle` are read, so an unreadable status counts here once and an ended,
  * cancelled, replaced or `Test` message does not count. A message whose empty preferred text was
- * passed over is left to `countOtherCapBlocks`, which already counts it. Computed on each read (G6).
+ * passed over is left to `countOtherCapBlocks`, which already counts it, and so are its further texts. Computed on each read (G6).
  */
 export function countFirstAllClears(warnings: NationalCapWarning[], now: Date): number {
   const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
@@ -2051,11 +2051,21 @@ export function countFirstAllClears(warnings: NationalCapWarning[], now: Date): 
 }
 
 /**
- * How many second texts in the chosen language are in force at `now` and not shown, by the rules of
- * `judgeActiveCapWarnings` (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). Computed on each read (G6).
+ * How many second texts in the chosen language are in force at `now` and not shown
+ * (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). Computed on each read (G6).
+ *
+ * One marked `AllClear` counts too, unless its message names an earlier one: the rule of
+ * `countFirstAllClears`, which reads only the chosen text and says nothing once that has expired. So the
+ * judge here does not take the `AllClear` messages out, as `judgeActiveCapWarnings` does.
  */
 export function countOtherCapBlocks(warnings: NationalCapWarning[], now: Date): number {
-  return countOtherBlocks(warnings, now, list => judgeActiveCapWarnings(list, now), isAllClear);
+  return countOtherBlocks(
+    warnings,
+    now,
+    list => judgeCapLifecycle(list, now, capTextSignature),
+    isAllClear,
+    warning => isAllClear(warning) && namesEarlierMessage(warning)
+  );
 }
 
 /** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */
