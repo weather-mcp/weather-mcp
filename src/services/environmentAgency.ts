@@ -145,7 +145,7 @@ const MAX_READINGS = 25000;
 export interface EALatestReading {
   /** ISO 8601 observation time, as published. */
   dateTime: string;
-  /** Level in the measure's own `unitName`. */
+  /** Level in the measure's own `unitName`. `NaN` means that a value was sent and is not a number. */
   value: number;
 }
 
@@ -485,14 +485,17 @@ export class EnvironmentAgencyService {
         // Guard on `!= null`, not `!== undefined`: JSON null survives the
         // stricter check and then coerces to 0 in arithmetic, which here would
         // be a fabricated river level of zero.
-        if (
-          typeof item.measure === 'string' &&
-          typeof item.dateTime === 'string' &&
-          item.value != null &&
-          typeof item.value === 'number' &&
-          Number.isFinite(item.value)
-        ) {
-          readings.set(item.measure, { dateTime: item.dateTime, value: item.value });
+        if (typeof item.measure !== 'string' || typeof item.dateTime !== 'string' || item.value == null) {
+          continue;
+        }
+        if (typeof item.value === 'number') {
+          if (Number.isFinite(item.value)) {
+            readings.set(item.measure, { dateTime: item.dateTime, value: item.value });
+          }
+        } else if ((typeof item.value === 'string' || Array.isArray(item.value)) && !readings.has(item.measure)) {
+          // Sent, but not a number (two boreholes send a list, 2026-12-25). Kept as NaN, so the gauge is
+          // not called "not currently reported". Never converted, and never in the place of a number.
+          readings.set(item.measure, { dateTime: item.dateTime, value: NaN });
         }
       }
 

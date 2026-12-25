@@ -94,7 +94,10 @@ export interface EcccStationList {
    * above its rows, or a `next` link), or when it holds more rows than the limit.
    */
   truncated: boolean;
-  /** Rows that could not be read. Absent when there are none, and when `truncated`. */
+  /**
+   * Rows that could not be read, or the stations that `numberMatched` counts and no row gives when
+   * those are more. Absent when there are none, and when `truncated`.
+   */
   unreadableRows?: number;
 }
 
@@ -120,7 +123,9 @@ function nonEmptyText(value: unknown): string | undefined {
  *
  * Every row that is not well-formed is counted in `unreadableRows`, wherever it
  * is: a row with no readable position has no distance. A well-formed row that is
- * not real-time is not counted.
+ * not real-time is not counted. When `numberMatched` is above the number of distinct
+ * stations read, a repeated row stands where another station should be; the difference
+ * is counted there too, and the stations that were read stay (G238).
  *
  * An incomplete list (`numberMatched` or `numberReturned` above the rows
  * received, a `next` link, or more rows than `ECCC_STATION_LIST_LIMIT`) is
@@ -150,6 +155,8 @@ export function parseEcccStations(body: unknown): EcccStationList {
 
   const stations: EcccStation[] = [];
   let wellFormed = 0;
+  // Of every well-formed row, real-time or not: `stations` holds the real-time ones only.
+  const numbers = new Set<string>();
   for (const feature of window) {
     if (!isRecord(feature)) continue;
     const properties = feature.properties;
@@ -168,6 +175,7 @@ export function parseEcccStations(body: unknown): EcccStationList {
     // An unrecognised or missing flag is not a "not real-time" row: it is a drifted encoding.
     if (flag !== 1 && flag !== 0 && flag !== '1' && flag !== '0') continue;
     wellFormed += 1;
+    numbers.add(stationNumber);
     // A well-formed row that is not real-time is valid and filtered out; it is not malformed.
     if (flag !== 1 && flag !== '1') continue;
     stations.push({
@@ -186,7 +194,10 @@ export function parseEcccStations(body: unknown): EcccStationList {
   const truncated =
     overLimit || saysMore(collection.numberMatched) || saysMore(collection.numberReturned) || hasNextLink;
   if (truncated) return { stations: [], truncated };
-  const unreadableRows = window.length - wellFormed;
+  // A station that the list counts but does not give (another one repeated in its place) is missing too.
+  const matched = collection.numberMatched;
+  const missing = typeof matched === 'number' && Number.isInteger(matched) ? matched - numbers.size : 0;
+  const unreadableRows = Math.max(window.length - wellFormed, missing);
   return unreadableRows > 0 ? { stations, truncated, unreadableRows } : { stations, truncated };
 }
 

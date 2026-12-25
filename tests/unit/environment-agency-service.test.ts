@@ -129,6 +129,30 @@ describe('EnvironmentAgencyService', () => {
       const result = await service.getLatestLevelReadings();
       expect(result.readings.has(measureId)).toBe(false);
     });
+
+    it.each([['a list', [1.1, 1.2]], ['a list of one', [1.1]], ['an empty list', []], ['a number as text', '1.1'], ['a word', 'abc'], ['an empty text', '']])(
+      'keeps a value that is %s as sent and not a number', async (_name, value) => {
+        mockGet.mockImplementation(() => jsonResponse({ items: [{ measure: 'm1', dateTime: '2026-09-02T19:15:00Z', value }] }));
+        const { readings } = await makeService().getLatestLevelReadings();
+        expect(readings.get('m1')).toEqual({ dateTime: '2026-09-02T19:15:00Z', value: NaN });
+      }
+    );
+
+    it.each([['absent', {}], ['true', { value: true }], ['an object', { value: { a: 1 } }], ['not finite', { value: Infinity }]])(
+      'drops an item whose value is %s, as before', async (_name, fields) => {
+        mockGet.mockImplementation(() => jsonResponse({ items: [{ measure: 'm1', dateTime: '2026-09-02T19:15:00Z', ...fields }] }));
+        expect((await makeService().getLatestLevelReadings()).readings.has('m1')).toBe(false);
+      }
+    );
+
+    it('never puts a list in the place of a number for the same measure, in either order', async () => {
+      const number = { measure: 'm1', dateTime: '2026-09-02T19:15:00Z', value: 3.4 };
+      const list = { measure: 'm1', dateTime: '2026-09-02T19:30:00Z', value: [1.1] };
+      for (const items of [[number, list], [list, number]]) {
+        mockGet.mockImplementation(() => jsonResponse({ items }));
+        expect((await makeService().getLatestLevelReadings()).readings.get('m1')?.value).toBe(3.4);
+      }
+    });
   });
 
   // ------------------------------------------------------------------

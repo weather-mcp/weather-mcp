@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
-import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
+import { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -493,5 +493,75 @@ describe('a whole answer with a reading that is left out', () => {
     for (const line of text.split('\n')) {
       expect(line).not.toMatch(/no flood(?!-stage categories)|\bsafe\b|all clear|probably/i);
     }
+  });
+});
+
+describe('a value that is not a number, through the real service parse', () => {
+  /** The bulk body goes through `getLatestLevelReadings`; only the request itself is replaced. */
+  async function answer(sent: Sent, args: Record<string, unknown> = {}): Promise<string> {
+    const readings = new Map<string, EAJoinedReading>();
+    const stations = sent.map(([id, measures, fields]) => station(id, measures, readings, fields));
+    const items = [...readings].map(([measure, { dateTime, value }]) => ({ measure, dateTime, value }));
+    const service = new EnvironmentAgencyService();
+    const get = vi.fn().mockResolvedValue({ data: { items }, status: 200 });
+    (service as unknown as { client: { get: typeof get } }).client = { get };
+    vi.spyOn(service, 'getStationsNear').mockResolvedValue({ stations, truncated: false });
+    vi.spyOn(service, 'getStationDetail').mockImplementation(GOOD_DETAIL as never);
+    const result = await handleGetRiverConditions(
+      { latitude: 52.5, longitude: -1.5, source: 'ea', units: 'metric', ...args },
+      {} as NOAAService, {} as LocationStore, {} as GeocodingService, {} as OpenMeteoService, undefined, service
+    );
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result.isError).toBeUndefined();
+    return textOf(result);
+  }
+  async function gauge(measures: TestMeasure[], args: Record<string, unknown> = {}): Promise<string[]> {
+    const text = await answer([['G', measures, NAMED]], args);
+    return text.slice(text.indexOf('### River A — Weir\n')).split('\n\n')[0].split('\n').slice(2);
+  }
+  const sentAs = (value: unknown, rest: Partial<TestMeasure> = {}): TestMeasure => ({ qualifier: 'Stage', unitName: 'm', value, ...rest });
+  const NOT_NUMBERS: Array<[string, unknown]> = [
+    ['a list', [7.77, 8.88]], ['a list of one', [7.77]], ['an empty list', []], ['a number as text', '7.77'], ['a word', 'abc'], ['an empty text', '']
+  ];
+
+  it.each(NOT_NUMBERS)('is stated as sent and not shown, and no number is made from it: %s', async (_name, value) => {
+    for (const units of ['metric', 'imperial']) {
+      expect(await gauge([sentAs(value)], { units })).toEqual([NOTHING_SHOWN]);
+    }
+    expect(await answer([['G', [sentAs(value)], NAMED]])).not.toMatch(/7\.77|8\.88|NaN|abc/);
+  });
+
+  it('is not the same as null, which holds no value', async () => {
+    expect(await gauge([sentAs(null)])).toEqual([NOT_REPORTED]);
+  });
+
+  it.each(NOT_NUMBERS)('is stated beside a good downstream level, which is shown with no typical range: %s', async (_name, value) => {
+    expect(await gauge([sentAs(value), downstream(0.8)])).toEqual([...DOWNSTREAM_LINES, NOT_SHOWN]);
+    expect(await gauge([downstream(0.8), sentAs(value)])).toEqual([...DOWNSTREAM_LINES, NOT_SHOWN]);
+  });
+
+  it('is old and nothing else after 6 hours', async () => {
+    expect(await gauge([sentAs([7.77], { age: 361 })])).toEqual([NOT_REPORTED]);
+    expect(await gauge([sentAs([7.77], { age: 360 })])).toEqual([NOTHING_SHOWN]);
+  });
+
+  it('puts a borehole and a station with no river name in the note, never in the list', async () => {
+    const borehole = { ...sentAs([7.77]), qualifier: 'Groundwater', unitName: 'mAOD' };
+    const text = await answer([
+      ['B', [borehole], { riverName: 'Groundwater Level' }],
+      ['S', [sentAs([7.77])]],
+      ['G', [stage(1)], NAMED]
+    ]);
+    expect(text.split('\n').filter((line) => line.startsWith('- **Station'))).toEqual([]);
+    expect(text).toContain('*Note: 2 more level stations within 25 km');
+    expect(text).toContain('This tool found no current stage reading for them that it can show.*');
+    expect(text).not.toMatch(/7\.77|NaN/);
+    // Control: with numbers, both are listed
+    const listed = await answer([
+      ['B', [{ ...borehole, value: 7.77 }], { riverName: 'Groundwater Level' }],
+      ['S', [stage(7.77)]],
+      ['G', [stage(1)], NAMED]
+    ]);
+    expect(listed.split('\n').filter((line) => line.startsWith('- **Station'))).toHaveLength(2);
   });
 });
