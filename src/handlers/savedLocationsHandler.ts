@@ -588,13 +588,16 @@ export async function handleSaveLocation(
 
   output += `\n`;
   output += `---\n\n`;
-  output += `This location is now saved and can be used with any weather tool:\n\n`;
   const literal = aliasLiteral(alias);
   // Filtered by the tool alone: an alias is the user's text and can read like a tool name.
   const exampleCalls = ['get_forecast', 'get_current_conditions', 'get_alerts']
     .filter(namesOnlyTools)
     .map((tool) => `${tool}(location_name=${literal})`);
-  if (isPlainAlias(alias)) {
+  const usable = 'This location is now saved and can be used with any weather tool';
+  output += exampleCalls.length > 0 ? `${usable}:\n\n` : `${usable}.\n\n`;
+  if (exampleCalls.length === 0) {
+    // No example to list, so no "all other" tools either.
+  } else if (isPlainAlias(alias)) {
     for (const call of exampleCalls) {
       output += `- \`${call}\`\n`;
     }
@@ -602,7 +605,7 @@ export async function handleSaveLocation(
   } else {
     // A backtick in the alias would close an inline span, so a non-plain alias's calls go in a
     // fence sized to their content.
-    if (exampleCalls.length > 0) output += `${fenceRawText(exampleCalls.join('\n'))}\n\n`;
+    output += `${fenceRawText(exampleCalls.join('\n'))}\n\n`;
     output += `- And all other weather tools\n\n`;
   }
 

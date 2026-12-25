@@ -338,7 +338,10 @@ export function resolveLocation(
       // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
       throw new SavedLocationCoordinateError(
         `Saved location "${quoteCallerValue(locationName)}" cannot be used: the entry is not an object.` +
-        toolText(' Replace it with save_location, or remove it with remove_saved_location.')
+        toolText(
+          ' Replace it with save_location, or remove it with remove_saved_location.',
+          toolText(' Replace it with save_location.') + toolText(' Remove it with remove_saved_location.')
+        )
       );
     }
 

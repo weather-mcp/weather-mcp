@@ -312,7 +312,15 @@ const ROWS: Row[] = [
     setUp: () => write({ home: HOME }), change: [[`Available locations: home${NOT_SAVED_HINT}`, 'Available locations: home']],
   },
   {
-    name: 'a saved place that is no object', off: ['remove_saved_location'], run: () => resolveLocation({ location_name: 'home' }, store),
+    name: 'a saved place that is no object, only save on', off: ['remove_saved_location'], run: () => resolveLocation({ location_name: 'home' }, store),
+    setUp: () => write({ home: 0 }), change: [[' Replace it with save_location, or remove it with remove_saved_location.', ' Replace it with save_location.']],
+  },
+  {
+    name: 'a saved place that is no object, only remove on', off: ['save_location'], run: () => resolveLocation({ location_name: 'home' }, store),
+    setUp: () => write({ home: 0 }), change: [[' Replace it with save_location, or remove it with remove_saved_location.', ' Remove it with remove_saved_location.']],
+  },
+  {
+    name: 'a saved place that is no object, neither on', off: ['save_location', 'remove_saved_location'], run: () => resolveLocation({ location_name: 'home' }, store),
     setUp: () => write({ home: 0 }), change: [[' Replace it with save_location, or remove it with remove_saved_location.', '']],
   },
   {
@@ -331,12 +339,12 @@ const ROWS: Row[] = [
   {
     name: 'save_location, every example off', off: ['get_forecast', 'get_current_conditions', 'get_alerts'],
     run: () => handleSaveLocation(SAVE_ARGS, store, none), setUp: () => write({ home: HOME }),
-    change: [['- `get_forecast(location_name="home")`\n- `get_current_conditions(location_name="home")`\n- `get_alerts(location_name="home")`\n', '']],
+    change: [['any weather tool:\n\n- `get_forecast(location_name="home")`\n- `get_current_conditions(location_name="home")`\n- `get_alerts(location_name="home")`\n- And all other weather tools\n', 'any weather tool.\n']],
   },
   {
     name: 'save_location, an alias with a backtick, every example off', off: ['get_forecast', 'get_current_conditions', 'get_alerts'],
     run: () => handleSaveLocation({ ...SAVE_ARGS, alias: 'a`b' }, store, none), setUp: () => write({ 'a`b': HOME }),
-    change: [['```\nget_forecast(location_name="a`b")\nget_current_conditions(location_name="a`b")\nget_alerts(location_name="a`b")\n```\n\n', '']],
+    change: [['any weather tool:\n\n```\nget_forecast(location_name="a`b")\nget_current_conditions(location_name="a`b")\nget_alerts(location_name="a`b")\n```\n\n- And all other weather tools\n', 'any weather tool.\n']],
   },
   {
     name: 'list_saved_locations, none saved', off: ['save_location'], run: () => handleListSavedLocations(store),
