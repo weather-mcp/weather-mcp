@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The lightning connection now closes in time when the server stops.** A broker that did not answer could hold the shutdown until its limit.
+
 ## [1.108.1] - 2026-12-25
 
 ### Fixed

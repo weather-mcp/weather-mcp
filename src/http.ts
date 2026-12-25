@@ -36,18 +36,13 @@ import { createHttpApp } from './server/httpApp.js';
 import { createTokenVerifier } from './server/tokenVerifier.js';
 import { discoverIssuer } from './server/oauthDiscovery.js';
 import { startLightningPrewarm, type LightningPrewarmHandle } from './server/lightningPrewarm.js';
-import { createShutdown, SHUTDOWN_DEADLINE_MS } from './server/shutdown.js';
+import {
+  ANALYTICS_SHUTDOWN_FLUSH_MS,
+  createShutdown,
+  HTTP_FORCE_CLOSE_MS,
+  SHUTDOWN_DEADLINE_MS
+} from './server/shutdown.js';
 import { installProcessGuards } from './server/processGuards.js';
-
-/** As in src/index.ts: half the budget, leaving room for the MQTT disconnect after it. */
-const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
-
-/**
- * How long `server.close()` may wait for in-flight requests before every
- * connection is destroyed. 400 + the analytics flush (750) + the measured MQTT
- * disconnect (~316) fits the 1500 ms deadline, which still bounds a hung step.
- */
-const HTTP_FORCE_CLOSE_MS = 400;
 
 const WEBCRYPTO_REFUSAL = 'The HTTP entry needs Node.js 20 or newer (WebCrypto is unavailable)';
 const LISTEN_REFUSAL = 'could not listen on WEATHER_HTTP_HOST:WEATHER_HTTP_PORT';

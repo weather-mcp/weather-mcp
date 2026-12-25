@@ -18,16 +18,9 @@ import { analytics } from './analytics/index.js';
 import { createWeatherServer, attachArchiveTableStore, SERVER_VERSION } from './server/weatherServer.js';
 import { ArchiveTableStore, defaultArchiveTableDir } from './services/archiveTableStore.js';
 import { startLightningPrewarm, type LightningPrewarmHandle } from './server/lightningPrewarm.js';
-import { createShutdown, SHUTDOWN_DEADLINE_MS } from './server/shutdown.js';
+import { ANALYTICS_SHUTDOWN_FLUSH_MS, createShutdown, SHUTDOWN_DEADLINE_MS } from './server/shutdown.js';
 import { installProcessGuards } from './server/processGuards.js';
 import { UPGRADE_INSTRUCTIONS_URL, NPX_LATEST_COMMAND, DOCKER_PULL_COMMAND } from './utils/version.js';
-
-/**
- * The shutdown flush's own deadline. It must end before the coordinator's, with room for the
- * steps after it: the MQTT disconnect measured 316 ms with a live broker. Half the budget leaves
- * 750 ms for those steps. A constant, not an env var: garnish is not tuned per install.
- */
-const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
 
 /**
  * Initialize the LocationStore for managing saved/favorite locations
