@@ -662,7 +662,6 @@ async function hourlyPrecipitationSection(
   stationId: string,
   fromOffice: boolean,
   timezone: string,
-  nowMs: number,
   prefs: UnitPreferences
 ): Promise<string> {
   const leftMs = remainingToolBudgetMs() ?? Infinity;
@@ -675,6 +674,8 @@ async function hourlyPrecipitationSection(
     if (!Array.isArray(features)) {
       throw new TypeError('The observation list has no features array');
     }
+    // Read now, not before the requests: the age limit is on the time of the answer
+    const nowMs = Date.now();
     const hourly = pickHourlyPrecipitation(features, nowMs, fromOffice ? stationId : undefined);
     if (hourly === null) return '';
     const end = formatInTimezoneWithZone(hourly.timestamp, timezone, 'medium', prefs.timeFormat);
@@ -1326,9 +1327,9 @@ async function formatNOAACurrentConditions(
     formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
   if (precipitationLines) {
     output += `\n## Recent Precipitation\n${precipitationLines}`;
-  } else if (needsHourlyPrecipitation(picked.observation, picked.unreadable, now)) {
+  } else if (needsHourlyPrecipitation(picked.observation, picked.unreadable, Date.now())) {
     output += await hourlyPrecipitationSection(
-      noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, now, prefs
+      noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, prefs
     );
   }
 

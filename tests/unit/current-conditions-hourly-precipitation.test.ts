@@ -274,13 +274,13 @@ describe('no amount found: the answer is the one without the section', () => {
     expect(text).toBe(plain);
   });
 
-  it('the call has 22 s left or less: no request, so what follows keeps its time', async () => {
+  it('the call has 32 s left or less: no request, so what follows keeps its time', async () => {
     const plain = await answerWithoutSection();
     world(LATEST, { body: listOf(HOURLY) });
-    expect(await runWithToolBudget(22_000, () => call())).toBe(plain);
+    expect(await runWithToolBudget(32_000, () => call())).toBe(plain);
     expect(requests).not.toContain(LIST_URL);
 
-    expect(section(await runWithToolBudget(22_001, () => call()))).toHaveLength(4);
+    expect(section(await runWithToolBudget(32_001, () => call()))).toHaveLength(4);
     expect(requests).toContain(LIST_URL);
   });
 
@@ -311,6 +311,41 @@ describe('no amount found: the answer is the one without the section', () => {
       expect(text).not.toContain('(unavailable)');
       expect(text).toContain('Rain Likely');
     });
+
+    it('a slow start and a slow forecast: the list is not asked for', async () => {
+      world(LATEST, 'hang');
+      Object.assign(answers.points as object, { afterMs: 16_000 });
+      Object.assign(answers['/gridpoints/XYZ/1,1/stations'] as object, { afterMs: 16_500 });
+      answers['/gridpoints/XYZ/1,1/forecast?units=us'] = { body: FORECAST, afterMs: 21_000 };
+      let text = '';
+      void runWithToolBudget(55_000, () =>
+        call({ include: ['current', 'forecast'] }, handleGetWeatherSummary)
+      ).then(answer => { text = answer; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(requests).not.toContain(LIST_URL);
+      expect(text).not.toContain('(unavailable)');
+      expect(text).toContain('Rain Likely');
+    });
+  });
+
+  it.each([
+    ['90 minutes old when the list comes', '2026-12-25T04:23:57Z', 4],
+    ['3 seconds older', '2026-12-25T04:24:00Z', 0],
+  ])('the age limit is on the time of the answer: %s', async (_name, clock, lines) => {
+    vi.setSystemTime(new Date(clock));
+    world(report('2026-12-25T04:20:00+00:00'), { body: listOf(HOURLY) });
+    Object.assign(answers['/stations/KAAA/observations/latest'] as object, { afterMs: 3_000 });
+    let text = '';
+    void call().then(answer => { text = answer; });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(text).not.toBe('');
+    expect(section(text)).toHaveLength(lines);
+  });
+
+  it.each(['', 'wmoUnit:cm', 'wmoUnit:mm_h-1', undefined])('the unit is %j', async unitCode => {
+    const plain = await answerWithoutSection();
+    world(LATEST, { body: listOf(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: { value: 3.6, unitCode } })) });
+    expect(await call()).toBe(plain);
   });
 });
 
