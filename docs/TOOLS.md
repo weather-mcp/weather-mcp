@@ -2717,6 +2717,8 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
   Newfoundland, the rows read `5:30 PM`, not `5:00 PM`. Over a clock change the hour that comes twice names its zone
   (`1:00 AM MDT`, then `1:00 AM MST`), and an hour that does not exist has no row. A list with a change in it has
   one row less in spring and ends at 10:00 PM in autumn; in places behind UTC by a part hour it ends at 10:30 PM.
+  Where the clocks go back at midnight and that day is the last, it ends with the first 11:00 PM.
+  In the second pass of an hour that comes twice, the list starts with the second.
   When the time zone in the answer cannot be read, the times are those of the source.
 - **Pressure.** The line compares the first row with the value 24 hours later, also when the rows shown stop
   before that. It needs both values, so it is not there with `days: 1`: use `days: 2` or more. It says which way the pressure goes and makes no claim about the weather that follows.

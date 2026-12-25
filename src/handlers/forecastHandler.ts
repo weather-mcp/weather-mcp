@@ -46,7 +46,7 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
-import { clockChangeLine, hoursOnPlaceClock, isAfterLastHour, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
+import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
@@ -2325,8 +2325,9 @@ async function formatOpenMeteoForecast(
     const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz);
     const hourly = placeHours.block;
     // The list starts at the running local hour, and the cap counts from there.
-    const clockHour = localHourOf(Date.now(), forecast.timezone);
-    const start = isAfterLastHour(placeHours, clockHour) ? hourly.time.length : firstHourIndex(hourly.time, clockHour);
+    const nowMs = Date.now();
+    const clockHour = localHourOf(nowMs, forecast.timezone);
+    const start = firstHourNotOver(placeHours, nowMs, clockHour) ?? firstHourIndex(hourly.time, clockHour);
     // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
     // for are never listed, so a value there keeps none.
     const listEnd = Math.min(hourly.time.length, start + days * 24);
@@ -2433,9 +2434,10 @@ async function formatOpenMeteoForecast(
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
     output += clockChangeLine(dates.slice(0, numDays), forecast.utc_offset_seconds, forecast.timezone, process.versions.tz, true);
+    // Printed in the zone of the place: for the zone `UTC` Luxon puts another space (U+202F) before AM and PM.
     const sunTime = (time: string): DateTime => DateTime.fromISO(
       sunOnPlaceClock(time, dates, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz),
-      { zone: 'UTC' }
+      { zone: timezone }
     );
 
     // The moon and twilight times are instants, so they need the zone's present rules (`zoneRules.ts`), taken at
