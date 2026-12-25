@@ -388,8 +388,8 @@ its Census.gov county lookup or its US Drought Monitor request fails, when eithe
 answer is refused (including a map row whose shares contradict each other), or when the newest map is more than 14 days old. There is no
 retry, and the server logs one warning. It is also left out when the two lookups
 together take more than 12 seconds: the answer waits no longer for it, the
-server logs one `info` line, and an answer that still arrives is kept for the
-next call. The rest of the section, the NOAA failure line included, is
+server logs one `info` line (and the usual warning if a request fails later), and an answer
+that still arrives is kept for the next call. The rest of the section, the NOAA failure line included, is
 unaffected. The line's absence is not a statement that
 the county is free of drought. See
 [US Drought Monitor line](TOOLS.md#us-drought-monitor-line).
@@ -401,8 +401,8 @@ shape, no data for the site, or a snow water equivalent in an unknown unit.
 There is no retry, a failed request is not cached, and the server logs one
 warning that carries no coordinate, site id or site name. The section is also
 left out when the two requests together take more than 20 seconds: the answer
-waits no longer for it, the server logs one `info` line, and an answer that still
-arrives is kept for the next call. A snow depth in an
+waits no longer for it, the server logs one `info` line (and the usual warning if a
+request fails later), and an answer that still arrives is kept for the next call. A snow depth in an
 unknown unit drops only the depth, with its own warning. The rest of the
 response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.
