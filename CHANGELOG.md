@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **National warnings at the time limit.** A slow national warning list has 40 seconds to load. When the server was busy at the end of that time, it could still ask for one more warning document. It now stops at the limit, and counts what it did not read as not loaded, as before.
+- **National warnings at the time limit.** A slow national warning list has 40 seconds to load. When the server was busy at the end of that time, it could still ask for one more warning document. It now looks at the clock before it takes up another document, and counts what it did not read as not loaded, as before.
 
 ## [1.107.0] - 2026-12-25
 

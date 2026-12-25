@@ -11201,8 +11201,9 @@ late, so a section that must not show one needs its own `isOver()` test after th
 render, not the few promise steps after it.
 
 **2026-12-25 (more-national-warnings):** `refresh()` in `src/services/nationalCap.ts` reads the clock too: before each new document, before
-each new polygon, and when it decides whether a cut list may be cached (`tests/unit/national-cap-refresh-deadline-clock.test.ts`). One gap stays:
-the retry of a document already being read can still start after the limit. Its result is discarded and counted as not loaded. Do not simply
+each new polygon, and when it decides whether a cut list may be cached (`tests/unit/national-cap-refresh-deadline-clock.test.ts`). Two gaps
+stay: the retry of a document already being read, and a first request that waits in the feed's limiter, can still start after the limit. The
+result is discarded and counted as not loaded. Do not simply
 refuse that retry: its document would then count as settled, and a list that was cut short would be cached for five minutes.
 
 **Status:** active. Related: [G114], [G201], [G20].
