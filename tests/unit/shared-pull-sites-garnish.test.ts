@@ -8,10 +8,14 @@
  * calls), with no request. The text, the log and the mark are also written as literals, so a wrong
  * pair cannot agree with itself.
  *
+ * Expired wait, for the sites with a `reply`: a caller whose budget ends while the request is in
+ * flight gets that same answer, and a caller with time left gets the rows of the one request.
+ *
  * The CPC outlook has no parity row: on a real timeout it answers with four failed layers, and with
  * the budget spent it rejects. PEGELONLINE uses the shared reader, and its row is in
  * `pegelonline-reader-lock.test.ts`.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const { mockGet, mockPost } = vi.hoisted(() => ({ mockGet: vi.fn(), mockPost: vi.fn() }));
@@ -56,9 +60,13 @@ import { logger } from '../../src/utils/logger.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 
+/** A `call` makes its own service, unless it is given one to share. */
 interface Site {
   name: string;
   call: () => Promise<unknown>;
+  shared?: () => () => Promise<unknown>;
+  /** The live capture that the shared request answers with. */
+  reply?: string;
   message: string;
   /** The one log call of the failure; absent where the site logs nothing. */
   log?: { level: 'warn' | 'error'; operation?: string };
@@ -73,6 +81,11 @@ const SITES: Site[] = [
   {
     name: 'imos getRecentWaves',
     call: () => new ImosService().getRecentWaves(Date.UTC(2026, 11, 12, 12)),
+    shared: () => {
+      const service = new ImosService();
+      return () => service.getRecentWaves(Date.UTC(2026, 11, 12, 12));
+    },
+    reply: 'imos/recent-waves.json',
     message: 'IMOS wave buoy request timed out',
     log: { level: 'warn', operation: 'getRecentWaves' },
     logged: true
@@ -80,6 +93,11 @@ const SITES: Site[] = [
   {
     name: 'effis getFireDanger',
     call: () => new EffisService().getFireDanger(37.3891, -5.9845, '2026-12-12'),
+    shared: () => {
+      const service = new EffisService();
+      return () => service.getFireDanger(37.3891, -5.9845, '2026-12-12');
+    },
+    reply: 'effis/seville.html',
     message: 'EFFIS request timed out',
     log: { level: 'warn', operation: 'getFireDanger' },
     logged: true
@@ -87,6 +105,11 @@ const SITES: Site[] = [
   {
     name: 'ecccAqhi getStations',
     call: () => new EcccAqhiService().getStations(),
+    shared: () => {
+      const service = new EcccAqhiService();
+      return () => service.getStations();
+    },
+    reply: 'eccc-aqhi-stations.json',
     message: AQHI,
     log: { level: 'warn', operation: 'getStations' },
     logged: true
@@ -94,6 +117,11 @@ const SITES: Site[] = [
   {
     name: 'ecccAqhi getLatestObservation',
     call: () => new EcccAqhiService().getLatestObservation('FAFFD'),
+    shared: () => {
+      const service = new EcccAqhiService();
+      return () => service.getLatestObservation('FAFFD');
+    },
+    reply: 'eccc-aqhi-observation-FAFFD.json',
     message: AQHI,
     log: { level: 'warn', operation: 'getLatestObservation' },
     logged: true
@@ -101,6 +129,11 @@ const SITES: Site[] = [
   {
     name: 'ecccAqhi getLatestPeriodForecast',
     call: () => new EcccAqhiService().getLatestPeriodForecast('FAFFD'),
+    shared: () => {
+      const service = new EcccAqhiService();
+      return () => service.getLatestPeriodForecast('FAFFD');
+    },
+    reply: 'eccc-aqhi-forecast-FAFFD.json',
     message: AQHI,
     log: { level: 'warn', operation: 'getLatestPeriodForecast' },
     logged: true
@@ -110,6 +143,11 @@ const SITES: Site[] = [
   {
     name: 'ecccHydrometric getStations',
     call: () => new EcccHydrometricService().getStations(),
+    shared: () => {
+      const service = new EcccHydrometricService();
+      return () => service.getStations();
+    },
+    reply: 'eccc-stations-toronto.json',
     message: HYDROMETRIC,
     log: { level: 'error', operation: 'getStations' },
     logged: false
@@ -117,6 +155,11 @@ const SITES: Site[] = [
   {
     name: 'ecccHydrometric getLatestReadings',
     call: () => new EcccHydrometricService().getLatestReadings(['02HC003']),
+    shared: () => {
+      const service = new EcccHydrometricService();
+      return () => service.getLatestReadings(['02HC003']);
+    },
+    reply: 'eccc-realtime-02HC003.json',
     message: HYDROMETRIC,
     log: { level: 'error', operation: 'getLatestReadings' },
     logged: false
@@ -146,6 +189,11 @@ const SITES: Site[] = [
     logged: false
   }
 ];
+
+function replyOf(file: string): { data: unknown; status: number } {
+  const text = readFileSync(new URL(`../fixtures/${file}`, import.meta.url), 'utf8');
+  return { data: file.endsWith('.json') ? JSON.parse(text) : text, status: 200 };
+}
 
 function timeoutRejection(): Error {
   return Object.assign(new Error('timeout of 30000ms exceeded'), {
@@ -216,6 +264,49 @@ describe.each(SITES)('$name', site => {
         code: 'ECONNABORTED'
       });
     }
+  });
+});
+
+const SHARED = SITES.flatMap(({ name, message, shared, reply }) =>
+  shared !== undefined && reply !== undefined ? [{ name, message, shared, reply }] : []
+);
+
+describe.each(SHARED)('$name, a budget that ends in flight', ({ message, shared, reply }) => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives that caller the timeout answer, and the other caller the rows', async () => {
+    const reference = await captureFailure(shared());
+    mockGet.mockReset().mockResolvedValue(replyOf(reply));
+    const expected = await shared()();
+
+    let release: (value: unknown) => void = () => undefined;
+    mockGet.mockReset().mockReturnValue(new Promise(resolve => { release = resolve; }));
+    const call = shared(); // before fake timers (G133)
+    vi.useFakeTimers();
+    const clock = { now: () => Date.now() };
+
+    let secondSettled = false;
+    let second: Promise<unknown> = Promise.resolve();
+    const subject = await captureFailure(async () => {
+      const first = runWithToolBudget(1_000, call, clock);
+      first.catch(() => undefined);
+      second = runWithToolBudget(55_000, call, clock);
+      second.then(() => { secondSettled = true; }, () => { secondSettled = true; });
+      let firstSettled = false;
+      first.then(() => { firstSettled = true; }, () => { firstSettled = true; });
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (!firstSettled) return 'still waiting';
+      return first;
+    });
+    expect(subject).toEqual(reference);
+    expect(subject.message).toBe(message);
+    expect(secondSettled).toBe(false);
+
+    release(replyOf(reply));
+    await expect(second).resolves.toEqual(expected);
+    expect(requests()).toBe(1);
   });
 });
 
