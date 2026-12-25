@@ -54,6 +54,22 @@ describe('border towns', () => {
     expect(guessTimezoneFromCoords(31.75872, -106.48693)).toBe('America/Denver');
   });
 
+  // Cuba stayed on summer time in November 2026, and no zone data has that before 2026f. The library names Havana
+  // for places in Haiti and at Guantanamo Bay, and Nassau for places in Cuba.
+  it.each([
+    ['Naval Station Guantanamo Bay', 19.91579, -75.14385, 'America/New_York', 'America/Havana'],
+    ['Petite Anse', 19.63011, -73.15499, 'America/Port-au-Prince', 'America/Havana'],
+    ['Môle Saint-Nicolas', 19.80794, -73.37786, 'America/Port-au-Prince', 'America/Havana'],
+    ['Jean-Rabel', 19.85379, -73.19131, 'America/Port-au-Prince', 'America/Havana'],
+    ['Bombardopolis', 19.69142, -73.33769, 'America/Port-au-Prince', 'America/Havana'],
+    ['Baie de Henne', 19.66307, -73.20943, 'America/Port-au-Prince', 'America/Havana'],
+    ['Sagua la Grande', 22.80599, -80.0742, 'America/Havana', 'America/Nassau'],
+    ['Moa', 20.65776, -74.95075, 'America/Havana', 'America/Nassau'],
+  ] as const)('%s, beside or in Cuba, has its own zone', (_town, lat, lon, zone, library) => {
+    expect(tzLookup(lat, lon)).toBe(library);
+    expect(zoneNameFromCoords(lat, lon)).toBe(zone);
+  });
+
   it('Atikokan has no summer time', () => {
     expect(guessTimezoneFromCoords(48.75667, -91.62409)).toMatch(/^America\/(Atikokan|Panama)$/);
   });

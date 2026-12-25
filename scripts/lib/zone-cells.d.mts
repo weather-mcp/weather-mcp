@@ -46,5 +46,17 @@ export const UNITS_PER_DEGREE: number;
 export const LARGEST_CELL: number;
 export const MAX_WORSE_POINTS: number;
 
+export interface RulesSource {
+  /** `presentZone` of `src/utils/zoneRules.ts`. */
+  presentZone: (zone: string, ms: number, zoneData: string | undefined) => string;
+  /** The version of the zone data that `offsetAt` reads (`process.versions.tz`). */
+  zoneData: string | undefined;
+  /** The offset in minutes of a zone name or a fixed offset, `NaN` for a zone that is not known. */
+  offsetAt: (zone: string, ms: number) => number;
+  firstYear: number;
+  lastYear: number;
+}
+
+export function rulesReader(source: RulesSource): (zone: string) => string;
 export function isLeftOut(townZone: string, base: string): boolean;
 export function buildZoneCells(towns: readonly ZoneTown[], sources: ZoneSources): BuiltZoneCells;

@@ -886,6 +886,8 @@ A range that ended before the present day at the location has the same title, la
 
 **Clock changes.** Days and hours are those of the clock that the location had on that day. This matters when a part of
 the range has another UTC offset than today: a summer range asked for in winter, or the other way round.
+In Aysén (Chile) the archive still uses the clock of Santiago. So from April to September winter dates since 2025 are one hour
+off there, and in Cochrane every date since then. Such an answer has no `Timezone` line.
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
   for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
@@ -896,6 +898,7 @@ the range has another UTC offset than today: a summer range asked for in winter,
   no **Timezone** line, so a range from before the change can be one hour off. A newer Node gives the right clock.
   The present time and date are right on every Node, in Havana too, whose change of November 2026 came with data `2026f`.
   Where Node does not know the rule, such a time reads `GMT-7` in place of a zone name.
+  Past winter dates in Havana from before November 2026 are one hour off, with no note, on every Node with data older than `2026f`.
 - **Hourly.** On the day when the clocks change there are 23 or 25 rows (more or fewer where they change by another
   amount). In the hour that occurs twice, times have the zone's short name: `Nov 1, 2026, 1:00 AM MDT`, then
   `Nov 1, 2026, 1:00 AM MST`.

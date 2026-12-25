@@ -5,7 +5,9 @@
  * gives `Old` everywhere unless a test says otherwise, and the polygons agree with GeoNames.
  */
 import { describe, it, expect } from 'vitest';
-import { buildZoneCells, isLeftOut, type ZoneSources, type ZoneTown } from '../../scripts/lib/zone-cells.mjs';
+import { DateTime } from 'luxon';
+import { buildZoneCells, isLeftOut, rulesReader, type ZoneSources, type ZoneTown } from '../../scripts/lib/zone-cells.mjs';
+import { presentZone } from '../../src/utils/zoneRules.js';
 
 const town = (latitude: number, longitude: number, zone: string, population = 1000): ZoneTown => ({
   latitude, longitude, zone, population,
@@ -114,5 +116,33 @@ describe('buildZoneCells', () => {
 
   it('a town with the rules of the server gives none', () => {
     expect(build([town(10, 20, 'Other')]).counts).toMatchObject({ wrong: 0, cured: 0 });
+  });
+});
+
+describe('rulesReader', () => {
+  const reader = (zoneData: string) => rulesReader({
+    presentZone, zoneData, offsetAt: (zone, ms) => DateTime.fromMillis(ms, { zone }).offset, firstYear: 2025, lastYear: 2027,
+  });
+
+  it("uses the server's own rules: Cuba differs from its neighbours in the winter of 2026/27", () => {
+    // 2026e is the newest data that does not know the change, so the row of zoneRules.ts decides.
+    const rulesOf = reader('2026e');
+    for (const other of ['America/New_York', 'America/Port-au-Prince', 'America/Nassau']) {
+      expect(rulesOf('America/Havana'), other).not.toBe(rulesOf(other));
+    }
+    expect(rulesOf('America/New_York')).toBe(rulesOf('America/Nassau'));
+  });
+
+  it('reads every day: a zone that differs for one day only has other rules', () => {
+    const day = Date.UTC(2026, 2, 11, 12);
+    const rulesOf = rulesReader({
+      presentZone: zone => zone, zoneData: undefined, offsetAt: (zone, ms) => (zone === 'B' && ms === day ? 60 : 0), firstYear: 2025, lastYear: 2027,
+    });
+    expect(rulesOf('A')).not.toBe(rulesOf('B'));
+    expect(rulesOf('A').split(',')).toHaveLength(1095);
+  });
+
+  it('a zone that is not known has rules of its own', () => {
+    expect(reader('2026e')('Not/A_Zone')).toBe('unknown Not/A_Zone');
   });
 });
