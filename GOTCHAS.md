@@ -10854,7 +10854,12 @@ a newer feed than the register does (Vanuatu).
 five feeds of CR, EC, PA, PY and LY. 2026-12-19, cap-impossible-expiry, the twelve older feeds: SB 2 of 636 and TH 1 of 38, all real
 warnings (setting on, commit `c89052d0`); AR 3 of 184, an ended period sent again (off); TC 1 of 92, and that one a test (off); none in the samples of the
 other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100). 2026-12-21: TZ 2 of 580, one in each language, both real (on,
-`3ca48567`); none in the 159 of QA and the 482 of BH.
+`3ca48567`); none in the 159 of QA and the 482 of BH. 2026-12-25, more-national-warnings: CM 1 of 128, real (on); none in the 30 of EG; the
+Dominican Republic 3 in twelve months (not added, see G279).
+
+**Two more faults of the same family, both left out for them (2026-12-25):** until 28 November 2026 Jordan wrote UTC times
+with its local label, so a warning ended 3 hours early. Eswatini sent a new warning marked `responseType` `AllClear`,
+which the filter reads as no warning.
 
 **Status:** active. Related: [G4], [G239], [G256].
 
@@ -10865,7 +10870,7 @@ other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100). 2026-1
 **Trigger:** adding or removing an entry in `NATIONAL_CAP_FEEDS`.
 
 **Rule:** update `tests/unit/source-registry-indexes.test.ts` and `tests/integration/source-commands.test.ts` in the same commit, beside the
-counts in `national-cap-service`, `national-cap-index-error-publisher` and `national-cap-philippines-feed`.
+counts in `national-cap-service`, `national-cap-index-error-publisher`, `national-cap-philippines-feed` and `national-cap-argentina-times`.
 
 **Why:** the integration test pins the printed line `National warning feeds with no definition: <N>`. A grep for the map's name does not find it.
 
@@ -10907,6 +10912,10 @@ for 33.5, 40.6 and 74.4 h. The match is a setting now (`matchTranslations`, off 
 other numbers in the two texts (on). Qatar: no pair with equal times (off). Tanzania: 181 pairs, some of two different regions, because the
 publisher gives a day's warnings the same times (off, never turn it on). **The folder does not prove the language** (`a782ad07`): a message in
 the wrong folder would have joined as a "translation" of another hazard, so the label comes from the document's own `language` when it states one.
+**2026-12-25, more-national-warnings:** Cameroon was in force in English only for 146 h and Egypt in Arabic only for 350 h, so both editions
+of each are read (no match for either). Reading both is not enough for Egypt: its feed was silent for months, and `withholdAllClear` takes its
+✅ away for good. The Dominican index is proven to be exactly the 50 newest messages: a warning in force stood outside it for 777 of 5,457 h.
+It is not added (G370).
 
 **Status:** active. Related: [G4], [G8], [G255], [G256].
 
@@ -11186,6 +11195,11 @@ before you read the log: after one `await Promise.resolve()` the late handler ha
 **2026-12-24 (`section-wait-helper`):** the city forecast, rip current and SMHI sections use the helper too. It returns a text that is finished
 late, so a section that must not show one needs its own `isOver()` test after the render. That test covers the work up to the end of the
 render, not the few promise steps after it.
+
+**2026-12-25 (more-national-warnings):** `refresh()` in `src/services/nationalCap.ts` reads the clock too: before each new document, before
+each new polygon, and when it decides whether a cut list may be cached (`tests/unit/national-cap-refresh-deadline-clock.test.ts`). One gap stays:
+the retry of a document already being read can still start after the limit. Its result is discarded and counted as not loaded. Do not simply
+refuse that retry: its document would then count as settled, and a list that was cut short would be cached for five minutes.
 
 **Status:** active. Related: [G114], [G201], [G20].
 
@@ -12435,6 +12449,27 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 **Evidence:** 2026-12-25, lightning-recent-strikes; the cutoff is plan review `codex-R1`. Relates to G309.
 
 **Status:** Active.
+
+---
+
+## G370 — An HTTP 200 with an empty list does not prove that Google's alerts cover a country
+
+**Trigger:** deciding from a live lookup whether the Google Weather alerts serve a country, or whether a new national feed takes a source away from
+the users who have a key.
+
+**Rule:** ask two places in the country, and with them one place that is surely served and one that is surely not. Then read Google's coverage page.
+A 404 for both places and no mark on the page: not served. A 200 that the page contradicts is **in doubt**, not served and not unserved. A country in
+doubt gets no national feed that can take its place, because a national feed is final and Google is then never asked.
+
+**Why:** the national feed wins by country. If its list is known to be incomplete and Google did have the warning, the new feed hides it.
+
+**Verify:** the lookup goes through `dist/config/envFile.js` and `GoogleWeatherService`, never with a printed URL or error.
+
+**Evidence:** 2026-12-25, more-national-warnings, six lookups: Sydney covered, the open Pacific not; Cairo and Aswan not covered; Santo Domingo and
+Punta Cana covered with no alert, although the page marks no alerts for the Dominican Republic, Egypt or Cameroon. Egypt was added, the
+Dominican Republic was not.
+
+**Status:** active. Related: [G28], [G47], [G279].
 
 ---
 
