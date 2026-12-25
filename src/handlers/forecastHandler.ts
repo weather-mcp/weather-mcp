@@ -4,7 +4,7 @@
  */
 
 import { AsyncResource } from 'node:async_hooks';
-import { DateTime } from 'luxon';
+import { DateTime, Info } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { NCEIService } from '../services/ncei.js';
@@ -1223,7 +1223,7 @@ async function formatMinutelyNowcast(
     zoneAt
       ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
       // The digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
-      : DateTime.fromISO(times[index], { zone: 'utc' }),
+      : DateTime.fromISO(times[index], { zone: 'Etc/UTC' }),
     prefs
   );
   const lastMs = instantOf(live[live.length - 1]);
@@ -2348,12 +2348,14 @@ async function formatOpenMeteoForecast(
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
+    const hasFixedOffset = Info.normalizeZone(forecast.timezone).isUniversal;
     for (let i = start; i < start + numHours; i++) {
       // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
-      // clock change that no longer happens. A zone name nobody can read makes `formatInTimezone` throw.
+      // clock change that no longer happens. `UTC` and `GMT` have none, and keep the space that Luxon prints before AM and
+      // PM. A zone name nobody can read makes `formatInTimezone` throw.
       const heading = !isCalendarDate(hourly.time[i])
         ? 'Time not given'
-        : clockHour === undefined || isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
+        : clockHour === undefined || (!hasFixedOffset && isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM'))
         ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
         : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
       // The hour that comes twice names its zone: 1:00 AM MDT, then 1:00 AM MST.

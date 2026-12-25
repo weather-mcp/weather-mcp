@@ -7,6 +7,7 @@
  */
 
 import { displayValue } from './displayBanding.js';
+import { isReadable } from './unfinishedDay.js';
 
 export type NowcastModel = 'gfs_hrrr' | 'icon_d2';
 
@@ -117,21 +118,14 @@ export function bandForQuarter(mm: number | null | undefined): NowcastBand | nul
 }
 
 const QUARTER_MS = 15 * 60 * 1000;
-const LOCAL_ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/;
 
 /**
  * Epoch ms of a quarter start. `localIso` is Open-Meteo `timezone=auto` local time
  * with no offset ("2026-10-01T15:00"); `utcOffsetSeconds` is the response's
- * `utc_offset_seconds`. Parsed by hand: `new Date(localIso)` depends on the host zone.
- * Returns NaN for an unparseable string.
+ * `utc_offset_seconds`. Returns NaN for a string of another form and for a time that does not exist (30 February).
  */
 export function quarterEpochMs(localIso: string, utcOffsetSeconds: number): number {
-  const m = LOCAL_ISO.exec(localIso);
-  if (!m) {
-    return NaN;
-  }
-  const [, y, mo, d, h, mi] = m;
-  return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)) - utcOffsetSeconds * 1000;
+  return isReadable(localIso, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${localIso}Z`) - utcOffsetSeconds * 1000 : NaN;
 }
 
 /** Indices of quarters whose end (start + 15 min) is after `nowMs`. */

@@ -30,8 +30,8 @@ export interface PlaceHours<T> {
   block: T;
   /** The labels of the source for the rows of `block`. No clock change is in them. */
   sourceTime: readonly string[];
-  /** Only where a label changes or a wall clock comes twice: the instant of each row, and the zone's short name (`MDT`) where the wall clock comes twice, else `''`. */
-  corrected?: { instants: readonly number[]; zoneNames: readonly string[] };
+  /** Only where a label changes or a wall clock comes twice: the instant of each row, the zone's short name (`MDT`) where the wall clock comes twice, else `''`, and the zone to read an instant in. */
+  corrected?: { instants: readonly number[]; zoneNames: readonly string[]; zoneAt: (ms: number) => string };
 }
 
 /** `2027-03-14T03:00` as the instant that it would be in UTC. NaN when it cannot be read. */
@@ -110,7 +110,7 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
   });
   if (labels.every((label, i) => label === source[i])) {
     // A list can hold one of two equal hours only: Santiago's day of the change ends with the first 11 PM.
-    return zoneNames.every(name => name === '') ? same : { ...same, corrected: { instants, zoneNames } };
+    return zoneNames.every(name => name === '') ? same : { ...same, corrected: { instants, zoneNames, zoneAt } };
   }
 
   const first = source[0].slice(0, 10);
@@ -120,19 +120,22 @@ export function hoursOnPlaceClock<T extends { time: string[] }>(
   const out = Object.fromEntries(
     Object.entries(block).map(([key, value]) => [key, key === 'time' ? kept(labels) : Array.isArray(value) ? kept(value) : value])
   ) as T;
-  return { block: out, sourceTime: kept(source), corrected: { instants: kept(instants), zoneNames: kept(zoneNames) } };
+  return { block: out, sourceTime: kept(source), corrected: { instants: kept(instants), zoneNames: kept(zoneNames), zoneAt } };
 }
 
 /**
- * The first row that is not over at `ms`: at or after the running local `hour` (`2027-03-14T23`), and less than an
- * hour old. The label alone cannot tell the two passes of an hour that comes twice. A list that ends at 10 or
+ * The first row that is not over at `ms`: at or after the running local `hour` (`2027-03-14T23`), and not before the
+ * instant at which that clock hour began. The label alone cannot tell the two passes of an hour that comes twice, and
+ * neither can the age: where the rows stand on the half hour (Adelaide), the last row of the first pass is only 30
+ * minutes old when the second begins. A list that ends at 10 or
  * 10:30 PM has no row for the last hour of its day; the answer is then its length, so that a reader does not begin
  * again at midnight. `undefined` for a block with no `corrected`, and for a clock that is on no day of the list.
  */
 export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
   const { block: { time }, corrected } = hours;
   if (!corrected || hour === undefined) return undefined;
-  const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] > ms - HOUR_MS);
+  const began = ms - (ms + IANAZone.create(corrected.zoneAt(ms)).offset(ms) * 60_000) % HOUR_MS;
+  const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] >= began);
   if (index !== -1) return index;
   return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;
 }
@@ -146,8 +149,9 @@ export function sunOnPlaceClock(
   zoneData: string | undefined
 ): string {
   const zoneAt = zoneOfDays(dates, offsetSeconds, zone, zoneData);
-  const ms = readAsUtc(time) - Number(offsetSeconds) * 1000;
-  return zoneAt && Number.isFinite(ms) ? wallClock(ms, zoneAt(ms)) : time;
+  if (!zoneAt || typeof offsetSeconds !== 'number') return time;
+  const ms = readAsUtc(time) - offsetSeconds * 1000;
+  return Number.isFinite(ms) ? wallClock(ms, zoneAt(ms)) : time;
 }
 
 /** `30 minutes`, `one hour`, `2 hours`. */
@@ -174,9 +178,10 @@ export function clockChangeLine(
   const off = shown.filter(date => !isOnClockOf(offsetSeconds / 60, date, zoneOn(date)));
   if (off.length === 0) return '';
 
-  // The day before the first one too: a stored answer can have lost the day of the change.
-  const dayBefore = new Date(Date.parse(`${shown[0]}T00:00Z`) - DAY_MS).toISOString().slice(0, 10);
-  const change = [dayBefore, ...shown].find(date => dayHours(date, zoneOn(date)) !== 24);
+  // From the day before the first one: a stored answer can have lost the day of the change. By the calendar, because
+  // that day can be missing in the middle too. A forecast has 16 days at most, so a wild date ends the search.
+  const calendar = Array.from({ length: 18 }, (_, i) => new Date(Date.parse(`${shown[0]}T00:00Z`) + (i - 1) * DAY_MS).toISOString().slice(0, 10));
+  const change = calendar.find(date => date <= shown[shown.length - 1] && dayHours(date, zoneOn(date)) !== 24);
   if (change === undefined) return '';
   const days = !shown.includes(change) ? 'the days after it are'
     : off.some(date => date !== change) ? 'that day and the days after it are'
