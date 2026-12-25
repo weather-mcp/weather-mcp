@@ -114,8 +114,14 @@ const EA_UNNAMED_LEVEL_QUALIFIERS: ReadonlySet<unknown> = new Set(['Stage', 'Dow
 /** The units whose level is shown for a station with no river name, compared exactly: all are metres. */
 const EA_UNNAMED_LEVEL_UNITS: ReadonlySet<unknown> = new Set(['m', 'mASD', 'mAOD']);
 
+/** The qualifier of a borehole's level, compared exactly. */
+export const EA_GROUNDWATER_QUALIFIER = 'Groundwater';
+
 /** One measure with such a qualifier says that a station with no river name does not measure open, inland surface water. */
-const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set(['Groundwater', 'Reservoir Level', 'Sump Level']);
+const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set([EA_GROUNDWATER_QUALIFIER, 'Reservoir Level', 'Sump Level']);
+
+/** What the Agency writes as the river name of a borehole (49 stations, 2026-12-24). It names no river. */
+const EA_GROUNDWATER_NAME = 'Groundwater Level';
 
 /** The lowest value of a 16-bit logger, in thousandths. It is never a level, at any station. */
 export const EA_LOGGER_FLOOR_VALUE = -32.768;
@@ -138,22 +144,37 @@ function publishedNames(field: unknown): string[] {
  * and one with no visible character is no name. An array is joined with ` / `: none was seen live
  * (2026-12-24), but the Agency sends an array for each field in which one station record has two
  * values, `label` and `lat` among them, and a gauge must not disappear for that.
+ *
+ * `Groundwater Level` is not the name of a river, so it never counts as one, alone or in an array.
  */
 export function stationRiverName(station: EAStation): string | undefined {
-  const names = publishedNames(station.riverName);
+  const names = publishedNames(station.riverName).filter((name) => name !== EA_GROUNDWATER_NAME);
   return names.length > 0 ? names.join(' / ') : undefined;
+}
+
+/**
+ * Whether a station gives `Groundwater Level`, and nothing else, as its river name. In an array each
+ * other member must be blank: one that cannot be read may be a river.
+ */
+function isGroundwaterStation(station: EAStation): boolean {
+  const field: unknown = station.riverName;
+  const members: unknown[] = Array.isArray(field) ? field : [field];
+  const isBlank = (member: unknown): boolean =>
+    member === undefined || member === null || (typeof member === 'string' && publishedNames(member).length === 0);
+  const names = members.filter((member) => !isBlank(member));
+  return names.length > 0 && names.every((name) => singleLineText(name) === EA_GROUNDWATER_NAME);
 }
 
 /**
  * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
  * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
  * or blank name is the Agency's way to say that there is none, and so is a string with no visible
- * character.
+ * character. `Groundwater Level` can be read, so it is not one of these.
  */
 export function hasUnreadableRiverName(station: EAStation): boolean {
   const riverName: unknown = station.riverName;
   if (riverName === undefined || riverName === null || typeof riverName === 'string') return false;
-  return stationRiverName(station) === undefined;
+  return stationRiverName(station) === undefined && !isGroundwaterStation(station);
 }
 
 /**
@@ -355,7 +376,8 @@ export interface EAUnnamedLevel extends EAStationInRadius {
  * when it has a current `Stage` or `Downstream Stage` reading in metres, and no measure that says it
  * measures other water (tidal, groundwater, reservoir, sump). The label never decides, so a listed
  * station can still be at a pumping station, a borehole, a reservoir or the coast: a render must say that the
- * water is not known. A station whose river name cannot be read may be a river gauge and is not listed.
+ * water is not known. A station with the river name `Groundwater Level` is listed for its `Groundwater`
+ * reading alone, and a render says what that is. A station whose river name cannot be read may be a river gauge and is not listed.
  *
  * `listed` is sorted nearest first, a station with no position last, ties in the order sent.
  * `notListed` keeps the order sent. Together they hold every unnamed station of the selection.
@@ -387,6 +409,14 @@ export function splitUnnamedStations(
 /** A station with no river name, reduced to the measures whose level may be shown for it; none when no level may be. */
 function unnamedLevelMeasures(station: EAStation): EAStation {
   const measures = normalizeMeasures(station.measures);
+  if (isGroundwaterStation(station)) {
+    return {
+      ...station,
+      measures: measures.filter(
+        ({ qualifier, unitName }) => qualifier === EA_GROUNDWATER_QUALIFIER && EA_UNNAMED_LEVEL_UNITS.has(unitName)
+      )
+    };
+  }
   const refused =
     hasUnreadableRiverName(station) ||
     hasTidalMeasure(station) ||
@@ -529,6 +559,16 @@ function isPossibleLevel(value: number): boolean {
 }
 
 /**
+ * Whether the station's own zero was probably taken off a level twice: the level is relative to that
+ * zero (`mASD`), the zero is over 1 m above Ordnance Datum, and the level is below minus half of it.
+ * Three gauges are like that (2026-12-24), at -1.00, -0.99 and -0.79 of the offset; the next lowest
+ * of the 229 levels with such an offset is at -0.004. A level in another unit is never judged.
+ */
+function hasOffsetTakenTwice(value: number, unitName: unknown, datumOffset: unknown): boolean {
+  return unitName === 'mASD' && typeof datumOffset === 'number' && datumOffset > 1 && value < -datumOffset / 2;
+}
+
+/**
  * Every reading of a station that is not old, best first, each marked usable or not.
  *
  * A reading that names a moment past `EA_STAGE_STALE_CUTOFF_MINUTES` is old and nothing else, whatever
@@ -561,6 +601,7 @@ function rankReadings(
         age !== undefined &&
         age >= -EA_MAX_AHEAD_MINUTES &&
         isPossibleLevel(resolved.value) &&
+        !hasOffsetTakenTwice(resolved.value, measure.unitName, station.datumOffset) &&
         isLevelUnit(measure.unitName)
     });
   }

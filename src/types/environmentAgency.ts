@@ -103,6 +103,8 @@ export interface EAStation {
   gridReference?: string;
   status?: string; // URL identifying operational status
   dateOpened?: string; // ISO 8601 date
+  /** Height of the station's own zero above Ordnance Datum, in metres, where published. */
+  datumOffset?: unknown;
   /**
    * A union, never the object shape alone. On the station-list endpoint this
    * arrives as a URL string; only `/id/stations/{ref}?_view=full` inlines the

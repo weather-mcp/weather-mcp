@@ -175,6 +175,11 @@ export interface EAStationsResult {
    * must never read the empty list as "no station here".
    */
   truncated: boolean;
+  /**
+   * How many entries of the list could not be read and were dropped, one of which may be a river
+   * gauge. Absent when there were none, and for a list over the limit, which names no gauge.
+   */
+  unreadable?: number;
 }
 
 /** Latest-readings map (keyed by measure URL) plus whether the cap trimmed it. */
@@ -199,6 +204,8 @@ interface ReadItemsOptions<T> {
    * can still carry the answer. `false` refuses the body.
    */
   usableAfterDrop?: (entries: T[]) => boolean;
+  /** Told how many entries were dropped, when some were and the body is not refused. */
+  onDropped?: (count: number) => void;
 }
 
 export interface EnvironmentAgencyServiceConfig {
@@ -315,6 +322,7 @@ export class EnvironmentAgencyService {
       if (usable.length === 0 || options.usableAfterDrop?.(usable) === false) {
         this.refuseBody(operation);
       }
+      options.onDropped?.(unreadable);
       logger.warn('Environment Agency response contained unreadable entries', {
         service: 'EnvironmentAgency',
         operation,
@@ -399,7 +407,11 @@ export class EnvironmentAgencyService {
         this.failRequest('getStationsNear', error);
       }
 
+      let unreadable = 0;
       const parsed = this.readItems<EAStation>('getStationsNear', response.data, {
+        onDropped: (count) => {
+          unreadable = count;
+        },
         // The first may be a river gauge that would pass for a station with no river; the
         // second is near the point by the Agency's own search, so it is not "outside the radius".
         isUnreadable: (station) =>
@@ -427,7 +439,8 @@ export class EnvironmentAgencyService {
         });
       }
 
-      return { stations: truncated ? [] : parsed, truncated };
+      if (truncated) return { stations: [], truncated };
+      return { stations: parsed, truncated, ...(unreadable > 0 ? { unreadable } : {}) };
     }, 'getStationsNear');
   }
 

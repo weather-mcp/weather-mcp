@@ -575,8 +575,8 @@ describe('EnvironmentAgencyService', () => {
       call: (service: EnvironmentAgencyService) => Promise<unknown>;
       /** An entry that the request can use. */
       good: unknown;
-      /** Asserts that an answer was built from `good`. */
-      expectGood: (result: unknown) => void;
+      /** Asserts that an answer was built from `good`, with `dropped` unreadable entries beside it. */
+      expectGood: (result: unknown, dropped?: number) => void;
     }
 
     const STATIONS: RequestCase = {
@@ -584,7 +584,12 @@ describe('EnvironmentAgencyService', () => {
       key: 'ea:stations:53.96:-1.08:25',
       call: service => service.getStationsNear(53.96, -1.08, 25),
       good: RIVER_STATION,
-      expectGood: result => expect(result).toEqual({ stations: [RIVER_STATION], truncated: false })
+      expectGood: (result, dropped) =>
+        expect(result).toStrictEqual({
+          stations: [RIVER_STATION],
+          truncated: false,
+          ...(dropped === undefined ? {} : { unreadable: dropped })
+        })
     };
     const READINGS: RequestCase = {
       operation: 'getLatestLevelReadings',
@@ -724,8 +729,8 @@ describe('EnvironmentAgencyService', () => {
         mockGet.mockImplementation(() => jsonResponse({ items: [null, 'x', [], request.good] }));
         const service = makeService();
 
-        request.expectGood(await request.call(service));
-        request.expectGood(await request.call(service));
+        request.expectGood(await request.call(service), 3);
+        request.expectGood(await request.call(service), 3);
 
         expect(mockGet).toHaveBeenCalledTimes(1);
         expect(warnSpy.mock.calls).toEqual([
@@ -752,7 +757,7 @@ describe('EnvironmentAgencyService', () => {
     it('drops and counts a station whose river name cannot be read when a river gauge is inside', async () => {
       const bad = { notation: 'BAD', riverName: { name: 'River Ouse' } };
       mockGet.mockImplementation(() => jsonResponse({ items: [bad, RIVER_STATION] }));
-      expect(await STATIONS.call(makeService())).toEqual({ stations: [RIVER_STATION], truncated: false });
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [RIVER_STATION], truncated: false, unreadable: 1 });
       expect(warnSpy.mock.calls).toEqual([
         [
           'Environment Agency response contained unreadable entries',
@@ -765,7 +770,7 @@ describe('EnvironmentAgencyService', () => {
       const inside = { notation: 'IN', riverName: 'River Ouse', lat: 53.97, long: -1 };
       const items = [{ ...inside, lat: 0, long: 0 }, inside, { ...inside, lat: undefined }, { ...inside, lat: 95 }];
       mockGet.mockImplementation(() => jsonResponse({ items }));
-      expect(await STATIONS.call(makeService())).toEqual({ stations: items.slice(1), truncated: false });
+      expect(await STATIONS.call(makeService())).toEqual({ stations: items.slice(1), truncated: false, unreadable: 1 });
       expect(warnSpy.mock.calls).toEqual([
         [
           'Environment Agency response contained unreadable entries',
@@ -790,7 +795,7 @@ describe('EnvironmentAgencyService', () => {
     it('keeps the corner stations in the list when an entry was dropped and a river gauge is inside', async () => {
       const inside = { ...CORNER_RIVER, notation: 'INSIDE', lat: 53.97, long: -1 };
       mockGet.mockImplementation(() => jsonResponse({ items: [null, CORNER_RIVER, inside] }));
-      expect(await STATIONS.call(makeService())).toEqual({ stations: [CORNER_RIVER, inside], truncated: false });
+      expect(await STATIONS.call(makeService())).toEqual({ stations: [CORNER_RIVER, inside], truncated: false, unreadable: 1 });
     });
 
     it('still answers "too many stations" for a list over the limit with an unreadable entry', async () => {
@@ -803,7 +808,8 @@ describe('EnvironmentAgencyService', () => {
       mockGet.mockImplementation(() => jsonResponse({ items: [null, L2412, RIVER_STATION] }));
       expect(await STATIONS.call(makeService())).toEqual({
         stations: [L2412, RIVER_STATION],
-        truncated: false
+        truncated: false,
+        unreadable: 1
       });
     });
 
@@ -841,7 +847,7 @@ describe('EnvironmentAgencyService', () => {
         expect(error.message).not.toContain(marker);
 
         mockGet.mockImplementationOnce(() => jsonResponse({ items: [marker, request.good] }));
-        request.expectGood(await request.call(service));
+        request.expectGood(await request.call(service), 1);
 
         // Both warnings were written, so the check below reads real arguments.
         expect(warnSpy).toHaveBeenCalledTimes(2);

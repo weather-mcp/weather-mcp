@@ -37,6 +37,7 @@ import {
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import type { EAStationThresholds } from '../services/environmentAgency.js';
 import {
+  EA_GROUNDWATER_QUALIFIER,
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
@@ -359,6 +360,8 @@ export async function handleGetRiverConditions(
   // The Canada arm's lookup failed after a reported queue wait (codex-B2): the
   // NWPS empty branch must not ask again (see `withinCanadaArmDeadline`).
   let canadaArmFailedAfterQueue = false;
+  // The Great Britain lookup failed, so the model answers for a point that may have gauges.
+  let gaugesNotRead = false;
   if (requestedSource === 'noaa') {
     route = 'noaa';
   } else if (requestedSource === 'ea') {
@@ -392,12 +395,13 @@ export async function handleGetRiverConditions(
       // Only inside the box, and only on `auto`, is the lookup worth making.
       // `resolveCountryCode` lowercases, and a saved location's stored
       // `country_code` (documented as e.g. `"GB"`) short-circuits it entirely.
-      const { countryCode } = await resolveCountryCode(
+      const { countryCode, lookupFailed } = await resolveCountryCode(
         resolved.country_code,
         latitude,
         longitude,
         nominatimService
       );
+      gaugesNotRead = lookupFailed;
       route = countryCode === 'gb' ? 'ea' : 'openmeteo';
     } else {
       route = 'openmeteo';
@@ -438,7 +442,7 @@ export async function handleGetRiverConditions(
         pegelService, nominatimService, latitude, longitude, resolved.country_code, prefs, detail
       );
     }
-    output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail);
+    output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead);
     const section = await germanGauges;
     if (section) {
       output += `\n${section}\n`;
@@ -839,6 +843,14 @@ function eaLevelBasis(unitName: unknown, clause = false): string {
   return ' (unit and zero point not stated; read here as metres; may not be the water depth)';
 }
 
+/**
+ * Under the model caveat, when the country lookup failed inside the Great Britain box. The box also
+ * holds land that the Agency does not cover, so the reader is told how to ask it, and nothing is claimed.
+ */
+const EA_GAUGES_NOT_READ_NOTE =
+  '*Note: the country lookup failed, so no measured river gauge was read for this point. ' +
+  'For a place in England, call again with `source: "ea"` to read the Environment Agency\'s gauges.*';
+
 /** When a level was observed. An unknown age is said as such, so a time ahead of the clock never reads as current. */
 function eaObservedWhen(ageMinutes: number | null): string {
   return ageMinutes === null
@@ -848,8 +860,9 @@ function eaObservedWhen(ageMinutes: number | null): string {
 
 /**
  * The sentence for an empty circle when the Agency sent a river gauge from a
- * corner of its square, with a leading space; empty when it sent none. "That
- * was found" is deliberate: the square does not prove that no gauge is nearer.
+ * corner of its square, with a leading space; empty when it sent none. It never
+ * says "nearest": a gauge just outside the circle can be missing from the square
+ * while one in a corner is sent, so another may be nearer.
  * No figure when the rounded one would not be above the radius, so the text
  * never says "outside the radius, 25.0 km away" for a 25 km search.
  */
@@ -862,11 +875,11 @@ function eaNearestOutsideSentence(
     return '';
   }
   if (displayValue(nearestOutsideKm, 1) <= radiusKm) {
-    return ` The nearest ${noun} that was found is just outside the radius.`;
+    return ` A ${noun} was found just outside the radius.`;
   }
   return (
-    ` The nearest ${noun} that was found is outside the radius, ` +
-    `${nearestOutsideKm.toFixed(1)} km (${(nearestOutsideKm * 0.621371).toFixed(1)} mi) away.`
+    ` A ${noun} was found outside the radius, ` +
+    `${nearestOutsideKm.toFixed(1)} km (${(nearestOutsideKm * 0.621371).toFixed(1)} mi) away; another may be nearer.`
   );
 }
 
@@ -899,7 +912,8 @@ function appendParagraph(output: string, paragraph: string): string {
 
 /**
  * One station with no river name and its level. The line must be true when it is read alone, so it
- * says itself that the water is not known, and it carries no range, band or word of comparison.
+ * says itself that the water is not known, or that a borehole's level is not a river level, and it
+ * carries no range, band or word of comparison.
  * The name and the number come after our own words (G203).
  */
 function eaUnnamedStationLine(
@@ -911,12 +925,16 @@ function eaUnnamedStationLine(
     distanceKm === undefined
       ? 'position not known'
       : `${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away`;
-  const quantity =
-    selected.qualifier === 'Downstream Stage' ? 'Water level downstream of the structure' : 'Water level';
+  const groundwater = selected.qualifier === EA_GROUNDWATER_QUALIFIER;
+  const quantity = groundwater
+    ? 'Groundwater level'
+    : selected.qualifier === 'Downstream Stage'
+      ? 'Water level downstream of the structure'
+      : 'Water level';
   return (
     `- **Station${number === undefined ? '' : ` ${number}`}:** ${stationOwnName(station)}, ${place}. ` +
     `${quantity} ${formatStageLevel(selected.value, prefs).formatted}${eaLevelBasis(selected.unitName)}, ` +
-    `water body not stated, observed ${eaObservedWhen(selected.ageMinutes)}.` +
+    `${groundwater ? 'not a river level' : 'water body not stated'}, observed ${eaObservedWhen(selected.ageMinutes)}.` +
     (unusableFirst
       ? ' A reading that this tool would use first is not shown, because its date or value cannot be right.'
       : '')
@@ -1151,6 +1169,13 @@ async function formatEARiverConditions(
   // number would be a defensive limit quietly rewriting what the reader is
   // told.
   output += `📊 **Found ${withReadings.length} river gauge${withReadings.length > 1 ? 's' : ''}**\n\n`;
+
+  // Only here: with no gauge inside the radius the service refuses a list with a dropped entry.
+  const unreadable = stationsResult.unreadable ?? 0;
+  if (unreadable > 0) {
+    output += `*Note: ${unreadable} ${unreadable > 1 ? 'entries' : 'entry'} in the Environment Agency's list could `;
+    output += `not be read, so a nearer river gauge may be missing here.*\n\n`;
+  }
 
   if (listed.length > 0) {
     // The nearest station can be in the second list, so the reader is told here, above the gauges.
@@ -1548,7 +1573,8 @@ async function formatOpenMeteoRiverConditions(
   latitude: number,
   longitude: number,
   args: unknown,
-  detail: DetailLevel
+  detail: DetailLevel,
+  gaugesNotRead = false
 ): Promise<string> {
   if (!openMeteoService) {
     throw new Error('Open-Meteo service is required for river conditions outside the US');
@@ -1574,6 +1600,9 @@ async function formatOpenMeteoRiverConditions(
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `${OPENMETEO_SOURCE_LINE}\n\n`;
   output += `${OPENMETEO_MODEL_CAVEAT}\n\n`;
+  if (gaugesNotRead) {
+    output += `${EA_GAUGES_NOT_READ_NOTE}\n\n`;
+  }
 
   const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX);
 
