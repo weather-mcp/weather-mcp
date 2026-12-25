@@ -181,7 +181,9 @@ export function getTimezoneAbbreviation(timezone: string, datetime?: Date): stri
  */
 export function guessTimezoneFromCoords(latitude: number, longitude: number): string {
   try {
-    return timezoneOverrideFor(latitude, longitude) ?? tzLookup(latitude, longitude);
+    const box = timezoneOverrideFor(latitude, longitude);
+    if (box !== undefined && IANAZone.isValidZone(box)) return box;
+    return tzLookup(latitude, longitude);
   } catch (error) {
     logger.warn('tz-lookup failed; falling back to coarse timezone heuristic', {
       error: error instanceof Error ? error.message : String(error)

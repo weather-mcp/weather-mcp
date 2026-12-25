@@ -1,8 +1,9 @@
 /**
- * Point-override boxes for the places where `tz-lookup` is a calendar day wrong, and
- * for one place where it is an hour wrong: the Adak/Nome line at Umnak, which
- * `tz-lookup` draws on a meridian near −168.75 while the real line runs diagonally
- * through Samalga Pass, so Nikolski reads `America/Adak` instead of `America/Nome`.
+ * Point-override boxes for places where `tz-lookup` is wrong: by a calendar day at the
+ * date line, and by an hour or so at six others. One of those is the Adak/Nome line at
+ * Umnak, which `tz-lookup` draws on a meridian near −168.75 while the real line runs
+ * diagonally through Samalga Pass, so Nikolski reads `America/Adak` instead of
+ * `America/Nome`. The other five are listed below.
  *
  * `tz-lookup` 6.1.25 (pinned in `package.json`) stores coarse polygons, and at the
  * date line coarse is not an hour off but a whole day: Tutuila resolves to
@@ -14,7 +15,7 @@
  *
  * **These boxes assert a rendered zone.** Every alert time, banner expiry and
  * fallback forecast day at a point inside one is rendered in the box's zone. They
- * were measured on 2026-11-27 against `geo-tz` 8.1.10 (full-resolution
+ * were measured on 2026-11-27 (the first six) against `geo-tz` 8.1.10 (full-resolution
  * timezone-boundary-builder polygons) at 0.01°: every non-`Etc/` zone `geo-tz`
  * reports inside a box is that box's zone, and the neighbours that must stay out
  * (Apia, Upolu's east tip, Big Diomede, Swains, Atka and the Hawaii–Aleutian side of
@@ -36,6 +37,16 @@
  * the box. The cost is an open-water wedge in Samalga Pass (lat 52.57–53.08, lon
  * −169.49 to −169.34; 462 points at 0.01°) that keeps `tz-lookup`'s Adak answer. A
  * west edge at −169.5 would put 504 Adak points inside the box.
+ *
+ * **The five boxes measured on 2026-12-24** against `geo-tz` 8.1.10. Saint-Pierre and
+ * Miquelon reads Newfoundland's zone from `tz-lookup`, Danmarkshavn that of the rest of
+ * Greenland, the north edge of Yuma California's, the east of Ceuta Morocco's. Cochrane
+ * reads an Argentine zone, with the right rules now and others before 2025. Inside each
+ * box every point is the box's zone, but for 39 points of open sea south of Newfoundland
+ * in the Miquelon box (1,950 are right). Fortune (Newfoundland, −55.83) stays east of
+ * that box, and Winterhaven (California, 32.739) north of the Yuma box. A Node with zone
+ * data before `2025b` does not know `America/Coyhaique`; `zoneNameFromCoords` then asks
+ * the library.
  *
  * Open sea inside a box gets the box's zone rather than a nautical `Etc/GMT±n`
  * zone, deliberately — a caller asking about the water off Tutuila wants Samoa
@@ -81,6 +92,11 @@ export const TIMEZONE_OVERRIDE_BOXES: readonly TimezoneOverrideBox[] = Object.fr
   box('Little Diomede and US waters north of it', 65.6, 66.0, -168.975, -168.7, 'America/Nome'),
   box('Russian waters south of Big Diomede', 65.36, 65.64, -170.65, -168.98, 'Asia/Anadyr'),
   box('Umnak, Samalga and Nikolski (Alaska time east of Samalga Pass)', 52.5, 53.5, -169.34, -168.7, 'America/Nome'),
+  box('Saint-Pierre and Miquelon', 46.7, 47.2, -56.5, -56.12, 'America/Miquelon'),
+  box('Danmarkshavn (Greenland)', 76.6, 76.9, -19.2, -18.0, 'America/Danmarkshavn'),
+  box('Yuma (Arizona)', 32.7, 32.727, -114.66, -114.58, 'America/Phoenix'),
+  box('Ceuta', 35.88, 35.92, -5.36, -5.27, 'Africa/Ceuta'),
+  box('Cochrane (Chile)', -47.4, -47.1, -72.8, -72.4, 'America/Coyhaique'),
 ]);
 
 /**
