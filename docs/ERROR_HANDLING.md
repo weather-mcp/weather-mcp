@@ -596,10 +596,11 @@ retry nor a new session will change it. A disk copy that fails validation is
 ignored and the table is fetched again; it never fails the tool.
 
 `include_solar` on `get_forecast` is requested context and never fails the tool.
-If its one Open-Meteo request fails, the `## Solar` section reads `*Solar radiation
-could not be retrieved right now.*` and the forecast is returned as usual. It is
-not retried and nothing is cached, so the next call tries again. The failure is
-logged once to stderr with the error class only.
+If its one Open-Meteo request fails, or has no answer after 12 seconds, the `## Solar`
+section reads `*Solar radiation could not be retrieved right now.*` and the forecast is
+returned as usual. It is not retried and a failure is not cached, so the next call tries
+again. An answer that comes after the 12 seconds is kept for the next call. The section
+logs a failure once to stderr with the error class only.
 
 **`get_forecast` outside the US does not show most of these.** A transient
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
@@ -1553,7 +1554,10 @@ When NWS answers that the alerts point is outside its area, the banner is omitte
 day, and never lets a day it could not read look like a quiet day:
 
 - `Storm reports could not be retrieved for <date>.` — the request failed (timeout, outage, error
-  answer, oversize or unreadable file). It is not retried. It is logged once, by the SPC client.
+  answer, oversize or unreadable file), or the file was not there after 12 seconds. Each day has
+  its own 12 seconds, so the other days are still shown. It is not retried. A file that comes
+  later is kept for the next call. A request that fails is logged once, by the SPC client. A wait
+  that ends first is logged by the section, and the client can log its own failure later.
 - `SPC published no storm report file for <date>.` — the SPC answered that no file exists.
 - `The SPC report day for <date> has not started yet; …` — no request is made.
 
@@ -1787,6 +1791,12 @@ A part fails when its request times out, cannot connect, answers with an error s
 or an oversize body, or answers with a body that cannot be read. A CO-OPS **403** is its throttle,
 and a 429 is a rate limit: both show as "could not be retrieved", like any other failure. The
 other parts and the marine report above still render.
+
+Each of the four NOAA parts has 12 seconds for all its requests together. A part that is not ready
+by then fails in the same way. Its requests go on, so a station list or a reading that comes later is
+kept for the next call. The section logs one line for each part that failed; the client's own line on
+the request can come later. The Australian part has no such limit, because its good answers can take
+over 12 seconds: it fails when its request times out, after 30 seconds.
 
 The water-level part also fails when the answer names another station than the one the server asked
 for. The tide and water-level parts also fail when the answer is for the other product: a water level

@@ -247,7 +247,8 @@ Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-rout
 
 ```bash
 npm test                    # Offline gate: unit + integration (what CI and publish run)
-npm run test:live          # Live upstreams: tests/live/ only, by hand (once per /release)
+npm run test:live          # Live upstreams: tests/live/ only, by hand (once per /release); with no file named it runs them all
+                            # LIVE_SKIP_RATIONED=true leaves out SMN Argentina and the lightning broker; other starts need a tests/live/ path
 npm run test:watch         # Watch mode (unit + integration)
 npm run test:coverage      # With coverage report (unit + integration)
 npx vitest run tests/unit/cache.test.ts   # One file
