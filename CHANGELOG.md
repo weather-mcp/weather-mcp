@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.105.0] - 2026-12-25
+
 ### Fixed
 
 - **Past weather for today in Asia, Australia, New Zealand and the Pacific.** Asking for today's weather so far was refused as a future date until the date had also begun in UTC: until 9 AM in Tokyo, 11 AM in Sydney, and for an hour or two after midnight in much of Europe. It now works from midnight at the place on. In places such as India and Nepal the first value of a day comes 30 to 45 minutes after midnight, and until then the answer says so. An end date that has not begun yet is now refused with the date at the place, not the UTC date.
@@ -5016,7 +5018,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.105.0...HEAD
+[1.105.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...v1.105.0
 [1.104.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...v1.104.0
 [1.103.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...v1.103.0
 [1.102.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...v1.102.5
