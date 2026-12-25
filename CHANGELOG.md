@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Three impossible river levels in England.** Downham Lane read 27.65 m below its own zero, and Penryn Trelawney Park and Ferring Outfall had the same fault. The answer now says that the reading cannot be right and shows no level.
 - **"The nearest river gauge that was found" was not always the nearest.** When no gauge in England is inside the radius, the answer now says that a gauge was found outside it, how far away it is, and that another may be nearer.
 - **Gauges that were not read are now stated.** When the country lookup fails for a point in or near Great Britain, the answer comes from the flood model; it now says that no measured gauge was read and how to ask for them. When an entry in the Agency's list cannot be read, a note says that a nearer gauge may be missing.
+- **The server no longer sends you to a tool that is switched off.** The default set of six tools does not have the saved-location tools or `get_historical_weather`, but error messages and tool descriptions still said to use them, and such a call is refused. A sentence like that now appears only when the server has the tool. With `ENABLED_TOOLS` set to `standard`, `full` or `all`, the tool list is the same as before, and with all tools on every answer is too.
 
 ## [1.102.5] - 2026-12-24
 
