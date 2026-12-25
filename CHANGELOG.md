@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.108.1] - 2026-12-25
+
 ### Fixed
 
 - **European warnings: how many red and orange ones are left out.** A long list shows only the first 10 or 25 warnings, and the line below it gave only the number and the severity of the others. It now also counts the red and orange ones, for example `…and 53 more warnings (2 red, 17 orange), mostly Minor.` When none is left out, the line is the same as before.
@@ -5073,7 +5075,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.1...HEAD
+[1.108.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.0...v1.108.1
 [1.108.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.1...v1.108.0
 [1.107.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.0...v1.107.1
 [1.107.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.106.0...v1.107.0
