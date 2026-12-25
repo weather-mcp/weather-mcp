@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Internal: the npm package is now published from a job of its own.** One job builds, tests and packs it, and a second one publishes that same file. No change to the published package.
 
+### Fixed
+
+- **Space weather warnings that left the list too early.** When NOAA extended a warning from a later time, the first warning disappeared at once, and the answer could say "none in effect". It now stays until its own end, or until the extension starts. A watch or warning that NOAA cancels and then issues again under the same number is shown again. A warning also stays for the whole of its last minute. None of these was seen in a real answer.
+
 ## [1.102.4] - 2026-12-24
 
 ### Changed
