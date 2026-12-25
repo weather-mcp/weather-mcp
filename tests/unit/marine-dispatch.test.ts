@@ -23,20 +23,23 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { CoopsService } from '../../src/services/coops.js';
+import { GeocodingService } from '../../src/services/geocoding.js';
 import { ImosService } from '../../src/services/imos.js';
 import { LocationStore } from '../../src/services/locationStore.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NOAAService, NWS_PRODUCT_NOT_PUBLISHED } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
-import type { PointsResponse, StationCollectionResponse } from '../../src/types/noaa.js';
+import type { GridpointResponse, PointsResponse, StationCollectionResponse } from '../../src/types/noaa.js';
 import type { OpenMeteoMarineResponse } from '../../src/types/openmeteo.js';
 
 const BOSTON = { latitude: 42.36, longitude: -71.05 };
+const LAKE_MICHIGAN = { latitude: 41.9, longitude: -87.5 };
 const OFF_SYDNEY = { latitude: -33.9, longitude: 151.4 };
 const STATION = { id: '8443970', name: 'Boston', lat: BOSTON.latitude, lng: BOSTON.longitude, greatlakes: false };
 
 let tempDir: string;
 let client: Client;
+let store: LocationStore;
 
 function spyOnServices() {
   vi.spyOn(NOAAService.prototype, 'getStations').mockResolvedValue({
@@ -77,7 +80,7 @@ function spyOnServices() {
 
 beforeEach(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-marine-dispatch-'));
-  const store = new LocationStore(join(tempDir, 'locations.json'));
+  store = new LocationStore(join(tempDir, 'locations.json'));
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await createWeatherServer({ locationStore: store }).connect(serverTransport);
   client = new Client({ name: 'marine-dispatch-test', version: '0.0.0' });
@@ -89,8 +92,10 @@ afterEach(async () => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
-async function marineAt(point: { latitude: number; longitude: number }): Promise<void> {
-  const result = await client.callTool({ name: 'get_marine_conditions', arguments: { ...point } });
+type Place = { latitude: number; longitude: number } | { location_name: string } | { city_name: string };
+
+async function marineAt(place: Place): Promise<void> {
+  const result = await client.callTool({ name: 'get_marine_conditions', arguments: { ...place } });
   expect(result.isError).toBeUndefined();
 }
 
@@ -116,5 +121,41 @@ describe('get_marine_conditions receives each of its services', () => {
 
     expect(spies.waveBuoys).toHaveBeenCalledTimes(1);
     expect(spies.productText).not.toHaveBeenCalled();
+  });
+
+  it('answers a Lake Michigan point from the NWS gridpoint, not from Open-Meteo', async () => {
+    const spies = spyOnServices();
+    const validTime = `${new Date(Date.now() - 3_600_000).toISOString()}/P1D`;
+    const gridpoint = vi.spyOn(NOAAService.prototype, 'getGridpointDataByCoordinates').mockResolvedValue({
+      properties: {
+        updateTime: new Date().toISOString(),
+        waveHeight: { uom: 'wmoUnit:m', values: [{ validTime, value: 0.6 }] },
+        wavePeriod: { uom: 'nwsUnit:s', values: [{ validTime, value: 4 }] }
+      }
+    } as unknown as GridpointResponse);
+
+    await marineAt(LAKE_MICHIGAN);
+
+    expect(gridpoint.mock.calls.map(call => call.slice(0, 2))).toEqual([
+      [LAKE_MICHIGAN.latitude, LAKE_MICHIGAN.longitude]
+    ]);
+    expect(spies.marine).not.toHaveBeenCalled();
+  });
+
+  it('reads a saved name from the store, and asks the geocoder for a city', async () => {
+    const spies = spyOnServices();
+    const geocode = vi.spyOn(GeocodingService.prototype, 'geocode').mockResolvedValue([
+      { name: 'Sydney', ...OFF_SYDNEY, display_name: 'Sydney, Australia' }
+    ] as unknown as Awaited<ReturnType<GeocodingService['geocode']>>);
+    store.set('harbour', { name: 'Boston Harbor', ...BOSTON });
+
+    await marineAt({ location_name: 'harbour' });
+    expect(spies.marine.mock.calls.map(call => call.slice(0, 2))).toEqual([[BOSTON.latitude, BOSTON.longitude]]);
+    expect(geocode).not.toHaveBeenCalled();
+
+    spies.marine.mockClear();
+    await marineAt({ city_name: 'Sydney' });
+    expect(geocode.mock.calls.map(call => call[0])).toEqual(['Sydney']);
+    expect(spies.marine.mock.calls.map(call => call.slice(0, 2))).toEqual([[OFF_SYDNEY.latitude, OFF_SYDNEY.longitude]]);
   });
 });
