@@ -228,13 +228,15 @@ export function validateDateString(value: unknown, name: string): string {
  * 1. each date is a YYYY-MM-DD calendar date (validateDateString);
  * 2. start_date is not before ApiConstants.historicalEarliestDate;
  * 3. start_date is not after end_date;
- * 4. neither date is after `now` (UTC midnight of the date against the instant);
+ * 4. neither date is after `latestDate` (default: the UTC date of `now`);
  * 5. the range, both ends included, is at most ApiConstants.historicalMaxSpanDays.
- * Steps 2 and 3 compare the strings: after step 1 both are NNNN-NN-NN, so lexical
+ * Steps 2 to 4 compare the strings: after step 1 both are NNNN-NN-NN, so lexical
  * order is date order.
  * @param start - Caller's start_date
  * @param end - Caller's end_date
- * @param now - The instant the future check reads
+ * @param now - The instant whose UTC date the future check reads and names
+ * @param latestDate - The last date (YYYY-MM-DD) that is not refused as future. get_historical_weather
+ *   passes tomorrow in UTC, because the place is not known yet
  * @returns The two dates, unchanged
  * @throws {CallerInputError} For a format, calendar, before-floor or over-span refusal
  * @throws {Error} For a non-string date, a reversed range or a future date
@@ -242,7 +244,8 @@ export function validateDateString(value: unknown, name: string): string {
 export function validateHistoricalDateRange(
   start: unknown,
   end: unknown,
-  now: Date
+  now: Date,
+  latestDate?: string
 ): { start_date: string; end_date: string } {
   const start_date = validateDateString(start, 'start_date');
   const end_date = validateDateString(end, 'end_date');
@@ -262,11 +265,12 @@ export function validateHistoricalDateRange(
   const startMs = utcDayMs(start_date) as number;
   const endMs = utcDayMs(end_date) as number;
   const today = now.toISOString().split('T')[0];
-  if (startMs > now.getTime()) {
-    throw new Error(`Start date (${start_date}) cannot be in the future. Current date is ${today}.`);
+  const latest = latestDate ?? today;
+  if (start_date > latest) {
+    throw new Error(`Start date (${start_date}) cannot be in the future. Current date is ${today} (UTC).`);
   }
-  if (endMs > now.getTime()) {
-    throw new Error(`End date (${end_date}) cannot be in the future. Current date is ${today}.`);
+  if (end_date > latest) {
+    throw new Error(`End date (${end_date}) cannot be in the future. Current date is ${today} (UTC).`);
   }
 
   const maxDays = ApiConstants.historicalMaxSpanDays;
@@ -426,10 +430,11 @@ export function validateStationId(value: unknown): string | undefined {
  * Validate historical weather parameters
  * @param args - Arguments object
  * @param now - The instant the date contract's future check reads (default: the current time)
+ * @param latestDate - As in validateHistoricalDateRange: get_historical_weather passes tomorrow in UTC
  * @returns Validated parameters
  * @throws {Error} If parameters are invalid
  */
-export function validateHistoricalWeatherParams(args: unknown, now: Date = new Date()): {
+export function validateHistoricalWeatherParams(args: unknown, now: Date = new Date(), latestDate?: string): {
   latitude: number;
   longitude: number;
   start_date: string;
@@ -446,7 +451,7 @@ export function validateHistoricalWeatherParams(args: unknown, now: Date = new D
   validateLongitude(longitude);
 
   const { start_date: validatedStartDate, end_date: validatedEndDate } =
-    validateHistoricalDateRange(start_date, end_date, now);
+    validateHistoricalDateRange(start_date, end_date, now, latestDate);
 
   const result: {
     latitude: number;
