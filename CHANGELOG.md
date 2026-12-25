@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.107.0] - 2026-12-25
+
 ### Fixed
 
 - **The lightning safety level when you ask for a short time or a small area.** With a `timeWindow` of 5 minutes, or a `radius` of 2 km, a strike 3 km away and 6 minutes ago was left out, and the answer could be SAFE. The level now always looks at the last 30 minutes and out to 50 km at least, and a plain SAFE needs 30 minutes of watching. The statistics and the list still show only what you asked for. One line says so, and names the nearest strike when your request leaves it out. The server then also listens to the feed for that 50 km. The default call reads as before.
@@ -5034,7 +5036,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.106.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.0...HEAD
+[1.107.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.106.0...v1.107.0
 [1.106.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.105.0...v1.106.0
 [1.105.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...v1.105.0
 [1.104.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...v1.104.0
