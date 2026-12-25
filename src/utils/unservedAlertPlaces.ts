@@ -1,9 +1,10 @@
 /**
- * Remote places that a country's own alert source is not seen to serve. `get_alerts` prints no ✅
+ * Places that the alert source for their country code is not seen to serve. `get_alerts` prints no ✅
  * for them when that source lists nothing.
  *
- * OpenStreetMap gives a remote island the code of its parent country, so the country code alone
- * sends the point to a national source that may not cover it (GOTCHAS G207). The source is still
+ * Most are remote islands. OpenStreetMap gives such an island the code of its parent country, so the
+ * country code alone sends the point to a source that may not cover it (GOTCHAS G207). A row speaks
+ * only of what the source draws or names, never of whose warnings should count at the place. The source is still
  * read, and a warning that it holds for the place is still listed: only the all-clear goes away.
  *
  * This is a list of exceptions. A place that is not on it keeps the usual answer. The service may
@@ -20,6 +21,16 @@
  *       though one earlier text names the province.
  *   ca: none of the 419 public forecast zones of Environment Canada holds one of these points.
  *
+ * Evidence, 2026-12-25:
+ *   il: MeteoAlarm's Israeli feed, lists of 19 to 24 December: none of 37 area names is on the Golan
+ *       Heights, and no polygon reaches past 35.691 E. Three archived lists (January and July 2026)
+ *       name none either. The western edges of the two boxes follow the areas that the feed draws.
+ *   us: NWS has one zone at Wake Island, the marine zone PMZ191, with a hole over the atoll, and no
+ *       public zone. So NWS refuses most of the island as out of bounds, and answers 200 with an empty
+ *       list on the southern tip and the shore.
+ *   co: 47 IDEAM warnings of 2, 14, 23 and 25 December: 12 for the sea, some of them around these
+ *       islands, and 35 for land, of which none names the archipelago.
+ *
  * A warning can name a place and draw another one. On 2026-12-22 SMN sent 20 documents with one text
  * about Tierra del Fuego, and those that were read draw other places. A row with `namedAs` has such
  * warnings shown (`warningNames`, `joinEqualWarnings`).
@@ -27,9 +38,10 @@
  * The Argentine box starts south of Cabo Vírgenes (-52.33), so all of Santa Cruz is outside it.
  * The Chilean side of Tierra del Fuego has the code `cl`.
  *
- * Remove a row only on this proof, and record the proof in G207: for `br`, `nz`, `mx` and `ar`, a
- * warning polygon that covers the place; for `cr`, a text that names Isla del Coco; for `ca`, a
- * public alert or forecast zone that covers the point, never a marine warning.
+ * Remove a row only on this proof, and record the proof in G207: for `br`, `nz`, `mx`, `ar` and `il`,
+ * a warning area drawn over the place; for `cr`, a text that names Isla del Coco; for `co`, a land
+ * warning that names the archipelago, never a sea warning; for `ca`, a public alert or forecast zone
+ * that covers the point, never a marine warning; for `us`, a public forecast zone for the island.
  */
 
 import type { NationalCapWarning } from '../types/cap.js';
@@ -65,8 +77,16 @@ const namedButNotDrawn = (name: string): string =>
   `SMN's warnings can name ${name} in their text, but in an earlier check of this feed no warning area was drawn over it, ${MAY_BE_MISSING}`;
 const noForecastZone = (name: string): string =>
   `Environment Canada has no public forecast zone for ${name}, ${MAY_BE_MISSING}`;
+const marineZoneOnly = (name: string): string =>
+  `NWS has a marine zone around ${name} but no public forecast zone for the island, ${MAY_BE_MISSING}`;
+const seaOnly = (name: string): string =>
+  `IDEAM's sea warnings cover ${name}, but in an earlier check of this feed no land warning named this place, ${MAY_BE_MISSING}`;
 
-/** Boxes do not overlap within a country, so the order of the rows has no meaning. */
+/**
+ * Boxes do not overlap within a country, so the order of the rows has no meaning. One exception: the
+ * two boxes of the Golan Heights touch at 33.03 N. They have one name and one reason, so there too the
+ * order has no meaning.
+ */
 const PLACES: readonly PlaceRow[] = [
   { countryCode: 'br', name: 'Fernando de Noronha and the Rocas Atoll', box: [-4.3, -3.4, -34.2, -32.0], reasonFor: notDrawn },
   { countryCode: 'br', name: 'the Saint Peter and Saint Paul Archipelago', box: [0.5, 1.3, -29.8, -28.9], reasonFor: notDrawn },
@@ -77,6 +97,10 @@ const PLACES: readonly PlaceRow[] = [
   { countryCode: 'mx', name: 'the Revillagigedo Islands', box: [18.0, 19.7, -115.1, -110.4], reasonFor: notDrawn },
   { countryCode: 'cr', name: 'Isla del Coco', box: [5.2, 5.9, -87.4, -86.7], reasonFor: notNamed },
   { countryCode: 'ar', name: 'Tierra del Fuego', box: [-55.4, -52.5, -69.0, -63.5], reasonFor: namedButNotDrawn, namedAs: 'Tierra del Fuego' },
+  { countryCode: 'il', name: 'the Golan Heights', box: [32.68, 33.03, 35.655, 35.95], reasonFor: notDrawn },
+  { countryCode: 'il', name: 'the Golan Heights', box: [33.03, 33.35, 35.695, 35.95], reasonFor: notDrawn },
+  { countryCode: 'us', name: 'Wake Island', box: [19.2, 19.4, 166.5, 166.75], reasonFor: marineZoneOnly },
+  { countryCode: 'co', name: 'San Andrés and Providencia', box: [12.4, 13.5, -81.85, -81.25], reasonFor: seaOnly },
   { countryCode: 'ca', name: 'Alert', box: [82.2, 82.8, -64.0, -60.5], reasonFor: noForecastZone },
   { countryCode: 'ca', name: 'Eureka', box: [79.7, 80.2, -87.5, -84.0], reasonFor: noForecastZone },
   { countryCode: 'ca', name: 'Sable Island', box: [43.7, 44.2, -60.6, -59.4], reasonFor: noForecastZone },
