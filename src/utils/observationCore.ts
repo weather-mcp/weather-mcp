@@ -126,7 +126,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * One quantity rule. Readable: null or absent; an object whose `value` is
- * null; an object whose `value` is a number and, when the reader needs it,
+ * null; an object whose `value` is a finite number (JSON `1e400` reads as Infinity) and, when the reader needs it,
  * whose `unitCode` is a string. An object with no `value` is not readable.
  * A `0` is a reading (G4).
  */
@@ -141,7 +141,7 @@ function isReadableQuantity(quantity: unknown, needsUnit: boolean): boolean {
   if (value === null) {
     return true;
   }
-  if (typeof value !== 'number') {
+  if (!Number.isFinite(value)) {
     return false;
   }
   return !needsUnit || typeof quantity['unitCode'] === 'string';

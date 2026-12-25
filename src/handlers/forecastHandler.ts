@@ -2349,7 +2349,9 @@ async function formatOpenMeteoForecast(
     for (let i = start; i < start + numHours; i++) {
       // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
       // clock change that no longer happens. A zone name nobody can read makes `formatInTimezone` throw.
-      const heading = clockHour === undefined || isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
+      const heading = !isCalendarDate(hourly.time[i])
+        ? 'Time not given'
+        : clockHour === undefined || isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
         ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
         : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
       // The hour that comes twice names its zone: 1:00 AM MDT, then 1:00 AM MST.
