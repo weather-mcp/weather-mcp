@@ -133,10 +133,16 @@ export const EA_LOGGER_FLOOR_VALUE = -32.768;
 /** One character that is neither white space nor a code point that Unicode shows as nothing. */
 const VISIBLE_CHARACTER = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
-/** The distinct names in a name field, a string or an array, each cleaned to one line (G203). */
-function publishedNames(field: unknown): string[] {
-  const members: unknown[] = Array.isArray(field) ? field.slice(0, EA_MAX_NAME_VALUES) : [field];
-  return [...new Set(members.map(singleLineText).filter((name): name is string => name !== undefined && VISIBLE_CHARACTER.test(name)))];
+/**
+ * The first ten distinct names in a name field, a string or an array, each cleaned to one line (G203).
+ * Blank members and `skipped` go before the limit, so they never push a real name out.
+ */
+function publishedNames(field: unknown, skipped?: string): string[] {
+  const members: unknown[] = Array.isArray(field) ? field : [field];
+  const names = members
+    .map(singleLineText)
+    .filter((name): name is string => name !== undefined && name !== skipped && VISIBLE_CHARACTER.test(name));
+  return [...new Set(names)].slice(0, EA_MAX_NAME_VALUES);
 }
 
 /**
@@ -148,7 +154,7 @@ function publishedNames(field: unknown): string[] {
  * `Groundwater Level` is not the name of a river, so it never counts as one, alone or in an array.
  */
 export function stationRiverName(station: EAStation): string | undefined {
-  const names = publishedNames(station.riverName).filter((name) => name !== EA_GROUNDWATER_NAME);
+  const names = publishedNames(station.riverName, EA_GROUNDWATER_NAME);
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
