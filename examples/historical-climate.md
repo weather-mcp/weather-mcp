@@ -40,37 +40,38 @@ get_historical_weather({
 - **Period:** 1945-07-16 to 1945-08-17
 - **Location:** 52.5483°N, 13.4078°E (37m elevation)
 - **Number of days:** 33
-- **Degree days (base 18°C, from daily high and low):** 23 heating · 37 cooling over 33 days
+- **Degree days (base 18°C, from daily high and low):** 20 heating · 40 cooling over 33 days
 - **Strongest gust:** 63 km/h, Jul 29, 1945 (model value for the grid cell, not a measured peak)
 - **Snow on the ground:** no value for these dates
 - **Data source:** Open-Meteo Historical Weather API (Reanalysis)
+- **Timezone:** Europe/Berlin
 
 ## Jul 16, 1945
 - **High Temperature:** 30°C
 - **Low Temperature:** 20°C
 - **Average Temperature:** 25°C
-- **Conditions:** Moderate drizzle
-- **Precipitation:** 0.90 mm
-- **Max Wind Speed:** 13 km/h
+- **Conditions:** Light drizzle
+- **Precipitation:** 0.30 mm
+- **Max Wind Speed:** 15 km/h
 - **Max Wind Gust:** 29 km/h
 
 ## Jul 17, 1945
-- **High Temperature:** 21°C
-- **Low Temperature:** 16°C
+- **High Temperature:** 23°C
+- **Low Temperature:** 18°C
 - **Average Temperature:** 19°C
 - **Conditions:** Moderate rain
-- **Precipitation:** 27.10 mm
-- **Max Wind Speed:** 20 km/h
+- **Precipitation:** 25.20 mm
+- **Max Wind Speed:** 19 km/h
 - **Max Wind Gust:** 34 km/h
 
 ## Jul 18, 1945
 - **High Temperature:** 21°C
-- **Low Temperature:** 17°C
+- **Low Temperature:** 16°C
 - **Average Temperature:** 19°C
 - **Conditions:** Slight rain
-- **Precipitation:** 8.10 mm
-- **Max Wind Speed:** 14 km/h
-- **Max Wind Gust:** 28 km/h
+- **Precipitation:** 10.60 mm
+- **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 34 km/h
 
 ## Jul 19, 1945
 - **High Temperature:** 26°C
@@ -139,9 +140,9 @@ get_historical_weather({
 - **High Temperature:** 24°C
 - **Low Temperature:** 11°C
 - **Average Temperature:** 18°C
-- **Conditions:** Overcast
+- **Conditions:** Partly cloudy
 - **Precipitation:** 0.00 mm
-- **Max Wind Speed:** 12 km/h
+- **Max Wind Speed:** 11 km/h
 - **Max Wind Gust:** 24 km/h
 
 ## Jul 27, 1945
@@ -185,7 +186,7 @@ get_historical_weather({
 - **Low Temperature:** 13°C
 - **Average Temperature:** 16°C
 - **Conditions:** Moderate drizzle
-- **Precipitation:** 1.90 mm
+- **Precipitation:** 0.90 mm
 - **Max Wind Speed:** 29 km/h
 - **Max Wind Gust:** 54 km/h
 
@@ -194,7 +195,7 @@ get_historical_weather({
 - **Low Temperature:** 14°C
 - **Average Temperature:** 17°C
 - **Conditions:** Moderate drizzle
-- **Precipitation:** 1.50 mm
+- **Precipitation:** 2.40 mm
 - **Max Wind Speed:** 21 km/h
 - **Max Wind Gust:** 41 km/h
 
@@ -203,14 +204,14 @@ get_historical_weather({
 - **Low Temperature:** 13°C
 - **Average Temperature:** 18°C
 - **Conditions:** Light drizzle
-- **Precipitation:** 0.10 mm
+- **Precipitation:** 0.20 mm
 - **Max Wind Speed:** 18 km/h
 - **Max Wind Gust:** 41 km/h
 
 ## Aug 3, 1945
 - **High Temperature:** 19°C
-- **Low Temperature:** 13°C
-- **Average Temperature:** 16°C
+- **Low Temperature:** 14°C
+- **Average Temperature:** 17°C
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 2.60 mm
 - **Max Wind Speed:** 20 km/h
@@ -248,7 +249,7 @@ get_historical_weather({
 - **Low Temperature:** 17°C
 - **Average Temperature:** 20°C
 - **Conditions:** Slight rain
-- **Precipitation:** 6.80 mm
+- **Precipitation:** 3.20 mm
 - **Max Wind Speed:** 14 km/h
 - **Max Wind Gust:** 30 km/h
 
@@ -257,13 +258,13 @@ get_historical_weather({
 - **Low Temperature:** 17°C
 - **Average Temperature:** 21°C
 - **Conditions:** Moderate rain
-- **Precipitation:** 14.70 mm
+- **Precipitation:** 18.30 mm
 - **Max Wind Speed:** 17 km/h
 - **Max Wind Gust:** 40 km/h
 
 ## Aug 9, 1945
 - **High Temperature:** 25°C
-- **Low Temperature:** 17°C
+- **Low Temperature:** 18°C
 - **Average Temperature:** 21°C
 - **Conditions:** Moderate rain
 - **Precipitation:** 22.80 mm
@@ -271,11 +272,11 @@ get_historical_weather({
 - **Max Wind Gust:** 37 km/h
 
 ## Aug 10, 1945
-- **High Temperature:** 18°C
-- **Low Temperature:** 14°C
-- **Average Temperature:** 16°C
-- **Conditions:** Slight rain
-- **Precipitation:** 8.50 mm
+- **High Temperature:** 20°C
+- **Low Temperature:** 15°C
+- **Average Temperature:** 17°C
+- **Conditions:** Moderate drizzle
+- **Precipitation:** 6.20 mm
 - **Max Wind Speed:** 25 km/h
 - **Max Wind Gust:** 59 km/h
 
@@ -284,16 +285,16 @@ get_historical_weather({
 - **Low Temperature:** 14°C
 - **Average Temperature:** 15°C
 - **Conditions:** Slight rain
-- **Precipitation:** 12.90 mm
-- **Max Wind Speed:** 24 km/h
-- **Max Wind Gust:** 42 km/h
+- **Precipitation:** 14.40 mm
+- **Max Wind Speed:** 25 km/h
+- **Max Wind Gust:** 48 km/h
 
 ## Aug 12, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 16°C
 - **Conditions:** Dense drizzle
-- **Precipitation:** 8.50 mm
+- **Precipitation:** 9.30 mm
 - **Max Wind Speed:** 15 km/h
 - **Max Wind Gust:** 29 km/h
 
@@ -326,7 +327,7 @@ get_historical_weather({
 
 ## Aug 16, 1945
 - **High Temperature:** 21°C
-- **Low Temperature:** 15°C
+- **Low Temperature:** 16°C
 - **Average Temperature:** 18°C
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.70 mm
@@ -376,22 +377,22 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KMDW
-**Time:** Dec 17, 2026, 9:20 PM CST (35 minutes ago)
+**Time:** Dec 24, 2026, 5:05 PM CST (58 minutes ago)
 
-**Conditions:** Cloudy
-**Temperature:** 34°F
-**Feels Like (Wind Chill):** 28°F
-**Dewpoint:** 28°F
-**Humidity:** 80%
-**Wind:** 7 mph from 280°
-**Pressure:** 30.11 inHg
-**Visibility:** 10.0 miles (clear)
-**Cloud Cover:** Overcast at 4100ft
+**Conditions:** Light Snow
+**Temperature:** 25°F
+**Feels Like (Wind Chill):** 12°F
+**Dewpoint:** 14°F
+**Humidity:** 63%
+**Wind:** 16 mph from 250°
+**Pressure:** 29.74 inHg
+**Visibility:** 9.0 miles
+**Cloud Cover:** Few clouds at 2700ft, Overcast at 4100ft
 
 ## 📊 Climate Context
 
-**Normal High:** 36°F
-**Normal Low:** 25°F
+**Normal High:** 34°F
+**Normal Low:** 23°F
 
 *Climate normals based on 1991-2020 data*
 
@@ -399,7 +400,7 @@ get_current_conditions({
 
 **Normals station:** CHICAGO NORTHERLY ISLAND — 1.9 mi away, elevation 583ft
 
-**Records for Dec 17:** High 60°F (2018) · Low -7°F (1951) — records since 1928
+**Records for Dec 24:** High 58°F (2021) · Low -5°F (1951) — records since 1928
 
 **Records station:** CHICAGO MIDWAY AP — 9.2 mi away
 
@@ -815,5 +816,5 @@ get_climate_trend({
 **Features shown:** `get_historical_weather` — any date from 1940-01-01, up to 366 days per call, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers) · the official daily station record for US points — high, low, precipitation, snowfall and snow depth from the nearest qualifying station (RCC ACIS), appended to `get_historical_weather` · `get_climate_trend` — the change per decade in annual mean temperature and annual precipitation since 1950, with a 90 % range and a verdict (ERA5 via Open-Meteo).
 
 <!-- capture-stamp -->
-*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-25 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->
