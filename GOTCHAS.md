@@ -11626,6 +11626,8 @@ kept an old polygon for its undated copy. Related: [G6].
 
 **Why:** SWPC corrected two extended warnings by issuing the same serial again, with `Extension to Serial Number` naming that serial. The server read each one as replaced by itself, so the warnings in force left the answer.
 
+- **An extension can be cancelled before it applies.** One from 10:00Z that is cancelled at 07:00Z looks "started" at 11:00Z. Ask three things of the message that removes another: was it issued after that one, does it apply yet, and was it cancelled before it applied. Use one order for all rules: issue time, then the place in the file. (alert-list-checks, 2026-12-24)
+
 **Verify:** `tests/unit/swpc-alerts.test.ts`, with the live messages in `tests/fixtures/swpc-alerts-20261224-corrected.json`.
 
 **Evidence:** 2026-12-24, space-weather-rest-of-today: `WARK05` 2280 and `WARK04` 5472. Over 4,727 clock times of one saved log, v1.100.20 disagreed with a hand-made ledger at 141 and the fix at none.
@@ -12178,6 +12180,38 @@ the parser throw a plain `TypeError` with no status, type or code. Both were ans
 - The `handedOn` flag in `readJsonBody` is a defence that no test can turn red: the router catches a later stage's error and never lets it unwind into the parser.
 
 **Status:** active. **Verify:** `npx vitest run tests/integration/http-unreadable-body.test.ts`.
+
+---
+
+## G357 — A US 5-minute report cannot carry an amount, and a special report's amount is not a full hour
+
+**Found:** 2026-12-24, us-rain-now. **Trigger:** reading `precipitationLastHour` (or the 3 and 6 hour fields) of an NWS observation.
+
+**Rule:** test for the key, not for a value, and test it on the row as it came (`readableObservation` deletes a damaged field, and the key with it). An hourly
+report whose amount is `null` or damaged is still the newest hourly report: going back to an older hour would show an old amount.
+
+**Why:** a 5-minute report (`provider: "ASOS-HFM"`) has no such key at all (3,281 of 3,281). An airport weather report has it, with a value or `null`.
+
+- A special report's amount counts from the last hourly report, so one at :15 can cover 20 minutes. Never take "the newest report with an amount".
+- Two reports in minutes 50 to 59 of one hour: take the larger amount, compared in one unit (the later was larger in all 6 cases).
+- No amount is never "dry": the hourly report gave none in 21 % of the wet reports of the survey.
+- A mutation of `maxRetries: 0` survives a test that counts attempts under a 2 s budget, because `backoffFitsToolBudget` wants 5 s for a retry. Assert the argument.
+
+**Status:** active. **Verify:** `tests/unit/hourly-precipitation.test.ts`, "never goes back to an older hour".
+
+---
+
+## G358 — A river name of the Environment Agency can be no river, and an `mASD` level can have the offset taken off twice
+
+**Found:** 2026-12-24, england-gauges-2. **Trigger:** a filter on `riverName`, or a large negative level in `mASD`.
+
+**Rule:** leave `Groundwater Level` out in `stationRiverName` only: the count, the list, the outside-the-radius sentence and the damaged-list check all read that
+function. An array of this name and a member that cannot be read stays unreadable, because that member may be a river. Judge an `mASD` stage against the station's
+`datumOffset`, never against a fixed limit in metres, and judge stage measures only: a borehole or a low tide can really be that low.
+
+**Why:** 49 boreholes carry that river name. Three gauges stand at -1.00, -0.99 and -0.79 of their offset; the next lowest of 232 measures at -0.004.
+
+**Status:** active. **Verify:** `tests/unit/river-ea-nearest-groundwater.test.ts`.
 
 ---
 
