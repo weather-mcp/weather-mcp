@@ -173,8 +173,11 @@ export function maxOverlapping(
 interface PublishedWindow {
   /** The values of the intervals inside the window, as they came. */
   values: unknown[];
-  /** True when an entry holds a value but no time that can be read, so it may belong to the window. */
-  untimed: boolean;
+  /**
+   * True when a value that may belong to the window was not read: an entry holds one but no time that can be
+   * read, or the series is longer than the limit, and the entries beyond it are not looked at.
+   */
+  incomplete: boolean;
 }
 
 /**
@@ -188,7 +191,8 @@ function publishedOverlapping(
   toMs: number,
   maxEntries: number
 ): PublishedWindow {
-  const published: PublishedWindow = { values: [], untimed: false };
+  const all: unknown = series?.values;
+  const published: PublishedWindow = { values: [], incomplete: Array.isArray(all) && all.length > maxEntries };
   for (const entry of boundedEntries(series, maxEntries)) {
     const { validTime, value } =
       typeof entry === 'object' && entry !== null
@@ -199,7 +203,7 @@ function publishedOverlapping(
     }
     const interval = parseValidTime(validTime);
     if (!interval) {
-      published.untimed = true;
+      published.incomplete = true;
     } else if (interval.endMs > fromMs && interval.startMs <= toMs) {
       published.values.push(value);
     }
@@ -222,8 +226,8 @@ export interface PercentChance {
 
 /**
  * The largest percent chance among intervals overlapping [fromMs, toMs]. An entry is bad when its
- * value is not a number from 0 to 100, or when its time cannot be read. Beside a bad entry the
- * largest readable value is a lower bound, except that 100 is exact, and a bound of 0 says nothing,
+ * value is not a number from 0 to 100, or when its time cannot be read. A series cut at maxEntries
+ * counts as one with a bad entry. Beside a bad entry the largest readable value is a lower bound, except that 100 is exact, and a bound of 0 says nothing,
  * so it is unknown. An absent unit is accepted here, unlike in gridpointToDisplayUnit, because NWS
  * sends none on these series. Any unit but percent makes the whole chance unknown. A bad series
  * warns once, with no value. Never throws.
@@ -235,8 +239,8 @@ export function percentChanceOverlapping(
   toMs: number,
   maxEntries: number = GRIDPOINT_MAX_ENTRIES
 ): PercentChance {
-  const { values, untimed } = publishedOverlapping(series, fromMs, toMs, maxEntries);
-  if (values.length === 0 && !untimed) {
+  const { values, incomplete } = publishedOverlapping(series, fromMs, toMs, maxEntries);
+  if (values.length === 0 && !incomplete) {
     return { percent: null, atLeast: false };
   }
   const uom = series?.uom;
@@ -244,7 +248,7 @@ export function percentChanceOverlapping(
     logger.warn('Unrecognised gridpoint unit; line omitted', { field, uom: uomForLog(series) });
     return { percent: null, atLeast: false };
   }
-  let bad = untimed;
+  let bad = incomplete;
   let max: number | null = null;
   for (const value of values) {
     const chance = finiteOrNull(value);
@@ -266,7 +270,7 @@ export interface LightningLevels {
   highest: number | null;
   /** True when a level 6 is there. It means dry lightning, not "more than 5". */
   dry: boolean;
-  /** True when a value is there that is not a whole number from 0 to 6, or whose time cannot be read. */
+  /** True when a value is there that is not a whole number from 0 to 6, or whose time cannot be read, or when the series was cut. */
   unreadable: boolean;
 }
 
@@ -281,8 +285,8 @@ export function lightningLevelsOverlapping(
   toMs: number,
   maxEntries: number = GRIDPOINT_MAX_ENTRIES
 ): LightningLevels {
-  const { values, untimed } = publishedOverlapping(series, fromMs, toMs, maxEntries);
-  const levels: LightningLevels = { highest: null, dry: false, unreadable: untimed };
+  const { values, incomplete } = publishedOverlapping(series, fromMs, toMs, maxEntries);
+  const levels: LightningLevels = { highest: null, dry: false, unreadable: incomplete };
   for (const value of values) {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 6) {
       levels.unreadable = true;
