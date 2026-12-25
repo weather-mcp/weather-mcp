@@ -1,14 +1,15 @@
 /**
  * The amounts of a US station's last hourly report, for a newest report that names rain or snow and
- * gives no amount. The 5-minute reports of an airport station cannot carry one: they have no
- * `precipitationLastHour` key. The hourly report has the key, with a value or with `null`, and is
- * sent in minutes 50 to 59. A special report has the key too, but its amount counts from the last
- * hourly report, so it can cover only a few minutes and is never used here.
+ * gives no amount, or that is a special one with an amount. The 5-minute reports of an airport station
+ * cannot carry one: they have no `precipitationLastHour` key. The hourly report has the key, with a value
+ * or with `null`, and is sent in minutes 50 to 59. A special report has the key too, but its amount counts
+ * from the last hourly report, so it can cover only a few minutes: the handler shows it under a label of
+ * its own, and `pickHourlyPrecipitation` never takes it.
  *
  * No amount found is never a statement that it was dry. Pure: the handler makes the request.
  */
 
-import type { ObservationProperties, ObservationResponse, QuantitativeValue } from '../types/noaa.js';
+import type { ObservationResponse, QuantitativeValue } from '../types/noaa.js';
 import { isUsableObservationMember, readableObservation } from './observationCore.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
 import { isReportOfStation } from './officeStations.js';
@@ -32,10 +33,13 @@ const PRECIPITATION_WORDS = /rain|snow|drizzle|precipitation|pellets|hail|thunde
 /** NWS quality flags of a value it rejected (`X`) or questions (`Q`). */
 const REFUSED_FLAGS: readonly unknown[] = ['X', 'Q'];
 
-/** An observed amount in mm, or `null` when it is not a finite number of 0 or more. A 0 is a trace. */
+/**
+ * An observed amount in mm, or `null` when it is not a finite number of 0 or more, or when NWS rejected or
+ * questions it. Any other flag, and none, is accepted. A 0 is a trace.
+ */
 export function observedPrecipitationMm(quantity: QuantitativeValue | null | undefined): number | null {
   const value = quantity?.value;
-  if (typeof value !== 'number') return null;
+  if (typeof value !== 'number' || REFUSED_FLAGS.includes(quantity?.qualityControl)) return null;
   const mm = quantity?.unitCode?.includes('mm') ? value : value * 25.4;
   return Number.isFinite(mm) && mm >= 0 ? mm : null;
 }
@@ -45,7 +49,7 @@ const KNOWN_UNIT = /^(?:wmoUnit:|unit:)?(?:mm|\[in_i\]|in)$/;
 
 function acceptedMm(quantity: QuantitativeValue | null | undefined): number | null {
   if (typeof quantity?.unitCode !== 'string' || !KNOWN_UNIT.test(quantity.unitCode)) return null;
-  return REFUSED_FLAGS.includes(quantity.qualityControl) ? null : observedPrecipitationMm(quantity);
+  return observedPrecipitationMm(quantity);
 }
 
 /** A readable time whose date is in the calendar: `Date.parse` reads 31 November as 1 December. */
@@ -54,17 +58,20 @@ function hasRealTime(entry: unknown): entry is ObservationResponse {
 }
 
 /**
- * The key alone decides, whatever it holds: an hourly report with a damaged amount is still hourly. Ask it of
- * the report as it came, because `readableObservation` deletes a damaged field together with its key.
+ * Is this an hourly report, so that its amount covers the last hour? It needs a readable time in minutes 50
+ * to 59 UTC and the key, whatever the key holds: an hourly report with a damaged amount is still hourly.
+ * `readableObservation` deletes a damaged field together with its key and names it in `unreadable`.
  */
-function isHourlyReport(properties: ObservationProperties, unreadable: readonly string[] = []): boolean {
-  return ('precipitationLastHour' in properties || unreadable.includes('precipitationLastHour')) &&
-    new Date(properties.timestamp).getUTCMinutes() >= FIRST_HOURLY_MINUTE;
+export function isHourlyReport(observation: ObservationResponse, unreadable: readonly string[] = []): boolean {
+  return hasRealTime(observation) &&
+    ('precipitationLastHour' in observation.properties || unreadable.includes('precipitationLastHour')) &&
+    new Date(observation.properties.timestamp).getUTCMinutes() >= FIRST_HOURLY_MINUTE;
 }
 
 /**
- * Is the station's recent list worth a request? Only when the report shown is recent, names rain or
- * snow, holds none of the three amounts, and is not itself the hourly report.
+ * Is the station's recent list worth a request? Only when the report shown is recent and not itself the
+ * hourly report, and either has a last-hour amount, which then counts from the last hourly report only, or
+ * names rain or snow and holds none of the three amounts. An amount asks whatever the text says.
  * `unreadable` names the fields that `readableObservation` removed from it. A report ahead of the clock
  * counts as current, as in the handler.
  */
@@ -75,12 +82,11 @@ export function needsHourlyPrecipitation(
 ): boolean {
   if (!hasRealTime(observation)) return false;
   const { properties } = observation;
-  return nowMs - Date.parse(properties.timestamp) <= MAX_AGE_MS &&
-    PRECIPITATION_WORDS.test(properties.textDescription ?? '') &&
-    properties.precipitationLastHour?.value == null &&
-    properties.precipitationLast3Hours?.value == null &&
-    properties.precipitationLast6Hours?.value == null &&
-    !isHourlyReport(properties, unreadable);
+  if (nowMs - Date.parse(properties.timestamp) > MAX_AGE_MS || isHourlyReport(observation, unreadable)) return false;
+  if (observedPrecipitationMm(properties.precipitationLastHour) !== null) return true;
+  return PRECIPITATION_WORDS.test(properties.textDescription ?? '') &&
+    observedPrecipitationMm(properties.precipitationLast3Hours) === null &&
+    observedPrecipitationMm(properties.precipitationLast6Hours) === null;
 }
 
 export interface HourlyPrecipitation {
@@ -109,7 +115,7 @@ export function pickHourlyPrecipitation(
   const hourly = (features as unknown[])
     .filter(hasRealTime)
     .filter(row => officeStationId === undefined || isReportOfStation(row.properties, officeStationId))
-    .filter(row => isHourlyReport(row.properties))
+    .filter(row => isHourlyReport(row))
     .map(row => ({ row, at: Date.parse(row.properties.timestamp) }));
   const clockHour = (at: number): number => Math.floor(at / HOUR_MS);
   const newestHour = hourly.reduce((newest, { at }) => Math.max(newest, clockHour(at)), -Infinity);

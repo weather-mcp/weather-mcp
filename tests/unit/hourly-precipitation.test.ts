@@ -9,6 +9,7 @@ import {
   HOURLY_PRECIPITATION_BUDGET_MS,
   HOURLY_PRECIPITATION_RESERVE_MS,
   HOURLY_PRECIPITATION_ROWS,
+  isHourlyReport,
   needsHourlyPrecipitation,
   observedPrecipitationMm,
   pickHourlyPrecipitation,
@@ -76,10 +77,12 @@ describe('needsHourlyPrecipitation', () => {
   });
 
   it.each(['precipitationLastHour', 'precipitationLast3Hours', 'precipitationLast6Hours'])(
-    'is false when %s has a value, a trace included',
+    'with a value in %s, a trace included, asks only for the last hour; with none it asks',
     field => {
-      expect(needs(fiveMinute({ [field]: mm(0) }))).toBe(false);
-      expect(needs(fiveMinute({ [field]: mm(2) }))).toBe(false);
+      // A last-hour amount at 03:00 is a special report's: it counts from the last hourly report, so it asks
+      const asks = field === 'precipitationLastHour';
+      expect(needs(fiveMinute({ [field]: mm(0) }))).toBe(asks);
+      expect(needs(fiveMinute({ [field]: mm(2) }))).toBe(asks);
       expect(needs(fiveMinute({ [field]: mm(null) }))).toBe(true);
       expect(needs(fiveMinute({ [field]: null }))).toBe(true);
     }
@@ -100,6 +103,76 @@ describe('needsHourlyPrecipitation', () => {
 
   it('is true in minutes 50 to 59 for a report without the key', () => {
     expect(needs(fiveMinute({ timestamp: at('02:55') }))).toBe(true);
+  });
+});
+
+describe('needsHourlyPrecipitation: a special report with an amount', () => {
+  const FIELDS = ['precipitationLastHour', 'precipitationLast3Hours', 'precipitationLast6Hours'];
+  const special = (extra: Props = {}): ObservationResponse =>
+    fiveMinute({ textDescription: 'Cloudy', precipitationLastHour: mm(2), ...extra });
+
+  it.each([['02:00', true], ['02:15', true], ['02:49', true], ['02:50', false], ['02:59', false]])(
+    'sent at %s: %s',
+    (time, expected) => {
+      expect(needs(special({ timestamp: at(time) }))).toBe(expected);
+    }
+  );
+
+  it.each(['Cloudy', '', null])('asks with the text %j, for a trace too', text => {
+    expect(needs(special({ textDescription: text }))).toBe(true);
+    expect(needs(special({ textDescription: text, precipitationLastHour: mm(0) }))).toBe(true);
+  });
+
+  it('asks with a longer amount beside it, and not for a longer amount alone', () => {
+    expect(needs(special({ precipitationLast3Hours: mm(5) }))).toBe(true);
+    expect(needs(fiveMinute({ precipitationLast3Hours: mm(5) }))).toBe(false);
+  });
+
+  it.each([[90 * 60_000, true], [90 * 60_000 + 1, false], [91 * 60_000, false], [-60_000, true]])(
+    'at an age of %i ms is %s',
+    (age, expected) => {
+      expect(needs(special(), [], Date.parse(at('03:00')) + age)).toBe(expected);
+    }
+  );
+
+  describe.each(FIELDS)('the flag on %s', field => {
+    const shown = (flag: string | undefined, textDescription: string): ObservationResponse =>
+      fiveMinute({ textDescription, [field]: mm(2, flag) });
+
+    it.each(['X', 'Q'])('%s: no amount, so only a wet text asks', flag => {
+      expect(needs(shown(flag, 'Light Rain'))).toBe(true);
+      expect(needs(shown(flag, 'Cloudy'))).toBe(false);
+    });
+
+    it.each(['V', 'S', 'C', undefined])('%s: an amount', flag => {
+      const asks = field === 'precipitationLastHour';
+      expect(needs(shown(flag, 'Light Rain'))).toBe(asks);
+      expect(needs(shown(flag, 'Cloudy'))).toBe(asks);
+    });
+  });
+
+  it('a rejected last hour beside an accepted 3 hours does not ask', () => {
+    expect(needs(fiveMinute({ precipitationLastHour: mm(2, 'X'), precipitationLast3Hours: mm(5) }))).toBe(false);
+  });
+
+  it('an hourly report with a rejected amount does not ask', () => {
+    expect(needs(fiveMinute({ timestamp: at('02:54'), precipitationLastHour: mm(2, 'X') }))).toBe(false);
+  });
+});
+
+describe('isHourlyReport', () => {
+  it.each([
+    [at('02:49'), false], [at('02:50'), true], [at('02:59'), true], [at('03:00'), false],
+    [undefined, false], ['soon', false], ['2026-12-25T02:54:00', false], ['2026-11-31T02:54:00Z', false],
+  ])('with the key and the time %s: %s', (timestamp, expected) => {
+    expect(isHourlyReport(fiveMinute({ timestamp, precipitationLastHour: mm(2) }))).toBe(expected);
+  });
+
+  it('needs the key, or its name among the removed fields', () => {
+    const shown = fiveMinute({ timestamp: at('02:54') });
+    expect(isHourlyReport(shown)).toBe(false);
+    expect(isHourlyReport(shown, ['windGust'])).toBe(false);
+    expect(isHourlyReport(shown, ['precipitationLastHour'])).toBe(true);
   });
 });
 
@@ -238,5 +311,9 @@ describe('observedPrecipitationMm', () => {
     expect(observedPrecipitationMm(mm(2) as unknown as QuantitativeValue)).toBe(2);
     expect(observedPrecipitationMm({ unitCode: 'wmoUnit:[in_i]', value: 1 })).toBe(25.4);
     expect(observedPrecipitationMm(null)).toBeNull();
+  });
+
+  it.each([['X', null], ['Q', null], ['V', 2], ['S', 2], ['C', 2], [undefined, 2]])('flag %s gives %s', (flag, expected) => {
+    expect(observedPrecipitationMm(mm(2, flag) as unknown as QuantitativeValue)).toBe(expected);
   });
 });
