@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.104.0] - 2026-12-25
+
 ### Fixed
 
 - **The server no longer sends you to a tool that is switched off.** The default set of six tools does not have the saved-location tools or `get_historical_weather`, but error messages and tool descriptions still said to use them, and such a call is refused. A sentence like that now appears only when the server has the tool. With `ENABLED_TOOLS` set to `standard`, `full` or `all`, the tool list is the same as before, and with all tools on every answer is too.
@@ -5006,7 +5008,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...HEAD
+[1.104.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...v1.104.0
 [1.103.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...v1.103.0
 [1.102.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.4...v1.102.5
 [1.102.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...v1.102.4
