@@ -46,7 +46,7 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
-import { clockChangeLine, hoursOnPlaceClock, isAfterLastHour, sunOnPlaceClock } from '../utils/answerClock.js';
+import { clockChangeLine, hoursOnPlaceClock, isAfterLastHour, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
@@ -138,6 +138,7 @@ import {
   bandForQuarter,
   hourlyProbabilities,
   liveQuarterIndices,
+  quarterEpochMs,
 } from '../utils/nowcast.js';
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
@@ -1215,22 +1216,33 @@ async function formatMinutelyNowcast(
   const { label, cadence } = NOWCAST_MODELS[model];
   const shortName = label.split(' ')[0];
   const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
-  const timeLabel = (iso: string): string => formatLuxonTime(DateTime.fromISO(iso, { zone: timezone }), prefs);
+  // Quarters stand in the full offset of the answer, so each is an instant, printed on the clock of that instant.
+  const instantOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
+  const zoneAt = zoneOfAnswer(offset, timezone, instantOf(live[0]), instantOf(live[live.length - 1]), process.versions.tz);
+  const timeLabel = (index: number): string => formatLuxonTime(
+    zoneAt
+      ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
+      : DateTime.fromISO(times[index], { zone: timezone }),
+    prefs
+  );
+  const lastMs = instantOf(live[live.length - 1]);
+  const lastName = zoneAt ? DateTime.fromMillis(lastMs, { zone: zoneAt(lastMs) }).offsetNameShort ?? zoneName : zoneName;
+  const zoneNames = lastName === zoneName ? zoneName : `${zoneName}, then ${lastName}`;
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
   output += `**Model:** ${label} via Open-Meteo — ${cadence}\n`;
-  output += `*Next 2 hours in 15-minute steps, local time (${zoneName}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
+  output += `*Next 2 hours in 15-minute steps, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
   output += '| Time | Precipitation |\n';
   output += '|------|---------------|\n';
   live.forEach((index, row) => {
-    output += `| ${timeLabel(times[index])} | ${bands[row] ?? 'no data'} |\n`;
+    output += `| ${timeLabel(index)} | ${bands[row] ?? 'no data'} |\n`;
   });
   output += '\n';
 
   if (include_precipitation_probability) {
     const hourly = hourlyProbabilities(times, probability, live);
     if (hourly.length > 0) {
-      const parts = hourly.map(({ index, percent }) => `${timeLabel(times[index])}: ${percent}%`);
+      const parts = hourly.map(({ index, percent }) => `${timeLabel(index)}: ${percent}%`);
       output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
     }
   }

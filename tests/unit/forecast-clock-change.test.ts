@@ -412,3 +412,62 @@ describe('the comparison and the ensemble', () => {
       .toEqual([LINE('Mar 14, 2027', 'that day are', false)]);
   });
 });
+
+describe('the 15-minute table', () => {
+  /** Eight quarters from the instant `start`, labelled in the full offset. The first two hours: dry, then 5 mm at `wet`. */
+  function nowcast(zone: string, offsetSeconds: number, start: string, wet: number): unknown {
+    const ms = Date.parse(start);
+    const time = Array.from({ length: 8 }, (_, i) => fullOffsetLabel(new Date(ms + i * 900_000).toISOString(), offsetSeconds));
+    const response = {
+      latitude: 39.74,
+      longitude: -104.99,
+      utc_offset_seconds: offsetSeconds,
+      timezone: zone,
+      minutely_15: {
+        time,
+        precipitation: time.map((_, i) => (i === wet ? 5 : 0)),
+        precipitation_probability: time.map((_, i) => i * 10)
+      }
+    };
+    return { getNowcast: vi.fn().mockResolvedValue({ status: 'covered', model: 'gfs_hrrr', response }) };
+  }
+  const minutely = (service: unknown): Promise<string> =>
+    forecast(service, { granularity: 'minutely', source: undefined, days: undefined, detail: undefined });
+  const table = (text: string): string[] => [...text.matchAll(/^\| (\d.*?) \| (.*) \|$/gm)].map(m => `${m[1]} ${m[2]}`);
+  const zones = (text: string): string => /local time \((.*?)\)/.exec(text)?.[1] ?? '';
+  const chances = (text: string): string => /not per quarter\):\*\* (.*)$/m.exec(text)?.[1] ?? '';
+
+  it('spring: 1:45 AM is followed by 3:00 AM', async () => {
+    at('2027-03-14T08:30:00Z');
+    const text = await minutely(nowcast('America/Denver', -25200, '2027-03-14T08:30Z', 2));
+    expect(table(text)).toEqual(['1:30 AM none', '1:45 AM none', '3:00 AM heavy', '3:15 AM none', '3:30 AM none', '3:45 AM none', '4:00 AM none', '4:15 AM none']);
+    expect(zones(text)).toBe('MST, then MDT');
+    expect(chances(text)).toBe('3:00 AM: 20% · 4:00 AM: 60%');
+  });
+
+  it('autumn: 1:45 AM is followed by 1:00 AM', async () => {
+    at('2027-11-07T07:30:00Z');
+    const text = await minutely(nowcast('America/Denver', -21600, '2027-11-07T07:30Z', 2));
+    expect(table(text).slice(0, 4)).toEqual(['1:30 AM none', '1:45 AM none', '1:00 AM heavy', '1:15 AM none']);
+    expect(zones(text)).toBe('MDT, then MST');
+    expect(chances(text)).toBe('1:00 AM: 20% · 2:00 AM: 60%');
+  });
+
+  it('a table that ends before the change, and an ordinary day, have one name', async () => {
+    at('2027-03-14T07:00:00Z');
+    const before = await minutely(nowcast('America/Denver', -25200, '2027-03-14T07:00Z', 0));
+    expect([zones(before), table(before)[0], table(before)[7]]).toEqual(['MST', '12:00 AM heavy', '1:45 AM none']);
+    at('2027-01-14T07:00:00Z');
+    expect(zones(await minutely(nowcast('America/Denver', -25200, '2027-01-14T07:00Z', 0)))).toBe('MST');
+  });
+
+  it('a part-hour offset is taken off in full', async () => {
+    at('2027-01-14T07:00:00Z');
+    expect(table(await minutely(nowcast('Asia/Kolkata', 19800, '2027-01-14T07:00Z', 0)))[0]).toBe('12:30 PM heavy');
+  });
+
+  it('an offset that the zone does not have keeps the labels of the source', async () => {
+    at('2027-01-14T07:00:00Z');
+    expect(table(await minutely(nowcast('America/Denver', 0, '2027-01-14T07:00Z', 0)))[0]).toBe('7:00 AM heavy');
+  });
+});
