@@ -794,7 +794,9 @@ function capitalize(value: string): string {
  * severity more severe than the most common one is left out, the line names it too.
  * `severityRank` ranks the caller's severity words, lower being more severe; it is
  * required for the same reason as `detail`.
- * Typed on the only field it reads so every CAP-shaped renderer can share it.
+ * Typed on the only field it reads so every CAP-shaped renderer can share it. It
+ * reads no colour itself: `note` is a finished text for the place after the number,
+ * and only MeteoAlarm gives one (`leftOutColours`).
  * `detail` is required rather than defaulted so a renderer that forgets it is a
  * compile error: at detail="full" the cap cannot be raised any further, so the
  * "use detail=full" hint would tell the reader to do what they have already done.
@@ -803,7 +805,8 @@ function remainderNote(
   remainder: Array<{ severity?: string }>,
   noun: string,
   detail: Detail,
-  severityRank: (severity: string) => number
+  severityRank: (severity: string) => number,
+  note = ''
 ): string {
   const counts = new Map<string, number>();
   for (const warning of remainder) {
@@ -827,7 +830,20 @@ function remainderNote(
   const including = highest !== top ? `, including ${counts.get(highest)} ${highest}` : '';
   const plural = remainder.length > 1 ? 's' : '';
   const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-  return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}${including}.${hint}*\n\n`;
+  return `*…and ${remainder.length} more ${noun}${plural}${note}, mostly ${top}${including}.${hint}*\n\n`;
+}
+
+/**
+ * " (2 red, 17 orange)" for the red and orange warnings left out, or '' when there is none.
+ * The list is ordered by colour, so its cut can leave out orange warnings unseen. A missing or
+ * unknown colour is not counted and never named. Compared with the two words only (G117).
+ */
+function leftOutColours(remainder: Array<{ colour?: string }>): string {
+  const parts = ['red', 'orange'].flatMap(colour => {
+    const count = remainder.filter(warning => warning.colour === colour).length;
+    return count > 0 ? [`${count} ${colour}`] : [];
+  });
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }
 
 /** One settled outcome; `settle` never rejects. */
@@ -1147,7 +1163,7 @@ async function handleMeteoAlarmAlerts(
       }
 
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail, capSeverityRank);
+        output += remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder));
       }
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
