@@ -458,6 +458,9 @@ export const PRESETS = TOOL_PRESETS;
  * days at the location (plan-us-past-weather-local-days): basic 14,974 unchanged (the tool is not in it),
  * standard 23,895, full 41,903 (`all` the same), the last two 67 bytes shorter. Budgets unchanged: `full`
  * keeps 97 bytes of headroom.
+ * Re-measured 2026-12-24 on the built dist with get_marine_conditions' description promising one line of advice
+ * and no safety assessment (plan-small-faults-1224): basic 14,974 and standard 23,895 unchanged (the tool is in
+ * neither), full 41,945 (`all` the same), 42 bytes longer. Budgets unchanged: `full` keeps 55 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
