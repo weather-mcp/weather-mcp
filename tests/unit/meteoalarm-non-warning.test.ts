@@ -194,6 +194,8 @@ describe('isMeteoAlarmNonWarning — row 2: warnings stay warnings', () => {
 
   it('yellow with Prepare is a warning', async () => {
     expect(isMeteoAlarmNonWarning({ colour: 'yellow', responseType: ['Prepare'] })).toBe(false);
+    // Ended when it was sent, but the record holds no reference in either form: no proof of an end (G371)
+    expect(isMeteoAlarmNonWarning({ sent: FUTURE, expires: FUTURE, colour: 'yellow', responseType: ['AllClear'] })).toBe(false);
     expect(await judged(infoAt(YELLOW, ['Prepare']))).toBe(false);
   });
 
