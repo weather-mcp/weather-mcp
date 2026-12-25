@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A lightning connection could stay open after the server stopped using it.** When the server disconnected from the lightning feed while it was still connecting, it reported a disconnect but left that connection open. It now closes it at once.
+
 ## [1.107.0] - 2026-12-25
 
 ### Fixed

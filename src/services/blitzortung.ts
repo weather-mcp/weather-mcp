@@ -1375,7 +1375,9 @@ export class BlitzortungService {
 
       try {
         await new Promise<void>((resolve, reject) => {
-          this.client!.end(false, {}, (error?: Error) => {
+          // Forced while there is no accepted connection: a plain `end` then sends nothing and leaves
+          // the socket of a connect in progress open, and the broker can still accept it.
+          this.client!.end(!this.isConnected, {}, (error?: Error) => {
             this.isConnected = false;
             this.subscribedGeohashes.clear();
             this.geohashFirstSubscribed.clear();
