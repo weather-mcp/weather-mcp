@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Space weather: storm words that match the number.** A Kp of 7.999 was shown as 8.00 with the words for G3. The words now come from the number shown, so it reads G4 (Severe). A scale text with a line break in it now stays on one line.
 - **Rivers in Canada: a missing station is stated.** When Environment Canada's station list gives one station twice in the place of another, the answer now says that a station near you may be missing.
 - **Rivers in England: a reading that is not a number.** The gauge was called "not currently reported". The answer now says that a reading was sent and cannot be right, and that this does not mean that the level is normal. No source has sent this for a river gauge yet.
+- **A lightning connection could stay open after the server stopped using it.** When the server disconnected from the lightning feed while it was still connecting, it reported a disconnect but left that connection open. It now closes it at once.
 
 ## [1.107.0] - 2026-12-25
 

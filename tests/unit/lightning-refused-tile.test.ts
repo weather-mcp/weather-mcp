@@ -12,6 +12,10 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { calculateGeohashSubscriptions } from '../../src/utils/geohash.js';
 import { createFakeMqttClient, type FakeMqttClient, type FakeSubscribeCallback } from '../helpers/fakeMqttClient.js';
+// Not used here: loads the modules that `importRenders` re-imports in each epoch, so the first test
+// that renders does not spend its own time limit on the transform of the whole handler tree.
+import '../../src/handlers/lightningHandler.js';
+import '../../src/handlers/weatherSummaryHandler.js';
 
 const T0 = Date.parse('2026-03-01T12:00:00.000Z');
 const MINUTE = 60_000;

@@ -91,6 +91,20 @@ describe('BlitzortungService.disconnect()', () => {
     expect((service as unknown as { client: FakeClient | null }).client).toBeNull();
   });
 
+  it.each([
+    { state: 'connected', isConnected: true, force: false },
+    { state: 'not connected', isConnected: false, force: true }
+  ])('ends a client that is $state with force $force', async ({ isConnected, force }) => {
+    const client = createFakeClient();
+    const service = await importFreshService(client);
+    (service as unknown as { isConnected: boolean }).isConnected = isConnected;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await service.disconnect();
+
+    expect(client.end.mock.calls.map(call => call[0])).toEqual([force]);
+  });
+
   it('is a no-op with no client', async () => {
     const service = await importFreshService(null);
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
