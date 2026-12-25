@@ -17,7 +17,7 @@ import { logger } from '../../src/utils/logger.js';
 import { aggregateMetnoDaily } from '../../src/utils/metnoParse.js';
 import { localDateOf, localHourOf, localMidnightsBetween } from '../../src/utils/pastDays.js';
 import { formatInTimezone, guessTimezoneFromCoords, zoneNameFromCoords } from '../../src/utils/timezone.js';
-import { archiveService } from '../helpers/pastArchive.js';
+import { archiveService, valueAt } from '../helpers/pastArchive.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const NONE = {} as never;
@@ -146,13 +146,71 @@ describe('past weather', () => {
     expect(archive.request).not.toHaveBeenCalled();
   });
 
-  it('the fixed offset never chooses the request: Havana keeps the split of an older range', async () => {
-    withZoneData('2026e');
-    const archive = archiveService(-14400, 'America/Havana');
-    // Cuba changed its clock on 8 March 2026.
-    await ask(archive, '2026-12-24T18:00Z', { ...HAVANA, ...on('2026-03-07', '2026-03-09') });
-    expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
-    expect(archive.request.mock.calls[0][1].timezone).toBe('GMT');
+  /** The heading and temperature of each row. */
+  const rows = (text: string): string[] =>
+    [...text.matchAll(/^## (.+)\n- \*\*Temperature:\*\* (-?\d+)/gm)].map(m => `${m[1]} ${m[2]}`);
+
+  it.each(['2026-12-24T18:00Z', '2027-07-15T18:00Z'])(
+    'the fixed offset never chooses the request: Havana keeps the split of an older range (%s)', async now => {
+      withZoneData('2026e');
+      const archive = archiveService(-14400, 'America/Havana');
+      // Cuba changed its clock on 8 March 2026: midnight on the 7th is 05:00Z, on the 9th 04:00Z.
+      const text = await ask(archive, now, { ...HAVANA, ...on('2026-03-07', '2026-03-09') });
+      expect(archive.zoneRequest).toHaveBeenCalledTimes(1);
+      expect(archive.request.mock.calls[0][1].timezone).toBe('GMT');
+      expect(rows(text)).toHaveLength(71);
+      expect(rows(text)[0]).toBe(`Mar 7, 2026, 12:00 AM ${valueAt('2026-03-07T05:00Z')}`);
+      expect(rows(text)).toContain(`Mar 9, 2026, 12:00 AM ${valueAt('2026-03-09T04:00Z')}`);
+    }
+  );
+
+  describe('Havana inside the corrected time, 1 November 2026 to 7 November 2027', () => {
+    beforeEach(() => withZoneData('2026e'));
+
+    it.each([
+      ['2026-11-02T04:20Z', '2026-11-01', '2026-11-02', 25, 'Nov 2, 2026, 12:00 AM', '2026-11-02T04:00Z', '12:20 AM'],
+      ['2026-12-25T18:00Z', '2026-10-31', '2026-11-02', 72, 'Nov 2, 2026, 11:00 PM', '2026-11-03T03:00Z', undefined],
+      ['2027-03-14T04:30Z', '2027-03-14', '2027-03-14', 1, 'Mar 14, 2027, 12:00 AM', '2027-03-14T04:00Z', '12:30 AM'],
+      ['2027-07-15T18:00Z', '2027-03-13', '2027-03-14', 48, 'Mar 14, 2027, 11:00 PM', '2027-03-15T03:00Z', undefined],
+    ])('at %s, %s to %s: no hour twice and none left out', async (now, start, end, count, last, instant, clock) => {
+      const archive = archiveService(-14400, 'America/Havana');
+      const text = await ask(archive, now, { ...HAVANA, ...on(start, end) });
+      const all = rows(text);
+      expect(all).toHaveLength(count);
+      expect(new Set(all.map(row => row.replace(/ \d+$/, ''))).size).toBe(count);
+      expect(all[count - 1]).toBe(`${last} ${valueAt(instant)}`);
+      expect(text).not.toMatch(/^## .*GMT/m);
+      if (clock) expect(text).toContain(`is not over at this location: it is ${clock} there`);
+      else expect(text).not.toContain('is not over');
+      expect(archive.zoneRequest).not.toHaveBeenCalled();
+    });
+
+    it('a range over the change of 8 March 2026 and the winter after it: today is read at UTC-4', async () => {
+      const archive = archiveService(-14400, 'America/Havana');
+      const text = await ask(archive, '2026-12-25T04:20Z', { ...HAVANA, ...on('2026-03-01', '2026-12-25') });
+      expect(archive.request.mock.calls[0][1].timezone).toBe('GMT-5,GMT-4');
+      expect(archive.request.mock.calls[0][1].start_date).toBe('2026-03-01,2026-03-08');
+      expect(text).toContain('it is 12:20 AM there (America/Havana)');
+      expect(text).toContain('## Dec 24, 2026\n');
+      expect(text).toContain('Mar 8, 2026 (23 hours)');
+      expect(text).not.toContain('Nov 1, 2026 (');
+    });
+
+    it('a day of that winter, asked for after its end: midnight is 04:00Z', async () => {
+      const archive = archiveService(-18000, 'America/Havana');
+      const text = await ask(archive, '2027-12-01T18:00Z', { ...HAVANA, ...on('2027-01-10') });
+      expect(archive.request.mock.calls[0][1].timezone).toBe('GMT');
+      expect(rows(text)).toHaveLength(24);
+      expect(rows(text)[0]).toBe(`Jan 10, 2027, 12:00 AM ${valueAt('2027-01-10T04:00Z')}`);
+    });
+
+    it('the change at its end: midnight comes twice, and each names its offset', async () => {
+      const archive = archiveService(-18000, 'America/Havana');
+      const text = await ask(archive, '2027-12-01T18:00Z', { ...HAVANA, ...on('2027-11-07') });
+      expect(rows(text)).toHaveLength(25);
+      expect(rows(text)[0]).toMatch(new RegExp(`^Nov 7, 2027, 12:00 AM (GMT-4|CDT) ${valueAt('2027-11-07T04:00Z')}$`));
+      expect(rows(text)[1]).toMatch(new RegExp(`^Nov 7, 2027, 12:00 AM (GMT-5|CST) ${valueAt('2027-11-07T05:00Z')}$`));
+    });
   });
 
   it('Vancouver with old data keeps the request of today for a range before the change', async () => {
@@ -216,6 +274,42 @@ describe('the forecast', () => {
     expect(dawns).toHaveLength(2);
     // One hour less on the second day, give or take a minute of the season.
     expect(Math.abs(dawns[0] - dawns[1] - 60)).toBeLessThanOrEqual(1);
+  });
+
+  // Old zone data thinks that these clocks skip an hour on 14 March 2027.
+  it.each([
+    ['Vancouver', VANCOUVER, 'America/Vancouver', '2026a', '2027-03-14T09:30Z', -25200, ['2:00 AM', '3:00 AM'], 2],
+    ['Havana', HAVANA, 'America/Havana', '2026e', '2027-03-14T04:30Z', -14400, ['12:00 AM', '1:00 AM'], 0],
+    // An offset that fits nowhere: the digits of the source stay.
+    ['a rule that nobody knows', DENVER, 'America/Denver', '2026a', '2027-03-14T07:30Z', -18000, ['12:00 AM', '1:00 AM', '2:00 AM', '3:00 AM'], 0],
+  ])('%s, hourly in the night of 14 March 2027: each hour once, with its own value', async (_name, place, timezone, version, now, offset, labels, first) => {
+    withZoneData(version);
+    vi.setSystemTime(at(now));
+    const time = hours('2027-03-14', 1);
+    const text = await forecast(
+      service({ elevation: 10, timezone, utc_offset_seconds: offset, daily: { time: ['2027-03-14'] }, hourly: { time, temperature_2m: time.map((_, i) => i) } }),
+      { ...place, granularity: 'hourly', source: 'openmeteo', days: 1, detail: 'full' }
+    );
+    const shown = [...text.matchAll(/^## (.+)\n\*\*Temperature:\*\* (-?\d+)/gm)].map(m => `${m[1]} ${m[2]}`);
+    expect(shown.slice(0, labels.length)).toEqual(labels.map((label, i) => `Mar 14, 2027, ${label} ${first + i}`));
+  });
+
+  it.each([
+    ['Vancouver', VANCOUVER, 'America/Vancouver', '2027-03-14T09:30Z', -25200],
+    ['a rule that nobody knows', DENVER, 'America/Denver', '2027-03-14T07:30Z', -18000],
+  ])('%s, 15-minute table in that night: the quarters go up', async (_name, place, timezone, now, offset) => {
+    withZoneData('2026a');
+    vi.setSystemTime(at(now));
+    const time = ['02:15', '02:30', '02:45', '03:00'].map(t => `2027-03-14T${t}`);
+    const nowcast = {
+      getNowcast: vi.fn().mockResolvedValue({
+        status: 'covered',
+        model: 'gfs_hrrr',
+        response: { utc_offset_seconds: offset, timezone, minutely_15: { time, precipitation: [0, 0.1, 0, 0] } },
+      }),
+    };
+    const text = await forecast(nowcast, { ...place, granularity: 'minutely' });
+    expect(text.match(/^\| \d.*$/gm)).toEqual(['| 2:30 AM | light |', '| 2:45 AM | none |', '| 3:00 AM | none |']);
   });
 
   it('Vancouver, 15-minute table: the zone beside the times is the present one', async () => {

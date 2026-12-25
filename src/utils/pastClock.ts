@@ -11,7 +11,7 @@ import { DateTime, IANAZone } from 'luxon';
 import { ApiConstants } from '../config/displayThresholds.js';
 import type { OpenMeteoDailyData, OpenMeteoHistoricalResponse } from '../types/openmeteo.js';
 import { finiteSampleAt } from './finiteSample.js';
-import { formatWallClockDate } from './timezone.js';
+import { formatWallClockDate, zoneClock, type ZoneClock } from './timezone.js';
 import { UNREADABLE_TIMES, isReadable } from './unfinishedDay.js';
 import { knowsRulesOf } from './zoneRules.js';
 
@@ -62,18 +62,18 @@ function utcDateOf(ms: number): string {
 }
 
 /** The offset of `zone` at an instant, in minutes. It can have a fraction before about 1972. */
-function offsetAt(ms: number, zone: string): number {
-  return IANAZone.create(zone).offset(ms);
+function offsetAt(ms: number, zone: ZoneClock): number {
+  return (typeof zone === 'string' ? IANAZone.create(zone) : zone).offset(ms);
 }
 
 /** Whether the place had this date. Samoa went from 29 to 31 December 2011. */
-function existed(date: string, zone: string): boolean {
+function existed(date: string, zone: ZoneClock): boolean {
   // Luxon moves a date that was skipped to the next one.
   return DateTime.fromISO(date, { zone }).toISODate() === date;
 }
 
 /** The instants at which the clock shows the first minute of `date`, in order: one, or two when midnight comes twice. */
-function midnights(date: string, zone: string): number[] {
+function midnights(date: string, zone: ZoneClock): number[] {
   return DateTime.fromISO(date, { zone }).startOf('day').getPossibleOffsets().map(d => d.toMillis()).sort((a, b) => a - b);
 }
 
@@ -82,19 +82,19 @@ function midnights(date: string, zone: string): number[] {
  * midnight), but the second where the clock showed the date before again in between (St John's before 2012
  * went back from 12:01 AM to 11:01 PM).
  */
-function dayStart(date: string, zone: string): number {
+function dayStart(date: string, zone: ZoneClock): number {
   const all = midnights(date, zone);
   const last = all[all.length - 1];
   return DateTime.fromMillis(last - 1, { zone }).toISODate() === date ? all[0] : last;
 }
 
 /** The instant at which `date` ends: the start of the next date that the place had. */
-function dayEnd(date: string, zone: string): number {
+function dayEnd(date: string, zone: ZoneClock): number {
   return dayStart(utcDateOf(Date.parse(`${date}T00:00Z`) + DAY_MS), zone);
 }
 
 /** The length of a local day in hours, to a quarter of an hour. */
-export function dayHours(date: string, zone: string): number {
+export function dayHours(date: string, zone: ZoneClock): number {
   return Math.round((dayEnd(date, zone) - dayStart(date, zone)) / (HOUR_MS / 4)) / 4;
 }
 
@@ -103,7 +103,7 @@ export function dayHours(date: string, zone: string): number {
  * there. The length finds every change, also on a date with two midnights, and on one with none (Santiago,
  * 6 September 2026: the same offset at both ends, and 23 hours).
  */
-export function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
+export function isOnClockOf(nowOffset: number, date: string, zone: ZoneClock): boolean {
   if (!existed(date, zone)) return false;
   const start = midnights(date, zone)[0];
   return offsetAt(start, zone) === nowOffset && dayEnd(date, zone) - start === DAY_MS;
@@ -129,7 +129,7 @@ export function standardOffsetLabel(zone: string): string {
 }
 
 /**
- * How to ask the archive for the local dates `startDate` to `endDate` (`YYYY-MM-DD`) of a place in `zone`.
+ * How to ask the archive for the local dates `startDate` to `endDate` (`YYYY-MM-DD`) of a place in `zoneName`.
  *
  * - `today`: every date has the offset of `nowMs` from end to end. The request of `timezone=auto` is right.
  *   A zone that this Node does not know, or whose present rules its zone data (`zoneData`) is too old for,
@@ -140,8 +140,9 @@ export function standardOffsetLabel(zone: string): string {
  *   that the place skipped is in none.
  * - `none`: the place had no date of the range.
  */
-export function planPastRequest(startDate: string, endDate: string, zone: string, nowMs: number, hourly: boolean, zoneData: string | undefined): PastRequest {
-  if (!IANAZone.isValidZone(zone) || !knowsRulesOf(zone, zoneData)) return { form: 'today' };
+export function planPastRequest(startDate: string, endDate: string, zoneName: string, nowMs: number, hourly: boolean, zoneData: string | undefined): PastRequest {
+  if (!IANAZone.isValidZone(zoneName) || !knowsRulesOf(zoneName, zoneData)) return { form: 'today' };
+  const zone = zoneClock(zoneName, zoneData);
   const all = datesBetween(startDate, endDate);
   const nowOffset = offsetAt(nowMs, zone);
   if (all.every(date => isOnClockOf(nowOffset, date, zone))) return { form: 'today' };
@@ -170,7 +171,7 @@ export function planPastRequest(startDate: string, endDate: string, zone: string
 }
 
 /** The local calendar date of a UTC time of an answer (`YYYY-MM-DDTHH:MM`). */
-function localDateOfRow(utcTime: string, zone: string): string {
+function localDateOfRow(utcTime: string, zone: ZoneClock): string {
   return DateTime.fromISO(`${utcTime}Z`, { zone }).toISODate() ?? '';
 }
 
@@ -189,7 +190,7 @@ export function keepLocalDays<B extends { hourly?: { time: readonly unknown[] } 
   body: B,
   startDate: string,
   endDate: string,
-  zone: string
+  zone: ZoneClock
 ): B {
   if (!body.hourly) return body;
   if (!Array.isArray(body.hourly.time)) throw new Error(UNREADABLE_TIMES);
@@ -210,12 +211,12 @@ export function keepLocalDays<B extends { hourly?: { time: readonly unknown[] } 
 }
 
 /** A UTC time as local time with its offset, `2026-11-01T01:00-06:00`: the two 1 AM hours differ. */
-export function localLabel(utcTime: string, zone: string): string {
+export function localLabel(utcTime: string, zone: ZoneClock): string {
   return DateTime.fromISO(`${utcTime}Z`, { zone }).toISO({ suppressSeconds: true, suppressMilliseconds: true }) ?? '';
 }
 
 /** How many whole UTC hours have this local date: 24, or 23 or 25 where the clocks change by an hour. */
-export function hoursOfDate(date: string, zone: string): number {
+export function hoursOfDate(date: string, zone: ZoneClock): number {
   // No offset reaches 16 hours, so every hour of the date is in this window.
   const midnight = Date.parse(`${date}T00:00Z`);
   let hours = 0;
@@ -234,7 +235,7 @@ function joinWords(words: string[]): string {
  * The note for a daily answer in which a shown day does not have 24 hours, without a line break; `''` when
  * every one of `dates` has 24. The API has no days of 23 or 25 hours.
  */
-export function clockChangeNote(dates: readonly string[], zone: string): string {
+export function clockChangeNote(dates: readonly string[], zone: ZoneClock): string {
   const changed = dates.map(date => ({ date, hours: dayHours(date, zone) })).filter(day => day.hours !== 24);
   if (changed.length === 0) return '';
   const most = Math.max(...changed.map(day => Math.abs(day.hours - 24)));

@@ -152,7 +152,7 @@ describe('planPastRequest: hours in UTC', () => {
   });
 
   it.each([
-    ['America/Havana', '2026-11-01', DECEMBER, 25, '2026-11-01T00:00-04:00', '2026-11-01T00:00-05:00'],
+    ['America/Havana', '2025-11-02', DECEMBER, 25, '2025-11-02T00:00-04:00', '2025-11-02T00:00-05:00'],
     ['America/Sao_Paulo', '2018-11-04', DECEMBER, 23, '2018-11-04T01:00-02:00', '2018-11-04T02:00-02:00'],
     ['America/Santiago', '2026-09-06', DECEMBER, 23, '2026-09-06T01:00-03:00', '2026-09-06T02:00-03:00'],
     ['Africa/Cairo', '2026-04-24', JULY, 23, '2026-04-24T01:00+03:00', '2026-04-24T02:00+03:00'],
@@ -276,7 +276,7 @@ describe('clockChangeNote', () => {
     expect(clockChangeNote(dates('2026-04-01', '2026-10-31'), 'Australia/Lord_Howe'))
       .toBe(`*The clocks changed at this location on Apr 5, 2026 (24.5 hours) and Oct 4, 2026 (23.5 hours). ${TAIL}`);
     expect(clockChangeNote(dates('2026-09-06', '2026-10-07'), 'America/Santiago')).toContain('on Sep 6, 2026 (23 hours). ');
-    expect(clockChangeNote(dates('2026-11-01', '2026-11-30'), 'America/Havana')).toContain('on Nov 1, 2026 (25 hours). ');
+    expect(clockChangeNote(dates('2025-11-02', '2025-11-30'), 'America/Havana')).toContain('on Nov 2, 2025 (25 hours). ');
     expect(clockChangeNote(dates('2009-10-20', '2009-11-25'), 'America/St_Johns')).toContain('on Oct 31, 2009 (25 hours). ');
     expect(clockChangeNote(dates('2026-03-01', '2026-04-10'), 'Antarctica/Troll'))
       .toBe('*The clocks changed at this location on Mar 29, 2026 (22 hours). The daily values for such a day are for 24 hours, so they miss up to 2 hours of it or include up to 2 hours of the day beside it.*');

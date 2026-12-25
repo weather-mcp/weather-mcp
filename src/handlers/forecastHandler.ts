@@ -1222,7 +1222,8 @@ async function formatMinutelyNowcast(
   const timeLabel = (index: number): string => formatLuxonTime(
     zoneAt
       ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
-      : DateTime.fromISO(times[index], { zone: timezone }),
+      // The digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
+      : DateTime.fromISO(times[index], { zone: 'utc' }),
     prefs
   );
   const lastMs = instantOf(live[live.length - 1]);
