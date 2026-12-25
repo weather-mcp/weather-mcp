@@ -8,7 +8,9 @@
  * fetch per country.
  *
  * Two sources:
- * - 37 countries: the JSON feed, one request for the whole country.
+ * - 37 countries: the JSON feed, one request for the whole country. When it is too slow or too large, and
+ *   for no other failure, the short list of the country stands in (`getFeedOrShortList`): on 2026-12-24 the
+ *   Swiss feed needed more than the 30 s it has, on some calls, while its list and documents came in seconds.
  * - The Netherlands (`source: 'atom'`): MeteoAlarm's short Atom list
  *   (`/feeds/meteoalarm-legacy-atom-netherlands`) and the CAP documents that it names. On 2026-12-24 the
  *   Dutch JSON feed was 38,093,116 bytes and took 67 s, over the 30 s limit, so every call failed. 17,022 of
@@ -16,7 +18,7 @@
  *   named the same ten warnings. **The list leaves out a warning that starts after tomorrow and a warning
  *   with no end time**, so the renderer never gives an all-clear from it. It is contract (F2): a list that
  *   fails, is stale, or is not whole is an error, a document that was not read is counted, and nothing falls
- *   back to the JSON feed. The list is reached only with an `Accept` of any type: `application/json` gets a 406.
+ *   back to the Dutch JSON feed. The list is reached only with an `Accept` of any type: `application/json` gets a 406.
  *
  * Load-bearing behaviours, all observed live (2026-08-13):
  * - `info[]` is duplicated per language; the `en`-prefixed entry is selected
@@ -111,32 +113,42 @@ export interface MeteoAlarmServiceConfig {
  * `republic-of-north-macedonia`). A country absent from this map routes to
  * the not-covered message by design, so the map degrades gracefully; never
  * add an unverified slug.
+ *
+ * A `service` is the publisher's own name, as the feed gives it in `senderName` where no page was read. Cyprus,
+ * Luxembourg, Malta, North Macedonia and Romania have none: their feeds were empty on 2026-12-24.
  */
 export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   at: { slug: 'austria', name: 'Austria', service: 'GeoSphere Austria' },
   be: { slug: 'belgium', name: 'Belgium', service: 'Royal Meteorological Institute of Belgium' },
-  ba: { slug: 'bosnia-herzegovina', name: 'Bosnia and Herzegovina' },
-  bg: { slug: 'bulgaria', name: 'Bulgaria' },
+  ba: {
+    slug: 'bosnia-herzegovina',
+    name: 'Bosnia and Herzegovina',
+    // Two services publish into the one feed.
+    service:
+      'Hydrometeorological Institute of Federation of Bosnia and Herzegovina and ' +
+      'Republic Hydrometeorological Service of the Republic of Srpska'
+  },
+  bg: { slug: 'bulgaria', name: 'Bulgaria', service: 'NIMH' },
   hr: { slug: 'croatia', name: 'Croatia', service: 'DHMZ' },
   cy: { slug: 'cyprus', name: 'Cyprus' },
   cz: { slug: 'czechia', name: 'Czechia', service: 'CHMI' },
   dk: { slug: 'denmark', name: 'Denmark', service: 'Danish Meteorological Institute' },
-  ee: { slug: 'estonia', name: 'Estonia' },
+  ee: { slug: 'estonia', name: 'Estonia', service: 'Estonian Environment Agency' },
   fi: { slug: 'finland', name: 'Finland', service: 'Finnish Meteorological Institute' },
   fr: { slug: 'france', name: 'France', service: 'Météo-France' },
   de: { slug: 'germany', name: 'Germany', service: 'Deutscher Wetterdienst' },
   gr: { slug: 'greece', name: 'Greece', service: 'Hellenic National Meteorological Service' },
-  hu: { slug: 'hungary', name: 'Hungary' },
+  hu: { slug: 'hungary', name: 'Hungary', service: 'Hungarian Meteorological Service' },
   is: { slug: 'iceland', name: 'Iceland', service: 'Icelandic Meteorological Office' },
   ie: { slug: 'ireland', name: 'Ireland', service: 'Met Éireann' },
   il: { slug: 'israel', name: 'Israel', service: 'Israel Meteorological Service' },
-  it: { slug: 'italy', name: 'Italy' },
-  lv: { slug: 'latvia', name: 'Latvia' },
-  lt: { slug: 'lithuania', name: 'Lithuania' },
+  it: { slug: 'italy', name: 'Italy', service: 'Italian Air Force National Meteorological Service' },
+  lv: { slug: 'latvia', name: 'Latvia', service: 'Latvian Environment, Geology and Meteorology Centre' },
+  lt: { slug: 'lithuania', name: 'Lithuania', service: 'Lithuanian Hydrometeorological Service under the Ministry of Environment' },
   lu: { slug: 'luxembourg', name: 'Luxembourg' },
   mt: { slug: 'malta', name: 'Malta' },
-  md: { slug: 'moldova', name: 'Moldova' },
-  me: { slug: 'montenegro', name: 'Montenegro' },
+  md: { slug: 'moldova', name: 'Moldova', service: 'Autoritatea de Meteorologie și Monitoring de Mediu' },
+  me: { slug: 'montenegro', name: 'Montenegro', service: 'Zavod za hidrometeorologiju i seizmologiju' },
   nl: {
     slug: 'netherlands',
     name: 'Netherlands',
@@ -152,14 +164,14 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   pl: { slug: 'poland', name: 'Poland', service: 'IMGW-PIB' },
   pt: { slug: 'portugal', name: 'Portugal', service: 'IPMA' },
   ro: { slug: 'romania', name: 'Romania' },
-  rs: { slug: 'serbia', name: 'Serbia' },
+  rs: { slug: 'serbia', name: 'Serbia', service: 'RHMS Serbia' },
   sk: { slug: 'slovakia', name: 'Slovakia', service: 'SHMÚ' },
   si: { slug: 'slovenia', name: 'Slovenia', service: 'ARSO' },
   es: { slug: 'spain', name: 'Spain', service: 'AEMET' },
   se: { slug: 'sweden', name: 'Sweden', service: 'SMHI' },
   ch: { slug: 'switzerland', name: 'Switzerland', service: 'MeteoSwiss' },
   gb: { slug: 'united-kingdom', name: 'United Kingdom', service: 'UK Met Office' },
-  ua: { slug: 'ukraine', name: 'Ukraine' }
+  ua: { slug: 'ukraine', name: 'Ukraine', service: 'Ukrainian Hydrometeorological Center' }
 };
 
 /**
@@ -334,15 +346,18 @@ type RequestFault = 'refused' | 'unusable' | 'unreachable';
 /**
  * A MeteoAlarm failure already classified by `handleError`. `transient` is the
  * retry decision — read by `makeRequest`, decided in exactly one place. `fault` is read only for the
- * documents of a short list, and is not `transient`: a timeout is not retried but is `unreachable`. A plain
+ * documents of a short list, and is not `transient`: a timeout is not retried but is `unreachable`.
+ * `feedTooSlow` is set for a timeout and an oversize answer only: the two that let the short list stand in. A plain
  * `Error` subclass on purpose: MeteoAlarm is outside `ApiServiceName` (CLAUDE.md,
- * Error Handling), so `formatErrorForUser` renders `Error: <message>` unchanged.
+ * Error Handling), so `formatErrorForUser` renders `Error: <message>` unchanged. Exported for the alerts
+ * handler, which adds where to look (`withWhereToLook`) to these errors only.
  */
-class MeteoAlarmRequestError extends Error {
+export class MeteoAlarmRequestError extends Error {
   constructor(
     message: string,
     public readonly transient: boolean,
-    public readonly fault: RequestFault = 'unreachable'
+    public readonly fault: RequestFault = 'unreachable',
+    public readonly feedTooSlow = false
   ) {
     super(message);
     this.name = 'MeteoAlarmRequestError';
@@ -357,17 +372,26 @@ class MeteoAlarmRequestError extends Error {
  */
 const METEOALARM_MAX_RESPONSE_BYTES = 68 * 1024 * 1024;
 
-/** Most documents read for one short list; the Dutch list named 10 on 2026-12-24. The rest are counted. */
+/** Most documents read for one short list; the largest named 91 on 2026-12-24. The rest are counted. */
 const MAX_LIST_DOCUMENTS = 200;
+/** Fewest places in the document cache, which the lists of all countries share: five full lists. */
+const DOCUMENT_CACHE_MIN_ENTRIES = 1_000;
 /** Documents requested at a time. */
 const DOCUMENT_CONCURRENCY = 6;
 /** Longest time for one document, in ms. */
 const DOCUMENT_TIMEOUT_MS = 10_000;
 /**
  * No document is requested this long after the refresh began, the list included. With the time of the last
- * document, an answer then comes in about 30 s at worst, inside the 55 s tool budget.
+ * document, a Dutch answer then comes in about 30 s at worst, inside the 55 s tool budget.
  */
 const DOCUMENT_START_LIMIT_MS = 20_000;
+/** The short list of a country is asked when its full feed has run this long, beside the running request. */
+export const LIST_START_AFTER_MS = 20_000;
+/**
+ * The longest that a call waits for the short list, counted from its start. Together 50 s, inside the 55 s
+ * tool budget, also when the list needs its retries. Like each limit of `sharedPull`, it holds inside a tool call.
+ */
+export const LIST_WAIT_LIMIT_MS = 30_000;
 
 /** The one timeout text, also for a caller whose tool budget ends while it waits for a shared refresh. */
 const TIMEOUT_TEXT = 'MeteoAlarm request timed out';
@@ -375,6 +399,15 @@ const SHAPE_TEXT = 'MeteoAlarm feed returned an unexpected shape';
 
 /** What became of one document of a short list. */
 type DocumentResult = MeteoAlarmWarning | RequestFault | 'unsettled';
+
+/** What became of the full feed. */
+type FeedOutcome = { ok: true; warnings: MeteoAlarmWarningList } | { ok: false; error: unknown };
+
+/** The calls that wait for one short list which stands in for a full feed; the last to leave stops its requests. */
+interface ListReaders {
+  count: number;
+  stop: AbortController;
+}
 
 /**
  * MeteoAlarm country feed client. No API key required.
@@ -386,6 +419,7 @@ export class MeteoAlarmService {
   private documentCache: Cache<MeteoAlarmWarning>;
   /** The refreshes of the short lists that are running, joined only through `sharedPull`. */
   private listRefreshes = new Map<string, Promise<unknown>>();
+  private listReaders = new Map<string, ListReaders>();
   private baseURL: string;
   private timeout: number;
   private maxRetries = 3;
@@ -399,8 +433,8 @@ export class MeteoAlarmService {
     this.baseURL = baseURL;
     this.timeout = timeout;
     this.cache = new Cache(CacheConfig.maxSize);
-    // At least one place for each document of a list, or a small CACHE_MAX_SIZE would read them all again (G311).
-    this.documentCache = new Cache(Math.max(CacheConfig.maxSize, MAX_LIST_DOCUMENTS));
+    // Places for the documents of several lists, or a small CACHE_MAX_SIZE would read them all again (G311).
+    this.documentCache = new Cache(Math.max(CacheConfig.maxSize, DOCUMENT_CACHE_MIN_ENTRIES));
 
     this.client = axios.create({
       baseURL,
@@ -438,7 +472,9 @@ export class MeteoAlarmService {
    * does not read an empty list as an all-clear.
    *
    * A country with `source: 'atom'` is read from the short list instead (`refreshShortList`). Its array also
-   * carries `listUpdated`, and a cached list whose own time passed the age limit is read again.
+   * carries `listUpdated`, and a cached list whose own time passed the age limit is read again. So does the
+   * array of any other country whose full feed did not arrive (`getFeedOrShortList`). **Never read an array
+   * with `listUpdated` as an all-clear.**
    *
    * @param countryCode Lowercase ISO 3166-1 alpha-2 code of a member country
    * @throws {Error} If the country is not in the verified membership map, or
@@ -465,7 +501,115 @@ export class MeteoAlarmService {
     if (feed.source === 'atom') {
       return this.getShortListWarnings(countryCode, feed, cacheKey);
     }
+    return this.getFeedOrShortList(countryCode, feed, cacheKey);
+  }
 
+  /**
+   * The full feed, or the short list of the country when the feed is too slow or too large.
+   *
+   * The feed decides, always: if it arrives, the answer is made from it, also when the list was ready first,
+   * because the list leaves out some warnings. The list is asked when the feed has run for
+   * `LIST_START_AFTER_MS`, or at once when the feed ends sooner in one of the two errors with `feedTooSlow`.
+   * Any other error of the feed is the answer. When the list does not help, the feed's own error stands, as
+   * the same object: the list failed, was late, is over 3 hours old by now, or named warnings of which none
+   * could be read.
+   *
+   * No request of the list goes on after the last call that waits for it has its answer (`joinShortList`).
+   * @private
+   */
+  private async getFeedOrShortList(
+    countryCode: string,
+    feed: MeteoAlarmCountryFeed,
+    cacheKey: string
+  ): Promise<MeteoAlarmWarningList> {
+    const request = this.getFeedWarnings(countryCode, feed, cacheKey).then(
+      (warnings): FeedOutcome => ({ ok: true, warnings }),
+      (error: unknown): FeedOutcome => ({ ok: false, error })
+    );
+    // The list starts after this `await` and never in the timer itself, so it keeps the tool budget (G201).
+    const early = await settledWithin(request, LIST_START_AFTER_MS);
+    if (early?.ok) {
+      return early.warnings;
+    }
+    if (early && !isTooSlow(early.error)) {
+      throw early.error;
+    }
+
+    const { list, leave } = this.joinShortList(countryCode, feed);
+    try {
+      const outcome = early ?? (await request);
+      if (outcome.ok) {
+        return outcome.warnings;
+      }
+      const standIn = isTooSlow(outcome.error) ? await list : undefined;
+      // Judged now, not when the list arrived: a warning may have ended, and the list may be too old (G6).
+      const now = new Date();
+      if (standIn?.listUpdated === undefined || isMeteoAlarmIndexStale(standIn.listUpdated, now)) {
+        throw outcome.error;
+      }
+      const view = this.readView(standIn, now, countryCode);
+      const nothingRead = standIn.every(warning => readCapStatus(warning.status) === 'unreadable');
+      if ((view.unreadableCount ?? 0) > 0 && nothingRead) {
+        throw outcome.error;
+      }
+      logger.info('MeteoAlarm list used in place of the feed', { country: countryCode, count: view.length });
+      return view;
+    } finally {
+      leave();
+    }
+  }
+
+  /**
+   * The short list of a country that has a full feed: a kept one, or one refresh that calls at the same time
+   * share. It is kept under a key of its own, never the country's, so the next call asks for the full feed
+   * first. `list` never rejects: `undefined` when it failed or did not come within `LIST_WAIT_LIMIT_MS`.
+   *
+   * Each call must `leave()` when it has its answer. The last one ends the requests that still run; the
+   * documents that were read stay in their cache.
+   * @private
+   */
+  private joinShortList(
+    countryCode: string,
+    feed: MeteoAlarmCountryFeed
+  ): { list: Promise<MeteoAlarmWarningList | undefined>; leave: () => void } {
+    const cacheKey = Cache.generateKey('meteoalarm-list', countryCode);
+    const kept = CacheConfig.enabled ? (this.cache.get(cacheKey) as MeteoAlarmWarningList | undefined) : undefined;
+    if (kept?.listUpdated !== undefined && !isMeteoAlarmIndexStale(kept.listUpdated, new Date())) {
+      return { list: Promise.resolve(kept), leave: () => undefined };
+    }
+
+    const readers = this.listReaders.get(cacheKey) ?? { count: 0, stop: new AbortController() };
+    this.listReaders.set(cacheKey, readers);
+    readers.count++;
+    const { signal } = readers.stop;
+    const list = sharedPull(
+      this.listRefreshes,
+      cacheKey,
+      (): Promise<MeteoAlarmWarningList | undefined> => this.refreshShortList(countryCode, feed, cacheKey, signal),
+      () => undefined,
+      LIST_WAIT_LIMIT_MS
+    ).catch((error: unknown) => {
+      if (!signal.aborted) {
+        logger.warn('MeteoAlarm list not available', { country: countryCode, ...describeErrorForLogging(error) });
+      }
+      return undefined;
+    });
+    const leave = (): void => {
+      readers.count--;
+      if (readers.count === 0) {
+        this.listReaders.delete(cacheKey);
+        readers.stop.abort();
+      }
+    };
+    return { list, leave };
+  }
+
+  /** The full JSON feed of a country, read and kept. @private */
+  private async getFeedWarnings(
+    countryCode: string,
+    feed: MeteoAlarmCountryFeed,
+    cacheKey: string
+  ): Promise<MeteoAlarmWarningList> {
     logger.info('MeteoAlarm feed fetch', { country: countryCode, slug: feed.slug });
     const data: unknown = await this.makeRequest<unknown>(`/feeds-${feed.slug}`);
     // A 200 whose body is not the verified envelope is an error, never an empty list (G4).
@@ -536,16 +680,19 @@ export class MeteoAlarmService {
    *
    * Whatever was not read is in `unreadableCount`. Only a list with nothing unread is kept, so the next call
    * asks for the list and for what is missing. Expiry is judged on each read, never before the write (G6).
+   *
+   * After `signal` nothing more is requested or kept, and the refresh rejects.
    * @private
    */
   private async refreshShortList(
     countryCode: string,
     feed: MeteoAlarmCountryFeed,
-    cacheKey: string
+    cacheKey: string,
+    signal?: AbortSignal
   ): Promise<MeteoAlarmWarningList> {
     const startedAt = performance.now();
     logger.info('MeteoAlarm list fetch', { country: countryCode, slug: feed.slug });
-    const index = await this.fetchIndex(countryCode, feed);
+    const index = await this.fetchIndex(countryCode, feed, signal);
 
     const wanted = index.documents.slice(0, MAX_LIST_DOCUMENTS);
     const kept = wanted.map(({ url }) => this.cachedDocument(url));
@@ -559,10 +706,11 @@ export class MeteoAlarmService {
       // The clock is read before each start: a timer cannot fire while a document is being parsed (G293).
       while (next < missing.length && performance.now() - startedAt < DOCUMENT_START_LIMIT_MS) {
         const position = missing[next++];
-        results[position] = await this.fetchDocument(wanted[position]);
+        results[position] = await this.fetchDocument(wanted[position], signal);
       }
     };
     await Promise.all(Array.from({ length: Math.min(DOCUMENT_CONCURRENCY, missing.length) }, readNext));
+    signal?.throwIfAborted();
 
     const records: MeteoAlarmWarning[] = [];
     let loaded = 0;
@@ -617,10 +765,14 @@ export class MeteoAlarmService {
    * never an empty list (G4, G72).
    * @private
    */
-  private async fetchIndex(countryCode: string, feed: MeteoAlarmCountryFeed): Promise<MeteoAlarmIndex> {
+  private async fetchIndex(
+    countryCode: string,
+    feed: MeteoAlarmCountryFeed,
+    signal?: AbortSignal
+  ): Promise<MeteoAlarmIndex> {
     // The list is outside the folder of `baseURL`, on the same host.
     const address = new URL(`/feeds/meteoalarm-legacy-atom-${feed.slug}`, this.baseURL).href;
-    const body = await this.makeRequest<unknown>(address, 0, textRequest(METEOALARM_INDEX_MAX_BYTES, this.timeout));
+    const body = await this.makeRequest<unknown>(address, 0, textRequest(METEOALARM_INDEX_MAX_BYTES, this.timeout, signal));
     try {
       return readMeteoAlarmIndex(typeof body === 'string' ? body : '', countryCode, feed.slug, new Date());
     } catch (error) {
@@ -630,7 +782,7 @@ export class MeteoAlarmService {
         reason: stale ? 'stale' : 'shape',
         securityEvent: true
       });
-      // `the` fits the one country that is read this way.
+      // The text for the Netherlands; for another country the error of its full feed stands in its place.
       throw new MeteoAlarmRequestError(
         stale ? `MeteoAlarm's list for the ${feed.name} is out of date.` : SHAPE_TEXT,
         false
@@ -652,13 +804,13 @@ export class MeteoAlarmService {
    * not the document the list names.
    * @private
    */
-  private async fetchDocument(document: MeteoAlarmListedDocument): Promise<DocumentResult> {
+  private async fetchDocument(document: MeteoAlarmListedDocument, signal?: AbortSignal): Promise<DocumentResult> {
     const { pathname, search } = new URL(document.url);
     let body: unknown;
     try {
       const response = await this.client.get<unknown>(
         `${pathname.slice(METEOALARM_DOCUMENT_ROOT.length)}${search}`,
-        textRequest(MAX_DOCUMENT_BYTES, Math.min(this.timeout, DOCUMENT_TIMEOUT_MS))
+        textRequest(MAX_DOCUMENT_BYTES, Math.min(this.timeout, DOCUMENT_TIMEOUT_MS), signal)
       );
       body = response.data;
     } catch (error) {
@@ -742,7 +894,8 @@ export class MeteoAlarmService {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
         if (!backoffFitsToolBudget(delay)) throw error;
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await pause(delay, config?.signal);
+        if (config?.signal?.aborted) throw error;
         return this.makeRequest<T>(url, retries + 1, config);
       }
       throw error;
@@ -766,7 +919,7 @@ export class MeteoAlarmService {
         typeof axiosMessage === 'string' &&
         /maxContentLength/.test(axiosMessage)
       ) {
-        throw new MeteoAlarmRequestError('MeteoAlarm response too large', false, 'unusable');
+        throw new MeteoAlarmRequestError('MeteoAlarm response too large', false, 'unusable', true);
       }
 
       if (error.response) {
@@ -786,7 +939,7 @@ export class MeteoAlarmService {
       // after the client has given up — the v1.34.2 rule for NOAA and
       // Open-Meteo. Checked before the connection set, which excludes it.
       if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-        throw new MeteoAlarmRequestError(TIMEOUT_TEXT, false);
+        throw new MeteoAlarmRequestError(TIMEOUT_TEXT, false, 'unreachable', true);
       }
 
       // The retry flag (`true`) is MeteoAlarm's own decision, not the util's.
@@ -832,8 +985,39 @@ export class MeteoAlarmService {
  * The settings of a request for the list or for a document: text, with its own limits, and an `Accept` that
  * the Atom address takes. The client's `application/json` gets a 406 there, and so does `application/atom+xml`.
  */
-function textRequest(maxContentLength: number, timeout: number): AxiosRequestConfig {
-  return { responseType: 'text', headers: { Accept: '*/*' }, maxContentLength, timeout };
+function textRequest(maxContentLength: number, timeout: number, signal?: AbortSignal): AxiosRequestConfig {
+  return { responseType: 'text', headers: { Accept: '*/*' }, maxContentLength, timeout, signal };
+}
+
+/** Whether the feed failed in one of the two ways that let the short list stand in. */
+function isTooSlow(error: unknown): boolean {
+  return error instanceof MeteoAlarmRequestError && error.feedTooSlow;
+}
+
+/** The value of `promise` if it settles within `ms`, else `undefined`. The timer never outlives the wait. */
+async function settledWithin<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Wait `ms`, or until `signal`. */
+function pause(ms: number, signal?: AxiosRequestConfig['signal']): Promise<void> {
+  return new Promise(resolve => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener?.('abort', done);
+  });
 }
 
 /** The key of a document in its own cache; the link is the only part, so two links never share one (G5). */

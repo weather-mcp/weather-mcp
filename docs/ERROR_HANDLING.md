@@ -897,6 +897,22 @@ Unknown error occurred while contacting MeteoAlarm
 MeteoAlarm feed returned an unexpected shape
 ```
 
+Each message is followed by a sentence that says where to look. It names the national weather service where
+the server knows its name, and says "the national weather service" where it does not:
+
+```
+MeteoAlarm request timed out. This is not an all-clear. For the official warnings, see https://www.meteoalarm.org or MeteoSwiss.
+```
+
+**The short list, for a feed that is too slow or too large.** After 20 seconds with no answer, or at once
+after a timeout or an answer over the size limit, the server also asks for MeteoAlarm's short list of the
+country and the warning documents that it names. If the country feed then ends in a timeout or is too large, the
+answer comes from that list. It is not an error, it says what the list leaves out, and it never has a ✅. The
+server does this after no other failure: a 404, a server error, a failed connection or an unexpected shape
+stays an error. You see the timeout or the "too large" message only when the short list did not help: it failed, did
+not come within 30 seconds, is more than 3 hours old, or none of its documents could be read. The call then ends at
+most about 50 seconds after it began.
+
 **The Netherlands.** This country is read from MeteoAlarm's short list and the warning documents that it
 names, not from the country feed, which is too large to read in time. Every message for the Netherlands
 ends by saying where to look:
@@ -913,8 +929,8 @@ MeteoAlarm's list for the Netherlands is out of date.
 
 The retries above are for the list. A document is asked for once. One that fails, is refused, is too large
 or holds no warning does not fail the call: it adds 1 to the number of entries that could not be read. The
-list is then not kept, and the next call asks for the list and for that document again. The server does not
-fall back to the large feed.
+list is then not kept, and the next call asks for the list and for that document again. For the Netherlands
+the server does not fall back to the large feed.
 
 `get_alerts` fails with the message. `get_weather_summary` keeps its other sections and renders
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
@@ -1270,7 +1286,8 @@ FIRMS service response too large.
 <Provider> response too large        (a place-name lookup; the next provider is tried)
 ```
 
-It means the service answered with more data than this server accepts. It is not a network fault,
+It means the service answered with more data than this server accepts. For MeteoAlarm the short list of the
+country is tried first (see [MeteoAlarm (Europe) Errors](#meteoalarm-europe-errors)). It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
 One exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer

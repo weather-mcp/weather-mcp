@@ -97,7 +97,10 @@ const UNSCOPED_VERDICT = '✅ **No active weather alerts for United Kingdom.**';
 const UNSCOPED_NOTE = 'Warnings below may not affect';
 
 const MA_FOOTER =
-  '---\n*Data source: EUMETNET – MeteoAlarm (national warnings: UK Met Office). Alerts shown unmodified as issued; times as published.*\n';
+  '---\n*Data source: EUMETNET – MeteoAlarm (national warnings: UK Met Office). Alerts shown unmodified as issued; times as published.*\n' +
+  '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are ' +
+  'possible. For the most up-to-date awareness information as published by the participating National Meteorological and ' +
+  'Hydrological Services, please refer to www.meteoalarm.org."*\n';
 
 const EA_FOOTER_LINE =
   '*Flood warnings: Environment Agency, Open Government Licence v3.0; this uses Environment Agency flood and river level data from the real-time data API (Beta)*\n';

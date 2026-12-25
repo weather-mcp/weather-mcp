@@ -87,9 +87,10 @@ const GM = {
   shape: 'GeoMet API returned an unexpected shape',
 };
 
-const METEOALARM_ROWS: Row[] = [
-  { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: MA.timeout, transport: true },
-  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: MA.timeout, transport: true },
+// After a timeout the short list is asked too, so those rows have two requests.
+const METEOALARM_ROWS: Array<Row & { requests?: number }> = [
+  { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: MA.timeout, transport: true, requests: 2 },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: MA.timeout, transport: true, requests: 2 },
   { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: MA.connect, transport: true },
   { label: '429', reply: { status: 429, data: {} }, message: MA.rate, transport: true },
   { label: '500', reply: { status: 500, data: {} }, message: 'MeteoAlarm API server error (status 500)', transport: true },
@@ -128,11 +129,11 @@ async function captureGeoMet(reply: Reply): Promise<Captured> {
 }
 
 describe('MeteoAlarm transport classifier (real service, stubbed adapter)', () => {
-  it.each(METEOALARM_ROWS)('$label', async ({ reply, message, transport }) => {
+  it.each(METEOALARM_ROWS)('$label', async ({ reply, message, transport, requests: expected = 1 }) => {
     const { error, requests } = await captureMeteoAlarm(reply);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe(message);
-    expect(requests).toBe(1);
+    expect(requests).toBe(expected);
     expect(isMeteoAlarmTransportFailure(error)).toBe(transport);
   });
 });

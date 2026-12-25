@@ -68,7 +68,7 @@ const FOOTER =
   '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are ' +
   'possible. For the most up-to-date awareness information as published by the participating National Meteorological and ' +
   'Hydrological Services, please refer to www.meteoalarm.org."*\n';
-const DUTCH_ONLY = /short list|knmi|www\.meteoalarm\.org/i;
+const DUTCH_ONLY = /short list|knmi/i;
 
 const noaa = {} as unknown as NOAAService;
 const geocoding = {} as unknown as GeocodingService;
@@ -247,7 +247,8 @@ describe('the whole Dutch answer', () => {
     const brief = await render(savedReplies(), { detail: 'summary' });
     expect(brief).toBe(
       HEAD + NOTE +
-        '⚠️ **10 active warnings for Netherlands**\n\n**By severity:** Moderate: 10\n**By colour:** Yellow: 10\n\n' +
+        '⚠️ **10 active warnings for Netherlands**\n\n**By severity:** Moderate: 10\n**By colour:** Yellow: 10\n' +
+        '**Issued:** 2026-12-24 08:16 (+00:00)\n\n' +
         '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n' +
         FOOTER
     );
@@ -271,7 +272,10 @@ describe('the other countries', () => {
         'Warnings below may not affect your exact location.\n\n' +
         '✅ **No active weather alerts for Germany.**\n\n' +
         '---\n*Data source: EUMETNET – MeteoAlarm (national warnings: Deutscher Wetterdienst). Alerts shown unmodified as ' +
-        'issued; times as published.*\n'
+        'issued; times as published.*\n' +
+        '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are ' +
+        'possible. For the most up-to-date awareness information as published by the participating National Meteorological and ' +
+        'Hydrological Services, please refer to www.meteoalarm.org."*\n'
     );
     const some = await render({ [path]: one }, { country: 'de', detail: 'summary' });
     expect(some).toContain('⚠️ **10 active warnings for Germany**');

@@ -74,7 +74,8 @@ import {
   MeteoAlarmService,
   COUNTRY_FEEDS,
   isMeteoAlarmCountry,
-  isMeteoAlarmNonWarning
+  isMeteoAlarmNonWarning,
+  MeteoAlarmRequestError
 } from '../services/meteoalarm.js';
 import type { MeteoAlarmCountryFeed } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
@@ -109,6 +110,7 @@ import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
+import { capInstantMs } from '../utils/capTime.js';
 import { overseasArea, type OverseasArea } from '../utils/meteoAlarmArea.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -865,22 +867,69 @@ function appendedMarineSection(marine: MarineReadResult): string {
 
 /**
  * The link and the disclaimer that MeteoAlarm's terms ask of every redistributor (section 5, read
- * 2026-12-24). The quoted part is MeteoAlarm's own text: do not reword it. Printed for a short-list country
- * only; the other countries' answers have neither.
+ * 2026-12-24). The quoted part is MeteoAlarm's own text: do not reword it. Printed under every MeteoAlarm
+ * answer.
  */
 const METEOALARM_DELAY_NOTICE =
   '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org."*';
 
-/** What MeteoAlarm's short list leaves out, on every answer made from it, with or without warnings. */
+/** Under a verdict that speaks for MeteoAlarm only, beside the section of the flood warnings. */
+const FLOODS_BELOW = '*Flood warnings are reported separately, in the Environment Agency section below.*\n\n';
+
+/** Where a reader finds all warnings of a country that is read from the full feed. */
+function whereToLook(feed: MeteoAlarmCountryFeed): string {
+  return `see https://www.meteoalarm.org or ${feed.service ?? 'the national weather service'}.`;
+}
+
+/**
+ * What MeteoAlarm's short list leaves out, on every answer made from it, with or without warnings. For the
+ * Netherlands it is the only source; for the others it stands in for a full feed that did not arrive.
+ */
 function shortListNote(feed: MeteoAlarmCountryFeed, listUpdated: string | undefined): string {
-  const updated = formatPublishedTime(listUpdated);
+  const time = formatPublishedTime(listUpdated);
+  const updated = time ? ` (updated ${time})` : '';
+  const country = withArticle(feed.name);
+  const source = feed.source === 'atom'
+    ? `This answer uses MeteoAlarm's short list for ${country}${updated}.`
+    : `MeteoAlarm's full list for ${country} did not arrive, so this answer uses its short list${updated}.`;
   const page = feed.officialPages
-    ? ` For all warnings, see ${feed.service ?? 'the national weather service'}: ${feed.officialPages}`
-    : '';
+    ? `see ${feed.service ?? 'the national weather service'}: ${feed.officialPages}`
+    : whereToLook(feed);
   return (
-    `*This answer uses MeteoAlarm's short list for ${withArticle(feed.name)}${updated ? ` (updated ${updated})` : ''}. ` +
-    `The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it.${page}*\n\n`
+    `*${source} The list covers today and normally tomorrow; warnings that start later and warnings with ` +
+    `no end time are not in it. For all warnings, ${page}*\n\n`
   );
+}
+
+/**
+ * MeteoAlarm's own failure with the sentence that it is no all-clear, and where to look. The Dutch errors have
+ * both from the service. Any other error is passed on as the same object, so that its text keeps its own way
+ * to the caller (`errorTextForCaller`).
+ */
+function withWhereToLook(error: unknown, feed: MeteoAlarmCountryFeed | undefined): unknown {
+  if (!feed || feed.source === 'atom' || !(error instanceof MeteoAlarmRequestError)) {
+    return error;
+  }
+  return new MeteoAlarmRequestError(
+    `${error.message}. This is not an all-clear. For the official warnings, ${whereToLook(feed)}`,
+    error.transient,
+    error.fault
+  );
+}
+
+/**
+ * The first and the last time of issue of the counted warnings, for `detail: "summary"`: MeteoAlarm's terms ask
+ * for the time of issue in every form. One time where the two read the same; a time that names no certain
+ * moment is left out.
+ */
+function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
+  const times = warnings
+    .map(({ sent }) => ({ ms: capInstantMs(sent), text: formatPublishedTime(sent) }))
+    .filter((time): time is { ms: number; text: string } => time.ms !== undefined && time.text !== undefined)
+    .sort((a, b) => a.ms - b.ms);
+  const first = times[0]?.text;
+  const last = times[times.length - 1]?.text;
+  return `**Issued:** ${first === undefined ? 'not stated' : first === last ? first : `${first} to ${last}`}\n`;
 }
 
 /**
@@ -908,10 +957,10 @@ function shortListNote(feed: MeteoAlarmCountryFeed, listUpdated: string | undefi
  * every detail level, and an answer that lists nothing then has ℹ️ and never
  * ✅. It is a disclosure on an answer, so there is no `isError`.
  *
- * A country read from MeteoAlarm's short list (`feed.source === 'atom'`, the Netherlands) **never has a
- * ✅**: that list leaves out some warnings. Each such answer says so above the verdict, with the time of the
- * list and the warning pages of the national service. The test is on `feed.source`, never on `listUpdated`, so a
- * missing time cannot bring the ✅ back.
+ * An answer made from MeteoAlarm's short list **never has a ✅**: that list leaves out some warnings. Each such
+ * answer says so above the verdict, with the time of the list and where to look. Two signs, and either is
+ * enough: `feed.source === 'atom'` (the Netherlands, always read this way, so a missing time cannot bring the ✅
+ * back) and `listUpdated` (any other country, whose full feed did not arrive).
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -931,9 +980,11 @@ async function handleMeteoAlarmAlerts(
       ? settle(environmentAgencyService.getFloodWarnings(resolved.latitude, resolved.longitude))
       : undefined;
 
-  const warnings = await meteoAlarmService.getWarnings(countryCode);
+  const warnings = await meteoAlarmService.getWarnings(countryCode).catch((error: unknown) => {
+    throw withWhereToLook(error, feed);
+  });
   const unreadableCount = warnings.unreadableCount ?? 0;
-  const shortList = feed?.source === 'atom';
+  const shortList = feed !== undefined && (feed.source === 'atom' || warnings.listUpdated !== undefined);
 
   // Partition once, before any cap: only warnings are listed or counted. The
   // service keeps every active entry (its cache stays unfiltered, G6), so the
@@ -979,12 +1030,13 @@ async function handleMeteoAlarmAlerts(
 
   if (listed.length === 0) {
     if (shortList && unreadableCount === 0) {
-      output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n\n`;
+      output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n`;
+      output += floods !== undefined ? FLOODS_BELOW : '\n';
     } else if (floods !== undefined) {
       output += unreadableCount > 0
         ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
         : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
-      output += `*Flood warnings are reported separately, in the Environment Agency section below.*\n\n`;
+      output += FLOODS_BELOW;
     } else {
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
@@ -1021,6 +1073,7 @@ async function handleMeteoAlarmAlerts(
           .map(([colour, count]) => `${capitalize(colour)}: ${count}`)
           .join(' | ')}\n`;
       }
+      output += issuedRangeLine(listed);
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -1100,9 +1153,7 @@ async function handleMeteoAlarmAlerts(
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
   output += `---\n`;
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
-  if (shortList) {
-    output += `${METEOALARM_DELAY_NOTICE}\n`;
-  }
+  output += `${METEOALARM_DELAY_NOTICE}\n`;
   if (floods) {
     output += `${EA_FLOOD_FOOTER}\n`;
   }

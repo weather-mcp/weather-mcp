@@ -78,6 +78,8 @@ type Target = {
   tooLarge: string;
   redirect: string;
   nearMiss: string;
+  /** Requests after an oversize answer; 1 when absent. MeteoAlarm then asks its short list, once. */
+  oversizeRequests?: number;
   make: () => { client: Client; call: () => Promise<unknown> };
 };
 
@@ -110,6 +112,7 @@ const TARGETS: Target[] = [
     tooLarge: 'MeteoAlarm response too large',
     redirect: 'MeteoAlarm API returned status 301',
     nearMiss: 'MeteoAlarm request failed',
+    oversizeRequests: 2,
     make: () => {
       const s = new MeteoAlarmService();
       return { client: clientOf(s), call: () => s.getWarnings('de') };
@@ -158,14 +161,14 @@ describe('upstream bounds: GeoMet, MeteoAlarm and NIFC failure mapping', () => {
   });
 
   describe.each(TARGETS)('$name', (target) => {
-    it('oversize: throws the fixed text after one request, never an empty answer', async () => {
+    it('oversize: throws the fixed text with no retry, never an empty answer', async () => {
       const { client, call } = target.make();
       const adapter = scriptAdapter(client, { oversize: true });
       const result = await settleRejection(call);
       expect(result).toBeInstanceOf(Error);
       expect((result as Error).message).toBe(target.tooLarge);
       expect((result as Error).message).not.toContain('maxContentLength');
-      expect(adapter.calls()).toBe(1);
+      expect(adapter.calls()).toBe(target.oversizeRequests ?? 1);
       if (target.errorName) {
         expect((result as Error).name).toBe(target.errorName);
         expect((result as { transient?: boolean }).transient).toBe(false);
