@@ -354,6 +354,26 @@ describe('a first national message marked AllClear', () => {
     expect(text).not.toContain('could not be loaded');
   });
 
+  it.each<[string, string, number]>([
+    ['different texts: the Cancel does not say which one it means, so both count', 'Headline other', 2],
+    ['equal texts: the Cancel ends both copies', 'Headline a', 0]
+  ])('two with one identity and %s', async (_name, secondHeadline, count) => {
+    serve('ph', { a: FIRST, b: FIRST, c: { msgType: 'Cancel', names: 'a' } });
+    // The second document has the identifier, sender and time of the first.
+    bodies.set(`${FOLDERS.ph[0]}b.xml`, capDoc('a', FIRST).replace('Headline a', secondHeadline));
+    const text = await alerts(service());
+    expect(mockGet).toHaveBeenCalledTimes(4);
+    expect(text).not.toContain('Headline');
+    if (count === 0) {
+      expect(text).toContain(ALL_CLEAR.ph);
+      expect(text).not.toContain('could not be loaded');
+    } else {
+      expect(text).toContain(`⚠️ *${count} alerts in the PAGASA-DOST feed could not be loaded and are not shown`);
+      expect(text).toContain(NONE_IN_FORCE);
+      expect(text).not.toContain('✅');
+    }
+  });
+
   it('beside a warning in force: that one prints, and the count', async () => {
     serve('ph', { a: FIRST, b: {} });
     const text = await alerts(service());
@@ -438,7 +458,7 @@ describe('a first national message marked AllClear', () => {
     // The shipped feed does not report the envelope, so this copy of it is strict.
     const strict = { ph: { ...NATIONAL_CAP_FEEDS.ph, strictIndexShape: true } };
 
-    it('gives the count and no error while it is in force, and the shape error after', async () => {
+    it('gives the count and no error while it is in force, then the shape error, then a new read', async () => {
       serve('ph', { a: { ...FIRST, expires: SOON } }, {}, UNQUIET_ATOM);
       const cap = service(strict);
       expectOnlyCounted(await alerts(cap));
@@ -446,6 +466,11 @@ describe('a first national message marked AllClear', () => {
       expect(reads(NATIONAL_CAP_FEEDS.ph.indexUrl)).toBe(1);
       clock = START_MS + 4 * MINUTE;
       await expect(cap.getWarnings('ph')).rejects.toThrow('PAGASA-DOST alert feed index has an unexpected shape');
+      // The list was kept while the message counted, and it is dropped with the refusal.
+      expect(reads(NATIONAL_CAP_FEEDS.ph.indexUrl)).toBe(1);
+      serve('ph', { b: {} });
+      expect(await alerts(cap)).toContain('**Headline:** Headline b');
+      expect(reads(NATIONAL_CAP_FEEDS.ph.indexUrl)).toBe(2);
     });
   });
 
@@ -461,5 +486,17 @@ describe('a first national message marked AllClear', () => {
     const logged = JSON.stringify(logSpies.map(spy => spy.mock.calls));
     expect(logged).not.toContain('Headline');
     expect(logged).not.toContain('marker-7731');
+  });
+
+  it('the warn has the number of first messages, not 1 and not the whole total', async () => {
+    serve('ph', { a: FIRST, b: FIRST, c: {} });
+    bodies.set(`${FOLDERS.ph[0]}c.xml`, 'not a CAP document');
+    const result = await service().getWarnings('ph');
+    expect(result.warnings).toEqual([]);
+    expect(result.unavailableCount).toBe(3);
+    expect(result.documentOutcomes).toEqual({ loaded: 2, unusable: 1, refused: 0, unreachable: 0, unsettled: 0 });
+    expect(warnsFor('first-all-clear')).toEqual([
+      { country: 'ph', count: 2, reason: 'first-all-clear', securityEvent: true }
+    ]);
   });
 });
