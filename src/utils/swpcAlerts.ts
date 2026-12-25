@@ -61,7 +61,7 @@ import {
 export const SWPC_ALERTS_MAX_MESSAGES = 600;
 /** A `message` longer than this is not read. */
 export const SWPC_ALERTS_MAX_MESSAGE_CHARS = 8_192;
-/** Rendered rows per list; the in-effect set itself is never trimmed. */
+/** Rendered rows per list, plus one for each `kept` warning; the in-effect set itself is never trimmed. */
 export const SWPC_ALERTS_MAX_LIST_ROWS = 10;
 /** Alerts and summaries are listed when issued within this window before `nowMs`. */
 export const SWPC_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -195,6 +195,12 @@ export interface SwpcInEffect {
    * always sets it.
    */
   upcoming?: SwpcWarning[];
+  /**
+   * How many of `warnings` and of `upcoming` a later message names, or have only their last minute
+   * left, and are listed all the same. Each adds a row to its list, so it never pushes out another
+   * warning. Absent when both are 0.
+   */
+  kept?: { warnings: number; upcoming: number };
   unreadable: SwpcUnreadable[];
   /** Alerts and summaries not cancelled, and alert/summary cancellations, issued in the last 24 h. */
   recent: Array<SwpcEvent | SwpcCancel>;
@@ -538,6 +544,13 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
   const inEffectWarnings = standing.filter((w) => w.validFromMs <= nowMs && nowMs < w.endMs + MINUTE_MS);
   const upcoming = standing.filter((w) => w.validFromMs > nowMs);
 
+  // Listed although an extension or a cancellation names its serial, or its named end has passed.
+  const isKept = (w: SwpcWarning): boolean =>
+    nowMs > w.endMs ||
+    cancelsOf(w).length > 0 ||
+    (extensionsOf.get(idKey(w.code, w.serial)) ?? []).some((e) => e.serial !== w.serial || issuedAfter(e, w));
+  const kept = { warnings: inEffectWarnings.filter(isKept).length, upcoming: upcoming.filter(isKept).length };
+
   let latest: SwpcWatch | undefined;
   for (const w of watches) {
     if (latest === undefined || laterWatch(w, latest)) latest = w;
@@ -571,6 +584,7 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
     watchUnreadableNewer,
     warnings: inEffectWarnings,
     upcoming,
+    ...(kept.warnings + kept.upcoming > 0 ? { kept } : {}),
     unreadable,
     recent,
     newestIssueMs: log.newestIssueMs
@@ -585,9 +599,11 @@ function zulu(ms: number): string {
   return formatZulu(ms) ?? 'an unknown time';
 }
 
-function capped(items: string[]): string[] {
-  if (items.length <= SWPC_ALERTS_MAX_LIST_ROWS) return items;
-  return [...items.slice(0, SWPC_ALERTS_MAX_LIST_ROWS), `- and ${items.length - SWPC_ALERTS_MAX_LIST_ROWS} more`];
+/** At most `SWPC_ALERTS_MAX_LIST_ROWS` rows and `extraRows`, then the count of the rest. */
+function capped(items: string[], extraRows = 0): string[] {
+  const rows = SWPC_ALERTS_MAX_LIST_ROWS + extraRows;
+  if (items.length <= rows) return items;
+  return [...items.slice(0, rows), `- and ${items.length - rows} more`];
 }
 
 function watchDayText(day: SwpcWatchDay): string {
@@ -635,7 +651,8 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
         ...capped(
           v.warnings.map(
             (w) => `- Valid ${zulu(w.validFromMs)} to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
-          )
+          ),
+          v.kept?.warnings
         )
       );
     } else if (!warningUnreadable) {
@@ -650,7 +667,8 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
           ...capped(
             upcoming.map(
               (w) => `- Starts ${zulu(w.validFromMs)}, valid to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
-            )
+            ),
+            v.kept?.upcoming
           )
         ].join('\n')
       );

@@ -1189,6 +1189,63 @@ describe('swpcInEffect — a warning stays listed until its own end', () => {
     });
   });
 
+  describe('a warning that is kept never takes the row of another', () => {
+    /** `count` other warnings, each with a later start than the one before it. */
+    const others = (count: number, hour: number): SwpcAlertEntry[] =>
+      Array.from({ length: count }, (_, i) => {
+        const start = T(`${String(hour).padStart(2, '0')}${String(i).padStart(2, '0')}`);
+        return warning('WARK05', 200 + i, T('0000'), start, T('2000'), `WARNING: Other ${i}`);
+      });
+    const rows = (entries: SwpcAlertEntry[], nowMs: number, heading: string): string[] => {
+      const text = render(parseSwpcAlerts(entries), nowMs);
+      return text.slice(text.indexOf(heading)).split('\n\n')[0].split('\n').slice(1);
+    };
+    const IN_EFFECT = '**Warnings in effect:**';
+    const COMING = '**Warnings issued, not started yet:**';
+
+    it('an original beside ten others: eleven rows and no count', () => {
+      const list = rows([later, first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(11);
+      expect(list[0]).toContain('- Valid 2026-12-25 00:00Z to 2026-12-25 12:00Z');
+      expect(list[10]).toContain('WARNING: Other 9');
+    });
+
+    it('beside twelve others, the rest is counted', () => {
+      const list = rows([later, first, ...others(12, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(12);
+      expect(list[10]).toContain('WARNING: Other 9');
+      expect(list[11]).toBe('- and 2 more');
+    });
+
+    it('with none kept, the limit is ten', () => {
+      const list = rows([first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(list).toHaveLength(11);
+      expect(list[10]).toBe('- and 1 more');
+    });
+
+    it('a correction under its own serial is not a kept one', () => {
+      const fixed = extension('WARK04', 100, T('0100'), 100, T('0000'), T('1200'));
+      expect(rows([fixed, first, ...others(10, 5)], at(7), IN_EFFECT)[10]).toBe('- and 1 more');
+    });
+
+    it('a warning issued again after its cancellation, and one in its last minute', () => {
+      const again = warning('WARK04', 100, T('0400'), T('0400'), T('1200'));
+      const issuedAgain = rows([again, cxl(102, T('0300'), 100), first, ...others(10, 5)], at(7), IN_EFFECT);
+      expect(issuedAgain).toHaveLength(11);
+      expect(issuedAgain[10]).toContain('WARNING: Other 9');
+      const lastMinute = rows([first, ...others(10, 5)], at(12, 0, 20), IN_EFFECT);
+      expect(lastMinute).toHaveLength(11);
+      expect(lastMinute[10]).toContain('WARNING: Other 9');
+    });
+
+    it('the same in the list of those to come', () => {
+      const original = warning('WARK04', 100, T('0000'), T('0800'), T('1200'));
+      const list = rows([later, original, ...others(9, 9)], at(7), COMING);
+      expect(list).toHaveLength(11);
+      expect(list[10]).toContain('(extended)');
+    });
+  });
+
   describe('the last minute', () => {
     it.each([
       ['at the named minute', at(12), [100]],
