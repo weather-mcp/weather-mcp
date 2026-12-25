@@ -202,6 +202,7 @@ All free, all public, no authentication required:
 | [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
 | [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
+| [GeoNames](https://www.geonames.org/) cities500 | Time zones of border towns, simplified (a table in the package; no request is made) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Global |
 
 Open-Meteo allows 10,000 requests/day for non-commercial use; caching keeps typical AI usage far below that. Please respect the upstream providers' fair-use terms.
 
@@ -277,6 +278,8 @@ npm run build
 Then point your MCP client at `node /absolute/path/to/weather-mcp/dist/index.js`.
 
 Requires Node.js 22.7.0 or newer, except for the Claude Desktop file and the Docker image above, which need no separate Node.js install (the image needs Docker or Podman). No API keys, tokens, or accounts needed — see [Optional API keys](#optional-api-keys) for the four that add optional extras, and [Optional dependency](#optional-dependency) if you want a smaller install.
+
+Clock rules come with Node.js. Node.js 22.23.5, 24.24.0 and newer know the changes of 2026 in western Canada and Morocco. On an older one the server corrects the present time there, and past dates can still be one hour off.
 
 ### Works with
 

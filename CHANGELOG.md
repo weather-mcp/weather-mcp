@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The clock of border towns.** About 1,400 towns near a time zone border, among them Ciudad Juárez, Dandong, Jayapura and Dili, had the clock of the neighbour in some answers, such as airport reports, river levels, fires and past weather. They now have their own. So have Saint-Pierre and Miquelon, Danmarkshavn, Yuma, Ceuta and Cochrane in Chile. In Saint-Pierre and Danmarkshavn past weather also refused today's date as a future one just after midnight.
+- **Places that changed their clock rules in 2026.** Havana, and on an older Node.js also Vancouver, Edmonton, Winnipeg and Morocco, had times one hour off: today's date was refused just after midnight, an hourly forecast began with an hour that was over, and twilight and moon times did not fit the sunrise. They now have the present clock. Where Node.js does not know the new rule, such a time reads `GMT-7` in place of `PST`.
+
 ## [1.102.5] - 2026-12-24
 
 ### Changed

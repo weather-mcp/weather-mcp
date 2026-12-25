@@ -2564,6 +2564,8 @@ every place where the date has not begun, inside and outside the US:
 Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).
 ```
 
+On a Node with older time zone data the text can name an offset, such as `(-07:00)` for Vancouver, in place of a zone.
+
 Ask for a date that has begun there. In a US evening tomorrow's date is still accepted as `end_date`, and
 the rows end now.
 
