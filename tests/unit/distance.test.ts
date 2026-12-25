@@ -133,6 +133,39 @@ describe('Distance Calculation Utilities', () => {
       expect(distance).toBeCloseTo(20015, -2);
     });
 
+    it('gives every pair of exactly opposite points half the circumference, never NaN', () => {
+      let seed = 20261225;
+      const random = (): number => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+      const points: Array<[number, number]> = [[50.06, -1.5]]; // NaN before the clamp
+      while (points.length < 1000) {
+        points.push([Math.round(random() * 18000 - 9000) / 100, Math.round(random() * 18000) / 100 - 180]);
+      }
+      for (const [lat, lon] of points) {
+        expect(Math.abs(calculateDistance(lat, lon, -lat, lon + 180) - 20015.087)).toBeLessThan(0.01);
+      }
+    });
+
+    it('is equal to the last bit to the formula without the clamp, for ordinary pairs', () => {
+      const unclamped = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+        const dLat = ((lat2 - lat1) * Math.PI) / 180;
+        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 6371 * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      };
+      const pairs: Array<[number, number, number, number]> = [
+        [47.6062, -122.3321, 47.6062, -122.3321], [47.6062, -122.3321, 48.0562, -122.3321], [40.7128, -74.006, 34.0522, -118.2437],
+        [51.5074, -0.1278, -33.8688, 151.2093], [0, 0, 0, 179.99], [90, 0, -90, 0], [-36.85, 174.76, 64.15, -21.94], [10, 179.9, 10, -179.9]
+      ];
+      for (const pair of pairs) {
+        expect(calculateDistance(...pair)).toBe(unclamped(...pair));
+      }
+    });
+
     it('should handle small distances accurately', () => {
       // Two points ~1 km apart
       const lat1 = 40.7128;

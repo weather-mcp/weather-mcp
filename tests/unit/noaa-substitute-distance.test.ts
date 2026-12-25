@@ -393,13 +393,13 @@ describe('NOAA substitute station: the note and its distance', () => {
     ]);
   });
 
-  it('leaves the distance out when it is not a finite number (case 17)', async () => {
-    // Exactly opposite the request: rounding makes the haversine result NaN.
+  it('gives a distance for a station exactly opposite the request (case 17)', async () => {
+    // Half the circumference. Rounding once made the haversine result NaN here.
     const opposite = { ...BRAVO, geometry: { type: 'Point', coordinates: [103, -38.01] } };
-    for (const units of [{}, METRIC]) {
+    for (const [units, distance] of [[{}, '12436.8 mi'], [METRIC, '20015.1 km']] as const) {
       const { text } = await render([ALPHA, opposite], { latitude: 38.01, longitude: -77, ...units });
       expect(substitutionLines(text)).toEqual([
-        '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB) instead.*',
+        `*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB), ${distance} from the requested point, instead.*`,
       ]);
     }
   });

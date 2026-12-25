@@ -47,8 +47,8 @@ const OPPOSITE_POINT_KM = Math.PI * 6371;
 type Vertex = readonly [lon: number, lat: number];
 
 /**
- * `calculateDistance`, always a number. For exactly opposite points rounding can make it NaN,
- * and a NaN in a `Math.min` would hide every nearer edge of the fire.
+ * `calculateDistance`, always a number. It is one for every finite position; this is a second
+ * guard, because a NaN in a `Math.min` would hide every nearer edge of the fire.
  */
 function kmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const km = calculateDistance(lat1, lon1, lat2, lon2);
