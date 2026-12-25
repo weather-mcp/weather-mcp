@@ -7,7 +7,7 @@
  * unit tests check the values of the waits; here two private fields shorten them.
  *
  * Each case builds its own `BlitzortungService`, which reads `BLITZORTUNG_MQTT_URL` when it is
- * constructed. Real timers: about 3 s of waits, one reconnect of 5 s and one collection window of
+ * constructed. Real timers: about 10 s of waits, one reconnect of 5 s and one collection window of
  * 10 s. A timer can be late and is never early, so each wait has a lower limit only.
  */
 
@@ -122,12 +122,13 @@ it('tries again with doubling waits while the server is unavailable, and recover
   expect(mostOpen()).toBe(1);
 }, TIMEOUT_MS);
 
+// Longer than the usual 5 s, so a client that read the old value is seen
 it('waits the longest time at once after a refused login (code 5)', async () => {
-  const { service, connects, gaps, mostOpen } = await setup([5], 200, 1_500);
+  const { service, connects, gaps, mostOpen } = await setup([5], 200, 7_000);
 
   await service.getLightningStrikes(...PLACE, 60);
   await until('the second connection', 15_000, () => connects.length === 2);
 
-  expect(gaps()[0]).toBeGreaterThanOrEqual(1_350);
+  expect(gaps()[0]).toBeGreaterThanOrEqual(6_300);
   expect(mostOpen()).toBe(1);
 }, TIMEOUT_MS);

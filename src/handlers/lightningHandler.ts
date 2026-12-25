@@ -280,9 +280,18 @@ function levelScopeLine(response: LightningActivityResponse): string | null {
     ...(outside.outsideWindow ? [`${timeWindow} minutes`] : []),
     ...(outside.outsideRadius ? [`${searchRadius} km`] : [])
   ].join(' and ');
+  // Rounded to a tenth, a strike just outside a limit can read as on it or inside it. Then the relation
+  // is put in words, so the line never contradicts itself.
+  const shownDistance = displayValue(outside.distance, 1);
+  const shownMinutes = displayValue(outside.minutesAgo, 1);
+  const distance = outside.outsideRadius && shownDistance <= searchRadius
+    ? `just beyond ${searchRadius}`
+    : shownDistance.toFixed(1);
+  const minutes = outside.outsideWindow && shownMinutes <= timeWindow
+    ? `just over ${timeWindow}`
+    : shownMinutes.toFixed(1);
   return (
-    `*${scope}Its nearest strike, ${displayValue(outside.distance, 1).toFixed(1)} km away and ` +
-    `${outside.minutesAgo.toFixed(1)} minutes ago, is outside the requested ${limits}, so the statistics ` +
+    `*${scope}Its nearest strike, ${distance} km away and ${minutes} minutes ago, is outside the requested ${limits}, so the statistics ` +
     'and the list below leave it out.*'
   );
 }
@@ -330,7 +339,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     lookbackMinutes > timeWindow && s.timestamp.getTime() < requestCutoff;
   const isOutsideRadius = (s: LightningStrike): boolean =>
     safetyRadius > radius && s.distance != null && s.distance > radius;
-  const strikes = safetyStrikes.filter(s => !isOutsideWindow(s) && !isOutsideRadius(s));
+  const strikes = lookbackMinutes > timeWindow || safetyRadius > radius
+    ? safetyStrikes.filter(s => !isOutsideWindow(s) && !isOutsideRadius(s))
+    : safetyStrikes;
 
   // Calculate statistics
   const statistics = calculateStatistics(strikes, radius, timeWindow);
