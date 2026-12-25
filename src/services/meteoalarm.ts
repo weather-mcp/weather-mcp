@@ -10,7 +10,7 @@
  * Two sources:
  * - 37 countries: the JSON feed, one request for the whole country. When it is too slow or too large, and
  *   for no other failure, the short list of the country stands in (`getFeedOrShortList`): on 2026-12-24 the
- *   Swiss feed needed more than the 30 s it has, on some calls, while its list and documents came in seconds.
+ *   Swiss feed took 15.7 s of the 30 s it has, while its list and documents came in seconds.
  * - The Netherlands (`source: 'atom'`): MeteoAlarm's short Atom list
  *   (`/feeds/meteoalarm-legacy-atom-netherlands`) and the CAP documents that it names. On 2026-12-24 the
  *   Dutch JSON feed was 38,093,116 bytes and took 67 s, over the 30 s limit, so every call failed. 17,022 of
@@ -95,7 +95,7 @@ import {
   type MeteoAlarmListedDocument
 } from '../utils/meteoAlarmIndex.js';
 import { sharedPull } from '../utils/sharedPull.js';
-import { backoffFitsToolBudget } from '../utils/toolBudget.js';
+import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
   baseURL?: string;
@@ -374,8 +374,6 @@ const METEOALARM_MAX_RESPONSE_BYTES = 68 * 1024 * 1024;
 
 /** Most documents read for one short list; the largest named 91 on 2026-12-24. The rest are counted. */
 const MAX_LIST_DOCUMENTS = 200;
-/** Fewest places in the document cache, which the lists of all countries share: five full lists. */
-const DOCUMENT_CACHE_MIN_ENTRIES = 1_000;
 /** Documents requested at a time. */
 const DOCUMENT_CONCURRENCY = 6;
 /** Longest time for one document, in ms. */
@@ -388,10 +386,16 @@ const DOCUMENT_START_LIMIT_MS = 20_000;
 /** The short list of a country is asked when its full feed has run this long, beside the running request. */
 export const LIST_START_AFTER_MS = 20_000;
 /**
- * The longest that a call waits for the short list, counted from its start. Together 50 s, inside the 55 s
- * tool budget, also when the list needs its retries. Like each limit of `sharedPull`, it holds inside a tool call.
+ * The longest that a call waits for the short list, counted from the moment it asks. Together 40 s, so that the
+ * later sections of `get_weather_summary` keep some of the 55 s tool budget. Like each limit of `sharedPull`, it
+ * holds inside a tool call.
  */
-export const LIST_WAIT_LIMIT_MS = 30_000;
+export const LIST_WAIT_LIMIT_MS = 20_000;
+/**
+ * The documents of a list that stands in for a feed end this long after the refresh began, also the one that
+ * hangs, so that the call still gets those that were read.
+ */
+const STAND_IN_READ_LIMIT_MS = LIST_WAIT_LIMIT_MS - 1_000;
 
 /** The one timeout text, also for a caller whose tool budget ends while it waits for a shared refresh. */
 const TIMEOUT_TEXT = 'MeteoAlarm request timed out';
@@ -403,8 +407,10 @@ type DocumentResult = MeteoAlarmWarning | RequestFault | 'unsettled';
 /** What became of the full feed. */
 type FeedOutcome = { ok: true; warnings: MeteoAlarmWarningList } | { ok: false; error: unknown };
 
-/** The calls that wait for one short list which stands in for a full feed; the last to leave stops its requests. */
+/** The calls that wait for one refresh of a list which stands in for a full feed; the last to leave stops it. */
 interface ListReaders {
+  /** The refresh in `listRefreshes`. No two have the same key, so a stopped one is never joined. */
+  pullKey: string;
   count: number;
   stop: AbortController;
 }
@@ -420,6 +426,7 @@ export class MeteoAlarmService {
   /** The refreshes of the short lists that are running, joined only through `sharedPull`. */
   private listRefreshes = new Map<string, Promise<unknown>>();
   private listReaders = new Map<string, ListReaders>();
+  private listGeneration = 0;
   private baseURL: string;
   private timeout: number;
   private maxRetries = 3;
@@ -433,8 +440,11 @@ export class MeteoAlarmService {
     this.baseURL = baseURL;
     this.timeout = timeout;
     this.cache = new Cache(CacheConfig.maxSize);
-    // Places for the documents of several lists, or a small CACHE_MAX_SIZE would read them all again (G311).
-    this.documentCache = new Cache(Math.max(CacheConfig.maxSize, DOCUMENT_CACHE_MIN_ENTRIES));
+    // A place for each document of a full list of every country. The cache carries the progress of a list that
+    // needs more than one call, and with fewer places the other countries would push it out (G311).
+    this.documentCache = new Cache(
+      Math.max(CacheConfig.maxSize, Object.keys(COUNTRY_FEEDS).length * MAX_LIST_DOCUMENTS)
+    );
 
     this.client = axios.create({
       baseURL,
@@ -487,21 +497,27 @@ export class MeteoAlarmService {
     }
 
     const cacheKey = Cache.generateKey('meteoalarm', countryCode);
-    if (CacheConfig.enabled) {
-      const cached = this.cache.get(cacheKey) as MeteoAlarmWarningList | undefined;
-      // Only a short list has `listUpdated`; its age limit also ends the copy kept here.
-      const outdated =
-        cached?.listUpdated !== undefined && isMeteoAlarmIndexStale(cached.listUpdated, new Date());
-      if (cached && !outdated) {
-        logger.info('MeteoAlarm cache hit', { country: countryCode });
-        return this.readView(cached, new Date(), countryCode);
-      }
+    const kept = this.keptView(countryCode, cacheKey);
+    if (kept) {
+      return kept;
     }
 
     if (feed.source === 'atom') {
       return this.getShortListWarnings(countryCode, feed, cacheKey);
     }
     return this.getFeedOrShortList(countryCode, feed, cacheKey);
+  }
+
+  /** The answer from the list kept under the country's own key, or `undefined`. @private */
+  private keptView(countryCode: string, cacheKey: string): MeteoAlarmWarningList | undefined {
+    const cached = CacheConfig.enabled ? (this.cache.get(cacheKey) as MeteoAlarmWarningList | undefined) : undefined;
+    const now = new Date();
+    // Only a short list has `listUpdated`; its age limit also ends the copy kept here.
+    if (!cached || (cached.listUpdated !== undefined && isMeteoAlarmIndexStale(cached.listUpdated, now))) {
+      return undefined;
+    }
+    logger.info('MeteoAlarm cache hit', { country: countryCode });
+    return this.readView(cached, now, countryCode);
   }
 
   /**
@@ -512,9 +528,9 @@ export class MeteoAlarmService {
    * `LIST_START_AFTER_MS`, or at once when the feed ends sooner in one of the two errors with `feedTooSlow`.
    * Any other error of the feed is the answer. When the list does not help, the feed's own error stands, as
    * the same object: the list failed, was late, is over 3 hours old by now, or named warnings of which none
-   * could be read.
+   * could be read. A full feed that another call has kept meanwhile goes before the list.
    *
-   * No request of the list goes on after the last call that waits for it has its answer (`joinShortList`).
+   * No request of the list goes on after the last call has stopped waiting for it (`joinShortList`).
    * @private
    */
   private async getFeedOrShortList(
@@ -541,7 +557,14 @@ export class MeteoAlarmService {
       if (outcome.ok) {
         return outcome.warnings;
       }
-      const standIn = isTooSlow(outcome.error) ? await list : undefined;
+      if (!isTooSlow(outcome.error)) {
+        throw outcome.error;
+      }
+      const standIn = await list;
+      const kept = this.keptView(countryCode, cacheKey);
+      if (kept) {
+        return kept;
+      }
       // Judged now, not when the list arrived: a warning may have ended, and the list may be too old (G6).
       const now = new Date();
       if (standIn?.listUpdated === undefined || isMeteoAlarmIndexStale(standIn.listUpdated, now)) {
@@ -562,10 +585,12 @@ export class MeteoAlarmService {
   /**
    * The short list of a country that has a full feed: a kept one, or one refresh that calls at the same time
    * share. It is kept under a key of its own, never the country's, so the next call asks for the full feed
-   * first. `list` never rejects: `undefined` when it failed or did not come within `LIST_WAIT_LIMIT_MS`.
+   * first. `list` never rejects: `undefined` when it failed or did not come within `LIST_WAIT_LIMIT_MS` or the
+   * tool budget.
    *
-   * Each call must `leave()` when it has its answer. The last one ends the requests that still run; the
-   * documents that were read stay in their cache.
+   * A call leaves once: when its wait for the list ends, or when it calls `leave()` because the full feed
+   * decided. The last to leave ends the requests that still run, and the next call starts a refresh of its
+   * own; the documents that were read stay in their cache.
    * @private
    */
   private joinShortList(
@@ -578,29 +603,45 @@ export class MeteoAlarmService {
       return { list: Promise.resolve(kept), leave: () => undefined };
     }
 
-    const readers = this.listReaders.get(cacheKey) ?? { count: 0, stop: new AbortController() };
+    const readers = this.listReaders.get(cacheKey) ?? {
+      pullKey: `${cacheKey}#${++this.listGeneration}`,
+      count: 0,
+      stop: new AbortController()
+    };
     this.listReaders.set(cacheKey, readers);
     readers.count++;
     const { signal } = readers.stop;
-    const list = sharedPull(
-      this.listRefreshes,
-      cacheKey,
-      (): Promise<MeteoAlarmWarningList | undefined> => this.refreshShortList(countryCode, feed, cacheKey, signal),
-      () => undefined,
-      LIST_WAIT_LIMIT_MS
-    ).catch((error: unknown) => {
-      if (!signal.aborted) {
-        logger.warn('MeteoAlarm list not available', { country: countryCode, ...describeErrorForLogging(error) });
-      }
-      return undefined;
-    });
+    let waiting = true;
     const leave = (): void => {
+      if (!waiting) {
+        return;
+      }
+      waiting = false;
       readers.count--;
       if (readers.count === 0) {
         this.listReaders.delete(cacheKey);
         readers.stop.abort();
       }
     };
+
+    // The clock is read when the list settles: no timer can fire while its XML is being parsed (G293).
+    const remaining = remainingToolBudgetMs();
+    const deadline = remaining === undefined ? Infinity : performance.now() + Math.min(remaining, LIST_WAIT_LIMIT_MS);
+    const list = sharedPull(
+      this.listRefreshes,
+      readers.pullKey,
+      (): Promise<MeteoAlarmWarningList | undefined> => this.refreshShortList(countryCode, feed, cacheKey, signal),
+      () => undefined,
+      LIST_WAIT_LIMIT_MS
+    )
+      .then(value => (performance.now() > deadline ? undefined : value))
+      .catch((error: unknown) => {
+        if (!signal.aborted) {
+          logger.warn('MeteoAlarm list not available', { country: countryCode, ...describeErrorForLogging(error) });
+        }
+        return undefined;
+      })
+      .finally(leave);
     return { list, leave };
   }
 
@@ -681,7 +722,9 @@ export class MeteoAlarmService {
    * Whatever was not read is in `unreadableCount`. Only a list with nothing unread is kept, so the next call
    * asks for the list and for what is missing. Expiry is judged on each read, never before the write (G6).
    *
-   * After `signal` nothing more is requested or kept, and the refresh rejects.
+   * `signal` is given for a list that stands in for a full feed. After it nothing more is requested or kept,
+   * and the refresh rejects. Such a list is read in `STAND_IN_READ_LIMIT_MS`, and a warning that it does not
+   * name is not shown: it would take the place of the feed's error with nothing of the list read.
    * @private
    */
   private async refreshShortList(
@@ -691,6 +734,8 @@ export class MeteoAlarmService {
     signal?: AbortSignal
   ): Promise<MeteoAlarmWarningList> {
     const startedAt = performance.now();
+    const timeLeft = (): number =>
+      (signal ? STAND_IN_READ_LIMIT_MS : DOCUMENT_START_LIMIT_MS) - (performance.now() - startedAt);
     logger.info('MeteoAlarm list fetch', { country: countryCode, slug: feed.slug });
     const index = await this.fetchIndex(countryCode, feed, signal);
 
@@ -704,9 +749,12 @@ export class MeteoAlarmService {
     let next = 0;
     const readNext = async (): Promise<void> => {
       // The clock is read before each start: a timer cannot fire while a document is being parsed (G293).
-      while (next < missing.length && performance.now() - startedAt < DOCUMENT_START_LIMIT_MS) {
+      while (next < missing.length && timeLeft() > 0) {
         const position = missing[next++];
-        results[position] = await this.fetchDocument(wanted[position], signal);
+        results[position] = await this.fetchDocument(
+          wanted[position],
+          signal && { signal, timeout: Math.ceil(timeLeft()) }
+        );
       }
     };
     await Promise.all(Array.from({ length: Math.min(DOCUMENT_CONCURRENCY, missing.length) }, readNext));
@@ -717,13 +765,14 @@ export class MeteoAlarmService {
     let notTheOneNamed = 0;
     results.forEach((result, position) => {
       const record = typeof result === 'object' ? result : kept[position];
-      if (record !== undefined) {
+      const { identifiers } = wanted[position];
+      if (record !== undefined && (!signal || identifiers.includes(record.identifier))) {
         records.push(record);
       }
       if (typeof result === 'object') {
         const unproven = unprovenEntries(result, wanted[position]);
         notTheOneNamed += unproven;
-        loaded += unproven < wanted[position].identifiers.length ? 1 : 0;
+        loaded += unproven < identifiers.length ? 1 : 0;
       }
     });
     const count = (fault: DocumentResult): number => results.filter(result => result === fault).length;
@@ -804,13 +853,20 @@ export class MeteoAlarmService {
    * not the document the list names.
    * @private
    */
-  private async fetchDocument(document: MeteoAlarmListedDocument, signal?: AbortSignal): Promise<DocumentResult> {
+  private async fetchDocument(
+    document: MeteoAlarmListedDocument,
+    standIn?: { signal: AbortSignal; timeout: number }
+  ): Promise<DocumentResult> {
     const { pathname, search } = new URL(document.url);
     let body: unknown;
     try {
       const response = await this.client.get<unknown>(
         `${pathname.slice(METEOALARM_DOCUMENT_ROOT.length)}${search}`,
-        textRequest(MAX_DOCUMENT_BYTES, Math.min(this.timeout, DOCUMENT_TIMEOUT_MS), signal)
+        textRequest(
+          MAX_DOCUMENT_BYTES,
+          Math.min(this.timeout, DOCUMENT_TIMEOUT_MS, standIn?.timeout ?? Infinity),
+          standIn?.signal
+        )
       );
       body = response.data;
     } catch (error) {

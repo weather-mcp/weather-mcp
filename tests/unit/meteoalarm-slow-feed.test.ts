@@ -150,7 +150,7 @@ describe('the full feed decides', () => {
   });
 
   it('a call that still waits keeps the list when another has its answer', async () => {
-    const replies: Replies = { ...made(['a']), [LIST]: after(9_000, shortList(['a'], UPDATED, SWISS)), [FEED]: after(24_000, FEED_BODY) };
+    const replies: Replies = { ...made(['a']), [LIST]: after(9_000, shortList(['a'], UPDATED, SWISS)), [FEED]: { status: 404, delay: 24_000 } };
     const x = swiss(replies);
     const first = start(x);
     await pass(2_000);
@@ -158,7 +158,8 @@ describe('the full feed decides', () => {
     replies[FEED] = HANGS;
     const second = start(x);
     await pass(22_000);
-    expect(events(first)).toEqual(['From the feed']);
+    expect(first.at).toBe(24_000);
+    expect(first.error).toBeDefined();
     await pass(8_000);
     expect(second.at).toBe(30_000);
     expect(events(second)).toEqual(['Wind a']);
@@ -358,33 +359,45 @@ describe('the first error stands when the list does not help', () => {
 describe('time limits', () => {
   it('fit in the tool budget together', () => {
     expect(LIST_START_AFTER_MS).toBe(20_000);
-    expect(LIST_WAIT_LIMIT_MS).toBe(30_000);
+    expect(LIST_WAIT_LIMIT_MS).toBe(20_000);
     expect(LIST_START_AFTER_MS + LIST_WAIT_LIMIT_MS).toBeLessThan(TOOL_BUDGET_FLOOR_MS);
   });
 
-  it('waits at most 30 s for a list that keeps answering 503', async () => {
+  it('waits at most 20 s for a list that keeps answering 503', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(1);
     const x = swiss({ [FEED]: HANGS, [LIST]: { status: 503, delay: 9_500 } });
     const state = start(x);
-    await pass(49_999);
+    await pass(39_999);
     expect(state.at).toBeUndefined();
     await pass(1);
-    expect(state.at).toBe(50_000);
+    expect(state.at).toBe(40_000);
     expect(state.error).toMatchObject({ message: TIMED_OUT });
     const asked = x.paths().length;
     await pass(60_000);
     expect(x.paths()).toHaveLength(asked);
   });
 
-  it('waits at most 30 s for a list that takes 31 s', async () => {
-    // A service timeout of 45 s, so neither the feed nor the list is cut before.
+  it('a list that comes on its second try is used', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const replies: Replies = { ...made(['a']), [FEED]: HANGS, [LIST]: { status: 503, delay: 9_500 } };
+    const x = swiss(replies);
+    const state = start(x);
+    await pass(29_400);
+    replies[LIST] = made(['a'])[LIST];
+    await pass(5_000);
+    expect(events(state)).toEqual(['Wind a']);
+    expect(x.paths()).toEqual([FEED, LIST, LIST, `${FOLDER}a`]);
+  });
+
+  it('waits at most 20 s for a list that takes 21 s', async () => {
+    // A service timeout of 35 s, so neither the feed nor the list is cut before 35 s.
     const x = swiss(
-      { ...made(['a']), [FEED]: HANGS, [LIST]: after(31_000, shortList(['a'], UPDATED, SWISS)) },
-      { timeout: 45_000 }
+      { ...made(['a']), [FEED]: HANGS, [LIST]: after(21_000, shortList(['a'], UPDATED, SWISS)) },
+      { timeout: 35_000 }
     );
     const state = start(x);
-    await pass(50_000);
-    expectFeedError(state, 50_000);
+    await pass(40_000);
+    expectFeedError(state, 40_000);
     await pass(10_000);
     expect(x.paths()).toEqual([FEED, LIST]);
   });
@@ -408,13 +421,102 @@ describe('time limits', () => {
   });
 
   it('two calls at the same time: two feed requests, one list, each document once', async () => {
-    const x = swiss({ ...made(['a', 'b']), [FEED]: HANGS });
+    // The list takes 1 s, so both calls wait for it together and neither finds it kept.
+    const x = swiss({ ...made(['a', 'b']), [FEED]: HANGS, [LIST]: after(1_000, shortList(['a', 'b'], UPDATED, SWISS)) });
     const calls = [start(x), start(x)];
-    await pass(30_000);
+    await pass(20_500);
+    expect(x.paths()).toEqual([FEED, FEED, LIST]);
+    await pass(9_500);
     for (const call of calls) {
       expect(events(call)).toEqual(['Wind a', 'Wind b']);
     }
     expect(x.paths()).toEqual([FEED, FEED, LIST, `${FOLDER}a`, `${FOLDER}b`]);
+  });
+
+  it('a call never joins a list that nobody waits for any more', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    // The list of the first call fails 0.9 s before its wait ends, and would be tried again 0.1 s after that.
+    const replies: Replies = { [FEED]: HANGS, [LIST]: { status: 503, delay: LIST_WAIT_LIMIT_MS - 900 } };
+    const x = swiss(replies, { timeout: 120_000 });
+    const first = start(x, 'ch', 120_000);
+    await pass(LIST_START_AFTER_MS + LIST_WAIT_LIMIT_MS + 50);
+    expect(first.at).toBeUndefined();
+    Object.assign(replies, made(['a']), { [FEED]: TOO_LARGE });
+    const second = start(x, 'ch', 120_000);
+    await pass(100);
+    expect(events(second)).toEqual(['Wind a']);
+    expect(x.paths()).toEqual([FEED, LIST, FEED, LIST, `${FOLDER}a`]);
+    await pass(80_000);
+    expect(first.error).toMatchObject({ message: TIMED_OUT });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a call that asks in the moment of the stop starts a list of its own', async () => {
+    const x = swiss({ [LIST]: after(1_000, shortList([], UPDATED, SWISS)) });
+    interface Join { list: Promise<MeteoAlarmWarningList | undefined>; leave: () => void }
+    const service = x.service as unknown as { joinShortList: (country: string, feed: { slug: string }) => Join };
+    const first = service.joinShortList('ch', { slug: SWISS.slug });
+    await pass(500);
+    // The stopped refresh has not settled yet: nothing is awaited between the two.
+    first.leave();
+    const second = service.joinShortList('ch', { slug: SWISS.slug });
+    await pass(1_000);
+    expect(await first.list).toBeUndefined();
+    expect((await second.list)?.listUpdated).toBe(UPDATED);
+    expect(x.paths()).toEqual([LIST, LIST]);
+  });
+
+  it('a call whose wait has ended leaves only once, so the list goes on for the other', async () => {
+    // First call: its wait ends at 40 s and its feed at 41 s. The list comes at 42 s, in time for the second.
+    const x = swiss({ [FEED]: HANGS, [LIST]: after(22_000, shortList([], UPDATED, SWISS)) }, { timeout: 41_000 });
+    const first = start(x);
+    await pass(5_000);
+    const second = start(x);
+    await pass(41_000);
+    expect(first.at).toBe(41_000);
+    expect(first.error).toMatchObject({ message: TIMED_OUT });
+    expect(second.list?.listUpdated).toBe(UPDATED);
+    expect(x.paths()).toEqual([FEED, FEED, LIST]);
+  });
+
+  it.each([
+    ['the wait for the list', 120_000, LIST_WAIT_LIMIT_MS],
+    ['the budget of the call', 1_000, 1_000]
+  ])('a list whose parse runs past %s is not used', async (_label, budgetMs, limit) => {
+    const clock = performance.now.bind(performance);
+    let parse = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock() + parse);
+    // The parse blocks the server, so no timer can fire in it: only the clock moves.
+    const answerAfter = async (parseMs: number): Promise<Started> => {
+      parse = 0;
+      const x = swiss({ [FEED]: TOO_LARGE, [LIST]: after(limit - 100, shortList([], UPDATED, SWISS)) }, { timeout: 60_000 });
+      const service = x.service as unknown as { fetchIndex: (...args: unknown[]) => Promise<unknown> };
+      const real = service.fetchIndex.bind(service);
+      service.fetchIndex = async (...args) => {
+        const index = await real(...args);
+        parse = parseMs;
+        return index;
+      };
+      const state = start(x, 'ch', budgetMs);
+      await pass(limit - 100);
+      return state;
+    };
+    expect((await answerAfter(50)).list?.listUpdated).toBe(UPDATED);
+    expect((await answerAfter(2_000)).error).toMatchObject({ message: 'MeteoAlarm response too large' });
+  });
+
+  it('a document that hangs does not cost the ones that were read, however late the list came', async () => {
+    const x = swiss({
+      ...made(['a', 'b']),
+      [FEED]: TOO_LARGE,
+      [LIST]: after(12_000, shortList(['a', 'b'], UPDATED, SWISS)),
+      [`${FOLDER}b`]: HANGS
+    });
+    const state = start(x);
+    await pass(20_000);
+    expect(events(state)).toEqual(['Wind a']);
+    expect(state.list?.unreadableCount).toBe(1);
+    expect(state.at).toBeLessThan(20_000);
   });
 
   it('a list that was stopped is asked again by the next call, and works', async () => {
@@ -428,6 +530,65 @@ describe('time limits', () => {
     await pass(30_000);
     expect(events(state)).toEqual(['Wind a']);
   });
+});
+
+describe('a document that is not the one the list names', () => {
+  const OTHER = shortList([{ name: 'a', identifier: 'CH.other' }], UPDATED, SWISS);
+
+  it('fresh: the feed\'s error, and never that warning', async () => {
+    const state = start(swiss({ [FEED]: TOO_LARGE, [LIST]: OTHER, [`${FOLDER}a`]: capDocument('a') }));
+    await pass(0);
+    expectFeedError(state, 0, 'MeteoAlarm response too large');
+  });
+
+  it('kept from an earlier list, and not to be had again: the same', async () => {
+    const replies: Replies = { ...made(['a']), [FEED]: TOO_LARGE };
+    const x = swiss(replies);
+    const warm = start(x);
+    await pass(301_000);
+    expect(events(warm)).toEqual(['Wind a']);
+    Object.assign(replies, { [LIST]: OTHER, [`${FOLDER}a`]: { status: 500 } });
+    const state = start(x);
+    await pass(0);
+    expect(state.error).toMatchObject({ message: 'MeteoAlarm response too large' });
+  });
+
+  it('beside one that is: only the named one is shown, and the other counts as unread', async () => {
+    const entries = [{ name: 'a', identifier: 'CH.other' }, 'b'];
+    const x = swiss({ ...made(['a', 'b']), [FEED]: TOO_LARGE, [LIST]: shortList(entries, UPDATED, SWISS) });
+    const state = start(x);
+    await pass(0);
+    expect(events(state)).toEqual(['Wind b']);
+    expect(state.list?.unreadableCount).toBe(1);
+  });
+
+  it('a named one with an unreadable status is no evidence for an unrelated one', async () => {
+    const entries = [{ name: 'a', identifier: 'CH.other' }, 'b'];
+    const x = swiss({
+      ...made(['a', 'b']),
+      [FEED]: TOO_LARGE,
+      [LIST]: shortList(entries, UPDATED, SWISS),
+      [`${FOLDER}b`]: capDocument('b', { status: 'odd' })
+    });
+    const state = start(x);
+    await pass(0);
+    expectFeedError(state, 0, 'MeteoAlarm response too large');
+  });
+});
+
+it('uses the full feed that another call has kept meanwhile, not the short list', async () => {
+  const replies: Replies = { ...made(['a']), [FEED]: after(25_000, FEED_BODY) };
+  const x = swiss(replies);
+  const first = start(x);
+  await pass(5_000);
+  replies[FEED] = HANGS;
+  const second = start(x);
+  await pass(20_000);
+  expect(events(first)).toEqual(['From the feed']);
+  await pass(10_000);
+  expect(second.at).toBe(30_000);
+  expect(events(second)).toEqual(['From the feed']);
+  expect(second.list).not.toHaveProperty('listUpdated');
 });
 
 describe('what is kept', () => {
@@ -454,6 +615,42 @@ describe('what is kept', () => {
       expect(x.paths()).toEqual([FEED, LIST, `${FOLDER}a`]);
     }
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it.each([100, 1_000])('the progress of each of seven slow countries, with CACHE_MAX_SIZE=%d', async size => {
+    config.maxSize = size;
+    const names = Array.from({ length: 200 }, (_, i) => `d${i}`);
+    const replies: Replies = {};
+    const countries: Array<[string, ListCountry]> = [
+      ['ch', SWISS],
+      ['de', { slug: 'germany', code: 'DE' }],
+      ['es', { slug: 'spain', code: 'ES' }],
+      ['fr', { slug: 'france', code: 'FR' }],
+      ['it', { slug: 'italy', code: 'IT' }],
+      ['at', { slug: 'austria', code: 'AT' }],
+      ['gb', { slug: 'united-kingdom', code: 'UK' }]
+    ];
+    for (const [, place] of countries) {
+      Object.assign(replies, madeReplies(names, UPDATED, place), { [`/api/v1/warnings/feeds-${place.slug}`]: TOO_LARGE });
+      for (const name of names) {
+        replies[documentFolder(place) + name] = after(710, capDocument(name));
+      }
+    }
+    const x = swiss(replies);
+    const round = async (): Promise<Array<number | undefined>> => {
+      const read: Array<number | undefined> = [];
+      for (const [country] of countries) {
+        const state = start(x, country);
+        await pass(21_000);
+        read.push(state.list?.length);
+      }
+      return read;
+    };
+    for (const count of await round()) {
+      expect(count).toBeGreaterThan(100);
+      expect(count).toBeLessThan(200);
+    }
+    expect(await round()).toEqual([200, 200, 200, 200, 200, 200, 200]);
   });
 
   it('the documents of several countries, also with the smallest CACHE_MAX_SIZE', async () => {
