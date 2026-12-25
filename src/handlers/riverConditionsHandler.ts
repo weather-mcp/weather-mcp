@@ -770,6 +770,9 @@ async function formatNOAARiverConditions(
 const EA_SOURCE_LINE =
   '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)';
 
+/** The same line when a borehole's level is in the answer: that is no river level, and it can be hourly. */
+const EA_SOURCE_LINE_WITH_GROUNDWATER = '**Source:** Environment Agency water level observations';
+
 /**
  * How many gauges get their published typical range fetched, regardless of
  * `detail`.
@@ -910,6 +913,11 @@ function appendParagraph(output: string, paragraph: string): string {
   return `${output}${output.endsWith('\n\n') ? '' : '\n'}${paragraph}\n`;
 }
 
+/** Whether a listed level is a borehole's. Only such a station is listed by a `Groundwater` measure. */
+function isGroundwaterLevel({ selected }: EAUnnamedLevel): boolean {
+  return selected.qualifier === EA_GROUNDWATER_QUALIFIER;
+}
+
 /**
  * One station with no river name and its level. The line must be true when it is read alone, so it
  * says itself that the water is not known, or that a borehole's level is not a river level, and it
@@ -917,15 +925,16 @@ function appendParagraph(output: string, paragraph: string): string {
  * The name and the number come after our own words (G203).
  */
 function eaUnnamedStationLine(
-  { station, distanceKm, selected, unusableFirst }: EAUnnamedLevel,
+  entry: EAUnnamedLevel,
   prefs: UnitPreferences
 ): string {
+  const { station, distanceKm, selected, unusableFirst } = entry;
   const number = singleLineText(station.notation) ?? singleLineText(station.stationReference);
   const place =
     distanceKm === undefined
       ? 'position not known'
       : `${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away`;
-  const groundwater = selected.qualifier === EA_GROUNDWATER_QUALIFIER;
+  const groundwater = isGroundwaterLevel(entry);
   const quantity = groundwater
     ? 'Groundwater level'
     : selected.qualifier === 'Downstream Stage'
@@ -961,8 +970,12 @@ function appendUnnamedStations(
     output = appendParagraph(output, '## Level stations with no river name');
     output = appendParagraph(
       output,
-      'The Environment Agency gives no river name for these stations, so this tool cannot say which water ' +
-        'each one measures, and no level here is given as a river level. Some are at pumping stations, ' +
+      (listed.some(isGroundwaterLevel)
+        ? 'Groundwater levels are identified separately. For other stations the water body is not stated. ' +
+          'No level here is given as a river level. '
+        : 'The Environment Agency gives no river name for these stations, so this tool cannot say which water ' +
+          'each one measures, and no level here is given as a river level. ') +
+        'Some are at pumping stations, ' +
         `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. ` +
         'No level here is compared with a typical range, so none of them shows whether there is a flood.'
     );
@@ -1048,7 +1061,6 @@ async function formatEARiverConditions(
   let output = `# River Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Search Radius:** ${radius} km (${(radius * 0.621371).toFixed(1)} miles)\n`;
-  output += `${EA_SOURCE_LINE}\n\n`;
 
   // Both fetches propagate on failure — see the contract note above.
   const [stationsResult, readingsResult] = await Promise.all([
@@ -1058,6 +1070,7 @@ async function formatEARiverConditions(
 
   if (stationsResult.truncated) {
     // G8 — an incomplete list names no gauge and gives no count, and it is never "none".
+    output += `${EA_SOURCE_LINE}\n\n`;
     output += `**The Environment Agency returned more stations than this server reads, so this report `;
     output += `cannot name the nearest river gauges or count them.**\n\n`;
     output += `River gauges may be present within ${radius} km. That is not an all-clear: rivers here may `;
@@ -1088,6 +1101,7 @@ async function formatEARiverConditions(
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
   const { listed, notListed } = splitUnnamedStations(selection.stations, readings, now);
+  output += `${listed.some(isGroundwaterLevel) ? EA_SOURCE_LINE_WITH_GROUNDWATER : EA_SOURCE_LINE}\n\n`;
   const unnamed = summarizeUnnamedStations(notListed);
   const unnamedOptions = { radius, detail, prefs, besideNamed: withReadings.length > 0, readingsCut: readingsResult.truncated };
 

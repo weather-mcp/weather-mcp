@@ -303,6 +303,44 @@ describe('a groundwater station is not a river gauge', () => {
     expect(get.mock.calls.map(([url]) => url).filter((url) => /stations\/./.test(url)).map((url) => url.split('/').pop())).toEqual(['A']);
   });
 
+  describe('the source line and the introduction', () => {
+    const PRESENT_SOURCE = '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)\n\n';
+    const SOURCE = '**Search Radius:** 25 km (15.5 miles)\n**Source:** Environment Agency water level observations\n\n';
+    const START = '## Level stations with no river name\n\nGroundwater levels are identified separately. For other stations the water body is not stated. No level here is given as a river level. Some are at pumping stations, boreholes, reservoirs or the coast';
+    const END = 'No level here is compared with a typical range, so none of them shows whether there is a flood.\n\n';
+    const PRESENT_START = 'The Environment Agency gives no river name for these stations, so this tool cannot say';
+    const level = (id: string): Sent => raw(id, [measure('Stage', 1)], {});
+
+    it.each([
+      ['alone', [borehole('B')], '. '],
+      ['beside a river gauge', [borehole('B'), river('A')], ', and one can stand beside a gauge listed above and measure from a different zero. '],
+      ['past the five lines shown', [...['1', '2', '3', '4', '5'].map(level), borehole('B', AT_23_7)], '. ']
+    ])('fit a listed borehole: %s', async (_name, sent, middle) => {
+      const text = await report(sent);
+      expect(text).toContain(SOURCE);
+      expect(text).toContain(`${START}${middle}${END}`);
+      expect(text).not.toContain('15-minute');
+      expect(text).not.toContain(PRESENT_START);
+    });
+
+    it.each([
+      ['a station that is no borehole', [level('U')]],
+      ['a borehole with no current level', [level('U'), borehole('B', {}, [measure('Groundwater', 9, 'mAOD', 361)])]],
+      ['a borehole outside the radius', [level('U'), borehole('B', AT_31_5)]]
+    ])('stay as they were for %s', async (_name, sent) => {
+      const text = await report(sent);
+      expect(text).toContain(PRESENT_SOURCE);
+      expect(text).toContain(`## Level stations with no river name\n\n${PRESENT_START}`);
+      expect(text).not.toContain('identified separately');
+    });
+
+    it('stay as they were for a list over the limit', async () => {
+      const many = Array.from({ length: 10_001 }, (_, i) => ({ notation: `S${i}`, riverName: 'Groundwater Level' }));
+      const text = await report([], {}, [...many, { notation: 'R', riverName: 'R' }]);
+      expect(text).toContain(`${PRESENT_SOURCE}**The Environment Agency returned more stations than this server reads`);
+    });
+  });
+
   it('outside the radius, it is no gauge that was found there', async () => {
     const text = await report([borehole('B', AT_31_5)]);
     expect(text).toContain('**No Environment Agency monitoring stations were found within 25 km.**');
