@@ -190,6 +190,12 @@ describe('the counts at summary', () => {
     expect(text).toContain('**By severity:** Severe: 1 | Moderate: 1 | Minor: 1\n**By colour:** Orange: 1 | Yellow: 2\n');
   });
 
+  it('of 26 warnings count every one, past both display limits', async () => {
+    const text = await render([...made(25, 'Minor', 'orange', 1), ...made(1, 'Extreme', 'yellow', 9)], 'summary');
+    expect(text).toContain('⚠️ **26 active warnings for Denmark**');
+    expect(text).toContain('**By severity:** Extreme: 1 | Minor: 25\n**By colour:** Orange: 25 | Yellow: 1\n');
+  });
+
   // Germany has one severity for each colour, and so has Spain with other words: both keys agree.
   it.each([
     [
