@@ -187,7 +187,7 @@ describe("SMN's five documents of 2026-12-22", () => {
         ONE_NAMES +
         JOINED(2, 1) +
         "*Checked against SMN Argentina's public CAP feed — 2 active warnings in Argentina, none drawn over this point. " +
-        'The 1 alert above could not be read, so this is not a full all-clear.*\n\n' +
+        `The 1 alert above could not be read, so this is not a full all-clear. ${REASON}` +
         CORRECTED +
         SMN_BLOCK +
         SENDER +
@@ -294,7 +294,8 @@ describe('nothing drawn over Ushuaia', () => {
       HEAD +
         CUT_NOTE +
         ONE_NAMES +
-        "*Checked against SMN Argentina's public CAP feed — 1 active warning in Argentina, none drawn over this point; alerts beyond the first 600 in the feed were not checked.*\n\n" +
+        "*Checked against SMN Argentina's public CAP feed — 1 active warning in Argentina, none drawn over this point; alerts beyond the first 600 in the feed were not checked. " +
+        REASON +
         block('Nombrado 0', NAMED) +
         HINT_LIST +
         FOOTER
@@ -308,7 +309,8 @@ describe('nothing drawn over Ushuaia', () => {
   it('a partial read without a naming warning keeps its headline', async () => {
     const text = await ask(USHUAIA, feedOf([warning({ description: 'Viento.' })], { unavailableCount: 1 }));
     expect(text).toContain('ℹ️ **No alert covering your location among those that could be read.**\n\n');
-    expect(text).not.toContain('Tierra del Fuego');
+    expect(text).toContain(`The 1 alert above could not be read, so this is not a full all-clear. ${REASON}`);
+    expect(text).not.toContain('Viento');
   });
 
   it('two warnings, the most severe first; one that does not name the place is only counted', async () => {

@@ -149,6 +149,8 @@ import type { NCEIService } from '../../src/services/ncei.js';
 const SONORA_RING_WARNING = { polygons: [RING_SONORA] };
 const HEADING = '**In force in Mexico, not drawn over this point:**\n';
 const NO_DRAWN = 'ℹ️ **No drawn warning area covers your location in Mexico.**';
+const STATES =
+  "SMN-CONAGUA's warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.";
 const MX_SCOPE_PREFIX = "*Checked against SMN-CONAGUA's public CAP feed — ";
 
 /** Every `- **Warning:** ` line of a page. */
@@ -282,7 +284,7 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
 
     expect(text).toContain('ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n');
     expect(text).toContain(
-      `${MX_SCOPE_PREFIX}1 active warning in Mexico, none drawn over this point; alerts beyond the first 200 entries within the index window were not checked.*\n\n${HEADING}- **Warning:** Lluvias intensas, Severe: CHIH, SIN, SON\n`
+      `${MX_SCOPE_PREFIX}1 active warning in Mexico, none drawn over this point; alerts beyond the first 200 entries within the index window were not checked. ${STATES}*\n\n${HEADING}- **Warning:** Lluvias intensas, Severe: CHIH, SIN, SON\n`
     );
     expect(text).not.toContain('✅');
   });
@@ -292,9 +294,42 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
 
     expect(text).toContain('ℹ️ **No alert covering your location among those that could be read.**\n\n');
     expect(text).toMatch(
-      /\*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point\. The 2 alerts above could not be read, so this is not a full all-clear\.\*\n\n\*\*In force in Mexico, not drawn over this point:\*\*\n- \*\*Warning:\*\* Lluvias intensas, Severe: CHIH, SIN, SON\n/
+      /\*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point\. The 2 alerts above could not be read, so this is not a full all-clear\. SMN-CONAGUA's warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names\.\*\n\n\*\*In force in Mexico, not drawn over this point:\*\*\n- \*\*Warning:\*\* Lluvias intensas, Severe: CHIH, SIN, SON\n/
     );
     expect(text).not.toContain('✅');
+  });
+
+  it.each([
+    ['one unread', { unavailable: 1 }],
+    ['a cut index', { trimmed: true }],
+    ['both', { unavailable: 1, trimmed: true }]
+  ])('9b. %s: the sentence on the states once, and before the list', async (_label, opts) => {
+    const text = await mx([undrawn()], opts);
+    expect(count(text, STATES)).toBe(1);
+    expect(text.indexOf(HEADING)).toBeGreaterThan(text.indexOf(STATES));
+  });
+
+  it('9c. Guadalupe Island: the sentence on the states, and not the reason of the place as well', async () => {
+    for (const [unavailable, trimmed] of [[0, false], [1, false], [0, true]] as const) {
+      const national = makeNationalFake(result([undrawn()], unavailable, trimmed));
+      const text = await callAlerts({ latitude: 29.03, longitude: -118.28 }, { nominatim: nominatimAnswering('mx'), national });
+      expect(count(text, STATES)).toBe(1);
+      expect(text).not.toContain('In an earlier check of this feed');
+    }
+  });
+
+  it('9d. nothing in force and one unread: no sentence on a warning below', async () => {
+    const text = await callAlerts(MEXICO_CITY, {
+      nominatim: nominatimAnswering('mx'),
+      national: makeNationalFake({
+        ...result([], 1, false),
+        documentOutcomes: { loaded: 1, unusable: 1, refused: 0, unreachable: 0, unsettled: 0 }
+      })
+    });
+    expect(text).toContain(
+      `ℹ️ **No alert in force among those that could be read.**\n\n*Checked against SMN-CONAGUA's public CAP feed. The 1 alert above could not be read, so this is not a full all-clear.*\n\n`
+    );
+    expect(text).not.toContain(STATES);
   });
 
   describe('matched branch', () => {

@@ -1310,6 +1310,9 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * At a remote place that the feed is not seen to serve (`unservedAlertPlace`), the
  * feed is read and its warnings are listed as anywhere else, but an answer with
  * nothing for the point gives no ✅: it says that this is not an all-clear, and why.
+ * The reason stands also where part of the feed was not read, because that is a second cause for a
+ * missing warning. So does Mexico's sentence on the areas it draws; there it takes the reason's place.
+ * Where nothing loaded at all, neither is printed: that answer says nothing about any place.
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
@@ -1426,6 +1429,11 @@ async function handleNationalCapAlerts(
   // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
   const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
 
+  // The two hints why a warning may be missing here, the last sentence of a scope line. One text each for
+  // the full, the partial and the cut read. An answer with the undrawn list prints the first, never both.
+  const statesHint = `${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.`;
+  const placeHint = unserved ? ` ${unserved.reason}` : '';
+
   // Printed only where nothing covers the point, so there it is the number of warnings elsewhere. It
   // is counted apart from the two lists, whose translations must not change.
   const elsewhere = joinsTranslations ? groupCapTranslations(warnings, languages).length : warnings.length;
@@ -1537,10 +1545,10 @@ async function handleNationalCapAlerts(
     // read is in force, so location was never tested. It does not say
     // "expired": a cancelled or superseded alert is not expired. No ✅, because
     // the alerts that could not be read, or a warning sent only in the unread
-    // edition, may be in force.
+    // edition, may be in force. At a listed place its reason ends the line.
     output += `ℹ️ **No alert in force among those that could be read.**\n\n`;
     output += `*Checked against ${checkedAgainst}. `;
-    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
+    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}${placeHint}*\n\n`;
   } else if (warnings.length === 0 && unavailableCount > 0) {
     // Nothing loaded at all. A ✅ here would be a green check contradicted by
     // the caveat directly above it, so there is deliberately no ✅.
@@ -1555,7 +1563,8 @@ async function handleNationalCapAlerts(
     // unknown areas, so a green check would claim an all-clear the feed never
     // supported — the same contradiction the nothing-loaded branch above avoids,
     // one threshold further along. The same holds when everything was read and the end of a warning
-    // elsewhere is not certain; then the headline does not say that something was not read.
+    // elsewhere is not certain; then the headline does not say that something was not read. The hint
+    // for this place, or Mexico's, ends the scope line, or what was not read would look like the only doubt.
     if (namedAs !== undefined && naming.length > 0) {
       output += namingHeadline(naming.length, namedAs) + joinedLine;
     } else {
@@ -1565,11 +1574,11 @@ async function handleNationalCapAlerts(
     }
     if (showUndrawn) {
       output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)} ${statesHint}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
       output += `*Checked against ${checkedAgainst} — ${othersScope}. `;
-      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}*\n\n`;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}${placeHint}*\n\n`;
       appendNamingOnly();
     }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
@@ -1577,21 +1586,21 @@ async function handleNationalCapAlerts(
     // cut were never read, and unlike JMA's one-bulletin-per-office index a
     // CAP index item is an independent alert — item 201 can be a live warning
     // for this point. A trimmed set is never used for exclusion (G8), so no ✅.
-    // Its own sentence: the unavailable one above would print a zero count.
+    // Its own sentence: the unavailable one above would print a zero count. It ends in the same hint.
     output += namedAs !== undefined && naming.length > 0
       ? namingHeadline(naming.length, namedAs) + joinedLine
       : `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     if (showUndrawn) {
-      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}; ${beyondCap} were not checked.*\n\n`;
+      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}; ${beyondCap} were not checked. ${statesHint}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
       output += warnings.length > 0
-        ? `*Checked against ${checkedAgainst} — ${othersScope}; ${beyondCap} were not checked.*\n\n`
+        ? `*Checked against ${checkedAgainst} — ${othersScope}; ${beyondCap} were not checked.${placeHint}*\n\n`
         : hasEditions
-          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts of each edition; the rest was not checked.*\n\n`
+          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts of each edition; the rest was not checked.${placeHint}*\n\n`
           : windowed
-            ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} entries within the index window; the rest of the window was not checked.*\n\n`
-            : `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts; the rest of the feed was not checked.*\n\n`;
+            ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} entries within the index window; the rest of the window was not checked.${placeHint}*\n\n`
+            : `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts; the rest of the feed was not checked.${placeHint}*\n\n`;
       appendNamingOnly();
     }
   } else if (matched.length === 0 && countryLevel.length === 0) {
@@ -1604,7 +1613,7 @@ async function handleNationalCapAlerts(
       // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
       // apply here: no ✅ while any is in force, and each is listed.
       output += `ℹ️ **No drawn warning area covers your location in ${countryPhrase}.**\n\n`;
-      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*\n\n`;
+      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${statesHint}*\n\n`;
       output += undrawnBlock('In force in');
     } else {
       const quiet = 'no active warnings nationwide';

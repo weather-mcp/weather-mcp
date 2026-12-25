@@ -327,7 +327,7 @@ describe('Mexico — trimmed index within the window (R6)', () => {
     [
       'one warning not drawn here',
       [warning({ polygons: [RING_SONORA] })],
-      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point; alerts beyond the first 200 entries within the index window were not checked.*"
+      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point; alerts beyond the first 200 entries within the index window were not checked. SMN-CONAGUA's warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*"
     ]
   ])('trimmed no-match (%s) names the index window and shows no ✅', async (_label, warnings, scopeLine) => {
     const national = makeNationalFake(result(warnings, 0, true));
@@ -343,7 +343,8 @@ describe('Mexico — trimmed index within the window (R6)', () => {
     const text = await callAlerts(MEXICO_CITY, { nominatim: nominatimAnswering('mx'), national });
 
     expect(text).toContain(
-      'The 2 alerts above could not be read and alerts beyond the first 200 entries within the index window were not checked, so this is not a full all-clear.*'
+      'The 2 alerts above could not be read and alerts beyond the first 200 entries within the index window were not checked, so this is not a full all-clear. ' +
+        "SMN-CONAGUA's warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*"
     );
   });
 
