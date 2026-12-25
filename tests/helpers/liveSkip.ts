@@ -1,4 +1,5 @@
 import type { TestContext } from 'vitest';
+import { parseEnvBoolean } from '../../src/utils/envBoolean.js';
 
 /**
  * The one way a live test reports "this run could not verify the upstream".
@@ -20,4 +21,19 @@ export function skipUnverified(ctx: TestContext, note: string): never {
     throw error;
   }
   return ctx.skip(note);
+}
+
+/**
+ * Skips a case that asks a rationed source, when `LIVE_SKIP_RATIONED` is on. Off by default. An
+ * unreadable value fails the case, so a typing mistake never sends a request. Call it first in the
+ * case, before a service is built. A release still needs one full run.
+ */
+export function skipRationed(ctx: TestContext, source: string): void {
+  const on = parseEnvBoolean(process.env.LIVE_SKIP_RATIONED);
+  if (on === 'invalid') {
+    throw new Error('LIVE_SKIP_RATIONED must be true, false, 1 or 0');
+  }
+  if (on === true) {
+    skipUnverified(ctx, `${source}: left out by LIVE_SKIP_RATIONED`);
+  }
 }

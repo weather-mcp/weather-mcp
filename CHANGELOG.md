@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **European warnings: how many red and orange ones are left out.** A long list shows only the first 10 or 25 warnings, and the line below it gave only the number and the severity of the others. It now also counts the red and orange ones, for example `…and 53 more warnings (2 red, 17 orange), mostly Minor.` When none is left out, the line is the same as before.
+- **A slow source no longer holds an answer for up to a minute.** Storm reports in `get_historical_weather`, the NOAA tides, water levels, water temperature and buoys in `get_marine_conditions`, and `include_solar` in `get_forecast` now wait 12 seconds at most. After that the answer says which part could not be retrieved, as it does for any failure, and shows the rest. A late reply is kept for your next question. Near Australia, the wave buoy can still take up to 30 seconds. The server also no longer opens a lightning connection after it was told to stop.
+
 ## [1.108.0] - 2026-12-25
 
 ### Added

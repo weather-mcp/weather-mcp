@@ -1,4 +1,26 @@
 import { defineConfig } from 'vitest/config';
+import { parseCLI } from 'vitest/node';
+import { asksForLive, liveProjectAllowed, LIVE_PROJECT_REFUSAL } from './tests/helpers/liveProjectGate.js';
+
+const argv = process.argv.slice(2);
+
+/** The files named on the command line. None when Vitest's parser refuses the arguments: then no live test runs. */
+function fileFilters(): string[] {
+  try {
+    return parseCLI(['vitest', ...argv]).filter;
+  } catch {
+    return [];
+  }
+}
+
+const live = liveProjectAllowed({
+  filters: fileFilters(),
+  lifecycleEvent: process.env.npm_lifecycle_event,
+  liveSuite: process.env.LIVE_SUITE,
+});
+if (!live && asksForLive(argv)) {
+  throw new Error(LIVE_PROJECT_REFUSAL);
+}
 
 export default defineConfig({
   test: {
@@ -21,8 +43,10 @@ export default defineConfig({
     // the same result.
     //
     // `npm test` (and CI, and publish.yml) runs `--project unit --project
-    // integration`. `npm run test:live` runs `--project live`. A bare
-    // `vitest run` runs all three, live included, so use the npm scripts.
+    // integration`. `npm run test:live` runs `--project live`. Every other start
+    // has the `live` project only when it names a path in `tests/live` or sets
+    // LIVE_SUITE=all (tests/helpers/liveProjectGate.ts), so a bare `vitest run`
+    // runs the two offline projects.
     projects: [
       {
         test: {
@@ -45,7 +69,7 @@ export default defineConfig({
           testTimeout: 30_000,
         },
       },
-      {
+      ...(live ? [{
         test: {
           name: 'live',
           globals: true,
@@ -56,7 +80,7 @@ export default defineConfig({
           fileParallelism: false,
           retry: 1,
         },
-      },
+      }] : []),
     ],
     coverage: {
       provider: 'v8',

@@ -90,7 +90,7 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import { isAllowedFeedUrl, upgradeFeedLink } from '../../src/utils/capParse.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
-import { skipUnverified } from '../helpers/liveSkip.js';
+import { skipRationed, skipUnverified } from '../helpers/liveSkip.js';
 
 /** The twenty-six national CAP feeds this file smoke-tests. */
 const FEED_CODES = [
@@ -202,6 +202,7 @@ function isTransportFailure(err: unknown): boolean {
 describe('National CAP alerts — live index smoke (tolerant of network flake)', () => {
   for (const cc of FEED_CODES) {
     it(`${cc}: index has the expected shape`, async (ctx) => {
+      if (cc === 'ar') skipRationed(ctx, 'SMN Argentina');
       const service = new NationalCapService();
       const feed = NATIONAL_CAP_FEEDS[cc];
       let result: IndexSmokeResult;
@@ -647,6 +648,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
   for (const { label, cc, service: makeService, language } of DOCUMENT_CASES) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${label}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
+      if (cc === 'ar') skipRationed(ctx, 'SMN Argentina');
       const service = makeService();
 
       let indexResult: IndexSmokeResult;

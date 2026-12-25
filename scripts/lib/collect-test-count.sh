@@ -13,7 +13,8 @@
 # report unless it is provably collect-only (no passed, no failed, no failed
 # suite, a non-zero total).
 #
-# No --project: the documented count is every declared test, live included.
+# No --project: the documented count is every declared test, live included, and
+# LIVE_SUITE=all is what lets vitest.config.ts hold the live project here.
 # Exit 0 and print the count on success; exit non-zero and print nothing to
 # stdout on any failure.
 
@@ -27,7 +28,7 @@ trap 'rm -f "$TMP"' EXIT
 # Vitest exits 0 when every test is skipped. A load error in a test file shows
 # up in the report as a failed suite, which the report check refuses, so the
 # exit code is read from the report rather than from vitest.
-npx vitest run -t '^__collect_only_never_matches__$' --reporter=json --outputFile="$TMP" >/dev/null 2>&1 || true
+LIVE_SUITE=all npx vitest run -t '^__collect_only_never_matches__$' --reporter=json --outputFile="$TMP" >/dev/null 2>&1 || true
 
 if [ ! -s "$TMP" ]; then
   echo "collect-test-count: vitest wrote no report" >&2

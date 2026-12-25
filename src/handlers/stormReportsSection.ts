@@ -11,6 +11,8 @@
  * full: with unreadable rows it speaks only for the others, and a line gives their
  * count. A file over the row limit lists nothing and says so. One warn per failed
  * day, class only, and none when the SPC client already logged it (`loggedFailure.ts`).
+ * Each day has a wait of its own, 12 s; a day that is late reads as a failed one, and
+ * its request goes on, so the file is there for the next call.
  */
 
 import { DateTime } from 'luxon';
@@ -36,8 +38,12 @@ import {
   formatLuxonTime,
   windSpeedLabel,
 } from '../utils/unitFormat.js';
+import { withinSectionWait } from '../utils/boundedSection.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
+
+/** Each day's own wait. Two requests in a row have it in the other sections; one file takes about 0.2 s. */
+const STORM_REPORTS_WAIT_MS = 12_000;
 
 const MPH_TO_MPS = 0.44704;
 const KIND_LABEL = { tornado: 'Tornado', wind: 'Damaging wind', hail: 'Hail' } as const;
@@ -109,7 +115,11 @@ export async function resolveStormReportsSection(
     const nowMs = Date.now();
     const notStarted = (day: string): boolean => Date.parse(`${day}T12:00:00Z`) > nowMs;
     const outcomes = await Promise.allSettled(
-      days.map((day) => (notStarted(day) ? Promise.resolve(null) : spcService.getStormReports(day)))
+      days.map((day) =>
+        notStarted(day)
+          ? Promise.resolve(null)
+          : withinSectionWait(STORM_REPORTS_WAIT_MS, () => spcService.getStormReports(day))
+      )
     );
     const zone = guessTimezoneFromCoords(latitude, longitude);
     const radius = radiusPhrase(prefs);

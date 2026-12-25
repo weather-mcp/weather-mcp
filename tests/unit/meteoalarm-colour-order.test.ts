@@ -134,7 +134,7 @@ describe('a long list keeps the highest colour', () => {
   it('a higher severity that is left out is named', async () => {
     const text = await render([...made(1, 'Extreme', 'yellow', 1), ...made(11, 'Moderate', 'orange', 9)]);
     expect(colours(text)).toEqual(times(10, 'orange'));
-    expect(text).toContain('*…and 2 more warnings, mostly Moderate, including 1 Extreme. Use detail="full" to see more.*');
+    expect(text).toContain('*…and 2 more warnings (1 orange), mostly Moderate, including 1 Extreme. Use detail="full" to see more.*');
   });
 
   it('26 at full, and the only orange one ends last: it is shown', async () => {

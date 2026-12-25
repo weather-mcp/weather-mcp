@@ -30,6 +30,12 @@ npx vitest run --project unit
 # Serial, retry 1, 120 s timeout. Never run by npm test, CI or publish.
 npm run test:live
 
+# The same without the three cases that ask a rationed source
+LIVE_SKIP_RATIONED=true npm run test:live
+
+# One live file
+npx vitest run --project live tests/live/usdm.test.ts
+
 # Watch mode for development (unit + integration)
 npm run test:watch
 
@@ -50,6 +56,22 @@ scripts/lib/collect-test-count.sh
 | `live` | `tests/live/` | none | real upstreams | kept (its optional keys come from there) |
 
 The `integration` guard is in-process. A child process a test spawns is not covered.
+
+**The `live` project exists only when you ask for it.** `vitest.config.ts` adds it when the start is
+`npm run test:live`, when a file argument names a path in `tests/live/`, or when `LIVE_SUITE=all` is
+set, as `scripts/lib/collect-test-count.sh` does (`tests/helpers/liveProjectGate.ts`). So a bare
+`npx vitest run` runs the offline tests only, and `--project live` with no such path stops before any
+test. The value of an option is not a file argument: `--exclude tests/live/usdm.test.ts` does not ask
+for the live tests.
+
+**`npm run test:live -- $FILES` with an empty list still runs every live test,** and so does any other
+argument that names no file, `--version` included. To run some files, use `npx vitest run --project
+live` with their paths, which refuses an empty list.
+
+**`LIVE_SKIP_RATIONED=true` leaves out the cases that ask a rationed source:** the two of Argentina's
+SMN and the one of the lightning broker. They are reported as skipped, with the reason. Use it for the
+second and later runs of a day. It is off by default, and any value other than `true`, `false`, `1` or
+`0` fails these cases before a request. A release still needs one full run.
 
 Offline tests give the same result in any shell. Before each test file,
 `tests/setup/clean-env.ts` deletes `ENABLED_TOOLS` and every variable whose name starts with
@@ -183,7 +205,7 @@ These tests verify the most important functionality:
 
 ### On Release
 - `scripts/update-docs-for-release.sh` runs `npm test` once and refuses a red suite
-- `npm run test:live` runs once, by hand; a human triages any failure
+- `npm run test:live` runs once, by hand, in full (without `LIVE_SKIP_RATIONED`); a human triages any failure
 - `publish.yml`'s `build` job runs the same offline `npm test`; `publish-npm` publishes the file that `build` packed and runs no tests
 - `publish.yml`'s `image` job smokes and pushes the container image, and `attest-image` signs it
 - Security audit

@@ -7,6 +7,9 @@
  * - `fetchObservedWaterData` never rejects. Each part runs in its own `try/catch` and resolves to a
  *   typed outcome, so a handler that abandons the promise (the Open-Meteo call threw) leaves no
  *   unhandled rejection. No retry: the services make one request each.
+ * - Each of the four NOAA parts has 12 s for all its requests together (`limited`). A part that is
+ *   late is `failed`. Its requests go on, so a late list or reading is there for the next call. The
+ *   Australian buoy has no such limit: its good answers took up to 12.5 s.
  * - `none-nearby` is a claim and needs a successfully read, complete index. An index failure, or a
  *   trimmed index or one that skipped a row (`isIncompleteIndex`), or a trimmed row set is `failed`,
  *   hit or no hit: a station in a retained prefix, or a skipped row, may be the nearest (G8, G47, G53).
@@ -23,13 +26,15 @@
  * - The render needs the handler's timezone, so it runs after the report exists
  *   (`appendObservedSection`).
  *
- * Logs name the part only: no coordinate, no station id, no site or operator name. A wave-buoy
- * failure its service already logged is not logged again.
+ * Logs name the part only: no coordinate, no station id, no site or operator name. `limited` writes
+ * the one line of a NOAA part, and the part functions write none. A wave-buoy failure its service
+ * already logged is not logged again.
  */
 
 import type { CoopsService } from '../services/coops.js';
 import type { ImosService } from '../services/imos.js';
 import type { NdbcService } from '../services/ndbc.js';
+import { withinSectionWait } from '../utils/boundedSection.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -132,8 +137,24 @@ export interface ObservedWaterData {
 const FAILED = { kind: 'failed' } as const;
 const NONE_NEARBY = { kind: 'none-nearby' } as const;
 
+/** One wait for all requests of a NOAA part. A list and its reading together take about 0.4 s. */
+const OBSERVED_PART_WAIT_MS = 12_000;
+
 function logPartFailure(part: ObservedPart | 'waterTemp' | 'waveBuoyAu'): void {
   logger.warn('Observed water section part failed', { part, securityEvent: false });
+}
+
+/**
+ * One NOAA part under its wait. The one place that logs its failure, whatever the reason: a part that
+ * fails after the wait ended must not log a second time.
+ */
+async function limited<T extends { kind: string }>(
+  part: ObservedPart | 'waterTemp',
+  work: () => Promise<T>
+): Promise<T | typeof FAILED> {
+  const outcome = await withinSectionWait(OBSERVED_PART_WAIT_MS, work).catch(() => FAILED);
+  if (outcome.kind === 'failed') logPartFailure(part);
+  return outcome;
 }
 
 async function fetchTide(
@@ -145,7 +166,6 @@ async function fetchTide(
   try {
     const index = await coops.getTideStations();
     if (isIncompleteIndex(index)) {
-      logPartFailure('tide');
       return FAILED;
     }
     const near = nearestWithin(index.stations, lat, lon, TIDE_CAP_KM);
@@ -157,10 +177,8 @@ async function fetchTide(
     if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
     if (outcome.kind === 'datum-unavailable') return { kind: 'datum-unavailable' };
     // A water-level body on a predictions call is not an answer to the question asked.
-    logPartFailure('tide');
     return FAILED;
   } catch {
-    logPartFailure('tide');
     return FAILED;
   }
 }
@@ -173,7 +191,6 @@ async function fetchWaterLevel(
   try {
     const index = await coops.getWaterLevelStations();
     if (isIncompleteIndex(index)) {
-      logPartFailure('waterLevel');
       return FAILED;
     }
     const near = nearestWithin(index.stations, lat, lon, TIDE_CAP_KM);
@@ -193,10 +210,8 @@ async function fetchWaterLevel(
     if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
     // GD4: the nearest station cannot give this datum; no line, and no farther station.
     if (outcome.kind === 'datum-unavailable') return { kind: 'datum-unavailable' };
-    logPartFailure('waterLevel');
     return FAILED;
   } catch {
-    logPartFailure('waterLevel');
     return FAILED;
   }
 }
@@ -210,13 +225,11 @@ async function fetchBuoy(
   try {
     const obs = await ndbc.getLatestObservations();
     if (obs.trimmed) {
-      logPartFailure('buoy');
       return FAILED;
     }
     const near = selectNearestBuoy(obs.rows, lat, lon, nowMs);
     return near === null ? NONE_NEARBY : { kind: 'shown', near };
   } catch {
-    logPartFailure('buoy');
     return FAILED;
   }
 }
@@ -230,7 +243,6 @@ async function fetchWaterTemp(
   try {
     const index = await source.getWaterTempStations();
     if (isIncompleteIndex(index)) {
-      logPartFailure('waterTemp');
       return FAILED;
     }
     const near = nearestWaterTempStation(index.stations, lat, lon);
@@ -242,7 +254,6 @@ async function fetchWaterTemp(
     const reading = selectWaterTempReading(outcome.readings, nowMs, outcome.unusableAtMs);
     return reading === null ? { kind: 'no-data', station: near.station } : { kind: 'shown', near, reading };
   } catch {
-    logPartFailure('waterTemp');
     return FAILED;
   }
 }
@@ -279,10 +290,10 @@ export async function fetchObservedWaterData(
   waveBuoys?: ObservedWaveBuoySource
 ): Promise<ObservedWaterData> {
   const [tide, waterLevel, buoy, waterTempOutcome, waveBuoyAu] = await Promise.all([
-    fetchTide(lat, lon, coops, nowMs),
-    fetchWaterLevel(lat, lon, coops),
-    fetchBuoy(lat, lon, ndbc, nowMs),
-    waterTemp === undefined ? undefined : fetchWaterTemp(lat, lon, waterTemp, nowMs),
+    limited('tide', () => fetchTide(lat, lon, coops, nowMs)),
+    limited('waterLevel', () => fetchWaterLevel(lat, lon, coops)),
+    limited('buoy', () => fetchBuoy(lat, lon, ndbc, nowMs)),
+    waterTemp === undefined ? undefined : limited('waterTemp', () => fetchWaterTemp(lat, lon, waterTemp, nowMs)),
     waveBuoys === undefined || !isInImosDomain(lat, lon) ? undefined : fetchWaveBuoyAu(lat, lon, waveBuoys, nowMs),
   ]);
   // Each optional key only when its part was requested, so a result compared with toEqual stays exact.

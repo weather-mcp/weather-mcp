@@ -284,6 +284,13 @@ export class BlitzortungService {
   // settled waiter leaves no listener behind.
   private readonly reconnectWaiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>();
 
+  // Bumped by every `disconnect()`, with or without a client, so work that waited across one neither
+  // opens a connection after it nor joins a later one. Read and compared inside one call only, and
+  // apart from `connectionLossGeneration`, which counts losses that mqtt.js repairs.
+  private disconnects = 0;
+  // Ends the first connect in progress. Set only while `ensureConnected` waits for it.
+  private abandonFirstConnect: (() => void) | null = null;
+
   constructor() {
     // Start cleanup interval
     this.startCleanupInterval();
@@ -301,14 +308,19 @@ export class BlitzortungService {
 
     if (this.isConnecting) {
       // Wait for existing connection attempt
+      const disconnectsBefore = this.disconnects;
       await new Promise<void>((resolve) => {
         const checkInterval = setInterval(() => {
-          if (this.isConnected || !this.isConnecting) {
+          if (this.disconnects !== disconnectsBefore || this.isConnected || !this.isConnecting) {
             clearInterval(checkInterval);
             resolve();
           }
         }, 100);
       });
+      // Looked at before the flags: after a `disconnect()` they can already belong to a new attempt.
+      if (this.disconnects !== disconnectsBefore) {
+        throw new Error('MQTT client disconnected');
+      }
       if (this.isConnected || !this.client) {
         return;
       }
@@ -383,6 +395,10 @@ export class BlitzortungService {
         const timeoutId = setTimeout(() => {
           reject(new Error('MQTT connection timeout'));
         }, this.connectTimeout);
+        this.abandonFirstConnect = (): void => {
+          clearTimeout(timeoutId);
+          reject(new Error('MQTT client disconnected'));
+        };
 
         // Runs on the first connect and on every mqtt.js reconnect of this client. On a reconnect
         // the `clearTimeout` and `resolve` below are no-ops on a spent timer and a settled promise.
@@ -442,6 +458,8 @@ export class BlitzortungService {
     } catch (error) {
       this.isConnecting = false;
       throw error;
+    } finally {
+      this.abandonFirstConnect = null;
     }
   }
 
@@ -743,7 +761,16 @@ export class BlitzortungService {
     // await before it sets `isConnecting` (see the comment there). An absent
     // package therefore throws before any connection state is touched, and
     // concurrent callers all reject from the one shared import promise.
+    const disconnectsBefore = this.disconnects;
+    const failIfDisconnected = (): void => {
+      if (this.disconnects !== disconnectsBefore) {
+        throw new Error('MQTT client disconnected');
+      }
+    };
     const mqtt = await loadMqtt();
+    // A `disconnect()` during that import found no client to end. NOTHING may await between this
+    // check and the `ensureConnected` call below, or the connection would open after it (G20).
+    failIfDisconnected();
     // A client that exists but is neither connected nor connecting is one mqtt.js is already
     // reconnecting. `ensureConnected` would open a second client and orphan it; a refresh tick
     // would do that once per tick for the whole outage. A pure read, in the same synchronous
@@ -756,6 +783,8 @@ export class BlitzortungService {
       phase.current = 'connect';
     }
     await this.ensureConnected(mqtt);
+    // The client may be gone, or be the one of a later connection.
+    failIfDisconnected();
 
     if (!this.client) {
       throw new Error('MQTT client not connected');
@@ -1357,21 +1386,29 @@ export class BlitzortungService {
   }
 
   /**
+   * Settle every caller that waits for the client's next connect, now and not at its timeout.
+   * Classified by phase (`connect`) as `connection_error`; the text never renders.
+   */
+  private rejectWaiters(): void {
+    for (const waiter of [...this.reconnectWaiters]) {
+      waiter.reject(new Error('MQTT client disconnected'));
+    }
+    this.reconnectWaiters.clear();
+  }
+
+  /**
    * Disconnect from MQTT broker
    * This method is available for graceful shutdown scenarios
    */
   async disconnect(): Promise<void> {
+    this.disconnects++;
     if (this.client) {
       logger.info('Disconnecting from Blitzortung MQTT broker', {
         activeSubscriptions: this.subscribedGeohashes.size
       });
 
-      // A caller waiting on a reconnect settles now, not at its timeout. Classified by phase
-      // (`connect`) as `connection_error`; the text never renders.
-      for (const waiter of [...this.reconnectWaiters]) {
-        waiter.reject(new Error('MQTT client disconnected'));
-      }
-      this.reconnectWaiters.clear();
+      this.abandonFirstConnect?.();
+      this.rejectWaiters();
 
       try {
         await new Promise<void>((resolve, reject) => {
@@ -1396,6 +1433,8 @@ export class BlitzortungService {
         });
       } finally {
         this.client = null;
+        // Callers that came while the client was closing. Also when the close reports an error.
+        this.rejectWaiters();
       }
     }
   }
