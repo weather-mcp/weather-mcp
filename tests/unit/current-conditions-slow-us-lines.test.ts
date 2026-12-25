@@ -11,9 +11,9 @@ import type { SnowpackSource } from '../../src/handlers/snowpackSection.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { UsdmService } from '../../src/services/usdm.js';
-import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
+import { DROUGHT_LINE_WAIT_MS, parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
 import { logger } from '../../src/utils/logger.js';
-import { parseSnotelData, parseSnotelStations } from '../../src/utils/snowpack.js';
+import { SNOWPACK_SECTION_WAIT_MS, parseSnotelData, parseSnotelStations } from '../../src/utils/snowpack.js';
 
 const text = (name: string): string => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 const STATIONS_BODY: unknown = JSON.parse(text('snotel-stations-20261129.json'));
@@ -114,6 +114,11 @@ async function plainAnswer(args: Record<string, unknown>, sources: Sources = {})
   return call.text!;
 }
 
+it('the two limits are exactly 20 s and 12 s', () => {
+  expect(SNOWPACK_SECTION_WAIT_MS).toBe(20_000);
+  expect(DROUGHT_LINE_WAIT_MS).toBe(12_000);
+});
+
 describe('snowpack section', () => {
   beforeEach(startClock);
 
@@ -165,8 +170,7 @@ describe('drought line', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(call).toEqual({ text: without, afterMs: 12_000 });
     expect(info.mock.calls).toEqual([DROUGHT_EXPIRED]);
-    // The failed gridpoint has a warn of its own; the drought line has none.
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('Drought');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('two requests that end 1 ms before the limit: the line is shown, whole', async () => {
@@ -202,12 +206,15 @@ describe('drought line', () => {
 });
 
 describe('a first answer that comes after the limit is kept for the next call', () => {
-  /** A transport that obeys the client's own time limit, so that a shorter one would lose the late answer. */
+  /**
+   * A transport that obeys the client's own time limit, so that a shorter one would lose the late answer. No answer
+   * comes in 0 ms, so a request that the second call sends itself shows in its time.
+   */
   const transport = (urls: string[], slow: string, bodies: Record<string, unknown>): AxiosAdapter => (config) =>
     new Promise((resolve, reject) => {
       const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
       urls.push(url);
-      const takes = url.includes(slow) ? 25_000 : 0;
+      const takes = url.includes(slow) ? 25_000 : 25;
       const limit = config.timeout ?? 0;
       if (limit > 0 && limit < takes) {
         setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED', isAxiosError: true })), limit);
@@ -218,14 +225,14 @@ describe('a first answer that comes after the limit is kept for the next call', 
     });
   type Client = { defaults: { adapter: AxiosAdapter } };
 
-  it.each<[string, number, string, string, Record<string, unknown>, (urls: string[]) => Sources]>([
-    ['the SNOTEL site list', 20_000, '/stations', SNOW_HEADING, BRECKENRIDGE, (urls) => {
+  it.each<[string, number, string, string, string, Record<string, unknown>, (urls: string[]) => Sources]>([
+    ['the SNOTEL site list', 20_000, '/stations', '/data', SNOW_HEADING, BRECKENRIDGE, (urls) => {
       const service = new SnotelService();
       (service as unknown as { client: Client }).client.defaults.adapter =
         transport(urls, '/stations', { '/stations': STATIONS_BODY, '/data': DATA_BODY });
       return { snotel: service };
     }],
-    ['the county of the drought line', 12_000, 'census.gov', DROUGHT_TEXT, CHICAGO_FIRE, (urls) => {
+    ['the county of the drought line', 12_000, 'census.gov', 'unl.edu', DROUGHT_TEXT, CHICAGO_FIRE, (urls) => {
       const service = new UsdmService();
       const clients = service as unknown as { censusClient: Client; usdmClient: Client };
       const adapter = transport(urls, 'census.gov', { 'census.gov': CENSUS_BODY, 'unl.edu': DROUGHT_BODY });
@@ -233,7 +240,7 @@ describe('a first answer that comes after the limit is kept for the next call', 
       clients.usdmClient.defaults.adapter = adapter;
       return { usdm: service };
     }]
-  ])('%s', async (_name, limitMs, slow, shown, args, build) => {
+  ])('%s', async (_name, limitMs, slow, next, shown, args, build) => {
     const urls: string[] = [];
     // The service is built on the real clock: its cache has a clean-up timer.
     const sources = build(urls);
@@ -245,11 +252,13 @@ describe('a first answer that comes after the limit is kept for the next call', 
     expect(first.text).not.toContain(shown);
     // One second past the late answer, so that the request after it has its answer too.
     await vi.advanceTimersByTimeAsync(26_000 - limitMs);
+    // The first call sent both requests, and went on with the second after its own answer had gone out.
+    expect(urls).toEqual([expect.stringContaining(slow), expect.stringContaining(next)]);
 
     const second = start(args, sources);
     await vi.advanceTimersByTimeAsync(0);
     expect(second.afterMs).toBe(0);
     expect(second.text).toContain(shown);
-    expect(urls.filter((url) => url.includes(slow))).toHaveLength(1);
+    expect(urls).toHaveLength(2);
   });
 });
