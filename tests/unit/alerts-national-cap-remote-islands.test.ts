@@ -46,6 +46,7 @@ const RIO_GRANDE: Point = { latitude: -53.79, longitude: -67.7 };
 const CHATHAM: Point = { latitude: -43.95, longitude: -176.55 };
 const GALAPAGOS: Point = { latitude: -0.74, longitude: -90.31 };
 const SAN_ANDRES: Point = { latitude: 12.58, longitude: -81.7 };
+const BOGOTA: Point = { latitude: 4.71, longitude: -74.07 };
 const RIO_GALLEGOS: Point = { latitude: -51.62, longitude: -69.22 };
 const TORONTO: Point = { latitude: 43.65, longitude: -79.38 };
 const HALIFAX: Point = { latitude: 44.65, longitude: -63.57 };
@@ -215,6 +216,16 @@ describe('national CAP: a remote place on a quiet feed gets no ✅', () => {
         "*Checked against SMN Argentina's public CAP feed — no active warnings nationwide. " +
         "SMN's warnings can name Tierra del Fuego in their text, but in an earlier check of this feed no warning area was drawn over it, so a warning for this place may be missing here.*\n\n" +
         AR_FOOTER
+    ],
+    [
+      'San Andrés',
+      'co',
+      SAN_ANDRES,
+      '# Weather Alerts — Colombia\n\n**Location:** 12.5800, -81.7000\n\n' +
+        'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
+        "*Checked against IDEAM's public CAP feed — no active warnings nationwide. " +
+        "IDEAM's sea warnings cover San Andrés and Providencia, but in an earlier check of this feed no land warning named this place, so a warning for this place may be missing here.*\n\n" +
+        CO_FOOTER
     ]
   ];
 
@@ -372,7 +383,8 @@ describe('national CAP: a listed place on a partial read and on a cut index', ()
   const PLACES: Array<[string, string, Point, Point, string]> = [
     ['Fernando de Noronha', 'br', NORONHA, RECIFE, 'Brazil'],
     ['Raoul Island', 'nz', RAOUL, CHATHAM, 'New Zealand'],
-    ['Ushuaia', 'ar', USHUAIA, RIO_GALLEGOS, 'Argentina']
+    ['Ushuaia', 'ar', USHUAIA, RIO_GALLEGOS, 'Argentina'],
+    ['San Andrés', 'co', SAN_ANDRES, BOGOTA, 'Colombia']
   ];
 
   it.each(PLACES)('%s: never "elsewhere", and no ✅', async (_place, code, point, ringPoint, country) => {
@@ -554,10 +566,10 @@ describe('national CAP: every other place keeps its ✅ on a quiet feed', () => 
         EC_FOOTER
     ],
     [
-      'San Andrés',
+      'Bogotá',
       'co',
-      SAN_ANDRES,
-      '# Weather Alerts — Colombia\n\n**Location:** 12.5800, -81.7000\n\n' +
+      BOGOTA,
+      '# Weather Alerts — Colombia\n\n**Location:** 4.7100, -74.0700\n\n' +
         '✅ **No active weather alerts for your location in Colombia.**\n\n' +
         "*Checked against IDEAM's public CAP feed — no active warnings nationwide.*\n\n" +
         CO_FOOTER

@@ -62,10 +62,10 @@
  * on the unknown-country arms the lines that would claim the area is clear, or that nothing else
  * was checked, are reworded whenever the marine read ran.
  *
- * A few remote places carry the code of a country whose source is not seen to serve them (Fernando de
- * Noronha, Tierra del Fuego, Alert and others: `src/utils/unservedAlertPlaces.ts`). On the
- * national CAP and GeoMet arms the source is still asked and its warnings are still listed; an empty
- * answer there gives no ✅. In Canada the same holds for every point that no public forecast zone
+ * A few places carry the code of a country whose source is not seen to serve them (Fernando de
+ * Noronha, Alert, the Golan Heights, Wake Island and others: `src/utils/unservedAlertPlaces.ts`). On
+ * the national CAP, GeoMet, MeteoAlarm and NOAA arms the source is still asked and its warnings are
+ * still listed; an empty answer there gives no ✅. In Canada the same holds for every point that no public forecast zone
  * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
  */
 
@@ -438,6 +438,9 @@ export async function handleGetAlerts(
  * from them. When every message is marked, one line says so and that it is not an all-clear: the ✅
  * belongs to the empty answer alone. An absent or unreadable status changes nothing.
  *
+ * The empty answer has no ✅ at Wake Island, for both values of `active_only`: NWS answers its shore from
+ * a marine zone only (`unservedAlertPlaces.ts`), so an empty list says nothing about the land.
+ *
  * A point NWS answers is outside its alert area gets a not-covered answer that
  * is not an all-clear and not an error: NWS is the authority on what it serves
  * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried — except
@@ -564,9 +567,15 @@ async function handleNoaaAlerts(
   const cancelledCount = labels.filter((label, index) => label === 'cancel' && testStatuses[index] === undefined).length;
   const realCount = alerts.length - markedStatuses.length;
 
+  // No country code arrives here. A point without one comes through `isInUS` or `isInNwsTerritory`, and
+  // neither box holds a listed place, so `us` is right for every point that a row can match.
+  const unserved = unservedAlertPlace('us', latitude, longitude);
   if (alerts.length === 0 && marineShown) {
     // The NWS empty answer speaks only for NWS: the marine section below may list a warning (R1).
     output += `The National Weather Service returned no alerts for this request.\n\n`;
+  } else if (alerts.length === 0 && unserved) {
+    output += unservedPlaceHeadline('weather alert');
+    output += `*Checked against the National Weather Service. ${unserved.reason}*\n\n`;
   } else if (alerts.length === 0) {
     if (active_only) {
       output += NOAA_NO_ACTIVE_ALERTS_LINE;
@@ -964,6 +973,10 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
  * answer says so above the verdict, with the time of the list and where to look. Two signs, and either is
  * enough: `feed.source === 'atom'` (the Netherlands, always read this way, so a missing time cannot bring the ✅
  * back) and `listUpdated` (any other country, whose full feed did not arrive).
+ *
+ * At a place that the feed's areas are not seen to cover (the Golan Heights, `unservedAlertPlaces.ts`) the
+ * plain ✅ gives way to a not-an-all-clear line with the reason. Every other answer there is unchanged:
+ * warnings in force are listed, and an unreadable entry or a short list keeps its own text.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -987,6 +1000,7 @@ async function handleMeteoAlarmAlerts(
     throw withWhereToLook(error, feed);
   });
   const unreadableCount = warnings.unreadableCount ?? 0;
+  const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
   const shortList = feed !== undefined && (feed.source === 'atom' || warnings.listUpdated !== undefined);
 
   // Partition once, before any cap: only warnings are listed or counted. The
@@ -1040,6 +1054,9 @@ async function handleMeteoAlarmAlerts(
         ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
         : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
       output += FLOODS_BELOW;
+    } else if (unserved && unreadableCount === 0) {
+      output += unservedPlaceHeadline('weather alert');
+      output += `*Checked against MeteoAlarm's feed for ${withArticle(countryName)}. ${unserved.reason}*\n\n`;
     } else {
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
@@ -1216,7 +1233,7 @@ function notFullAllClearSentence(
 }
 
 /**
- * The headline at a remote place that the alert source is not seen to serve: never a ✅. It speaks for
+ * The headline at a place that the alert source is not seen to serve: never a ✅. It speaks for
  * the requested point only, because a warning can be in force over another part of the same place.
  */
 function unservedPlaceHeadline(alertKind: 'weather alert' | 'public weather alert'): string {
