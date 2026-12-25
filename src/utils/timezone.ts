@@ -307,9 +307,10 @@ export function clockZoneOfAnswer(
 ): string {
   if (typeof timezone === 'string' && IANAZone.isValidZone(timezone)) return timezone;
   const guess = presentZone(zoneNameFromCoords(latitude, longitude), nowMs, process.versions.tz);
-  if (typeof offsetSeconds !== 'number') return guess;
+  // The remainder before the division: a tiny number divided by 60 is 0. NaN and Infinity have none.
+  if (typeof offsetSeconds !== 'number' || offsetSeconds % 60 !== 0) return guess;
   const minutes = offsetSeconds / 60;
-  if (!Number.isInteger(minutes) || Math.abs(minutes) > MAX_OFFSET_MINUTES) return guess;
+  if (Math.abs(minutes) > MAX_OFFSET_MINUTES) return guess;
   const guessHasOtherRules = timezone === 'America/Coyhaique' && minutes === -180;
   if (!guessHasOtherRules && IANAZone.create(guess).offset(nowMs) === minutes) return guess;
   // Sign and digits apart: rounding a negative number down would make -03:30 of it -04:30.

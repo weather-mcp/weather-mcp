@@ -30,7 +30,7 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
-import { clockZoneOfAnswer, zoneNameFromCoords } from '../utils/timezone.js';
+import { clockZoneOfAnswer, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
 import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
@@ -128,7 +128,7 @@ export function nowcastValidateStatus(status: number): boolean {
 }
 
 /** What the count of local midnights reads from a body. Third-party values, so each is checked. */
-type MidnightBody = PastDaysBody & { latitude?: unknown; longitude?: unknown; utc_offset_seconds?: unknown };
+type MidnightBody = PastDaysBody & { latitude?: unknown; longitude?: unknown; utc_offset_seconds?: unknown; receivedAt?: number };
 
 /** A stored forecast body, whole, and when it arrived (epoch ms). Holds no cut state (G7). */
 interface ForecastEntry {
@@ -1017,6 +1017,8 @@ export class OpenMeteoService {
     const receivedAt = Date.now();
     if (localMidnightsBetween(sentAt, receivedAt, midnightZone(body, receivedAt)) > 0) return undefined;
     if (!this.hasStorableAxes(body, getter)) return undefined;
+    // The hourly list then finds its clock by the offset, which is the one of this instant (G354).
+    if (!isValidTimezone(body.timezone)) body.receivedAt = receivedAt;
     return { body, receivedAt };
   }
 

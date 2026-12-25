@@ -2314,10 +2314,10 @@ async function formatOpenMeteoForecast(
   }
   // One zone for the whole answer, always one that can be read. The hourly list starts at the running hour, so there
   // the offset of the answer decides where the name cannot be read. The heat and cold resolver above does the same for
-  // its own answer. The clock is read after its wait.
+  // its own answer. The offset of a stored answer is the one of its arrival. The clock is read after the wait.
   const nowMs = Date.now();
   const timezone = listsHours
-    ? clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, nowMs)
+    ? clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, forecast.receivedAt ?? nowMs)
     : readableTimezone(forecast.timezone, latitude, longitude);
   // The hourly header prints a name that cannot be read as it came.
   output += `**Timezone:** ${listsHours && hasText(forecast.timezone) ? forecast.timezone : timezone}\n`;

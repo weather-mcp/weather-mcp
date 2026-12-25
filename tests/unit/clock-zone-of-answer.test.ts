@@ -50,7 +50,7 @@ describe('clockZoneOfAnswer', () => {
     expect(IANAZone.create(got).offset(DECEMBER) * 60).toBe(seconds + 0);
   });
 
-  it.each(['-10800', null, undefined, NaN, Infinity, 30, 10830, 54000, 50460, -54000])('an offset that cannot be used (%s) gives the zone of the coordinates', seconds => {
+  it.each(['-10800', null, undefined, NaN, Infinity, Number.MIN_VALUE, -Number.MIN_VALUE, 30, 10830, 54000, 50460, -54000])('an offset that cannot be used (%s) gives the zone of the coordinates', seconds => {
     expect(clockZoneOfAnswer('Not/AZone', seconds, ...DELHI, DECEMBER)).toBe('Asia/Kolkata');
   });
 

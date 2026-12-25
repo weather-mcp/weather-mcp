@@ -222,7 +222,7 @@ export async function resolveForecastThermalStress(
 
     // This answer has an offset of its own: it can have been stored on the other side of a clock change.
     const zone = onListClock
-      ? clockZoneOfAnswer(hours.timezone, hours.utc_offset_seconds, latitude, longitude, Date.now())
+      ? clockZoneOfAnswer(hours.timezone, hours.utc_offset_seconds, latitude, longitude, hours.receivedAt ?? Date.now())
       : hours.timezone;
     const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, zone, process.versions.tz);
     // Then the last hour of a day of the source can be the next local day, so every shown day is looked at. No hour of
