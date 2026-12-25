@@ -8335,7 +8335,7 @@ First seen in the v1.35.14 test drive (`qa-alert-territory-trim-cancel-drive.md`
 keyless saved-`AS` `get_alerts` printed alert times a day ahead. Before T1, the banner at Pago
 Pago read `November 27, 2026 at 6:00 PM GMT+13` for an instant that is November 26, 6 PM local.
 
-**Status:** active. Related: [G53], [G75].
+**Status:** active; towns near a land border are corrected by `src/data/zoneCells.ts` ([G359]). Related: [G53], [G75].
 
 ---
 
@@ -8489,7 +8489,8 @@ stale number unnoticed.
 
 **Evidence:** 2026-11-28, `tool-annotations` design survey; corrected in `b6e2c1c`.
 
-**Status:** active. Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
+**Status:** active; for `basic` the ruler above no longer gives what the server sends (14,974 against 14,704 bytes): measure through `withoutToolsThatAreOff` ([G360]).
+Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
 three figures and compare them with README, as it already does for the test count.
 
 ## G184 — The Aviation Weather Center refuses a `bbox` value with more than six decimal places, and a test with round-number boxes cannot see it
@@ -12137,17 +12138,24 @@ gap and no repeat. So a label is the local time only where the date has the offs
 - **Daily values cannot be made from the hourly ones:** the API's high and low differ from those of its hours.
 - **`tz-lookup` names a wrong zone in some areas** (Yuma, Ciudad Juárez, the Hopi lands, Atikokan, Ceuta: 1,747 towns of GeoNames cities500 have a zone with other
   rules). So our zone only says that a range may need another clock; the zone that the archive names (`getArchiveZone`) decides it and is printed.
-- **Node's own zone data can be older than the rules.** Node 22.23.2 has `2026a` (`process.versions.tz`) and does not know that Vancouver, Edmonton, Yellowknife
-  and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC in September 2026; `2026e` (Node 24.24.0) does. The archive's own offset is
-  right on both. So `ZONE_DATA_NEEDED` lists such zones, and with older data the request stays `timezone=auto`, byte for byte. When a zone changes its rules,
-  add it with the first version that has them. The early "cannot be in the future" refusal has the same rule: an old Node is a day behind for the first hour
-  after midnight there. Run the past weather tests with an old and a new Node.
+- **Node's own zone data can be older than the rules.** See [G359]. The archive's own offset is right on every Node.
+- **The parts of an answer move by different amounts.** Hourly rows move by the whole hours of the offset; 15-minute rows, `current.time`, sunrise and sunset by
+  the full offset. Every reader that prints a forecast's `hourly.time` goes through `hoursOnPlaceClock` (`src/utils/answerClock.ts`), at each read and never
+  before the store.
+- **A label cannot tell the two passes of an hour that comes twice.** Choose the start of a list by the instant of the row (`firstHourNotOver`), and test a fresh
+  and a stored answer in both passes. `findIndex` gives -1 when no row is left, and row 0 is then the whole ended day: ask first whether the list is over.
+- **"Does the offset fit the zone" needs three instants:** the day before the first row, the start and the end of the last day.
+- **A corrected label must not be read again in the zone.** `2027-03-14T02:00` in Vancouver prints 3:00 AM on old zone data. Print it as it is.
+- **Luxon gives U+202F before AM/PM for the zone `UTC`** and a plain space for a place. A test that normalises spaces cannot see it; for a byte promise compare bytes.
+- **A table that is kept for ever needs a fixed offset from a closed year** (`standardOffsetLabel`, for the normals), with the zone of the 2 dp cell that the key names.
+  A Node before `2025b` does not know `America/Coyhaique`, so Cochrane's normals are asked for with `GMT-3` there and not `GMT-4`.
+- The forecast host answers `start_date` about three months back, so a real answer over the last clock change needs no archive request.
 - A test of past weather with fixed dates depends on the season of the computer's clock. Fake `Date`, and run it at a January, a July and two change-day clocks.
 
 This settles the residue in G182's Status line.
 
-**Status:** active; `get_forecast`, `get_air_quality` and `get_marine_conditions` over a clock change are not cured (own row, wanted before 26 February 2027).
-**Verify:** `npx vitest run tests/unit/past-clock.test.ts tests/unit/historical-summer-time.test.ts`. Related: [G162], [G182], [G215], [G259], [G338].
+**Status:** active; the 6-hour wave ranges of `get_marine_conditions` and the daily values of `get_forecast` stay on the source's clock, by design (the forecast says so).
+**Verify:** `npx vitest run tests/unit/past-clock.test.ts tests/unit/historical-summer-time.test.ts tests/unit/answer-clock.test.ts`. Related: [G162], [G182], [G215], [G259], [G338].
 
 ---
 
@@ -12161,6 +12169,9 @@ the date of its row. Test with a date that rolls into the next month and with a 
 
 **Why:** 30 February becomes 2 March, `"0"` becomes 1 January 2000 and `null` a day in 1969 or 1970. Two such times one day apart read as "the sun stays above
 the horizon all day" in Paris.
+
+- **One list of times has several readers.** An hour on 31 November was cured in its heading and still printed `Invalid DateTime` in the snow line and counted as
+  1 December in the pressure line. Find every reader of the list, and plant the bad hour with a value in each.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts tests/unit/saved-location-dates.test.ts`. Related: [G272].
 
@@ -12212,6 +12223,43 @@ function. An array of this name and a member that cannot be read stays unreadabl
 **Why:** 49 boreholes carry that river name. Three gauges stand at -1.00, -0.99 and -0.79 of their offset; the next lowest of 232 measures at -0.004.
 
 **Status:** active. **Verify:** `tests/unit/river-ea-nearest-groundwater.test.ts`.
+
+---
+
+## G359 — A zone table must be made and proven with the rules that the server uses, not with those of the Node that runs it
+
+**Found:** 2026-12-24, right-zone. **Trigger:** a new row in `src/utils/zoneRules.ts`, an edit of `src/data/zoneCells.ts` or its generator, or a zone that changed its rules.
+
+**Rule:** after a new row in `zoneRules.ts`, make `src/data/zoneCells.ts` again, and judge zones through `presentZone` on every day, not on samples. Then sweep all towns, old
+build against new build, and count right to wrong first; give the sweep the known truth for a rule that its Node does not have.
+
+**Why:** the first table was made and proven with data `2026e`, where Havana, New York and Port-au-Prince look alike. The server gives Havana `-04:00`, so Guantanamo Bay
+and five towns in Haiti, which `tz-lookup` calls Havana, went from right to wrong. An independent test drive found it; the builder's sweep could not.
+
+- **Node carries the zone data of its build** (`process.versions.tz`), and the newest can be behind: 22.23.2 has `2026a` (no 2026 change in western Canada or Morocco), 24.24.0
+  has `2026e` (not Havana's). A row in `zoneRules.ts` holds the first data version, the offset, the start, and the end when the next change is known.
+- **A fixed offset is right for one instant, not for a range.** `guessTimezoneFromCoords` can return `-07:00`. To choose a request for past dates use `zoneNameFromCoords`, since an
+  offset hides the clock change; for another day ask `presentZone` with an instant of that day. Known rest: MET Norway keeps one zone for all its samples (own row).
+- **An old Node can lack the name itself** (`America/Coyhaique`, data `2025b`): `Intl` then throws a `RangeError`. Check each name with `IANAZone.isValidZone` and let the library answer else.
+- **A town is corrected only when GeoNames and the `geo-tz` polygons agree.** The generator never reads `guessTimezoneFromCoords`: a second run would find every town cured. Compare
+  by name too: El Paso and Ciudad Juárez have the same rules now and others before 2022.
+- Run zone tests on an old and a new Node, and take the zone of an expected text through `presentZone`.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/zone-cells.test.ts tests/unit/zone-rules.test.ts tests/unit/zone-cells-builder.test.ts`. Related: [G176], [G354].
+
+---
+
+## G360 — A text that names a tool is wrong on most servers, because the default server has six tools
+
+**Found:** 2026-12-24, missing-tool-texts. **Trigger:** writing a text, an error, a description or a test that names another tool.
+
+**Rule:** a sentence that names another tool goes through `toolText` (`src/utils/toolMention.ts`), and a test of such a text sets `ENABLED_TOOLS` in `vi.hoisted`. Filter the server's
+own words first and add the user's text (an alias, a configured place) after that: an alias can be `get_alerts`. Leave out the smallest part, and keep the exact list of pieces
+that can go locked (`REMOVABLE`), because a whole sentence can take a caution with it.
+
+**Why:** errors sent users of the default server to `save_location`, which it refuses, for months. The test environment runs `basic` too, and 59 tests locked those texts.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/tool-mention.test.ts tests/unit/tool-mention-default-location.test.ts`. Related: [G173], [G183].
 
 ---
 
