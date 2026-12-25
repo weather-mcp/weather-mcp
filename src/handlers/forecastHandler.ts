@@ -2452,7 +2452,7 @@ async function formatOpenMeteoForecast(
       // Open-Meteo returns location-local naive timestamps; parse directly in the
       // forecast timezone to avoid a double offset shift via the server's zone
       const dt = DateTime.fromISO(dates[i], { zone: timezone });
-      output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : 'Date not given'}\n`;
+      output += `## ${dates[i] ? dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' }) : DATE_NOT_GIVEN}\n`;
 
       // A day the model did not publish drops only its own half; the survivor
       // still renders, and the separator appears only when both are present.
@@ -2725,7 +2725,7 @@ function overallAgreementLine(
     // Leading run of good days — the practically useful shape of the answer
     // ("trust the next three days, watch the weekend").
     let run = 0;
-    while (run < days.length && days[run].participantCount >= 2 && days[run].agreement === 'Good') {
+    while (run < days.length && days[run].participantCount >= 2 && days[run].agreement === 'Good' && isCalendarDate(days[run].date)) {
       run++;
     }
     if (run > 0) {
@@ -2742,7 +2742,11 @@ function overallAgreementLine(
   return `**Model agreement:** ${summary} (${spreadText}).\n`;
 }
 
+/** The label of a day whose date cannot be read, as in the daily forecast. The day's values stay. */
+const DATE_NOT_GIVEN = 'Date not given';
+
 function fullDayLabel(date: string, timezone: string): string {
+  if (!isCalendarDate(date)) return DATE_NOT_GIVEN;
   return DateTime.fromISO(date, { zone: timezone }).toLocaleString({
     weekday: 'long',
     month: 'long',
@@ -2755,6 +2759,7 @@ const WEEKDAY_ONLY_MAX_DAYS = 7;
 
 /** `Wed`, or `Wed, Dec 30` with the date. */
 function shortDayLabel(date: string, timezone: string, withDate: boolean): string {
+  if (!isCalendarDate(date)) return DATE_NOT_GIVEN;
   return DateTime.fromISO(date, { zone: timezone }).toLocaleString(
     withDate ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short' }
   );
@@ -3033,7 +3038,7 @@ function ensembleOverallLine(
     // Leading run of high-confidence days — the practically useful shape of
     // the answer ("trust the next three days, watch the weekend").
     let run = 0;
-    while (run < days.length && days[run].participantCount >= 2 && days[run].confidence === 'High') {
+    while (run < days.length && days[run].participantCount >= 2 && days[run].confidence === 'High' && isCalendarDate(days[run].date)) {
       run++;
     }
     if (run > 0) {

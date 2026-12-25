@@ -1340,7 +1340,7 @@ Provides current air quality conditions using the Open-Meteo Air Quality API wit
 
 - **An hour counts on its rounded value,** the same rounding as in the day heading. An hour at 2.75 counts as 3, and an hour at 2.3 does not. A day headed `UV 3` or more always has the line, and a day headed `UV 2` or less never has it.
 - **"Through" includes the last hour named.** When the UV drops below 3 and rises again, each stretch is listed separately, as above. A stretch of one hour is that hour alone, such as `2 PM`.
-- **`hours not known (the UV data for this day is incomplete)`** replaces the hours when the day has a gap in its UV data, or when the data stops before the UV has fallen to 0. The hours that remain could make the strong sun look shorter than it is. This is common on the last day, where the model's data often ends partway through. Hours left out of the forecast because the AQI data ended count as missing too. When the data stops after the UV has reached 0, the hours are given as usual.
+- **`hours not known (the UV data for this day is incomplete)`** replaces the hours when the day has a gap in its UV data, or when the data stops before the UV has fallen to 0. The hours that remain could make the strong sun look shorter than it is. This is common on the last day, where the model's data often ends partway through. Hours left out of the forecast because the AQI data ended count as missing too. When the data stops after the UV has reached 0, the hours are given as usual. If any hour of the forecast has an unreadable time, the forecast leaves out such hours and says how many. Every day with a shown UV peak of 3 or higher then says `hours not known`.
 - **The first day starts at the current hour,** as its AQI periods do, so earlier hours of strong sun are not listed.
 - **The hours are model values** from the CAMS air quality forecast, one per hour. The UV index in `get_forecast` comes from another model and can differ. A footnote under the forecast says so whenever a UV line is shown.
 
@@ -1893,6 +1893,13 @@ produce **different** messages, and none is an all-clear.
 
 Coverage is the **ECCC hydrometric network**: *"river, lake and coastal stations in Canada, plus a few near its border"*, as the report states. A failed ECCC request is an error result (`isError: true`), never an empty station list.
 
+**When the country lookup fails or is too slow** on `auto` for a point in the box around Canada, no ECCC gauge is asked, and a note says so and how to ask:
+
+- on the flood model's answer: `Note: the country lookup gave no answer, so no measured river gauge was read for this point. For a place in Canada, call again with source: "eccc" to read the gauges of Environment and Climate Change Canada.`
+- above a list of NOAA gauges: `Note: the country lookup gave no answer, so this list has NOAA gauges only. For a place in Canada, call again with …` (the same words). US cities near the border, such as Detroit and Seattle, get it too, because the server cannot tell them from Toronto then
+
+An empty NOAA list has its own text about the failed lookup. There is no note when the lookup answers, when a saved place names its country, or with a forced `source`.
+
 **Returns (global model path):**
 - Current modeled discharge with a rise/fall trend over the past 7 days (relative ±10% threshold)
 - Context against the past-31-day mean ("~2.1× the recent average" / "near the recent average" / "well below the recent average")
@@ -2106,6 +2113,8 @@ Saves a location to persistent storage (`~/.weather-mcp/locations.json`) for eas
 The 100-location limit applies to a **new** alias only. An update, a replacement and `remove_saved_location` work at any count, so a file edited by hand past 100 can still be repaired and trimmed. If a geocoded name is longer than 500 characters, pass a shorter `name`.
 
 A file written before these limits existed, or edited by hand, can hold a field that is over its limit. That entry still lists, shows and works in every weather tool. The next `save_location` to that alias is refused, naming the stored field, its limit and its current length, until the same call shortens or clears the field. There is no exemption for a field the call does not change.
+
+The whole file must fit in 16 MiB of UTF-8, the most that the server reads. If indentation would take it over that limit, the server writes compact JSON. If that is too large as well, the save is refused and the old file stays as it was. Only a file edited by hand can get that large.
 
 **An unreadable file is refused, never replaced.** If `locations.json` exists but cannot be read or parsed, every saved-locations tool reports the error (and names the path, except to a caller over HTTP), and the file is left exactly as it is — not renamed, not copied, not overwritten. A file that does not exist yet is simply an empty store. If the server cannot open the folder, it cannot tell whether the file exists, so it reports the error instead. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#saved-locations-file-unreadable).
 

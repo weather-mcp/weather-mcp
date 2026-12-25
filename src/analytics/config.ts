@@ -11,7 +11,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { logger } from '../utils/logger.js';
-import { readRegularFileSync } from '../utils/regularFile.js';
+import { readRegularFileSync, resolveWriteTarget } from '../utils/regularFile.js';
 import { AnalyticsCollector } from './collector.js';
 import { AnalyticsConfig, AnalyticsLevel } from './types.js';
 
@@ -93,7 +93,8 @@ const MAX_SALT_FILE_BYTES = 64 * 1024;
  * An absent or empty (whitespace-only) salt file is replaced with a new salt;
  * a non-empty one is returned unchanged and never overwritten; one that cannot
  * be read (a named pipe and a file over `MAX_SALT_FILE_BYTES` included) is left
- * alone and a fresh salt is kept in memory for this run.
+ * alone and a fresh salt is kept in memory for this run. A symlink stays: its
+ * target is written, or nothing when the target's folder does not exist.
  * Runs only for an enabled detailed-level config (see loadAnalyticsConfig).
  */
 function getOrGenerateAnalyticsSalt(): string {
@@ -126,13 +127,13 @@ function getOrGenerateAnalyticsSalt(): string {
   // Generate new random salt
   const newSalt = crypto.randomBytes(32).toString('hex');
 
-  const tmp = path.join(
-    configDir,
-    `.analytics-salt.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
-  );
+  let tmp: string | undefined;
   let fd: number | undefined;
   try {
     fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
+    const target = resolveWriteTarget(saltFile);
+    // Beside the target, and not `path.join`: see `resolveWriteTarget`.
+    tmp = `${path.dirname(target)}${path.sep}.analytics-salt.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     // 0600 at creation, so the temp file is never readable by others, even empty.
     fd = fs.openSync(tmp, 'wx', 0o600);
 
@@ -151,7 +152,7 @@ function getOrGenerateAnalyticsSalt(): string {
     fs.closeSync(fd);
     fd = undefined;
 
-    fs.renameSync(tmp, saltFile);
+    fs.renameSync(tmp, target);
     logger.info('Generated new analytics salt');
   } catch (err) {
     if (fd !== undefined) {
@@ -162,7 +163,7 @@ function getOrGenerateAnalyticsSalt(): string {
       }
     }
     try {
-      fs.unlinkSync(tmp);
+      if (tmp !== undefined) fs.unlinkSync(tmp);
     } catch {
       // Ignore: the temp file may never have been created.
     }

@@ -30,7 +30,7 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
-import { zoneNameFromCoords } from '../utils/timezone.js';
+import { readableTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
 import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
@@ -127,10 +127,27 @@ export function nowcastValidateStatus(status: number): boolean {
   return (status >= 200 && status < 300) || status === 400;
 }
 
+/** What the count of local midnights reads from a body. Third-party values, so each is checked. */
+type MidnightBody = PastDaysBody & { latitude?: unknown; longitude?: unknown };
+
 /** A stored forecast body, whole, and when it arrived (epoch ms). Holds no cut state (G7). */
 interface ForecastEntry {
-  body: PastDaysBody;
+  body: MidnightBody;
   receivedAt: number;
+}
+
+/**
+ * The zone to count local midnights in. A zone name that Node cannot read (one newer than its zone data) or that
+ * names this computer's own zone (`local`) gives the zone at the coordinates. Near a border that can be an hour off,
+ * where counting no midnight would keep yesterday for the whole lifetime of the entry. `undefined`, so that nothing is
+ * cut, for a body that names no zone, and for such a name without two usable coordinates.
+ */
+function midnightZone({ timezone, latitude, longitude }: MidnightBody): unknown {
+  if (typeof timezone !== 'string' || timezone === '') return undefined;
+  if (IANAZone.isValidZone(timezone)) return timezone;
+  if (typeof latitude !== 'number' || !(Math.abs(latitude) <= 90)) return undefined;
+  if (typeof longitude !== 'number' || !(Math.abs(longitude) <= 180)) return undefined;
+  return readableTimezone(timezone, latitude, longitude);
 }
 
 function isForecastEntry(value: unknown): value is ForecastEntry {
@@ -993,9 +1010,9 @@ export class OpenMeteoService {
    * fall between the check and the stamp. A body whose time axis the reader cannot
    * cut (`hasStorableAxes` is false) is served once and never stored.
    */
-  private storableEntry(sentAt: number, body: PastDaysBody, getter: string): ForecastEntry | undefined {
+  private storableEntry(sentAt: number, body: MidnightBody, getter: string): ForecastEntry | undefined {
     const receivedAt = Date.now();
-    if (localMidnightsBetween(sentAt, receivedAt, body.timezone) > 0) return undefined;
+    if (localMidnightsBetween(sentAt, receivedAt, midnightZone(body)) > 0) return undefined;
     if (!this.hasStorableAxes(body, getter)) return undefined;
     return { body, receivedAt };
   }
@@ -1005,8 +1022,8 @@ export class OpenMeteoService {
    * body may start with the day that ended in the meantime, and it may arrive after
    * a newer answer was stored, so it is served once and never stored.
    */
-  private crossedMidnight(sentAt: number, body: PastDaysBody): boolean {
-    return localMidnightsBetween(sentAt, Date.now(), body.timezone) > 0;
+  private crossedMidnight(sentAt: number, body: MidnightBody): boolean {
+    return localMidnightsBetween(sentAt, Date.now(), midnightZone(body)) > 0;
   }
 
   /**
@@ -1033,7 +1050,7 @@ export class OpenMeteoService {
   private readForecastEntry<T extends PastDaysBody>(cacheKey: string): T | undefined {
     const entry = this.cache.get(cacheKey);
     if (!isForecastEntry(entry)) return undefined;
-    const ended = localMidnightsBetween(entry.receivedAt, Date.now(), entry.body.timezone);
+    const ended = localMidnightsBetween(entry.receivedAt, Date.now(), midnightZone(entry.body));
     return dropPastDates(entry.body as T, ended);
   }
 
@@ -1264,7 +1281,7 @@ export class OpenMeteoService {
       const stored = this.cache.get(cacheKey) as AgriculturalForecast | undefined;
       if (stored?.received) {
         const { at, timezone } = stored.received;
-        const cached = dropForecastDates(stored, localMidnightsBetween(at, Date.now(), timezone));
+        const cached = dropForecastDates(stored, localMidnightsBetween(at, Date.now(), midnightZone({ timezone, latitude, longitude })));
         // `undefined` is a forecast with no day left: ask again.
         if (cached) {
           return cached;
@@ -1272,7 +1289,7 @@ export class OpenMeteoService {
       }
       const sentAt = Date.now();
       const parsed = await fetchForecast();
-      if (!this.crossedMidnight(sentAt, { timezone: parsed.received?.timezone })) {
+      if (!this.crossedMidnight(sentAt, { timezone: parsed.received?.timezone, latitude, longitude })) {
         this.cache.set(cacheKey, parsed, CacheConfig.ttl.forecast);
       }
       return parsed;

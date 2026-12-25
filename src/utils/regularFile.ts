@@ -1,5 +1,6 @@
 /**
- * The one bounded, synchronous read of a small file in `~/.weather-mcp/`.
+ * The one bounded, synchronous read of a small file in `~/.weather-mcp/`, and the path that a
+ * writer of such a file replaces (`resolveWriteTarget`).
  *
  * Opening a named pipe for reading waits for a writer, and a synchronous open that waits
  * stops every tool with no way to end it. So the file is opened with `O_NONBLOCK`, and what
@@ -13,7 +14,8 @@
  * `locations.json` is supported. A link to a pipe is still refused, because the check is on
  * the opened file. A reader that must refuse links has its own open (`archiveTableStore.ts`).
  */
-import { closeSync, constants, fstatSync, openSync, readSync } from 'fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, readSync } from 'fs';
+import { dirname, isAbsolute, resolve, sep } from 'path';
 
 /** Bytes asked for per read. The buffer is never sized from the caller's limit. */
 const READ_CHUNK_BYTES = 64 * 1024;
@@ -78,4 +80,58 @@ export function readRegularFileSync(path: string, maxBytes: number): string {
       // Ignored: a failed close must not hide the result or the real error.
     }
   }
+}
+
+/** Most paths looked at when resolving the write target: 31 links and the file. A cycle must not spin. */
+const MAX_SYMLINK_HOPS = 32;
+
+/**
+ * The pathname that a writer of `path` must replace, found by walking the symlink chain. It is the
+ * file that `readRegularFileSync(path)` opens.
+ *
+ * `realpathSync` cannot be used here: it reports `ENOENT` both for a path that is absent and for a
+ * symlink whose target is absent, so falling back to the literal path on `ENOENT` renames **over the
+ * symlink**, destroying it and writing the data at the link's own pathname. Dotfile managers and
+ * synced folders make a not-yet-created link target an ordinary first-run state.
+ *
+ * A relative link is appended to its folder as it is written. `resolve` and `join` take a `..` off as
+ * text, and where the folder itself is a link that names another file than the one the reader opens
+ * (`~/.weather-mcp -> sync/config`, and in it `locations.json -> ../locations.json`). So the caller
+ * must build its temporary path from `dirname(target)` and `sep` too, never with `join`. Windows
+ * reads a `..` as text itself, so `resolve` stays there.
+ *
+ * @throws the system error of a failed `lstat` other than `ENOENT`, or an `Error` for a link whose bytes
+ *   are not UTF-8 or for a chain that is too long. Nothing may be written then.
+ */
+export function resolveWriteTarget(path: string): string {
+  let current = path;
+
+  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
+    let stats;
+    try {
+      stats = lstatSync(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        // Absent: a fresh install, or the intended target of a dangling link.
+        return current;
+      }
+      throw error;
+    }
+
+    if (!stats.isSymbolicLink()) {
+      return current;
+    }
+
+    // A name that is not UTF-8 would come back as another name, and that can be another file.
+    const bytes = readlinkSync(current, { encoding: 'buffer' });
+    const link = bytes.toString('utf8');
+    if (!Buffer.from(link, 'utf8').equals(bytes)) {
+      throw new Error(`A symlink names a path that is not UTF-8 text, from ${path}`);
+    }
+    if (isAbsolute(link)) current = link;
+    else if (process.platform === 'win32') current = resolve(dirname(current), link);
+    else current = `${dirname(current)}${sep}${link}`;
+  }
+
+  throw new Error(`Symlink chain too deep at ${path}`);
 }
