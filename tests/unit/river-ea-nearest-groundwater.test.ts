@@ -297,6 +297,12 @@ describe('a groundwater station is not a river gauge', () => {
     expect(text).not.toContain('Found 1');
   });
 
+  it('gets no typical-range request', async () => {
+    const { service, get } = serviceFor([borehole('B'), river('A')]);
+    await ask(service);
+    expect(get.mock.calls.map(([url]) => url).filter((url) => /stations\/./.test(url)).map((url) => url.split('/').pop())).toEqual(['A']);
+  });
+
   it('outside the radius, it is no gauge that was found there', async () => {
     const text = await report([borehole('B', AT_31_5)]);
     expect(text).toContain('**No Environment Agency monitoring stations were found within 25 km.**');

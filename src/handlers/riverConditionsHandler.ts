@@ -1016,7 +1016,8 @@ function appendUnnamedStations(
  * made true by construction by the `riverName` filter, not by any geographic
  * box. Level stations with no river name are shown apart, after the river
  * gauges: never counted as one, and never with a level that reads as a river
- * level (`appendUnnamedStations`). A station carrying `riverName` is a river
+ * level (`appendUnnamedStations`). A station that names a river (`stationRiverName`;
+ * a borehole's `Groundwater Level` is no river) is a river
  * gauge wherever it sits — Sprouston on the Tweed is in Scotland and is
  * correctly included; Leith is a tide gauge and is correctly excluded (G53).
  */
