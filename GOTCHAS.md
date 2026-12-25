@@ -11209,6 +11209,10 @@ stay: the retry of a document already being read, and a first request that waits
 result is discarded and counted as not loaded. Do not simply
 refuse that retry: its document would then count as settled, and a list that was cut short would be cached for five minutes.
 
+**2026-12-25 (section-helper):** the snowpack section and the drought line had no wait at all, so a dead server held `get_current_conditions`
+for 30 to 55 seconds. Both use `runBoundedSection` now (20 s and 12 s). A few cold requests in one minute do not show the slow tail: SNOTEL
+took 2.1 s at most in four pairs, and 11.4 s a quarter of an hour later.
+
 **Status:** active. Related: [G114], [G201], [G20].
 
 ---
