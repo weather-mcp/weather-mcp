@@ -20,21 +20,20 @@ const SOON_MS = 3000;
 const sockets = new Set<net.Socket>();
 let server: net.Server;
 let connects = 0;
-/** The answer to the CONNECT; none holds it. */
-let connack: Buffer | undefined;
+/** What each connection sent, in order of the connections. */
+let received: Buffer[] = [];
 let service: BlitzortungService;
 
 beforeEach(async () => {
   connects = 0;
-  connack = undefined;
+  received = [];
   server = net.createServer(socket => {
-    connects++;
+    const index = connects++;
+    received[index] = Buffer.alloc(0);
     sockets.add(socket);
     socket.on('error', () => undefined);
     socket.on('close', () => sockets.delete(socket));
-    socket.once('data', () => {
-      if (connack) socket.write(connack);
-    });
+    socket.on('data', (chunk: Buffer) => { received[index] = Buffer.concat([received[index], chunk]); });
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   vi.stubEnv('BLITZORTUNG_MQTT_URL', `mqtt://127.0.0.1:${(server.address() as AddressInfo).port}`);
@@ -153,15 +152,65 @@ describe('a disconnect during the first connect', () => {
   });
 });
 
-it('a disconnect at the moment the broker accepts: the query subscribes to nothing', async () => {
-  connack = Buffer.from([0x20, 0x02, 0x00, 0x00]);
-  const strikes = query();
-  await vi.waitFor(() => expect((service as unknown as { client: unknown }).client).not.toBeNull(), { interval: 1 });
-  let closed: Promise<void> | undefined;
-  (service as unknown as { client: net.Socket }).client.once('connect', () => { closed = service.disconnect(); });
-  expect(reasonOf(await soon(strikes))).toBe('connection_error');
-  expect(closed).toBeDefined();
-  await closed;
+describe('the moment the broker accepts', () => {
+  const CONNECT = 1;
+  const SUBSCRIBE = 8;
+
+  /** The whole MQTT packets that the one connection sent. */
+  function packets(): { type: number; body: Buffer }[] {
+    const bytes = received[0] ?? Buffer.alloc(0);
+    const whole: { type: number; body: Buffer }[] = [];
+    let at = 0;
+    while (at < bytes.length) {
+      let length = 0;
+      let next = at + 1;
+      for (let shift = 0; ; shift += 7) {
+        if (next >= bytes.length) return whole;
+        const byte = bytes[next++];
+        length += (byte & 0x7f) << shift;
+        if (byte < 0x80) break;
+      }
+      if (next + length > bytes.length) return whole;
+      whole.push({ type: bytes[at] >> 4, body: bytes.subarray(next, next + length) });
+      at = next + length;
+    }
+    return whole;
+  }
+  const packetTypes = (): number[] => packets().map(({ type }) => type);
+  const sent = (type: number): Promise<void> =>
+    vi.waitFor(() => expect(packetTypes()).toContain(type), { timeout: 10_000, interval: 10 });
+  /** Only now does the broker answer the CONNECT it holds. */
+  const accept = (): void => answer([0x20, 0x02, 0x00, 0x00]);
+  const answer = (bytes: number[]): void => sockets.forEach(socket => socket.write(Buffer.from(bytes)));
+
+  it('without a disconnect the area is subscribed, and the broker sees it', async () => {
+    const warm = prewarm();
+    await sent(CONNECT);
+    accept();
+    await sent(SUBSCRIBE);
+    // Accept every topic, so that the client can close: two bytes of packet id, then each topic
+    // as two bytes of length, its text and one byte of options.
+    const { body } = packets().filter(({ type }) => type === SUBSCRIBE)[0];
+    const granted: number[] = [];
+    for (let at = 2; at < body.length; at += 2 + body.readUInt16BE(at) + 1) granted.push(0);
+    answer([0x90, 2 + granted.length, body[0], body[1], ...granted]);
+    await soon(warm);
+  });
+
+  it('a query subscribes to nothing after a disconnect', async () => {
+    const strikes = query();
+    await sent(CONNECT);
+    let closed: Promise<void> | undefined;
+    (service as unknown as { client: net.Socket }).client.once('connect', () => { closed = service.disconnect(); });
+    accept();
+    expect(reasonOf(await soon(strikes))).toBe('connection_error');
+    expect(closed).toBeDefined();
+    await closed;
+    // The connection is over, so nothing more can arrive on it.
+    await vi.waitFor(() => expect(sockets.size).toBe(0), { timeout: 10_000, interval: 10 });
+    expect(packetTypes()).toContain(CONNECT);
+    expect(packetTypes()).not.toContain(SUBSCRIBE);
+  });
 });
 
 it('no line of the disconnect names the broker, the place or the text of an error', async () => {
