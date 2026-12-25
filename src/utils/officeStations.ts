@@ -164,11 +164,12 @@ function lastSegment(value: unknown): string | undefined {
 /**
  * Does this report belong to the station that was asked? A report that names no station does. The
  * name and distance beside a reading come from the station asked, so another station's report must
- * never stand under them.
+ * never stand under them. With `requireIdentity` a report that names no station is refused too.
  */
-export function isReportOfStation(properties: unknown, code: string): boolean {
+export function isReportOfStation(properties: unknown, code: string, requireIdentity = false): boolean {
   const { station, stationId } = asObject(properties) ?? {};
-  return [lastSegment(station), lastSegment(stationId)].every(given => given === undefined || given === code);
+  const given = [lastSegment(station), lastSegment(stationId)];
+  return given.every(id => id === undefined || id === code) && (!requireIdentity || given.includes(code));
 }
 
 /** How a report's exact age reads: `future` is past the allowed clock skew, `old` past 6 hours. Milliseconds, never rounded. */
