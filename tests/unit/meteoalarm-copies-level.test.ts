@@ -148,6 +148,19 @@ describe('copies of one message that differ in level or event stay apart', () =>
     ]);
   });
 
+  it('one copy without a severity and one with the published severity Unknown, in both orders', async () => {
+    const without = (): MeteoAlarmCapAlert => copy('Nordjylland', { severity: undefined });
+    const unknown = (): MeteoAlarmCapAlert => copy('Vestjylland', { severity: 'Unknown' });
+    expect(levels(await warningsOf(without(), unknown()))).toEqual([
+      ['Nordjylland', 'yellow', undefined],
+      ['Vestjylland', 'yellow', 'Unknown']
+    ]);
+    expect(levels(await warningsOf(unknown(), without()))).toEqual([
+      ['Vestjylland', 'yellow', 'Unknown'],
+      ['Nordjylland', 'yellow', undefined]
+    ]);
+  });
+
   it('the short list: the same', async () => {
     // Two entries and two links for one CAP identifier, or the two copies never meet.
     const replies: Replies = {

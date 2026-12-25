@@ -132,6 +132,12 @@ function meteoAlarm(
 const GREEN = [european('G-1', { colour: 'green', severity: 'Minor' }), european('G-2', { colour: 'green', severity: 'Minor' })];
 const GREEN_LINE =
   "*2 entries not listed: Israel Meteorological Service marks them as no warning (green on MeteoAlarm's scale) or as over.*\n\n";
+const UNREADABLE_LINE =
+  '⚠️ *1 entry in the MeteoAlarm feed could not be read and is not shown — this is not an all-clear.*\n\n';
+const SHORT_LIST_NOTE =
+  "*MeteoAlarm's full list for Israel did not arrive, so this answer uses its short list (updated 2026-12-24 10:10 (UTC)). " +
+  'The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it. ' +
+  'For all warnings, see https://www.meteoalarm.org or Israel Meteorological Service.*\n\n';
 
 describe('MeteoAlarm: the Golan Heights', () => {
   const places: Array<[string, Point]> = [
@@ -171,19 +177,31 @@ describe('MeteoAlarm: the Golan Heights', () => {
     expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { unreadableCount: 1 }))).toBe(
       headFor('Israel', MAJDAL_SHAMS) +
         COVERAGE_NOTE +
-        '⚠️ *1 entry in the MeteoAlarm feed could not be read and is not shown — this is not an all-clear.*\n\n' +
+        UNREADABLE_LINE +
         'ℹ️ **No active weather alert for Israel among the entries that could be read.**\n\n' +
         IL_FOOTER
     );
   });
 
-  it('the short list: the text as before', async () => {
-    const text = await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { listUpdated: '2026-12-24T10:10:40Z' }));
-    expect(text).toContain(
-      "ℹ️ **MeteoAlarm's short list has no active weather warning for Israel.** This is not an all-clear.\n\n" + IL_FOOTER
+  it('the short list: the text as before, with what that list leaves out', async () => {
+    expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { listUpdated: '2026-12-24T10:10:40Z' }))).toBe(
+      headFor('Israel', MAJDAL_SHAMS) +
+        COVERAGE_NOTE +
+        SHORT_LIST_NOTE +
+        "ℹ️ **MeteoAlarm's short list has no active weather warning for Israel.** This is not an all-clear.\n\n" +
+        IL_FOOTER
     );
-    expect(text).not.toContain('the Golan Heights');
-    expect(text).not.toContain('✅');
+  });
+
+  it('the short list with an unreadable document: both disclosures as before', async () => {
+    expect(await ask(MAJDAL_SHAMS, 'il', meteoAlarm([], { listUpdated: '2026-12-24T10:10:40Z', unreadableCount: 1 }))).toBe(
+      headFor('Israel', MAJDAL_SHAMS) +
+        COVERAGE_NOTE +
+        UNREADABLE_LINE +
+        SHORT_LIST_NOTE +
+        'ℹ️ **No active weather alert for Israel among the entries that could be read.**\n\n' +
+        IL_FOOTER
+    );
   });
 
   it('get_weather_summary prints the same answer', async () => {
@@ -242,6 +260,12 @@ const GALE: Props = {
   senderName: 'NWS Tiyan GU'
 };
 
+/** The entry of `GALE` with the status Test, down to its area. */
+const TEST_GALE =
+  'ℹ️ **TEST, not a real alert: Gale Warning**\n\n*NWS sent this message with the status Test. It is not a real alert.*\n\n---\n' +
+  '**Headline:** Gale Warning in effect\n\n**Severity:** Severe | **Urgency:** Expected | **Certainty:** Likely\n' +
+  '**Area:** Waters out to 40 Nautical Miles\n';
+
 function nws(answer: Props[] | Error): { noaa: NOAAService } {
   return {
     noaa: {
@@ -289,8 +313,18 @@ describe('NWS: Wake Island', () => {
     const text = await ask(WAKE, 'us', nws([{ ...GALE, status: 'Test' }]));
     expect(text).toContain(
       nwsHead(WAKE, 'Active messages only') +
-        'ℹ️ **Every message that NWS sent for this location is marked Test (1 message).** *It is listed below. This is not an all-clear.*\n\n'
+        'ℹ️ **Every message that NWS sent for this location is marked Test (1 message).** *It is listed below. This is not an all-clear.*\n\n' +
+        TEST_GALE
     );
+    expect(text).not.toContain('public forecast zone');
+  });
+
+  it('a real warning and a test message: both listed, the real one first', async () => {
+    const text = await ask(WAKE, 'us', nws([{ ...GALE, status: 'Test' }, { ...GALE, event: 'Storm Warning' }]));
+    const real = text.indexOf('🟠 **Storm Warning**\n');
+    expect(real).toBeGreaterThan(-1);
+    expect(text.indexOf(TEST_GALE)).toBeGreaterThan(real);
+    expect(text).toContain('⚠️ **1 active alert found**');
     expect(text).not.toContain('public forecast zone');
   });
 
