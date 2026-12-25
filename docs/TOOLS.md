@@ -757,14 +757,15 @@ The official service is named, with a link to its page, for every place in this 
 
 > ℹ️ **No active weather alert found for this point. This is not an all-clear.**
 >
-> **In force around Svalbard, not drawn over this point:**
+> **In force or announced around Svalbard, not drawn over this point:**
 > - Yellow: Gale Force, B4, 26 December 02:00 UTC to 26 December 18:00 UTC.
 > - Yellow: Gale Force, A4, 26 December 11:00 UTC to 26 December 20:00 UTC.
 
 - **There is never a ✅.** In an earlier check, the only land warnings for Svalbard were for Nordenskiöld Land, the area around Longyearbyen, and there was none for Jan Mayen. Each answer says so. Avalanche warnings come from NVE (https://www.varsom.no) and are not in the list.
 - **Warnings around the place** are listed because the sea areas are drawn with few points, so a town can lie just outside a gale warning beside it.
 - **A warning whose area cannot be read** may apply to the point. It is counted under `**Area uncertain (may apply here):**` at every `detail` level, and listed before the warnings around the place. Together the two lists have at most ten lines; the rest is counted with its colours.
-- **Cancelled, downgraded and test messages** are named under a heading of their own and are not counted as warnings.
+- **Cancelled, downgraded and test messages** are named under a heading of their own and are not counted as warnings. Only the level green, or a status that marks a test, puts a message there. A message that MET Norway sends as a cancellation with another level stays a warning, and its title is followed by `(sent as a cancellation)`.
+- **A list of more than 5,000 entries** is not read whole. The answer says so, and when no warning over the point was read, the first line is `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**`
 - **`summary`** gives the counts by colour for the point and for the surroundings.
 - The list has no time of issue, so the answer gives the time of the list. It is reused for 5 minutes, or until MET Norway's own expiry time if that is later, 30 minutes at most, with `CACHE_ENABLED=false` too, because MET Norway's terms ask for that.
 - **A list that cannot be read is an error result**, never an empty answer, and an older list is never used in its place.

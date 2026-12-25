@@ -12577,11 +12577,11 @@ Dominican Republic was not.
 
 **Trigger:** Reading MetAlerts 2.0 (`api.met.no/weatherapi/metalerts`): caching it, printing a time from it, or deciding which of its entries are in force.
 
-**Rule:** `lastChange` and `Last-Modified` are the time at which the list was **made**, not the time of the last change to a warning. Print it as the time of the list, never as a time of issue; the GeoJSON has no time of issue, and the identifier is not one. Decide "in force" by the colour (`awareness_level`, else `riskMatrixColor`), never by `severity` or by the word `Cancel`. The interval is on the feature (`when.interval`), not in `properties`, and `eventEndingTime` is often missing.
+**Rule:** `lastChange` and `Last-Modified` are the time at which the list was **made**, not the time of the last change to a warning. Print it as the time of the list, never as a time of issue; the GeoJSON has no time of issue, and the identifier is not one. Decide "in force" by the colour (`awareness_level`, else `riskMatrixColor`), never by `severity` or by the word `Cancel`: only green (or a test word) ends a warning, and a `Cancel` with another level stays in force, counted, and marked `(sent as a cancellation)`. The interval is on the feature (`when.interval`), not in `properties`, and `eventEndingTime` is often missing.
 
 **Why:** An ended warning stays in the list as a green `Update`, and it keeps the severity of the warning that it ends, `Severe` too. By severity it would be listed as in force, and by `type` alone it would never end: no `Cancel` was seen. The other way round, a yellow warning in force can have the severity `Severe`, so the mark follows the colour too ([G372]). A conditional request after `Expires` (50 s to 2 min) mostly gets a 200 with a new time and the same warnings.
 
-**Verify:** `npx vitest run --project unit tests/unit/met-alerts-match.test.ts tests/unit/met-alerts-service.test.ts`. Let the severity decide in `stateOf` (`src/utils/metAlertsMatch.ts`): the row "green with the severity Severe" must go red.
+**Verify:** `npx vitest run --project unit tests/unit/met-alerts-match.test.ts tests/unit/met-alerts-service.test.ts`. Let the severity decide in `stateOf` (`src/utils/metAlertsMatch.ts`): the row "green with the severity Severe" must go red. Let `Cancel` end an entry there: the row "the type Cancel" must go red.
 
 **Evidence:** 2026-12-25, arctic-warnings. The 30-day list: 568 entries, 13 of them green, all `Update` with "This warning is cancelled" or "The warning is downgraded", one with `Severe`; no `Cancel`; `eventEndingTime` absent on 226. A gale warning for the sea area A5 went from yellow to green between 21:39 and 22:11 UTC. Relates to [G43], [G336], [G371], [G372].
 

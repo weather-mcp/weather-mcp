@@ -988,7 +988,7 @@ The words in brackets are one of these:
 | `too large` | The answer was over 4 MB |
 | `rate limit` | MET Norway answered 429 |
 | `not available` | Any other status, 403 included, or any other failure |
-| `unreadable answer` | The answer was not a list of warnings |
+| `unreadable answer` | The answer was not a list of warnings, or it was "not modified" when the server had not asked for that |
 
 There is no retry, Google is not asked, a failure is not cached, and an older list is never shown in its
 place. Ask again in a few minutes, or open the page in the message. In the weather summary the alerts
