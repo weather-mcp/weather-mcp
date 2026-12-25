@@ -15,6 +15,7 @@
  * stated, never read as quiet (G4).
  */
 
+import { displayValue } from './displayBanding.js';
 import { singleLineText } from './upstreamText.js';
 import { formatZulu } from './zuluTime.js';
 import { toolText } from './toolMention.js';
@@ -374,7 +375,9 @@ export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
  * Any kind of row counts, because NOAA marks today's coming periods `estimated` at times. A
  * repeated or off-schedule row can raise the maximum and never fills a period; a row that has
  * ended counts for nothing. On a tie the
- * earliest row wins, except that a row with storm words wins over one without.
+ * earliest row wins, except that below Kp 5 a row with a published scale wins over one without. That
+ * test reads the raw Kp and never the words, which come from the rounded number: else a tie at 4.996
+ * would keep G1 for an earlier row and lose a published G2.
  */
 export function restOfTodayKp(rows: KpRow[], nowMs: number): RestOfToday | undefined {
   const date = utcDateKey(nowMs);
@@ -400,7 +403,10 @@ export function restOfTodayKp(rows: KpRow[], nowMs: number): RestOfToday | undef
     if (
       maxRow === undefined ||
       row.kp > maxRow.kp ||
-      (row.kp === maxRow.kp && gWordsForRow(maxRow) === undefined && gWordsForRow(row) !== undefined)
+      (row.kp === maxRow.kp &&
+        row.kp < KP_STORM_THRESHOLD &&
+        maxRow.noaaScale === undefined &&
+        row.noaaScale !== undefined)
     ) {
       maxRow = row;
     }
@@ -532,7 +538,9 @@ export function parseScales(body: unknown): SwpcScales {
       const gt = g['Text'];
       if (typeof gs === 'string' && /^[0-5]$/.test(gs) && typeof gt === 'string' && gt.length <= SCALE_TEXT_MAX) {
         scale = gs;
-        text = gt;
+        // An empty text, not a missing one, when nothing in it can be read: a damaged word must not
+        // hide a storm level.
+        text = singleLineText(gt) ?? '';
       }
     }
     const radio: RadioScale = { ...radioPair, ...radioProbs };
@@ -582,7 +590,8 @@ function gWordsForRow(row: KpRow): string | undefined {
   if (row.noaaScale !== undefined) {
     return gScaleWordsForPublished(row.noaaScale);
   }
-  return gScaleWordsForKp(row.kp);
+  // The words match the number shown: 7.999 prints as 8.00, which is G4.
+  return gScaleWordsForKp(displayValue(row.kp, 2));
 }
 
 function formatPublishedG(g: GScale | undefined): string {
