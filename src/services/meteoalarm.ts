@@ -353,12 +353,16 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
  * The disposition is what the render reads to keep or drop a record, so a
  * green (or ended `AllClear`) copy and a warning copy of one message never merge:
  * a first-wins merge would carry the first copy's colour and hide the
- * warning behind a false all-clear. The raw array is not compared, so two
- * warning copies that differ only in their `responseType` (`Prepare` against
- * `None`, or an `AllClear` that ends nothing) merge.
+ * warning behind a false all-clear. An `AllClear` copy that ends nothing is a
+ * warning too, and still never merges with a copy without the word: the two can
+ * differ in colour, and the first would hide the higher one. The raw array is not
+ * compared, so two warning copies that differ only in a non-`AllClear`
+ * `responseType` (`Prepare` against `None`) merge.
  */
 export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
-  return JSON.stringify([...capLifecycleBaseFields(warning), isMeteoAlarmNonWarning(warning)]);
+  const nonWarning = isMeteoAlarmNonWarning(warning);
+  const warningMarkedAllClear = !nonWarning && (warning.responseType?.includes('AllClear') ?? false);
+  return JSON.stringify([...capLifecycleBaseFields(warning), nonWarning, warningMarkedAllClear]);
 }
 
 /** What a failed request means for one document of a short list (`MeteoAlarmDocumentOutcomes`). */

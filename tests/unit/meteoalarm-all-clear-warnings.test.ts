@@ -158,12 +158,16 @@ describe('Icelandic warnings, all marked AllClear', () => {
     expect(text).toContain(`${VERDICT_NONE}---\n`);
   });
 
-  it('two copies of one message, one of them marked: one warning with both areas', async () => {
+  it('two copies of one message, one of them marked: both are listed, so a yellow one hides no red one', async () => {
+    const red = [{ valueName: 'awareness_level', value: '4; red; Extreme' }];
     const north = changed(FIRST, {}, { area: [{ areaDesc: 'North' }] });
-    const south = changed(FIRST, {}, { area: [{ areaDesc: 'South' }], responseType: ['Prepare'] });
-    const text = await answer(north, south);
-    expect(text).toContain(ONE);
-    expect(text).toContain('**Area:** North; South\n');
+    const south = changed(FIRST, {}, { area: [{ areaDesc: 'South' }], responseType: ['Prepare'], severity: 'Extreme', parameter: red });
+    for (const text of [await answer(north, south), await answer(south, north)]) {
+      expect(text).toContain('**2 active warnings for Iceland**');
+      expect(text).toContain('**Area:** North\n');
+      expect(text).toContain('**Area:** South\n');
+      expect(text.match(/Extreme/g)?.length).toBeGreaterThan(0);
+    }
   });
 
   it('with an unreadable status: counted, not shown', async () => {
