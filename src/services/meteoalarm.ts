@@ -354,8 +354,8 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
  *
  * The level and the event are compared because the merged record is the first copy
  * with the areas of both: a yellow copy would hide an orange one, or give its own level
- * to the areas of the other. Copies that differ stay entries of their own, each listed and
- * counted. An absent level differs from a present one. Headline, description, instruction
+ * to the areas of the other. If any copy of a message differs, all its copies stay entries of
+ * their own, each listed and counted, also those that agree. An absent level differs from a present one. Headline, description, instruction
  * and areas are not compared: copies that differ only there still merge.
  *
  * The disposition is what the render reads to keep or drop a record, so a
