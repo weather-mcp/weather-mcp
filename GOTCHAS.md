@@ -9132,7 +9132,7 @@ de Noronha `br`, the Kermadec Islands `nz`, Socorro `mx`, Isla del Coco `cr`, Ti
 chosen by country code is then asked for a place that it may not serve, and its empty list gave a ✅.
 
 Seen to be served (documents read up to 2026-12-24): Galápagos (305 of 827 INAMHI documents name it), the Chatham Islands (two MetService
-polygons), San Andrés, Providencia and Malpelo (IDEAM sea warnings only), the Andamans and Lakshadweep, Batanes, Palawan and Kalayaan, Temotu and
+polygons), Malpelo (IDEAM sea warnings only), the Andamans and Lakshadweep, Batanes, Palawan and Kalayaan, Temotu and
 Rennell, Pemba, Unguja and Mafia, Farasan; Natuna by its province only.
 
 No sign: Brazil's ocean islands (89 INMET documents), the Kermadec and subantarctic islands (212 MetService polygons), Guadalupe and
@@ -9141,6 +9141,19 @@ Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tie
 **Canada, extended 2026-12-24** (alert-safety-leftovers). Environment Canada's public forecast zones (419, version 6.15.0) leave out 38 % of the land: 1 %
 south of 50° N, 16 % at 50-60°, 63 % at 60-64°, 91 % at 64-70°, over 99 % at 70-84°. Public alerts stay in the zones (501 of 503 areas in force), so an empty
 answer outside them is no all-clear: `src/utils/ecccForecastZones.ts`.
+
+**MeteoAlarm, NWS and IDEAM, extended 2026-12-25** (alert-coverage-leftovers, `8b7cf0e0`).
+
+| Place, code | What the source holds | ✅ |
+|---|---|---|
+| Golan Heights `il` | None of 37 area names, no polygon (easternmost point 35.691° E); three archived lists of 2026 name none either | no |
+| Wake Island `us` | Only the marine zone `PMZ191`, with a hole over the atoll; no public zone. Most of the island gets 400, the southern tip and the shore 200 and an empty list | no |
+| San Andrés, Providencia `co` | Sea only: 12 of 47 warnings are for the sea ("Caribbean western north" holds the islands), none of the 35 for land names them. The San Andrés and Providencia in the texts are towns on the mainland | no |
+| Crimea `ua` | 17 of 44 entries name Crimean areas, and their polygons hold the towns | yes |
+| Northern Cyprus `cy` | One area for the whole island (`CY001`) | yes |
+
+**Rule:** an NWS 200 can come from a marine zone alone, and a zone can have a hole over the island. A 200 with an empty list proves that some zone holds the
+point, not that a public one does. And a sea warning over an island does not show that land warnings reach it.
 
 **Rule:** before a feed chosen by country code gives a ✅, look for a document that draws or names the remote place. No sign is not proof
 that the place is left out, so keep reading the feed and take away only the ✅. The list, its evidence and the proof that removes a
@@ -10020,8 +10033,8 @@ must wait for the update's `effective` time (`CapReference.from`), or a place re
 stands. Compare `sent` with `effective` before you let a new reference retire anything. A new `CapReference` field that the filter reads
 must be in the `mergeCapCopies` key, and a time that can end a warning needs a full stamp: `Date` reads `0` as a year. MeteoAlarm's render drops a record by its
 disposition (`isMeteoAlarmNonWarning`: green, or an `AllClear` that proves its end, [G240], [G371]; national CAP has a count in place of a listing, [G371]), so MeteoAlarm passes its own signature,
-`meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
-`responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
+`meteoAlarmCopySignature`: the shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
+`responseType`, and the level (`colour`, `severity`) and the `event` (2026-12-25), so a yellow copy no longer hides an orange one. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
 and a green-first pair read as ✅), and two yellow copies that differ only in `Prepare` against `None` still merge
 (diff-review `codex-B1`, `codex-M1`). A first-wins merge of copies that disagree carries
 one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
@@ -10038,7 +10051,8 @@ missing part, and a numeric `sent` all stay two warnings); `tests/unit/cap-agree
 disagreement, including a reordered `responseType`, keeps a group apart); `tests/unit/national-cap-copy-lifecycle.test.ts`
 (an expired, cancelling or all-clear copy no longer hides a live one through national CAP);
 `tests/unit/cap-message-copies.test.ts` and `tests/unit/national-cap-shared-identity.test.ts` (one triple, different text);
-`tests/unit/cap-reference-suffix.test.ts` and `tests/unit/national-cap-thailand-update.test.ts` (the missing ending).
+`tests/unit/cap-reference-suffix.test.ts` and `tests/unit/national-cap-thailand-update.test.ts` (the missing ending);
+`tests/unit/meteoalarm-copies-level.test.ts` (MeteoAlarm copies with another level or event stay apart).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
@@ -10057,6 +10071,8 @@ every shared triple in saved documents; the lifecycle-only signature had looked 
 old warning stayed beside its replacement for up to 36 hours. A set keyed on `capIdentityKey` hid two mutations, because
 every partial reference has the key `undefined`.
 2026-12-20, T4 (`79c038b7`): the replay of T2 showed Hat Yai an all-clear 33 minutes early; Dan chose to wait for `effective`.
+2026-12-25, alert-coverage-leftovers (`3fcf7a85`): MeteoAlarm compares level and event. No saved pair differs: 45 saved lists with 56,245 entries (some saved
+twice) hold 43 pairs, 35 Danish and 8 Austrian, and give the same result before and after.
 
 **A bare or partial reference never ends a message sent later than its own** (2026-12-24, alert-safety-leftovers-2): it does not say which version it means. Two
 `Update`s that name each other with equal or unreadable times end neither. A full triple keeps its rule. (`canEndByIdentifier`, `src/utils/capActiveFilter.ts`;

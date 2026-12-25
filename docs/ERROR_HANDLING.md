@@ -298,7 +298,7 @@ as one that cannot be read. An Open-Meteo day with such a date has the heading `
 `get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana
 Islands, the US Virgin Islands and American Samoa to NOAA, and NOAA decides
 which points it accepts. At a point that NWS answers is outside its alert area
-(for example Midway Atoll, Wake Island or Farallon de Pajaros), NWS refuses the
+(for example Midway Atoll, most of Wake Island or Farallon de Pajaros), NWS refuses the
 request with `Parameter "point" is invalid: out of bounds`. That refusal is not
 an error result. `get_alerts` and the alerts section of `get_weather_summary`
 show a not-covered answer instead:
