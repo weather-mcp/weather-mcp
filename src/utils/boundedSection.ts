@@ -1,6 +1,11 @@
 /**
- * The bounded wait of an automatic section: `runBoundedSection` races a section's work against a limit,
- * never rejects, and writes at most one line that explains a missing section.
+ * The bounded wait of a section, in two forms:
+ * - `runBoundedSection`, for a section that is left out without a word: races its work against a limit,
+ *   never rejects, and writes at most one line to the log that explains a missing section.
+ * - `withinSectionWait`, for a part that says in the answer that it failed: the work's own outcome, or a
+ *   rejection at the limit. It writes nothing; the caller's one failure path gives the text and the log line.
+ *
+ * What follows is about `runBoundedSection`.
  *
  * **The clock decides as well as the timer (G293).** A timer callback cannot run during synchronous work, so
  * a failure can land past the limit before the callback has set any flag. `isOver()` therefore tests the
@@ -11,8 +16,8 @@
  * it, the line is `onExpired`. Whoever wrote first is the last. The helper writes no text itself and does
  * not read `wasLogged`: each section's `onFailure` does.
  *
- * The timer is ref'd (G114), its callback is bound to the scheduling context (G201), and it is cleared on
- * every path. The work is not cancelled: a late answer is still cached for the next call.
+ * In both, the timer is ref'd (G114), its callback is bound to the scheduling context (G201), and it is
+ * cleared on every path. The work is not cancelled: a late answer is still cached for the next call.
  */
 
 import { AsyncResource } from 'node:async_hooks';
@@ -69,6 +74,31 @@ export async function runBoundedSection(
     expired = true;
     if (!explained) onExpired();
     return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The wait of a stated part ended before its work did. */
+export class SectionWaitExpiredError extends Error {
+  constructor() {
+    super('section wait expired');
+    this.name = 'SectionWaitExpiredError';
+  }
+}
+
+/**
+ * `work`'s own outcome, or a `SectionWaitExpiredError` once `limitMs` has passed. For a part that states its
+ * failure: the caller's failure path answers either way. The work starts at once, and a synchronous throw is a
+ * rejection. The work is not cancelled, and the race handles its late rejection.
+ */
+export async function withinSectionWait<T>(limitMs: number, work: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(AsyncResource.bind(() => reject(new SectionWaitExpiredError())), limitMs);
+  });
+  try {
+    return await Promise.race([work(), expiry]);
   } finally {
     clearTimeout(timer);
   }
