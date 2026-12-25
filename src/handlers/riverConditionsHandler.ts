@@ -770,7 +770,7 @@ async function formatNOAARiverConditions(
 const EA_SOURCE_LINE =
   '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)';
 
-/** The same line when a borehole's level is in the answer: that is no river level, and it can be hourly. */
+/** The same line when a borehole's level is printed: that is no river level, and it can be hourly. */
 const EA_SOURCE_LINE_WITH_GROUNDWATER = '**Source:** Environment Agency water level observations';
 
 /**
@@ -892,15 +892,16 @@ function eaNearestOutsideSentence(
  */
 function eaNearestUnnamedSentence(
   { total, tidal }: EAUnnamedStations,
-  { name, distanceKm }: NonNullable<EAUnnamedStations['nearestOther']>
+  { name, distanceKm, groundwater }: NonNullable<EAUnnamedStations['nearestOther']>
 ): string {
+  const what = groundwater ? `${name} (a groundwater station)` : name;
   const one = total - tidal === 1;
   if (distanceKm === undefined) {
     const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'One of the others' : 'One of them';
-    return `${subject} is ${name}, whose position is not known.`;
+    return `${subject} is ${what}, whose position is not known.`;
   }
   const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'The nearest of the others' : 'The nearest';
-  return `${subject} is ${name}, ${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away.`;
+  return `${subject} is ${what}, ${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away.`;
 }
 
 /** Why a station with no river name is not listed; `count` is the number that the sentence before it gives. */
@@ -950,6 +951,11 @@ function eaUnnamedStationLine(
   );
 }
 
+/** The stations with no river name whose lines the answer prints. */
+function printedUnnamed(listed: readonly EAUnnamedLevel[], detail: DetailLevel): readonly EAUnnamedLevel[] {
+  return listed.slice(0, detail === 'full' ? 25 : 5);
+}
+
 /**
  * The section for the level stations with no river name, and the notes about those it does not show.
  * Appends nothing when there is nothing to say. Used beside named gauges and without them, so the
@@ -964,13 +970,13 @@ function appendUnnamedStations(
   options: { radius: number; detail: DetailLevel; prefs: UnitPreferences; besideNamed: boolean; readingsCut: boolean }
 ): string {
   const { radius, detail, prefs, besideNamed, readingsCut } = options;
-  const limit = detail === 'full' ? 25 : 5;
+  const printed = printedUnnamed(listed, detail);
 
   if (listed.length > 0) {
     output = appendParagraph(output, '## Level stations with no river name');
     output = appendParagraph(
       output,
-      (listed.some(isGroundwaterLevel)
+      (printed.some(isGroundwaterLevel)
         ? 'Groundwater levels are identified separately. For other stations the water body is not stated. ' +
           'No level here is given as a river level. '
         : 'The Environment Agency gives no river name for these stations, so this tool cannot say which water ' +
@@ -981,16 +987,16 @@ function appendUnnamedStations(
     );
     output = appendParagraph(
       output,
-      listed.slice(0, limit).map((entry) => eaUnnamedStationLine(entry, prefs)).join('\n')
+      printed.map((entry) => eaUnnamedStationLine(entry, prefs)).join('\n')
     );
   }
 
-  if (listed.length > limit) {
-    const remaining = listed.length - limit;
+  if (listed.length > printed.length) {
+    const remaining = listed.length - printed.length;
     output = appendParagraph(
       output,
       `*Note: ${remaining} additional level station${remaining > 1 ? 's' : ''} with no river name found within radius ` +
-        `(showing nearest ${limit}${detail === 'full' ? '' : ' only — use detail="full" for more'})*`
+        `(showing nearest ${printed.length}${detail === 'full' ? '' : ' only — use detail="full" for more'})*`
     );
   }
 
@@ -1101,7 +1107,7 @@ async function formatEARiverConditions(
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
   const { listed, notListed } = splitUnnamedStations(selection.stations, readings, now);
-  output += `${listed.some(isGroundwaterLevel) ? EA_SOURCE_LINE_WITH_GROUNDWATER : EA_SOURCE_LINE}\n\n`;
+  output += `${printedUnnamed(listed, detail).some(isGroundwaterLevel) ? EA_SOURCE_LINE_WITH_GROUNDWATER : EA_SOURCE_LINE}\n\n`;
   const unnamed = summarizeUnnamedStations(notListed);
   const unnamedOptions = { radius, detail, prefs, besideNamed: withReadings.length > 0, readingsCut: readingsResult.truncated };
 

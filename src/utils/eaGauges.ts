@@ -108,8 +108,8 @@ export const EA_SQUARE_REACH = 2;
  */
 const EA_STATION_EXTENT = { south: 49, north: 61.5, west: -9, east: 2.5 };
 
-/** The qualifiers whose level is shown for a station with no river name, compared exactly. */
-const EA_UNNAMED_LEVEL_QUALIFIERS: ReadonlySet<unknown> = new Set(['Stage', 'Downstream Stage']);
+/** The qualifiers of a stage, compared exactly: shown for a station with no river name, and judged by `hasOffsetTakenTwice`. */
+const EA_STAGE_QUALIFIERS: ReadonlySet<unknown> = new Set(['Stage', 'Downstream Stage']);
 
 /** The units whose level is shown for a station with no river name, compared exactly: all are metres. */
 const EA_UNNAMED_LEVEL_UNITS: ReadonlySet<unknown> = new Set(['m', 'mASD', 'mAOD']);
@@ -329,7 +329,7 @@ export interface EAUnnamedStations {
   /** How many of them have a tidal measure. */
   tidal: number;
   /** The nearest one with no tidal measure; absent when each has one. */
-  nearestOther?: { name: string; distanceKm: number | undefined };
+  nearestOther?: { name: string; distanceKm: number | undefined; groundwater?: true };
 }
 
 /**
@@ -359,7 +359,14 @@ export function summarizeUnnamedStations(stations: readonly EAStationInRadius[])
   const counts = { total: unnamed.length, tidal: unnamed.length - others.length };
   return nearest === undefined
     ? counts
-    : { ...counts, nearestOther: { name: stationOwnName(nearest.station), distanceKm: nearest.distanceKm } };
+    : {
+        ...counts,
+        nearestOther: {
+          name: stationOwnName(nearest.station),
+          distanceKm: nearest.distanceKm,
+          ...(isGroundwaterStation(nearest.station) ? { groundwater: true as const } : {})
+        }
+      };
 }
 
 /** A station with no river name, and the level it reports. Never a river level: the water is not known. */
@@ -424,7 +431,7 @@ function unnamedLevelMeasures(station: EAStation): EAStation {
   const allowed = refused
     ? []
     : measures.filter(
-        ({ qualifier, unitName }) => EA_UNNAMED_LEVEL_QUALIFIERS.has(qualifier) && EA_UNNAMED_LEVEL_UNITS.has(unitName)
+        ({ qualifier, unitName }) => EA_STAGE_QUALIFIERS.has(qualifier) && EA_UNNAMED_LEVEL_UNITS.has(unitName)
       );
   return { ...station, measures: allowed };
 }
@@ -562,10 +569,11 @@ function isPossibleLevel(value: number): boolean {
  * Whether the station's own zero was probably taken off a level twice: the level is relative to that
  * zero (`mASD`), the zero is over 1 m above Ordnance Datum, and the level is below minus half of it.
  * Three gauges are like that (2026-12-24), at -1.00, -0.99 and -0.79 of the offset; the next lowest
- * of the 229 levels with such an offset is at -0.004. A level in another unit is never judged.
+ * of the 229 levels with such an offset is at -0.004. A level in another unit is never judged, and
+ * neither is a tidal or groundwater one: there a level far below the station's zero can be real.
  */
-function hasOffsetTakenTwice(value: number, unitName: unknown, datumOffset: unknown): boolean {
-  return unitName === 'mASD' && typeof datumOffset === 'number' && datumOffset > 1 && value < -datumOffset / 2;
+function hasOffsetTakenTwice(value: number, { qualifier, unitName }: EAMeasure, datumOffset: unknown): boolean {
+  return EA_STAGE_QUALIFIERS.has(qualifier) && unitName === 'mASD' && typeof datumOffset === 'number' && datumOffset > 1 && value < -datumOffset / 2;
 }
 
 /**
@@ -601,7 +609,7 @@ function rankReadings(
         age !== undefined &&
         age >= -EA_MAX_AHEAD_MINUTES &&
         isPossibleLevel(resolved.value) &&
-        !hasOffsetTakenTwice(resolved.value, measure.unitName, station.datumOffset) &&
+        !hasOffsetTakenTwice(resolved.value, measure, station.datumOffset) &&
         isLevelUnit(measure.unitName)
     });
   }

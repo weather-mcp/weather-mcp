@@ -257,6 +257,18 @@ describe('a level with the offset of the station taken off twice', () => {
     expect(await gauge(-27.654, 28, unitName)).toContain('- **Level:** -27.65 m');
   });
 
+  it.each([
+    ['Groundwater', -35, 60],
+    ['Tidal Level', -2.5, 1.5]
+  ])('is never judged for a %s measure', async (qualifier, value, offset) => {
+    expect(await gauge(value, offset, 'mASD', [], qualifier)).toContain(`- **Level:** ${value.toFixed(2)} m`);
+  });
+
+  it('is never judged at a borehole', async () => {
+    const [line] = stationLines(await report([borehole('B', { datumOffset: 60 }, [measure('Groundwater', -35, 'mASD')])]));
+    expect(line).toContain('Groundwater level -35.00 m');
+  });
+
   it('gives way to a good second measure, and is stated', async () => {
     const text = await gauge(-27.654, 28, 'mASD', [measure('Downstream Stage', 0.8, 'mASD')]);
     expect(text).toContain('- **Level:** 0.80 m, downstream of the structure');
@@ -314,13 +326,25 @@ describe('a groundwater station is not a river gauge', () => {
     it.each([
       ['alone', [borehole('B')], '. '],
       ['beside a river gauge', [borehole('B'), river('A')], ', and one can stand beside a gauge listed above and measure from a different zero. '],
-      ['past the five lines shown', [...['1', '2', '3', '4', '5'].map(level), borehole('B', AT_23_7)], '. ']
+      ['on the fifth line', [...['1', '2', '3', '4'].map(level), borehole('B', AT_23_7)], '. ']
     ])('fit a listed borehole: %s', async (_name, sent, middle) => {
       const text = await report(sent);
       expect(text).toContain(SOURCE);
       expect(text).toContain(`${START}${middle}${END}`);
       expect(text).not.toContain('15-minute');
       expect(text).not.toContain(PRESENT_START);
+    });
+
+    it('stay as they were when the borehole is past the last line, and fit it at full', async () => {
+      const sent = [...['1', '2', '3', '4', '5'].map(level), borehole('B', AT_23_7), river('A')];
+      const text = await report(sent);
+      expect(text).toContain(PRESENT_SOURCE);
+      expect(text).toContain(PRESENT_START);
+      expect(text).not.toMatch(/groundwater/i);
+      expect(text).toContain('1 additional level station with no river name found within radius (showing nearest 5 only');
+      const full = await report(sent, { detail: 'full' });
+      expect(full).toContain(SOURCE);
+      expect(full).toContain(START);
     });
 
     it.each([
@@ -352,7 +376,17 @@ describe('a groundwater station is not a river gauge', () => {
     const text = await report([borehole('B', { label: 'Hodcott' }, old), river('A')]);
     expect(stationLines(text)).toEqual([]);
     expect(text).toContain('**Found 1 river gauge**');
-    expect(text).toContain('1 more level station within 25 km has no river name and is not listed. It is Hodcott, 17.5 km (10.9 mi) away.');
+    expect(text).toContain('1 more level station within 25 km has no river name and is not listed. It is Hodcott (a groundwater station), 17.5 km (10.9 mi) away.');
+  });
+
+  it('is called one when it is the nearest that is not listed, and no other station is', async () => {
+    const old = [measure('Groundwater', 103.89, 'mAOD', 361)];
+    expect(await report([borehole('B', { label: 'Hodcott' }, old)])).toContain('It is Hodcott (a groundwater station), 17.5 km (10.9 mi) away.');
+    expect(await report([borehole('B', { label: 'Hodcott', lat: undefined }, old)])).toContain(
+      'It is Hodcott (a groundwater station), whose position is not known.'
+    );
+    const other = await report([raw('U', [{ qualifier: 'Stage', unitName: 'm' }], {}), borehole('B', AT_23_7, old)]);
+    expect(other).toContain('The nearest is U, 17.5 km (10.9 mi) away.');
   });
 
   it.each(['m', 'mASD', 'mAOD'])('shows a Groundwater level in %s', async (unitName) => {
