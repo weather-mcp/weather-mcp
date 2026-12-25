@@ -9,6 +9,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// The texts here name the saved-location tools, which the default tool list does not have.
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'full'; });
+
 import {
   resolveLocation,
   resolveLocationAsync,

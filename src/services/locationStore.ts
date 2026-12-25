@@ -30,6 +30,7 @@ import {
   isSavedLocationEntry,
   validateSavedLocationInput
 } from '../utils/savedLocationShape.js';
+import { toolText } from '../utils/toolMention.js';
 
 /** Why the store refused its file; see `LocationStoreUnreadableError`. */
 export type LocationStoreUnreadableReason = 'content' | 'permission' | 'read';
@@ -433,8 +434,8 @@ export class LocationStore {
     // No await between the read above and the write below (G20).
     if (!isUpdate && Object.keys(locations).length >= MAX_SAVED_LOCATIONS) {
       throw new Error(
-        `Cannot save more than ${MAX_SAVED_LOCATIONS} locations. ` +
-        'Remove one with remove_saved_location, then save again.'
+        `Cannot save more than ${MAX_SAVED_LOCATIONS} locations.` +
+        toolText(' Remove one with remove_saved_location, then save again.')
       );
     }
 

@@ -466,7 +466,7 @@ describe('an answer names get_alerts only when the server has the tool', () => {
     expect(await render()).toBe(first);
   });
 
-  it('get_weather_summary: the banner line follows; its closing list of tools stays as it is', async () => {
+  it('get_weather_summary: the banner line follows, and its closing list leaves the tool out', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(NOAA_NOW) });
     const summary = async (): Promise<string> =>
       textOf(
@@ -478,8 +478,12 @@ describe('an answer names get_alerts only when the server has the tool', () => {
     const on = await summary();
     const line = 'Call `get_alerts` for the full official text.';
     expect(on.split(line)).toHaveLength(2);
+    const listed = 'get_current_conditions, get_alerts, ...)';
+    expect(on.split(listed)).toHaveLength(2);
     switchAlertsOff();
-    expect(await summary()).toBe(on.replace(line, () => 'Read the full official text at https://www.weather.gov.'));
+    expect(await summary()).toBe(
+      on.replace(line, () => 'Read the full official text at https://www.weather.gov.').replace(listed, 'get_current_conditions, ...)')
+    );
   });
 });
 
@@ -505,7 +509,7 @@ describe('the server instructions', () => {
 
   it.each<[string, readonly ToolName[]]>([
     ['the full list without it', withoutAlerts(PRESETS.full)],
-    ['an empty list', []],
+    ['the summary alone', ['get_weather_summary']],
   ])('without the tool, %s: an official source, within the same limits', (_name, tools) => {
     const text = serverInstructions(tools);
     expect(text).toBe(INSTRUCTIONS_OFF);
@@ -549,10 +553,6 @@ const ALLOWED: Record<string, number> = {
   'utils/alertsToolPointer.ts': 8,
   // One in the instructions (chosen by the tool list), six in prompts that are hidden with the tool off.
   'server/prompts.ts': 7,
-  // The closing line of get_weather_summary: a list of tools, and no pointer to a warning.
-  'handlers/weatherSummaryHandler.ts': 1,
-  // The example calls after save_location: the same.
-  'handlers/savedLocationsHandler.ts': 1,
 };
 
 /**

@@ -13,6 +13,10 @@
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+
+// The texts here name the saved-location tools, which the default tool list does not have.
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'full'; });
+
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';

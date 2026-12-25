@@ -27,6 +27,7 @@ import {
   fenceRawText,
   singleLineText
 } from '../utils/upstreamText.js';
+import { namesOnlyTools, toolText } from '../utils/toolMention.js';
 
 interface SaveLocationArgs {
   alias?: string;
@@ -54,6 +55,7 @@ interface RemoveLocationArgs {
  * file is on a machine they cannot reach.
  */
 const REMOTE_REPAIR_REMEDY = "ask the server's operator to repair the saved-locations file";
+const REMOTE_REPAIR_SENTENCE = "Ask the server's operator to repair the saved-locations file.";
 
 /**
  * The `*Storage location: <path>*` footer. The machine's owner reads where the
@@ -586,14 +588,16 @@ export async function handleSaveLocation(
 
   output += `\n`;
   output += `---\n\n`;
-  output += `This location is now saved and can be used with any weather tool:\n\n`;
   const literal = aliasLiteral(alias);
-  const exampleCalls = [
-    `get_forecast(location_name=${literal})`,
-    `get_current_conditions(location_name=${literal})`,
-    `get_alerts(location_name=${literal})`
-  ];
-  if (isPlainAlias(alias)) {
+  // Filtered by the tool alone: an alias is the user's text and can read like a tool name.
+  const exampleCalls = ['get_forecast', 'get_current_conditions', 'get_alerts']
+    .filter(namesOnlyTools)
+    .map((tool) => `${tool}(location_name=${literal})`);
+  const usable = 'This location is now saved and can be used with any weather tool';
+  output += exampleCalls.length > 0 ? `${usable}:\n\n` : `${usable}.\n\n`;
+  if (exampleCalls.length === 0) {
+    // No example to list, so no "all other" tools either.
+  } else if (isPlainAlias(alias)) {
     for (const call of exampleCalls) {
       output += `- \`${call}\`\n`;
     }
@@ -646,11 +650,13 @@ export async function handleListSavedLocations(
           type: 'text',
           text: `# Saved Locations\n\n` +
             `No saved locations yet.\n\n` +
-            `Use \`save_location\` to save your favorite locations:\n\n` +
-            `\`\`\`\n` +
-            `save_location(alias="home", location_query="Seattle, WA")\n` +
-            `save_location(alias="cabin", location_query="Lake Tahoe, CA")\n` +
-            `\`\`\`\n\n` +
+            toolText(
+              `Use \`save_location\` to save your favorite locations:\n\n` +
+              `\`\`\`\n` +
+              `save_location(alias="home", location_query="Seattle, WA")\n` +
+              `save_location(alias="cabin", location_query="Lake Tahoe, CA")\n` +
+              `\`\`\`\n\n`
+            ) +
             storageLocationFooter(locationStore)
         }
       ]
@@ -678,6 +684,9 @@ export async function handleListSavedLocations(
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           `Its name cannot be given in a tool call, so ` +
           (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`);
+      } else if (!namesOnlyTools('remove_saved_location')) {
+        output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
+          (isRemoteCaller() ? `${REMOTE_REPAIR_SENTENCE}\n\n` : `Repair it in the file below.\n\n`);
       } else if (isPlainAlias(alias)) {
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           `Remove it with \`remove_saved_location(alias="${alias.replace(/[`\r\n]/g, '')}")\` ` +
@@ -734,7 +743,7 @@ export async function handleListSavedLocations(
   // Examples name only keys a call can reach (isAddressableAlias).
   const healthy = aliases.filter(a => !malformed.has(a) && isAddressableAlias(a));
   output += `---\n\n`;
-  if (healthy.length > 0) {
+  if (healthy.length > 0 && namesOnlyTools('get_forecast')) {
     output += `**Usage Examples:**\n\n`;
     const calls = healthy.slice(0, 3).map((alias) => `get_forecast(location_name=${aliasLiteral(alias)})`);
     output += `${fenceRawText(calls.join('\n'))}\n\n`;
@@ -775,9 +784,9 @@ export async function handleGetSavedLocation(
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}\n\n`
-        : 'No saved locations yet. Use save_location to create one.\n\n') +
-      `Use list_saved_locations to see all saved locations.`
+        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
+        : `No saved locations yet.${toolText(' Use save_location to create one.')}`) +
+      toolText('\n\nUse list_saved_locations to see all saved locations.')
     );
   }
 
@@ -787,8 +796,8 @@ export async function handleGetSavedLocation(
     throw new Error(
       `Saved location "${quoteCallerValue(alias)}" cannot be shown: ${defect.field} ${defect.problem}.\n\n` +
       (isRemoteCaller()
-        ? `Remove it with remove_saved_location, or ${REMOTE_REPAIR_REMEDY}.`
-        : `Remove it with remove_saved_location or repair it in ${locationStore.getStorePath()}.`)
+        ? toolText(`Remove it with remove_saved_location, or ${REMOTE_REPAIR_REMEDY}.`, REMOTE_REPAIR_SENTENCE)
+        : `${toolText('Remove it with remove_saved_location or repair', 'Repair')} it in ${locationStore.getStorePath()}.`)
     );
   }
 
@@ -838,11 +847,14 @@ export async function handleGetSavedLocation(
 
   output += `\n`;
   output += `---\n\n`;
-  output += `**Usage Examples:**\n\n`;
   const literal = aliasLiteral(alias);
   const calls = ['get_forecast', 'get_current_conditions', 'get_alerts', 'get_air_quality']
+    .filter(namesOnlyTools)
     .map((tool) => `${tool}(location_name=${literal})`);
-  output += `${fenceRawText(calls.join('\n'))}\n`;
+  if (calls.length > 0) {
+    output += `**Usage Examples:**\n\n`;
+    output += `${fenceRawText(calls.join('\n'))}\n`;
+  }
 
   return {
     content: [
@@ -888,10 +900,10 @@ export async function handleRemoveSavedLocation(
   output += `**Remaining locations:** ${remaining}\n\n`;
 
   if (remaining > 0) {
-    output += `Use \`list_saved_locations\` to see remaining locations.\n`;
+    output += toolText(`Use \`list_saved_locations\` to see remaining locations.\n`);
   } else {
     output += `No saved locations remaining.\n\n`;
-    output += `Use \`save_location\` to save new locations.`;
+    output += toolText(`Use \`save_location\` to save new locations.`);
   }
 
   return {

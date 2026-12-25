@@ -43,6 +43,7 @@ import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
  * How long the banner waits for the country pre-check before it falls back to
@@ -466,7 +467,8 @@ export async function handleGetWeatherSummary(
     }
   }
 
-  body += `*Composite summary. Use the individual tools (get_forecast, get_current_conditions, get_alerts, ...) for deeper detail.*\n`;
+  const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
+  body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;
 
   const banner =
     sectionAlerts === undefined

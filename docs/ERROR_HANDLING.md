@@ -18,6 +18,8 @@ All errors now include:
 
 When a tool refuses a value you sent, the error quotes the value as sent: at most 64 characters, followed by `…` when it was longer, on one line. Line breaks and other control or direction-changing characters are shown as escapes (`\n`, `\u202e`). Leading and trailing spaces are kept, because they are often why the value was refused. The text is never reworded as a network error: `source: "ETIMEDOUT"` answers `Invalid source "ETIMEDOUT"`, not `Connection timed out`.
 
+An error names another tool only while the server has it (`ENABLED_TOOLS`). The messages below are quoted with every tool enabled. With a shorter list, the sentence that names a missing tool is left out: without `remove_saved_location`, for example, a broken saved entry shows only how to repair the file, and the 100-location error ends after its first sentence.
+
 ### 2. Service Status Checking
 
 New `check_service_status` MCP tool performs health checks on both APIs:

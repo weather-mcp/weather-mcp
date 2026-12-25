@@ -19,11 +19,14 @@ import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { GetPromptResult, Prompt } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolName } from '../config/tools.js';
 
+/** Left out when the server does not have the summary tool. */
+const SUMMARY_SENTENCE =
+  'For a general question, call get_weather_summary once rather than several tools. ';
 /** The sentences on both sides of the one about official warnings, the same in both texts. */
 const INSTRUCTIONS_BEFORE =
   'Weather data from NOAA, Open-Meteo and other public sources. Location: pass a saved alias as ' +
   'location_name, a place name as city_name, or latitude and longitude; you do not need to geocode ' +
-  'first. For a general question, call get_weather_summary once rather than several tools. Units ' +
+  `first. ${SUMMARY_SENTENCE}Units ` +
   "follow the server's settings unless a call sets them. ";
 const INSTRUCTIONS_AFTER =
   ' A banner on a forecast is not a substitute: its absence does not mean there are no warnings.' +
@@ -31,7 +34,7 @@ const INSTRUCTIONS_AFTER =
 
 /**
  * Static, ASCII-only, at most 700 bytes. Names only tools present in every preset. A hand-made
- * `ENABLED_TOOLS` can still leave out the alerts tool: `serverInstructions` serves that case.
+ * `ENABLED_TOOLS` can still leave out the alerts tool or the summary: `serverInstructions` serves those cases.
  */
 export const SERVER_INSTRUCTIONS =
   INSTRUCTIONS_BEFORE +
@@ -48,7 +51,8 @@ const SERVER_INSTRUCTIONS_WITHOUT_ALERTS =
 
 /** The `instructions` for a server with these tools. */
 export function serverInstructions(enabled: readonly ToolName[]): string {
-  return enabled.includes('get_alerts') ? SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS_WITHOUT_ALERTS;
+  const text = enabled.includes('get_alerts') ? SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS_WITHOUT_ALERTS;
+  return enabled.includes('get_weather_summary') ? text : text.replace(SUMMARY_SENTENCE, '');
 }
 
 interface ArgSpec {
