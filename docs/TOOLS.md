@@ -836,10 +836,10 @@ Get historical weather observations for a location.
 
 **Data Source Selection:**
 The server automatically chooses the best data source based on your date range.
-`start_date` and `end_date` are calendar days at the location, for recent US dates too.
+`start_date` and `end_date` are calendar days at the location, for recent US dates too. A day counts from local midnight, also where UTC has not reached that date yet (9 AM in Tokyo, 11 AM in Sydney in summer).
 A `start_date` that has not begun there is refused, at every place: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).`
-This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset.
-An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now.
+This comes before any weather request. In rare cases, when the archive's own clock for the place differs from the server's, it comes after the archive has answered. That can happen only when the whole range has today's UTC offset and does not end after the UTC date.
+An `end_date` that has not begun there but has begun in UTC (tomorrow's date in a US evening) is accepted, and the rows end now. One that has begun neither there nor in UTC is refused in the same way: `End date (2026-12-25) cannot be in the future. The current date at this location is 2026-12-23 (Pacific/Honolulu).`
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
   - ✓ Station observations, often several an hour
@@ -873,11 +873,14 @@ present. The archive also has values for the hours still to come, but they are a
 
 - **Hourly.** The last row is the running hour at the location. In places ahead of UTC by a part hour, such as India,
   Nepal and Adelaide, a row holds the value for 30 or 45 minutes after its time, so the running hour is shown only
-  when that moment has passed. (On the other side of a clock change the rows there have their true time, such as
-  `12:30 AM`; see **Clock changes**.) The title is `# Historical Weather (Hourly)`, the
+  when that moment has passed. (On the other side of a clock change, and in an answer that ends on a day that UTC has
+  not reached, the rows there have their true time, such as `12:30 AM`; see **Clock changes**.) The title is `# Historical Weather (Hourly)`, the
   count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
   `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
   values, not measurements, and can still change.
+- **Just after midnight.** The first row is the one of 12:00 AM. In places with a part-hour offset the first value of
+  the day comes 30 or 45 minutes after midnight. Until then a request for that day alone says
+  `No hourly values yet for 2026-12-25.`, with the time and the zone there.
 - **Daily (32 days or more).** The day that is not over has no row, and a note under the header says so. Ask for that
   date alone to see its hours so far.
 - **The rest of the day.** Use `get_forecast`.
@@ -892,6 +895,9 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
   for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
+  An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
+  the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
+  it. When UTC reaches that date, the line goes, unless a clock change in the range still needs it.
 - **New clock rules.** Node has time zone data of its own. Data older than `2026e` does not know that Vancouver, Edmonton,
   Yellowknife and Winnipeg stayed on summer time in November 2026, or that Morocco changed to UTC (`node -p process.versions.tz`
   shows the version). For those places an old Node gives the whole answer on the clock that the source has today, with
