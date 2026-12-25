@@ -339,7 +339,8 @@ describe('get_forecast include_severe_weather: a forecast that is not from NOAA'
   ] as const)('leaves the line out of a NOAA answer, source %s: %s', async (source, _label, grid, printed) => {
     const text = await answer({ now: '2026-09-11T12:00:00Z', args: { ...SEATTLE, source }, services: noaaServices(grid) }, true);
     expect(text).toContain(printed);
-    expect(text).not.toContain('is not from NOAA');
+    expect(text).not.toContain(LINE);
+    expect(text).not.toContain('include_severe_weather');
   });
 
   it('throws the error of a failed forecast as before, without the line', async () => {
