@@ -58,8 +58,9 @@ export interface EAReading {
 
 /**
  * One measure (e.g. water level, or a specific sensor) published for a
- * station. `period` is the publication interval in seconds — every level
- * measure sampled live publishes `period: 900` (15 minutes).
+ * station. `period` is the publication interval in seconds: 900 (15 minutes) for
+ * every stage measure of a river gauge, and 3,600 for 492 other level measures,
+ * boreholes among them (national list, 2026-12-24).
  */
 export interface EAMeasure {
   '@id'?: string;
@@ -67,7 +68,7 @@ export interface EAMeasure {
   parameterName?: string; // e.g. "Water Level"
   qualifier?: string; // e.g. "Stage", "Downstream Stage"
   unitName?: string; // Live: "m", "mAOD", "mASD", and the placeholder "---"
-  period?: number; // Publication interval, seconds (900 observed on every level measure)
+  period?: number; // Publication interval, seconds (900, or 3600 at boreholes among others)
   /**
    * A union, never the object shape alone. On the station list endpoint this
    * arrives as a URL string; only `/id/stations/{ref}?_view=full` inlines the
@@ -86,7 +87,7 @@ export interface EAStation {
   notation?: string; // Station reference, e.g. "L2402"
   stationReference?: string; // Same identifier, alternate field name observed live
   label?: string | string[]; // Usually a string; some stations publish an array of names
-  /** A string at every live station (2026-12-24). Read it through `stationRiverName` (`src/utils/eaGauges.ts`). */
+  /** A string at every live station (2026-12-24), `Groundwater Level` at a borehole. Read it through `stationRiverName` (`src/utils/eaGauges.ts`). */
   riverName?: string | string[];
   catchmentName?: string;
   town?: string;
@@ -103,6 +104,8 @@ export interface EAStation {
   gridReference?: string;
   status?: string; // URL identifying operational status
   dateOpened?: string; // ISO 8601 date
+  /** Height of the station's own zero above Ordnance Datum, in metres, where published. */
+  datumOffset?: unknown;
   /**
    * A union, never the object shape alone. On the station-list endpoint this
    * arrives as a URL string; only `/id/stations/{ref}?_view=full` inlines the

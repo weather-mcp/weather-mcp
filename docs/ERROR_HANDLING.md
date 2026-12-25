@@ -2123,7 +2123,10 @@ which no entry is usable, and a station list with unreadable entries in which no
 is inside the search radius (a gauge with no position counts as inside). A station that sends a river name which
 cannot be read is an unreadable entry too, and so is one whose published position cannot be right (outside
 Great Britain and the Channel Islands, or more than twice the radius away). Such an answer is not kept, so the next call asks again. An empty station list is still a
-real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render.
+real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render; when the entry was in the station list, a note under the count says that a nearer gauge may be missing.
+
+When the country lookup fails for a point in or near Great Britain and the source is `auto`, the answer is the flood model, not an error. A
+note under the model's caveat says that no measured gauge was read, and names `source: "ea"`.
 
 ### German River Gauge Section Failures
 

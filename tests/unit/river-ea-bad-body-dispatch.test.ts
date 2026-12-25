@@ -207,7 +207,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
     expect(seen).toEqual(['stations', 'readings']);
     expect(isError).toBeUndefined();
     expect(text).toContain('No Environment Agency monitoring stations were found within 25 km.');
-    expect(text).toContain('The nearest river gauge that was found is outside the radius, 31.0 km (19.2 mi) away.');
+    expect(text).toContain('A river gauge was found outside the radius, 31.0 km (19.2 mi) away; another may be nearer.');
   });
 
   it.each([
@@ -272,7 +272,7 @@ describe('get_river_conditions with an unusable Environment Agency body', () => 
       const { isError, text } = await call({ radius: 10 });
       expect(isError).toBeUndefined();
       expect(text).toContain('**No Environment Agency monitoring stations were found within 10 km.**');
-      expect(text).toContain('The nearest river gauge that was found is outside the radius, 12.4 km (7.7 mi) away.');
+      expect(text).toContain('A river gauge was found outside the radius, 12.4 km (7.7 mi) away; another may be nearer.');
     });
 
     it.each([

@@ -487,7 +487,7 @@ describe('the England report with level stations that have no river name', () =>
   describe('without a named gauge inside the radius', () => {
     const ONE = '**No gauge with a river name was found within 25 km, but 1 level station without one reports a level.**';
     const TWO = '**No gauge with a river name was found within 25 km, but 2 level stations without one report a level.**';
-    const OUTSIDE = ' The nearest station with a river name that was found is outside the radius, 31.5 km (19.6 mi) away.';
+    const OUTSIDE = ' A station with a river name was found outside the radius, 31.5 km (19.6 mi) away; another may be nearer.';
     const corner = named('Corner', AT_31_5);
 
     it('shows one station, and several', async () => {
@@ -524,7 +524,7 @@ describe('the England report with level stations that have no river name', () =>
       [500, 'Use']
     ])('advises a larger radius only below the limit (%i km)', async (radius, advice) => {
       const at = (text: string) => text.replace('25 km', `${radius} km`);
-      const far = ' The nearest station with a river name that was found is outside the radius, 509.5 km (316.6 mi) away.';
+      const far = ' A station with a river name was found outside the radius, 509.5 km (316.6 mi) away; another may be nearer.';
       const listed: Sent = [['U1', level()]];
       expect(answer(await report(listed, { radius }))).toBe(withoutNamed([at(ONE), HEADING, INTRO, LINE_U1], '', advice));
       expect(answer(await report([...listed, named('Far', AT_509_5)], { radius }))).toBe(
@@ -551,7 +551,7 @@ describe('the England report with level stations that have no river name', () =>
     });
 
     it('is the present answer when all are tidal, or none was found, also with cut readings', async () => {
-      const allTidal = `**No Environment Agency river gauges were found within 25 km.**\n\n1 Environment Agency monitoring station was found nearby, but it does not publish a river name — they are tidal or coastal gauges, which this tool does not report as river levels.\n\nThat is an absence of river gauging, not an all-clear. The nearest river gauge that was found is outside the radius, 31.5 km (19.6 mi) away. Try a larger \`radius\`, or use ${GLOFAS}\n\n---\n${ATTRIBUTION}\n`;
+      const allTidal = `**No Environment Agency river gauges were found within 25 km.**\n\n1 Environment Agency monitoring station was found nearby, but it does not publish a river name — they are tidal or coastal gauges, which this tool does not report as river levels.\n\nThat is an absence of river gauging, not an all-clear. A river gauge was found outside the radius, 31.5 km (19.6 mi) away; another may be nearer. Try a larger \`radius\`, or use ${GLOFAS}\n\n---\n${ATTRIBUTION}\n`;
       const nothing = `**No Environment Agency monitoring stations were found within 25 km.**\n\nThat is an absence of coverage, not an all-clear. Rivers here may be in flood; the Environment Agency simply does not monitor them at this location.\n\nTry a larger \`radius\`, or use ${GLOFAS}\n\n---\n${ATTRIBUTION}\n`;
       for (const cut of [false, true]) {
         expect(answer(await report([['T', tidal()], corner], {}, cut))).toBe(allTidal);

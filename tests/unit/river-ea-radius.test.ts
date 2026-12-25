@@ -96,9 +96,9 @@ That is an absence of river gauging, not an all-clear.${sentence} ${advice} \`so
 
 const ONE_TIDAL = '1 Environment Agency monitoring station was found nearby, but it does not publish';
 const TWO_TIDAL = '2 Environment Agency monitoring stations were found nearby, but none of them publish';
-const AT_31_5 = ' The nearest river gauge that was found is outside the radius, 31.5 km (19.6 mi) away.';
-const AT_28_5 = ' The nearest river gauge that was found is outside the radius, 28.5 km (17.7 mi) away.';
-const JUST_OUTSIDE = ' The nearest river gauge that was found is just outside the radius.';
+const AT_31_5 = ' A river gauge was found outside the radius, 31.5 km (19.6 mi) away; another may be nearer.';
+const AT_28_5 = ' A river gauge was found outside the radius, 28.5 km (17.7 mi) away; another may be nearer.';
+const JUST_OUTSIDE = ' A river gauge was found just outside the radius.';
 
 describe('selectStationsWithinRadius', () => {
   const select = (stations: EAStation[], radiusKm: number) => selectStationsWithinRadius(stations, 52.5, -1.5, radiusKm);
@@ -221,15 +221,15 @@ describe('the empty England report', () => {
 
   it('gives the figure from the first tenth above the radius', async () => {
     expect(body(await render([river('Past', KM_25_06)]))).toBe(
-      noStations(' The nearest river gauge that was found is outside the radius, 25.1 km (15.6 mi) away.')
+      noStations(' A river gauge was found outside the radius, 25.1 km (15.6 mi) away; another may be nearer.')
     );
   });
 
   it('compares the printed figure with a radius that has more decimals', async () => {
     const text = await render([river('Just', KM_25_06)], { radius: 25.055 });
-    expect(text).toContain(' The nearest river gauge that was found is outside the radius, 25.1 km (15.6 mi) away.\n');
+    expect(text).toContain(' A river gauge was found outside the radius, 25.1 km (15.6 mi) away; another may be nearer.\n');
     const below = await render([river('Just', KM_25_04)], { radius: 25.03 });
-    expect(below).toContain(' at this location. The nearest river gauge that was found is just outside the radius.\n');
+    expect(below).toContain(' at this location. A river gauge was found just outside the radius.\n');
   });
 });
 
@@ -265,10 +265,10 @@ describe('level stations with no river name and no tidal measure', () => {
   it('gives the nearest station with a river name outside the radius, and no advice to widen at the limit', async () => {
     const facts = `1 level station was found, and it is not marked as tidal. It is River Wey at Unstead Sluice, 17.5 km (10.9 mi) away. ${NOT_SHOWN_ONE}`;
     expect(body(await render([WEY, river('Corner', CORNER)]))).toBe(
-      onlyUnnamed(ONE, facts, ' The nearest station with a river name that was found is outside the radius, 31.5 km (19.6 mi) away.')
+      onlyUnnamed(ONE, facts, ' A station with a river name was found outside the radius, 31.5 km (19.6 mi) away; another may be nearer.')
     );
     expect(body(await render([WEY, river('Just', KM_25_04)]))).toBe(
-      onlyUnnamed(ONE, facts, ' The nearest station with a river name that was found is just outside the radius.')
+      onlyUnnamed(ONE, facts, ' A station with a river name was found just outside the radius.')
     );
     expect(body(await render([WEY], { radius: 500 }))).toBe(
       onlyUnnamed(ONE.replace('25 km', '500 km'), facts, '', 'Use')
@@ -352,7 +352,7 @@ describe('hasImpossiblePosition', () => {
 describe('the empty England report at the 500 km limit', () => {
   /** 500.4 km north and 1.5 degrees east: outside the circle, at a position that the service accepts. */
   const FAR_CORNER = river('Far', { lat: 57, long: 0 });
-  const AT_509_5 = ' The nearest river gauge that was found is outside the radius, 509.5 km (316.6 mi) away.';
+  const AT_509_5 = ' A river gauge was found outside the radius, 509.5 km (316.6 mi) away; another may be nearer.';
 
   it.each([
     [499, 499, TRY_LARGER],
