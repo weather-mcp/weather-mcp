@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The clock of nine towns beside the West Bank and Gaza.** Tulkarm and As Samu had the Israeli clock, and Baqa el Gharbiya, Muqeibila, Meisir, Nehusha, En Gedi, Netiv HaAsara and Erez had the Palestinian one, in answers that find the time zone from the coordinates. They now have their own. The two clocks now differ on two days a year only, next on March 26 and October 30, 2027; on other days only the name of the time zone changes. In earlier years they differed for longer, which matters for past weather.
+- **A time zone that Node.js does not know.** Current conditions and marine conditions then failed, the weather summary had no current section, and the hourly forecast began at midnight and not at the present hour. All of them now use the clock of the place, and so do the heat and frostbite lines of the hourly forecast. For Coyhaique in Chile, whose zone name an older Node.js does not know, a stored answer also no longer shows yesterday as today in the first hour after midnight in winter. No source has sent a name that is new to a current Node.js.
+- **A damaged time zone in the US station list.** If the first weather station had a number in place of a time zone, alert times read like `6:50 PM UTC+2:3`, and with some other wrong values they were on the clock of the server. Alerts, current conditions and marine conditions now use the time zone of the place. The alerts themselves were always complete. No source has sent this.
+
 ## [1.107.0] - 2026-12-25
 
 ### Fixed
