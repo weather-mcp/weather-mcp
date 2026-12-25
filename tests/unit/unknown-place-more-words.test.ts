@@ -1,4 +1,4 @@
-/** Seven more wrong names for a place. The rule itself is in unknown-place-parameter.test.ts. */
+/** Tool texts: seven more wrong names for a place (the rule itself is in unknown-place-parameter.test.ts), and what the marine tool promises. */
 import { describe, expect, it, vi } from 'vitest';
 
 // Pinned before the server module is imported (G61)
@@ -36,4 +36,11 @@ it('no tool declares one of them', () => {
   const declared = Object.values(TOOL_DEFINITIONS).flatMap(tool => Object.keys(tool.inputSchema.properties));
   expect(declared).toContain('city_name');
   expect(declared.filter(name => WORDS.includes(name))).toEqual([]);
+});
+
+it('the marine tool promises one line of advice on wave height, and no safety assessment', () => {
+  const { description } = TOOL_DEFINITIONS.get_marine_conditions;
+  expect(description).toContain('"boating conditions"');
+  expect(description).toContain(' Gives one line of advice, judged on wave height only, not on wind, currents or storms. ');
+  expect(description).not.toMatch(/safe to boat|safety assessment/);
 });
