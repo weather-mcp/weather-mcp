@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.107.1] - 2026-12-25
+
 ### Fixed
 
 - **Weather warnings for Iceland were not shown.** Since version 1.74.24 (December 9, 2026), `get_alerts` and `get_weather_summary` could say "No active weather alerts for Iceland" with a green check while warnings were in force. On the morning of December 25 five were hidden, for gales and blizzards. The Icelandic Meteorological Office marks all its warnings with a word that means "the danger is over", and the server believed the word. It now leaves out such an entry only when the entry itself shows that it is over: it replaces an earlier message, and it ends at the time it was sent. Entries at MeteoAlarm's green level, which means no warning, are left out as before. In all the European warnings that we have saved, only Icelandic ones change.
@@ -5040,7 +5042,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.1...HEAD
+[1.107.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.107.0...v1.107.1
 [1.107.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.106.0...v1.107.0
 [1.106.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.105.0...v1.106.0
 [1.105.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...v1.105.0
