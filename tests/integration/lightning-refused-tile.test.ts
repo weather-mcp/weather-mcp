@@ -28,9 +28,9 @@ interface Area {
   radius: number;
 }
 
-/** Two tiles each, and none in common. */
-const AREA_A: Area = { latitude: 40.0, longitude: -74.0, radius: 10 };
-const AREA_B: Area = { latitude: 34.0, longitude: -118.0, radius: 10 };
+/** Seven tiles and four, and none in common. */
+const AREA_A: Area = { latitude: 40.0, longitude: -74.0, radius: 100 };
+const AREA_B: Area = { latitude: 34.0, longitude: -118.0, radius: 100 };
 
 function topicsOf(area: Area): string[] {
   return Array.from(

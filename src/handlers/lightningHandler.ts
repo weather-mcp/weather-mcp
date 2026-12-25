@@ -165,10 +165,18 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
   };
 }
 
+/** The level looks back at least this far: the usual advice is to wait 30 minutes after the last thunder. */
+const SAFETY_LOOKBACK_MINUTES = 30;
+/** The edge of ELEVATED, in km as shown. A request with a smaller radius does not shrink the level's circle. */
+const SAFETY_EDGE_KM = 50;
+/** The circle read for a smaller radius: every strike that prints as 50.0 km is inside it. */
+const SAFETY_RADIUS_KM = 50.05;
+
 /**
- * Assess safety level based on lightning activity
+ * Assess safety level based on lightning activity. `strikes` are those of the level's own circle
+ * and look-back, which can be wider than the caller's.
  */
-function assessSafety(strikes: LightningStrike[], statistics: LightningStatistics): LightningSafetyAssessment {
+function assessSafety(strikes: LightningStrike[], strikesPerMinute: number): LightningSafetyAssessment {
   const nearestStrike = strikes[0] || null;
   // `??`, never `||`: a strike at exactly 0 km is falsy, and `|| null` would send it down the
   // `nearestDistance === null` arm below and render a green SAFE all-clear for a strike overhead.
@@ -185,7 +193,7 @@ function assessSafety(strikes: LightningStrike[], statistics: LightningStatistic
     const ageMinutes = (Date.now() - s.timestamp.getTime()) / (1000 * 60);
     return ageMinutes <= 10;
   });
-  const isActiveThunderstorm = recentStrikes.length > 0 || statistics.strikesPerMinute > 0.5;
+  const isActiveThunderstorm = recentStrikes.length > 0 || strikesPerMinute > 0.5;
 
   let level: LightningSafetyLevel;
   let message: string;
@@ -247,6 +255,38 @@ function assessSafety(strikes: LightningStrike[], statistics: LightningStatistic
   };
 }
 
+/** The minutes that the coverage texts count against, with the word for whose minutes they are. */
+function coverageSpan(coverage: LightningMonitoringCoverage, timeWindow: number): string {
+  return coverage.lookbackMinutes === undefined ? `requested ${timeWindow}` : `last ${coverage.lookbackMinutes}`;
+}
+
+/**
+ * The line that says what the level looked at, or null when the request is at least that wide.
+ * It names the nearest strike when the request leaves it out, because nothing below it does.
+ */
+function levelScopeLine(response: LightningActivityResponse): string | null {
+  const { searchRadius, timeWindow, coverage } = response;
+  if (coverage.lookbackMinutes === undefined && searchRadius >= SAFETY_EDGE_KM) {
+    return null;
+  }
+  const scope =
+    `The safety level looks at the last ${coverage.lookbackMinutes ?? timeWindow} minutes and out to ` +
+    `${Math.max(searchRadius, SAFETY_EDGE_KM)} km, which is more than you asked for. `;
+  const outside = response.safety.nearestOutsideRequest;
+  if (outside === undefined) {
+    return `*${scope}The statistics and the list below cover only what you asked for.*`;
+  }
+  const limits = [
+    ...(outside.outsideWindow ? [`${timeWindow} minutes`] : []),
+    ...(outside.outsideRadius ? [`${searchRadius} km`] : [])
+  ].join(' and ');
+  return (
+    `*${scope}Its nearest strike, ${displayValue(outside.distance, 1).toFixed(1)} km away and ` +
+    `${outside.minutesAgo.toFixed(1)} minutes ago, is outside the requested ${limits}, so the statistics ` +
+    'and the list below leave it out.*'
+  );
+}
+
 /**
  * Get lightning activity for a location
  */
@@ -255,6 +295,11 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   validateLightningParams(params);
 
   const { latitude, longitude, radius = 100, timeWindow = 60 } = params;
+  // A short window or a small radius shapes the statistics and the list, never the level: a strike
+  // 3 km away and 6 minutes ago is a danger whatever was asked for. Not `Math.max` for the circle:
+  // a radius of exactly 50 stays 50, as it always was.
+  const lookbackMinutes = Math.max(timeWindow, SAFETY_LOOKBACK_MINUTES);
+  const safetyRadius = radius >= SAFETY_EDGE_KM ? radius : SAFETY_RADIUS_KM;
 
   // Redact coordinates for logging to protect user privacy
   const redacted = redactCoordinatesForLogging(latitude, longitude);
@@ -265,49 +310,74 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     timeWindow
   });
 
-  // Fetch lightning strikes
-  const strikes = await blitzortungService.getLightningStrikes(
+  // Fetch lightning strikes, for the level's circle and look-back. The service subscribes to this
+  // circle, and looks for a refused tile in it.
+  const safetyStrikes = await blitzortungService.getLightningStrikes(
     latitude,
     longitude,
-    radius,
-    timeWindow
+    safetyRadius,
+    lookbackMinutes
   );
-
-  // Calculate statistics
-  const statistics = calculateStatistics(strikes, radius, timeWindow);
-
-  // Assess safety
-  const safety = assessSafety(strikes, statistics);
 
   const now = new Date();
   const searchStart = new Date(now.getTime() - timeWindow * 60 * 1000);
 
+  // The caller's part of those strikes. Each limit is tested only where the level's is wider, so a
+  // wide request keeps the service's own answer. The cutoff is the number, as in `StrikeBuffer`:
+  // a Date drops the fraction of a millisecond that a fractional window gives.
+  const requestCutoff = now.getTime() - timeWindow * 60 * 1000;
+  const isOutsideWindow = (s: LightningStrike): boolean =>
+    lookbackMinutes > timeWindow && s.timestamp.getTime() < requestCutoff;
+  const isOutsideRadius = (s: LightningStrike): boolean =>
+    safetyRadius > radius && s.distance != null && s.distance > radius;
+  const strikes = safetyStrikes.filter(s => !isOutsideWindow(s) && !isOutsideRadius(s));
+
+  // Calculate statistics
+  const statistics = calculateStatistics(strikes, radius, timeWindow);
+
+  // Assess safety. The higher of the two rates, so the look-back can never thin out a storm that
+  // the request alone would call active.
+  const safety = assessSafety(
+    safetyStrikes,
+    Math.max(statistics.strikesPerMinute, safetyStrikes.length / lookbackMinutes)
+  );
+  const nearest = safetyStrikes[0];
+  if (nearest?.distance != null && (isOutsideWindow(nearest) || isOutsideRadius(nearest))) {
+    safety.nearestOutsideRequest = {
+      distance: nearest.distance,
+      minutesAgo: Math.max(0, (now.getTime() - nearest.timestamp.getTime()) / (1000 * 60)),
+      outsideWindow: isOutsideWindow(nearest),
+      outsideRadius: isOutsideRadius(nearest)
+    };
+  }
+
   // Strikes only accumulate while the area's live subscriptions are active. If
-  // monitoring began after the start of the requested window (fresh server, or
+  // monitoring began after the start of the level's look-back (fresh server, or
   // first query for this area), a "no strikes" result is inconclusive — say so
   // instead of implying verified safety.
   // Which bound decided the start: a reconnect inside the window, or a full strike buffer, shortens
   // coverage for a reason that is neither a cold start nor an outage, and the render names it.
   const coverageBound: CoverageStartBound = {};
-  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, radius, coverageBound);
+  const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, safetyRadius, coverageBound);
   const coverageMinutes = coverageStart
-    ? Math.max(0, Math.min(timeWindow, (now.getTime() - coverageStart.getTime()) / (1000 * 60)))
+    ? Math.max(0, Math.min(lookbackMinutes, (now.getTime() - coverageStart.getTime()) / (1000 * 60)))
     : 0;
-  // Keyed on the array this query returned, so an overlapping query's outcome can never be read
+  // Keyed on the array this query returned (never the filtered one), so an overlapping query's outcome can never be read
   // here. `!= null` rather than `!== null`: a bare `vi.fn()` stub returns `undefined`, and treating
   // that as an outage would flip every existing fixture onto the outage path.
-  const feedUnavailable = blitzortungService.getFeedFailure(strikes) != null;
+  const feedUnavailable = blitzortungService.getFeedFailure(safetyStrikes) != null;
   const coverage: LightningMonitoringCoverage = {
     monitoringSince: coverageStart,
     coverageMinutes,
-    // A failed feed cannot have covered the requested window, whatever the coverage start says.
+    // A failed feed cannot have covered the look-back, whatever the coverage start says.
     // The start is read after the failure: the feed can reconnect and accept the area again inside
     // one query, so an outage can coexist with a non-null start - and every caveat below is gated
     // on `!isComplete`, so a window that looked complete would skip the outage text entirely.
     // `coverageMinutes` stays honest about the time that was watched.
-    isComplete: coverageMinutes >= timeWindow && !feedUnavailable,
+    isComplete: coverageMinutes >= lookbackMinutes && !feedUnavailable,
     feedUnavailable,
-    // Added only when true, so every existing state keeps its exact object shape.
+    // Added only when they apply, so every existing state keeps its exact object shape.
+    ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
     ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {})
   };
@@ -329,6 +399,10 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       safety.message = safety.nearestStrikeDistance === null
         ? 'The live lightning feed could not be reached, so no strikes could be observed for ' +
           'this area. This is not an all-clear.'
+        : safety.nearestOutsideRequest !== undefined
+        ? 'A buffered strike from earlier monitoring is named below, but the live lightning feed ' +
+          'could not be reached for this query, so current conditions are unknown. This is not ' +
+          'an all-clear.'
         : 'Buffered strikes from earlier monitoring are shown below, but the live lightning feed ' +
           'could not be reached for this query, so current conditions are unknown. This is not ' +
           'an all-clear.';
@@ -357,8 +431,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         // remedy that works is a different source, not a second look at this one.
         ? 'The live lightning feed was unreachable for this query — consult official weather ' +
           'services (the NWS or your national authority) before making safety decisions.'
-        : `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the requested ` +
-          `${timeWindow} minutes — treat this result as inconclusive and ` +
+        : `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the ` +
+          `${coverageSpan(coverage, timeWindow)} minutes — treat this result as inconclusive and ` +
           // While a storm keeps the buffer full, a second look finds it full again.
           (coverage.bufferBounded === true ? 'consult official weather services.' : 're-check shortly.')
     );
@@ -424,22 +498,30 @@ export function formatLightningActivityResponse(
   lines.push('');
   lines.push(response.safety.message);
   lines.push('');
+  const scopeLine = levelScopeLine(response);
+  if (scopeLine !== null) {
+    lines.push(scopeLine);
+    lines.push('');
+  }
 
   if (limitedData) {
     const since = response.coverage.monitoringSince
       ? ` (since ${response.coverage.monitoringSince.toISOString()})`
       : '';
+    const span = coverageSpan(response.coverage, response.timeWindow);
     // What partial coverage under-informs depends on what was found. With no nearest-strike
     // distance the caveat is about the absence; with one present the absence is not in doubt —
     // the under-informed number is that distance, which is what the verdict rests on. Key on the
     // same value the verdict was banded on, not on `strikes.length`, so the sentence can never
     // contradict the message above it. The distance itself is deliberately not repeated here: it
     // is rendered below, and a second copy is a second rounding site that could disagree with it.
+    // A strike outside the request is not rendered below: the scope line above names it.
     // With a full buffer the minutes were watched and their strikes then removed, unless the feed
     // is also down: an outage has minutes that nobody watched.
     const coverageCaveat = response.safety.nearestStrikeDistance === null
       ? `An absence of strikes in this report does not confirm an absence of lightning. `
-      : `The nearest-strike distance below is therefore an upper limit — a closer strike ` +
+      : `The nearest-strike distance ${response.safety.nearestOutsideRequest === undefined ? 'below' : 'above'} ` +
+        `is therefore an upper limit — a closer strike ` +
         (bufferLimited && !feedDown
           ? `may be among those that were removed. `
           : `could have occurred during the minutes that were not monitored. `);
@@ -450,7 +532,7 @@ export function formatLightningActivityResponse(
       lines.push(
         `⚠️ **Live feed unavailable:** The connection to the lightning detection feed failed for ` +
         `this query, so live strike collection for this area spans ` +
-        `${response.coverage.coverageMinutes.toFixed(1)} of the requested ${response.timeWindow} minutes${since} — ` +
+        `${response.coverage.coverageMinutes.toFixed(1)} of the ${span} minutes${since} — ` +
         `from earlier monitoring only, if any. ` +
         (response.safety.nearestStrikeDistance === null
           ? `No strikes could be observed; this is not an all-clear. `
@@ -466,7 +548,7 @@ export function formatLightningActivityResponse(
     } else {
       lines.push(
         `⚠️ **Limited monitoring coverage:** Live strike collection for this area spans ` +
-        `${response.coverage.coverageMinutes.toFixed(1)} of the requested ${response.timeWindow} minutes${since}. ` +
+        `${response.coverage.coverageMinutes.toFixed(1)} of the ${span} minutes${since}. ` +
         coverageCaveat +
         (bufferLimited ? `Consult` : `Re-check in a few minutes or consult`) +
         ` official weather services before making safety decisions.`
@@ -511,7 +593,8 @@ export function formatLightningActivityResponse(
   lines.push('');
   lines.push(`**Total Strikes:** ${response.statistics.totalStrikes}`);
   lines.push(
-    `**Monitoring Coverage:** ${response.coverage.coverageMinutes.toFixed(1)} of ${response.timeWindow} minutes` +
+    `**Monitoring Coverage:** ${response.coverage.coverageMinutes.toFixed(1)} of ` +
+    `${response.coverage.lookbackMinutes ?? response.timeWindow} minutes` +
     (response.coverage.isComplete ? '' : ' ⚠️')
   );
 

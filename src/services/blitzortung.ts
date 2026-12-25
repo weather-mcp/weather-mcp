@@ -210,8 +210,9 @@ export class BlitzortungService {
   //   2. Run a local MQTT proxy with TLS termination
   //   3. Deploy in a trusted network environment
   //
-  // Location privacy: the subscribed geohash tiles show the broker roughly which circle is searched.
-  // A smaller radius gives finer tiles: as fine as about 1 km at a 1 km radius, 150 km or more at 100 km
+  // Location privacy: the subscribed geohash tiles show the broker roughly which circle is watched.
+  // `get_lightning_activity` never asks for a circle under about 50 km, whatever radius the caller
+  // gives, so a small radius does not give the broker finer tiles than a 50 km search does.
   private readonly brokerUrl = process.env.BLITZORTUNG_MQTT_URL || 'mqtt://blitzortung.ha.sed.pl:1883';
   // The broker as it may appear in a log line: scheme, host and port. The URL itself can carry
   // credentials in userinfo or the query, and mqtt forwards both to the broker.

@@ -61,20 +61,30 @@ export interface LightningSafetyAssessment {
   nearestStrikeDistance: number | null;
   nearestStrikeTime: Date | null;
   isActiveThunderstorm: boolean;
+  // Set only when the nearest strike the level looked at is outside the requested window or radius,
+  // so the statistics and the list leave it out.
+  nearestOutsideRequest?: {
+    distance: number;       // km from the query point
+    minutesAgo: number;     // never below 0
+    outsideWindow: boolean;
+    outsideRadius: boolean;
+  };
 }
 
 /**
- * How much of the requested time window is actually backed by live monitoring.
+ * How much of the safety level's look-back is actually backed by live monitoring. The look-back is
+ * the requested time window, or 30 minutes when the request is shorter.
  * Strikes are collected into a rolling buffer that only fills while the area's
  * MQTT subscriptions are active, so a fresh server (or a first query for an
- * area) may cover far less history than the requested window.
+ * area) may cover far less history than the look-back.
  */
 export interface LightningMonitoringCoverage {
   monitoringSince: Date | null; // When live coverage of the queried area began (null = unknown/none)
-  coverageMinutes: number;      // Minutes of the requested window actually monitored
-  isComplete: boolean;          // True when coverage spans the full requested window
+  coverageMinutes: number;      // Minutes of the look-back actually monitored
+  isComplete: boolean;          // True when coverage spans the full look-back and the feed did not fail
   feedUnavailable: boolean;     // True when THIS query's transport to the live feed failed - never set by pre-warm
-  reconnectBounded?: boolean;   // True when coverage restarts at a feed reconnect inside the window
+  lookbackMinutes?: number;     // The look-back, set only when it is more than the requested window
+  reconnectBounded?: boolean;   // True when coverage restarts at a feed reconnect inside the look-back
   bufferBounded?: boolean;      // True when coverage starts after a strike the full buffer removed
 }
 
