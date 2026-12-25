@@ -59,4 +59,5 @@ export interface RulesSource {
 
 export function rulesReader(source: RulesSource): (zone: string) => string;
 export function isLeftOut(townZone: string, base: string): boolean;
+export function needsBothSources(townZone: string, base: string): boolean;
 export function buildZoneCells(towns: readonly ZoneTown[], sources: ZoneSources): BuiltZoneCells;

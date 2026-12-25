@@ -131,6 +131,7 @@ import {
 } from '../utils/fireWeather.js';
 import { extractSnowDepth, formatSnowData, hasWinterWeather } from '../utils/snow.js';
 import {
+  clockZoneOfAnswer,
   formatInTimezone,
   formatInTimezoneWithZone,
   guessTimezoneFromCoords,
@@ -1735,7 +1736,8 @@ async function formatOpenMeteoCurrentConditions(
   );
   // getCurrentConditions rejects responses without a `current` block.
   const current = response.current!;
-  const timezone = response.timezone;
+  // The clock of the place, also when this Node does not know the zone name.
+  const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
 
   let output = `# Current Weather Conditions\n\n`;
   output += `**Time:** ${formatOpenMeteoTime(current.time, response.utc_offset_seconds, timezone, prefs.timeFormat)}\n\n`;

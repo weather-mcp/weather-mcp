@@ -81,7 +81,7 @@ import {
   formatSnowData,
   hasWinterWeather
 } from '../utils/snow.js';
-import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
+import { clockZoneOfAnswer, formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
 import { presentZone } from '../utils/zoneRules.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
@@ -2298,10 +2298,12 @@ async function formatOpenMeteoForecast(
   );
   onCore?.();
 
+  const listsHours = granularity === 'hourly' && !!forecast.hourly;
+
   // Per-day heat-stress / frostbite lines: gated, garnish, never rejects. Empty
   // (and no extra request) unless a day's high or low passes its gate.
   const thermalLines = thermalStress
-    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs)
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs, listsHours)
     : new Map<string, string>();
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -2310,24 +2312,25 @@ async function formatOpenMeteoForecast(
   if (Number.isFinite(forecast.elevation)) {
     output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
   }
-  // One zone for all of the daily list. The hourly list keeps the zone as it came, and its own answer to
-  // one that cannot be read; so does the heat and cold resolver above, which compares it with another answer.
-  const timezone = granularity === 'hourly' && forecast.hourly
-    ? forecast.timezone
+  // One zone for the whole answer, always one that can be read. The hourly list starts at the running hour, so there
+  // the offset of the answer decides where the name cannot be read. The heat and cold resolver above does the same for
+  // its own answer. The offset of a stored answer is the one of its arrival. The clock is read after the wait.
+  const nowMs = Date.now();
+  const timezone = listsHours
+    ? clockZoneOfAnswer(forecast.timezone, forecast.utc_offset_seconds, latitude, longitude, forecast.receivedAt ?? nowMs)
     : readableTimezone(forecast.timezone, latitude, longitude);
-  // With no zone text at all the header names the guess. A name that cannot be read prints as it came.
-  output += `**Timezone:** ${hasText(timezone) ? timezone : readableTimezone(timezone, latitude, longitude)}\n`;
+  // The hourly header prints a name that cannot be read as it came.
+  output += `**Timezone:** ${listsHours && hasText(forecast.timezone) ? forecast.timezone : timezone}\n`;
   const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
   output += `**Forecast Days:** ${shown}\n\n`;
   output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
 
   if (granularity === 'hourly' && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
-    const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz);
+    const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, timezone, process.versions.tz);
     const hourly = placeHours.block;
     // The list starts at the running local hour, and the cap counts from there.
-    const nowMs = Date.now();
-    const clockHour = localHourOf(nowMs, forecast.timezone);
+    const clockHour = localHourOf(nowMs, timezone);
     const start = firstHourNotOver(placeHours, nowMs, clockHour) ?? firstHourIndex(hourly.time, clockHour);
     // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
     // for are never listed, so a value there keeps none.
@@ -2348,16 +2351,16 @@ async function formatOpenMeteoForecast(
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
-    const hasFixedOffset = Info.normalizeZone(forecast.timezone).isUniversal;
+    const hasFixedOffset = Info.normalizeZone(timezone).isUniversal;
     for (let i = start; i < start + numHours; i++) {
       // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
       // clock change that no longer happens. `UTC` and `GMT` have none, and keep the space that Luxon prints before AM and
-      // PM. A zone name nobody can read makes `formatInTimezone` throw.
+      // PM.
       const heading = !isCalendarDate(hourly.time[i])
         ? 'Time not given'
-        : clockHour === undefined || (!hasFixedOffset && isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM'))
+        : !hasFixedOffset && isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
         ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
-        : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
+        : formatInTimezone(hourly.time[i], timezone, 'medium', prefs.timeFormat);
       // The hour that comes twice names its zone: 1:00 AM MDT, then 1:00 AM MST.
       const zoneName = placeHours.corrected?.zoneNames[i];
       output += `## ${heading}${zoneName ? ` ${zoneName}` : ''}\n`;
@@ -2423,8 +2426,7 @@ async function formatOpenMeteoForecast(
     // range, not only the hours the display cap shows. The snow block counts today from the first row; the
     // heat and cold block counts all of today.
     output += renderSnowAndFreezingLevelByDay(hourly, forecast.hourly_units, forecast.elevation, start, prefs);
-    // The day names are calendar dates, so UTC reads them right when the zone name cannot be read.
-    output += renderThermalStressByDay(thermalLines, clockHour === undefined ? 'UTC' : forecast.timezone);
+    output += renderThermalStressByDay(thermalLines, timezone);
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;

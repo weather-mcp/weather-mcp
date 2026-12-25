@@ -14,8 +14,8 @@
  * 3. `getLatestTextProduct('SRF', office)`. The not-published sentinel ends here.
  * 4. `selectRipCurrentRisk` against `Date.now()` read after the answer, in the point's own zone when
  *    Luxon knows it, else in the caller's fallback zone; the same zone goes to the formatter.
- *    `isValidTimezone` is not used: it accepts a missing zone as the server's own. The selection
- *    logs its own oversize warn, so a `null` is not logged again.
+ *    This module makes that check itself, on the zone of the point and not of a station. The
+ *    selection logs its own oversize warn, so a `null` is not logged again.
  *
  * **The wait.** Steps 2-4 run under `runBoundedSection` with `RIP_CURRENT_SECTION_WAIT_MS`, started after step 1.
  * The helper holds the timer, the clock test (G293) and the rule that one line at most explains a

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **National warnings at the time limit.** A slow national warning list has 40 seconds to load. When the server was busy at the end of that time, it could still ask for one more warning document. It now looks at the clock before it takes up another document, and counts what it did not read as not loaded, as before.
+- **The clock of nine towns beside the West Bank and Gaza.** Tulkarm and As Samu had the Israeli clock, and Baqa el Gharbiya, Muqeibila, Meisir, Nehusha, En Gedi, Netiv HaAsara and Erez had the Palestinian one, in answers that find the time zone from the coordinates. They now have their own. The two clocks now differ on two days a year only, next on March 26 and October 30, 2027; on other days only the name of the time zone changes. In earlier years they differed for longer, which matters for past weather.
+- **A time zone that Node.js does not know.** If the weather source named a time zone that is newer than your Node.js, current conditions and marine conditions failed, the weather summary had no current section, and the hourly forecast began at midnight and not at the present hour. All of them now use the clock of the place, and so do the heat and frostbite lines of the hourly forecast. No source has sent this. The newest such name is that of Coyhaique in Chile, and on December 25, 2026 the source still called that place Santiago.
+- **A damaged time zone in the US station list.** If the first weather station had a number in place of a time zone, alert times read like `6:50 PM UTC+2:3`, and with some other wrong values they were on the clock of the server. Alerts, current conditions and marine conditions now use the time zone of the place. The alerts themselves were always complete. No source has sent this.
 
 ## [1.107.1] - 2026-12-25
 

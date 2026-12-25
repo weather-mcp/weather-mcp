@@ -13,9 +13,10 @@
  *   - Clock rules: zone data 2026e with the rules of `src/utils/zoneRules.ts`, every day of 2025 to 2027
  *
  * Counts: 237,941 towns read, 1,786 with a zone of other rules from the boxes and tz-lookup.
- * Of those 204 are left out on purpose (Xinjiang and the West Bank, where two clocks are in use), and in
- * 64 the two sources disagree. Of the other 1,518, 1,468 are corrected here
- * (14,791,238 people), by 1,247 squares with 145 zones. No right town gets a wrong zone.
+ * Of those 193 are left out on purpose: all of Xinjiang, where two clocks are in use, and in the West Bank
+ * and beside it each town where the polygons also accept the clock that it has. In 64 the two sources disagree.
+ * Of the other 1,529, 1,477 are corrected here (14,896,382 people), by 1,255 squares with 146 zones.
+ * No right town gets a wrong zone.
  *
  * A SQUARE is `[lat, lon, size]` in whole 1/80 degrees: its south-west corner and its side (1, 2, 4 or 8). The
  * south and west edges belong to it, the north and east edges do not. Read with `zoneCellFor` in
@@ -108,10 +109,11 @@ export const ZONE_CELLS: Readonly<Record<string, readonly (readonly [number, num
   'Asia/Dili': [[-752,10008,8],[-752,10016,8],[-744,9944,8],[-744,10000,8],[-736,9944,8],[-736,10040,8],[-728,10024,8],[-720,10016,8],[-720,10024,8],[-720,10040,8],[-704,10032,8],[-704,10040,8],[-696,10016,8],[-688,10024,8],[-688,10040,8],[-664,10048,8]],
   'Asia/Dushanbe': [[2976,5448,8],[2992,5432,8],[2992,5448,8],[2998,5552,2],[3188,5646,2]],
   'Asia/Gaza': [[2500,2740,4],[2502,2744,2]],
+  'Asia/Hebron': [[2511,2805,1],[2584,2802,2]],
   'Asia/Ho_Chi_Minh': [[1736,8556,4],[1816,8488,8],[1824,8520,8]],
   'Asia/Jakarta': [[-664,9144,8],[-656,9144,8],[-646,9152,2],[-644,9152,4],[-640,9152,8],[448,7608,8],[464,7624,8]],
   'Asia/Jayapura': [[-472,11248,8],[-400,11248,8],[-304,11264,8],[-280,11256,8],[-256,11264,8],[-256,11272,8],[-240,11256,8],[-208,11248,8],[-208,11256,8]],
-  'Asia/Jerusalem': [[2364,2792,4],[2376,2792,8],[2390,2804,2],[2496,2744,4],[2592,2840,4],[2596,2844,2],[2640,2808,8],[2640,2816,8],[2640,2824,4],[2640,2836,4]],
+  'Asia/Jerusalem': [[2364,2792,4],[2376,2792,8],[2390,2804,2],[2496,2744,4],[2516,2830,2],[2524,2764,4],[2525,2763,1],[2530,2796,2],[2592,2800,4],[2592,2840,4],[2596,2844,2],[2601,2823,1],[2640,2808,8],[2640,2816,8],[2640,2824,4],[2640,2836,4]],
   'Asia/Kabul': [[2432,4944,8],[2476,4948,4],[2792,5696,8],[2796,5712,4],[2800,5704,8],[2928,5720,8],[2956,5785,1],[2976,5500,4],[3002,5260,1],[3028,5616,4]],
   'Asia/Karachi': [[1944,5456,8],[2000,4936,8],[2472,5316,4],[2708,5928,4],[2746,5694,2]],
   'Asia/Kathmandu': [[2240,6528,8],[2256,6744,8],[2328,6712,8],[2384,6444,4],[2400,6572,4]],

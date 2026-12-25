@@ -74,11 +74,11 @@ describe('the first row', () => {
     expect(indexes(await forecast(fake(body('America/New_York', time)), { days: 1 }))).toEqual([1, 2, 3, 4]);
   });
 
-  it.each(['Not/AZone', 'local'])('a zone that is no IANA name (%s) starts at the first row and still answers', async zone => {
+  it.each(['Not/AZone', 'local'])('a zone that is no IANA name (%s) starts at the running hour of the place', async zone => {
     vi.setSystemTime(new Date('2026-01-10T20:20:00Z'));
     const text = await forecast(fake(body(zone, hours(1))), { days: 1 });
-    expect(rows(text)).toHaveLength(24);
-    expect(rows(text)[0]).toBe('## Jan 10, 2026, 12:00 AM');
+    expect(rows(text)).toHaveLength(10);
+    expect(rows(text)[0]).toBe('## Jan 10, 2026, 2:00 PM');
   });
 
   it('a body that has wholly ended starts at its first row', async () => {
@@ -127,7 +127,7 @@ it.each(['America/Regina', 'Not/AZone'])('the heat and cold block keeps a day wh
     })
   };
   const text = await forecast(service, { days: 1 }, true);
-  expect(indexes(text)[0]).toBe(zone === 'Not/AZone' ? 0 : 19);
+  expect(indexes(text)[0]).toBe(19);
   expect(text).toMatch(/Heat and cold stress by day[^\n]*\n- \*\*Saturday, January 10:\*\* 🥵/);
 });
 

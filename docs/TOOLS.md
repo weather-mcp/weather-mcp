@@ -2755,7 +2755,8 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
   one row less in spring and ends at 10:00 PM in autumn; in places behind UTC by a part hour it ends at 10:30 PM.
   Where the clocks go back at midnight and that day is the last, it ends with the first 11:00 PM.
   In the second pass of an hour that comes twice, the list starts with the second.
-  When the time zone in the answer cannot be read, the times are those of the source.
+  When the server does not know the time zone that the answer names, the list is still on the clock of the place: from
+  its coordinates, or from the UTC offset of the answer where the two differ.
 - **Pressure.** The line compares the first row with the value 24 hours later, also when the rows shown stop
   before that. It needs both values, so it is not there with `days: 1`: use `days: 2` or more. It says which way the pressure goes and makes no claim about the weather that follows.
 - **Visibility.** Only an hour whose visibility shows as less than 5.0 km (3.1 mi) gets the line. An hour
