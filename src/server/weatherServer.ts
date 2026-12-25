@@ -68,6 +68,7 @@ import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
+import { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { EcccAqhiService } from '../services/ecccAqhi.js';
@@ -281,6 +282,8 @@ const jmaService = new JmaService();
  * dead on the path a default install actually exercises.
  */
 const metnoService = new MetnoService();
+/** MET Norway's warnings for Svalbard and Jan Mayen: passed to get_alerts and to the summary (G19). */
+const metAlertsService = new MetAlertsService();
 // The SPC day files and storm-report files: passed to get_forecast (outlook line) and
 // get_historical_weather (storm-report section) only, never to the summary.
 const spcService = new SpcService();
@@ -1211,7 +1214,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_alerts':
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService)
             );
 
           case 'get_historical_weather':
@@ -1224,7 +1227,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
               handleGetWeatherSummary(
                 args, noaaService, openMeteoService, nceiService, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService,
-                jmaService, true, metnoService, environmentAgencyService
+                jmaService, true, metnoService, environmentAgencyService, metAlertsService
               )
             );
 

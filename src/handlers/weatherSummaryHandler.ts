@@ -35,6 +35,7 @@ import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
+import type { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
@@ -219,7 +220,10 @@ export async function handleGetWeatherSummary(
   // England would lose the section through the summary while `get_alerts`
   // still showed it (G19). Trailing and optional, so every pre-existing
   // 14-argument call site is unchanged.
-  environmentAgencyService?: EnvironmentAgencyService
+  environmentAgencyService?: EnvironmentAgencyService,
+  // Threaded *down* to `handleGetAlerts`: MET Norway's warnings for Svalbard and
+  // Jan Mayen. Left out here, those places would read as not covered (G19).
+  metAlertsService?: MetAlertsService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -424,7 +428,7 @@ export async function handleGetWeatherSummary(
             subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
-            environmentAgencyService
+            environmentAgencyService, metAlertsService
           );
           break;
         case 'air_quality':
