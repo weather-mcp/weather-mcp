@@ -1700,8 +1700,8 @@ Get real-time lightning strike detection and safety assessment for outdoor activ
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `radius` (optional): Search radius in kilometers (1-500, default: 100)
-- `timeWindow` (optional): Historical time window in minutes (5-120, default: 60)
+- `radius` (optional): Search radius in kilometers (1-500, default: 100), for the statistics and the list. The safety level looks out to 50 km at least
+- `timeWindow` (optional): Historical time window in minutes (5-120, default: 60), for the statistics and the list. The safety level looks at the last 30 minutes at least
 - `detail` (optional): `"summary"`, `"standard"` (default), or `"full"` — `full` lists up to 25 nearest strikes instead of 10; statistics always cover every strike still in the buffer for the area and window, regardless of level
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -1725,6 +1725,10 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   - **High** (>8–16 km): Seek shelter immediately
   - **Elevated** (>16–50 km): Monitor conditions, plan indoor access
   - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed
+- With a `timeWindow` under 30 minutes or a `radius` under 50 km, one line under the level that gives the
+  minutes and the distance it looked at. When its nearest strike is outside your request, the line names that
+  strike, with its distance and age, because the statistics and the list leave it out. So a strike 3 km away and
+  6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
 - Comprehensive statistics:
   - Total strikes and strike density (per sq km)
   - Strikes per minute rate
@@ -1749,9 +1753,11 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
 - Geographic region-optimized data retrieval
 
 **What is watched.** The server listens to the feed in map tiles (geohashes), and picks every tile that
-overlaps the search circle, so a strike anywhere inside the radius can be received.
+overlaps the search circle, so a strike anywhere inside the radius can be received. For a radius under 50 km
+it listens to the circle of about 50 km that the safety level looks at.
 
-**Coverage states.** Strikes are collected into a live buffer that only fills while an area is
+**Coverage states.** Coverage is counted over the time that the safety level looks at: your `timeWindow`, or
+the last 30 minutes when you ask for less. A plain SAFE needs all of it. Strikes are collected into a live buffer that only fills while an area is
 subscribed, so a report can carry one of two coverage disclosures in place of a plain verdict:
 
 - **`🟢 SAFE (LIMITED DATA)`** — a first query for this area. The feed begins buffering strikes only
@@ -1771,20 +1777,20 @@ subscribed, so a report can carry one of two coverage disclosures in place of a 
   after the newest strike removed. The report names the limit as the cause. If a distant strike is still
   listed, it says that a closer one may have been removed. It sends you to official weather services and
   does not say to re-check shortly, because the buffer can stay full while a storm lasts. Coverage
-  is full again once the newest removed strike is older than the time window.
+  is full again once the newest removed strike is older than the time window, and at least 30 minutes old.
   Whatever the cause, a nearest distance under limited coverage is an upper limit: a closer strike may have
   been missed or removed. The report says so, and gives no "no immediate threat" line.
 - **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not get live data from the Blitzortung feed
   for the whole area. There are three causes: the connection never succeeded, it dropped partway through
   collection, or the feed refused a part of the area or did not answer for it. **This is not an
   all-clear**: live strike data is missing for all or part of the area, so current conditions are
-  unknown. The server reconnects automatically in the background and a
-  later query may succeed, so the report does **not** suggest an immediate re-check — consult
+  unknown. The server reconnects automatically in the background (after a
+  refused connection it can wait up to 10 minutes between tries) and a later query may succeed, so the report does **not** suggest an immediate re-check — consult
   official weather services instead.
 
 Strikes already buffered from earlier monitoring still render during an outage. Buffered
 **ELEVATED**, **HIGH** and **EXTREME** strikes retain their urgent verdict; buffered safe-band
-strikes remain listed, but the heading and message say current conditions are UNKNOWN rather than
+strikes inside your request remain listed, and the nearest one outside it is named, but the heading and message say current conditions are UNKNOWN rather than
 claiming no immediate threat.
 
 **Note:** Data provided by Blitzortung.org, a free community-operated lightning detection network. May have regional coverage variations.

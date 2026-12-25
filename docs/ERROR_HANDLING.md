@@ -1383,8 +1383,8 @@ lightning report, and `get_lightning_activity` still returns a result. The two s
 what can be repaired: a missing or broken `mqtt` package is a permanent property of the install
 that only the user can fix, so the tool refuses rather than answering. An unreachable broker is
 transient — the client reconnects on its own — and the report still carries real information: the
-location, the requested window, how much of it was actually monitored, and any strikes already
-buffered from earlier monitoring.
+location, the requested window, how much of the safety look-back was monitored (at least 30 minutes are
+needed for full coverage), and any strikes already buffered from earlier monitoring.
 
 Reporting it in-result also keeps `get_weather_summary` useful. The same ⚪ heading and explanation
 render inline in the summary's `lightning` section; it does **not** collapse to
@@ -1397,14 +1397,32 @@ What the report will and will not claim:
 - It does not tell you to re-check shortly. During an outage every re-check reads the same zero, so
   the advice is to consult official weather services — the NWS or your national authority.
 - Strikes buffered before the outage keep their verdict. A buffered EXTREME strike still renders as
-  EXTREME; a buffered strike beyond the safe-band threshold stays listed, but under the UNKNOWN
-  heading rather than an all-clear.
+  EXTREME; a buffered strike beyond the safe-band threshold stays listed when it is inside the request,
+  and is named when it is the nearest one and outside it, but under the UNKNOWN heading rather than an
+  all-clear.
 
 The cause (connect timeout, connection error, or a failed subscribe) is written to the **stderr log
 only**, never to the report. Nothing about the broker — its URL included — reaches either surface.
 The connect-time log line names the endpoint — scheme, host and port — so you can see which broker
 the server is using. It never carries the username, password or query string of
 `BLITZORTUNG_MQTT_URL`.
+
+**When the broker refuses the connection itself,** the server keeps trying with the same client, but more slowly
+than the 5 seconds after a lost connection:
+
+- Return code 3 (server unavailable): it waits 15 seconds, then 30 seconds, then 1, 2, 4 and 8 minutes, and
+  after that 10 minutes each time.
+- Return codes 1, 2, 4 and 5 (protocol version, client id, login, no permission): it waits 10 minutes each time.
+  For codes 4 and 5, check the login in `BLITZORTUNG_MQTT_URL`. A change of that variable needs a restart.
+
+Each refused try logs one line with the return code as `code`, for example:
+
+```
+MQTT connection error { name: 'ErrorWithReasonCode', code: 5 }
+```
+
+A query during a wait does not start a try. It waits up to 30 seconds for the connection, and then reads UNKNOWN.
+Once the broker accepts, the server asks for its areas and the usual 5 seconds apply again.
 
 **The same report appears when the broker is connected but does not accept a part of the area.** The
 server watches an area as a set of map tiles, and an area counts as watched only when the broker has
@@ -1440,13 +1458,15 @@ Lightning strike buffer at capacity, removing oldest entries { currentSize: 1000
 ```
 
 A removed strike cannot be counted any more, so coverage of **every** watched area starts after the
-newest strike removed. When that falls inside the requested window, a safe-band report reads
+newest strike removed. When that falls inside the time that the safety level looks at
+(the requested window, or the last 30 minutes when that is longer), a safe-band report reads
 `🟢 Safety Status: SAFE (LIMITED DATA)` and gives the limit as the reason. **This is not an
 all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading. The report sends you to official
 weather services and does not say to re-check shortly, because the buffer can stay full while a storm lasts.
 
-The report returns to full coverage when the newest removed strike is older than the window. If the
-warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer.
+The report returns to full coverage when the newest removed strike is older than that time. If the
+warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer. A
+radius under 50 km does not help more, because the server watches out to about 50 km for the safety level.
 
 #### Lightning feed message rejected
 
