@@ -6,7 +6,7 @@
 import { DateTime, IANAZone } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { logger } from './logger.js';
-import { timezoneOverrideFor } from './timezoneOverrides.js';
+import { timezoneOverrideFor, zoneCellFor } from './timezoneOverrides.js';
 
 /**
  * Print a date with the month as a word (`Dec 21, 2026`), so no reader can swap day and month.
@@ -163,27 +163,31 @@ export function getTimezoneAbbreviation(timezone: string, datetime?: Date): stri
   }
 }
 
+/** A corrected zone, or `undefined` when there is none or this Node's zone data does not know its name. */
+function knownZone(zone: string | undefined): string | undefined {
+  return zone !== undefined && IANAZone.isValidZone(zone) ? zone : undefined;
+}
+
 /**
- * Detect the IANA timezone for a coordinate.
+ * The name of the time zone at a coordinate.
  *
- * Uses `tz-lookup` for accurate global coordinate→timezone resolution (handles
- * international locations, US territories, and no-DST zones like Arizona). Falls
- * back to a coarse US longitude heuristic and finally UTC if the lookup fails
- * (e.g. invalid coordinates).
+ * Uses `tz-lookup` for coordinate→timezone resolution (international locations, US
+ * territories, and no-DST zones like Arizona). Where it is known to be wrong, the override
+ * boxes and then the cells of border towns in `./timezoneOverrides.ts` answer first; a zone
+ * that this Node does not know is skipped there. Falls back to a coarse US longitude
+ * heuristic and finally UTC if the lookup fails (e.g. invalid coordinates).
  *
- * A handful of areas where `tz-lookup` is wrong — a calendar day at the date line
- * (American Samoa, Tokelau, St Lawrence Island), an hour at Umnak (Adak/Nome line) —
- * are answered first by the override boxes in `./timezoneOverrides.ts`.
+ * To print a time or to find the local date, use `guessTimezoneFromCoords`.
  *
  * @param latitude - Latitude
  * @param longitude - Longitude
  * @returns IANA timezone identifier
  */
-export function guessTimezoneFromCoords(latitude: number, longitude: number): string {
+export function zoneNameFromCoords(latitude: number, longitude: number): string {
   try {
-    const box = timezoneOverrideFor(latitude, longitude);
-    if (box !== undefined && IANAZone.isValidZone(box)) return box;
-    return tzLookup(latitude, longitude);
+    return knownZone(timezoneOverrideFor(latitude, longitude))
+      ?? knownZone(zoneCellFor(latitude, longitude))
+      ?? tzLookup(latitude, longitude);
   } catch (error) {
     logger.warn('tz-lookup failed; falling back to coarse timezone heuristic', {
       error: error instanceof Error ? error.message : String(error)
@@ -203,6 +207,17 @@ export function guessTimezoneFromCoords(latitude: number, longitude: number): st
   }
 
   return 'UTC';
+}
+
+/**
+ * The time zone at a coordinate, for the present clock: `zoneNameFromCoords`.
+ *
+ * @param latitude - Latitude
+ * @param longitude - Longitude
+ * @returns IANA timezone identifier
+ */
+export function guessTimezoneFromCoords(latitude: number, longitude: number): string {
+  return zoneNameFromCoords(latitude, longitude);
 }
 
 /**

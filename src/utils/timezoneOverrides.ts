@@ -1,4 +1,6 @@
 /**
+ * Corrections of `tz-lookup`: override boxes, and small cells for border towns.
+ *
  * Point-override boxes for places where `tz-lookup` is wrong: by a calendar day at the
  * date line, and by an hour or so at six others. One of those is the Adak/Nome line at
  * Umnak, which `tz-lookup` draws on a meridian near −168.75 while the real line runs
@@ -10,8 +12,13 @@
  * `Pacific/Apia` (UTC+13) instead of `Pacific/Pago_Pago` (UTC−11), Fakaofo to
  * `Pacific/Pago_Pago` instead of `Pacific/Fakaofo`, and Gambell to `Asia/Anadyr`
  * instead of `America/Nome`. `guessTimezoneFromCoords` (`./timezone.ts`) consults
- * {@link timezoneOverrideFor} first and falls through to `tz-lookup` everywhere
- * else, so a point outside every box keeps `tz-lookup`'s answer by construction.
+ * {@link timezoneOverrideFor} first, then {@link zoneCellFor}, and falls through to
+ * `tz-lookup` everywhere else, so a point outside every box and cell keeps
+ * `tz-lookup`'s answer by construction.
+ *
+ * **The cells** (`../data/zoneCells.ts`) are generated from a list of towns, each one
+ * checked against a second source. The boxes come first: the generator takes their
+ * answer as given.
  *
  * **These boxes assert a rendered zone.** Every alert time, banner expiry and
  * fallback forecast day at a point inside one is rendered in the box's zone. They
@@ -54,6 +61,11 @@
  *
  * Pure and zero-I/O.
  */
+
+import { ZONE_CELLS } from '../data/zoneCells.js';
+
+/** Cells are in whole 1/80 degrees. */
+const CELL_UNITS_PER_DEGREE = 80;
 
 export interface TimezoneOverrideBox {
   /** For this docblock and test names only — never rendered. */
@@ -107,6 +119,22 @@ export function timezoneOverrideFor(latitude: number, longitude: number): string
   for (const b of TIMEZONE_OVERRIDE_BOXES) {
     if (latitude >= b.minLat && latitude <= b.maxLat && longitude >= b.minLon && longitude <= b.maxLon) {
       return b.zone;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The zone of the cell that holds a coordinate, or `undefined` when none does. The south and west edges of a
+ * cell belong to it, the north and east edges do not. The caller checks that this Node knows the zone.
+ * A non-finite coordinate matches no cell. `cells` is an argument for tests.
+ */
+export function zoneCellFor(latitude: number, longitude: number, cells = ZONE_CELLS): string | undefined {
+  const a = latitude * CELL_UNITS_PER_DEGREE;
+  const b = longitude * CELL_UNITS_PER_DEGREE;
+  for (const [zone, squares] of Object.entries(cells)) {
+    for (const [south, west, size] of squares) {
+      if (a >= south && a < south + size && b >= west && b < west + size) return zone;
     }
   }
   return undefined;
