@@ -198,7 +198,7 @@ describe('get_forecast — NOAA severe-weather fetch failure wording', () => {
     expect(text).toContain('Sunny throughout.');
     expect(text).toContain('Severe weather probability data could not be retrieved');
     expect(text).toMatch(
-      /^\*Note: Severe weather probability data could not be retrieved right now; try again later\.\*$/m
+      /^\*Note: Severe weather probability data could not be retrieved right now; try again later\. This is not an all-clear\. Call get_alerts for official warnings\.\*$/m
     );
     expect(text).not.toContain('for this location');
   });

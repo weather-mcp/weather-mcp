@@ -21,7 +21,7 @@ import { logger } from '../../src/utils/logger.js';
 const PHOENIX = { latitude: 33.45, longitude: -112.07 };
 const ZONE = 'America/Phoenix';
 const NOAA_FOOTER = '*Data source: NOAA National Weather Service (US)*';
-const SEVERE_NOTE = '*Note: Severe weather probability data could not be retrieved right now; try again later.*';
+const SEVERE_NOTE = '*Note: Severe weather probability data could not be retrieved right now; try again later. This is not an all-clear. Call get_alerts for official warnings.*';
 const LINE = '**Precipitation:**';
 
 /** Period k (0-based) spans 06:00 -07:00 + 12k h to +12 h, i.e. 13:00Z + 12k h. */

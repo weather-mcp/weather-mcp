@@ -10,7 +10,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 >
 > **Names are text.** A `location_name` or `city_name` that is not text, such as an object, a list or a number, is an error too. It does not fall back to the next input or to the server default. `null` and an empty string count as not given.
 >
-> **The place must use a parameter that the tool has.** A place sent only under a common wrong name, such as `city`, `location`, `lat`, `alias` or `icao`, is an error that says which parameters to use. The server default does not answer in its place. When the call also has a place that the tool can read, the unknown name is ignored, and so is any other unknown name, such as `station_id`.
+> **The place must use a parameter that the tool has.** A place sent only under a common wrong name, such as `city`, `location`, `lat`, `alias`, `icao` or `station_id`, is an error that says which parameters to use. The server default does not answer in its place. When the call also has a place that the tool can read, the unknown name is ignored, and so is any unknown name that is no word for a place, such as `foo`.
 
 ## Contents
 
@@ -84,7 +84,7 @@ Get weather forecast for any location worldwide.
 - `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published plus a line disclosing the shortfall; Open-Meteo (`source: "openmeteo"`, and every point outside the US) accepts requests for up to 16 days, worldwide. The list can end earlier when the model runs out of values: it ends at the last hour or day with a value that this list shows, and a line below it says how many were left out. `**Forecast Days:**` stays the range you asked for
 - `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
 - `include_precipitation_probability` (optional): Include rain chances (default: true)
-- `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with a NOAA forecast; any other forecast says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. A value outside 0 to 100, or one whose time cannot be read, is not used: the highest readable chance then shows as a lower bound, such as "at least 90% chance", and with no readable chance above 0 the answer names it as unknown. A chance in a unit other than percent is unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
+- `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with the official NWS forecast; any other answer, `compare_models` and `minutely` included, says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. A value outside 0 to 100, or one whose time cannot be read, is not used, and of a list longer than 500 entries only the first 500 are read: the highest readable chance then shows as a lower bound, such as "at least 90% chance", and with no readable chance above 0 the answer names it as unknown. A chance in a unit other than percent is unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`. A US forecast is compared only with the periods that start on its first date. In the evening the NWS list starts with "Tonight", so the answer shows the low departure and no high departure
 - `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`) except `granularity: "seasonal"`, where it is a validation error. Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
 - `include_solar` (optional): Append a `## Solar` section with each forecast day's solar irradiation in kWh/m² (equal to peak sun hours, the figure PV sizing multiplies by a system's kW) and its sunshine of daylight hours (default: false). It works on the NOAA and Open-Meteo paths, daily and hourly, from one Open-Meteo request. The figure is horizontal irradiation before panel tilt, orientation, shading and system losses, not panel output. With `granularity: "minutely"`, `granularity: "seasonal"`, `compare_models` or `ensemble_spread` it is a validation error. Not forwarded by `get_weather_summary`. See [Solar radiation section](#solar-radiation-section)
@@ -295,7 +295,7 @@ Interactions, each deliberate:
 | `source: "noaa"` | **Validation error** — the comparison is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the comparison; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not among the compared models (`gfs_seamless` represents the US global model) |
 | `include_normals`, `include_astronomy` | **Silently ignored** — the comparison is a focused agreement product; both remain available in the standard view |
-| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with a NOAA forecast |
+| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with the official NWS forecast |
 | `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability: false` | Composes — the probability fragment is dropped from the precipitation line |
 | `detail` | `summary` → one compact line per day, labelled with the weekday, or with the date too (`Wed, Dec 30`) when more than 7 days are listed; `standard` → the per-day blocks; `full` → additionally one compact per-model values line per variable group |
@@ -353,7 +353,7 @@ Interactions, each deliberate:
 | `source: "noaa"` | **Validation error** — the ensemble is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the spread; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not the model being spread |
 | `include_normals`, `include_astronomy` | **Silently ignored** — the spread is a focused confidence product; both remain available in the standard view |
-| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with a NOAA forecast |
+| `include_severe_weather` | Adds only the line that says no severe weather chances are shown. They come only with the official NWS forecast |
 | `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability` | **Silently ignored.** Unlike `compare_models`, where probability was a separately fetched variable, the wet-member fraction *is* the precipitation story here — the ensemble endpoint publishes no probability of its own |
 | `detail` | `summary` → one compact line per day, labelled with the weekday, or with the date too (`Wed, Dec 30`) when more than 7 days are listed; `standard` → the per-day blocks; `full` → additionally one absolute-envelope line per day. Never member dumps at any level |
@@ -376,7 +376,7 @@ reason it strips `compare_models`.
 
 **Returns:**
 - Temperature (high/low, feels like)
-- Sunrise and sunset times with daylight duration
+- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day
 - Precipitation chances and amounts
 - Wind speed, direction, and gusts
 - Weather conditions and descriptions
@@ -528,7 +528,7 @@ What's the weather right now in Tokyo?
 - Current temperature, humidity, wind, pressure
 - Heat index or wind chill (when applicable)
 - 24-hour temperature range
-- Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. `trace` means that the station recorded precipitation too small to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry
+- Recent precipitation: the last 1, 3 and 6 hours, each when the NWS report has a value. `trace` means that the station recorded less than it can measure (under 0.127 mm, half of 0.01 in), or too little to show in your unit. A period with no value in the report has no line, and no line does not prove that it was dry
 - Cloud cover and visibility (the visibility descriptor — `clear`, `haze/mist`, `fog`, `dense fog` — is keyed on the figure **as displayed**, **in the unit the report prints**, so it follows the km figure under metric preferences rather than a hidden miles value)
 - Snow depth on ground (when available)
 - Climate normals comparison (when `include_normals=true`), plus the US record high/low for today's date with attribution "Records: NOAA Regional Climate Centers (ACIS)"
@@ -655,7 +655,7 @@ absence of a bonus line needs no announcement.
 - Thermal-stress context in extreme conditions (automatic, see above)
 - Wind direction (or "Variable") and speed, with gusts when reported
 - Visibility, preserving a `"10+"` qualifier
-- Sky condition layers with heights where reported
+- Sky condition layers with heights where reported. A layer with a height and no cover reads `Cloud at 700ft (cover not given)`
 - Present weather, decoded (e.g. `BCFG` → "Patches fog")
 - Pressure from the altimeter setting, sea-level pressure or both, when available
 - Flight category (VFR / MVFR / IFR / LIFR)
@@ -1604,7 +1604,7 @@ The section is one extra request to Open-Meteo Marine, with the same coordinate 
   `latitude`/`longitude` for a point just offshore. It does not restate the resolved place or its
   coordinates: the `**Location:**` header above the report already carries both. It makes no
   claim about distance to a coastline, which this server cannot compute.
-- Wave period for planning and safety
+- Wave period
 - Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note). The first three days also give the lowest and highest modelled wave height for each 6 hours, with one note on what the ranges leave out (see *Waves through the day* above)
 - At US beaches where the National Weather Service publishes it: the daily rip current risk (`Low`, `Moderate` or `High`) for the forecast zone, with the NWS's own headline when there is one and the issue time. No line is not a low risk, and Low is not safe (see *Rip current risk at US beaches* above)
 - Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level, the current observed water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no NOAA station is in range
@@ -2086,7 +2086,7 @@ A file written before these limits existed, or edited by hand, can hold a field 
 
 **An unreadable file is refused, never replaced.** If `locations.json` exists but cannot be read or parsed, every saved-locations tool reports the error (and names the path, except to a caller over HTTP), and the file is left exactly as it is — not renamed, not copied, not overwritten. A file that does not exist yet is simply an empty store. If the server cannot open the folder, it cannot tell whether the file exists, so it reports the error instead. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#saved-locations-file-unreadable).
 
-**A malformed entry is named, never dropped.** If a hand edit leaves one entry with a value the server cannot show, `list_saved_locations` and `get_saved_location` name that alias and the field at fault, and every other alias keeps working. `remove_saved_location` or a repair in the file clears it. A saved alias whose coordinates are not numbers, or whose whole entry is not an object (a hand-edited `null`, number or string), is refused by every weather tool with a message naming the alias — including when it is `WEATHER_DEFAULT_LOCATION`, which is never geocoded as a place name instead.
+**A malformed entry is named, never dropped.** If a hand edit leaves one entry with a value the server cannot show, `list_saved_locations` and `get_saved_location` name that alias and the field at fault, and every other alias keeps working. `remove_saved_location` or a repair in the file clears it. A saved alias whose coordinates are not numbers, or whose whole entry is not an object (a hand-edited `null`, number or string), is refused by every weather tool with a message naming the alias — including when it is `WEATHER_DEFAULT_LOCATION`, which is never geocoded as a place name instead. A saved or updated date that is missing or cannot be read shows as `not known`.
 
 **`save_location` replaces an entry the server cannot read.** Saving to that alias with location details (`location_query`, or `latitude` + `longitude` + `name`) writes a fresh record. If the stored entry was not an object, the response says `Replaced a saved entry that could not be read.` If it was an object with one optional field of the wrong type, that field is left out of the new record and the response names it (``Not kept from the stored entry because it was malformed: `alternateNames`.``); a field you supply in the same call is written as usual. A save with no location details cannot repair an entry that has no usable name or coordinates, so it is refused with a message asking for them. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#saved-location-entry-malformed).
 
@@ -2498,7 +2498,9 @@ There is no parameter.
 - **Where.** Frostbite and heat lines are on both forecast paths: NOAA (US points,
   `source="noaa"`) and Open-Meteo (points outside the US, `source="openmeteo"`, and a US point that
   NOAA declines). The HeatRisk line is on the NOAA path only. On a NOAA daily forecast a day's lines
-  sit beneath that day's first period. `compare_models`, `ensemble_spread`,
+  sit beneath that day's first period. Just after midnight that period is the end of the night, so
+  they sit beneath the daytime period of the same date instead. When one of them is a frostbite line,
+  they all stay beneath the night, because the coldest hour can be then. `compare_models`, `ensemble_spread`,
   `granularity="minutely"`, `granularity="seasonal"`, the met.no fallback and
   `get_weather_summary` do not show them. With `granularity="hourly"` the lines are gathered in one
   block, by day, after the hourly rows, on both paths. The block is headed

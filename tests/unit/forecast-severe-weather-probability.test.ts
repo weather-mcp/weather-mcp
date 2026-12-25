@@ -158,7 +158,7 @@ describe('get_forecast include_severe_weather — thunder probability', () => {
     for (let i = 0; i < 501; i++) values.push(entry(i * 5 * MIN, i === 500 ? 99 : 10));
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const text = await callForecast(buildFake(gridpointWith({ values })));
-    expect(text).toContain('🌤️ **Thunderstorms:** 10% chance\n');
+    expect(text).toContain('⚡ **Thunderstorms:** at least 10% chance\n');
     expect(warn).toHaveBeenCalledWith('Gridpoint series exceeds max entries', {
       length: 501,
       maxEntries: 500,

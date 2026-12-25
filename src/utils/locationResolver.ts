@@ -226,7 +226,7 @@ const PLACE_WORDS: ReadonlySet<string> = new Set([
   'alias', 'name', 'query',
   'lat', 'latitude', 'lon', 'lng', 'long', 'longitude', 'coordinates', 'coords', 'latlon', 'latlng',
   'zip', 'zipcode', 'postalcode', 'postcode', 'country', 'countrycode', 'state', 'province', 'region', 'county',
-  'station', 'icao', 'airport'
+  'station', 'stationid', 'icao', 'icaocode', 'airport', 'loc', 'locations', 'coordinate', 'cities', 'q'
 ]);
 
 function placeWordOf(argName: string): string {

@@ -57,6 +57,13 @@ import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
 
+const FROSTBITE_MARK = '🥶 **Frostbite risk';
+
+/** Does a date's text hold a frostbite line? Its worst hour can be in the night, so it stays under the first period. */
+export function holdsFrostbiteLine(text: string): boolean {
+  return text.includes(FROSTBITE_MARK);
+}
+
 const FULL_SUN_CAVEAT =
   '*Estimated from forecast temperature and humidity assuming full sun; thresholds vary with acclimatization.*';
 const NIGHT_CAVEAT =
@@ -98,7 +105,7 @@ function coldLine(peak: DailyColdPeak, prefs: UnitPreferences): string | null {
   const what = peak.basis === 'windChill' ? 'wind chill' : 'air temperature';
   const calm = peak.basis === 'airTempCalm' ? ' in calm air' : '';
   return (
-    `🥶 **Frostbite risk (${risk.level}):** ${what} ${shown}${calm} around ` +
+    `${FROSTBITE_MARK} (${risk.level}):** ${what} ${shown}${calm} around ` +
     `${hourLabel(peak.time, prefs)} — exposed skin can freeze in ${risk.timeToFrostbite}. ` +
     `Cover all skin and limit time outdoors.`
   );

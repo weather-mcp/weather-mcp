@@ -131,7 +131,7 @@ A prompt is listed only when the tools it uses are enabled. The server also send
 - **Saved locations** — save "home", "work", or "cabin" once, then ask *"what's the weather at home?"* Locations persist in `~/.weather-mcp/locations.json` and can be tagged with activities ("boating", "skiing") so the AI highlights what matters to you.
 - **Climate context** — optional 30-year climate normals show how today compares: *"10°F warmer than normal for this date."* For US locations (a place resolved to the US, or US coordinates) the normals are NCEI's official 1991-2020 station normals from the nearest qualifying station within 25 km, with no key needed (with an `NCEI_API_TOKEN`, NCEI's own service answers first with its 1981-2010 normals). They also carry the record high/low for the date and the year it was set: *"is this a record high?"* The normals and the records each name their station and its distance, and a records station that stopped reporting shows its last year (`records 1840–2003`).
 - **Astronomy almanac** — opt-in moon phase, illumination, moonrise/moonset, civil/nautical/astronomical twilight, and next full/new moon dates on daily forecasts (`include_astronomy`). Computed locally — accurate to the arcminute, works at the poles, costs zero API calls: *"when does it get fully dark?"*
-- **Safety-aware output** — lightning, wildfire, flood, and marine tools include graded safety assessments and plain-language recommendations, not just raw numbers.
+- **Safety-aware output** — lightning, wildfire, and flood tools include graded safety assessments and plain-language recommendations, not just raw numbers. The marine tool gives one line of advice, judged on wave height only.
 - **Winter weather** — snow depth, snowfall accumulation, and ice accumulation forecasts with sensible trace-amount filtering.
 - **Timezone-aware** — every timestamp is rendered in the location's local time with DST handled correctly.
 - **Imperial or metric** — pick your units server-wide (`WEATHER_UNITS`) or per request (`units: "metric"`), with fine-grained overrides (wind in knots, pressure in hPa, 24-hour clock). Defaults to imperial. See [Units & Localization](#units--localization).
@@ -332,7 +332,7 @@ Control which tools are exposed to reduce context overhead:
 **Context cost.** Every MCP client puts the `tools/list` result into model context on
 every turn, so the preset you choose is a standing cost on every request. Measured on
 the built server: `basic` **14,974 bytes** (~3.7k tokens), `standard` **23,895** (~6.0k),
-`full`/`all` **41,903** (~10.5k). It scales with the number of **tools**, not the number of
+`full`/`all` **41,945** (~10.5k). It scales with the number of **tools**, not the number of
 data sources — adding Japan and India as alert authorities added zero tools and zero bytes.
 
 Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 19 tools

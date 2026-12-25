@@ -565,15 +565,28 @@ describe('strict readers of a severe weather window', () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('stops at 500 entries with one warn', () => {
+    it('stops at 500 entries, and takes the rest as entries that could not be read', () => {
       const long = (last: number) => ({
         values: Array.from({ length: 501 }, (_v, i) => entry(from, 'PT1H', i === 500 ? last : 2))
       });
-      expect(chance(long(130))).toBe(2);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(levels(long(7))).toEqual({ highest: 2, dry: false, unreadable: false });
+      const texts = ['Gridpoint series exceeds max entries', BAD_VALUE];
+      expect(chance(long(130))).toEqual({ atLeast: 2 });
       expect(warn).toHaveBeenCalledTimes(2);
-      expect(warn.mock.calls.map(([text]: unknown[]) => text)).toEqual(Array(2).fill('Gridpoint series exceeds max entries'));
+      expect(levels(long(7))).toEqual({ highest: 2, dry: false, unreadable: true });
+      expect(warn.mock.calls.map(([text]: unknown[]) => text)).toEqual([...texts, ...texts]);
+    });
+
+    it('a cut series: a readable 0 is unknown, 100 stays exact, and a level beyond the cut leaves a sign', () => {
+      const series = (count: number, first: number, last: number) => ({
+        values: Array.from({ length: count }, (_v, i) => entry(from, 'PT1H', i === count - 1 ? last : first))
+      });
+      expect(chance(series(500, 5, 95))).toBe(95);
+      expect(levels(series(500, 1, 6))).toEqual({ highest: 1, dry: true, unreadable: false });
+      expect(warn).not.toHaveBeenCalled();
+      expect(chance(series(501, 5, 95))).toEqual({ atLeast: 5 });
+      expect(chance(series(501, 0, 95))).toBeNull();
+      expect(chance(series(501, 100, 1))).toBe(100);
+      expect(levels(series(501, 1, 6))).toEqual({ highest: 1, dry: false, unreadable: true });
     });
   });
 });

@@ -19,6 +19,7 @@ import {
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
 import { formatNamedDate, formatNamedDateTime } from '../utils/timezone.js';
+import { isCalendarDate } from '../utils/noaaForecastPeriod.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 import {
   UNSAFE_TEXT_CHARS,
@@ -621,6 +622,15 @@ export async function handleSaveLocation(
 }
 
 /**
+ * A stored date as text. The file can be edited by hand, and `Date` makes a false date of much that is
+ * none: 1970 of `null`, 2000 of `"0"`, 2 March of 30 February. So only an ISO date that the calendar has counts.
+ */
+function savedDateText(value: unknown, format: (date: Date) => string): string {
+  const at = isCalendarDate(value) ? new Date(value) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? format(at) : 'not known';
+}
+
+/**
  * List all saved locations
  */
 export async function handleListSavedLocations(
@@ -712,10 +722,10 @@ export async function handleListSavedLocations(
       output += `**Activities:** ${location.activities.map(a => escapeMarkdown(a)).join(', ')}\n`;
     }
 
-    output += `**Saved:** ${formatNamedDate(new Date(location.saved_at))}\n`;
+    output += `**Saved:** ${savedDateText(location.saved_at, formatNamedDate)}\n`;
 
     if (location.saved_at !== location.updated_at) {
-      output += `**Updated:** ${formatNamedDate(new Date(location.updated_at))}\n`;
+      output += `**Updated:** ${savedDateText(location.updated_at, formatNamedDate)}\n`;
     }
 
     output += `\n`;
@@ -820,10 +830,10 @@ export async function handleGetSavedLocation(
 
   // The tool has no unit parameters, so the server's own clock format applies.
   const { timeFormat } = resolveUnitPreferences(undefined);
-  output += `**Saved:** ${formatNamedDateTime(new Date(location.saved_at), timeFormat)}\n`;
+  output += `**Saved:** ${savedDateText(location.saved_at, date => formatNamedDateTime(date, timeFormat))}\n`;
 
   if (location.saved_at !== location.updated_at) {
-    output += `**Last Updated:** ${formatNamedDateTime(new Date(location.updated_at), timeFormat)}\n`;
+    output += `**Last Updated:** ${savedDateText(location.updated_at, date => formatNamedDateTime(date, timeFormat))}\n`;
   }
 
   output += `\n`;
