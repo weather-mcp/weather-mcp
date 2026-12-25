@@ -1,13 +1,13 @@
 /**
  * Unit tests for the reconnect-bounded lightning coverage contract
- * (plan-lightning-reconnect-coverage, T2): a coverage start is the later of the newest
- * subscription stamp and the newest broker `connect`, and a client that mqtt.js is
- * reconnecting is waited on, never replaced by a second one.
+ * (plan-lightning-reconnect-coverage, T2): a coverage start is the latest
+ * acceptance of the area's tiles by the broker on the current connection, and a client that
+ * mqtt.js is reconnecting is waited on, never replaced by a second one.
  *
  * Drives the REAL BlitzortungService through a fresh module re-import per test (G21), with
  * `mqtt` replaced by the shared fake client (tests/helpers/fakeMqttClient.ts). The service is built under fake timers by
  * `importFreshBlitzortung` and abandoned there, then each test body turns fake timers on
- * again and pins the system clock, so subscription and connect times differ by known amounts.
+ * again and pins the system clock, so acceptance and connect times differ by known amounts.
  *
  * Time arithmetic (G107): a query after a `close` parks until `connect` is emitted or the
  * 30 s connect timeout passes, and every query then waits a 10 s collection window.
@@ -161,7 +161,7 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     expect(Date.now() - (got?.getTime() ?? Date.now())).toBeGreaterThanOrEqual(60 * MINUTE);
   });
 
-  it('C5: a stamp written while disconnected is clamped to the next connect', async () => {
+  it('C5: a caller whose shared first connect fails sends nothing before the next connect, and coverage starts there', async () => {
     const { service, client, mqttConnect } = await setup({ connect: 'never' });
     type Internals = { geohashFirstSubscribed: Map<string, number> };
     const stamps = (service as unknown as Internals).geohashFirstSubscribed;
@@ -170,33 +170,33 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     const queryA = query(service, AREA_A);
     await vi.advanceTimersByTimeAsync(1);
     const queryB = query(service, AREA_B);
-    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and stamps B
+    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and B waits for the next connect
     expect(service.getFeedFailure(await queryA)?.reason).toBe('connect_timeout');
-    await vi.advanceTimersByTimeAsync(10_000); // B's collection window
-    const resultB = await queryB;
-    expect(service.getFeedFailure(resultB)?.reason).toBe('connection_error');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.subscribe).not.toHaveBeenCalled();
     expect(mqttConnect).toHaveBeenCalledTimes(1);
 
-    const stampedBefore = stamps.size;
-    expect(stampedBefore).toBeGreaterThan(0);
-    const stampB = Math.min(...stamps.values());
-    expect(stampB).toBeGreaterThan(T0);
+    expect(stamps.size).toBe(0);
 
     // A caller arriving after the failed attempt takes the new wait and stamps nothing yet.
     const queryD = query(service, AREA_D);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(stamps.size).toBe(stampedBefore);
+    expect(stamps.size).toBe(0);
 
     const connectAt = Date.now();
-    expect(connectAt).toBeGreaterThan(stampB);
     client.emit('connect');
+    await vi.advanceTimersByTimeAsync(0);
 
     const boundB: BoundOut = {};
     expect(start(service, AREA_B, boundB)?.getTime()).toBe(connectAt);
-    expect(boundB.boundedBy).toBe('connection');
+    // The broker's first acceptance of B, so not a repeated one.
+    expect(boundB.boundedBy).toBe('subscription');
 
     await vi.advanceTimersByTimeAsync(10_000);
+    expect(service.getFeedFailure(await queryB)).toBeNull();
     await queryD;
+    // One request per area, both after the connect.
+    expect(client.subscribe).toHaveBeenCalledTimes(2);
     const boundD: BoundOut = {};
     // D stamped at the connect itself: a tie reads as a subscription.
     expect(start(service, AREA_D, boundD)?.getTime()).toBe(connectAt);

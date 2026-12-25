@@ -346,7 +346,9 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     expect(text).not.toContain('no immediate lightning threat');
     const block = limitedBlock(text);
     expect(block.why).toBe(BUFFER_WHY);
-    expect(block.caveat).toContain('The nearest-strike distance below is therefore a floor');
+    expect(block.caveat).toContain(
+      'The nearest-strike distance below is therefore an upper limit — a closer strike may be among those that were removed. '
+    );
   });
 
   it('gives the plain answer when the removed strikes are older than the window', async () => {
@@ -368,7 +370,7 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     const { client, tool } = await watchThenOverflow();
     expect(deliver(client, { ...FAR, time: Date.now() })).toBe(true);
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    const reconnectedAt = new Date(Date.now()).toISOString();
+    const acceptedAt = new Date(Date.now()).toISOString();
     client.emit('close');
     client.emit('connect');
     await vi.advanceTimersByTimeAsync(MINUTE);
@@ -376,9 +378,14 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     const text = await tool();
 
     expect(text).toContain(SAFE_LIMITED);
-    expect(limitedBlock(text).why).toContain(`re-established at ${reconnectedAt}.`);
+    expect(limitedBlock(text).why).toContain(
+      `was re-established. Strikes during the gap were not received and cannot be backfilled, ` +
+      `so coverage of this area restarts at ${acceptedAt}, when the feed accepted the area again,`
+    );
     expect(text).not.toContain('That limit was reached');
-    expect(verdictOf(text)).toContain('Nearest lightning 80.0 km away');
+    expect(verdictOf(text)).toBe(
+      'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.'
+    );
   });
 
   it('keeps the outage block when the buffer also shortened the time', async () => {
@@ -444,7 +451,7 @@ describe('Lightning coverage claim: the report names the full buffer', () => {
     const text = formatLightningActivityResponse(result);
     expect(limitedBlock(text).why).toContain('first lookup starts near zero coverage');
     expect(verdictOf(text)).toBe(
-      'Nearest lightning 80.0 km away — no immediate lightning threat at this location.'
+      'The nearest strike in this report is 80.0 km away. A closer strike may have been missed.'
     );
   });
 });

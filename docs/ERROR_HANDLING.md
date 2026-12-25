@@ -1406,6 +1406,27 @@ The connect-time log line names the endpoint — scheme, host and port — so yo
 the server is using. It never carries the username, password or query string of
 `BLITZORTUNG_MQTT_URL`.
 
+**The same report appears when the broker is connected but does not accept a part of the area.** The
+server watches an area as a set of map tiles, and an area counts as watched only when the broker has
+accepted all of them on the current connection. After a dropped connection the server asks for every
+tile again. Other areas are not affected by a tile that fails. There are two cases:
+
+- **The broker refuses a tile.** The server stops tracking that tile. The next query for the area asks for it
+  again, and so does the pre-warm of a saved location, which runs every 30 minutes. A pre-warm can skip the
+  place while the server is reconnecting or when the subscription limit is reached. If the broker refuses
+  again, the report reads UNKNOWN. If it accepts, coverage starts at that time. A refusal after a reconnect
+  logs one warning, with the number of tiles only:
+
+  ```
+  Lightning tiles refused by the broker after a reconnect { count: 2 }
+  ```
+
+- **The broker does not answer for a tile after a reconnect.** The tile stays tracked, and the server asks for
+  it again at the next reconnect. Until then, reports for the area read UNKNOWN. When the request ends without
+  a usable answer, the log says `Lightning tiles not confirmed by the broker after a reconnect`, with the
+  number of tiles and the name and code of the error. If the connection closes while the server waits for the
+  answer, you see this warning as well as `MQTT connection closed`.
+
 No action is usually needed. If every lightning query reports an outage, check outbound access to
 the broker on port 1883, or set `BLITZORTUNG_MQTT_URL` to a reachable one.
 
@@ -1421,7 +1442,8 @@ Lightning strike buffer at capacity, removing oldest entries { currentSize: 1000
 A removed strike cannot be counted any more, so coverage of **every** watched area starts after the
 newest strike removed. When that falls inside the requested window, a safe-band report reads
 `🟢 Safety Status: SAFE (LIMITED DATA)` and gives the limit as the reason. **This is not an
-all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading.
+all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading. The report sends you to official
+weather services and does not say to re-check shortly, because the buffer can stay full while a storm lasts.
 
 The report returns to full coverage when the newest removed strike is older than the window. If the
 warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer.
