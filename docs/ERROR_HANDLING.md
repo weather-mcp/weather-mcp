@@ -885,8 +885,9 @@ omitted: wait expired`. No line carries a coordinate, a region or a request URL.
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
 there, read EUMETNET's MeteoAlarm country feed. The overseas places of France, the Netherlands and
-Norway (Réunion, Bonaire, Svalbard and others) do not read it: without a Google key they get a
-not-covered answer, which is not an error and not an all-clear. Each MeteoAlarm call retries a rate limit (429), a
+Norway (Réunion, Bonaire, Bouvet Island and others) do not read it: without a Google key they get a
+not-covered answer, which is not an error and not an all-clear. Svalbard and Jan Mayen read MET Norway's
+own list (see the next section). Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
 either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
@@ -968,13 +969,39 @@ recognise. No error text is shown, and the result is not an error result. An ent
 that the server cannot read is named on its own line as not an all-clear. A MeteoAlarm failure
 still fails `get_alerts` with its message above, whatever the Environment Agency answered.
 
+### MET Norway Warning List (Svalbard and Jan Mayen) Errors
+
+`get_alerts` for a point in Svalbard, on Jan Mayen or in the sea around them, and the alerts section of
+`get_weather_summary` there, read MET Norway's own list of warnings. A list that cannot be read is an
+error result, never an empty answer. The message is fixed text written by this server:
+
+```
+MET Norway's warning list could not be read (timed out). This is not an all-clear. Official warnings: https://www.yr.no/en/weather-warnings
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within `API_TIMEOUT_MS`, or within what was left of the tool call's time |
+| `could not connect` | The connection failed |
+| `too large` | The answer was over 4 MB |
+| `rate limit` | MET Norway answered 429 |
+| `not available` | Any other status, 403 included, or any other failure |
+| `unreadable answer` | The answer was not a list of warnings |
+
+There is no retry, Google is not asked, a failure is not cached, and an older list is never shown in its
+place. Ask again in a few minutes, or open the page in the message. In the weather summary the alerts
+section has the same text, and the other sections are not affected.
+
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
 that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
-all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway,
+all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway
+(not Svalbard or Jan Mayen, which read MET Norway's own list),
 where an empty answer is not an all-clear either. When a point with no known country is also
 within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
 follows Google's answer; a failed marine read there is the failure line above, not an error result,
