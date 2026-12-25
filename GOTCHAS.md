@@ -12261,6 +12261,41 @@ that can go locked (`REMOVABLE`), because a whole sentence can take a caution wi
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/tool-mention.test.ts tests/unit/tool-mention-default-location.test.ts`. Related: [G173], [G183].
 
+## G361 — "Less than an hour old" does not tell the two passes of a repeated hour apart
+
+**Found:** 2026-12-25, forecast-clock-change (Codex diff review B1). **Trigger:** choosing the first hourly row that is not over, or any filter on the age of a row.
+
+**Rule:** compare the instant of the row with the instant at which the running clock hour began, taken from the local minute. Test one zone with whole hours and one with a half
+hour (Adelaide, Broken Hill, St John's), one millisecond before the rollback, at it, and at minutes 29 and 30.
+
+**Why:** hourly rows of a place with a part-hour offset stand on the half hour. When the clocks go back, the last row of the first pass is only 30 minutes old and has the same hour
+label, so a list began with it for half an hour.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/clock-change-review.test.ts`. Related: [G182], [G354].
+
+## G362 — A sweep of towns does not see the country between them
+
+**Found:** 2026-12-25, right-zone (joint test drive J1). **Trigger:** a change in what a zone name means, or in the table that corrects one.
+
+**Rule:** sweep a grid of every point where the library gives that name, compare it with `geo-tz`, and look at what is left by area. A town sweep alone is not proof.
+
+**Why:** the cells cured every town at Guantanamo Bay and in north-west Haiti, and the town sweep said "right to wrong: 0". The airfield and the country between the towns were
+still an hour ahead. The grid also found the west of Gonâve island, which nobody had named.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/timezone-overrides.test.ts`. Related: [G359].
+
+## G363 — A corrected clock is needed at every instant of a range, not only at now
+
+**Found:** 2026-12-25, right-zone (Codex diff review B1, M1). **Trigger:** a range of past dates at a place whose zone rules the running Node does not have.
+
+**Rule:** read the range through `zoneClock` (`src/utils/timezone.ts`), a Luxon zone that asks the rules at each instant. A fixed offset for the whole range hides the older clock
+changes; the named zone alone has the old rules. Test with a request date in winter and one in summer, because in one of them the wrong zone can give the right answer by chance.
+
+**Why:** in Havana the corrected offset said that a date had begun, and the plan of the request, the day edges and the row labels still read the named zone. The begun date was refused
+one step later, and 1 November 2026 had 25 hours.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/right-zone-answers.test.ts tests/unit/right-zone-instants.test.ts`. Related: [G354], [G359].
+
 ---
 
 ## Graveyard
