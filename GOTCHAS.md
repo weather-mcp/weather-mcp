@@ -10019,7 +10019,7 @@ warning for the next period, sent early** (TMD: 33 and 83 minutes, once with a s
 must wait for the update's `effective` time (`CapReference.from`), or a place reads an all-clear while the old warning
 stands. Compare `sent` with `effective` before you let a new reference retire anything. A new `CapReference` field that the filter reads
 must be in the `mergeCapCopies` key, and a time that can end a warning needs a full stamp: `Date` reads `0` as a year. MeteoAlarm's render drops a record by its
-disposition (`isMeteoAlarmNonWarning`: green, or an `AllClear` that proves its end, [G240], [G371]), so MeteoAlarm passes its own signature,
+disposition (`isMeteoAlarmNonWarning`: green, or an `AllClear` that proves its end, [G240], [G371]; national CAP has a count in place of a listing, [G371]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
 and a green-first pair read as ✅), and two yellow copies that differ only in `Prepare` against `None` still merge
@@ -10862,7 +10862,7 @@ Dominican Republic 3 in twelve months (not added, see G279).
 
 **Two more faults of the same family, both left out for them (2026-12-25):** until 28 November 2026 Jordan wrote UTC times
 with its local label, so a warning ended 3 hours early. Eswatini sent a new warning marked `responseType` `AllClear`,
-which the filter reads as no warning.
+which the filter read as no warning until `f6922601`; it now counts as not loaded ([G371]).
 
 **Read `expires` against the text too.** In 4 of the 128 Cameroonian documents the text says "the next 24 hours" (or 12) and `expires` comes 6.6 to
 9.5 hours after `sent`. The dates are possible, so no rule finds the fault, and the empty list after `expires` would be a false ✅. Search the history
@@ -12509,12 +12509,13 @@ Dominican Republic was not.
 **Trigger:** Leaving out, hiding or not counting a warning because of one field that says it has ended or needs no action (CAP `responseType` `AllClear`, a status, an urgency of `Past`).
 
 **Rule:** Do not hide a warning on the word alone. Ask the rest of the message for proof. For MeteoAlarm an `AllClear` hides an entry only when it names an earlier message (`namesEarlierMessage`) and its `expires` is not after its own `sent`; compare the moments through `capInstantMs`, never the texts, and a time that names no certain moment proves nothing. Without proof the entry is listed. Do not write an exception for one publisher: the next one with the habit would be hidden again. Do not read the reference alone, or `msgType`: Iceland's updates name an earlier message and are warnings. Do not carry the rule for the times to another feed without its own evidence: the Philippine and Solomon Islands all-clears run on for hours after `sent`.
+**The national CAP feeds have the other half of the rule.** There an `AllClear` that names an earlier message is an end and stays hidden, uncounted. One that names none is not shown and counts as not loaded while it would be in force (`countFirstAllClears`), so no ✅. The two readers differ because the evidence does: MeteoAlarm's colour says that the entry is a warning, so it can be listed; a first national `AllClear` can be a new warning (Eswatini, Vanuatu) or a true end (Solomon Islands), and no field tells which. Before a feed is added, read its `AllClear` messages with and without a reference.
 
 **Why:** Some publishers put the word on every message. The Icelandic Meteorological Office marks all its warnings `AllClear`, so from v1.74.24 to v1.107.0 `get_alerts` gave a ✅ for Iceland with gale and blizzard warnings in force.
 
-**Verify:** `npx vitest run --project unit tests/unit/meteoalarm-all-clear-warnings.test.ts`. Let `AllClear` alone hide an entry: it must go red.
+**Verify:** `npx vitest run --project unit tests/unit/meteoalarm-all-clear-warnings.test.ts`. Let `AllClear` alone hide an entry: it must go red. For the national feeds `tests/unit/national-cap-first-all-clear.test.ts`: leave `firstAllClear` out of `unavailableAt`, and it must go red.
 
-**Evidence:** 2026-12-25, iceland-warnings. Of 21,094 saved MeteoAlarm entries (some saved twice), only Iceland's 15 change, from left out to listed; all 20 German cancellations in yellow or orange stay left out. Relates to G4, G239, G240, G277.
+**Evidence:** 2026-12-25, iceland-warnings. Of 21,094 saved MeteoAlarm entries (some saved twice), only Iceland's 15 change, from left out to listed; all 20 German cancellations in yellow or orange stay left out. The same day, first-allclear-warning (`f6922601`), a replay of the saved national histories: a count line for 3.7 hours in 801 days for the Solomon Islands (two messages, always beside a listed warning), none for the 25 other shipped feeds; of the feeds that do not ship, Eswatini 80.8 hours and Vanuatu 5.7. Relates to G4, G239, G240, G277.
 
 **Status:** Active.
 
