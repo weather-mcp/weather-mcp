@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 28,149 |
+| **Total Tests** | 28,164 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -184,7 +184,7 @@ These tests verify the most important functionality:
 ### On Release
 - `scripts/update-docs-for-release.sh` runs `npm test` once and refuses a red suite
 - `npm run test:live` runs once, by hand; a human triages any failure
-- `publish.yml` runs the same offline `npm test` before publishing
+- `publish.yml`'s `build` job runs the same offline `npm test`; `publish-npm` publishes the file that `build` packed and runs no tests
 - `publish.yml`'s `image` job smokes and pushes the container image, and `attest-image` signs it
 - Security audit
 
@@ -293,7 +293,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 28,149 total tests
+- ✅ 28,164 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals

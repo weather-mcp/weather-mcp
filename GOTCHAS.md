@@ -10320,6 +10320,8 @@ also remove a good file: `gh release upload --clobber` deletes the old asset bef
 
 **Verify:** `npx vitest run tests/unit/publish-workflow.test.ts`: the permissions test fails when a third token appears.
 
+**Extended 2026-12-24** (publish-job-split). `publish-npm` has no checkout and runs no build: it takes the file that `build` packed and checks its hash, name and version. Add no step to it that runs project or third-party code. In a test that locks a workflow by step title, a step without a name of its own takes its title from `with.name`.
+
 **Evidence:** plan-docker-image D6, 2026-12-12 (`e71b2fc8`). Related: [G39].
 
 **Status:** active; locked by the test above.

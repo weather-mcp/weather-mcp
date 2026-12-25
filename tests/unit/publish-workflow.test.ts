@@ -62,7 +62,7 @@ const actionOf = (step: string[]): string | undefined => value(step, 'uses')?.re
 const titleOf = (step: string[]): string | undefined => value(step, 'name') ?? actionOf(step);
 
 const requireJobs = (): void => {
-  expect([...jobs.keys()]).toEqual(['publish-npm', 'image', 'attest-image']);
+  expect([...jobs.keys()]).toEqual(['build', 'publish-npm', 'image', 'attest-image']);
 };
 
 const step = (name: string, title: string): string[] => {
@@ -71,23 +71,38 @@ const step = (name: string, title: string): string[] => {
   return found[0] as string[];
 };
 
+/** The job's own `if:` lines, not those of its steps. */
+const jobIfs = (name: string): string[] => job(name).filter((l) => /^ {4}if:/.test(l)).map((l) => l.trim());
+const scriptOf = (source: string[]): string => block(source, 'run').join('\n');
+const pack = '${{ steps.pack.outputs.tarball }}';
+const packedIntegrity = '${{ needs.build.outputs.integrity }}';
+
 describe('publish.yml jobs and permissions', () => {
-  it('has exactly three jobs', requireJobs);
+  it('has exactly four jobs', requireJobs);
 
   it('gives each job exactly the permissions it needs', () => {
     requireJobs();
     expect(block(top, 'permissions')).toEqual(['contents: read']);
-    expect(block(job('publish-npm'), 'permissions').map((l) => l.replace(/\s+#.*/, ''))).toEqual(['contents: read', 'id-token: write']);
+    expect(block(job('build'), 'permissions')).toEqual(['contents: read']);
+    expect(block(job('publish-npm'), 'permissions').map((l) => l.replace(/\s+#.*/, ''))).toEqual(['id-token: write']);
     expect(block(job('image'), 'permissions')).toEqual(['contents: read', 'packages: write']);
     expect(block(job('attest-image'), 'permissions')).toEqual(['id-token: write', 'attestations: write']);
   });
 
   it('grants nothing anywhere else', () => {
     const count = (text: string): number => lines.filter((line) => line.includes(text)).length;
-    expect(count('permissions:')).toBe(4);
+    expect(count('permissions:')).toBe(5);
     expect(count('packages:')).toBe(1);
     expect(count('id-token')).toBe(2);
     expect(count('write-all')).toBe(0);
+  });
+
+  it('starts the npm job only after the build, for tags only', () => {
+    requireJobs();
+    expect(block(job('build'), 'needs')).toEqual([]);
+    expect(jobIfs('build')).toEqual([]);
+    expect(block(job('publish-npm'), 'needs')).toEqual(['build']);
+    expect(jobIfs('publish-npm')).toEqual(["if: github.ref_type == 'tag'"]);
   });
 
   it('starts each image job only after the one before it, for tags only', () => {
@@ -97,15 +112,20 @@ describe('publish.yml jobs and permissions', () => {
     expect(block(job('attest-image'), 'needs')).toEqual(['image']);
   });
 
+  it('bounds the build and the npm job', () => {
+    expect(value(job('build'), 'timeout-minutes')).toBe('20');
+    expect(value(job('publish-npm'), 'timeout-minutes')?.replace(/\s+#.*/, '')).toBe('20');
+  });
+
   it('bounds both image jobs', () => {
     expect(value(job('image'), 'timeout-minutes')).toBe('30');
     expect(value(job('attest-image'), 'timeout-minutes')).toBe('10');
   });
 });
 
-describe('publish-npm', () => {
-  it('keeps its steps, in order', () => {
-    expect(steps('publish-npm').map(titleOf)).toEqual([
+describe('build', () => {
+  it('keeps its steps, in order, and uploads last, right after the smoke', () => {
+    expect(steps('build').map(titleOf)).toEqual([
       'actions/checkout',
       'actions/setup-node',
       'Update npm',
@@ -116,10 +136,138 @@ describe('publish-npm', () => {
       'Audit shipped dependencies',
       'Pack',
       'Tarball smoke',
+      'Upload npm package',
+    ]);
+  });
+
+  it('leaves no credentials in the checkout', () => {
+    expect(value(step('build', 'actions/checkout'), 'persist-credentials')).toBe('false');
+  });
+
+  it('lets no step be skipped or fail quietly', () => {
+    expect(steps('build').flat().filter((l) => /^\s+(- )?if:/.test(l))).toEqual([]);
+    expect(job('build').filter((l) => l.includes('continue-on-error'))).toEqual([]);
+  });
+
+  it('packs once in the whole file', () => {
+    expect(lines.join('\n').match(/\bnpm\s+pack\b/g)).toHaveLength(1);
+    expect(scriptOf(step('build', 'Pack'))).toContain('npm pack');
+    expect(value(step('build', 'Pack'), 'id')).toBe('pack');
+  });
+
+  it('smokes and uploads the packed file, and hands on its hash', () => {
+    expect(value(step('build', 'Tarball smoke'), 'TARBALL')).toBe(pack);
+    expect(scriptOf(step('build', 'Tarball smoke'))).toBe('./scripts/smoke-tarball.sh "$TARBALL"');
+    const upload = step('build', 'Upload npm package');
+    expect(actionOf(upload)).toBe('actions/upload-artifact');
+    expect(value(upload, 'path')).toBe(pack);
+    expect(value(upload, 'if-no-files-found')).toBe('error');
+    expect(value(upload, 'overwrite')?.replace(/\s+#.*/, '')).toBe('true');
+    expect(block(job('build'), 'outputs')).toEqual(['integrity: ${{ steps.pack.outputs.integrity }}']);
+  });
+});
+
+describe('publish-npm', () => {
+  it('keeps its steps, in order', () => {
+    expect(steps('publish-npm').map(titleOf)).toEqual([
+      'actions/setup-node',
+      'Update npm',
+      'Download npm package',
+      'Check the tarball',
       'Skip if version already published',
       'Publish to npm',
       'Verify publication',
     ]);
+  });
+
+  it('uses exactly these actions, so it has no checkout', () => {
+    expect(steps('publish-npm').map(actionOf).filter((a) => a !== undefined)).toEqual([
+      'actions/setup-node',
+      'actions/download-artifact',
+    ]);
+  });
+
+  it('runs no build, no test and no script of the project', () => {
+    const forbidden = /\bnpm\s+(ci|run|test|pack|exec)\b|\bnpx\b|scripts\//;
+    // The control: the same expression finds the commands of the build job.
+    expect(steps('build').map(scriptOf).filter((script) => forbidden.test(script)).length).toBeGreaterThan(0);
+    expect(steps('publish-npm').map(scriptOf).filter((script) => forbidden.test(script))).toEqual([]);
+  });
+
+  it('installs only the pinned npm, with no install scripts', () => {
+    expect(scriptOf(step('publish-npm', 'Update npm'))).toMatch(
+      /^npm install -g npm@\d+\.\d+\.\d+ --ignore-scripts && npm --version$/,
+    );
+    const installs = steps('publish-npm').map(scriptOf).join('\n').match(/\bnpm\s+(install|i|add)\b/g);
+    expect(installs).toHaveLength(1);
+  });
+
+  it('skips only the publish and its check, and only for a published version', () => {
+    const conditions = steps('publish-npm').flatMap((s) => {
+      const condition = s.find((l) => /^\s+(- )?if:/.test(l));
+      return condition === undefined ? [] : [[titleOf(s), condition.trim()]];
+    });
+    const unpublished = "if: steps.check.outputs.already_published == 'false'";
+    expect(conditions).toEqual([
+      ['Publish to npm', unpublished],
+      ['Verify publication', unpublished],
+    ]);
+    const skip = step('publish-npm', 'Skip if version already published');
+    expect(value(skip, 'id')).toBe('check');
+    expect(block(skip, 'run')).toEqual([
+      '|',
+      'if npm view "@dangahagan/weather-mcp@${PKG_VERSION}" version >/dev/null 2>&1; then',
+      'echo "already_published=true" >> "$GITHUB_OUTPUT"',
+      'echo "::notice::v${PKG_VERSION} is already on npm — skipping publish"',
+      'else',
+      'echo "already_published=false" >> "$GITHUB_OUTPUT"',
+      'fi',
+    ]);
+    expect(job('publish-npm').filter((l) => l.includes('continue-on-error'))).toEqual([]);
+  });
+
+  it('downloads the artifact that build uploads', () => {
+    const upload = block(step('build', 'Upload npm package'), 'with');
+    const download = block(step('publish-npm', 'Download npm package'), 'with');
+    expect(upload).toContain('name: npm-package');
+    expect(download).toEqual(['name: npm-package', 'path: ${{ runner.temp }}/package']);
+  });
+
+  it('checks the file against the hash that build gave, then publishes and verifies that file', () => {
+    const check = step('publish-npm', 'Check the tarball');
+    expect(value(check, 'id')).toBe('tarball');
+    expect(value(check, 'shell')).toBe('bash');
+    expect(block(check, 'env')).toEqual([`EXPECTED_INTEGRITY: ${packedIntegrity}`]);
+    expect(scriptOf(check)).toMatch(
+      /\nTARBALL="\$\{TARBALLS\[0\]\}"\nINTEGRITY="sha512-\$\(openssl dgst -sha512 -binary "\$TARBALL" \| base64 -w0\)"\nif \[ "\$INTEGRITY" != "\$EXPECTED_INTEGRITY" \]; then\necho "::error::.*\nexit 1\nfi\n/,
+    );
+    expect(block(check, 'run').filter((l) => l.includes('GITHUB_OUTPUT'))).toEqual([
+      'echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"',
+      'echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"',
+    ]);
+
+    const version = 'PKG_VERSION: ${{ steps.tarball.outputs.version }}';
+    expect(block(step('publish-npm', 'Skip if version already published'), 'env')).toEqual([version]);
+
+    const publish = step('publish-npm', 'Publish to npm');
+    expect(block(publish, 'env')).toEqual(['TARBALL: ${{ steps.tarball.outputs.tarball }}']);
+    expect(scriptOf(publish)).toBe('npm publish "$TARBALL" --access public');
+
+    const verify = step('publish-npm', 'Verify publication');
+    expect(value(verify, 'shell')).toBe('bash');
+    expect(block(verify, 'env')).toEqual([version, `EXPECTED_INTEGRITY: ${packedIntegrity}`]);
+    expect(scriptOf(verify)).toMatch(
+      /\nif \[ "\$SERVED" = "\$EXPECTED_INTEGRITY" \]; then\necho .*\nexit 0\nfi\necho "::error::.*\nexit 1\nfi\n/,
+    );
+  });
+
+  it('writes the outputs of the check only after every check', () => {
+    const script = block(step('publish-npm', 'Check the tarball'), 'run');
+    const lastRefusal = script.lastIndexOf('exit 1');
+    const outputs = script.flatMap((line, at) => (line.includes('GITHUB_OUTPUT') ? [at] : []));
+    expect(lastRefusal).toBeGreaterThan(0);
+    expect(outputs).toHaveLength(2);
+    for (const at of outputs) expect(at).toBeGreaterThan(lastRefusal);
   });
 });
 
@@ -232,10 +380,24 @@ describe('attest-image', () => {
 });
 
 describe('workflow hygiene', () => {
-  it('puts no expression inside a script in the image jobs', () => {
-    const scripts = ['image', 'attest-image'].flatMap(steps).map((s) => block(s, 'run')).filter((run) => run.length > 0);
-    expect(scripts).toHaveLength(3);
-    for (const script of scripts) expect(script.join('\n')).not.toContain('${{');
+  it('puts no expression inside a script', () => {
+    const scripts = (name: string): string[] => steps(name).map(scriptOf).filter((script) => script !== '');
+    expect([...jobs.keys()].map((name) => [name, scripts(name).length])).toEqual([
+      ['build', 8],
+      ['publish-npm', 5],
+      ['image', 3],
+      ['attest-image', 0],
+    ]);
+    for (const script of [...jobs.keys()].flatMap(scripts)) expect(script).not.toContain('${{');
+    // GitHub fills in an expression in a shell comment too, and `lines` has no comments.
+    expect(read('publish.yml').split('\n').filter((l) => l.trimStart().startsWith('#') && l.includes('${{'))).toEqual([]);
+  });
+
+  it('pins the two artifact actions as bundle.yml does', () => {
+    const pins = (source: string[]): string[] =>
+      source.flatMap((line) => /uses: (actions\/(?:upload|download)-artifact@.*)$/.exec(line)?.[1] ?? []).sort();
+    expect(pins(lines)).toHaveLength(2);
+    expect(pins(lines)).toEqual(pins(read('bundle.yml').split('\n')));
   });
 
   it.each(['publish.yml', 'ci.yml'])('pins every action in %s to a commit and names its version', (file) => {

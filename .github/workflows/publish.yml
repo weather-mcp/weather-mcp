@@ -10,25 +10,26 @@ permissions:
   contents: read
 
 jobs:
-  publish-npm:
+  # Builds, tests, packs and smokes, with read access only. It hands on one file and its hash.
+  # A manual run on a branch stops after this job: the other three run for tags only.
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write # npm provenance attestation
+    outputs:
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # One Node line on purpose: a matrix publish would race. ci.yml tests 22, 24 and 26.
+          # One Node line on purpose: one build gives one file. ci.yml tests 22, 24 and 26.
           node-version: 22
-          registry-url: 'https://registry.npmjs.org'
 
-      # Trusted publishing (OIDC) requires npm >= 11.5.1. The pin is exact because this
-      # job holds the OIDC id-token write permission and the npm it installs is the one
-      # that publishes. Dependabot cannot bump a version in a run line, so /release's
-      # periodic dependency step bumps it by hand (newest 11.x at least 7 days old).
-      # npm 12 changes install-time defaults (lifecycle scripts off); revisit when adopting it.
+      # The npm that packs. `publish-npm` below has the same exact pin: bump both together.
       - name: Update npm
         run: npm install -g npm@11.21.3 && npm --version
 
@@ -58,7 +59,7 @@ jobs:
         run: npm test
 
       # The shipped tree only (--omit=dev), at the project's stated bar (high).
-      # It runs here, while everything is still reversible. The job publishes a
+      # It runs here, while everything is still reversible. `publish-npm` publishes a
       # packed tarball, which runs no lifecycle script, so this step is the
       # publish path's only audit; prepublishOnly still audits a workstation
       # directory publish. There is no bypass: a blocked publish is a
@@ -66,8 +67,8 @@ jobs:
       - name: Audit shipped dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      # This is the one `npm pack` in the job. The smoke checks this file and the
-      # publish uploads it, so the bytes npm signs are the bytes that were smoked.
+      # This is the one `npm pack` in the workflow. The smoke checks this file and
+      # `publish-npm` publishes it, so the bytes npm signs are the bytes that were smoked.
       # shell: bash gives `-eo pipefail`, so a failed openssl cannot export a bare `sha512-`.
       - name: Pack
         id: pack
@@ -89,17 +90,95 @@ jobs:
           echo "integrity=${INTEGRITY}" >> "$GITHUB_OUTPUT"
 
       # Install the Pack output into an empty project and check both entries start.
-      # It smokes the file that Publish uploads, so a tarball that cannot start
+      # It smokes the file that `publish-npm` publishes, so a tarball that cannot start
       # never reaches npm, by construction.
       - name: Tarball smoke
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: ./scripts/smoke-tarball.sh "$TARBALL"
 
+      - name: Upload npm package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+          overwrite: true # so re-running every job does not stop on the earlier copy
+          retention-days: 7
+
+  # npm trusts this workflow file, so this job's identity token is the right to publish. The job
+  # has no checkout and runs no build: it takes the file that `build` packed, checks it and
+  # publishes it. Add no step that runs project or third-party code.
+  # The hash proves that the published file is the smoked one. It does not prove that the build
+  # was clean.
+  publish-npm:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # the wait for npm in Verify publication alone can take 10
+    permissions:
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      # No npm cache: this job installs nothing but npm itself.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing (OIDC) requires npm >= 11.5.1. The pin is exact because this
+      # job holds the OIDC id-token write permission and the npm it installs is the one
+      # that publishes. Dependabot cannot bump a version in a run line, so /release's
+      # periodic dependency step bumps it by hand (newest 11.x at least 7 days old).
+      # npm 12 changes install-time defaults (lifecycle scripts off); revisit when adopting it.
+      # Keep --ignore-scripts after the pin: a test reads the pin right after `-g`.
+      - name: Update npm
+        run: npm install -g npm@11.21.3 --ignore-scripts && npm --version
+
+      - name: Download npm package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package
+
+      # One file, the hash that `build` gave, this package's name, and the tag's version. The
+      # outputs are written last, so no later step sees a value that was not checked.
+      # shell: bash gives `-eo pipefail`, so a failed openssl or tar stops the step.
+      - name: Check the tarball
+        id: tarball
+        shell: bash
+        env:
+          EXPECTED_INTEGRITY: ${{ needs.build.outputs.integrity }}
+        run: |
+          shopt -s nullglob
+          TARBALLS=("$RUNNER_TEMP/package"/*.tgz)
+          shopt -u nullglob
+          if [ "${#TARBALLS[@]}" -ne 1 ]; then
+            echo "::error::Check the tarball: expected exactly one .tgz file, found ${#TARBALLS[@]}"
+            exit 1
+          fi
+          TARBALL="${TARBALLS[0]}"
+          INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
+          if [ "$INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+            echo "::error::Check the tarball: the file is ${INTEGRITY}, but build packed ${EXPECTED_INTEGRITY:-no file}"
+            exit 1
+          fi
+          MANIFEST=$(tar -xzOf "$TARBALL" package/package.json)
+          export MANIFEST
+          NAME=$(node -p 'JSON.parse(process.env.MANIFEST).name')
+          PKG_VERSION=$(node -p 'JSON.parse(process.env.MANIFEST).version')
+          if [ "$NAME" != "@dangahagan/weather-mcp" ] || [ "v${PKG_VERSION}" != "$GITHUB_REF_NAME" ]; then
+            printf '::error::Check the tarball: it holds %q version %q, but the tag is %q\n' "$NAME" "$PKG_VERSION" "$GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "Checked ${TARBALL} (${INTEGRITY}, matches Pack)"
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
       - name: Skip if version already published
         id: check
+        env:
+          PKG_VERSION: ${{ steps.tarball.outputs.version }}
         run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
           if npm view "@dangahagan/weather-mcp@${PKG_VERSION}" version >/dev/null 2>&1; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             echo "::notice::v${PKG_VERSION} is already on npm — skipping publish"
@@ -115,16 +194,16 @@ jobs:
       - name: Publish to npm
         if: steps.check.outputs.already_published == 'false'
         env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARBALL: ${{ steps.tarball.outputs.tarball }}
         run: npm publish "$TARBALL" --access public
 
       - name: Verify publication
         if: steps.check.outputs.already_published == 'false'
         shell: bash
         env:
-          EXPECTED_INTEGRITY: ${{ steps.pack.outputs.integrity }}
+          PKG_VERSION: ${{ steps.tarball.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ needs.build.outputs.integrity }}
         run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
           # npm accepts the tarball before the registry serves it. Measured across
           # v1.25.4-v1.25.13 the lag was bimodal: a ~76s cluster with a 250s tail.
           # 40 x 15s puts the last probe at ~600s, 2.4x the worst observed lag.
@@ -168,7 +247,7 @@ jobs:
           echo "⚠️ ${MSG}" >> "$GITHUB_STEP_SUMMARY"
           exit 0
 
-  # Two jobs, not one. npm trusts this workflow file, so an identity token in any of its jobs
+  # Two image jobs. npm trusts this workflow file, so an identity token in any of its jobs
   # can publish to npm. `image` runs third-party actions and a build, so it gets no such token.
   # `attest-image` gets one, and runs one GitHub action and no script.
   #
