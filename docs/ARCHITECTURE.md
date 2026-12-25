@@ -44,7 +44,7 @@ src/
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
 │   │                                #   clean infrared + outlines, no-coverage note off every disk; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
-│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere); on `auto` the German gauge section is started beside the
+│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere; a country lookup that failed inside the GB box is stated there: no gauge was read); on `auto` the German gauge section is started beside the
 │   │                                #   model request and appended below the complete model answer (a supplement, not a route); the NWPS box holds the whole search circle except across 180° (the wider of `sphericalCapBoxes` and the centre-latitude estimate);
 │   │                                #   a crest's year is read in the search point's zone; unreadable ECCC rows are stated above the answer, which then claims only the rows that could be read
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere); EFFIS fire danger section started beside FIRMS, appended only when FIRMS succeeded. Both request boxes are `sphericalCapBoxes`.

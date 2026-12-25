@@ -2117,6 +2117,9 @@ cannot be read is an unreadable entry too, and so is one whose published positio
 Great Britain and the Channel Islands, or more than twice the radius away). Such an answer is not kept, so the next call asks again. An empty station list is still a
 real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render; when the entry was in the station list, a note under the count says that a nearer gauge may be missing.
 
+When the country lookup fails for a point in or near Great Britain and the source is `auto`, the answer is the flood model, not an error. A
+note under the model's caveat says that no measured gauge was read, and names `source: "ea"`.
+
 ### German River Gauge Section Failures
 
 `get_river_conditions`'s `## Measured River Gauges (Germany)` section (WSV PEGELONLINE, below the
