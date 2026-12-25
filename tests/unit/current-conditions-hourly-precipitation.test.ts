@@ -459,6 +459,9 @@ describe('a special report with an amount of its own', () => {
   it.each([
     ['later than', '2026-12-25T02:15:00+00:00', '2026-12-25T02:54:00+00:00', '2026-12-25T03:32:00Z', 2],
     ['earlier than', '2026-12-25T02:15:00+00:00', '2026-12-25T01:54:00+00:00', '2026-12-25T03:00:00Z', 5],
+    ['earlier by its clock, later by its digits, than', '2026-12-25T03:30:00+00:00', '2026-12-25T07:54:00+05:00', '2026-12-25T03:32:00Z', 5],
+    ['59 minutes before', '2026-12-25T02:49:00+00:00', '2026-12-25T01:50:00+00:00', '2026-12-25T02:56:00Z', 5],
+    ['61 minutes before', '2026-12-25T03:00:00+00:00', '2026-12-25T01:59:00+00:00', '2026-12-25T03:02:00Z', 2],
   ])('an hourly report %s the one shown', async (_name, shown, hourly, clock, lines) => {
     vi.setSystemTime(new Date(clock));
     world(report(shown, { precipitationLastHour: mm(2.3) }), {
@@ -470,14 +473,28 @@ describe('a special report with an amount of its own', () => {
     expect(requests).toContain(LIST_URL);
   });
 
+  it('a row of another station is left out, whatever its amount', async () => {
+    const foreign = report('2026-12-25T02:55:00+00:00', {
+      station: 'https://api.weather.gov/stations/KZZZ', precipitationLastHour: mm(88),
+    });
+    world(SPECIAL, { body: listOf(foreign, FULL_HOUR) });
+    expect((await call()).includes(`**Hour to ${END}:** 0.35 in`)).toBe(true);
+    noaa = new NOAAService();
+    installAdapter();
+    world(SPECIAL, { body: listOf(foreign) });
+    expect(section(await call())).toEqual([HEADING, `${OWN} 0.09 in`]);
+  });
+
   it('an hourly report keeps "Last Hour" and makes no request', async () => {
     world(report('2026-12-25T02:54:00+00:00', { precipitationLastHour: mm(2.3) }), { body: listOf(FULL_HOUR) });
     expect(section(await call())).toEqual([HEADING, '**Last Hour:** 0.09 in']);
     expect(listRequests()).toEqual([]);
   });
 
-  it.each([['Light Rain', 5], ['Cloudy', 0]])('rejected amounts never print: with %s, %i lines', async (textDescription, lines) => {
-    const rejected = { ...mm(2.3), qualityControl: 'X' };
+  it.each([
+    ['Light Rain', 5, 'X'], ['Cloudy', 0, 'X'], ['Light Rain', 5, 'Q'], ['Cloudy', 0, 'Q'],
+  ])('rejected amounts never print: with %s, %i lines, flag %s', async (textDescription, lines, qualityControl) => {
+    const rejected = { ...mm(2.3), qualityControl };
     world(
       report('2026-12-25T03:30:00+00:00', {
         textDescription,

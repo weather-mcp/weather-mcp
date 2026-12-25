@@ -659,13 +659,12 @@ function formatObservedPrecipitation(
  * `null` says nothing about whether it was dry.
  *
  * `beforeMs` is given when the report shown has an amount of its own, which counts from the last hourly
- * report: a cached report can be older than the list, and an hourly report that is not earlier than it is
- * then not the one its amount counts from.
+ * report. The report and the list are cached apart, so either can be the older one: an hourly report that is
+ * not earlier, or more than an hour earlier, is not the one its amount counts from.
  */
 async function hourlyPrecipitation(
   noaaService: NOAAService,
   stationId: string,
-  fromOffice: boolean,
   timezone: string,
   prefs: UnitPreferences,
   beforeMs?: number
@@ -682,10 +681,10 @@ async function hourlyPrecipitation(
     }
     // Read now, not before the requests: the age limit is on the time of the answer
     const nowMs = Date.now();
-    const hourly = pickHourlyPrecipitation(features, nowMs, fromOffice ? stationId : undefined);
+    const hourly = pickHourlyPrecipitation(features, nowMs, stationId);
     if (hourly === null) return null;
     const hourlyMs = Date.parse(hourly.timestamp);
-    if (beforeMs !== undefined && hourlyMs >= beforeMs) return null;
+    if (beforeMs !== undefined && (hourlyMs >= beforeMs || beforeMs - hourlyMs > 3_600_000)) return null;
     const end = formatInTimezoneWithZone(hourly.timestamp, timezone, 'medium', prefs.timeFormat);
     const age = formatObservationAge(Math.round((nowMs - hourlyMs) / 60000));
     const lines =
@@ -1339,7 +1338,7 @@ async function formatNOAACurrentConditions(
     formatObservedPrecipitation('Last 6 Hours', props.precipitationLast6Hours, prefs);
   const hourly = needsHourlyPrecipitation(picked.observation, picked.unreadable, Date.now())
     ? await hourlyPrecipitation(
-        noaaService, picked.station.properties.stationIdentifier, fromOffice, timezone, prefs,
+        noaaService, picked.station.properties.stationIdentifier, timezone, prefs,
         precipitationLines ? Date.parse(props.timestamp) : undefined
       )
     : null;
