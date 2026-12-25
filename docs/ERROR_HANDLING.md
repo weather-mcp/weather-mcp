@@ -212,9 +212,10 @@ Recent dates in `get_historical_weather` do not use it: the Open-Meteo archive a
 note that NOAA could not provide its observations.
 
 This step is two small requests with 6 seconds for both and no retry. The reads of the
-stations have 6 seconds more, all together. Both leave the fallback its whole request timeout and 5 seconds more
+stations have 6 seconds more, all together. On `"auto"`, both leave the fallback its whole request timeout and 5 seconds more
 (35 seconds with the default `API_TIMEOUT_MS`). When a tool call has no more than that left,
 they are skipped. With `API_TIMEOUT_MS` at 50 seconds or more they are always skipped.
+`source: "noaa"` has no fallback, so there they are never skipped for its sake.
 When it gives no reading, `get_current_conditions` on `"auto"` and the current section of
 `get_weather_summary` answer from Open-Meteo, with a note that NOAA could not provide its observations. The note does not
 say why; the log has one line. With `source: "noaa"`, `get_current_conditions` shows an
@@ -516,10 +517,12 @@ ask again later. `get_weather_summary` does not accept `source: "metar"`.
 
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
-data could not be retrieved right now; try again later.` and the rest of the
+data could not be retrieved right now; try again later. This is not an
+all-clear. Call get_alerts for official warnings.` and the rest of the
 response is unaffected. When the fetch works but NWS sends no value for a
 chance, the answer names that chance as unknown. A value outside 0 to 100, or
-one whose time cannot be read, is not used. The highest readable chance then
+one whose time cannot be read, is not used. Of a list with more than 500 entries
+only the first 500 are read, and the rest count as such values. The highest readable chance then
 shows as a lower bound, such as `at least 90% chance`, with this sentence:
 `Where it says "at least", one or more NWS values could not be read, so the
 chance can be higher.` With no readable chance above 0, the chance is named as
@@ -528,10 +531,11 @@ is not a whole number from 0 to 6, or whose time cannot be read, is reported in
 its own sentence: `At least one NWS lightning activity level could not be read.`
 None of these is an error, and none is an all-clear.
 
-When the forecast is not from NOAA, the option adds one line and no chances:
-`Severe weather chances (include_severe_weather) come only with a NOAA forecast,
-and this forecast is not from NOAA, so none are shown. That is not an all-clear.
-Call get_alerts for official warnings.` That is not an error either.
+When the answer does not use the official forecast of the National Weather
+Service, the option adds one line and no chances: `Severe weather chances
+(include_severe_weather) come only with the official forecast of the National
+Weather Service (NWS), and this answer does not use it, so none are shown. That
+is not an all-clear. Call get_alerts for official warnings.` That is not an error either.
 
 ### Open-Meteo API Errors
 

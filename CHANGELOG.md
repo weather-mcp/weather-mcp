@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **What the marine tool promises.** The description of `get_marine_conditions` offered "a safety assessment" and named "safe to boat". Its safety line looks at wave height only, so the description now says "one line of advice, judged on wave height only, not on wind, currents or storms".
+- **More wrong names for a place are refused.** A place sent only as `station_id`, `icao_code`, `loc`, `q`, `locations`, `coordinate` or `cities` was ignored, and the server's default place answered. It is now an error that says which names to use, as for `city` or `location`.
+- **Traces of rain at US stations.** NWS sometimes sends a trace as 0.1 mm, which read "trace" in inches and "0.1 mm" in metric. Every amount under 0.127 mm, less than a US station can measure, now reads "trace" in both.
+
+### Fixed
+
+- **Sunrise at midnight in the polar night.** In places such as Tromsø in December or McMurdo in summer, the daily forecast gave "Sunrise: 12:00 AM" and "Sunset: 12:00 AM". One line now says that the sun stays below, or above, the horizon all day.
+- **Heat lines under the wrong period.** Just after midnight, a US daily forecast starts with "Overnight", and the heat line and the NWS HeatRisk word of the coming day stood there. They now stand under the day. A frostbite line stays under the night, because the coldest hour can be then.
+- **Severe weather notes.** The note "this forecast is not from NOAA" also stood in answers that name a NOAA model. It now says that the chances come only with the official forecast of the National Weather Service. When the chances could not be read, the note now says that this is not an all-clear and where to find warnings.
+- **Very long lists of severe weather values.** The server reads at most 500 values of one NWS list and took the highest of them as the whole answer. It now says "at least", or that the chance is unknown, because a later value can be higher.
+- **A US forecast that does not say which periods are days** no longer reads "NOAA publishes a 0-day forecast".
+- **An hourly forecast with no time zone in the source's answer** printed "Timezone: undefined". It now names the zone of the place.
+- **Airport reports with gaps.** A cloud layer with a height and no amount printed "null at 700ft". It now reads "Cloud at 700ft (cover not given)". The code for a tornado or waterspout nearby, or with rain, read "heavy funnel cloud"; it now says "tornado or waterspout". An empty weather text has no line any more.
+- **US past weather reports with nothing to show** printed a time and nothing below it. They now say that the report gives no temperature, conditions, wind, humidity or pressure.
+- **Dates of saved places.** A place whose saved date is missing or damaged in the file showed "Invalid Date" or a day in 1969. It now shows "not known".
+- **Current conditions in Anchorage with a long `API_TIMEOUT_MS`.** At 50 seconds or more, `source: "noaa"` gave an error without asking for the nearby stations. It now asks.
+
 ## [1.102.3] - 2026-12-24
 
 ### Changed
