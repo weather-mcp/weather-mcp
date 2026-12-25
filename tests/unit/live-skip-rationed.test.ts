@@ -1,8 +1,10 @@
 /**
  * `LIVE_SKIP_RATIONED` leaves out the live cases that ask a rationed source: Argentina's SMN and the
- * lightning broker (plan-small-faults-1225b D3). The second part reads the live files as text.
+ * lightning broker (plan-small-faults-1225b D3). The second part parses the live files and
+ * runs none.
  */
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { describe, it, expect, vi, afterEach, type TestContext } from 'vitest';
 import { codeOnly } from '../helpers/codeOnly.js';
 import { skipRationed } from '../helpers/liveSkip.js';
@@ -39,24 +41,41 @@ describe('skipRationed', () => {
   });
 });
 
+/** One `it(...)` of a file: the list its `for` loop walks, if any, and the first statement of its body, as written. */
+interface LiveCase { list: string | undefined; first: string | undefined }
+
+function casesIn(text: string): LiveCase[] {
+  const file = ts.createSourceFile('live.ts', text, ts.ScriptTarget.Latest, true);
+  const cases: LiveCase[] = [];
+  const walk = (node: ts.Node, list: string | undefined): void => {
+    if (ts.isForOfStatement(node)) list = node.expression.getText();
+    if (ts.isCallExpression(node) && node.expression.getText() === 'it') {
+      const body = node.arguments.find(ts.isArrowFunction)?.body;
+      cases.push({ list, first: body && ts.isBlock(body) ? body.statements[0]?.getText() : undefined });
+    }
+    ts.forEachChild(node, child => walk(child, list));
+  };
+  walk(file, undefined);
+  return cases;
+}
+
 describe('the cases that ask a rationed source', () => {
-  const code = (name: string): string => codeOnly(readFileSync(new URL(`../live/${name}`, import.meta.url), 'utf8'));
+  const live = (name: string): string => readFileSync(new URL(`../live/${name}`, import.meta.url), 'utf8');
+  const calls = (text: string): number => codeOnly(text).match(/skipRationed\(ctx/g)?.length ?? 0;
 
-  /** The first statement of each case. `codeOnly` blanks the text of strings. */
-  const firstStatements = (text: string): string[] =>
-    [...text.matchAll(/async \(ctx\) => \{\s*([^;]*;)/g)].map(match => match[1].trim());
-
-  it('the two loops over the national feeds ask first', () => {
-    const text = code('national-cap-alerts.test.ts');
-    const inLoop = text.match(/^ {4}it\(/gm);
-    expect(inLoop).toHaveLength(2);
-    expect(firstStatements(text).filter(line => line === "if (cc === '') skipRationed(ctx, '');")).toHaveLength(2);
-    expect(text.match(/skipRationed\(ctx/g)).toHaveLength(2);
+  it('the two loops over the national feeds leave out Argentina, and only Argentina, first', () => {
+    const text = live('national-cap-alerts.test.ts');
+    const first = "if (cc === 'ar') skipRationed(ctx, 'SMN Argentina');";
+    expect(casesIn(text).filter(({ list }) => list !== undefined)).toEqual([
+      { list: 'FEED_CODES', first },
+      { list: 'DOCUMENT_CASES', first },
+    ]);
+    expect(calls(text)).toBe(2);
   });
 
   it('the broker case asks first', () => {
-    const text = code('lightning-broker-smoke.test.ts');
-    expect(text.match(/^ *it\(/gm)).toHaveLength(1);
-    expect(firstStatements(text)).toEqual(["skipRationed(ctx, '');"]);
+    const text = live('lightning-broker-smoke.test.ts');
+    expect(casesIn(text)).toEqual([{ list: undefined, first: "skipRationed(ctx, 'Blitzortung broker');" }]);
+    expect(calls(text)).toBe(1);
   });
 });
