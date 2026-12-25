@@ -386,8 +386,11 @@ follows it when the point is in a US county. Neither case is an error result.
 The US Drought Monitor line in that section is left out with no message when
 its Census.gov county lookup or its US Drought Monitor request fails, when either
 answer is refused (including a map row whose shares contradict each other), or when the newest map is more than 14 days old. There is no
-retry, and the server logs one warning. The rest of the section, the NOAA
-failure line included, is unaffected. The line's absence is not a statement that
+retry, and the server logs one warning. It is also left out when the two lookups
+together take more than 12 seconds: the answer waits no longer for it, the
+server logs one `info` line, and an answer that still arrives is kept for the
+next call. The rest of the section, the NOAA failure line included, is
+unaffected. The line's absence is not a statement that
 the county is free of drought. See
 [US Drought Monitor line](TOOLS.md#us-drought-monitor-line).
 
@@ -396,7 +399,10 @@ left out with no message when the SNOTEL site list or the site's data cannot be
 fetched or read: a timeout, a refused or oversize answer, a body of the wrong
 shape, no data for the site, or a snow water equivalent in an unknown unit.
 There is no retry, a failed request is not cached, and the server logs one
-warning that carries no coordinate, site id or site name. A snow depth in an
+warning that carries no coordinate, site id or site name. The section is also
+left out when the two requests together take more than 12 seconds: the answer
+waits no longer for it, the server logs one `info` line, and an answer that still
+arrives is kept for the next call. A snow depth in an
 unknown unit drops only the depth, with its own warning. The rest of the
 response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.

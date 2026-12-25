@@ -74,7 +74,8 @@ export const SNOTEL_RADIUS_KM = 25;
 export const SNOTEL_WINDOW_DAYS = 8;
 /**
  * The longest wait for the section: its two requests run one after the other. Measured 2026-12-25 over four cold
- * pairs (site list plus one site's data): 1.6 to 2.1 s.
+ * pairs (site list plus one site's data): 1.6 to 2.1 s. One call through the built server 15 minutes later took
+ * 11.4 s, so a slow but good answer can come close to this limit.
  */
 export const SNOWPACK_SECTION_WAIT_MS = 12_000;
 /** Measured extremes (lat 32.92-70.28, lon -164.92 to -103.79) plus about 1.5 degrees. A request gate only. */
