@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.107.1 (Production Ready)
+- **Version:** 1.108.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -741,15 +741,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.107.1 — Production Ready ✅
-- **Test Coverage:** 29,627 tests, 100% pass rate
+- **Version:** 1.108.0 — Production Ready ✅
+- **Test Coverage:** 30,407 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.108.0:** Official warnings for Cameroon and Egypt, fewer green checks that the source cannot back, and no long wait for a slow snow or drought server
 - **New in v1.107.1:** Warnings for Iceland are shown again: its met office marks every warning as an all-clear, and the server left them out
 - **New in v1.107.0:** The lightning safety level always looks at the last 30 minutes and 50 km, and the feed comes back by itself after a refused connection
-- **New in v1.106.0:** Lightning no longer says SAFE for ground the feed refused to cover, a note when no Canadian river gauge was read, and a safer saved-locations file
 
 ## Useful References
 
@@ -773,7 +773,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-25 (v1.107.1)
+**Last Updated:** 2026-12-25 (v1.108.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
