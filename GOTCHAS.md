@@ -11681,7 +11681,7 @@ refusal had kept the feed down until a restart.
 
 **Trigger:** you read a position, or any other scalar, from an Environment Agency station; or you sort by a computed distance.
 
-**Rule:** read the position through `stationDistanceKm` (`src/utils/eaGauges.ts`). Never pair `lat[i]` with `long[i]`: each array has its own order. More generally, a comparator must never receive `NaN`: `?? Infinity` does not catch it. `calculateDistance` itself gives `NaN` at some exact antipodes (rounding), so check a computed distance with `Number.isFinite`.
+**Rule:** read the position through `stationDistanceKm` (`src/utils/eaGauges.ts`). Never pair `lat[i]` with `long[i]`: each array has its own order. More generally, a comparator must never receive `NaN`: `?? Infinity` does not catch it. `calculateDistance` gave `NaN` at some exact antipodes (rounding) until 2026-12-25; it still does for a position that is not finite, so check a computed distance with `Number.isFinite`.
 
 **Why:** two rows in 3,622 are arrays, where one record joins two sites. The type said `number` and `!= null` let them through. The distance was `NaN`, and one `NaN` put the whole list out of order, so gauges far from it were named as nearest.
 
@@ -12426,13 +12426,29 @@ Node 26 too before a release push (a `node:26` container with the checkout mount
 
 **Trigger:** A verdict, band or all-clear computed from a list that a request parameter (radius, window, limit, minimum) has cut.
 
-**Rule:** Give the verdict its own scope, never narrower than what its words claim, and let the parameter shape the list only. Everything the verdict rests on goes with it: the upstream query, the coverage and the failure check. When the verdict comes from something that the list leaves out, name it. To cut the list, compare in the same way as the source of the list: the same number, not a `Date` made from it (a `Date` drops the fraction of a millisecond), and only on the limit that is really narrower.
+**Rule:** Give the verdict its own scope, never narrower than what its words claim, and let the parameter shape the list only. Everything the verdict rests on goes with it: the upstream query, the coverage and the failure check. When the verdict comes from something that the list leaves out, name it. To cut the list, compare in the same way as the source of the list: the same number, not a `Date` made from it (a `Date` drops the fraction of a millisecond), and only on the limit that is really narrower. A limit that equals the band's edge must also use the printed number: with a radius of exactly 50, a strike at 50.04 km was cut, although it prints as 50.0 km and is ELEVATED (lightning-reader-faults, 2026-12-25).
 
 **Why:** `get_lightning_activity` with `timeWindow: 5` said SAFE with a strike 3 km away and 6 minutes ago, and with `radius: 2` it did not even listen for it. The usual advice is to wait 30 minutes after the last thunder, and the ELEVATED band ends at 50 km.
 
 **Verify:** `npx vitest run tests/unit/lightning-level-scope.test.ts tests/unit/lightning-level-scope-service.test.ts`. Set `SAFETY_LOOKBACK_MINUTES` to 5, or let the circle be the radius: both files must go red.
 
 **Evidence:** 2026-12-25, lightning-recent-strikes; the cutoff is plan review `codex-R1`. Relates to G309.
+
+**Status:** Active.
+
+---
+
+## G369 — Rounding a value for its label can change which row wins a tie
+
+**Trigger:** A selector asks a display helper whether a row has a label, and the helper starts to make labels from the rounded number.
+
+**Rule:** Check every caller before you change the helper. Decide the choice on the raw value and on what the publisher sent, and use the rounded number for the words only.
+
+**Why:** In `restOfTodayKp`, on a tie, a row with storm words wins over an earlier row without. With words from the rounded number, an earlier Kp of 4.996 gets G1 of its own, so a later row at 4.996 with a published G2 no longer wins, and the answer names a lower storm level.
+
+**Verify:** `npx vitest run tests/unit/space-weather.test.ts -t 'wins a tie'`. Put the test on `gWordsForRow` back in the tie clause: it must go red.
+
+**Evidence:** 2026-12-25, lightning-reader-faults, plan review `codex-R1`. Relates to G13 and G69.
 
 **Status:** Active.
 
