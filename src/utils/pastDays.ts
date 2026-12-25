@@ -10,7 +10,9 @@
  * the line a forecast renders when the cut left it short. `hasReusableTimeAxes`
  * is the write-side check that a body's time axes can be cut at all, and
  * `localHourOf` gives the running local hour, where the air-quality forecast and
- * the hourly forecast start.
+ * the hourly forecast start. A local date or hour is read in the zone's present
+ * rules, also where Node's zone data is older (`presentZone`); the version of
+ * that data is all that the module reads from its process.
  *
  * Both instants come from this computer's clock, so a clock that is wrong by a
  * fixed amount moves the cut by that amount and never removes a run of good
@@ -19,6 +21,7 @@
  */
 
 import { DateTime, IANAZone } from 'luxon';
+import { presentZone } from './zoneRules.js';
 
 /** A body with optional `daily` and `hourly` blocks; each holds a `time` array. */
 export interface PastDaysBody {
@@ -60,7 +63,7 @@ export function addCalendarDays(date: string, days: number): string | undefined 
 export function localDateOf(ms: number | undefined, timezone: unknown): string | undefined {
   if (ms === undefined || !Number.isFinite(ms)) return undefined;
   if (typeof timezone !== 'string' || timezone === '') return undefined;
-  const at = DateTime.fromMillis(ms, { zone: timezone });
+  const at = DateTime.fromMillis(ms, { zone: presentZone(timezone, ms, process.versions.tz) });
   return at.isValid ? at.toISODate() ?? undefined : undefined;
 }
 
@@ -72,7 +75,7 @@ export function localDateOf(ms: number | undefined, timezone: unknown): string |
 export function localHourOf(ms: number | undefined, timezone: unknown): string | undefined {
   if (ms === undefined || !Number.isFinite(ms)) return undefined;
   if (typeof timezone !== 'string' || !IANAZone.isValidZone(timezone)) return undefined;
-  const at = DateTime.fromMillis(ms, { zone: timezone });
+  const at = DateTime.fromMillis(ms, { zone: presentZone(timezone, ms, process.versions.tz) });
   return at.isValid ? at.toISO()?.slice(0, 13) : undefined;
 }
 

@@ -325,10 +325,11 @@ export function isCompleteNormalsResponse(response: unknown): boolean {
  * The normals table's kind for the archive table store (structurally an
  * `ArchiveTableKind<NormalsTable>`). Bump `version` whenever the 1991-2020
  * request or the table shape changes, so stale files on disk are not read.
+ * Version 1 counted UTC days; version 2 counts days in the standard time of the place.
  */
 export const NORMALS_TABLE_KIND = {
   name: 'normals',
-  version: 1,
+  version: 2,
   isValid: isNormalsTable
 } as const;
 

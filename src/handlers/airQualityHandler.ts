@@ -36,6 +36,7 @@ import { buildAqhiSection } from './aqhiSection.js';
 import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAirSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
+import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
@@ -565,10 +566,12 @@ function formatAirQuality(
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
     output += formatHourlyForecast(
-      data.hourly,
+      hoursOnPlaceClock(data.hourly, data.utc_offset_seconds, data.timezone, process.versions.tz),
       useUSAQI,
       current.time,
-      localHourOf(nowMs, data.timezone),
+      nowMs,
+      data.utc_offset_seconds,
+      data.timezone,
       primaryIsUs,
       data.pastDaysDropped
     );
@@ -657,10 +660,12 @@ function midnightNote(times: string[], shown: number, pastDaysDropped: number | 
   return pastMidnightLine(pastDaysDropped, left, days);
 }
 
+const NO_AQI_FORECAST = '*No AQI forecast data available for this location.*\n';
+
 /**
  * Format the hourly AQI forecast grouped by local calendar day, with 6-hour
- * period ranges inside each day. The first hour is the running local hour
- * (`clockHour`), or the reading's hour when that is later or when the clock's
+ * period ranges inside each day. The labels are on the clock of the place already (`hoursOnPlaceClock`). The first hour is the running local hour,
+ * or the reading's hour when that is later or when the clock's
  * hour is not in the series. Open-Meteo returns location-local ISO timestamps
  * ("YYYY-MM-DDTHH:mm" with timezone=auto), so dates and hours are read
  * directly from the strings instead of being parsed through the server's
@@ -675,25 +680,32 @@ function midnightNote(times: string[], shown: number, pastDaysDropped: number | 
  * note line directly under the heading says which part fell back.
  */
 function formatHourlyForecast(
-  hourly: OpenMeteoAirQualityHourlyData,
+  placeHours: PlaceHours<OpenMeteoAirQualityHourlyData>,
   useUSAQI: boolean,
   currentTime: string,
-  clockHour: string | undefined,
+  nowMs: number,
+  offsetSeconds: unknown,
+  timezone: unknown,
   primaryIsUs: boolean,
   pastDaysDropped?: number
 ): string {
+  const hourly = placeHours.block;
   const times = hourly.time;
   let output = '';
 
-  // Skip hours before the reading. ISO local timestamps compare lexicographically.
+  // Skip hours before the reading. ISO local timestamps compare lexicographically. Over a clock change the instants
+  // decide: the reading stands in the offset of the answer, and one hour comes twice.
+  const clockHour = localHourOf(nowMs, timezone);
   const nowHour = currentTime.slice(0, 13);
-  let startIdx = times.findIndex((t) => t.slice(0, 13) >= nowHour);
-  if (startIdx === -1) {
-    startIdx = 0;
-  }
+  const readingMs = typeof offsetSeconds === 'number' ? Date.parse(`${currentTime}Z`) - offsetSeconds * 1000 : NaN;
+  let startIdx = firstHourNotOver(placeHours, readingMs, localHourOf(readingMs, timezone))
+    ?? Math.max(0, times.findIndex((t) => t.slice(0, 13) >= nowHour));
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
   // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
-  if (clockHour !== undefined && clockHour > nowHour) {
+  const notOver = firstHourNotOver(placeHours, nowMs, clockHour);
+  if (notOver !== undefined) {
+    startIdx = Math.max(startIdx, notOver);
+  } else if (clockHour !== undefined && clockHour > nowHour) {
     const clockIdx = times.findIndex((t) => typeof t === 'string' && t.slice(0, 13) === clockHour);
     startIdx = Math.max(startIdx, clockIdx);
   }
@@ -731,7 +743,7 @@ function formatHourlyForecast(
     lastIdx--;
   }
   if (lastIdx < startIdx) {
-    return `*No AQI forecast data available for this location.*\n`;
+    return NO_AQI_FORECAST;
   }
 
   // Group remaining hourly indices by local calendar date

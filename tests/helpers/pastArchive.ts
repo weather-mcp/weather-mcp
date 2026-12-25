@@ -4,7 +4,7 @@
  * wrong value. It knows `auto` (the offset is given), `GMT` and `GMT±H[:MM]`, and lists of periods.
  */
 import { vi } from 'vitest';
-import { guessTimezoneFromCoords } from '../../src/utils/timezone.js';
+import { zoneNameFromCoords } from '../../src/utils/timezone.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 
 const HOUR = 3_600_000;
@@ -76,7 +76,7 @@ export function archiveService(auto = 0, zone?: string) {
   const request = vi.fn(async (_path: string, params: Params): Promise<unknown> => answerTo(params, auto));
   const zoneRequest = vi.fn(async (_path: string, params: Params): Promise<unknown> => ({
     ...(answerTo(params, auto) as object),
-    timezone: zone ?? guessTimezoneFromCoords(Number(params.latitude), Number(params.longitude)),
+    timezone: zone ?? zoneNameFromCoords(Number(params.latitude), Number(params.longitude)),
   }));
   (service as unknown as { makeRequest: unknown }).makeRequest = (path: string, params: Params): Promise<unknown> =>
     (params.daily === 'temperature_2m_max' ? zoneRequest : request)(path, params);

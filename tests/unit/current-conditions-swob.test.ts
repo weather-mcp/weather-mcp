@@ -56,6 +56,7 @@ import type { SavedLocation } from '../../src/types/savedLocations.js';
 import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { logger } from '../../src/utils/logger.js';
 import { parseSwobRows, type SwobRow } from '../../src/utils/swobReadings.js';
+import { presentZone } from '../../src/utils/zoneRules.js';
 import { nominatimWithMock } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
@@ -91,12 +92,15 @@ const NOTES = [
 ];
 
 /**
- * The station's 22:00Z report in Banff's own zone, from the runtime's time zone data. Alberta's rules
- * changed in 2026, so Node builds disagree about this hour and its label (G259). The layout is pinned in
+ * The station's 22:00Z report in Banff's own zone. Alberta's rules changed in 2026, so an old Node reads the
+ * offset in force and prints `GMT-6`, and Node builds disagree about the label (G259). The layout is pinned in
  * `swob-readings.test.ts`, in a zone with fixed rules.
  */
 function banffTime(format: string): string {
-  return DateTime.fromISO('2026-12-13T22:00:00Z', { zone: 'America/Edmonton', locale: 'en-US' }).toFormat(format);
+  return DateTime.fromISO('2026-12-13T22:00:00Z', {
+    zone: presentZone('America/Edmonton', NOW, process.versions.tz),
+    locale: 'en-US',
+  }).toFormat(format);
 }
 
 /** `units: metric` brings the 24-hour clock with it. */

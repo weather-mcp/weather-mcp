@@ -46,6 +46,8 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
+import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
+import { isReadable } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -80,6 +82,7 @@ import {
   hasWinterWeather
 } from '../utils/snow.js';
 import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords, readableTimezone } from '../utils/timezone.js';
+import { presentZone } from '../utils/zoneRules.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
@@ -135,6 +138,7 @@ import {
   bandForQuarter,
   hourlyProbabilities,
   liveQuarterIndices,
+  quarterEpochMs,
 } from '../utils/nowcast.js';
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
@@ -1211,23 +1215,34 @@ async function formatMinutelyNowcast(
 
   const { label, cadence } = NOWCAST_MODELS[model];
   const shortName = label.split(' ')[0];
-  const zoneName = DateTime.fromMillis(nowMs, { zone: timezone }).offsetNameShort ?? timezone;
-  const timeLabel = (iso: string): string => formatLuxonTime(DateTime.fromISO(iso, { zone: timezone }), prefs);
+  const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
+  // Quarters stand in the full offset of the answer, so each is an instant, printed on the clock of that instant.
+  const instantOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
+  const zoneAt = zoneOfAnswer(offset, timezone, instantOf(live[0]), instantOf(live[live.length - 1]), process.versions.tz);
+  const timeLabel = (index: number): string => formatLuxonTime(
+    zoneAt
+      ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
+      : DateTime.fromISO(times[index], { zone: timezone }),
+    prefs
+  );
+  const lastMs = instantOf(live[live.length - 1]);
+  const lastName = zoneAt ? DateTime.fromMillis(lastMs, { zone: zoneAt(lastMs) }).offsetNameShort ?? zoneName : zoneName;
+  const zoneNames = lastName === zoneName ? zoneName : `${zoneName}, then ${lastName}`;
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
   output += `**Model:** ${label} via Open-Meteo — ${cadence}\n`;
-  output += `*Next 2 hours in 15-minute steps, local time (${zoneName}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
+  output += `*Next 2 hours in 15-minute steps, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
   output += '| Time | Precipitation |\n';
   output += '|------|---------------|\n';
   live.forEach((index, row) => {
-    output += `| ${timeLabel(times[index])} | ${bands[row] ?? 'no data'} |\n`;
+    output += `| ${timeLabel(index)} | ${bands[row] ?? 'no data'} |\n`;
   });
   output += '\n';
 
   if (include_precipitation_probability) {
     const hourly = hourlyProbabilities(times, probability, live);
     if (hourly.length > 0) {
-      const parts = hourly.map(({ index, percent }) => `${timeLabel(times[index])}: ${percent}%`);
+      const parts = hourly.map(({ index, percent }) => `${timeLabel(index)}: ${percent}%`);
       output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
     }
   }
@@ -2307,10 +2322,12 @@ async function formatOpenMeteoForecast(
 
   if (granularity === 'hourly' && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
-    const hourly = forecast.hourly;
+    const placeHours = hoursOnPlaceClock(forecast.hourly, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz);
+    const hourly = placeHours.block;
     // The list starts at the running local hour, and the cap counts from there.
-    const clockHour = localHourOf(Date.now(), forecast.timezone);
-    const start = firstHourIndex(hourly.time, clockHour);
+    const nowMs = Date.now();
+    const clockHour = localHourOf(nowMs, forecast.timezone);
+    const start = firstHourNotOver(placeHours, nowMs, clockHour) ?? firstHourIndex(hourly.time, clockHour);
     // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
     // for are never listed, so a value there keeps none.
     const listEnd = Math.min(hourly.time.length, start + days * 24);
@@ -2324,18 +2341,23 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
-    output += pressureTrendLines(hourly.time, hourly.pressure_msl, start, prefs);
+    output += pressureTrendLines(placeHours.sourceTime, hourly.pressure_msl, start, prefs);
     const visibilityLines = Array.from({ length: numHours }, (_, row) =>
       poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
     for (let i = start; i < start + numHours; i++) {
-      // A zone name nobody can read makes `formatInTimezone` throw; the time is already the place's own.
-      const heading = clockHour === undefined
+      // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
+      // clock change that no longer happens. A zone name nobody can read makes `formatInTimezone` throw.
+      const heading = !isCalendarDate(hourly.time[i])
+        ? 'Time not given'
+        : clockHour === undefined || isReadable(hourly.time[i], 'YYYY-MM-DDTHH:MM')
         ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
         : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
-      output += `## ${heading}\n`;
+      // The hour that comes twice names its zone: 1:00 AM MDT, then 1:00 AM MST.
+      const zoneName = placeHours.corrected?.zoneNames[i];
+      output += `## ${heading}${zoneName ? ` ${zoneName}` : ''}\n`;
 
       const temperature = hourly.temperature_2m?.[i];
       if (temperature != null) {
@@ -2411,7 +2433,17 @@ async function formatOpenMeteoForecast(
     );
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
+    output += clockChangeLine(dates.slice(0, numDays), forecast.utc_offset_seconds, forecast.timezone, process.versions.tz, true);
+    // Printed in the zone of the place: for the zone `UTC` Luxon puts another space (U+202F) before AM and PM.
+    const sunTime = (time: string): DateTime => DateTime.fromISO(
+      sunOnPlaceClock(time, dates, forecast.utc_offset_seconds, forecast.timezone, process.versions.tz),
+      { zone: timezone }
+    );
 
+    // The moon and twilight times are instants, so they need the zone's present rules (`zoneRules.ts`), taken at
+    // noon of the day. The sun times beside them come from Open-Meteo as wall clock.
+    const astronomyZone = (date: string): string =>
+      presentZone(timezone, DateTime.fromISO(`${date}T12:00`, { zone: timezone }).toMillis(), process.versions.tz);
     let astronomyIncomplete = false;
     for (let i = 0; i < numDays; i++) {
       // Open-Meteo returns location-local naive timestamps; parse directly in the
@@ -2447,18 +2479,19 @@ async function formatOpenMeteoForecast(
         output += noSunTimes;
       }
       if (noSunTimes === null && daily.sunrise?.[i]) {
-        const sunrise = DateTime.fromISO(daily.sunrise[i], { zone: timezone });
+        const sunrise = sunTime(daily.sunrise[i]);
         output += `**Sunrise:** ${formatLuxonTime(sunrise, prefs)}\n`;
       }
 
       if (noSunTimes === null && daily.sunset?.[i]) {
-        const sunset = DateTime.fromISO(daily.sunset[i], { zone: timezone });
+        const sunset = sunTime(daily.sunset[i]);
         output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
       }
 
       // Astronomy block: moon phase/rise/set and twilight, right after the sun lines
       if (include_astronomy) {
-        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, dt), prefs));
+        const localDay = DateTime.fromISO(dates[i], { zone: astronomyZone(dates[i]) });
+        const day = astronomyText(() => formatAstronomyBlock(computeDayAstronomy(latitude, longitude, localDay), prefs));
         output += day ?? '';
         astronomyIncomplete ||= day === null;
       }
@@ -2520,8 +2553,9 @@ async function formatOpenMeteoForecast(
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
-      const firstDay = DateTime.fromISO(dates[0], { zone: timezone });
-      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), timezone));
+      const firstZone = astronomyZone(dates[0]);
+      const firstDay = DateTime.fromISO(dates[0], { zone: firstZone });
+      const quarters = astronomyText(() => formatNextQuarters(nextMoonQuarters(firstDay), firstZone));
       output += quarters === null ? '' : `${quarters}\n`;
       output += astronomyIncomplete || quarters === null ? ASTRONOMY_INCOMPLETE_LINE : '';
     }
@@ -2908,6 +2942,7 @@ async function formatModelComparisonForecast(
   output += `**Models compared:** ${comparedModels.map(m => MODEL_LONG_NAMES[m] ?? m).join(', ')}\n`;
   output += `**Reference:** Open-Meteo best_match blend\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
+  output += clockChangeLine(comparison.days.map(day => day.date), response.utc_offset_seconds, response.timezone, process.versions.tz, false);
 
   // Never trust the HTTP 200 — a model can return all-null arrays at a given
   // location (live-verified), and silently comparing four models under a
@@ -3192,6 +3227,7 @@ async function formatEnsembleSpreadForecast(
   // a live run can publish a different number than the documentation does.
   output += `**Model:** ${ENSEMBLE_MODEL_LABEL} — ${spread.memberCount} perturbed members + control run\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
+  output += clockChangeLine(spread.days.map(day => day.date), response.utc_offset_seconds, response.timezone, process.versions.tz, false);
 
   const withDate = spread.days.length > WEEKDAY_ONLY_MAX_DAYS;
   output += ensembleOverallLine(spread, timezone, tempU, withDate);

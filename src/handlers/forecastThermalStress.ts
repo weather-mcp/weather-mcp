@@ -56,6 +56,7 @@ import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { finiteOrNull } from '../utils/finiteSample.js';
+import { hoursOnPlaceClock } from '../utils/answerClock.js';
 
 const FROSTBITE_MARK = '🥶 **Frostbite risk';
 
@@ -207,7 +208,7 @@ export async function resolveForecastThermalStress(
       });
     }
     const n = Math.min(hourly.time.length, maxEntries);
-    const series: ThermalHourSeries = {
+    const sourceSeries: ThermalHourSeries = {
       time: hourly.time.slice(0, n),
       temperatureF: (hourly.temperature_2m ?? []).slice(0, n),
       relativeHumidity: (hourly.relative_humidity_2m ?? []).slice(0, n),
@@ -216,8 +217,14 @@ export async function resolveForecastThermalStress(
       cloudCover: (hourly.cloud_cover ?? []).slice(0, n),
     };
 
-    const peaks = pickDailyThermalPeaks(series, passing, DisplayThresholds.temperature.showHeatIndex);
-    for (const date of passing) {
+    // This answer has an offset of its own: it can have been stored on the other side of a clock change.
+    const placeHours = hoursOnPlaceClock(sourceSeries, hours.utc_offset_seconds, hours.timezone, process.versions.tz);
+    // Then the last hour of a day of the source can be the next local day, so every shown day is looked at. No hour of
+    // a day that fails the gates can reach a band.
+    const dates = placeHours.block === sourceSeries ? passing : daily.time.slice(0, count);
+
+    const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
+    for (const date of dates) {
       const peak = peaks.get(date);
       if (!peak) continue;
       // Cold before heat: the current-conditions order.

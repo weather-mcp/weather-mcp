@@ -9,6 +9,7 @@ import { DateTime } from 'luxon';
 import type { UnitPreferences } from '../config/units.js';
 import { displayValue } from './displayBanding.js';
 import { finiteSampleAt } from './finiteSample.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
 import { metersToFeet } from './units.js';
 
 /** From this depth the model shows permanent ice, not a snow depth that a reader means. Our limit. */
@@ -109,7 +110,7 @@ export function renderSnowAndFreezingLevelByDay(
 }
 
 function dateText(time: unknown): string | undefined {
-  return typeof time === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(time) ? time.slice(0, 10) : undefined;
+  return typeof time === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(time) && isCalendarDate(time.slice(0, 10)) ? time.slice(0, 10) : undefined;
 }
 
 /** Read and printed in UTC, so the process time zone cannot move the day. */

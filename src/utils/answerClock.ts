@@ -1,0 +1,187 @@
+/**
+ * The clock of the place for an Open-Meteo answer that is printed in one UTC offset.
+ *
+ * Open-Meteo gives a whole forecast in the offset of the moment it is asked. The parts of an answer do not move by
+ * the same amount (measured on 2026-12-25): **hourly rows move by the whole hours of the offset, cut toward zero;
+ * 15-minute rows, `current.time`, sunrise and sunset move by the full offset.** So an hourly label is wrong after a
+ * clock change inside the range, and in a place such as India (UTC+5:30) it is 30 minutes early on every day.
+ *
+ * Every reader of a forecast's `hourly.time` that prints it goes through `hoursOnPlaceClock`. The stored answer keeps
+ * the labels of the source; the correction is made at each read.
+ *
+ * All of it rests on one test, `zoneOfAnswer`: the offset of the answer must be one that the zone has at the start or
+ * at the end of the range, or had a day before its start. If it is not, the source and Node's zone data disagree about
+ * the clock there, and the labels of the source stay. Pure: no I/O, no logger, no clock read. The version of Node's
+ * zone data (`process.versions.tz`) is an argument.
+ */
+
+import { DateTime, IANAZone } from 'luxon';
+import { dayHours, isOnClockOf } from './pastClock.js';
+import { formatWallClockDate } from './timezone.js';
+import { isReadable } from './unfinishedDay.js';
+import { presentZone } from './zoneRules.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** The hourly rows of an answer on the clock of the place. */
+export interface PlaceHours<T> {
+  /** The block with its new labels, or **the same object** when no label changes. */
+  block: T;
+  /** The labels of the source for the rows of `block`. No clock change is in them. */
+  sourceTime: readonly string[];
+  /** Only where a label changes or a wall clock comes twice: the instant of each row, and the zone's short name (`MDT`) where the wall clock comes twice, else `''`. */
+  corrected?: { instants: readonly number[]; zoneNames: readonly string[] };
+}
+
+/** `2027-03-14T03:00` as the instant that it would be in UTC. NaN when it cannot be read. */
+function readAsUtc(label: unknown): number {
+  return isReadable(label, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${label}Z`) : NaN;
+}
+
+/** The wall clock at an instant, as `2027-03-14T03:00`. */
+function wallClock(ms: number, zone: string): string {
+  return new Date(ms + IANAZone.create(zone).offset(ms) * 60_000).toISOString().slice(0, 16);
+}
+
+/**
+ * The zone to read the clock in at an instant, for an answer in one offset whose range is `firstMs` to `lastMs`.
+ * It is asked for each instant, because a corrected rule can end inside the range (Havana, 7 November 2027).
+ * `undefined` when the offset or the zone cannot be read, or when the offset fits the zone nowhere. The look at the
+ * day before the first instant is for a stored answer that has lost its first day at a midnight with a clock change.
+ */
+export function zoneOfAnswer(
+  offsetSeconds: unknown,
+  zone: unknown,
+  firstMs: number,
+  lastMs: number,
+  zoneData: string | undefined
+): ((ms: number) => string) | undefined {
+  if (typeof offsetSeconds !== 'number' || typeof zone !== 'string' || !IANAZone.isValidZone(zone)) return undefined;
+  if (!Number.isFinite(firstMs) || !Number.isFinite(lastMs)) return undefined;
+  const zoneAt = (ms: number): string => presentZone(zone, ms, zoneData);
+  const fits = [firstMs, lastMs, firstMs - DAY_MS].some(ms => IANAZone.create(zoneAt(ms)).offset(ms) * 60 === offsetSeconds);
+  return fits ? zoneAt : undefined;
+}
+
+/** `zoneOfAnswer` for an answer whose days are `dates`. An entry that is no date is passed over. */
+function zoneOfDays(
+  dates: readonly unknown[],
+  offsetSeconds: unknown,
+  zone: unknown,
+  zoneData: string | undefined
+): ((ms: number) => string) | undefined {
+  const known = dates.filter(date => isReadable(date, 'YYYY-MM-DD'));
+  if (known.length === 0 || typeof offsetSeconds !== 'number') return undefined;
+  const midnight = (date: string): number => Date.parse(`${date}T00:00Z`) - offsetSeconds * 1000;
+  return zoneOfAnswer(offsetSeconds, zone, midnight(known[0]), midnight(known[known.length - 1]) + DAY_MS - 1, zoneData);
+}
+
+/**
+ * The hourly rows of an answer with the labels of the clock of the place, still in the form `2027-03-14T03:00`.
+ *
+ * A row whose new date is before the first or after the last date of the answer is dropped, from every series at
+ * once. The input is never written to. The block comes back as it is when no label changes, when the labels are not
+ * whole hours in order, and when `zoneOfAnswer` has no zone.
+ */
+export function hoursOnPlaceClock<T extends { time: string[] }>(
+  block: T,
+  offsetSeconds: unknown,
+  zone: unknown,
+  zoneData: string | undefined
+): PlaceHours<T> {
+  const source = block.time;
+  const same: PlaceHours<T> = { block, sourceTime: source };
+  if (typeof offsetSeconds !== 'number' || !Array.isArray(source) || source.length === 0) return same;
+  const shift = Math.trunc(offsetSeconds / 3600) * HOUR_MS;
+  const instants = source.map(label => readAsUtc(label) - shift);
+  if (!instants.every(Number.isFinite)) return same;
+  // Whole hours that only go up: a list with an hour twice, or with minutes, is on the clock of the place already.
+  if (!source.every((label, i) => label.endsWith(':00') && (i === 0 || instants[i] > instants[i - 1]))) return same;
+  const zoneAt = zoneOfAnswer(offsetSeconds, zone, instants[0], instants[instants.length - 1], zoneData);
+  if (!zoneAt) return same;
+
+  const labels = instants.map(ms => wallClock(ms, zoneAt(ms)));
+  const zoneNames = instants.map((ms, i) => {
+    const at = DateTime.fromMillis(ms, { zone: zoneAt(ms), locale: 'en-US' });
+    // The second test is for a midnight in Havana that is read in a fixed offset, which has no hour twice.
+    const isTwice = at.getPossibleOffsets().length > 1 || labels[i - 1] === labels[i] || labels[i + 1] === labels[i];
+    return isTwice ? at.offsetNameShort ?? '' : '';
+  });
+  if (labels.every((label, i) => label === source[i])) {
+    // A list can hold one of two equal hours only: Santiago's day of the change ends with the first 11 PM.
+    return zoneNames.every(name => name === '') ? same : { ...same, corrected: { instants, zoneNames } };
+  }
+
+  const first = source[0].slice(0, 10);
+  const last = source[source.length - 1].slice(0, 10);
+  const keep = labels.map(label => label.slice(0, 10) >= first && label.slice(0, 10) <= last);
+  const kept = <V>(list: readonly V[]): V[] => list.filter((_, i) => keep[i]);
+  const out = Object.fromEntries(
+    Object.entries(block).map(([key, value]) => [key, key === 'time' ? kept(labels) : Array.isArray(value) ? kept(value) : value])
+  ) as T;
+  return { block: out, sourceTime: kept(source), corrected: { instants: kept(instants), zoneNames: kept(zoneNames) } };
+}
+
+/**
+ * The first row that is not over at `ms`: at or after the running local `hour` (`2027-03-14T23`), and less than an
+ * hour old. The label alone cannot tell the two passes of an hour that comes twice. A list that ends at 10 or
+ * 10:30 PM has no row for the last hour of its day; the answer is then its length, so that a reader does not begin
+ * again at midnight. `undefined` for a block with no `corrected`, and for a clock that is on no day of the list.
+ */
+export function firstHourNotOver(hours: PlaceHours<{ time: string[] }>, ms: number, hour: string | undefined): number | undefined {
+  const { block: { time }, corrected } = hours;
+  if (!corrected || hour === undefined) return undefined;
+  const index = time.findIndex((label, i) => label.slice(0, 13) >= hour && corrected.instants[i] > ms - HOUR_MS);
+  if (index !== -1) return index;
+  return time[time.length - 1]?.slice(0, 10) === hour.slice(0, 10) ? time.length : undefined;
+}
+
+/** A sunrise or sunset on the clock of the place. `dates` are the days of the answer. What cannot be read comes back as it is. */
+export function sunOnPlaceClock(
+  time: string,
+  dates: readonly unknown[],
+  offsetSeconds: unknown,
+  zone: unknown,
+  zoneData: string | undefined
+): string {
+  const zoneAt = zoneOfDays(dates, offsetSeconds, zone, zoneData);
+  const ms = readAsUtc(time) - Number(offsetSeconds) * 1000;
+  return zoneAt && Number.isFinite(ms) ? wallClock(ms, zoneAt(ms)) : time;
+}
+
+/** `30 minutes`, `one hour`, `2 hours`. */
+function sizeText(hours: number): string {
+  return hours < 1 ? `${hours * 60} minutes` : hours === 1 ? 'one hour' : `${hours} hours`;
+}
+
+/**
+ * The paragraph for daily values over a clock change, with its blank line, or `''` when each of the shown `dates`
+ * is the 24 hours that the source counts. Open-Meteo has no days of 23 or 25 hours.
+ */
+export function clockChangeLine(
+  dates: readonly unknown[],
+  offsetSeconds: unknown,
+  zone: unknown,
+  zoneData: string | undefined,
+  withSunTimes: boolean
+): string {
+  const zoneAt = zoneOfDays(dates, offsetSeconds, zone, zoneData);
+  if (!zoneAt || typeof offsetSeconds !== 'number') return '';
+  const shown = dates.filter(date => isReadable(date, 'YYYY-MM-DD'));
+  // The zone at the end of the day, so that the day on which a corrected rule ends is read with the rule after it.
+  const zoneOn = (date: string): string => zoneAt(Date.parse(`${date}T00:00Z`) + DAY_MS - offsetSeconds * 1000);
+  const off = shown.filter(date => !isOnClockOf(offsetSeconds / 60, date, zoneOn(date)));
+  if (off.length === 0) return '';
+
+  // The day before the first one too: a stored answer can have lost the day of the change.
+  const dayBefore = new Date(Date.parse(`${shown[0]}T00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+  const change = [dayBefore, ...shown].find(date => dayHours(date, zoneOn(date)) !== 24);
+  if (change === undefined) return '';
+  const days = !shown.includes(change) ? 'the days after it are'
+    : off.some(date => date !== change) ? 'that day and the days after it are'
+      : 'that day are';
+  return `*The clocks change at this location on ${formatWallClockDate(change)}. The source keeps one clock for all days of a ` +
+    `forecast, so the values for ${days} for 24 hours that are up to ${sizeText(Math.abs(dayHours(change, zoneOn(change)) - 24))} ` +
+    `off the local day.${withSunTimes ? ' Sunrise and sunset are in local time.' : ''}*\n\n`;
+}

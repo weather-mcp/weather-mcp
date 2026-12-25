@@ -102,7 +102,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
     service.clearCache();
   });
 
-  it('fetches the full 1991-2020 year with the three daily variables and UTC timezone', async () => {
+  it('fetches the full 1991-2020 year with the three daily variables, in the standard time of the place', async () => {
     const spy = vi
       .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockResolvedValue(buildAvailableFixture());
@@ -115,7 +115,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
     expect(params.start_date).toBe('1991-01-01');
     expect(params.end_date).toBe('2020-12-31');
     expect(params.daily).toBe(NORMALS_DAILY_PARAMS);
-    expect(params.timezone).toBe('UTC');
+    expect(params.timezone).toBe('GMT-6');
   });
 
   it('caches the table under getNormalsTableCacheKey with TTL from CacheConfig.ttl.normals', async () => {

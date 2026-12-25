@@ -423,8 +423,8 @@ describe('errors', () => {
 });
 
 describe('the first hour of a day where the zone data of this Node is too old', () => {
-  // Vancouver, Edmonton and Winnipeg stayed on summer time in 2026. The offsets given here are an hour ahead of
-  // the new rules, so that each Node, old or new, reads the day before from its own zone data (G259).
+  // Vancouver, Edmonton and Winnipeg stayed on summer time in 2026. A Node with old zone data takes the offset in
+  // force from `zoneRules.ts`, so the refusal is right on every Node (G259).
   const versions = Object.getOwnPropertyDescriptor(process, 'versions') as PropertyDescriptor;
   const withZoneData = (tz: string): void => {
     Object.defineProperty(process, 'versions', { ...versions, value: { ...process.versions, tz } });
@@ -433,17 +433,35 @@ describe('the first hour of a day where the zone data of this Node is too old', 
     Object.defineProperty(process, 'versions', versions);
   });
 
+  // The offsets given here are an hour ahead of the new rules: the refusal does not wait for the archive's.
   it.each([
-    ['Winnipeg', WINNIPEG, -14400, '2026-12-24T04:10:00Z'],
-    ['Edmonton', EDMONTON, -18000, '2026-12-24T05:10:00Z'],
-    ['Vancouver, in the US box', VANCOUVER, -21600, '2026-12-24T06:10:00Z'],
-  ])('%s: the offset of the archive decides, and the day is shown up to now', async (_name, place, auto, now) => {
+    ['Winnipeg', WINNIPEG, -14400, '2026-12-24T04:10:00Z', '-05:00'],
+    ['Edmonton', EDMONTON, -18000, '2026-12-24T05:10:00Z', '-06:00'],
+    ['Vancouver, in the US box', VANCOUVER, -21600, '2026-12-24T06:10:00Z', '-07:00'],
+  ])('%s: 50 minutes before the day begins it is refused before any request', async (_name, place, auto, now, offset) => {
     withZoneData('2026a');
     const noaa = { getHistoricalObservations: vi.fn() };
+    const archive = archiveService(auto);
+    await expect(ask(archive, now, { ...place, ...on('2026-12-24') }, noaa)).rejects.toThrow(
+      `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (${offset}).`
+    );
+    expect(archive.request).not.toHaveBeenCalled();
+    expect(archive.zoneRequest).not.toHaveBeenCalled();
+    expect(noaa.getHistoricalObservations).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Winnipeg', WINNIPEG, -18000, '2026-12-24T05:10:00Z'],
+    ['Edmonton', EDMONTON, -21600, '2026-12-24T06:10:00Z'],
+    ['Vancouver, in the US box', VANCOUVER, -25200, '2026-12-24T07:10:00Z'],
+  ])('%s: the first ten minutes of the day are shown up to now', async (_name, place, auto, now) => {
+    withZoneData('2026a');
+    const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
     const text = await ask(archiveService(auto), now, { ...place, ...on('2026-12-24') }, noaa);
     expect(rows(text)).toEqual([['Dec 24, 2026, 12:00 AM', valueAt(now)]]);
     expect(text).toContain('it is 12:10 AM there');
-    expect(noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    // Vancouver is in the US box, so its new day is asked of NOAA first.
+    expect(noaa.getHistoricalObservations).toHaveBeenCalledTimes(place === VANCOUVER ? 1 : 0);
   });
 
   it('is refused when the archive has the day before too', async () => {

@@ -2,6 +2,7 @@
  * Handler for get_historical_weather tool
  */
 
+import { DateTime } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -38,17 +39,19 @@ import {
   dropOpenDays,
   hoursOfDate,
   keepLocalDays,
-  knowsRulesOf,
   localLabel,
   openDayNote,
   planPastRequest,
   type PastRequest,
 } from '../utils/pastClock.js';
+import { knowsRulesOf } from '../utils/zoneRules.js';
 import {
   formatNamedDateTimeInZone,
   formatWallClockDate,
   formatWallClockDateTime,
   guessTimezoneFromCoords,
+  libraryZoneFromCoords,
+  zoneNameFromCoords,
   localDateOf,
   startOfLocalDay,
   startOfNextLocalDay,
@@ -217,8 +220,8 @@ export async function handleGetHistoricalWeather(
   const notBegunError = (today: string, zone: string): CallerInputError => new CallerInputError(
     `Start date (${quoteCallerValue(start_date)}) cannot be in the future. The current date at this location is ${today} (${zone}).`
   );
-  // Not for a zone whose present rules this Node does not know: its date can be a day behind for an hour after
-  // midnight. The archive's own offset then decides, in the late refusal below.
+  // `placeZone` has the present rules, so this refusal is right on an old Node too. `knowsRulesOf` still guards a
+  // zone whose correction has not begun: there the archive's own offset decides, in the late refusal below.
   const placeDate = localDateOf(routingNow, placeZone);
   if (start_date.split('T')[0] > placeDate && knowsRulesOf(placeZone, process.versions.tz)) {
     throw notBegunError(placeDate, placeZone);
@@ -322,13 +325,24 @@ export async function handleGetHistoricalWeather(
         // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
         // the request, its cache key and the text are as ever, when the whole range has today's offset.
         // Our zone can be a wrong one near a border, so only the zone that the archive names moves a range to
-        // another clock. With no usable name the archive's own labels stay.
+        // another clock. With no usable name the archive's own labels stay. The zone name decides here, never the
+        // fixed offset that `placeZone` can be: an offset would hide a clock change in the range.
         const planIn = (zone: string): PastRequest =>
           planPastRequest(firstDate, lastDate, zone, routingNow.getTime(), useHourly, process.versions.tz);
-        const archiveZone = planIn(placeZone).form === 'today'
-          ? undefined
-          : await openMeteoService.getArchiveZone(latitude, longitude, firstDate);
-        const plan: PastRequest = archiveZone === undefined ? { form: 'today' } : planIn(archiveZone);
+        // Where the server corrects the zone of the library, the archive can still have that zone, with a clock
+        // change that ours does not have (Aysén in Chile): then it is asked too.
+        const ourZone = zoneNameFromCoords(latitude, longitude);
+        const libraryZone = libraryZoneFromCoords(latitude, longitude);
+        const oursIsToday = planIn(ourZone).form === 'today';
+        const askArchive = !oursIsToday ||
+          (libraryZone !== undefined && libraryZone !== ourZone && planIn(libraryZone).form !== 'today');
+        const archiveZone = askArchive
+          ? await openMeteoService.getArchiveZone(latitude, longitude, firstDate)
+          : undefined;
+        // With our zone unchanged in the range and the archive on the same offset today, its own labels are right.
+        const labelsAreOurs = oursIsToday && archiveZone !== undefined &&
+          DateTime.fromJSDate(routingNow, { zone: archiveZone }).offset === DateTime.fromJSDate(routingNow, { zone: ourZone }).offset;
+        const plan: PastRequest = archiveZone === undefined || labelsAreOurs ? { form: 'today' } : planIn(archiveZone);
         // The zone of all that the changed form prints. Without a name the plan is `today`, which does not read it.
         const rangeZone = archiveZone ?? placeZone;
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
@@ -730,7 +744,7 @@ export async function handleGetHistoricalWeather(
           output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
         }
 
-        // The type check upstream lets an overflowing JSON number (1e400) through as Infinity.
+        // `readableObservation` has removed a number that is not finite (1e400); this is the second guard.
         if (props.relativeHumidity?.value != null && Number.isFinite(props.relativeHumidity.value)) {
           output += `- **Humidity:** ${Math.round(props.relativeHumidity.value)}%\n`;
         }

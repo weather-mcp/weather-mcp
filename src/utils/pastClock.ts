@@ -13,6 +13,7 @@ import type { OpenMeteoDailyData, OpenMeteoHistoricalResponse } from '../types/o
 import { finiteSampleAt } from './finiteSample.js';
 import { formatWallClockDate } from './timezone.js';
 import { UNREADABLE_TIMES, isReadable } from './unfinishedDay.js';
+import { knowsRulesOf } from './zoneRules.js';
 
 /** Consecutive dates that began in the same offset, both ends included. */
 export interface PastPeriod {
@@ -45,29 +46,6 @@ export const ANSWER_MISMATCH =
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-
-/**
- * The zones whose rules changed not long ago, and the first zone data that knows it. A Node carries the data of
- * its build, and one that supports this server can be older. The archive's own offset is right there, so such a
- * Node must not replace it with its own. Vancouver, Edmonton and Winnipeg stayed on summer time after
- * 1 November 2026, Morocco went to UTC in September 2026, Paraguay stayed on summer time from March 2025.
- */
-const ZONE_DATA_NEEDED: Readonly<Record<string, string>> = {
-  'America/Vancouver': '2026e',
-  'America/Edmonton': '2026e',
-  'America/Yellowknife': '2026e',
-  'America/Inuvik': '2026e',
-  'America/Winnipeg': '2026e',
-  'Africa/Casablanca': '2026e',
-  'Africa/El_Aaiun': '2026e',
-  'America/Asuncion': '2025a',
-};
-
-/** Whether zone data of this version (`process.versions.tz`, `2026a`) has the present rules of the zone. */
-export function knowsRulesOf(zone: string, zoneData: string | undefined): boolean {
-  const needed = Object.hasOwn(ZONE_DATA_NEEDED, zone) ? ZONE_DATA_NEEDED[zone] : undefined;
-  return needed === undefined || (zoneData !== undefined && /^\d{4}[a-z]$/.test(zoneData) && zoneData >= needed);
-}
 
 /** Every calendar date from `startDate` to `endDate` (`YYYY-MM-DD`), both included. */
 function datesBetween(startDate: string, endDate: string): string[] {
@@ -116,7 +94,7 @@ function dayEnd(date: string, zone: string): number {
 }
 
 /** The length of a local day in hours, to a quarter of an hour. */
-function dayHours(date: string, zone: string): number {
+export function dayHours(date: string, zone: string): number {
   return Math.round((dayEnd(date, zone) - dayStart(date, zone)) / (HOUR_MS / 4)) / 4;
 }
 
@@ -125,7 +103,7 @@ function dayHours(date: string, zone: string): number {
  * there. The length finds every change, also on a date with two midnights, and on one with none (Santiago,
  * 6 September 2026: the same offset at both ends, and 23 hours).
  */
-function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
+export function isOnClockOf(nowOffset: number, date: string, zone: string): boolean {
   if (!existed(date, zone)) return false;
   const start = midnights(date, zone)[0];
   return offsetAt(start, zone) === nowOffset && dayEnd(date, zone) - start === DAY_MS;
@@ -137,6 +115,17 @@ function gmtLabel(minutes: number): string {
   const size = Math.abs(minutes);
   const rest = size % 60;
   return `GMT${minutes < 0 ? '-' : '+'}${Math.floor(size / 60)}${rest === 0 ? '' : `:${String(rest).padStart(2, '0')}`}`;
+}
+
+/**
+ * The standard time of a zone as an offset that Open-Meteo takes: the smaller offset of 1 January and 1 July 2020.
+ *
+ * For a table over closed years that is kept for ever. With a zone name the archive uses the offset of the moment it
+ * is asked, so a table made in July would differ from one made in January. 2020 is over, so every Node gives the
+ * same label.
+ */
+export function standardOffsetLabel(zone: string): string {
+  return gmtLabel(Math.min(offsetAt(Date.UTC(2020, 0, 1), zone), offsetAt(Date.UTC(2020, 6, 1), zone)));
 }
 
 /**

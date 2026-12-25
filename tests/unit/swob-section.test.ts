@@ -16,6 +16,7 @@ import { buildSwobSection, type SwobReadingsSource } from '../../src/handlers/sw
 import type { UnitPreferences } from '../../src/config/units.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import { formatSwobSection, parseSwobRows, selectSwobReading, type SwobRow } from '../../src/utils/swobReadings.js';
+import { presentZone } from '../../src/utils/zoneRules.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -75,7 +76,7 @@ function build(
 function expected(fixture: string, point: Point): string {
   const reading = selectSwobReading(rowsOf(fixture), point.latitude, point.longitude, NOW);
   if (reading === null) throw new Error('fixture has no reading at the point');
-  return formatSwobSection(reading, METRIC, 'America/Edmonton');
+  return formatSwobSection(reading, METRIC, presentZone('America/Edmonton', NOW, process.versions.tz));
 }
 
 function parked<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void } {

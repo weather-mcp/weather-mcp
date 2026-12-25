@@ -10,7 +10,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
-import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatObservationAge, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -551,7 +551,7 @@ async function formatNOAARiverConditions(
   radius = Math.max(1, Math.min(radius, 500));
 
   // Get timezone for proper time formatting
-  const timezone = guessTimezoneFromCoords(latitude, longitude);
+  const timezone = zoneNameFromCoords(latitude, longitude);
 
   let output = `# River Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -1844,6 +1844,11 @@ function formatOpenMeteoFooter(): string {
   return output;
 }
 
+/** A gauge time in the clock that the place had at that time. */
+function formatStamp(validTime: string, timezone: string): string {
+  return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)));
+}
+
 /**
  * Format detailed information for a single river gauge
  */
@@ -1880,7 +1885,7 @@ function formatGaugeDetails(
   if (gauge.status.observed && isUsableForecast(gauge.status.observed)) {
     const obs = gauge.status.observed;
     output += `### Current Conditions\n`;
-    output += `**Observed:** ${formatInTimezone(obs.validTime, timezone)}\n`;
+    output += `**Observed:** ${formatStamp(obs.validTime, timezone)}\n`;
 
     if (isRealValue(obs.primary)) {
       output += `**River Stage:** ${obs.primary.toFixed(2)} ft${trend ? `  ${formatStageTrend(trend)}` : ''}\n`;
@@ -1958,7 +1963,7 @@ function formatGaugeDetails(
   if (gauge.status.forecast && isUsableForecast(gauge.status.forecast)) {
     const forecast = gauge.status.forecast;
     output += `### Forecast\n`;
-    output += `**Valid Time:** ${formatInTimezone(forecast.validTime, timezone)}\n`;
+    output += `**Valid Time:** ${formatStamp(forecast.validTime, timezone)}\n`;
 
     if (isRealValue(forecast.primary)) {
       output += `**Forecasted Stage:** ${forecast.primary.toFixed(2)} ft\n`;
@@ -1987,7 +1992,7 @@ function formatGaugeDetails(
         const stage = point.primary as number;
         const category = gauge.flood?.categories ? deriveFloodCategory(stage, gauge.flood.categories) : null;
         const categoryClause = category ? ` ${describeFloodCategory(category).marker} ${category.toUpperCase()}` : '';
-        output += `- **${formatInTimezone(point.validTime, timezone)}:** ${stage.toFixed(2)} ft${categoryClause}\n`;
+        output += `- **${formatStamp(point.validTime, timezone)}:** ${stage.toFixed(2)} ft${categoryClause}\n`;
       }
       if (usablePoints.length > FORECAST_SERIES_CAP) {
         output += `*…${usablePoints.length - FORECAST_SERIES_CAP} more forecast points*\n`;

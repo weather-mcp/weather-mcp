@@ -32,6 +32,8 @@ describe('readableObservation', () => {
     ['empty object', {}],
     ['bare number', 5],
     ['array', [1]],
+    ['a number too large', { ...(JSON.parse('{"value":1e400}') as object), unitCode: 'wmoUnit:degC' }],
+    ['a negative one', { ...(JSON.parse('{"value":-1e400}') as object), unitCode: 'wmoUnit:degC' }],
   ];
 
   describe.each(UNIT_FIELDS)('unit-read field %s', (field) => {

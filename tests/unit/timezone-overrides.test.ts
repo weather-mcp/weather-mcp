@@ -5,7 +5,8 @@
  * design plan's measured table — never computed through the code under test (G160).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { IANAZone } from 'luxon';
 import tzLookup from 'tz-lookup';
 import { TIMEZONE_OVERRIDE_BOXES, timezoneOverrideFor } from '../../src/utils/timezoneOverrides.js';
 import { guessTimezoneFromCoords, isValidTimezone } from '../../src/utils/timezone.js';
@@ -18,11 +19,16 @@ const EXPECTED_BOXES = [
   { minLat: 65.6, maxLat: 66.0, minLon: -168.975, maxLon: -168.7, zone: 'America/Nome' },
   { minLat: 65.36, maxLat: 65.64, minLon: -170.65, maxLon: -168.98, zone: 'Asia/Anadyr' },
   { minLat: 52.5, maxLat: 53.5, minLon: -169.34, maxLon: -168.7, zone: 'America/Nome' },
+  { minLat: 46.7, maxLat: 47.2, minLon: -56.5, maxLon: -56.12, zone: 'America/Miquelon' },
+  { minLat: 76.6, maxLat: 76.9, minLon: -19.2, maxLon: -18.0, zone: 'America/Danmarkshavn' },
+  { minLat: 32.7, maxLat: 32.727, minLon: -114.66, maxLon: -114.58, zone: 'America/Phoenix' },
+  { minLat: 35.88, maxLat: 35.92, minLon: -5.36, maxLon: -5.27, zone: 'Africa/Ceuta' },
+  { minLat: -47.4, maxLat: -47.1, minLon: -72.8, maxLon: -72.4, zone: 'America/Coyhaique' },
 ] as const;
 
 describe('timezone overrides', () => {
   describe('the table matches the measured design table', () => {
-    it('has exactly the six measured boxes, bound for bound', () => {
+    it('has exactly the eleven measured boxes, bound for bound', () => {
       expect(
         TIMEZONE_OVERRIDE_BOXES.map(({ minLat, maxLat, minLon, maxLon, zone }) => ({ minLat, maxLat, minLon, maxLon, zone }))
       ).toEqual(EXPECTED_BOXES);
@@ -81,6 +87,12 @@ describe('timezone overrides', () => {
       ['Little Diomede', 65.76, -168.93, 'America/Nome'],
       ['Nikolski', 52.94, -168.86, 'America/Nome'],
       ['Samalga Island', 52.78, -169.25, 'America/Nome'],
+      ['Saint-Pierre', 46.7811, -56.1764, 'America/Miquelon'],
+      ['Miquelon', 47.1, -56.3783, 'America/Miquelon'],
+      ['Danmarkshavn', 76.7694, -18.6675, 'America/Danmarkshavn'],
+      ['Yuma', 32.7253, -114.6244, 'America/Phoenix'],
+      ['Ceuta', 35.8894, -5.3198, 'Africa/Ceuta'],
+      ['Cochrane', -47.2539, -72.5733, 'America/Coyhaique'],
     ] as const)('%s → %s', (_place, lat, lon, zone) => {
       expect(guessTimezoneFromCoords(lat, lon)).toBe(zone);
     });
@@ -95,6 +107,11 @@ describe('timezone overrides', () => {
       ['Gambell', 63.78, -171.74, 'Asia/Anadyr'],
       ['Rose Atoll', -14.55, -168.15, 'Pacific/Rarotonga'],
       ['Nikolski', 52.94, -168.86, 'America/Adak'],
+      ['Saint-Pierre', 46.7811, -56.1764, 'America/St_Johns'],
+      ['Danmarkshavn', 76.7694, -18.6675, 'America/Godthab'],
+      ['the north edge of Yuma', 32.725, -114.638, 'America/Los_Angeles'],
+      ['the east of Ceuta', 35.88, -5.331, 'Africa/Casablanca'],
+      ['Cochrane', -47.2539, -72.5733, 'America/Argentina/Rio_Gallegos'],
     ] as const)('tz-lookup alone puts %s in %s', (_place, lat, lon, zone) => {
       expect(tzLookup(lat, lon)).toBe(zone);
     });
@@ -112,10 +129,20 @@ describe('timezone overrides', () => {
       // rejected −169.5 west edge red.
       ['Hawaii–Aleutian side of Samalga Pass', 53.2, -169.49, 'America/Adak'],
       ['Unalaska', 53.88, -166.54, 'America/Nome'],
+      ['Fortune, Newfoundland', 47.0711, -55.8311, 'America/St_Johns'],
+      ['Winterhaven, California', 32.7392, -114.6347, 'America/Los_Angeles'],
+      ['the Greenland coast south of Danmarkshavn', 76.5, -18.7, 'America/Godthab'],
+      ['Chile north of Cochrane', -46.5, -72.7, 'America/Santiago'],
     ] as const)('%s keeps %s', (_place, lat, lon, zone) => {
       expect(timezoneOverrideFor(lat, lon)).toBeUndefined();
       expect(guessTimezoneFromCoords(lat, lon)).toBe(zone);
     });
+  });
+
+  it('the Moroccan side of Ceuta is in no box', () => {
+    // Not through guessTimezoneFromCoords: on an old Node that gives Morocco's present offset.
+    expect(timezoneOverrideFor(35.879, -5.331)).toBeUndefined();
+    expect(tzLookup(35.879, -5.331)).toBe('Africa/Casablanca');
   });
 
   describe('points inside a box that tz-lookup already had right stay right', () => {
@@ -152,6 +179,19 @@ describe('timezone overrides', () => {
     it('Umnak east edge is −168.7', () => {
       expect(timezoneOverrideFor(53.0, -168.7)).toBe('America/Nome');
       expect(timezoneOverrideFor(53.0, -168.69)).toBeUndefined();
+    });
+  });
+
+  describe('a box whose zone this Node does not know', () => {
+    it('is skipped, and the library answers (Cochrane before zone data 2025b)', () => {
+      const known = IANAZone.isValidZone.bind(IANAZone);
+      const spy = vi.spyOn(IANAZone, 'isValidZone').mockImplementation(z => z !== 'America/Coyhaique' && known(z));
+      try {
+        expect(guessTimezoneFromCoords(-47.2539, -72.5733)).toBe('America/Argentina/Rio_Gallegos');
+        expect(guessTimezoneFromCoords(46.7811, -56.1764)).toBe('America/Miquelon');
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 
