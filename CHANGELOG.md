@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.102.3] - 2026-12-24
+
 ### Changed
 
 - **A smaller npm package.** It no longer holds the source maps, which point at files that the package does not have, nor the contributor commands for weather sources. It has about half as many files. No answer of the server changes.
@@ -4952,7 +4954,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.3...HEAD
+[1.102.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.2...v1.102.3
 [1.102.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.1...v1.102.2
 [1.102.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.0...v1.102.1
 [1.102.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.5...v1.102.0
