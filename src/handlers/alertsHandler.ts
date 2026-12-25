@@ -119,7 +119,7 @@ import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
-import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
+import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import {
@@ -1070,16 +1070,18 @@ async function handleMeteoAlarmAlerts(
       : `⚠️ **${listed.length} active warning${warningPlural} for ${countryName}**\n\n`;
     output += nonWarningLine;
 
-    // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...listed].sort(compareBySeverityThenExpiry);
+    // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
+    const sorted = [...listed].sort(compareByColourThenSeverity);
 
     if (detail === 'summary') {
-      // Counts by severity and colour only.
+      // Counts by severity and colour only, each in its own order.
       const bySeverity = new Map<string, number>();
       const byColour = new Map<string, number>();
-      for (const warning of sorted) {
+      for (const warning of [...listed].sort(compareBySeverityThenExpiry)) {
         const severity = singleLineText(warning.severity) ?? 'Unknown';
         bySeverity.set(severity, (bySeverity.get(severity) ?? 0) + 1);
+      }
+      for (const warning of sorted) {
         const colour = singleLineText(warning.colour);
         if (colour) {
           byColour.set(colour, (byColour.get(colour) ?? 0) + 1);
