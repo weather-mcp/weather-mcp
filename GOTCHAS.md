@@ -10283,6 +10283,10 @@ spent at entry and one that ends while the pull is in flight.
 **Why:** the wiring test checks that the map is joined through `sharedPull`, not what the callback does. With no budget in
 scope the callback is skipped, so a wrong text, or an error not marked as logged, passes every other test.
 
+**A raw test adapter removes the request deadline (2026-12-25).** `client.defaults.adapter = stub` replaces `withRequestDeadline()`, so a hanging
+request never times out in the test. Wrap the stub: `withRequestDeadline(stub)`. The stub must also settle on `signal`; else an aborted shared
+pull never ends in the test, and later callers join it.
+
 **Verify:** replace the callback in `src/services/neaSingapore.ts` with one that throws a sentinel; both `nea getWbgt`
 cases must fail.
 
@@ -11975,6 +11979,8 @@ two against each other.
 406 to a JSON `Accept`. The RSS lists beside it are dead and still answer 200. An entry's Atom `id` is not the CAP `identifier`. An old warning can come back
 under a new document link.
 
+**The British list is `united-kingdom` in its address and `:UK` at the end of its Atom `id`,** although the ISO code is `GB` (2026-12-25).
+
 **And the national page:** KNMI's land page can say that there are no warnings while its coast page lists some. Name both, and compare with both.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/meteoalarm-index.test.ts`. Related: [G6], [G72], [G207], [G336].
@@ -12208,6 +12214,9 @@ report whose amount is `null` or damaged is still the newest hourly report: goin
 - No amount is never "dry": the hourly report gave none in 21 % of the wet reports of the survey.
 - A mutation of `maxRetries: 0` survives a test that counts attempts under a 2 s budget, because `backoffFitsToolBudget` wants 5 s for a retry. Assert the argument.
 
+- The 3 and 6 hour amounts were seen only in routine hourly reports, one of them sent at minute 48 (KMWN, 2026-12-25).
+- `observations/latest` can lag the station's list by about 55 minutes, so the two can name different newest reports.
+
 **Status:** active. **Verify:** `tests/unit/hourly-precipitation.test.ts`, "never goes back to an older hour".
 
 ---
@@ -12295,6 +12304,33 @@ changes; the named zone alone has the old rules. Test with a request date in win
 one step later, and 1 November 2026 had 25 hours.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/right-zone-answers.test.ts tests/unit/right-zone-instants.test.ts`. Related: [G354], [G359].
+
+---
+
+## G364 — The archive's last accepted date is a UTC date
+
+**Found:** 2026-12-25, past-weather-today. **Trigger:** a past-weather request whose range ends on a day that has begun at the place and not yet in UTC.
+
+**Rule:** no archive request may name a date after the UTC date (HTTP 400). That includes the one-day zone question (`getArchiveZone`) and each period of a list. Ask for hours in UTC (`utcHoursOf`) and for days up to the UTC date. Keep the caller's own end date for the cut, the `Period` line and the notes. After UTC reaches the date, a clock change can still need the UTC form.
+
+- `tests/helpers/pastArchive.ts` does not refuse such dates. Wrap both transports with a guard, as `historical-today-ahead-of-utc.test.ts` does.
+- An empty hour list means "no hour yet" only in the first hour of the day by the clock.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/historical-today-ahead-of-utc.test.ts`. Related: [G338], [G354].
+
+---
+
+## G365 — The space before AM and PM depends on the Node version
+
+**Found:** 2026-12-25, the first CI run of v1.104.0. **Trigger:** a test that compares a 12-hour time letter by letter.
+
+**Rule:** never write U+202F or a plain space before AM or PM in an expected text. Node 22 and 24 print U+202F, Node 26 prints a plain space. Take the
+character from the running Node (`toLocaleString(DateTime.TIME_SIMPLE)`), or make all spaces plain on both sides first (G75).
+
+**Why:** the local gate ran on Node 22 and 24 only, so two such tests passed there and failed on the Node 26 leg of CI. Run changed test files on
+Node 26 too before a release push (a `node:26` container with the checkout mounted read-only is enough).
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/clock-change-review.test.ts` on Node 26. Related: [G75].
 
 ---
 
