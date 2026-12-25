@@ -153,7 +153,7 @@ function isReadableQuantity(quantity: unknown, needsUnit: boolean): boolean {
  * JSON can carry a quantity with a wrong type, and the readers then throw or
  * print a wrong value (G197). Nothing unreadable: the same object and `[]`.
  * Otherwise a copy, because the input is the cached body (G7). Judges type
- * only, so a finite check stays with the existing guards. A body with no
+ * and that a number is finite, never whether it is likely. A body with no
  * usable `properties` is returned as is: the handler owns that case. Pure.
  */
 export function readableObservation(

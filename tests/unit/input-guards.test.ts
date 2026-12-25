@@ -80,6 +80,20 @@ describe('a station report with a number that is not finite', () => {
     });
   });
 
+  it('with no core value left, the list of the station is asked for once and answers', async () => {
+    const [, value] = HUGE[0];
+    const empty = Object.fromEntries(['temperature', 'dewpoint', 'windSpeed', 'barometricPressure'].map(name => [name, quantity(name, value)]));
+    const getObservations = vi.fn(async () => ({ features: [report('2026-08-13T11:20:00Z', { temperature: quantity('temperature', 10) })] }));
+    const noaa = {
+      getStations: async () => ({ features: [{ properties: { stationIdentifier: 'KAAA', name: 'Alpha Field', timeZone: 'America/New_York' } }] }),
+      getLatestObservation: async () => report('2026-08-13T11:50:00Z', empty),
+      getObservations
+    };
+    const text = plain(textOf(await handleGetCurrentConditions(DC, noaa as never, NONE, NONE, NONE, NONE)));
+    expect(getObservations).toHaveBeenCalledTimes(1);
+    expect(text).toContain('50°F');
+  });
+
   it('0 is a reading', async () => {
     expect(await current({ temperature: quantity('temperature', 0) })).toContain('32°F');
   });
@@ -120,6 +134,27 @@ describe('an hour whose time is no date', () => {
     const text = await hourly(null, 'Not/A_Zone');
     expect(text).toContain('## Time not given\n**Temperature:** 64°F');
     expect(text).not.toMatch(/1969|1970|Invalid/);
+  });
+
+  it.each([
+    ['2026-11-31T00:00', false], ['2026-12-01T00:00', true]
+  ])('%s, a day after the start: the pressure line and the snow of its day need a real date', async (last, isDate) => {
+    vi.setSystemTime(new Date('2026-11-30T06:10:00Z'));
+    const time = [...Array.from({ length: 24 }, (_, i) => `2026-11-30T${String(i).padStart(2, '0')}:00`), last];
+    const body = {
+      latitude: 50.45, longitude: -104.62, utc_offset_seconds: -21600, timezone: 'America/Regina', elevation: 577,
+      daily: { time: ['2026-11-30', '2026-12-01'], temperature_2m_max: [30, 30], temperature_2m_min: [20, 20] },
+      hourly_units: { snow_depth: 'm' },
+      hourly: { time, temperature_2m: time.map(() => 25), pressure_msl: time.map((_, i) => 1000 + i), snow_depth: time.map((_, i) => (i === 24 ? 0.3 : 0.1)) }
+    };
+    const service = { getForecast: async () => body, getWeatherDescription: () => '' };
+    const text = plain(textOf(await handleGetForecast(
+      { latitude: 50.4452, longitude: -104.6189, source: 'openmeteo', granularity: 'hourly', days: 2, detail: 'full', units: 'metric' }, NONE, service as never, NONE, NONE
+    )));
+    expect(text.includes('Sea-Level Pressure')).toBe(isDate);
+    expect(text).toContain('- **Monday, November 30:** snow on the ground 10 cm');
+    expect([...text.matchAll(/^- \*\*(.*?):\*\* snow/gm)].map(m => m[1])).toEqual(isDate ? ['Monday, November 30', 'Tuesday, December 1'] : ['Monday, November 30']);
+    expect(text).not.toContain('Invalid');
   });
 
   it('every heading is a time when every time is one', async () => {

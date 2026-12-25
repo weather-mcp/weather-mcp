@@ -744,7 +744,7 @@ export async function handleGetHistoricalWeather(
           output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
         }
 
-        // The type check upstream lets an overflowing JSON number (1e400) through as Infinity.
+        // `readableObservation` has removed a number that is not finite (1e400); this is the second guard.
         if (props.relativeHumidity?.value != null && Number.isFinite(props.relativeHumidity.value)) {
           output += `- **Humidity:** ${Math.round(props.relativeHumidity.value)}%\n`;
         }

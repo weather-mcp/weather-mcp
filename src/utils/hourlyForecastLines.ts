@@ -8,6 +8,7 @@
 
 import type { UnitPreferences } from '../config/units.js';
 import { finiteSampleAt } from './finiteSample.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
 import { distanceLabel, formatPressureFromPa, pressureDisplayValue, visibilityDisplayValue } from './unitFormat.js';
 
 /** The pressure trend compares the first row with the value this many hours later. */
@@ -47,7 +48,10 @@ export function pressureTrendLines(
   const first = finiteSampleAt(series, start);
   const last = finiteSampleAt(series, start + TREND_HOURS);
   if (first === undefined || last === undefined) return '';
-  const hoursApart = (Date.parse(`${times[start + TREND_HOURS]}Z`) - Date.parse(`${times[start]}Z`)) / 3_600_000;
+  const [from, to] = [times[start], times[start + TREND_HOURS]];
+  // `Date.parse` reads 31 November as 1 December.
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return '';
+  const hoursApart = (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 3_600_000;
   if (hoursApart !== TREND_HOURS) return '';
 
   // Whole display steps: 29.71 - 29.62 is 0.0899...
