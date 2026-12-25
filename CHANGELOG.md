@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.106.0] - 2026-12-25
+
 ### Fixed
 
 - **Lightning after a lost connection.** When the lightning feed came back but refused a part of your area, `get_lightning_activity` still counted that part as watched, and an hour later could answer SAFE. An area now counts as watched only once the feed has accepted all of it again. If the feed refuses a part, or does not answer for it, the answer is `UNKNOWN (LIVE FEED UNAVAILABLE)`. The lightning section of `get_weather_summary` does the same.
@@ -5027,7 +5029,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.105.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.106.0...HEAD
+[1.106.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.105.0...v1.106.0
 [1.105.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.104.0...v1.105.0
 [1.104.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.103.0...v1.104.0
 [1.103.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.102.5...v1.103.0
