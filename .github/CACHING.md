@@ -308,7 +308,7 @@ If hit rate is low despite repeated queries:
 
 If worried about memory usage:
 
-1. Reduce `CACHE_MAX_SIZE` in environment variables. The shared national warning cache and Argentina's separate document cache each hold at least 1,000 entries whatever this is, because a smaller one could never hold a long list. The service creates Argentina's cache on its first document lookup with caching enabled. The cache of the MeteoAlarm warning documents also holds at least 1,000, room for the short lists of several countries
+1. Reduce `CACHE_MAX_SIZE` in environment variables. The shared national warning cache and Argentina's separate document cache each hold at least 1,000 entries whatever this is, because a smaller one could never hold a long list. The service creates Argentina's cache on its first document lookup with caching enabled. The cache of the MeteoAlarm warning documents also holds at least 7,600, room for a full short list of each of the 38 countries
 2. Monitor Node.js heap usage: `node --max-old-space-size=512`
 3. Consider disabling cache for low-memory environments
 
