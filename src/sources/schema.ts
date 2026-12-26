@@ -23,6 +23,7 @@ export const SOURCE_PRODUCT_IDS = [
   'smn-argentina-cap',
   'tci-emergency-alerts-cap',
   'nve-avalanche',
+  'nve-landslide',
 ] as const;
 export type SourceProductId = (typeof SOURCE_PRODUCT_IDS)[number];
 
@@ -51,6 +52,7 @@ export const ADAPTER_IDS = [
   'open-meteo-forecast',
   'national-cap',
   'nve-avalanche',
+  'nve-landslide',
 ] as const;
 export type AdapterId = (typeof ADAPTER_IDS)[number];
 
@@ -73,6 +75,7 @@ export const PROBE_IDS = [
   'open-meteo-forecast',
   'national-cap-index',
   'nve-avalanche-regions',
+  'nve-landslide-feed',
 ] as const;
 export type ProbeId = (typeof PROBE_IDS)[number];
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Norway: official landslide warnings.** `get_alerts` and the alerts section of `get_weather_summary` now have a section with the landslide warnings of NVE, the Norwegian directorate that issues them, for debris avalanches, debris flows and slushflows on the mainland. MeteoAlarm's list had none of these warnings in an earlier check, so before this a place under an orange landslide warning could have an answer with a ✅ and no word about it. Warnings drawn over your point or within 5 km of it are shown with their text, and a line above the result counts them. Those elsewhere in Norway have a line each. A warning that could not be read is named, because it may apply to your point. NVE lists warnings from yellow level up, for today and the next two days, and a landslide can also happen without one: the answer says so. NVE gets dates and the numbers of its own warnings, never your coordinates. No key is needed.
+
+### Changed
+
+- **Norway: fewer green checks.** With no weather warning in force there is no longer a ✅ when NVE has a landslide warning in force or announced anywhere on the mainland, or when its list could not be read whole. The answer says which of the two it is.
+- **Norway, when MeteoAlarm's list cannot be read:** the first line now says that the weather warnings below come from MET Norway's own list, because NVE's landslide warnings are in the answer too.
+
 ## [1.116.0] - 2026-12-26
 
 ### Changed

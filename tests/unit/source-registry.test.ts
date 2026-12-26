@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { avalancheParts } from '../../src/handlers/avalancheSection.js';
+import { landslideParts } from '../../src/handlers/landslideSection.js';
 import { NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { SOURCE_REGISTRY, UNMAPPED_SERVICES, warningFeed } from '../../src/sources/products.js';
@@ -47,7 +48,7 @@ const sortedUnique = (values: readonly string[]): string[] => [...new Set(values
 const definedHosts = (file: string): string[] =>
   sortedUnique(SOURCE_REGISTRY.products.filter(item => serviceFile(item) === file).flatMap(item => item.channel.hosts));
 
-const FULLY_DEFINED = ['avalancheForecast.ts', 'ecccSwob.ts', 'pegelonline.ts'];
+const FULLY_DEFINED = ['avalancheForecast.ts', 'ecccSwob.ts', 'landslideWarnings.ts', 'pegelonline.ts'];
 
 describe('the source registry', () => {
   it('has no problem', () => {
@@ -55,7 +56,7 @@ describe('the source registry', () => {
   });
 
   // A literal list. Nothing else sees one NEA product go missing, because its file and host stay covered.
-  it('defines these ten products', () => {
+  it('defines these eleven products', () => {
     const expected = [
       'eccc-swob',
       'nea-wbgt',
@@ -67,6 +68,7 @@ describe('the source registry', () => {
       'smn-argentina-cap',
       'tci-emergency-alerts-cap',
       'nve-avalanche',
+      'nve-landslide',
     ];
     expect(SOURCE_REGISTRY.products.map(({ id }) => id)).toEqual(expected);
     expect(SOURCE_PRODUCT_IDS).toEqual(expected);
@@ -86,6 +88,7 @@ describe('the source registry', () => {
       'getWarnings',
       'getWarnings',
       'getForecastAt',
+      'getWarnings',
     ]);
   });
 });
@@ -231,6 +234,11 @@ describe('attribution', () => {
     const region = { id: 3003, name: 'Region', type: 'A' as const, outlines: [] };
     const { footer } = avalancheParts({ ok: true, value: { state: 'region', region, days: [{ date: '2026-12-26', state: 'none' }] } }, 'standard');
     expect(footer.trim()).toBe(credit('nve-avalanche'));
+    const landslides = landslideParts(
+      { ok: true, value: { warnings: [], unread: [], notCounted: [], trimmed: false } },
+      { latitude: 60, longitude: 10, detail: 'standard', alsoListed: new Set(), nowMs: 0 }
+    );
+    expect(landslides.footer.trim()).toBe(credit('nve-landslide'));
   });
 
   it('of each warning feed is the credit of that feed', () => {

@@ -1,11 +1,13 @@
 import { CacheConfig } from '../config/cache.js';
 import { AVALANCHE_REGIONS_MAX_RESPONSE_BYTES } from '../services/avalancheForecast.js';
+import { LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES } from '../services/landslideWarnings.js';
 import { SWOB_REQUEST_TIMEOUT_MS } from '../services/ecccSwob.js';
 import { NATIONAL_CAP_FEEDS, indexItemLimit } from '../services/nationalCap.js';
 import { NEA_REQUEST_TIMEOUT_MS } from '../services/neaSingapore.js';
 import { OPENMETEO_MAX_RESPONSE_BYTES } from '../services/openmeteo.js';
 import { PEGEL_REQUEST_TIMEOUT_MS } from '../services/pegelonline.js';
 import { AVALANCHE_ATTRIBUTION } from '../utils/avalancheForecast.js';
+import { LANDSLIDE_ATTRIBUTION, LANDSLIDE_MAX_ITEMS } from '../utils/landslideWarnings.js';
 import { MAX_DOCUMENT_BYTES } from '../utils/capParse.js';
 import {
   PEGEL_MAX_AGE_MS,
@@ -327,6 +329,53 @@ const NVE_AVALANCHE: SourceProduct = {
   },
 };
 
+const NVE_LANDSLIDE: SourceProduct = {
+  id: 'nve-landslide',
+  aliases: [],
+  title: 'NVE landslide warnings, mainland Norway',
+  producerId: 'nve',
+  lineage: [],
+  channel: { distributorId: 'nve', hosts: ['api01.nve.no'], adapter: 'nve-landslide' },
+  capability: 'warnings',
+  kind: 'official',
+  tool: 'get_alerts',
+  role: 'supplement',
+  onFailure: 'stated-line',
+  coverage: {
+    area: ['NO'],
+    predicate: null,
+    radiusKm: null,
+    limit: 'Mainland Norway only, from yellow level up, for today and the next two days.',
+  },
+  units: [],
+  cadence: 'When there is a danger, with changes during the day',
+  freshness: { notApplicable: 'Each warning has its own end, and an ended one is never shown.' },
+  budget: {
+    // The list, then one document for each warning.
+    requestsPerAnswer: 1 + LANDSLIDE_MAX_ITEMS,
+    timeoutMs: CacheConfig.apiTimeoutMs,
+    // The larger of the two limits, for one document.
+    maxResponseBytes: LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES,
+    cacheTtl: 'alerts',
+  },
+  access: 'keyless',
+  rights: {
+    basis: 'licence',
+    evidenceUrl: NVE_TERMS_URL,
+    attribution: LANDSLIDE_ATTRIBUTION,
+    reviewedOn: '2026-12-26',
+  },
+  probe: { id: 'nve-landslide-feed' },
+  approval: {
+    state: 'approved',
+    reviewedOn: '2026-12-26',
+    evidence: ['src/utils/landslideWarnings.ts', 'tests/unit/landslide-warnings.test.ts', NVE_TERMS_URL],
+    note:
+      'The version is part of the address, and NVE deletes an old one without notice. The check reads the list only, ' +
+      'so it says nothing about the documents of the warnings.',
+  },
+};
+
 /**
  * The index URL, hosts, size limit and credit all come from the feed's own entry.
  *
@@ -474,6 +523,6 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
 
 export const SOURCE_REGISTRY: SourceRegistry = {
   schemaVersion: SOURCE_SCHEMA_VERSION,
-  products: [ECCC_SWOB, ...NEA_PRODUCTS, PEGELONLINE, OPEN_METEO_FORECAST, ...WARNING_FEEDS, NVE_AVALANCHE],
+  products: [ECCC_SWOB, ...NEA_PRODUCTS, PEGELONLINE, OPEN_METEO_FORECAST, ...WARNING_FEEDS, NVE_AVALANCHE, NVE_LANDSLIDE],
   unmappedServices: UNMAPPED_SERVICES,
 };

@@ -48,6 +48,7 @@ const PROBE_OF: Readonly<Record<SourceProductId, ProbeId>> = {
   'smn-argentina-cap': 'national-cap-index',
   'tci-emergency-alerts-cap': 'national-cap-index',
   'nve-avalanche': 'nve-avalanche-regions',
+  'nve-landslide': 'nve-landslide-feed',
 };
 
 const SCOPE_OF: Readonly<Record<SourceProductId, ProbeScope>> = {
@@ -61,6 +62,7 @@ const SCOPE_OF: Readonly<Record<SourceProductId, ProbeScope>> = {
   'smn-argentina-cap': 'index-only',
   'tci-emergency-alerts-cap': 'index-only',
   'nve-avalanche': 'file',
+  'nve-landslide': 'index-only',
 };
 
 const FACTS: ReadonlyMap<SourceProductId, ProductFacts> = new Map<SourceProductId, ProductFacts>([

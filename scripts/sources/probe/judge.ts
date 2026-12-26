@@ -4,6 +4,7 @@ import {
   PEGEL_WATERWAYS_SHOWN,
   selectPegelGauges,
 } from '../../../src/utils/pegelGauges.js';
+import type { LandslideFeed } from '../../../src/types/landslide.js';
 import type { AvalancheRegionList } from '../../../src/utils/avalancheForecast.js';
 import type { PegelStation } from '../../../src/utils/pegelGauges.js';
 import { NEA_MAX_AGE_MS, selectNeaReading } from '../../../src/utils/singaporeReadings.js';
@@ -119,4 +120,11 @@ const NVE_MIN_REGIONS = 40;
 export function judgeNveRegions({ regions, whole }: AvalancheRegionList): Judgement {
   const bothTypes = (['A', 'B'] as const).every(type => regions.some(region => region.type === type));
   return whole && bothTypes && regions.length > NVE_MIN_REGIONS ? usable(null) : { usable: false, reason: 'unusable-body' };
+}
+
+/** NVE's list of landslide warnings only. A quiet one is healthy: the service refuses a list that it cannot trust. */
+export function judgeLandslideFeed({ items, overLimit }: LandslideFeed): Judgement {
+  const partial = overLimit.length > 0 || items.some(({ identifier }) => identifier === undefined);
+  const reason = partial ? 'partial-answer' : items.length === 0 ? 'quiet-index' : 'ok';
+  return { usable: true, reason, ageMinutes: null };
 }

@@ -77,6 +77,9 @@
  * weather answer stands, and a failed weather answer stays the error it is. It can only take the ✅ of the
  * mainland away, when a level is published or something could not be read. No other place asks NVE.
  *
+ * In mainland Norway only, NVE's landslide warnings are read beside it too (`landslideSection.ts`), with the same
+ * posture. The ✅ goes when a landslide warning is listed anywhere in Norway, or when its list was not read whole.
+ *
  * A few places carry the code of a country whose source is not seen to serve them (Fernando de
  * Noronha, Alert, the Golan Heights, Malta, Wake Island and others: `src/utils/unservedAlertPlaces.ts`). On
  * the national CAP, GeoMet, MeteoAlarm and NOAA arms the source is still asked and its warnings are
@@ -143,7 +146,26 @@ import {
   type AvalancheForecast,
   type AvalancheForecastService
 } from '../services/avalancheForecast.js';
+import {
+  FULL_DISPLAY_CAP,
+  STANDARD_DISPLAY_CAP,
+  UNCERTAIN_AREA_NOTE,
+  capSeverityEmoji,
+  capitalize,
+  colourCounts,
+  formatPublishedTime,
+  hasText,
+  leftOutColours,
+  nearAreaNote,
+  nearCountLine,
+  remainderNote,
+  uncertainCountLine,
+  type Detail
+} from './alertText.js';
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
+import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
+import type { LandslideList } from '../types/landslide.js';
+import { landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
@@ -190,13 +212,8 @@ interface AlertsArgs {
   detail?: 'summary' | 'standard' | 'full';
 }
 
-type Detail = 'summary' | 'standard' | 'full';
-
 type HandlerResult = { content: Array<{ type: string; text: string }> };
 
-/** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
-const STANDARD_DISPLAY_CAP = 10;
-const FULL_DISPLAY_CAP = 25;
 /** The most messages that NWS puts in one answer to `/alerts?point=`, the newest first. */
 const NWS_MESSAGE_LIMIT = 500;
 /** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
@@ -251,15 +268,6 @@ const NWS_REFUSED_GOOGLE_NOTE =
   '*Note: the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead.*';
 
 /**
- * A multi-line upstream prose field worth rendering: a string with something left once controls,
- * zero-width and bidi characters and whitespace are set aside. A blank or controls-only body would
- * otherwise render a fence that looks empty. The fenced text itself is still the raw value.
- */
-function hasText(value: unknown): value is string {
-  return singleLineText(value) !== undefined;
-}
-
-/**
  * An NWS enum field (severity, urgency, certainty) on one line. Typed as an enum but read from
  * unvalidated JSON, so a string is collapsed like any single-line field. A missing value renders
  * as it always has (`undefined`, `null`); any other non-string (an array or object, whose
@@ -308,7 +316,12 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // mainland Norway and Svalbard, for the section on avalanche danger, and
   // threaded through `get_weather_summary` (G19).
-  avalancheService?: AvalancheReader
+  avalancheService?: AvalancheReader,
+  // Trailing and optional, so every pre-existing 14-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only in
+  // mainland Norway, for the section on landslide warnings, and
+  // threaded through `get_weather_summary` (G19).
+  landslideService?: LandslideReader
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -400,7 +413,8 @@ export async function handleGetAlerts(
       detail,
       environmentAgencyService,
       countryCode === 'no' ? metAlertsService : undefined,
-      countryCode === 'no' ? avalancheService : undefined
+      countryCode === 'no' ? avalancheService : undefined,
+      countryCode === 'no' ? landslideService : undefined
     );
   }
 
@@ -777,27 +791,6 @@ async function handleNoaaAlerts(
   }, resolved);
 }
 
-/**
- * Render a source-published ISO 8601 timestamp in the offset it was
- * published with (`2026-08-13T09:21:00+02:00` → `2026-08-13 09:21 (+02:00)`)
- * — the licence terms favour times as issued, and it skips the NOAA
- * station-timezone side-call entirely. `Z` prints as UTC. A time with no
- * offset prints `(time zone not given)`, never a zone that nobody stated.
- * Unparseable strings render raw.
- */
-function formatPublishedTime(iso: string | undefined): string | undefined {
-  if (!iso) {
-    return undefined;
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(iso);
-  if (!match) {
-    return singleLineText(iso);
-  }
-  const [, date, time, offset] = match;
-  const zone = offset === undefined ? 'time zone not given' : offset === 'Z' ? 'UTC' : offset;
-  return `${date} ${time} (${zone})`;
-}
-
 /** Human-readable region name from an ISO code ("au" → "Australia"), falling back to the uppercased code. */
 function regionDisplayName(countryCode: string): string {
   try {
@@ -827,13 +820,6 @@ function overseasGoogleNote(overseas: OverseasArea, placeName: string): string {
   );
 }
 
-function capSeverityEmoji(severity: string | undefined): string {
-  return severity === 'Extreme' ? '🔴' :
-         severity === 'Severe' ? '🟠' :
-         severity === 'Moderate' ? '🟡' :
-         severity === 'Minor' ? '🔵' : '⚪';
-}
-
 /** Each element collapsed to one line, blanks dropped (the area lists render joined by `; `). */
 function singleLineList(values: readonly unknown[] | undefined): string[] {
   const out: string[] = [];
@@ -844,67 +830,6 @@ function singleLineList(values: readonly unknown[] | undefined): string[] {
     }
   }
   return out;
-}
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-/**
- * "…and N more warnings, mostly Minor" remainder line for capped lists. When a
- * severity more severe than the most common one is left out, the line names it too.
- * `severityRank` ranks the caller's severity words, lower being more severe; it is
- * required for the same reason as `detail`.
- * Typed on the only field it reads so every CAP-shaped renderer can share it. It
- * reads no colour itself: `note` is a finished text for the place after the number,
- * and only MeteoAlarm gives one (`leftOutColours`).
- * `detail` is required rather than defaulted so a renderer that forgets it is a
- * compile error: at detail="full" the cap cannot be raised any further, so the
- * "use detail=full" hint would tell the reader to do what they have already done.
- */
-function remainderNote(
-  remainder: Array<{ severity?: string }>,
-  noun: string,
-  detail: Detail,
-  severityRank: (severity: string) => number,
-  note = ''
-): string {
-  const counts = new Map<string, number>();
-  for (const warning of remainder) {
-    const severity = singleLineText(warning.severity) ?? 'Unknown';
-    counts.set(severity, (counts.get(severity) ?? 0) + 1);
-  }
-  let top = 'Unknown';
-  let topCount = -1;
-  for (const [severity, count] of counts) {
-    if (count > topCount) {
-      top = severity;
-      topCount = count;
-    }
-  }
-  let highest = top;
-  for (const severity of counts.keys()) {
-    if (severityRank(severity) < severityRank(highest)) {
-      highest = severity;
-    }
-  }
-  const including = highest !== top ? `, including ${counts.get(highest)} ${highest}` : '';
-  const plural = remainder.length > 1 ? 's' : '';
-  const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-  return `*…and ${remainder.length} more ${noun}${plural}${note}, mostly ${top}${including}.${hint}*\n\n`;
-}
-
-/**
- * " (2 red, 17 orange)" for the red and orange warnings left out, or '' when there is none.
- * The list is ordered by colour, so its cut can leave out orange warnings unseen. A missing or
- * unknown colour is not counted and never named. Compared with the two words only (G117).
- */
-function leftOutColours(remainder: Array<{ colour?: string }>): string {
-  const parts = ['red', 'orange'].flatMap(colour => {
-    const count = remainder.filter(warning => warning.colour === colour).length;
-    return count > 0 ? [`${count} ${colour}`] : [];
-  });
-  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }
 
 /** One settled outcome; `settle` never rejects. */
@@ -1120,19 +1045,22 @@ interface OutlineMargin {
 
 /**
  * Under the heading of an answer that puts the warnings for the point first, in Norway. `margin` is given only
- * above a warning, and `allRead` means there what it means in `nearCoverageNote`.
+ * above a warning, and `allRead` means there what it means in `nearCoverageNote`. `nveSections`: the answer has
+ * NVE's landslide warnings and its avalanche danger, each in a section.
  */
-function matchedCoverageNote(countryName: string, margin?: OutlineMargin): string {
+function matchedCoverageNote(countryName: string, margin: OutlineMargin | undefined, nveSections: boolean): string {
   const scope = margin?.allRead === false
     ? `The MeteoAlarm warnings we could read for ${countryName} are grouped below, those for your point first.`
     : `All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first.`;
   const beside = margin
     ? `a warning drawn within ${margin.nearKm} km of your point is listed with those for your point, and one farther away can matter too`
     : 'a warning beside your point can matter too';
+  const nve = nveSections
+    ? 'Landslide and avalanche warnings come from NVE and were not in this list in an earlier check; they have sections of their own below.'
+    : 'Avalanche warnings come from NVE (https://www.varsom.no); none was seen in this list in an earlier check.';
   return (
     `**Coverage note:** ${scope} They are matched by the areas that the warning services draw. These areas are ` +
-    `rough, and coastal warnings are drawn only along the shore, so ${beside}. Avalanche warnings come from NVE ` +
-    '(https://www.varsom.no); none was seen in this list in an earlier check.\n\n'
+    `rough, and coastal warnings are drawn only along the shore, so ${beside}. ${nve}\n\n`
   );
 }
 
@@ -1162,18 +1090,6 @@ function nearCoverageNote(countryCode: string, countryName: string, nearKm: numb
   );
 }
 
-/** The area note of a warning that is for the point although it is drawn beside it. */
-function nearAreaNote(nearKm: number): string {
-  return `drawn beside your point, within ${nearKm} km, not over it`;
-}
-
-/** Under the heading of a group for the point: how many of its warnings are drawn beside it. */
-function nearCountLine(near: number, nearKm: number | undefined): string {
-  return near > 0
-    ? `*${near} of them ${near === 1 ? 'is' : 'are'} not drawn over your point, but within ${nearKm} km of it.*\n\n`
-    : '';
-}
-
 /**
  * MeteoAlarm's warnings in two groups: those for the point, then those elsewhere in the country. The first has
  * the warnings drawn over the point, those whose area is not wholly known, which may apply there (G8), and, with
@@ -1185,7 +1101,8 @@ function nearCountLine(near: number, nearKm: number | undefined): string {
  * display limit for itself, and its own line on the rest. In the first group each of the three
  * kinds has that limit for itself (`splitAtLimits`).
  *
- * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
+ * `otherListMatches`: another list has a warning that is, or may be, for the point: MET Norway's, or NVE's on
+ * landslides.
  * `allRead` as in `nearCoverageNote`; it changes a text only together with one of the other two.
  */
 function pointGroups(
@@ -1206,7 +1123,7 @@ function pointGroups(
       forPoint.push(warning);
     } else if (place === 'uncertain') {
       uncertain++;
-      areaNotes.set(warning, 'no usable area published; it may apply to your point');
+      areaNotes.set(warning, UNCERTAIN_AREA_NOTE);
       forPoint.push(warning);
     } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
       near++;
@@ -1222,22 +1139,18 @@ function pointGroups(
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
-    ? `**For your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`
+    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`
     : otherListMatches
       ? allRead
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
         : '**For your point: none among the MeteoAlarm warnings we could read.**\n\n'
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
   first += nearCountLine(near, nearKm);
-  if (uncertain > 0) {
-    first += uncertain === 1
-      ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
-      : `*${uncertain} of them have no usable area published, so they may apply to your point.*\n\n`;
-  }
+  first += uncertainCountLine(uncertain);
   return {
     forPoint: first + blocks(forPoint),
     elsewhere: elsewhere.length > 0
-      ? `**Elsewhere in ${country}: ${elsewhere.length}** (${metAlertsColourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
+      ? `**Elsewhere in ${country}: ${elsewhere.length}** (${colourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
       : ''
   };
 }
@@ -1285,7 +1198,8 @@ function metNorwayParts(
   listed: readonly MeteoAlarmWarning[],
   { latitude, longitude }: ResolvedLocation,
   detail: Detail,
-  nearKm: number | undefined
+  nearKm: number | undefined,
+  nowMs: number
 ): MetNorwayParts {
   if (!outcome.ok) {
     return {
@@ -1327,7 +1241,7 @@ function metNorwayParts(
 
   let onlyHere = '';
   if (forPoint.length > 0) {
-    onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`;
+    onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
@@ -1338,7 +1252,7 @@ function metNorwayParts(
     }
   }
   if (uncertain.length > 0) {
-    onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${metAlertsColourCounts(uncertain)}\n\n`;
+    onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
     onlyHere += detail === 'summary' ? '' : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
   }
 
@@ -1348,20 +1262,20 @@ function metNorwayParts(
   );
   const updated = metAlertsTime(list.updated);
   return {
-    notes: metAlertsListNotes(list),
+    notes: metAlertsListNotes(list, nowMs),
     hasMainlandWarning,
-    confirmsQuiet: !hasMainlandWarning && near === 0 && !list.trimmed && metAlertsAge(list.updated, Date.now()) === 'current',
+    confirmsQuiet: !hasMainlandWarning && near === 0 && !list.trimmed && metAlertsAge(list.updated, nowMs) === 'current',
     matchesPoint: forPoint.length + uncertain.length > 0,
     onlyHere,
     hasBlocks: forPoint.length > 0,
     elsewhere: elsewhere.length > 0
-      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${metAlertsColourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
+      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
       : '',
     footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`
   };
 }
 
-/** The one read of NVE that this file makes. */
+/** What this file reads of NVE's avalanche service. */
 type AvalancheReader = Pick<AvalancheForecastService, 'getForecastAt'>;
 
 /** How long an answer waits for NVE, both requests together, from their start beside the main request. */
@@ -1393,6 +1307,45 @@ async function avalancheAnswer(
     }
   }
   return outcome && avalancheParts(outcome, detail);
+}
+
+/** What this file reads of NVE's landslide service. */
+type LandslideReader = Pick<LandslideWarningsService, 'getWarnings'>;
+
+/** How long an answer waits for NVE's landslide list and its documents, from their start beside the main request. */
+const LANDSLIDE_WAIT_MS = 10_000;
+
+/** Start NVE's landslide read before the main request is awaited, as `startAvalancheRead` does. */
+function startLandslideRead(service: LandslideReader | undefined): Promise<Settled<LandslideList>> | undefined {
+  return service && settle(withinSectionWait(LANDSLIDE_WAIT_MS, () => service.getWarnings()));
+}
+
+/** In place of the ✅ of an answer without weather warnings (`noneListed`), when the landslide list takes it away. */
+function landslideHeadline(reason: Exclude<LandslideParts['allClear'], 'keep'>, noneListed: string): string {
+  switch (reason) {
+    case 'listed':
+      return `ℹ️ **${noneListed}, but NVE has landslide warnings in force or announced. This is not an all-clear.** See below.\n\n`;
+    case 'unread':
+      return `ℹ️ **${noneListed}. NVE's landslide warnings could not be read whole, so this is not an all-clear.**\n\n`;
+    case 'notNormal':
+      return `ℹ️ **${noneListed}. NVE's landslide list has a message that is not a normal warning, so this is not an all-clear.** See below.\n\n`;
+  }
+}
+
+/** The result of a started read. The texts are made later, at the clock after the last wait (`landslideParts`). */
+async function landslideOutcome(
+  pending: Promise<Settled<LandslideList>> | undefined
+): Promise<Settled<LandslideList> | undefined> {
+  const outcome = await pending;
+  // The service has logged each of its own failures.
+  if (outcome?.ok === false && !(outcome.error instanceof LandslideWarningsError)) {
+    if (outcome.error instanceof SectionWaitExpiredError) {
+      logger.warn('NVE landslide warnings not ready in time', { service: 'NVE', limitMs: LANDSLIDE_WAIT_MS });
+    } else {
+      logger.warn('NVE landslide warnings unavailable', { service: 'NVE', ...describeErrorForLogging(outcome.error) });
+    }
+  }
+  return outcome;
 }
 
 /**
@@ -1447,6 +1400,13 @@ async function avalancheAnswer(
  * its credit. **The ✅ needs that read too:** it goes when any level is published, level 1 included, and when any
  * day could not be read. A region with no rating keeps it, with a section that says it is no all-clear. The answer
  * from MET Norway's list alone has the same three parts. MeteoAlarm's error stays that error.
+ *
+ * With `landslideService` (passed for `no` only) NVE's landslide warnings are read in the same way
+ * (`landslideSection.ts`), and stand before the avalanche danger in each of the three places. **The ✅ goes** when
+ * one is listed anywhere in Norway, when the list or one of its documents could not be read, and for a message
+ * that is no normal warning. This read never brings a ✅ back. `alsoListed` is made from the listed warnings only.
+ * All reads settle first, and one clock then decides the age of MET Norway's list and which landslide warnings have
+ * ended.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1456,7 +1416,8 @@ async function handleMeteoAlarmAlerts(
   detail: Detail,
   environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>,
   metAlertsService?: Pick<MetAlertsService, 'getWarnings'>,
-  avalancheService?: AvalancheReader
+  avalancheService?: AvalancheReader,
+  landslideService?: LandslideReader
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1473,6 +1434,13 @@ async function handleMeteoAlarmAlerts(
     : undefined;
 
   const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
+  const pendingLandslides = startLandslideRead(landslideService);
+  const landslideAnswer = (
+    outcome: Settled<LandslideList> | undefined,
+    alsoListed: ReadonlySet<string>,
+    nowMs: number
+  ): LandslideParts | undefined =>
+    outcome && landslideParts(outcome, { latitude: resolved.latitude, longitude: resolved.longitude, detail, alsoListed, nowMs });
 
   let warnings: MeteoAlarmWarningList;
   try {
@@ -1486,13 +1454,19 @@ async function handleMeteoAlarmAlerts(
         service: 'MeteoAlarm',
         ...describeErrorForLogging(error)
       });
+      const avalanche = await avalancheAnswer(pendingAvalanche, detail);
+      const landslides = await landslideOutcome(pendingLandslides);
+      const scope = landslides
+        ? "the weather warnings below come from MET Norway's own list"
+        : "this answer has only MET Norway's own warnings";
       return renderMetAlerts(resolved, outcome.value, { name: countryName, ...box }, active_only, detail, {
         lead:
-          `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so this answer has only MET Norway's own warnings. This is not an all-clear.** ` +
+          `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so ${scope}. This is not an all-clear.** ` +
           `NVE's flood warnings are only in MeteoAlarm's list. Reason: ${errorTextForCaller(error)}. For all warnings, see https://www.meteoalarm.org.\n\n`,
         around: `elsewhere in ${countryName} or off its coast`,
         countsAway: true,
-        avalanche: await avalancheAnswer(pendingAvalanche, detail)
+        avalanche,
+        landslide: landslideAnswer(landslides, new Set(), Date.now())
       });
     }
     throw withWhereToLook(error, feed);
@@ -1519,8 +1493,16 @@ async function handleMeteoAlarmAlerts(
     logger.warn('MET Norway warning list not ready in time', { service: 'MetAlerts', limitMs: METALERTS_WAIT_MS });
   }
   const nearKm = countryCode === 'no' && !metAlertsService ? undefined : feed?.nearKm;
-  const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm);
   const avalanche = await avalancheAnswer(pendingAvalanche, detail);
+  const landslides = await landslideOutcome(pendingLandslides);
+  // Read after the last wait, so that nothing ends or grows old between the clock and the text.
+  const nowMs = Date.now();
+  const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm, nowMs);
+  const landslide = landslideAnswer(
+    landslides,
+    new Set(listed.flatMap(({ identifier }) => identifier ?? [])),
+    nowMs
+  );
 
   // Rendered only when an entry was left out, so a feed with none renders as before.
   const publisher = feed?.service ?? 'the national weather service';
@@ -1541,7 +1523,7 @@ async function handleMeteoAlarmAlerts(
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
     output += nearNote ?? `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
   } else if (met) {
-    output += `\n${matchedCoverageNote(countryName, margin)}`;
+    output += `\n${matchedCoverageNote(countryName, margin, avalanche !== undefined && landslide !== undefined)}`;
   } else if (nearNote !== undefined) {
     output += `\n${nearNote}`;
   } else {
@@ -1560,9 +1542,11 @@ async function handleMeteoAlarmAlerts(
     output += shortListNote(feed, warnings.listUpdated);
   }
   output += met?.notes ?? '';
+  output += landslide?.topLine ?? '';
   output += avalanche?.topLine ?? '';
 
   if (listed.length === 0) {
+    const noneListed = `No active weather alert for ${countryName} in ${met ? 'the lists of MeteoAlarm and MET Norway' : "MeteoAlarm's list"}`;
     if (shortList && unreadableCount === 0) {
       output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n`;
       output += floods !== undefined ? FLOODS_BELOW : '\n';
@@ -1578,9 +1562,11 @@ async function handleMeteoAlarmAlerts(
       output += met.hasMainlandWarning
         ? `ℹ️ **MeteoAlarm lists no active weather alert for ${countryName}, but MET Norway's own list does. This is not an all-clear.**\n\n`
         : `ℹ️ **No active weather alert for ${countryName} in MeteoAlarm's list. This is not an all-clear.**\n\n`;
+    } else if (landslide && landslide.allClear !== 'keep' && unreadableCount === 0) {
+      // This branch and the next stand only in place of the plain ✅ below. The other empty answers have no ✅ to take away.
+      output += landslideHeadline(landslide.allClear, noneListed);
     } else if (avalanche && avalanche.allClear !== 'keep' && unreadableCount === 0) {
-      // Only in place of the plain ✅ below. The other empty answers have no ✅ to take away.
-      const quiet = `No active weather alert for ${countryName} in ${met ? 'the lists of MeteoAlarm and MET Norway' : "MeteoAlarm's list"}.`;
+      const quiet = `${noneListed}.`;
       output += avalanche.allClear === 'rated'
         ? `ℹ️ **${quiet}** For avalanche danger see below.\n\n`
         : `ℹ️ **${quiet} NVE's avalanche forecast could not be read, so this is not an all-clear.**\n\n`;
@@ -1610,7 +1596,11 @@ async function handleMeteoAlarmAlerts(
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
     const sorted = [...listed].sort(compareByColourThenSeverity);
     const groups = nearKm !== undefined
-      ? pointGroups(sorted, resolved, countryName, detail, { otherListMatches: met?.matchesPoint ?? false, nearKm, allRead })
+      ? pointGroups(sorted, resolved, countryName, detail, {
+        otherListMatches: (met?.matchesPoint ?? false) || Boolean(landslide?.topLine),
+        nearKm,
+        allRead
+      })
       : undefined;
     const matched = groups && groups.forPoint + (met?.onlyHere ?? '') + groups.elsewhere + (met?.elsewhere ?? '');
 
@@ -1662,6 +1652,7 @@ async function handleMeteoAlarmAlerts(
     );
     output += `\n`;
   }
+  output += landslide?.section ?? '';
   output += avalanche?.section ?? '';
 
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
@@ -1669,6 +1660,7 @@ async function handleMeteoAlarmAlerts(
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
   output += `${METEOALARM_DELAY_NOTICE}\n`;
   output += met?.footer ?? '';
+  output += landslide?.footer ?? '';
   output += avalanche?.footer ?? '';
   if (floods) {
     output += `${EA_FLOOD_FOOTER}\n`;
@@ -1723,17 +1715,6 @@ function metAlertsTitle(entry: MetAlertsEntry): string {
   ].filter(Boolean).join(', ') + mark;
 }
 
-/** "Orange: 1 | Yellow: 2", in the order of the list. MeteoAlarm's colour is text from the feed. */
-function metAlertsColourCounts(entries: ReadonlyArray<{ colour?: string }>): string {
-  const counts = new Map<string, number>();
-  for (const entry of entries) {
-    const colour = singleLineText(entry.colour);
-    const label = colour ? capitalize(colour) : 'Unknown';
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return [...counts].map(([label, count]) => `${label}: ${count}`).join(' | ');
-}
-
 /**
  * One line for each shown entry, then the rest with its levels (G372). The limit does not grow at
  * detail="full", so the rest never carries the hint to ask for it.
@@ -1784,11 +1765,11 @@ function metAlertsBlock(entry: MetAlertsEntry, detail: Detail, areaNote?: string
  * What the reader must know about a list of MET Norway that was read: it was cut, it is no longer renewed, or
  * its age is not known. A paragraph for each, or '' for a whole and current list.
  */
-function metAlertsListNotes(list: MetAlertsList): string {
+function metAlertsListNotes(list: MetAlertsList, nowMs: number): string {
   let output = list.trimmed
     ? `⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n`
     : '';
-  const age = metAlertsAge(list.updated, Date.now());
+  const age = metAlertsAge(list.updated, nowMs);
   if (age === 'old') {
     output += `⚠️ *MET Norway's list was made at ${metAlertsTime(list.updated)}, more than 3 hours ago. It is normally renewed within minutes, so newer warnings may be missing here.*\n\n`;
   } else if (age === 'unknown') {
@@ -1857,7 +1838,7 @@ function hasWarningInBox(entries: readonly MetAlertsEntry[], box: MetAlertsBox):
  * they are on the mainland.
  *
  * `avalanche` has NVE's texts (`avalancheSection.ts`), for Svalbard and the mainland. Without it, as on Jan Mayen,
- * nothing is said about that read.
+ * nothing is said about that read. `landslide` is the same for NVE's landslide warnings, on the mainland only.
  */
 function renderMetAlerts(
   resolved: ResolvedLocation,
@@ -1865,11 +1846,12 @@ function renderMetAlerts(
   place: MetAlertsBox & { name: string },
   active_only: boolean,
   detail: Detail,
-  { lead, around: aroundPhrase, countsAway = false, avalanche }: {
+  { lead, around: aroundPhrase, countsAway = false, avalanche, landslide }: {
     lead: string;
     around: string;
     countsAway?: boolean;
     avalanche?: AvalancheParts;
+    landslide?: LandslideParts;
   }
 ): HandlerResult {
   const { latitude, longitude } = resolved;
@@ -1887,7 +1869,7 @@ function renderMetAlerts(
         .sort(compareByColourThenSeverity)
     : [];
   const awayLine = away.length > 0
-    ? `*MET Norway's list has ${away.length} more ${away.length === 1 ? 'warning' : 'warnings'} in force or announced, drawn away from the mainland (${metAlertsColourCounts(away)}): ${YR_WARNINGS}*\n\n`
+    ? `*MET Norway's list has ${away.length} more ${away.length === 1 ? 'warning' : 'warnings'} in force or announced, drawn away from the mainland (${colourCounts(away)}): ${YR_WARNINGS}*\n\n`
     : '';
 
   let output = `# Weather Alerts — ${place.name}\n\n`;
@@ -1897,7 +1879,8 @@ function renderMetAlerts(
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
-  output += metAlertsListNotes(list);
+  output += metAlertsListNotes(list, Date.now());
+  output += landslide?.topLine ?? '';
   output += avalanche?.topLine ?? '';
 
   output += over.length > 0
@@ -1905,18 +1888,21 @@ function renderMetAlerts(
     : list.trimmed
       // The entries that were not read could be the ones for this point, so the cut never says "none found" (G8).
       ? `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n`
-      : unservedPlaceHeadline('weather alert');
+      : landslide?.topLine
+        // The usual line speaks of the point, and a landslide warning for it stands above.
+        ? "ℹ️ **No warning drawn over this point in MET Norway's list. This is not an all-clear.**\n\n"
+        : unservedPlaceHeadline('weather alert');
 
   if (uncertain.length > 0) {
-    output += `**Area uncertain (may apply here):** ${metAlertsColourCounts(uncertain)}\n\n`;
+    output += `**Area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
   }
 
   if (detail === 'summary') {
     if (over.length > 0) {
-      output += `**For this point:** ${metAlertsColourCounts(over)}\n\n`;
+      output += `**For this point:** ${colourCounts(over)}\n\n`;
     }
     if (around.length > 0) {
-      output += `**${capitalize(aroundPhrase)}:** ${metAlertsColourCounts(around)}\n\n`;
+      output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
     }
     if (ended.length > 0) {
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
@@ -1959,11 +1945,13 @@ function renderMetAlerts(
     }
   }
 
+  output += landslide?.section ?? '';
   output += avalanche?.section ?? '';
 
   const updated = metAlertsTime(list.updated);
   output += `---\n`;
   output += `*Data source: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Warning texts as published, not all fields shown.${updated ? ` List of ${updated}.` : ''} Official page: ${YR_WARNINGS}*\n`;
+  output += landslide?.footer ?? '';
   output += avalanche?.footer ?? '';
 
   return prependLocationLine({

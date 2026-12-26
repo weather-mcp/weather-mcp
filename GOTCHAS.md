@@ -12679,6 +12679,8 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G207], [G373].
 
+**MeteoAlarm has NVE's floods, not its landslides** (2026-12-26): 7 of 7 floods and 0 of 5 landslide warnings of the recorded days were in its list.
+
 ## G378 — A CAP parser can lose the evidence that an outline was incomplete
 
 **Trigger:** using parsed CAP areas to decide that a warning is elsewhere.
@@ -12851,6 +12853,23 @@ released ports were taken within 1.5 s; from 20000-29999, 0 of 600.
 **Evidence:** 2026-12-26, `http-entry.test.ts` ("leaves the port free") red once in a review and once in CI of v1.116.0, on two different rows.
 
 **Status:** active. Related: [G41].
+
+---
+
+## G390 — NVE's date range selects landslide warnings by their start, so a request from today misses one in force
+
+**Trigger:** a request to NVE's landslide CAP feed, or an answer that says none is in force.
+
+**Rule:** ask from yesterday, in Norwegian calendar days, and judge each document by its own times. Name an entry that cannot be read.
+
+**Why:** a warning runs to 06:59 local time, so one in force in the night started the day before. The English text can be older than the Norwegian one and name a smaller
+area. NVE deletes old versions of its service without notice.
+
+**Verify:** `tests/unit/landslide-warnings.test.ts`, `tests/unit/landslide-service.test.ts`.
+
+**Evidence:** 2026-12-26, norway-nve-warnings: the recorded feed of October 2025.
+
+**Status:** active. Related: [G377].
 
 ---
 

@@ -76,6 +76,7 @@ function replay(state: HistoryState, incident: string, setting: Setting = {}): P
         }),
         cap: () => ({ getIndex: () => ask('cap', { entries: [], trimmed: false, dropped: 0 }) }),
         nve: () => ({ getRegions: () => ask('nve', { regions: [], whole: false, trimmed: false }) }),
+        landslide: () => ({ getFeed: () => ask('nve', { items: [], overLimit: [] }) }),
       },
     },
   });

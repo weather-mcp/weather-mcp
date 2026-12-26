@@ -25,7 +25,8 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
+import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
+import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
 import {
   AVALANCHE_LINK,
   AVALANCHE_MAX_REGIONS,
@@ -48,13 +49,7 @@ export const AVALANCHE_REGIONS_MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
 /** Measured 2026-12-26: 8 KB for three days, and 243 KB for two days of all 46 regions. */
 export const AVALANCHE_FORECAST_MAX_RESPONSE_BYTES = 1024 * 1024;
 
-export type AvalancheFailureReason =
-  | 'timed out'
-  | 'could not connect'
-  | 'too large'
-  | 'rate limit'
-  | 'not available'
-  | 'unreadable answer';
+export type AvalancheFailureReason = NveFailureReason;
 
 /** The one failure of this service. Outside `ApiServiceName`, as for the other peripheral services. */
 export class AvalancheForecastError extends Error {
@@ -212,20 +207,6 @@ export class AvalancheForecastService {
       ...(status !== undefined ? { status } : {}),
       ...(failure?.code !== undefined ? { code: failure.code } : {})
     });
-    throw new AvalancheForecastError(failureReason(error));
+    throw new AvalancheForecastError(nveFailureReason(error));
   }
-}
-
-function failureReason(error: unknown): AvalancheFailureReason {
-  const texts = {
-    tooLarge: 'too large',
-    timedOut: 'timed out',
-    connect: 'could not connect',
-    unexpected: 'not available'
-  } as const satisfies Record<string, AvalancheFailureReason>;
-  // The mapper decides the branch and gives back one of the texts it was handed.
-  return mapRequestFailure(error, {
-    ...texts,
-    status: code => (code === 429 ? 'rate limit' : 'not available') satisfies AvalancheFailureReason
-  }).message as AvalancheFailureReason;
 }

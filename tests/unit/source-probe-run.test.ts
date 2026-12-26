@@ -94,6 +94,7 @@ async function play(ids: readonly (SourceProductId | ProbedProduct)[], script: S
         openMeteo: () => ({ getForecast: () => ask(OPEN_METEO, NO_FORECAST) }),
         cap: () => ({ getIndex: () => ask('ssl.smn.gob.ar', { entries: [], trimmed: false, dropped: 0 }) }),
         nve: () => ({ getRegions: () => ask('api01.nve.no', { regions: [], whole: false, trimmed: false }) }),
+        landslide: () => ({ getFeed: () => ask('api01.nve.no', { items: [], overLimit: [] }) }),
         ...script.services,
       },
     }

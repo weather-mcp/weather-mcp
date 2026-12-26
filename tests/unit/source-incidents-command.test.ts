@@ -79,6 +79,7 @@ describe('registryFacts', () => {
     expect([...facts].filter(([, one]) => one.indexOnly).map(([id]) => id)).toEqual([
       'smn-argentina-cap',
       'tci-emergency-alerts-cap',
+      'nve-landslide',
     ]);
     expect(facts.get('pegelonline')).toMatchObject({ tool: 'get_river_conditions', indexOnly: false });
   });

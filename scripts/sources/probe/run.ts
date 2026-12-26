@@ -121,7 +121,8 @@ async function waitForTurn(host: string, deps: ProbeDeps, run: RunState): Promis
 async function askSource(target: AskTarget, ask: Ask, deps: ProbeDeps, run: RunState): Promise<AskResult> {
   await waitForTurn(target.host, deps, run);
   run.lastAskMs.set(target.host, deps.monotonicNow());
-  const { requests, ending } = await observeRequests(ask);
+  const startedAtMs = deps.now();
+  const { requests, ending } = await observeRequests(() => ask(startedAtMs));
   const nowMs = deps.now();
   // Every request counts here, because a result shows the status of one only.
   for (const { host, status, tunnelRefused } of requests) {
