@@ -2868,6 +2868,14 @@ is refused with the alias named, as on the local server.
 not, so the next call tries the services again. The server does not retry a failed service within
 one call, because trying the next service already covers that.
 
+**The line that names other towns of the same name is optional.** For a bare name the server also asks
+Open-Meteo's geocoder for them, after the place itself is known. If that request fails, the answer
+comes without the line and without a note, and it is never an error result. The request takes 1.5
+seconds at most and is not retried. It is not sent when less than 26.5 seconds of the tool call's
+time are left, so that the weather sources keep theirs. A failure is not cached, so the next call
+asks again. After three failures in a row the server sends no such request for 60 seconds. Looking up
+the place itself is not affected by any of this.
+
 ## Service Status Tool
 
 ### Usage

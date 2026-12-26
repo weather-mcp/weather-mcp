@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An answer for a place name says which other well-known towns have that name.** `city_name: "Río Grande"` is looked up as a place in Texas, so a person in Río Grande in Argentina could read a US "no warnings" as their own. Now a line under **Location:** says that the answer is only for the place above and names up to three towns of the same name in other countries, the largest first, for example "Rio Grande, Tierra del Fuego, Argentina". Add the country to the name to get one of them. The line is in every tool that takes a `city_name`, also for a place name in `WEATHER_DEFAULT_LOCATION`, and `save_location` has it too. The place that is used does not change. Names with a comma or a digit, saved names and coordinates read as before. Towns of the same name in one country (Portland, Springfield) are not named, and no line does not prove that a name is unique.
+
+### Changed
+
+- **A bare place name now also goes to Open-Meteo's geocoder**, to find those other towns. Until now it went there only when the other geocoders failed or found nothing. It is one request of at most 1.5 seconds; if it fails, the answer comes without the line. `SECURITY.md` says what is sent where.
+
 ## [1.109.0] - 2026-12-25
 
 ### Added
