@@ -181,7 +181,7 @@ describe('GeocodingService.findOtherPlaces', () => {
     expect((openMeteoGet.mock.calls[1][1] as { timeout?: number }).timeout).toBe(1500);
   });
 
-  it.each(['Paris, France', 'Route 66', 'x'.repeat(101)])('4. %j is no bare name: no request', async (query) => {
+  it.each(['Paris, France', 'Paris，France', 'Route 66', 'SW１A', 'x'.repeat(101)])('4. %j is no bare name: no request', async (query) => {
     const { service, asked } = planted(list('Río Grande'));
     expect(await service.findOtherPlaces(query, RIVER)).toEqual(NONE);
     expect(asked).toHaveLength(0);

@@ -271,6 +271,13 @@ describe('who counts', () => {
     expect(selectOtherPlaces('Exampleton', { ...HOME, country_code: 'CA' }, [town({ country_code: 'ca' })])).toEqual(NONE);
   });
 
+  it('the chosen code is cleaned as the codes of the list are', () => {
+    const mexican = town({ country: 'Mexico', country_code: 'MX' });
+    for (const country_code of ['MX', ' mx ']) {
+      expect(selectOtherPlaces('Exampleton', { ...HOME, country_code }, [mexican, town()])).toEqual(CANADA);
+    }
+  });
+
   it('without a chosen code only the countries near by are left out', () => {
     const nowhere = { latitude: 0, longitude: 0 };
     expect(selectOtherPlaces('Exampleton', nowhere, [town()])).toEqual(CANADA);
@@ -339,11 +346,15 @@ describe('what is listed', () => {
 });
 
 describe('isBarePlaceName', () => {
-  it.each(['London', 'Río Grande', 'St. Petersburg', 'New York', 'x'.repeat(100)])('%j is one', (query) => {
+  it.each(['London', 'Río Grande', 'St. Petersburg', 'New York', '東京', 'القاهرة', 'x'.repeat(100)])('%j is one', (query) => {
     expect(isBarePlaceName(query)).toBe(true);
   });
 
-  it.each(['Paris, France', 'Springfield, IL', '10 Downing Street', 'SW1A', 'x'.repeat(101), '', '   '])(
+  it.each([
+    'Paris, France', 'Springfield, IL', '10 Downing Street', 'SW1A', 'x'.repeat(101), '', '   ',
+    'Rue ١', 'SW１A', '路１２３号', 'Paris，France', 'القاهرة، مصر', '東京、日本',
+    'a\uFE10b', 'a\uFE11b', 'a\uFE50b', 'a\uFE51b', 'a\uFF64b'
+  ])(
     '%j is not',
     (query) => {
       expect(isBarePlaceName(query)).toBe(false);

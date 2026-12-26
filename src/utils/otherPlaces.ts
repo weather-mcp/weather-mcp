@@ -58,9 +58,15 @@ function foldName(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * A decimal digit of any script, or a comma: ASCII, Arabic, ideographic, vertical, small, fullwidth and
+ * halfwidth. The test decides where a query is sent, so it must hold for every script.
+ */
+const DIGIT_OR_COMMA = /[\p{Nd},\u060C\u3001\uFE10\uFE11\uFE50\uFE51\uFF0C\uFF64]/u;
+
 /** True for a name with nothing beside it: a comma or a digit means that the caller chose already. */
 export function isBarePlaceName(query: string): boolean {
-  return query.trim().length > 0 && query.length <= MAX_BARE_NAME_LENGTH && !/[,\d]/.test(query);
+  return query.trim().length > 0 && query.length <= MAX_BARE_NAME_LENGTH && !DIGIT_OR_COMMA.test(query);
 }
 
 interface Town {
@@ -127,7 +133,8 @@ export function selectOtherPlaces(
 
   const near = towns.filter((town) => town.distanceKm <= SAME_PLACE_KM);
   const ownCountries = new Set(near.map((town) => town.code));
-  if (chosen.country_code) ownCountries.add(chosen.country_code.toUpperCase());
+  const chosenCode = singleLineText(chosen.country_code)?.toUpperCase();
+  if (chosenCode !== undefined) ownCountries.add(chosenCode);
   const ownPopulation = Math.max(0, ...near.map((town) => town.population));
 
   const wanted = foldName(query);
