@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.117.0] - 2026-12-26
+
 ### Added
 
 - **Norway: official landslide warnings.** `get_alerts` and the alerts section of `get_weather_summary` now have a section with the landslide warnings of NVE, the Norwegian directorate that issues them, for debris avalanches, debris flows and slushflows on the mainland. MeteoAlarm's list had none of these warnings in an earlier check, so before this a place under an orange landslide warning could have an answer with a ✅ and no word about it. Warnings drawn over your point or within 5 km of it are shown with their text, and a line above the result counts them. Those elsewhere in Norway have a line each. A warning that could not be read is named, because it may apply to your point. NVE lists warnings from yellow level up, for today and the next two days, and a landslide can also happen without one: the answer says so. NVE gets dates and the numbers of its own warnings, never your coordinates. No key is needed.
@@ -5190,7 +5192,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...HEAD
+[1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0
 [1.116.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...v1.116.0
 [1.115.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...v1.115.0
 [1.114.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...v1.114.0
