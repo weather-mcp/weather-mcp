@@ -43,8 +43,8 @@
  *   processing instruction) with a space beside it makes a word that the publisher did not write:
  *   `Can <![CDATA[cel]]>` reads `Cancel` (seen 2026-12-24 against 5.12.1). So there are two parsers with
  *   the same options, and `parseCapDocument` reads a document that holds such a piece a second time
- *   without trimming. Where the two readings of a lifecycle field differ, the field is unreadable. The name
- *   and the value of a `parameter`, and a `polygon`, take the text of the second reading there
+ *   without trimming. Where the two readings of a lifecycle field differ, the field is unreadable. The value
+ *   of a `parameter`, the name `awareness_level` and a `polygon` take the text of the second reading there
  *   (`withoutSplitValues`). Every other value stays trimmed: the strict index checks need it.
  *
  * SACHET's HTML index (`parseSachetHtmlIndex`), probed 2026-12-03: SACHET's India index URL
@@ -1522,26 +1522,31 @@ function pairedReadings(trimmed: unknown, kept: unknown): Array<[unknown, unknow
 }
 
 /**
- * The text as it was published, without its outer space, where the two readings differ by more than that;
- * else the trimmed one, as it is. An element that is not plain text in both readings stays as it is too.
+ * The text as it was published, without its outer space, where the two readings differ by more than the amount
+ * of space; else the trimmed one, as it is. Two spaces for one, or a line break, change no level and no point.
+ * An element that is not plain text in both readings stays as it is too.
  */
 function writtenText(trimmed: unknown, kept: unknown): unknown {
-  if (typeof trimmed !== 'string' || typeof kept !== 'string' || trimmed.trim() === kept.trim()) {
+  const words = (text: string): string => text.trim().replace(/\s+/g, ' ');
+  if (typeof trimmed !== 'string' || typeof kept !== 'string' || words(trimmed) === words(kept)) {
     return trimmed;
   }
   return kept.trim();
 }
 
 /**
- * One `parameter` as it was published. When its name is split, an entry with the joined name and no value
- * stands before it: a reader that takes the first `awareness_level` then finds one that it cannot read, and
- * not a later green one in the place of a warning that it read before.
+ * One `parameter` with its value as it was published. Its name is read so only where the joined name is
+ * `awareness_level`, because a false one can say "no warning". An entry with that name and no value then
+ * stands before it: a reader that takes the first level finds one that it cannot read, and not a later green
+ * one in the place of a warning that it read before. Every other split name stays joined, as it always was: a
+ * recovered `Polygon URL` could take the place of the link that is used, and an empty entry that of a real text.
  */
 function writtenParameter(node: unknown, keptNode: unknown): unknown[] {
   if (!isPlainObject(node) || !isPlainObject(keptNode)) {
     return [node];
   }
-  const valueName = writtenText(node.valueName, keptNode.valueName);
+  const valueName =
+    node.valueName === 'awareness_level' ? writtenText(node.valueName, keptNode.valueName) : node.valueName;
   const written = { ...node, valueName, value: writtenText(node.value, keptNode.value) };
   return valueName === node.valueName ? [written] : [{ valueName: node.valueName, value: '' }, written];
 }
@@ -1566,7 +1571,7 @@ function writtenArea(node: unknown, keptNode: unknown): unknown {
 
 /**
  * The `alert` element with every lifecycle value that is split with a space inside made unreadable, and
- * every parameter and polygon that is split so read as it was published.
+ * every parameter value, level name and polygon that is split so read as it was published.
  * `trimmed` and `kept` are the readings of one document by the two parsers. Where they differ by more
  * than outer space, the word or the time in `trimmed` is not what the publisher wrote:
  * - `status` and `expires` become `''`, which their readers call unreadable;
@@ -1576,8 +1581,9 @@ function writtenArea(node: unknown, keptNode: unknown): unknown {
  *   split `sent` does the same, because it says when the message came, and so what it may end. The time
  *   itself stays as read: with none, a full reference to this message would fall back to its identifier,
  *   and `countImpossibleExpiries` would lose its count.
- * A parameter's `valueName` and `value`, and a `polygon`, take the text of `kept` instead (`writtenParameter`,
- * `writtenArea`): `1; Gre <![CDATA[en]]>; Minor` is no green, and `1 <![CDATA[0,10]]>` closes no ring.
+ * A parameter's `value`, the name `awareness_level` and a `polygon` take the text of `kept` instead
+ * (`writtenParameter`, `writtenArea`): `1; Gre <![CDATA[en]]>; Minor` is no green, and `1 <![CDATA[0,10]]>`
+ * closes no ring.
  * Blocks, parameters, areas and polygons are paired by position before any reader drops an empty one. Every
  * other value stays as `trimmed` has it. Pure: neither input changes.
  */
@@ -1627,7 +1633,8 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * had zero, one, or many. `status` is read by `statusText`: absent only when
  * the element is absent. A `status`, `msgType`, `expires` or `responseType` that
  * CDATA splits is read as unreadable, a split `references` or `sent` makes the message name no other, and a
- * split `parameter` or `polygon` is read as it was published (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
+ * split `value` of a parameter, `awareness_level` as its name, or `polygon` is read as it was published
+ * (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
  * (`parseAreaArray`); MeteoAlarm's short list sets it for a country whose outlines are read.
  */
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {

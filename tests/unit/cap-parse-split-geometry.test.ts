@@ -10,12 +10,12 @@ import { XMLParser } from 'fast-xml-parser';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { readLandslideDocument } from '../../src/services/landslideWarnings.js';
 import { parseAwarenessColour, readOutline } from '../../src/services/meteoalarm.js';
-import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
+import { flattenCapAlert, linkedPolygonUrl, parseCapDocument } from '../../src/utils/capParse.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { CapAlertInfo, NationalCapWarning } from '../../src/types/cap.js';
-import { ID, landslideXmlAll } from '../helpers/landslideFixture.js';
+import { ID, landslideXml, landslideXmlAll } from '../helpers/landslideFixture.js';
 import { capDocument, DOCUMENT_FOLDER, exchange, madeReplies, SAVED_AT } from '../helpers/meteoAlarmShortList.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
@@ -86,6 +86,15 @@ describe('a split awareness level', () => {
     ]);
   });
 
+  const LINKS = ['https://a.example/1', 'https://a.example/2'];
+  const SPLIT_LINK = parameterXml(LINKS[0], 'Polygon <![CDATA[URL]]>');
+  it('leaves every other split name joined, so a link that was not read takes the place of none', () => {
+    const both = infoOf(SPLIT_LINK + parameterXml(LINKS[1], 'Polygon URL'));
+    expect(both.parameter?.map(({ valueName }) => valueName)).toEqual(['PolygonURL', 'Polygon URL']);
+    expect(linkedPolygonUrl(both)).toBe(LINKS[1]);
+    expect(linkedPolygonUrl(infoOf(SPLIT_LINK))).toBeUndefined();
+  });
+
   it('is found in the second block and the second parameter, each after an empty one', () => {
     const blocks = '<info/>' + infoXml(`<parameter/>${parameterXml('2; yellow; x')}${parameterXml('1; Gre <![CDATA[en]]>; Minor')}`);
     expect(parseCapDocument(alertXml(blocks)).info?.map(({ parameter }) => parameter)).toEqual([
@@ -130,7 +139,10 @@ describe.each([true, false])('a split polygon, with a place kept for what cannot
     ['whole in CDATA', `<![CDATA[${RING_TEXT}]]>`],
     ['whole in CDATA, with a line break around it', `\n<![CDATA[${RING_TEXT}]]>\n`],
     ['whole in CDATA, with space inside it', `<![CDATA[ ${RING_TEXT} ]]>`],
-    ['split with no space', '10,10 10,20 20,2<![CDATA[0 10,10]]>']
+    ['split with no space', '10,10 10,20 20,2<![CDATA[0 10,10]]>'],
+    ['split with a space on both sides', '10,10 10,20 <![CDATA[ 20,20 10,10]]>'],
+    ['split with a line break and a space', '10,10 10,20\n<![CDATA[ 20,20 10,10]]>'],
+    ['split with a space inside the CDATA and two after it', '<![CDATA[10,10 10,20 ]]>  20,20 10,10']
   ])('is a whole outline as before: %s', (_name, text) => {
     const warning = warningOf(CDATA_ELSEWHERE + areaXml(polygonXml(text)), keep);
     expect(warning.polygons).toEqual([RING]);
@@ -180,10 +192,12 @@ describe('a split polygon among others', () => {
   });
 
   it('leaves the event, the name of the area and the geocode as they were', () => {
-    const info = infoOf(
-      `<event>Heavy <![CDATA[rain]]></event>${parameterXml('1; Gre <![CDATA[en]]>; Minor')}` +
+    const block = infoXml(
+      parameterXml('1; Gre <![CDATA[en]]>; Minor') +
         '<area><areaDesc>North <![CDATA[Zone]]></areaDesc><geocode><valueName>EMMA</valueName><value>A <![CDATA[1]]></value></geocode></area>'
-    );
+    ).replace('<event>Storm</event>', '<event>Heavy <![CDATA[rain]]></event>');
+    const info = parseCapDocument(alertXml(block)).info?.[0] as CapAlertInfo;
+    expect(info.event).toBe('Heavyrain');
     expect(info.area).toEqual([{ areaDesc: 'NorthZone', polygon: [], geocode: [{ valueName: 'EMMA', value: 'A1' }] }]);
     expect(info.parameter).toEqual([level('1; Gre en; Minor')]);
   });
@@ -223,9 +237,9 @@ describe('the answer for the Netherlands', () => {
     vi.setSystemTime(SAVED_AT);
   });
 
-  async function answer(parameters: string): Promise<string> {
+  async function answer(parameters: string, event?: string): Promise<string> {
     const plain = parameterXml('2; yellow; Moderate');
-    const document = capDocument('a');
+    const document = capDocument('a', { event });
     expect(document).toContain(plain);
     const replies = { ...madeReplies(['a']), [`${DOCUMENT_FOLDER}a`]: document.replace(plain, () => parameters) };
     const result = await handleGetAlerts(
@@ -247,6 +261,12 @@ describe('the answer for the Netherlands', () => {
     expect(text).not.toContain('Wind a');
   });
 
+  it('names the hazard from a split awareness_type before a real one', async () => {
+    const types = parameterXml('1; Wind', 'awareness <![CDATA[_type]]>') + parameterXml('3; Rain', 'awareness_type');
+    const text = await answer(parameterXml(ORANGE) + types, 'no text');
+    expect(text).toContain('**Wind warning** — Orange');
+  });
+
   it.each([['a split green', parameterXml(SPLIT_GREEN)], ...PAIRS])('lists the warning: %s', async (_name, parameters) => {
     const text = await answer(parameters);
     expect(text).toContain('⚠️ **1 active warning for Netherlands**');
@@ -261,6 +281,16 @@ describe('a landslide warning of NVE', () => {
       landslideXmlAll('584701', ORANGE, 'LEVEL').replaceAll(/<parameter>\s*<valueName>awareness_level<\/valueName>\s*<value>LEVEL<\/value>\s*<\/parameter>/g, () => parameters),
       { identifier: ID.orange, title: 't' }
     );
+
+  it('keeps the consequences under a split name before a real one', () => {
+    // In place of the document's own, which stands before the level.
+    const xml = landslideXmlAll('584701', '<valueName>consequences</valueName>', '<valueName>conse <![CDATA[quences]]></valueName>');
+    const real = parameterXml('Other', 'consequences');
+    const published = readLandslideDocument(landslideXml('584701'), { identifier: ID.orange, title: 't' });
+    const split = readLandslideDocument(xml.replaceAll('<area>', () => `${real}<area>`), { identifier: ID.orange, title: 't' });
+    expect(published).toHaveProperty('consequences', expect.stringMatching(/\w/));
+    expect(split).toEqual(published);
+  });
 
   it('is not counted when its level is green as published', () => {
     expect(read(parameterXml(GREEN))).toBe('notCounted');
