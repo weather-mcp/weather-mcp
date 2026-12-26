@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Norway: a warning drawn within 5 km of your point counts as one for your point.** The areas of the warnings are rough, and a town can lie just outside: Kristiansand is 0.2 km outside a gale warning of 25 December 2026, and it was listed under "Elsewhere in Norway". `get_alerts` and `get_weather_summary` now list such a warning with those for your point and say that it is drawn beside it, as they do in Sweden, Switzerland, the United Kingdom, Estonia and Latvia. The same holds for a warning that only MET Norway's own list has: it was a number in the last line and is now shown in full. When some warnings could not be read, the note at the top no longer says that all are included. No ✅ is added. One can go: at sea at the edge of the area, when a warning is drawn beside your point.
+
+### Fixed
+
+- **Norway: a warning that draws more in its other language is no longer listed as elsewhere.** Only the areas of the shown text were compared with your point. Such a warning now stands with those for your point, with the note that it may apply there. None was seen in recorded data.
+
 ## [1.115.0] - 2026-12-26
 
 ### Added
