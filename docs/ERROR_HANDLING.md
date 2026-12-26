@@ -1091,6 +1091,39 @@ its place.
 The avalanche forecast never replaces the weather warnings. When the warning lists cannot be read, the call fails
 with their message, also when NVE has published a level.
 
+### NVE Landslide Warning Errors
+
+`get_alerts` for a point in mainland Norway, and the alerts section of `get_weather_summary` there, read NVE's
+landslide warnings beside the weather warnings: one list, then one document for each warning. A list that cannot be
+read is not an error result, because the weather warnings stand without it. The section says so:
+
+```
+⚠️ **NVE's landslide warnings could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://www.varsom.no/en/flood-and-landslide-warning-service/
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within `API_TIMEOUT_MS`, or not within 10 seconds |
+| `could not connect` | The connection failed |
+| `too large` | The list was over 512 KB |
+| `rate limit` | NVE answered 429 |
+| `not available` | Any other status or any other failure. NVE deletes an old version of its service without notice, and then every call has this reason until this server is updated |
+| `unreadable answer` | The answer was not a list of NVE's warnings |
+
+When only the document of one warning failed, was over 1 MB, came later than 8 seconds or could not be read, the
+other warnings are shown, and that one is named:
+
+```
+⚠️ **1 landslide warning could not be read, so it may apply to your point. This is not an all-clear.**
+```
+
+Each of these cases takes the ✅ away. There is no retry and a failure is not cached, so the next call asks again.
+
+The landslide warnings never replace the weather warnings. When the weather lists cannot be read, the call fails
+with their message, also when NVE has a landslide warning.
+
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and

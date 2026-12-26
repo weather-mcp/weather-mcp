@@ -312,9 +312,10 @@ CAP 1.2, and whose behaviour fits the existing settings:
 #### Checking the live sources
 
 `npm run sources:check` asks each approved product's real source one small question, through the same
-code that the server uses. It needs the network. A full run normally makes 12 requests and takes about 15
-seconds. For NVE it asks for the list of avalanche regions only, so `healthy` there says nothing about the daily
-levels. A request that is repeated because the source had closed the connection is counted too.
+code that the server uses. It needs the network. A full run normally makes 13 requests and takes about 17
+seconds. For NVE it asks for the list of avalanche regions and the list of landslide warnings only, so `healthy`
+there says nothing about the daily levels or the text of a warning. A request that is repeated because the
+source had closed the connection is counted too.
 
 ```bash
 npm run sources:check                                   # every approved product
