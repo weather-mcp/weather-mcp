@@ -142,7 +142,8 @@ export interface MeteoAlarmWarning {
    */
   rings?: readonly Ring[];
   /**
-   * Whether every published area has an outline that could be used, and there is at least one. When it is not
+   * Whether every published area has an outline that could be used, and there is at least one. For a country
+   * with `nearKm` it also needs that no other language of the message draws more than `rings`. When it is not
    * true, the warning may apply anywhere: a point outside the rings proves nothing (G8).
    */
   outlineComplete?: boolean;

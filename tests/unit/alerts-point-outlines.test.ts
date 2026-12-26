@@ -537,6 +537,21 @@ describe('over, uncertain, near and elsewhere', () => {
     expect(answer.split(UNCERTAIN_NOTE)).toHaveLength(detail === 'summary' ? 1 : 2);
   });
 
+  // A readable ring over the point proves it, whatever could not be read beside it.
+  it.each(DETAILS)('%s: over the point beside a part that cannot be read is over, with no note', async detail => {
+    for (const km of [10, 1]) {
+      const polygon = text(square(HAPARANDA, km));
+      for (const area of [
+        [{ areaDesc: 'A', polygon: [polygon], circle: ['60,18 20'] }],
+        [{ areaDesc: 'A', polygon: [polygon, 'x'] }]
+      ]) {
+        const answer = await ask('se', HAPARANDA, fromFeed('se', [withAreas(recorded.sweden[0], area)]), { detail });
+        expect(answer).toContain('**For your point: 1** (Yellow: 1)\n\n');
+        expect(answer).not.toMatch(/Area note|usable area|not drawn over|Elsewhere in/);
+      }
+    }
+  });
+
   it.each(DETAILS)('%s: none for the point is said with the distance, and is no all-clear', async detail => {
     const answer = await ask('se', HAPARANDA, planted([made('Far', FAR)]), { detail });
     expect(answer).toContain(none('Sweden') + '**Elsewhere in Sweden: 1** (Yellow: 1)\n\n');
@@ -592,6 +607,85 @@ describe('when not every warning could be read', () => {
     const [forPoint, elsewhere] = parts(answer, 'Switzerland');
     expect([blocks(forPoint), blocks(elsewhere)]).toEqual([['~Wind near: Place near'], ['Wind far: Place far']]);
     expect(answer).not.toContain('✅');
+  });
+});
+
+describe('the languages of one message draw different areas', () => {
+  const ESTONIA = { slug: 'estonia', code: 'EE' };
+  type Area = { areaDesc: string; polygon?: string };
+  const HERE: Area = { areaDesc: 'Here', polygon: text(square(TALLINN, 10)) };
+  const AWAY: Area = { areaDesc: 'Away', polygon: text(FAR) };
+  const NO_POLYGON: Area = { areaDesc: 'Here' };
+
+  /** One warning with an English and an Estonian block, from the JSON feed. */
+  const json = (english: Area[], estonian: unknown): Source => {
+    const [{ alert }] = recorded.estonia;
+    const [info] = alert.info;
+    return fromFeed('ee', [{ alert: { ...alert, info: [{ ...info, area: english }, { ...info, language: 'et-EE', area: estonian }] } }]);
+  };
+  /** The same as a CAP document of the short list. */
+  const cap = (english: Area[], estonian: Area[]): Source => {
+    const xml = (areas: Area[]): string =>
+      areas.map(({ areaDesc, polygon }) => `<area><areaDesc>${areaDesc}</areaDesc>${polygon ? `<polygon>${polygon}</polygon>` : ''}</area>`).join('');
+    const replies = madeReplies(['one'], '2026-12-24T11:00:00Z', ESTONIA);
+    replies['/api/v1/warnings/feeds-estonia'] = { code: 'ECONNABORTED' };
+    replies[`${documentFolder(ESTONIA)}one`] = capDocument('one').replace(/<info>.*<\/info>/, block => {
+      const [first, second] = [english, estonian].map(areas => block.replace(/<area>.*<\/area>/, () => xml(areas)));
+      return first + second.replace('en-GB', 'et-EE');
+    });
+    return exchange(replies).service;
+  };
+  const MAY_APPLY = `**For your point: 1** (Yellow: 1)\n\n${ONE_UNCERTAIN}`;
+  const AWAY_ONLY = '**Elsewhere in Estonia: 1** (Yellow: 1)\n\n';
+
+  describe.each([['the JSON feed', json], ['a document of the short list', cap]] as const)('%s', (_name, source) => {
+    it.each<[string, Area[], Area[], string]>([
+      ['the shown block lacks the area over the point', [AWAY], [AWAY, HERE], MAY_APPLY],
+      ['the shown block lacks it, and the other has it without an outline', [AWAY], [AWAY, NO_POLYGON], MAY_APPLY],
+      ['the other block draws something else', [AWAY], [{ areaDesc: 'B', polygon: text(box(40, 25, 41, 26)) }], MAY_APPLY],
+      ['equal outlines, in another order', [AWAY, { areaDesc: 'B', polygon: text(box(40, 25, 41, 26)) }], [{ areaDesc: 'B', polygon: text(box(40, 25, 41, 26)) }, AWAY], AWAY_ONLY],
+      ['only the other block lacks an area', [AWAY, { areaDesc: 'B', polygon: text(box(40, 25, 41, 26)) }], [AWAY], AWAY_ONLY],
+      ['the other block has no areas', [AWAY], [], AWAY_ONLY]
+    ])('%s', async (_case, english, estonian, expected) => {
+      const answer = await ask('ee', TALLINN, source(english, estonian));
+      expect(answer).toContain(expected);
+      expect(answer.split(UNCERTAIN_NOTE)).toHaveLength(expected === MAY_APPLY ? 2 : 1);
+      if (expected === MAY_APPLY) {
+        expect(answer).not.toMatch(/none drawn over|not over it|Elsewhere in/);
+      }
+      // The text that is shown stays the English one.
+      expect(answer).toContain(`**Area:** ${english.map(({ areaDesc }) => areaDesc).join('; ')}\n`);
+    });
+
+    it('a point in an area of the shown block is over it, also when the other block draws more', async () => {
+      const answer = await ask('ee', TALLINN, source([HERE], [HERE, AWAY]));
+      expect(answer).toContain('**For your point: 1** (Yellow: 1)\n\n🟡');
+      expect(answer).not.toMatch(/Area note|Elsewhere in/);
+    });
+  });
+
+  it('coordinates written in another way are the same outline, and areas of another kind are not whole', async () => {
+    const written = text(FAR).replaceAll('35,', '35.0,').replaceAll(' ', '  ');
+    expect(await ask('ee', TALLINN, json([AWAY], [{ areaDesc: 'Away', polygon: written }]))).toContain(AWAY_ONLY);
+    expect(await ask('ee', TALLINN, json([AWAY], 'text'))).toContain(MAY_APPLY);
+    expect(await ask('ee', TALLINN, json([AWAY], null))).toContain(AWAY_ONLY);
+  });
+
+  it('Riga: a recorded warning whose English block lost the area of the city', async () => {
+    const { alert } = recorded.latvia[3];
+    const [info] = alert.info;
+    const areas = info.area as Area[];
+    expect(areas.at(-1)?.areaDesc).toBe('Riga');
+    const entry = { alert: { ...alert, info: [{ ...info, area: areas.slice(0, -1) }, { ...info, language: 'lv', area: areas }] } };
+    expect(await ask('lv', RIGA, fromFeed('lv', [entry]))).toContain(MAY_APPLY);
+  });
+
+  it('Norway has no margin, and its outlines are read as before: the shown block only', async () => {
+    const [{ alert }] = recorded.estonia;
+    const [info] = alert.info;
+    const entry = { alert: { ...alert, info: [{ ...info, area: [AWAY] }, { ...info, language: 'no', area: [AWAY, HERE] }] } };
+    const { service } = exchange({ '/api/v1/warnings/feeds-norway': JSON.stringify({ warnings: [entry] }) });
+    expect(await service.getWarnings('no')).toMatchObject([{ outlineComplete: true }]);
   });
 });
 

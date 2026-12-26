@@ -366,6 +366,9 @@ function boundedOutline(rings: readonly Ring[], complete: boolean): Pick<MeteoAl
   return { rings: rings.slice(0, MAX_RINGS_PER_WARNING), outlineComplete: complete && rings.length <= MAX_RINGS_PER_WARNING };
 }
 
+/** What a country's row says of its outlines. */
+type OutlineSettings = Pick<MeteoAlarmCountryFeed, 'readsOutlines' | 'nearKm'>;
+
 /**
  * The outlines of the areas of one `info` block. A `polygon` is one text or a list of texts, in CAP's order
  * `lat,lon`. An area with no polygon, one with a `circle` (which is not read), a polygon that cannot be read, or one that encloses no area makes the
@@ -387,6 +390,21 @@ function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: bool
     }
   }
   return { rings, complete };
+}
+
+/**
+ * Whether another `info` block of the message has an outline that cannot be read whole, or a ring that is not
+ * among `rings`. The blocks are one warning in several languages, so what only one of them draws can still hold
+ * the point. A block with no areas, or with fewer, says nothing against `rings`.
+ */
+function drawsMore({ area }: MeteoAlarmCapInfo, rings: readonly Ring[]): boolean {
+  const areas: unknown = area;
+  if (areas === undefined || areas === null || (Array.isArray(areas) && areas.length === 0)) {
+    return false;
+  }
+  const other = readOutline(Array.isArray(areas) ? areas : []);
+  const known = new Set(rings.map(ring => JSON.stringify(ring)));
+  return !other.complete || other.rings.some(ring => !known.has(JSON.stringify(ring)));
 }
 
 function hasCircle(circle: unknown): boolean {
@@ -765,7 +783,7 @@ export class MeteoAlarmService {
       });
       throw new MeteoAlarmRequestError(SHAPE_TEXT, false);
     }
-    const parsed = parseFeed(data, feed.readsOutlines);
+    const parsed = parseFeed(data, feed);
     if (parsed.unreadableCount > 0) {
       logger.warn('MeteoAlarm feed has warnings that could not be read', {
         country: countryCode,
@@ -856,7 +874,7 @@ export class MeteoAlarmService {
         const position = missing[next++];
         results[position] = await this.fetchDocument(
           wanted[position],
-          feed.readsOutlines,
+          feed,
           signal && { signal, timeout: Math.ceil(timeLeft()) }
         );
       }
@@ -959,7 +977,7 @@ export class MeteoAlarmService {
    */
   private async fetchDocument(
     document: MeteoAlarmListedDocument,
-    readsOutlines?: boolean,
+    outlines: OutlineSettings,
     standIn?: { signal: AbortSignal; timeout: number }
   ): Promise<DocumentResult> {
     const { pathname, search } = new URL(document.url);
@@ -978,7 +996,7 @@ export class MeteoAlarmService {
       return error instanceof MeteoAlarmRequestError ? error.fault : 'unreachable';
     }
 
-    const record = readDocument(body, readsOutlines);
+    const record = readDocument(body, outlines);
     if (record === undefined) {
       return 'unusable';
     }
@@ -1201,13 +1219,13 @@ function unprovenEntries(record: MeteoAlarmWarning, document: MeteoAlarmListedDo
  * last two in silence; here the list named a warning, so the caller counts it once (G4). With `readsOutlines`
  * the parser keeps a place for each area that it cannot read, so that the outline is known to be incomplete.
  */
-function readDocument(body: unknown, readsOutlines = false): MeteoAlarmWarning | undefined {
+function readDocument(body: unknown, outlines: OutlineSettings): MeteoAlarmWarning | undefined {
   if (typeof body !== 'string') {
     return undefined;
   }
   try {
-    const feed: unknown = { warnings: [{ alert: parseCapDocument(body, MAX_DOCUMENT_BYTES, readsOutlines) }] };
-    return isMeteoAlarmFeed(feed) ? parseFeed(feed, readsOutlines).warnings[0] : undefined;
+    const feed: unknown = { warnings: [{ alert: parseCapDocument(body, MAX_DOCUMENT_BYTES, outlines.readsOutlines) }] };
+    return isMeteoAlarmFeed(feed) ? parseFeed(feed, outlines).warnings[0] : undefined;
   } catch {
     return undefined;
   }
@@ -1388,11 +1406,12 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * status test here, only `presentText`; the filter owns `Actual`/`Test`/`Exercise`.
  *
  * `readsOutlines` is the country's setting: only then does a record get `rings` and `outlineComplete`, from the
- * areas of the block that is shown.
+ * areas of the block that is shown. With `nearKm` too, the outline is complete only when no other block draws
+ * more (`drawsMore`), in any language. Norway has no `nearKm`, and its outlines are read as before.
  */
 function parseFeed(
   data: MeteoAlarmFeedEnvelope,
-  readsOutlines = false
+  { readsOutlines, nearKm }: OutlineSettings
 ): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
   const warnings: MeteoAlarmWarning[] = [];
   let unreadableCount = 0;
@@ -1458,6 +1477,9 @@ function parseFeed(
     // Unvalidated like the rest: a list or an area of another kind must not fail the country.
     const areas: unknown[] = Array.isArray(info.area) ? info.area : [];
     const outline = readsOutlines ? readOutline(areas) : undefined;
+    if (outline?.complete && nearKm !== undefined) {
+      outline.complete = !(alert.info ?? []).some(block => block !== info && drawsMore(block, outline.rings));
+    }
     if (outline && outline.rings.length > MAX_RINGS_PER_WARNING) {
       overRingLimit++;
     }
