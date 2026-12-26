@@ -252,6 +252,9 @@ const CRITICAL_ALERT_BANNER = Symbol.for('weather-mcp.critical-alert-banner');
  * errors (`src/server/weatherServer.ts`) instead of being dropped. This keeps error formatting
  * and error logging at that single site rather than duplicating either here.
  *
+ * `get_forecast` and `get_alerts` (`handleNationalCapBesideGoogle`) also carry safety lines that are no
+ * banner this way: what an answer in place of the error would have said.
+ *
  * An empty banner attaches nothing at all, so a failure with no critical alert
  * — every point outside NWS jurisdiction, and every point inside it with nothing
  * life-threatening active — is byte-identical to what it was before.

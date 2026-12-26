@@ -7,7 +7,8 @@
  * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay, the
  * Libyan National Meteorological Center, and the Qatar Civil Aviation Authority, the Bahrain
  * Meteorological Directorate, the Tanzania Meteorological Authority, the Cameroon National Meteorology
- * Department and the Egyptian Meteorological Authority (two language feeds each) — see
+ * Department and the Egyptian Meteorological Authority (two language feeds each), and INDOMET / the
+ * Dominican Republic — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -92,10 +93,10 @@ import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipRationed, skipUnverified } from '../helpers/liveSkip.js';
 
-/** The twenty-six national CAP feeds this file smoke-tests. */
+/** The twenty-seven national CAP feeds this file smoke-tests. */
 const FEED_CODES = [
   'in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng',
-  'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg'
+  'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg', 'do'
 ] as const;
 
 /** The feeds read in several language editions. */
@@ -110,7 +111,7 @@ const OMITS_SENDER_NAME: ReadonlySet<string> = new Set(['tc', 'bh']);
  * from the parsed documents (see `SHARED_BUCKET_LANGUAGE`).
  */
 const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
-  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg'
+  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg', 'do'
 ]);
 
 /**
@@ -119,7 +120,7 @@ const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
  */
 const SHARED_BUCKET_LANGUAGE: Readonly<Record<string, string>> = {
   sb: 'en', bw: 'en', bz: 'en', mg: 'en', ng: 'en',
-  cr: 'es', ec: 'es', pa: 'es', py: 'es', ly: 'ar'
+  cr: 'es', ec: 'es', pa: 'es', py: 'es', ly: 'ar', do: 'es'
 };
 
 /**
@@ -151,7 +152,7 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  */
 const CAP_SMOKE_MAX_ENTRIES = {
   co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20, sb: 40, tc: 20, bw: 20, bz: 40, mg: 40, ng: 30,
-  cr: 20, ec: 60, pa: 40, py: 40, ly: 40, qa: 20, bh: 30, tz: 40, cm: 20, eg: 40
+  cr: 20, ec: 60, pa: 40, py: 40, ly: 40, qa: 20, bh: 30, tz: 40, cm: 20, eg: 40, do: 60
 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
@@ -162,6 +163,7 @@ const CAP_SMOKE_MAX_ENTRIES = {
 // cr, ec, pa, py and ly: 4, 16, 8, 7 and 10 items on 2026-12-16.
 // qa, bh and tz, for each edition: 4 + 4, 5 + 6 and 1 + 10 items on 2026-12-21.
 // cm and eg, for each edition: 1 + 2 and 10 + 0 items on 2026-12-25.
+// do: the index always holds the 50 newest messages, so a gate below 50 would skip the case for ever.
 
 /**
  * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
@@ -641,10 +643,11 @@ const DOCUMENT_CASES: DocumentCase[] = [
   ...editionCases('bh'),
   ...editionCases('tz'),
   ...editionCases('cm'),
-  ...editionCases('eg')
+  ...editionCases('eg'),
+  { label: 'do', cc: 'do', service: () => new NationalCapService() }
 ];
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon and Egypt (two editions each) freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon and Egypt (two editions each) and the Dominican Republic freshness and document path (fan-out guarded, tolerant of network flake)', () => {
   for (const { label, cc, service: makeService, language } of DOCUMENT_CASES) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${label}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {

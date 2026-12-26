@@ -8,12 +8,15 @@
  * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina / Thailand /
  * the Solomon Islands / the Turks and Caicos Islands / Botswana / Belize / Madagascar /
  * Nigeria / Costa Rica / Ecuador / Panama / Paraguay / Libya / Qatar / Bahrain /
- * Tanzania / Cameroon / Egypt → their national CAP feeds, and Japan → JMA's own disaster-prevention XML feed. **This service is only ever reached
+ * Tanzania / Cameroon / Egypt / the Dominican Republic → their national CAP feeds, and
+ * Japan → JMA's own disaster-prevention XML feed. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities, nor MET
  * Norway's own list for Svalbard and Jan Mayen, ever
- * contacts Google, key or no key.** An overseas place outside the MeteoAlarm feed of
- * France, the Netherlands or Norway (Réunion, Bonaire, Bouvet Island) is in that branch
- * too. One exception: when the country lookup
+ * contacts Google, key or no key.** One exception: in the Dominican Republic neither the national
+ * feed (INDOMET) nor Google's list is complete, so with a key both are asked at once and both are
+ * shown. An overseas place outside the MeteoAlarm feed of
+ * France, the Netherlands or Norway (Réunion, Bonaire, Bouvet Island) is in the elsewhere branch
+ * too. One more exception: when the country lookup
  * failed, the bounding-box fallback sent the point to NOAA, and NWS refused it as
  * outside its alert area, a configured key is asked. See
  * `.devdocs/archive/completed/global-alerts-fallback-plan.md` D1/D2. Without a

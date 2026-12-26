@@ -9451,6 +9451,8 @@ tell a host that is fetched from one that is only rewritten away.
 **Evidence:** 2026-12-05, smn-forms-host T1 (`2786f822`): the `ar` feed's `linkHostAliases` key
 `forms.smn.gob.ar` failed the full gate until it was placed in `NON_REQUEST_HOSTS`.
 
+**Also:** an address in a sentence of a feed row (the publisher's own site) counts as a host.
+
 **Status:** active. Lint candidate: no (the guard is the check).
 
 ---
@@ -10944,6 +10946,8 @@ the wrong folder would have joined as a "translation" of another hazard, so the 
 of each are read (no match for either). Reading both is not enough: Egypt's feed was silent for months, and Cameroon ends some
 warnings too early (G277), so `withholdAllClear` takes the ✅ of both away for good. The Dominican index is proven to be exactly the 50 newest messages: a warning in force stood outside it for 777 of 5,457 h.
 It is not added (G370).
+
+**Update 2026-12-26 (dominican-warnings):** the Dominican feed was added with no ✅ at all. Two warnings that INDOMET seems to have forgotten to cancel make most of its gap (656 of 777 hours). In 104 of 709 warnings the area differs from the place in the headline, so neither decides that a warning is elsewhere.
 
 **Status:** active. Related: [G4], [G8], [G255], [G256].
 
@@ -12541,6 +12545,8 @@ doubt gets no national feed that can take its place, because a national feed is 
 Punta Cana covered with no alert, although the page marks no alerts for the Dominican Republic, Egypt or Cameroon. Egypt was added, the
 Dominican Republic was not.
 
+**Update 2026-12-26 (dominican-warnings):** a country in doubt can have a national feed when both sources are asked and both are shown (`GOOGLE_UNCONFIRMED_COUNTRIES`).
+
 **Status:** active. Related: [G28], [G47], [G279].
 
 ---
@@ -12711,6 +12717,20 @@ Dominican Republic was not.
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
 **Status:** active. Related: [G256], [G344], [G378].
+## G383 — A quiet source can deny the other source's alert
+
+**Trigger:** showing two alert sources in one answer.
+
+**Rule:** scope the empty line of each source to its own list ("No active warning found in INDOMET's feed"), and keep it free of "for this point" and "nationwide".
+
+**Why:** with INDOMET empty and a Google alert below it, the answer would have said "no active warnings nationwide" above that alert.
+
+**Verify:** `git grep -n scopeEmptyAnswerToFeed src`.
+
+**Evidence:** 2026-12-26, dominican-warnings: plan review `codex-R1`.
+
+**Status:** active. Related: [G370].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

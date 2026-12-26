@@ -111,10 +111,10 @@ describe('coverageReport', () => {
     expect(report.undefinedFiles).toHaveLength(36);
     expect(report.partialFiles).toEqual(['nationalCap.ts', 'neaSingapore.ts', 'openmeteo.ts']);
     expect(report.noRequestFiles).toEqual(['archiveTableStore.ts', 'gibs.ts', 'locationStore.ts']);
-    expect(report.undefinedFeeds).toHaveLength(24);
+    expect(report.undefinedFeeds).toHaveLength(25);
     expect(report.undefinedFeeds).not.toContain('ar');
     expect(report.undefinedFeeds).not.toContain('tc');
-    expect(Object.keys(NATIONAL_CAP_FEEDS)).toHaveLength(26);
+    expect(Object.keys(NATIONAL_CAP_FEEDS)).toHaveLength(27);
   });
 
   it('sorts rows, files and feeds by code unit', () => {

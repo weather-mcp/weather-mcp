@@ -27,7 +27,8 @@
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the
  * get_river_conditions German gauge section, the get_agricultural_weather
  * season total, the get_marine_conditions Australian wave buoy part, the
- * get_marine_conditions rip current section and the office station step
+ * get_marine_conditions rip current section, the get_alerts answer in which Google's
+ * alerts stand in for an unread national feed and the office station step
  * (`NOAAService.getOfficeStations`). A
  * contract path never does: it propagates the error whatever the mark says.
  */

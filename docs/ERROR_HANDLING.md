@@ -100,13 +100,13 @@ same length, counted from when it starts, so it never takes on the deadline of
 whichever call started it. Each call still answers within its own budget: a call
 whose budget runs out first gets that service's timed-out message, while the
 request goes on for the other calls and fills the cache. The alert feeds of
-India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon and Egypt are the one exception to "timed-out
+India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic are the one exception to "timed-out
 message": a call whose budget ends while a feed is loading gets the alerts
 loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon or Egypt whose expiry is not after
+warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt or the Dominican Republic whose expiry is not after
 its own issue time is counted as could-not-be-loaded for 24 hours after that
 issue time, and the answer shows no ✅ anywhere in that country. These publishers
 (except Egypt so far) have sent new warnings with a wrong date, often that of an earlier warning, and
@@ -150,7 +150,19 @@ with the message for the main feed (French in Cameroon, English in the other fiv
 
 The answers for Cameroon and Egypt have no ✅ even when both feeds were read and hold no warning. Cameroon
 ends some warnings hours before their own text does, and Egypt sends few warnings through its feeds. The
-answer says so. It is not an error result.
+answer says so. It is not an error result. The same holds for the Dominican Republic, whose list has only
+the 50 newest messages of INDOMET, almost all about floods and heavy rain.
+
+When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
+`INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:
+
+- **Google has an alert:** its list is the answer, and it is not an error result. The first line says
+  `INDOMET's warning list could not be read, so only Google's alerts are shown. This is not a complete list.`
+- **Google has no alert, does not cover the place, or cannot be read either:** the error of INDOMET stands,
+  and the line above it says `This is not an all-clear. Check INDOMET at https://indomet.gob.do.`
+- **INDOMET was read and Google was not:** INDOMET's answer stands, and Google's part says
+  `The Google Weather API could not be checked. This is not an all-clear.` For a refused key it says instead
+  what is wrong with the key.
 
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
 connection that does not open within 5 seconds fails at 5 seconds with that service's timed-out
@@ -1037,8 +1049,9 @@ that NWS refused after a failed country lookup (see Invalid Point above). So doe
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
 all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway
 (not Svalbard or Jan Mayen, which read MET Norway's own list),
-where an empty answer is not an all-clear either. The same is true in the Dominican Republic, for which
-Google's coverage page lists no weather alerts. When a point with no known country is also
+where an empty answer is not an all-clear either. In the Dominican Republic Google is asked beside
+INDOMET, and a failure of Google is one line there, not an error result (see
+[NOAA API Errors](#noaa-api-errors), which also covers the national feeds). When a point with no known country is also
 within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
 follows Google's answer; a failed marine read there is the failure line above, not an error result,
 and a Google failure still fails the call. No call is retried.

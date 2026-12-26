@@ -464,6 +464,10 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-25 on the built dist with get_alerts' description naming Cameroon and Egypt and a shorter
  * sentence about the Google key (plan-more-national-warnings): basic 14,952, standard 23,873, full 41,923
  * (`all` the same), each 22 bytes shorter. Budgets unchanged: `basic` keeps 48 bytes of headroom and `full` 77.
+ * Re-measured 2026-12-26 on the built dist with get_alerts' description naming the Dominican Republic
+ * (plan-dominican-warnings): basic 14,976, standard 23,897, full 41,947 (`all` the same), each 24 bytes longer.
+ * Budgets unchanged: `basic` keeps 24 bytes of headroom and `full` 53, so the next country name needs a shorter
+ * text first.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

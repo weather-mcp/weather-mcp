@@ -19,7 +19,7 @@ below walked in the console, then exercised against the live API)
 This key is **entirely optional**. Without it `get_alerts` still returns
 official warnings for the United States (NOAA), Canada (Environment and
 Climate Change Canada), the 38 European MeteoAlarm member countries, India
-(NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (Libyan National Meteorological Center), Qatar (Qatar Civil Aviation Authority), Bahrain (Bahrain Meteorological Directorate), Tanzania (Tanzania Meteorological Authority), Cameroon (Cameroon National Meteorology Department), Egypt (Egyptian Meteorological Authority), and Japan (the
+(NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Thailand (TMD), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (Libyan National Meteorological Center), Qatar (Qatar Civil Aviation Authority), Bahrain (Bahrain Meteorological Directorate), Tanzania (Tanzania Meteorological Authority), Cameroon (Cameroon National Meteorology Department), Egypt (Egyptian Meteorological Authority), the Dominican Republic (INDOMET), and Japan (the
 Japan Meteorological Agency) — all keyless — and every other tool works
 exactly as before. The key adds official alerts for
 roughly 45 more territories, including Australia. See
@@ -27,7 +27,7 @@ roughly 45 more territories, including Australia. See
 for the current list; any list in this project's docs is representative, not
 exhaustive.
 
-**The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, and Japan never contact
+**The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan never contact
 Google, key or no key.** Those are jurisdictional authorities and stay first
 choice; the Google fallback fires only on the branch that would otherwise
 return "alerts are not yet available for this region". One exception: when the
@@ -43,10 +43,16 @@ overseas places of France, the Netherlands and Norway, such as Réunion, Bonaire
 and Bouvet Island (not Svalbard and Jan Mayen, where the server reads MET
 Norway's own warnings). The European feeds do not cover them, so Google is asked. That
 answer shows no ✅ and says that the official warnings of the place were not read.
+A fourth exception is the Dominican Republic, described next.
 
-**In the Dominican Republic an empty answer from Google has no ✅ either.** Google's
-coverage page lists no weather alerts for the country, so the answer says that an
-empty list is not an all-clear and names the national weather service, INDOMET.
+**In the Dominican Republic a key adds Google's list to INDOMET's.** The server reads the
+warnings of INDOMET, the national weather service, with no key. That list holds only the
+50 newest messages, almost all about floods and heavy rain, and Google's own coverage page
+lists no weather alerts for the country, so neither list is complete. With a key, both are
+asked at the same time and both are shown, INDOMET's first and Google's under the heading
+`## Google Weather API`. Neither gives a ✅. When INDOMET's list cannot be read and Google
+has an alert, the answer is Google's list, and one line says that INDOMET's is missing. A
+question there still costs one Google lookup.
 
 ## Before you start — the honest caveat
 
@@ -66,7 +72,7 @@ same caveat as the Pollen key, and the same billing account serves both.
 
 If you'd rather not put a card on file, simply don't set the key. Nothing
 breaks — the elsewhere branch keeps today's not-covered message, whose coverage
-sentence now also names India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, and Japan as keyless.
+sentence now also names India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan as keyless.
 
 ## Already have the Pollen key? Read this first
 
@@ -173,7 +179,7 @@ variables:
 ## Verifying it works
 
 Ask for alerts somewhere outside the keyless authorities (the US, Canada,
-Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, and Japan) — for example
+Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan) — for example
 *"Any weather warnings in Sydney?"* — and `get_alerts` should return a
 `# Weather Alerts — Australia` section ending with the line
 `Source: Includes weather data from Google` (Google's attribution terms require

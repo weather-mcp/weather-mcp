@@ -160,7 +160,7 @@ describe('the not-covered sentence', () => {
     expect(fakes.national.getWarnings).not.toHaveBeenCalled();
     expect(fakes.google.getPublicAlerts).not.toHaveBeenCalled();
     expect(text).toContain(
-      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority) and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.'
+      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET) and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.'
     );
     // One publisher's name holds its country's name, so it is removed before the count.
     const withoutPublisher = text.replace(' (Solomon Islands Meteorological Service)', '');
@@ -174,7 +174,7 @@ describe('the get_alerts description', () => {
 
   it('names both countries once, at country level, ahead of the keyless sentence', () => {
     expect(description).toContain(
-      'Argentina (SMN) and Thailand (TMD). At country level, like the Philippines: Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Solomon Islands and the Turks and Caicos Islands. For points in England, also returns Environment Agency flood warnings. All of the above are keyless.'
+      'Argentina (SMN) and Thailand (TMD). At country level, like the Philippines: Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Dominican Republic, the Solomon Islands and the Turks and Caicos Islands. For points in England, also returns Environment Agency flood warnings. All of the above are keyless.'
     );
     expect(count(description, 'Solomon Islands')).toBe(1);
     expect(count(description, 'Turks and Caicos')).toBe(1);

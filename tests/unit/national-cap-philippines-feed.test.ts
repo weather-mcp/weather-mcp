@@ -237,11 +237,11 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       expect(isAllowedFeedUrl(url, NATIONAL_CAP_FEEDS.ph)).toBe(allowed);
     });
 
-    it('ph, sb, tc, bw, bz, mg, ng, cr, ec, pa, py, ly, qa, bh, tz, cm and eg read no geometry, in reads the linked one, and the other eight read the inline one', () => {
+    it('ph, sb, tc, bw, bz, mg, ng, cr, ec, pa, py, ly, qa, bh, tz, cm, eg and do read no geometry, in reads the linked one, and the other eight read the inline one', () => {
       const codesWith = (source: NationalCapFeed['polygonSource']): string[] =>
         Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].polygonSource === source).sort();
 
-      expect(codesWith('none')).toEqual(['bh', 'bw', 'bz', 'cm', 'cr', 'ec', 'eg', 'ly', 'mg', 'ng', 'pa', 'ph', 'py', 'qa', 'sb', 'tc', 'tz']);
+      expect(codesWith('none')).toEqual(['bh', 'bw', 'bz', 'cm', 'cr', 'do', 'ec', 'eg', 'ly', 'mg', 'ng', 'pa', 'ph', 'py', 'qa', 'sb', 'tc', 'tz']);
       expect(codesWith('linked-parameter')).toEqual(['in']);
       expect(codesWith('inline')).toEqual(['ar', 'br', 'co', 'id', 'mx', 'nz', 'sa', 'th']);
     });
