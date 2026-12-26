@@ -264,12 +264,12 @@ afterEach(() => {
 });
 
 describe('which countries', () => {
-  it('the margin is set for five, and the outlines are read for these and Norway', () => {
+  it('the margin is set for these five and Norway, and the outlines are read for the same six', () => {
     const having = (field: 'nearKm' | 'readsOutlines'): string[] =>
       Object.keys(COUNTRY_FEEDS).filter(code => COUNTRY_FEEDS[code][field] !== undefined).sort();
-    expect(having('nearKm')).toEqual(['ch', 'ee', 'gb', 'lv', 'se']);
+    expect(having('nearKm')).toEqual(['ch', 'ee', 'gb', 'lv', 'no', 'se']);
     expect(having('readsOutlines')).toEqual(['ch', 'ee', 'gb', 'lv', 'no', 'se']);
-    expect(FIVE.map(code => COUNTRY_FEEDS[code].nearKm)).toEqual([5, 5, 5, 5, 5]);
+    expect([...FIVE, 'no'].map(code => COUNTRY_FEEDS[code].nearKm)).toEqual([5, 5, 5, 5, 5, 5]);
   });
 
   it('Denmark: outlines in the feed are not read, and damaged areas fail nothing', async () => {
@@ -680,12 +680,12 @@ describe('the languages of one message draw different areas', () => {
     expect(await ask('lv', RIGA, fromFeed('lv', [entry]))).toContain(MAY_APPLY);
   });
 
-  it('Norway has no margin, and its outlines are read as before: the shown block only', async () => {
+  it('Norway: the other language is read there too', async () => {
     const [{ alert }] = recorded.estonia;
     const [info] = alert.info;
     const entry = { alert: { ...alert, info: [{ ...info, area: [AWAY] }, { ...info, language: 'no', area: [AWAY, HERE] }] } };
     const { service } = exchange({ '/api/v1/warnings/feeds-norway': JSON.stringify({ warnings: [entry] }) });
-    expect(await service.getWarnings('no')).toMatchObject([{ outlineComplete: true }]);
+    expect(await service.getWarnings('no')).toMatchObject([{ outlineComplete: false }]);
   });
 });
 

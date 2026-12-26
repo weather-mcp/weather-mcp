@@ -42,10 +42,10 @@ const feedOf = (slug: string, ...warnings: unknown[]): Exchange =>
   exchange({ [`/api/v1/warnings/feeds-${slug}`]: JSON.stringify({ warnings }) });
 const norwegian = (...warnings: unknown[]): Promise<MeteoAlarmWarning[]> => feedOf('norway', ...warnings).service.getWarnings('no');
 
-/** The recorded entry with other areas in the block that is shown; the Norwegian block keeps its own. */
+/** The recorded entry with other areas, the same in both languages. */
 function withAreas(area: unknown): Entry {
-  const [first, ...rest] = recorded.aanaSira.alert.info;
-  return { alert: { ...recorded.aanaSira.alert, info: [first, ...rest.map(info => ({ ...info, area }))] } };
+  const { alert } = recorded.aanaSira;
+  return { alert: { ...alert, info: alert.info.map(info => ({ ...info, area })) } };
 }
 const outline = async (area: unknown): Promise<Pick<MeteoAlarmWarning, 'rings' | 'outlineComplete'>> => {
   const [warning] = await norwegian(withAreas(area));

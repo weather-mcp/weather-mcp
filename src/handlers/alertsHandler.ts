@@ -8,8 +8,8 @@
  *   MeteoAlarm member countries → the country's MeteoAlarm feed, except a point that shares the
  *     code of France, the Netherlands or Norway but lies outside the area their feed covers
  *     (Réunion, Bonaire, Bouvet Island; `overseasArea`), which takes the "elsewhere" route. In Sweden,
- *     Switzerland, the United Kingdom, Estonia and Latvia (`nearKm`) the warnings drawn over the point or within
- *     5 km of it come first. In mainland Norway those drawn over the point do, and MET Norway's own list is
+ *     Switzerland, the United Kingdom, Estonia, Latvia and mainland Norway (`nearKm`) the warnings drawn over the
+ *     point or within 5 km of it come first. In mainland Norway MET Norway's own list is
  *     read beside the feed for the warnings that the feed lacks (`metNorwayParts`). When the feed fails there,
  *     that list is the answer if it holds a warning on or near the mainland (`renderMetAlerts`), never with a ✅,
  *   Svalbard and Jan Mayen, and the sea around them where no country is known → MET Norway's own
@@ -1089,20 +1089,34 @@ function meteoAlarmBlocks(
   );
 }
 
-/** Under the heading of an answer that puts the warnings for the point first, in Norway. */
-function matchedCoverageNote(countryName: string): string {
+/** The margin around the drawn areas, and whether MeteoAlarm's list was read whole (`nearCoverageNote`). */
+interface OutlineMargin {
+  nearKm: number;
+  allRead: boolean;
+}
+
+/**
+ * Under the heading of an answer that puts the warnings for the point first, in Norway. `margin` is given only
+ * above a warning, and `allRead` means there what it means in `nearCoverageNote`.
+ */
+function matchedCoverageNote(countryName: string, margin?: OutlineMargin): string {
+  const scope = margin?.allRead === false
+    ? `The MeteoAlarm warnings we could read for ${countryName} are grouped below, those for your point first.`
+    : `All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first.`;
+  const beside = margin
+    ? `a warning drawn within ${margin.nearKm} km of your point is listed with those for your point, and one farther away can matter too`
+    : 'a warning beside your point can matter too';
   return (
-    `**Coverage note:** All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first. ` +
-    'They are matched by the areas that the warning services draw. These areas are rough, and coastal warnings are ' +
-    'drawn only along the shore, so a warning beside your point can matter too. Avalanche warnings come from NVE ' +
+    `**Coverage note:** ${scope} They are matched by the areas that the warning services draw. These areas are ` +
+    `rough, and coastal warnings are drawn only along the shore, so ${beside}. Avalanche warnings come from NVE ` +
     '(https://www.varsom.no); none was seen in this list in an earlier check.\n\n'
   );
 }
 
 /**
- * The same for a country with a margin around the drawn areas (`nearKm`). `allRead` is false when an entry could
- * not be read or the short list was used: the note then does not say that all warnings are included. `floods`:
- * the Environment Agency's section follows, with a match rule of its own.
+ * The same for the other countries with a margin around the drawn areas (`nearKm`). `allRead` is false when an
+ * entry could not be read or the short list was used: the note then does not say that all warnings are included.
+ * `floods`: the Environment Agency's section follows, with a match rule of its own.
  */
 function nearCoverageNote(countryCode: string, countryName: string, nearKm: number, allRead: boolean, floods: boolean): string {
   const country = withArticle(countryName);
@@ -1125,6 +1139,18 @@ function nearCoverageNote(countryCode: string, countryName: string, nearKm: numb
   );
 }
 
+/** The area note of a warning that is for the point although it is drawn beside it. */
+function nearAreaNote(nearKm: number): string {
+  return `drawn beside your point, within ${nearKm} km, not over it`;
+}
+
+/** Under the heading of a group for the point: how many of its warnings are drawn beside it. */
+function nearCountLine(near: number, nearKm: number | undefined): string {
+  return near > 0
+    ? `*${near} of them ${near === 1 ? 'is' : 'are'} not drawn over your point, but within ${nearKm} km of it.*\n\n`
+    : '';
+}
+
 /**
  * MeteoAlarm's warnings in two groups: those for the point, then those elsewhere in the country. The first has
  * the warnings drawn over the point, those whose area is not wholly known, which may apply there (G8), and, with
@@ -1136,7 +1162,7 @@ function nearCoverageNote(countryCode: string, countryName: string, nearKm: numb
  * display limit for itself, and its own line on the rest.
  *
  * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
- * `allRead` as in `nearCoverageNote`; it changes a text only together with `nearKm`.
+ * `allRead` as in `nearCoverageNote`; it changes a text only together with one of the other two.
  */
 function pointGroups(
   sorted: readonly MeteoAlarmWarning[],
@@ -1160,7 +1186,7 @@ function pointGroups(
       forPoint.push(warning);
     } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
       near++;
-      areaNotes.set(warning, `drawn beside your point, within ${nearKm} km, not over it`);
+      areaNotes.set(warning, nearAreaNote(nearKm));
       forPoint.push(warning);
     } else {
       elsewhere.push(warning);
@@ -1174,11 +1200,11 @@ function pointGroups(
   let first = forPoint.length > 0
     ? `**For your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`
     : otherListMatches
-      ? "**For your point: none in MeteoAlarm's list.**\n\n"
+      ? allRead
+        ? "**For your point: none in MeteoAlarm's list.**\n\n"
+        : '**For your point: none among the MeteoAlarm warnings we could read.**\n\n'
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
-  if (near > 0) {
-    first += `*${near} of them ${near === 1 ? 'is' : 'are'} not drawn over your point, but within ${nearKm} km of it.*\n\n`;
-  }
+  first += nearCountLine(near, nearKm);
   if (uncertain > 0) {
     first += uncertain === 1
       ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
@@ -1207,7 +1233,7 @@ interface MetNorwayParts {
   confirmsQuiet: boolean;
   /** Holds a warning that MeteoAlarm lacks and that is, or may be, for the point. */
   matchesPoint: boolean;
-  /** Those over the point as blocks, those of uncertain area as lines. */
+  /** Those over the point or within the margin as blocks, those of uncertain area as lines. */
   onlyHere: string;
   /** Whether `onlyHere` has blocks at a higher detail level. */
   hasBlocks: boolean;
@@ -1223,6 +1249,10 @@ interface MetNorwayParts {
  * from its short list (the full feed of that day is not archived). A warning counts as missing by its identifier alone, and one without an identifier always does, so that
  * a wrong comparison shows a warning twice and never hides one.
  *
+ * With `nearKm` a warning that is drawn whole and at most that far from the point stands with those over it, in one
+ * order and under one limit, as in `pointGroups`. It takes the ✅ away too, also when it lies outside the box of the
+ * mainland: a ✅ never stands above a warning for the point.
+ *
  * **Contract.** A list that failed, came late, was cut or is old says so and takes the ✅ away. It is no error
  * result, because MeteoAlarm's answer stands. Ended and test entries say nothing here.
  */
@@ -1230,7 +1260,8 @@ function metNorwayParts(
   outcome: Settled<MetAlertsList>,
   listed: readonly MeteoAlarmWarning[],
   { latitude, longitude }: ResolvedLocation,
-  detail: Detail
+  detail: Detail,
+  nearKm: number | undefined
 ): MetNorwayParts {
   if (!outcome.ok) {
     return {
@@ -1251,17 +1282,33 @@ function metNorwayParts(
   const missing = list.entries
     .filter(({ id, state }) => state === 'inForce' && (id === undefined || !known.has(id)))
     .sort(compareByColourThenSeverity);
-  const at = (place: ReturnType<typeof placeOf>): MetAlertsEntry[] =>
-    missing.filter(entry => placeOf(entry, latitude, longitude) === place);
-  const [over, uncertain, elsewhere] = [at('over'), at('uncertain'), at('elsewhere')];
+  const forPoint: MetAlertsEntry[] = [];
+  const uncertain: MetAlertsEntry[] = [];
+  const elsewhere: MetAlertsEntry[] = [];
+  const areaNotes = new Map<MetAlertsEntry, string>();
+  for (const entry of missing) {
+    const place = placeOf(entry, latitude, longitude);
+    if (place === 'over') {
+      forPoint.push(entry);
+    } else if (place === 'uncertain') {
+      uncertain.push(entry);
+    } else if (nearKm !== undefined && isWithinKm(entry, latitude, longitude, nearKm)) {
+      areaNotes.set(entry, nearAreaNote(nearKm));
+      forPoint.push(entry);
+    } else {
+      elsewhere.push(entry);
+    }
+  }
+  const near = areaNotes.size;
 
   let onlyHere = '';
-  if (over.length > 0) {
-    onlyHere += `**Only in MET Norway's own list, drawn over your point: ${over.length}** (${metAlertsColourCounts(over)})\n\n`;
+  if (forPoint.length > 0) {
+    onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`;
+    onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const remainder = over.slice(cap);
-      onlyHere += over.slice(0, cap).map(entry => metAlertsBlock(entry, detail)).join('');
+      const remainder = forPoint.slice(cap);
+      onlyHere += forPoint.slice(0, cap).map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
       onlyHere += remainder.length > 0
         ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
         : '';
@@ -1280,10 +1327,10 @@ function metNorwayParts(
   return {
     notes: metAlertsListNotes(list),
     hasMainlandWarning,
-    confirmsQuiet: !hasMainlandWarning && !list.trimmed && metAlertsAge(list.updated, Date.now()) === 'current',
-    matchesPoint: over.length + uncertain.length > 0,
+    confirmsQuiet: !hasMainlandWarning && near === 0 && !list.trimmed && metAlertsAge(list.updated, Date.now()) === 'current',
+    matchesPoint: forPoint.length + uncertain.length > 0,
     onlyHere,
-    hasBlocks: over.length > 0,
+    hasBlocks: forPoint.length > 0,
     elsewhere: elsewhere.length > 0
       ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${metAlertsColourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
       : '',
@@ -1359,10 +1406,11 @@ async function avalancheAnswer(
  * plain ✅ gives way to a not-an-all-clear line with the reason. An empty answer with an unreadable entry or
  * from a short list keeps its own text, and the reason follows it. Warnings in force are listed as usual.
  *
- * With `metAlertsService` (passed for `no` only), or in a country with `nearKm`, the warnings for the point come
- * first (`pointGroups`). Every warning of the country stays in the answer, and an empty answer is the same as
- * without the groups: no ✅ comes from them. In Norway MET Norway's own list is read beside MeteoAlarm's, and the
- * warnings that only it holds are added (`metNorwayParts`). The ✅ needs both lists.
+ * In a country with `nearKm` the warnings for the point come first (`pointGroups`): those drawn over it, within
+ * the margin, or with an area that is not wholly known. Every warning of the country stays in the answer, and an
+ * empty answer is the same as without the groups: no ✅ comes from them. With `metAlertsService` (passed for `no`
+ * only) MET Norway's own list is read beside MeteoAlarm's, and the warnings that only it holds are added, with the
+ * same margin (`metNorwayParts`). The ✅ needs both lists. Without that service Norway has no margin and no groups.
  *
  * **A MeteoAlarm failure there** (a `MeteoAlarmRequestError`, never a fault of the program) is answered from MET
  * Norway's list when that list was read in time and holds a warning in force that is, or may be, on the mainland
@@ -1447,7 +1495,8 @@ async function handleMeteoAlarmAlerts(
   if (metOutcome?.ok === false && metOutcome.error instanceof SectionWaitExpiredError) {
     logger.warn('MET Norway warning list not ready in time', { service: 'MetAlerts', limitMs: METALERTS_WAIT_MS });
   }
-  const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail);
+  const nearKm = countryCode === 'no' && !metAlertsService ? undefined : feed?.nearKm;
+  const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm);
   const avalanche = await avalancheAnswer(pendingAvalanche, detail);
 
   // Rendered only when an entry was left out, so a feed with none renders as before.
@@ -1461,17 +1510,15 @@ async function handleMeteoAlarmAlerts(
   const place = singleLineText(resolved.location_name) ?? 'your exact location';
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
-  const nearKm = feed?.nearKm;
   const allRead = unreadableCount === 0 && !shortList;
   // Only above a warning: an empty answer keeps the country-level note, because its verdict is for the country.
-  const nearNote = nearKm !== undefined && listed.length > 0
-    ? nearCoverageNote(countryCode, countryName, nearKm, allRead, floods !== undefined)
-    : undefined;
+  const margin = nearKm !== undefined && listed.length > 0 ? { nearKm, allRead } : undefined;
+  const nearNote = margin && nearCoverageNote(countryCode, countryName, margin.nearKm, allRead, floods !== undefined);
   if (floods !== undefined) {
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
     output += nearNote ?? `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
   } else if (met) {
-    output += `\n${matchedCoverageNote(countryName)}`;
+    output += `\n${matchedCoverageNote(countryName, margin)}`;
   } else if (nearNote !== undefined) {
     output += `\n${nearNote}`;
   } else {
@@ -1539,7 +1586,7 @@ async function handleMeteoAlarmAlerts(
 
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
     const sorted = [...listed].sort(compareByColourThenSeverity);
-    const groups = met || nearKm !== undefined
+    const groups = nearKm !== undefined
       ? pointGroups(sorted, resolved, countryName, detail, { otherListMatches: met?.matchesPoint ?? false, nearKm, allRead })
       : undefined;
     const matched = groups && groups.forPoint + (met?.onlyHere ?? '') + groups.elsewhere + (met?.elsewhere ?? '');
@@ -1680,8 +1727,11 @@ function metAlertsLines(entries: readonly MetAlertsEntry[], shown: number, mark 
   );
 }
 
-/** One warning that is drawn over the point. The mark follows the colour, not the severity (G372). */
-function metAlertsBlock(entry: MetAlertsEntry, detail: Detail): string {
+/**
+ * One warning for the point. The mark follows the colour, not the severity (G372). `areaNote` is for a warning
+ * that is drawn beside the point.
+ */
+function metAlertsBlock(entry: MetAlertsEntry, detail: Detail, areaNote?: string): string {
   const severity = singleLineText(entry.severity);
   const mark =
     entry.colour === 'red' ? '🔴' :
@@ -1694,6 +1744,7 @@ function metAlertsBlock(entry: MetAlertsEntry, detail: Detail): string {
   output += line('Headline', singleLineText(entry.title) || entry.sentAsCancel ? metAlertsTitle(entry) : undefined);
   output += `**Severity:** ${severity ?? 'Unknown'} | **Certainty:** ${singleLineText(entry.certainty) ?? 'Unknown'}\n`;
   output += line('Area', singleLineText(entry.area));
+  output += line('Area note', areaNote);
   output += line('From', metAlertsTime(entry.from));
   output += line('Until', metAlertsTime(entry.expires));
 
