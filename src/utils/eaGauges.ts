@@ -338,15 +338,21 @@ export interface EAUnnamedStations {
   nearestOther?: { name: string; distanceKm: number | undefined; groundwater?: true };
 }
 
+/** Whether a qualifier marks a tidal measure. One rule for a station and for the measure that is shown. */
+export function isTidalQualifier(qualifier: unknown): boolean {
+  return typeof qualifier === 'string' && /tidal/i.test(qualifier);
+}
+
 /**
  * Whether a station has a tidal measure. This, and not a missing river name, makes a station tidal:
  * of 1,067 live stations with no river name, 142 have one (2026-12-24). The River Wey at Unstead
  * Sluice has none.
+ *
+ * It also decides two things for a river gauge (47 have one, 2026-12-26): its block says that the
+ * level can move with the tide, and its level is never set beside a typical range, a `Stage` included.
  */
-function hasTidalMeasure(station: EAStation): boolean {
-  return normalizeMeasures(station.measures).some(
-    ({ qualifier }: { qualifier?: unknown }) => typeof qualifier === 'string' && /tidal/i.test(qualifier)
-  );
+export function hasTidalMeasure(station: EAStation): boolean {
+  return normalizeMeasures(station.measures).some(({ qualifier }) => isTidalQualifier(qualifier));
 }
 
 /** What a station calls itself, on one line (G203), or its identifier when it publishes no name. */

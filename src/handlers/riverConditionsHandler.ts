@@ -41,7 +41,9 @@ import {
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
+  hasTidalMeasure,
   hasUnusableFirstReading,
+  isTidalQualifier,
   bandRiverLevel,
   selectStationsWithinRadius,
   splitUnnamedStations,
@@ -815,6 +817,14 @@ const EA_DETAIL_FAN_OUT = 5;
 const EA_TYPICAL_RANGE_NOT_RETRIEVED =
   "not checked — the Environment Agency's typical range for this gauge could not be retrieved";
 
+/** The `Tidal` line of a river gauge whose shown level is a tidal one. */
+const EA_TIDAL_LEVEL_SHOWN =
+  'the Environment Agency marks this as a tidal level. It can rise and fall with the tide, so it does not show by itself whether the river is high';
+
+/** The `Tidal` line of a river gauge that shows another level and also has a tidal measure. */
+const EA_TIDAL_LEVEL_BESIDE =
+  'this station also measures a tidal level, so the level above can rise and fall with the tide';
+
 /**
  * Default search radius for the EA path, in km. Deliberately smaller than the
  * NOAA path's 50: the EA network is dense. For 25 km at York the Agency sends
@@ -1297,6 +1307,10 @@ async function formatEARiverConditions(
     output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
     output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
     output += `- **Observed:** ${eaObservedWhen(selected.ageMinutes)}\n`;
+    const tidal = hasTidalMeasure(station);
+    if (tidal) {
+      output += `- **Tidal:** ${isTidalQualifier(selected.qualifier) ? EA_TIDAL_LEVEL_SHOWN : EA_TIDAL_LEVEL_BESIDE}\n`;
+    }
     if (unusableFirst) {
       output += `- **Not shown:** a reading that this tool would use first, because its date, value or unit cannot be right\n`;
     }
@@ -1306,9 +1320,11 @@ async function formatEARiverConditions(
 
     // The range belongs to a current reading in the unit of the station's usual Stage
     // measure. A level with an unknown time may not be current, and one that took the
-    // place of a reading that is left out can have another zero point, so neither
-    // is set beside the range.
-    const comparable = selected.ageMinutes !== null && !unusableFirst;
+    // place of a reading that is left out can have another zero point. A level at a
+    // station that also measures the tide can move with it, a Stage included, so
+    // "within the range" would say nothing about the river (Keadby on the Trent
+    // publishes such a range). None of these is set beside the range.
+    const comparable = selected.ageMinutes !== null && !unusableFirst && !tidal;
 
     // Banded in display space with the same prefs used to print the level
     // above, so the words and the figures cannot disagree at a rounding edge.
