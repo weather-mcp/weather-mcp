@@ -36,7 +36,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
 import { withinSectionWait } from '../utils/boundedSection.js';
 import { chooseInfo, hasInfoContent } from '../utils/capActiveFilter.js';
-import { MAX_RINGS_PER_WARNING, parseCapDocument, parseXml } from '../utils/capParse.js';
+import { MAX_RINGS_PER_WARNING, parseCapDocument, parseReferences, parseXml } from '../utils/capParse.js';
 import { readCapStatus } from '../utils/capStatus.js';
 import { capInstantMs } from '../utils/capTime.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
@@ -321,7 +321,8 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
 
 /**
  * One CAP document. `'unread'` when it is not the message that was asked for, or holds nothing to show: the caller
- * then says that a warning may apply.
+ * then says that a warning may apply. A test or a cancellation that holds nothing to show is `'notCounted'` all the
+ * same; such a cancellation must have `references`, else it is `'unread'` (G159).
  *
  * The English block is shown, or the other one when the English has no content. The level is the highest of all
  * blocks, and the outline is whole only when no other block draws more, so a text in one language never makes a
@@ -329,8 +330,8 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
  * as ended or as green, and may apply to every point. A document that has not both an English block and one that names
  * another language has lost a language without a trace: that text can end later, so the end is then unknown too. The level and the outline
  * stay as they are, because every recorded document has equal ones in both languages, and an outline that counts as
- * unknown would put each such warning at every point in Norway. `references` is not read: the feed has only the latest version of
- * a warning.
+ * unknown would put each such warning at every point in Norway. What `references` names is not read: the feed has only
+ * the latest version of a warning.
  */
 export function readLandslideDocument(
   xml: unknown,
@@ -349,12 +350,21 @@ export function readLandslideDocument(
   const hasContent = (block: CapAlertInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
   const { info } = chooseInfo(blocks, list => selectEnglishInfo(list) as CapAlertInfo | undefined, hasContent);
   const status = readCapStatus(document.status);
-  if (document.identifier !== identifier || status === 'unreadable' || info === undefined || !hasContent(info)) {
+  if (document.identifier !== identifier || status === 'unreadable') {
+    return 'unread';
+  }
+  const isEmpty = info === undefined || !hasContent(info);
+  // The marking counts without a text too: CAP lets a cancellation stand alone, but then it must name what it cancels.
+  if (status === 'not-actual' || (document.msgType === 'Cancel' && (!isEmpty || parseReferences(document.references).length > 0))) {
+    return 'notCounted';
+  }
+  if (isEmpty) {
     return 'unread';
   }
   const damaged = countDamagedBlocks(xml);
   const colours = [...blocks.map(colourOf), ...Array<undefined>(damaged)];
-  if (status === 'not-actual' || document.msgType === 'Cancel' || colours.every(colour => colour === 'green')) {
+  // After the question whether there is a text, because every level of no text is green.
+  if (colours.every(colour => colour === 'green')) {
     return 'notCounted';
   }
 

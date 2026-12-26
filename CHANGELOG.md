@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Norway: a landslide warning with one of its two languages missing no longer counts as ended too early.** The missing text can have a later end, so the warning stays in the list and says that the other end is not clear. No such warning was ever seen.
+- **Norway: a cancelled or test message of NVE that has no text is named as such.** It was listed as a landslide warning that could not be read. It is still named, and there is still no ✅. No such message was ever seen.
 
 ## [1.117.0] - 2026-12-26
 
