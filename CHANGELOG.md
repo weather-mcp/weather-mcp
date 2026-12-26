@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.118.0] - 2026-12-26
+
 ### Fixed
 
 - **A sunset after midnight now says that it is on the next day.** In places such as Reykjavik in June, the sun sets a few minutes after midnight. The daily `get_forecast` from Open-Meteo showed `Sunset: 12:02 AM`, which read as a sunset before the sunrise. It now shows `Sunset: 12:02 AM (next day)`. The same holds in `get_weather_summary`.
@@ -5200,7 +5202,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...HEAD
+[1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0
 [1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0
 [1.116.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...v1.116.0
 [1.115.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...v1.115.0
