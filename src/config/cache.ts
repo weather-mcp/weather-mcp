@@ -470,6 +470,9 @@ export const CacheConfig = {
     // ECCC SWOB station rows: the parsed rows near one 2 dp point, an empty list included. Stations report
     // hourly. Age and selection are computed at read time; a failure is never written.
     swobReadings: 10 * MINUTE,
+    // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
+    // seen. Age, days and the display limit are applied at read time; a failure is never written.
+    smokeForecast: HOUR,
     // MET Malaysia district forecast: the parsed national list under one key. The source updates daily and
     // allows four requests a minute. The dates shown are picked at read time; a failure is never written.
     malaysiaForecast: 60 * MINUTE,

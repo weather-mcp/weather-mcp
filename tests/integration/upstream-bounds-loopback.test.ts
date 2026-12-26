@@ -24,6 +24,7 @@ import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
+import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -45,7 +46,7 @@ type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-over
 /** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
 type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | ShortListMode | SwissFeedMode;
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -213,7 +214,7 @@ beforeAll(async () => {
       res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
-    const size = mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -420,6 +421,15 @@ describe('upstream response bounds on the real transport', () => {
     expect(error.message).toBe('ECCC station readings response too large');
     expect(origin.hits).toBe(1);
     expectCleanRender(error, 'ECCC station readings response too large');
+  });
+
+  it('(s2) the NWS smoke forecast rejects a body one byte over its cap, once', async () => {
+    mode = 'smoke-oversize';
+    const service = new SmokeForecastService({ baseUrl: origin.url });
+    const error = await rejection(service.getForecast(29.78, -93.78, 'conus'));
+    expect(error.message).toBe('NWS smoke forecast response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'NWS smoke forecast response too large');
   });
 
   it('(t) ECCC station readings do not follow a 301 and end in the fixed status text', async () => {
