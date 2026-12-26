@@ -194,8 +194,8 @@ describe('routing', () => {
 
   it('the server passes the service to both tools, in the last place', () => {
     const server = readFileSync(new URL('../../src/server/weatherServer.ts', import.meta.url), 'utf8');
-    expect(server).toContain('nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService)');
-    expect(server).toContain('jmaService, true, metnoService, environmentAgencyService, metAlertsService\n');
+    expect(server).toMatch(/handleGetAlerts\([^()]*nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService\b/);
+    expect(server).toMatch(/handleGetWeatherSummary\([^()]*jmaService, true, metnoService, environmentAgencyService, metAlertsService\b/);
   });
 });
 
