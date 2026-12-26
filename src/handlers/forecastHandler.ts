@@ -1102,9 +1102,11 @@ export async function handleGetForecast(
   } catch (error) {
     // The forecast failed, but the banner may still have resolved. Carry it on
     // the error so the dispatch's single error-rendering site can show the
-    // warning above the failure message; with no banner this rethrows the
-    // original error untouched and the existing error contract is unchanged.
-    let above = bannerPromise ? await bannerPromise : '';
+    // warning above the failure message, with the place that a name was matched
+    // to below it. With nothing to show above it, the original error is rethrown
+    // untouched: the place alone is never added.
+    const errorBanner = bannerPromise ? await bannerPromise : '';
+    let above = '';
     // NOAA's forecast was empty and nothing replaced it: NOAA was forced, or every fallback
     // failed too. That used to be an empty page with sections under it. The error keeps the
     // SPC lines and the discussion with its Hazardous Weather Outlook, and names the rest.
@@ -1117,7 +1119,10 @@ export async function handleGetForecast(
       above += `${notShownWithoutNoaaLine(notShown, include_solar)}\n\n`;
       above += discussionPromise ? `${(await discussionPromise).trimStart()}\n` : '';
     }
-    throw carryCriticalAlertBannerOnError(error, above);
+    throw carryCriticalAlertBannerOnError(
+      error,
+      errorBanner || above ? errorBanner + formatLocationLine(resolved) + above : ''
+    );
   }
 
   // Appended after the forecast body; the location line and banner below are
