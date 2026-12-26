@@ -1,22 +1,26 @@
 /**
  * Where an answer names the other well-known places of a bare name: once, directly under the
- * `**Location:**` line and above every ✅, in the tools that take a name.
+ * `**Location:**` line and above every ✅, in the tools that take a name; and under
+ * `**Coordinates:**` in `save_location`.
  *
  * The real handlers run with the real `GeocodingService`; only its three HTTP clients and the
  * weather services are fakes. Heads of answers are compared as one string (G96).
  */
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AxiosError, type AxiosInstance } from 'axios';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
+import { handleSaveLocation } from '../../src/handlers/savedLocationsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { GeocodingService } from '../../src/services/geocoding.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
-import type { LocationStore } from '../../src/services/locationStore.js';
+import { LocationStore } from '../../src/services/locationStore.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -258,5 +262,101 @@ describe('a lookup that fails', () => {
     expect(textOf(failed)).not.toContain('same name');
     expect(textOf(failed)).toBe(textOf(without));
     expect('isError' in failed).toBe(false);
+  });
+});
+
+describe('save_location', () => {
+  const CORDOBA: Place = { name: 'Córdoba', display: 'Córdoba, Argentina', latitude: -31.4135, longitude: -64.1811, code: 'ar' };
+  let dir: string;
+  let store: LocationStore;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'weather-mcp-other-places-'));
+    store = new LocationStore(join(dir, 'locations.json'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const save = async (geocoder: GeocodingService, args: Record<string, unknown> = {}): Promise<Answer> =>
+    handleSaveLocation({ alias: 'trip', location_query: 'Córdoba', ...args }, store, geocoder);
+
+  it('1. the sentence is a paragraph of its own under the coordinates', async () => {
+    const text = textOf(await save(geocoderFor(CORDOBA)));
+    const head =
+      '# Saved Location\n\n**Alias:** `trip`\n**Name:** Córdoba\n**Coordinates:** -31.4135°, -64.1811°\n\n' +
+      '*Only the place above was saved. The same name is also: Córdoba, Andalusia, Spain. If you mean one of them, save it again with the country in the name.*\n\n' +
+      '**Country:** AR\n';
+    expect(text.slice(0, head.length)).toBe(head);
+  });
+
+  it('2. nothing of it is in the file', async () => {
+    await save(geocoderFor(CORDOBA));
+    const withLookup = readFileSync(join(dir, 'locations.json'), 'utf8');
+    expect(Object.keys((JSON.parse(withLookup) as { trip: object }).trip).sort()).toEqual([
+      'country_code',
+      'latitude',
+      'longitude',
+      'name',
+      'saved_at',
+      'updated_at'
+    ]);
+    expect(withLookup).not.toContain('Spain');
+  });
+
+  it('3. an edit by another client while the lookup is open is kept', async () => {
+    store.set('trip', { name: 'Old', latitude: 1, longitude: 2, notes: 'original', activities: ['original'] });
+    let release: () => void = () => undefined;
+    const geocoder = geocoderFor(CORDOBA);
+    const lookup = vi.spyOn(geocoder, 'findOtherPlaces').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ places: ['Córdoba, Andalusia, Spain'], more: false });
+        })
+    );
+    const saving = save(geocoder);
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
+
+    const other = new LocationStore(join(dir, 'locations.json'));
+    const current = other.get('trip');
+    expect(current).toBeDefined();
+    other.set('trip', { ...current!, notes: 'edited meanwhile', activities: ['kayaking'] });
+    release();
+    await saving;
+
+    expect(store.get('trip')).toMatchObject({
+      name: 'Córdoba',
+      notes: 'edited meanwhile',
+      activities: ['kayaking']
+    });
+  });
+
+  it('4. a failed lookup: the place is saved, and the answer is that of a server without the lookup', async () => {
+    const failed = await save(geocoderFor(CORDOBA, 'fails'));
+    expect(store.get('trip')?.latitude).toBe(-31.4135);
+    store.remove('trip');
+    clearCityGeocodeCache();
+    const without = await save(geocoderFor(CORDOBA, 'has no such method'));
+    expect(textOf(failed)).not.toContain('same name');
+    expect(textOf(failed)).toBe(textOf(without));
+    expect('isError' in failed).toBe(false);
+  });
+
+  it('5. a name with its state, coordinates and an edit of the notes send no request', async () => {
+    const geocoder = geocoderFor(CORDOBA);
+    const { openmeteo } = geocoder as unknown as Record<string, Client>;
+    const lookup = vi.spyOn(geocoder, 'findOtherPlaces');
+
+    await save(geocoder, { location_query: 'Seattle, WA' });
+    expect(openmeteo.client.get).not.toHaveBeenCalled();
+    lookup.mockClear();
+    await save(geocoder, { location_query: undefined, latitude: 1, longitude: 2, name: 'Córdoba' });
+    await save(geocoder, { location_query: undefined, notes: 'only this' });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(openmeteo.client.get).not.toHaveBeenCalled();
+
+    await save(geocoder);
+    expect(openmeteo.client.get).toHaveBeenCalledTimes(1);
   });
 });
