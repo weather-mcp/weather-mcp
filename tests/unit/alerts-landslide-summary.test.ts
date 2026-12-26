@@ -31,7 +31,8 @@ import { DOKKA, ID, landslideXml } from '../helpers/landslideFixture.js';
 import { warningList } from '../helpers/meteoAlarmAnswer.js';
 
 const HEADING = '## Landslide warnings (NVE)\n\n';
-const TOP = '⚠️ **NVE landslide warnings for your point: 1** (Orange: 1). Details below.';
+const TOP = '⚠️ **NVE landslide warnings for your point: 1** (Orange: 1).';
+const HINT = 'Use detail="standard" or detail="full" for the warnings themselves.';
 const TITLE = 'Debris avalanches and debris flows warning orange level for Sør-Aurdal, Etnedal, Nordre Land og Søndre land kommuner 2025-10-24';
 
 /** The recorded warning over Dokka, without an end, because the clock here is the real one. */
@@ -91,7 +92,8 @@ describe('NVE landslide warnings through the dispatch', () => {
     expect(sectionOf(alerts).includes(`- **Headline:** ${TITLE}\n`)).toBe(detail !== 'summary');
     expect(sectionOf(whole).trim()).toBe(sectionOf(alerts).trim());
     for (const text of [alerts, whole]) {
-      expect(text).toContain(TOP);
+      expect(text).toContain(`${TOP} ${detail === 'summary' ? HINT : 'Details below.'}\n`);
+      expect(text.split(HINT)).toHaveLength(detail === 'summary' ? 2 : 1);
       expect(text).not.toContain('✅');
     }
   });

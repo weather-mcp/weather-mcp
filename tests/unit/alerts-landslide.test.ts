@@ -287,6 +287,26 @@ describe('the lines that would be untrue beside a landslide warning for the poin
   });
 });
 
+describe('at summary, how to see the texts', () => {
+  const HINT = 'Use detail="standard" or detail="full"';
+  it.each(Object.entries(MAIN))('%s: said once, and never "Details below."', async (_, main) => {
+    for (const state of ['over the point', 'near', 'uncertain', 'one unread']) {
+      const text = await ask({ ...main, args: { detail: 'summary' }, landslides: STATES[state].read });
+      expect(text).not.toContain('Details below.');
+      expect(text.split(HINT)).toHaveLength(2);
+      expect(text).toMatch(/⚠️ \*\*NVE landslide warnings [^\n]*: 1(?:\*\* \((?:Orange|Yellow): 1\)\.|\.\*\*)/);
+    }
+  });
+
+  it('leaves the hint of the weather part where it is', async () => {
+    const landslides = STATES['over the point'].read;
+    const COUNTS = '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n';
+    for (const main of [{ meteoAlarm: alarm(1) }, { metAlerts: metList(DOKKA) }, { meteoAlarm: alarmDown, metAlerts: metList(BODO) }]) {
+      expect(await ask({ ...main, args: { detail: 'summary' }, landslides })).toContain(COUNTS);
+    }
+  });
+});
+
 describe('where it stands', () => {
   it('above the headline and after 25 warnings, before the avalanche danger', async () => {
     const text = await ask({ meteoAlarm: alarm(25), landslides: STATES['over the point'].read, avalanche: OUTSIDE });

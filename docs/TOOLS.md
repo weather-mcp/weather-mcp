@@ -826,7 +826,7 @@ The official service is named, with a link to its page, for every place in this 
 
 **Landslide warnings in mainland Norway.** For a point in mainland Norway the answer has a section `## Landslide warnings (NVE)`, with the warnings of the Norwegian Water Resources and Energy Directorate (NVE) for debris avalanches, debris flows and slushflows. MeteoAlarm's list for Norway had NVE's flood warnings in an earlier check, but none of these. When something is, or may be, for your point, a line above the result says so. For example, at Dokka on 24 October 2025 with `detail: "summary"`:
 
-> ⚠️ **NVE landslide warnings for your point: 1** (Orange: 1). Details below.
+> ⚠️ **NVE landslide warnings for your point: 1** (Orange: 1). Use detail="standard" or detail="full" for the warnings themselves.
 >
 > ## Landslide warnings (NVE)
 >
@@ -847,8 +847,8 @@ The official service is named, with a link to its page, for every place in this 
   | The list could not be read | A warning may be in force, with the reason and a link |
 
   A failure is not an error result, because the weather warnings beside it stand. See [Error Handling](./ERROR_HANDLING.md#nve-landslide-warning-errors).
-- **NVE lists warnings from yellow level up, for today and the next two days.** A warning is shown until its own end, which is often 06:59 the next morning. When its two languages have different ends, it is shown until the later one, and a line `**Expires (Norwegian text):**` under the first end has the other. That line reads `not clear, so this warning is still listed` when the other end is missing or cannot be read. This was never seen.
-- **`summary`** has the counts only. **`standard`** adds the warnings for your point, with NVE's headline, area, times, description, consequences and instructions, and a line for each of the others. **`full`** adds NVE's description in Norwegian, which can be newer than the English one. When the Norwegian text names another area, a line `**Area (Norwegian text, may be newer):**` has it at both levels.
+- **NVE lists warnings from yellow level up, for today and the next two days.** A warning is shown until its own end, which is often 06:59 the next morning. When its two languages have different ends, it is shown until the later one, and a line `**Expires (Norwegian text):**` under the first end has the other. That line reads `not clear, so this warning is still listed` when the other end is missing or cannot be read. With no end in either language, the first line reads `**Expires:** not given, so this warning is still listed`. None of this was ever seen.
+- **`summary`** has the counts only, and the answer says once how to ask for the texts. **`standard`** adds the warnings for your point, with NVE's headline, area, times, description, consequences and instructions, and a line for each of the others. **`full`** adds NVE's description in Norwegian, which can be newer than the English one. When the Norwegian text names another area, a line `**Area (Norwegian text, may be newer):**` has it at both levels, and the line of a warning elsewhere ends with it, for example `Norwegian text, may be newer: deler av Nordland`. A difference in capitals or spaces alone is not shown.
 - **At most 10 warnings for your point are shown**, or 25 with `full`. Those drawn over it, those beside it and those of unknown area have that limit each. There are at most ten lines for the others, and the rest are counted. Warnings that could not be read are named up to 40 of them, because each may be for your point.
 - **A warning that is in both lists is shown in both**, and the one in this section says `**Also in MeteoAlarm's list:** yes, the same message`.
 - **A landslide warning anywhere on the mainland takes the ✅ away**, and so does a list that could not be read whole. No ✅ is ever added.

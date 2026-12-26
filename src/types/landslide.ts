@@ -38,7 +38,7 @@ export interface LandslideWarning extends WarningOutline {
   typeName?: string;
   headline?: string;
   area?: string;
-  /** Only when the shown text is English and the Norwegian one names another area. */
+  /** Only when the shown text is English and the Norwegian one names another area, by more than capitals or spaces. */
   areaNorwegian?: string;
   sent?: string;
   onset?: string;
