@@ -336,7 +336,7 @@ describe('the scheduled run script', { timeout: 60_000 }, () => {
     const products = callOf(result, 'check')
       .slice(4)
       .filter((_arg, i, all) => all[i - 1] === '--product');
-    expect(products).toHaveLength(9);
+    expect(products).toHaveLength(10);
     expect(products).toContain('open-meteo-forecast');
     const history = JSON.parse(read(join(result.out, 'history.json'))) as {
       runs: { id: string; runner: string; startedAt: string }[];
@@ -347,7 +347,7 @@ describe('the scheduled run script', { timeout: 60_000 }, () => {
     expect(result.output).toBe('upload=true\n');
     const report = read(join(result.out, 'report.md'));
     expect(report.startsWith(
-      `This run checked 9 products: ${products.join(', ')}.\n\n` +
+      `This run checked 10 products: ${products.join(', ')}.\n\n` +
         'This is the first run. The history starts with it.\n\n' +
         '## Missed check windows\n\nNone.\n\n# Weather source history\n'
     )).toBe(true);

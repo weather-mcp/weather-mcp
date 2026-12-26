@@ -24,6 +24,7 @@ import {
   capItem,
   neaStationBody,
   neaWbgtBody,
+  nveRegionsBody,
   openMeteoBody,
   pegelBody,
   replyWith,
@@ -77,6 +78,7 @@ function loopbackServices(timeout = 5_000, origin = `http://127.0.0.1:${server.p
     pegel: () => defaultServices.pegel({ baseUrl: origin, timeout }),
     openMeteo: () => defaultServices.openMeteo({ forecastURL: origin, timeout }),
     cap: () => defaultServices.cap({ feeds, timeout }),
+    nve: () => defaultServices.nve({ origin, timeout }),
   };
 }
 
@@ -170,6 +172,17 @@ const FAMILIES: readonly Family[] = [
     renamed: [['channel>', 'feed>', 'unusable-body']],
     wrongUnit: null,
   },
+  {
+    id: 'nve-avalanche',
+    asks: 1,
+    body: nveRegionsBody,
+    tooOldMs: null,
+    renamed: [
+      ['"Polygon"', '"Outline"', 'unusable-body'],
+      ['"TypeName":"B"', '"TypeName":"A"', 'unusable-body'],
+    ],
+    wrongUnit: null,
+  },
 ];
 
 function changed(body: string, from: string, to: string): string {
@@ -190,6 +203,7 @@ describe('a fresh answer is healthy, from the file that the product names', () =
     ['open-meteo-forecast', 'point', openMeteoBody(NOW), null, ['/forecast?latitude=52.52&longitude=13.41&', 'forecast_days=1&', 'temperature_unit=celsius&']],
     ['smn-argentina-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.ar, capItem('ar', NOW)), null, ['/ar']],
     ['tci-emergency-alerts-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.tc, capItem('tc', NOW)), null, ['/tc']],
+    ['nve-avalanche', 'file', nveRegionsBody(), null, ['/hydrology/forecast/avalanche/v6.3.2/api/Region/0']],
   ])('%s', async (id, scope, body, dataAgeMinutes, urlParts) => {
     server.reset(replyWith(200, body));
     const product = loopbackProduct(id);

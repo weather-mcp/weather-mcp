@@ -23,7 +23,12 @@ import { singleLineText } from './upstreamText.js';
 export const AVALANCHE_LINK = 'https://www.varsom.no/en/avalanches/avalanche-warnings/';
 
 /** The credit that NVE asks for, word for word (`api.nve.no`, read 2026-12-26). */
-export const AVALANCHE_CREDIT = 'Varsler fra Snøskredvarslingen i Norge og www.varsom.no';
+const AVALANCHE_CREDIT = 'Varsler fra Snøskredvarslingen i Norge og www.varsom.no';
+
+/** The line that the answer prints for the source, with that credit and the licence. */
+export const AVALANCHE_ATTRIBUTION =
+  `Avalanche danger: ${AVALANCHE_CREDIT} (NVE; NLOD, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/no/deed.no). ` +
+  'Texts as published, not all fields shown.';
 
 /** Measured for the season 2025/26, on 2026-12-26. A fact about that winter, not a promise about the next. */
 export const AVALANCHE_LAST_SEASON = 'last winter from 1 December to 31 May';

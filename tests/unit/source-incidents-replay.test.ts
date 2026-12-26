@@ -75,6 +75,7 @@ function replay(state: HistoryState, incident: string, setting: Setting = {}): P
           getForecast: () => ask('api.open-meteo.com', (setting.forecast === undefined ? FORECAST : setting.forecast) as Forecast),
         }),
         cap: () => ({ getIndex: () => ask('cap', { entries: [], trimmed: false, dropped: 0 }) }),
+        nve: () => ({ getRegions: () => ask('nve', { regions: [], whole: false, trimmed: false }) }),
       },
     },
   });

@@ -16,7 +16,7 @@
 
 import { AvalancheForecastError, type AvalancheFailureReason, type AvalancheForecast } from '../services/avalancheForecast.js';
 import {
-  AVALANCHE_CREDIT,
+  AVALANCHE_ATTRIBUTION,
   AVALANCHE_LAST_SEASON,
   AVALANCHE_LINK,
   type AvalancheDay,
@@ -42,9 +42,7 @@ export interface AvalancheParts {
 
 const HEADING = '## Avalanche danger (NVE)\n\n';
 const DAY_NAMES = ['Today', 'Tomorrow', 'Day after tomorrow'];
-const FOOTER =
-  `*Avalanche danger: ${AVALANCHE_CREDIT} (NVE; NLOD, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/no/deed.no). ` +
-  'Texts as published, not all fields shown.*\n';
+const FOOTER = `*${AVALANCHE_ATTRIBUTION}*\n`;
 
 /** One labelled line. The whole section makes its lines here, so their form is changed in one place. */
 const field = (label: string, value: string | undefined): string => (value === undefined ? '' : `**${label}:** ${value}\n`);

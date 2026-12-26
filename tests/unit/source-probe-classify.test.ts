@@ -12,6 +12,7 @@ import {
   InvalidLocationError,
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
+import { AvalancheForecastError } from '../../src/services/avalancheForecast.js';
 
 const NOW = Date.UTC(2026, 11, 14, 10, 0, 0);
 const HOST = 'source.example';
@@ -162,6 +163,19 @@ describe('failureReason', () => {
     ['a refused argument', new InvalidLocationError('OpenMeteo', 'Forecast days'), 'internal-error'],
   ])('reads Open-Meteo: %s', (_name, error, reason) => {
     expect(failureReason(error, 200)).toBe(reason);
+  });
+
+  it.each<[AvalancheForecastError['reason'], number | null, string]>([
+    ['timed out', null, 'timeout'],
+    ['could not connect', null, 'connection-failed'],
+    ['too large', 200, 'too-large'],
+    ['unreadable answer', 200, 'unusable-body'],
+    // A body that breaks off.
+    ['not available', 206, 'connection-failed'],
+    ['not available', 500, 'internal-error'],
+    ['not available', null, 'internal-error'],
+  ])("reads NVE's %s after status %s as %s", (reason, status, expected) => {
+    expect(failureReason(new AvalancheForecastError(reason), status)).toBe(expected);
   });
 
   it.each<[string, unknown]>([

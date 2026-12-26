@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   judgeCapIndex,
   judgeNea,
+  judgeNveRegions,
   judgeOpenMeteo,
   judgePegel,
   judgeSwob,
 } from '../../scripts/sources/probe/judge.js';
+import { readRegions } from '../../src/utils/avalancheForecast.js';
+import { nveRegionsBody } from '../helpers/sourceProbeServer.js';
 import type { NeaFeed } from '../../src/utils/singaporeReadings.js';
 import type { PegelSeries, PegelStation } from '../../src/utils/pegelGauges.js';
 import type { SwobRow } from '../../src/utils/swobReadings.js';
@@ -195,5 +198,24 @@ describe('judgeCapIndex', () => {
     [{ entries: [], trimmed: false, dropped: 1 }, 'partial-answer'],
   ])('reads case %# as %s', (index, reason) => {
     expect(judgeCapIndex(index)).toEqual({ usable: true, reason, ageMinutes: null });
+  });
+});
+
+describe('judgeNveRegions', () => {
+  const list = readRegions(JSON.parse(nveRegionsBody()));
+  if (list === undefined) throw new Error('the shared body has no regions');
+
+  it('takes the whole list of both types, with no age', () => {
+    expect(judgeNveRegions(list)).toEqual(usable(null));
+    expect(judgeNveRegions({ ...list, regions: list.regions.slice(0, 41) })).toEqual(usable(null));
+  });
+
+  it.each([
+    ['no region', { ...list, regions: [] }],
+    ['40 regions', { ...list, regions: list.regions.slice(0, 40) }],
+    ['an outline that could not be read', { ...list, whole: false }],
+    ['one type only', { ...list, regions: list.regions.map(region => ({ ...region, type: 'A' as const })) }],
+  ])('refuses %s', (_name, changed) => {
+    expect(judgeNveRegions(changed)).toEqual(UNUSABLE);
   });
 });

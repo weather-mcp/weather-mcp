@@ -1,4 +1,5 @@
 import { DataNotFoundError, ServiceUnavailableError } from '../../../src/errors/ApiError.js';
+import { AvalancheForecastError } from '../../../src/services/avalancheForecast.js';
 import { NATIONAL_CAP_FEEDS } from '../../../src/services/nationalCap.js';
 import { isConnectionFailureCode } from '../../../src/utils/connectionFailure.js';
 import { PEGEL_UNUSABLE_MESSAGE } from '../../../src/utils/pegelGauges.js';
@@ -84,6 +85,19 @@ const FAILURE_SENTENCES: ReadonlyMap<string, FailureReason> = new Map([
   ['Open-Meteo response too large', 'too-large'],
 ]);
 
+/** This error has its reason as a field, so no sentence is compared. */
+function avalancheReason({ reason }: AvalancheForecastError, status: number | null): FailureReason | 'internal-error' {
+  switch (reason) {
+    case 'timed out': return 'timeout';
+    case 'could not connect': return 'connection-failed';
+    case 'too large': return 'too-large';
+    case 'unreadable answer': return 'unusable-body';
+    // A success status in a failure means that the body broke off.
+    case 'not available': return status !== null && isSuccess(status) ? 'connection-failed' : 'internal-error';
+    default: return 'internal-error';
+  }
+}
+
 /**
  * The reason that a service's own error gives, or `internal-error` for any other thrown value.
  * `status` is the one that was seen on the network. A sentence that names another one is not known.
@@ -95,6 +109,7 @@ export function failureReason(error: unknown, status: number | null): FailureRea
     return isConnectionFailureCode(error.causeCode) ? 'connection-failed' : 'internal-error';
   }
   if (error instanceof DataNotFoundError) return 'unusable-body';
+  if (error instanceof AvalancheForecastError) return avalancheReason(error, status);
   if (!(error instanceof Error)) return 'internal-error';
   const sentence = error.message.replace(/(?<=returned status |API error \()\d+/, named =>
     status !== null && isSuccess(status) && named === String(status) ? SUCCESS : named
