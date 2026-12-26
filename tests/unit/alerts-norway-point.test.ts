@@ -402,6 +402,16 @@ const AWAY_ELEVEN =
 const AWAY_ONE =
   "*MET Norway's own list has 1 more warning in force or announced that is not in MeteoAlarm's list, not drawn over your point (Yellow: 1): https://www.yr.no/en/weather-warnings*\n\n";
 const CURRENT = '2026-12-25T23:55:58+00:00';
+/** Above an answer that lists no MeteoAlarm warning, when not all of the list could be read. */
+const NOTE_NOT_WHOLE =
+  "**Coverage note:** MeteoAlarm's list for Norway was not read whole, so a warning in it can be missing here. Warnings are matched by the areas that the warning services draw. These areas are rough, and coastal warnings are drawn only along the shore, so a warning beside your point can matter too. Avalanche warnings come from NVE (https://www.varsom.no); none was seen in this list in an earlier check.\n\n";
+const ONE_UNREAD = '⚠️ *1 entry in the MeteoAlarm feed could not be read and is not shown — this is not an all-clear.*\n\n';
+const UNREAD_NOTHING =
+  "ℹ️ **No active weather alert for Norway among the entries of MeteoAlarm's list that could be read. This is not an all-clear.**\n\n";
+const UNREAD_MET_HAS_OTHERS =
+  "ℹ️ **No active weather alert for Norway among the entries of MeteoAlarm's list that could be read, but MET Norway's own list has a warning. This is not an all-clear.**\n\n";
+const SHORT_LIST_NOTE =
+  "*MeteoAlarm's full list for Norway did not arrive, so this answer uses its short list (updated 2026-12-25 23:55 (+00:00)). The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it. For all warnings, see https://www.meteoalarm.org or MET Norway.*\n\n";
 
 /** A feature of MET Norway's list, drawn as a square around a point, or with no outline. */
 const feature = (event: string, where: Point | undefined, over: Record<string, unknown> = {}): Feature => ({
@@ -821,13 +831,56 @@ describe('the ✅ needs both lists', () => {
     expect(await ask(OSLO, { meteoAlarm: planted([]), metAlerts })).toContain(OLD + MET_HAS_OTHERS + only(metBlock('Ice')));
   });
 
-  it('unreadable entries and the short list keep their headline, and the new parts follow', async () => {
+  it('unreadable entries and the short list have a headline of their own, and the new parts follow', async () => {
     const metAlerts = metList([feature('Ice', OSLO)]);
     const unread = await ask(OSLO, { meteoAlarm: planted([], { unreadableCount: 1 }), metAlerts });
-    expect(unread).toContain('ℹ️ **No active weather alert for Norway among the entries that could be read.**\n\n' + only(metBlock('Ice')));
+    expect(unread).toContain(UNREAD_MET_HAS_OTHERS + only(metBlock('Ice')));
     const short = await ask(OSLO, { meteoAlarm: planted([], { listUpdated: CURRENT }), metAlerts });
     expect(short).toContain("ℹ️ **MeteoAlarm's short list has no active weather warning for Norway.** This is not an all-clear.\n\n" + only(metBlock('Ice')));
     expect(unread + short).not.toContain('✅');
+  });
+
+  describe("MeteoAlarm's list has no warning and was not read whole", () => {
+    const partAnswer = (body: string, footer = ALSO_READ): string =>
+      head(OSLO) + NOTE_NOT_WHOLE + body + METEOALARM_FOOTER + footer;
+    const one = (): Pick<MeteoAlarmService, 'getWarnings'> => planted([], { unreadableCount: 1 });
+
+    it.each<[string, Pick<MetAlertsService, 'getWarnings'>, string, string]>([
+      ['is empty', metList(), UNREAD_NOTHING, ALSO_READ],
+      ['has a warning away from the mainland', metList(recordedA4), UNREAD_NOTHING + AWAY_ONE, ALSO_READ],
+      ['has a warning on a bank off the coast', metList(recordedBank), UNREAD_MET_HAS_OTHERS + AWAY_ONE, ALSO_READ],
+      ['failed', failing(new Error('x')), FAILED + UNREAD_NOTHING, '']
+    ])("one unreadable entry, and MET Norway's list %s", async (_name, metAlerts, body, footer) => {
+      for (const detail of DETAILS) {
+        expect(await ask(OSLO, { meteoAlarm: one(), metAlerts }, { detail })).toBe(partAnswer(ONE_UNREAD + body, footer));
+      }
+    });
+
+    it("one unreadable entry, and MET Norway's list has a warning over the point", async () => {
+      const answer = (detail: string): Promise<string> =>
+        ask(OSLO, { meteoAlarm: one(), metAlerts: metList([feature('Ice', OSLO)]) }, { detail });
+      const start = ONE_UNREAD + UNREAD_MET_HAS_OTHERS;
+      expect(await answer('summary')).toBe(partAnswer(start + only('') + COUNTS_ONLY));
+      expect(await answer('standard')).toBe(partAnswer(start + only(metBlock('Ice')) + HINT));
+      expect(await answer('full')).toBe(partAnswer(start + only(metBlock('Ice'))));
+    });
+
+    it('the short list: its own headline, and with an unreadable entry the one above', async () => {
+      const noService = "ℹ️ **MeteoAlarm's short list has no active weather warning for Norway.** This is not an all-clear.\n\n";
+      for (const detail of DETAILS) {
+        const short = (facts: ListFacts): Promise<string> =>
+          ask(OSLO, { meteoAlarm: planted([], { listUpdated: CURRENT, ...facts }), metAlerts: metList() }, { detail });
+        expect(await short({})).toBe(partAnswer(SHORT_LIST_NOTE + noService));
+        expect(await short({ unreadableCount: 1 })).toBe(partAnswer(ONE_UNREAD + SHORT_LIST_NOTE + UNREAD_NOTHING));
+      }
+    });
+
+    it('get_weather_summary has the same section', async () => {
+      const sources = (): Sources => ({ meteoAlarm: one(), metAlerts: metList([feature('Ice', OSLO)]) });
+      const text = await summary(OSLO, sources(), { detail: 'standard' });
+      expect(text).toContain(NOTE_NOT_WHOLE + ONE_UNREAD + UNREAD_MET_HAS_OTHERS + only(metBlock('Ice')));
+      expect(text).not.toMatch(/✅|are included/);
+    });
   });
 });
 

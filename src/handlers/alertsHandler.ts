@@ -1048,29 +1048,26 @@ function meteoAlarmBlocks(
   );
 }
 
-/** The margin around the drawn areas, and whether MeteoAlarm's list was read whole (`nearCoverageNote`). */
-interface OutlineMargin {
-  nearKm: number;
-  allRead: boolean;
-}
-
 /**
- * Under the heading of an answer that puts the warnings for the point first, in Norway. `margin` is given only
- * above a warning, and `allRead` means there what it means in `nearCoverageNote`. `nveSections`: the answer has
- * NVE's landslide warnings and its avalanche danger, each in a section.
+ * Under the heading of an answer that puts the warnings for the point first, in Norway. `nearKm` is given only
+ * above a warning. `allRead` means what it means in `nearCoverageNote`, and counts for an empty list too: the note
+ * then says that a warning can be missing. `nveSections`: the answer has NVE's landslide warnings and its avalanche
+ * danger, each in a section.
  */
-function matchedCoverageNote(countryName: string, margin: OutlineMargin | undefined, nveSections: boolean): string {
-  const scope = margin?.allRead === false
-    ? `The MeteoAlarm warnings we could read for ${countryName} are grouped below, those for your point first.`
-    : `All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first.`;
-  const beside = margin
-    ? `a warning drawn within ${margin.nearKm} km of your point is listed with those for your point, and one farther away can matter too`
+function matchedCoverageNote(countryName: string, nearKm: number | undefined, allRead: boolean, nveSections: boolean): string {
+  const scope = allRead
+    ? `All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first. They`
+    : nearKm !== undefined
+      ? `The MeteoAlarm warnings we could read for ${countryName} are grouped below, those for your point first. They`
+      : `MeteoAlarm's list for ${countryName} was not read whole, so a warning in it can be missing here. Warnings`;
+  const beside = nearKm !== undefined
+    ? `a warning drawn within ${nearKm} km of your point is listed with those for your point, and one farther away can matter too`
     : 'a warning beside your point can matter too';
   const nve = nveSections
     ? 'Landslide and avalanche warnings come from NVE and were not in this list in an earlier check; they have sections of their own below.'
     : 'Avalanche warnings come from NVE (https://www.varsom.no); none was seen in this list in an earlier check.';
   return (
-    `**Coverage note:** ${scope} They are matched by the areas that the warning services draw. These areas are ` +
+    `**Coverage note:** ${scope} are matched by the areas that the warning services draw. These areas are ` +
     `rough, and coastal warnings are drawn only along the shore, so ${beside}. ${nve}\n\n`
   );
 }
@@ -1404,7 +1401,8 @@ async function landslideOutcome(
  *
  * In a country with `nearKm` the warnings for the point come first (`pointGroups`): those drawn over it, within
  * the margin, or with an area that is not wholly known. Every warning of the country stays in the answer, and an
- * empty answer is the same as without the groups: no ✅ comes from them. With `metAlertsService` (passed for `no`
+ * empty answer is the same as without the groups: no ✅ comes from them. Only in Norway its note and its headline
+ * have words of their own when MeteoAlarm's list was not read whole. With `metAlertsService` (passed for `no`
  * only) MET Norway's own list is read beside MeteoAlarm's, and the warnings that only it holds are added, with the
  * same margin (`metNorwayParts`). The ✅ needs both lists. Without that service Norway has no margin and no groups.
  *
@@ -1588,13 +1586,15 @@ async function handleMeteoAlarmAlerts(
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
   const allRead = unreadableCount === 0 && !shortList;
   // Only above a warning: an empty answer keeps the country-level note, because its verdict is for the country.
-  const margin = nearKm !== undefined && listed.length > 0 ? { nearKm, allRead } : undefined;
-  const nearNote = margin && nearCoverageNote(countryCode, countryName, margin.nearKm, allRead, floods !== undefined);
+  const margin = listed.length > 0 ? nearKm : undefined;
+  const nearNote = margin === undefined
+    ? undefined
+    : nearCoverageNote(countryCode, countryName, margin, allRead, floods !== undefined);
   if (floods !== undefined) {
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
     output += nearNote ?? `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
   } else if (met) {
-    output += `\n${matchedCoverageNote(countryName, margin, avalanche !== undefined && landslide !== undefined)}`;
+    output += `\n${matchedCoverageNote(countryName, margin, allRead, avalanche !== undefined && landslide !== undefined)}`;
   } else if (nearNote !== undefined) {
     output += `\n${nearNote}`;
   } else {
@@ -1643,6 +1643,12 @@ async function handleMeteoAlarmAlerts(
       output += avalanche.allClear === 'rated'
         ? `ℹ️ **${quiet}** For avalanche danger see below.\n\n`
         : `ℹ️ **${quiet} NVE's avalanche forecast could not be read, so this is not an all-clear.**\n\n`;
+    } else if (met && unreadableCount > 0) {
+      // MET Norway's warnings can follow, so the line speaks of MeteoAlarm's list alone.
+      const noneRead = `No active weather alert for ${countryName} among the entries of MeteoAlarm's list that could be read`;
+      output += met.hasMainlandWarning
+        ? `ℹ️ **${noneRead}, but MET Norway's own list has a warning. This is not an all-clear.**\n\n`
+        : `ℹ️ **${noneRead}. This is not an all-clear.**\n\n`;
     } else {
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
