@@ -32,6 +32,8 @@ import {
   swobBody,
 } from '../helpers/sourceProbeServer.js';
 import type { SourceProbeServer } from '../helpers/sourceProbeServer.js';
+import { LANDSLIDE_FEED_LINK } from '../../src/utils/landslideWarnings.js';
+import { landslideXml } from '../helpers/landslideFixture.js';
 
 /** The bodies are dated from this clock, so they never expire. */
 const NOW = Date.UTC(2026, 11, 14, 10, 0, 0);
@@ -79,6 +81,7 @@ function loopbackServices(timeout = 5_000, origin = `http://127.0.0.1:${server.p
     openMeteo: () => defaultServices.openMeteo({ forecastURL: origin, timeout }),
     cap: () => defaultServices.cap({ feeds, timeout }),
     nve: () => defaultServices.nve({ origin, timeout }),
+    landslide: () => defaultServices.landslide({ origin, timeout }),
   };
 }
 
@@ -183,6 +186,14 @@ const FAMILIES: readonly Family[] = [
     ],
     wrongUnit: null,
   },
+  {
+    id: 'nve-landslide',
+    asks: 1,
+    body: () => landslideXml('feed-october'),
+    tooOldMs: null,
+    renamed: [['channel>', 'feed>', 'unusable-body']],
+    wrongUnit: null,
+  },
 ];
 
 function changed(body: string, from: string, to: string): string {
@@ -204,6 +215,8 @@ describe('a fresh answer is healthy, from the file that the product names', () =
     ['smn-argentina-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.ar, capItem('ar', NOW)), null, ['/ar']],
     ['tci-emergency-alerts-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.tc, capItem('tc', NOW)), null, ['/tc']],
     ['nve-avalanche', 'file', nveRegionsBody(), null, ['/hydrology/forecast/avalanche/v6.3.2/api/Region/0']],
+    // From yesterday to the day after tomorrow, by the clock of the check.
+    ['nve-landslide', 'index-only', landslideXml('feed-october'), null, ['/hydrology/forecast/landslide/v1.0.10/api/Cap/Feed/2026-12-13/2026-12-16']],
   ])('%s', async (id, scope, body, dataAgeMinutes, urlParts) => {
     server.reset(replyWith(200, body));
     const product = loopbackProduct(id);
@@ -369,6 +382,15 @@ describe('a warning index', () => {
 
     server.reset(replyWith(200, capIndexBody('')));
     expect(await check(id)).toMatchObject({ outcome: 'failed', reason: 'unusable-body', requests: 1 });
+  });
+
+  it("nve-landslide: NVE's recorded quiet list is healthy, and one with another link is not", async () => {
+    const quiet = landslideXml('feed-quiet');
+    server.reset(replyWith(200, quiet));
+    expect(await check('nve-landslide')).toMatchObject({ outcome: 'healthy', reason: 'quiet-index', scope: 'index-only', requests: 1 });
+
+    server.reset(replyWith(200, changed(quiet, LANDSLIDE_FEED_LINK, 'https://example.org')));
+    expect(await check('nve-landslide')).toMatchObject({ outcome: 'failed', reason: 'unusable-body', requests: 1 });
   });
 
   it("another publisher's empty list on the shared host is refused", async () => {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   judgeCapIndex,
   judgeNea,
+  judgeLandslideFeed,
   judgeNveRegions,
   judgeOpenMeteo,
   judgePegel,
@@ -217,5 +218,18 @@ describe('judgeNveRegions', () => {
     ['one type only', { ...list, regions: list.regions.map(region => ({ ...region, type: 'A' as const })) }],
   ])('refuses %s', (_name, changed) => {
     expect(judgeNveRegions(changed)).toEqual(UNUSABLE);
+  });
+});
+
+describe('judgeLandslideFeed', () => {
+  const item = { identifier: '2.49.0.1.578.1.251024151227.584701', title: 'Varsel' };
+
+  it.each([
+    ['a warning', [item], [], 'ok'],
+    ['a quiet list', [], [], 'quiet-index'],
+    ['an item with no usable number', [item, { title: 'Varsel' }], [], 'partial-answer'],
+    ['a list longer than is read', [item], [item], 'partial-answer'],
+  ])('%s', (_name, items, overLimit, reason) => {
+    expect(judgeLandslideFeed({ items, overLimit })).toEqual({ usable: true, reason, ageMinutes: null });
   });
 });

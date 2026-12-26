@@ -1,7 +1,9 @@
 import { DataNotFoundError, ServiceUnavailableError } from '../../../src/errors/ApiError.js';
 import { AvalancheForecastError } from '../../../src/services/avalancheForecast.js';
+import { LandslideWarningsError } from '../../../src/services/landslideWarnings.js';
 import { NATIONAL_CAP_FEEDS } from '../../../src/services/nationalCap.js';
 import { isConnectionFailureCode } from '../../../src/utils/connectionFailure.js';
+import type { NveFailureReason } from '../../../src/utils/nveFailure.js';
 import { PEGEL_UNUSABLE_MESSAGE } from '../../../src/utils/pegelGauges.js';
 import { NEA_UNUSABLE_MESSAGE } from '../../../src/utils/singaporeReadings.js';
 import { SWOB_UNUSABLE_MESSAGE } from '../../../src/utils/swobReadings.js';
@@ -85,8 +87,8 @@ const FAILURE_SENTENCES: ReadonlyMap<string, FailureReason> = new Map([
   ['Open-Meteo response too large', 'too-large'],
 ]);
 
-/** This error has its reason as a field, so no sentence is compared. */
-function avalancheReason({ reason }: AvalancheForecastError, status: number | null): FailureReason | 'internal-error' {
+/** The errors of both NVE services have their reason as a field, so no sentence is compared. */
+function nveReason(reason: NveFailureReason, status: number | null): FailureReason | 'internal-error' {
   switch (reason) {
     case 'timed out': return 'timeout';
     case 'could not connect': return 'connection-failed';
@@ -109,7 +111,7 @@ export function failureReason(error: unknown, status: number | null): FailureRea
     return isConnectionFailureCode(error.causeCode) ? 'connection-failed' : 'internal-error';
   }
   if (error instanceof DataNotFoundError) return 'unusable-body';
-  if (error instanceof AvalancheForecastError) return avalancheReason(error, status);
+  if (error instanceof AvalancheForecastError || error instanceof LandslideWarningsError) return nveReason(error.reason, status);
   if (!(error instanceof Error)) return 'internal-error';
   const sentence = error.message.replace(/(?<=returned status |API error \()\d+/, named =>
     status !== null && isSuccess(status) && named === String(status) ? SUCCESS : named

@@ -51,9 +51,9 @@ describe('the source commands', () => {
     expect(run(script('validate')).stdout).toBe(
       [
         'ok',
-        'Products: 10 approved, 0 held, 0 retired',
+        'Products: 11 approved, 0 held, 0 retired',
         'Service files with a partial definition: 3',
-        'Service files with no definition: 38',
+        'Service files with no definition: 37',
         'National warning feeds with no definition: 25',
         '',
       ].join('\n')

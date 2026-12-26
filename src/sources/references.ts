@@ -2,6 +2,7 @@ import { CacheConfig } from '../config/cache.js';
 import { TOOL_NAMES } from '../config/tools.js';
 import { AvalancheForecastService } from '../services/avalancheForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
+import { LandslideWarningsService } from '../services/landslideWarnings.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../services/nationalCap.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
@@ -51,6 +52,7 @@ export const ADAPTERS: Readonly<Record<AdapterId, AdapterReference>> = {
   'open-meteo-forecast': adapter('openmeteo.ts', OpenMeteoService, 'getForecast'),
   'national-cap': adapter('nationalCap.ts', NationalCapService, 'getWarnings', 'national-cap'),
   'nve-avalanche': adapter('avalancheForecast.ts', AvalancheForecastService, 'getForecastAt'),
+  'nve-landslide': adapter('landslideWarnings.ts', LandslideWarningsService, 'getWarnings'),
 };
 
 /** Request filters. Each box holds places outside the country, so none may back a coverage claim. */
@@ -68,6 +70,7 @@ export const PROBES: Readonly<Record<ProbeId, string>> = {
   'open-meteo-forecast': 'Asks for a one-day forecast at one point.',
   'national-cap-index': 'Asks for the index of one national warning feed.',
   'nve-avalanche-regions': "Asks for NVE's list of avalanche regions, and for no forecast.",
+  'nve-landslide-feed': "Asks for NVE's list of landslide warnings, and opens none of them.",
 };
 
 /**

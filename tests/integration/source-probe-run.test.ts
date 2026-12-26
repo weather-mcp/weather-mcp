@@ -36,8 +36,11 @@ import {
   swobBody,
 } from '../helpers/sourceProbeServer.js';
 import type { SourceProbeServer } from '../helpers/sourceProbeServer.js';
+import { landslideXml } from '../helpers/landslideFixture.js';
 
 const NOW = Date.UTC(2026, 11, 14, 10, 0, 0);
+/** NVE's recorded list without its byte order mark, and with a word that `hostileNames` changes. */
+const LANDSLIDE_FEED = landslideXml('feed-october').slice(1).replaceAll('Varsel', 'Warning');
 
 let server: SourceProbeServer;
 /** Nothing listens here. */
@@ -107,6 +110,7 @@ async function run(ids: readonly SourceProductId[], originOf: (id: SourceProduct
       return defaultServices.cap({ feeds, timeout });
     },
     nve: () => defaultServices.nve(settings('nve-avalanche')),
+    landslide: () => defaultServices.landslide(settings('nve-landslide')),
   };
   let waited = 0;
   return runProbes(products, null, {
@@ -239,6 +243,7 @@ describe('hostile text from a source leaves no trace', () => {
     if (url.includes('/relative-humidity')) return neaStationBody('nea-humidity', NOW);
     if (url.includes('/weather?api=wbgt')) return neaWbgtBody(NOW);
     if (url.endsWith('/v6.3.2/api/Region/0')) return nveRegionsBody();
+    if (url.includes('/v1.0.10/api/Cap/Feed/')) return LANDSLIDE_FEED;
     if (url === '/ar' || url === '/tc') {
       const feed = url === '/ar' ? 'ar' : 'tc';
       return capIndexBody(CAP_INDEX_LINKS[feed], capItem(feed, NOW));

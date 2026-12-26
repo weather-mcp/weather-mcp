@@ -13,6 +13,7 @@ import {
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
 import { AvalancheForecastError } from '../../src/services/avalancheForecast.js';
+import { LandslideWarningsError } from '../../src/services/landslideWarnings.js';
 
 const NOW = Date.UTC(2026, 11, 14, 10, 0, 0);
 const HOST = 'source.example';
@@ -176,6 +177,7 @@ describe('failureReason', () => {
     ['not available', null, 'internal-error'],
   ])("reads NVE's %s after status %s as %s", (reason, status, expected) => {
     expect(failureReason(new AvalancheForecastError(reason), status)).toBe(expected);
+    expect(failureReason(new LandslideWarningsError(reason), status)).toBe(expected);
   });
 
   it.each<[string, unknown]>([

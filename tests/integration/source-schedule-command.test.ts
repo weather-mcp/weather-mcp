@@ -63,12 +63,12 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('the source schedule command', { timeout: 60_000 }, () => {
-  it('due on a new history prints the ten IDs and nothing else, with no connection', async () => {
+  it('due on a new history prints the eleven IDs and nothing else, with no connection', async () => {
     const store = join(dir, 'history.json');
     expect((await spawnNode([HISTORY, 'init', '--store', store])).status).toBe(0);
     const result = await spawnNode([SCHEDULE, 'due', '--store', store]);
     expect(result.status).toBe(0);
-    expect(APPROVED).toHaveLength(10);
+    expect(APPROVED).toHaveLength(11);
     expect(result.stdout).toBe(APPROVED.map(id => `${id}\n`).join(''));
     expect(blocked(result.stderr)).toEqual([]);
   });

@@ -3,6 +3,8 @@ import { AvalancheForecastService } from '../../../src/services/avalancheForecas
 import type { AvalancheForecastServiceConfig } from '../../../src/services/avalancheForecast.js';
 import { EcccSwobService } from '../../../src/services/ecccSwob.js';
 import type { EcccSwobServiceConfig } from '../../../src/services/ecccSwob.js';
+import { LandslideWarningsService } from '../../../src/services/landslideWarnings.js';
+import type { LandslideWarningsServiceConfig } from '../../../src/services/landslideWarnings.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../../src/services/nationalCap.js';
 import type { NationalCapServiceConfig } from '../../../src/services/nationalCap.js';
 import { NeaSingaporeService } from '../../../src/services/neaSingapore.js';
@@ -13,7 +15,8 @@ import { PegelonlineService } from '../../../src/services/pegelonline.js';
 import type { PegelonlineServiceConfig } from '../../../src/services/pegelonline.js';
 import { ADAPTERS } from '../../../src/sources/references.js';
 import type { ProbeId, SourceProduct } from '../../../src/sources/schema.js';
-import { judgeCapIndex, judgeNea, judgeNveRegions, judgeOpenMeteo, judgePegel, judgeSwob } from './judge.js';
+import { landslideDates } from '../../../src/utils/landslideWarnings.js';
+import { judgeCapIndex, judgeLandslideFeed, judgeNea, judgeNveRegions, judgeOpenMeteo, judgePegel, judgeSwob } from './judge.js';
 import type { Judgement, Place } from './judge.js';
 import type { ProbeScope } from './report.js';
 
@@ -32,6 +35,7 @@ export interface ProbeServices {
   readonly openMeteo: () => Pick<OpenMeteoService, 'getForecast'>;
   readonly cap: () => Pick<NationalCapService, 'getIndex'>;
   readonly nve: () => Pick<AvalancheForecastService, 'getRegions'>;
+  readonly landslide: () => Pick<LandslideWarningsService, 'getFeed'>;
 }
 
 /**
@@ -47,10 +51,11 @@ export const defaultServices = {
   // at once. With no budget it would retry.
   cap: (config: NationalCapServiceConfig = {}) => new NationalCapService({ ...config, backoffJitter: () => 1e9 }),
   nve: (config: AvalancheForecastServiceConfig = {}) => new AvalancheForecastService(config),
+  landslide: (config: LandslideWarningsServiceConfig = {}) => new LandslideWarningsService(config),
 } satisfies ProbeServices;
 
-/** One question to the source. The answer is judged later, at the clock of the caller. */
-export type Ask = () => Promise<(nowMs: number) => Judgement>;
+/** One question to the source, at the clock of its start. The answer is judged later, at the clock of the caller. */
+export type Ask = (startedAtMs: number) => Promise<(nowMs: number) => Judgement>;
 
 export interface ProbeDefinition {
   readonly version: number;
@@ -166,6 +171,21 @@ export const PROBE_DEFINITIONS: Readonly<Record<ProbeId, ProbeDefinition>> = {
         async () => {
           const list = await service.getRegions();
           return () => judgeNveRegions(list);
+        },
+      ];
+    },
+  },
+  // The list for the dates of the clock, as an answer asks for it. No warning is opened.
+  'nve-landslide-feed': {
+    version: 1,
+    scope: 'index-only',
+    host: firstHost,
+    asks: (_product, services) => {
+      const service = services.landslide();
+      return [
+        async startedAtMs => {
+          const feed = await service.getFeed(landslideDates(startedAtMs));
+          return () => judgeLandslideFeed(feed);
         },
       ];
     },
