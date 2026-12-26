@@ -30,12 +30,14 @@ import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
+import { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { UsdmService } from '../../src/services/usdm.js';
 import { logger } from '../../src/utils/logger.js';
 import { recordedNve } from '../helpers/avalancheFixture.js';
+import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 
@@ -59,6 +61,10 @@ function coneBytes(): ArrayBuffer {
 const AVALANCHE_TIMED_OUT =
   "NVE's avalanche forecast could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
   'Look here: https://www.varsom.no/en/avalanches/avalanche-warnings/';
+
+const LANDSLIDE_TIMED_OUT =
+  "NVE's landslide warnings could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
+  'Look here: https://www.varsom.no/en/flood-and-landslide-warning-service/';
 
 interface Site {
   name: string;
@@ -266,6 +272,20 @@ const SITES: Site[] = [
     make: () => new AvalancheForecastService(),
     call: s => (s as AvalancheForecastService).getRegionDays(3003, ['2026-12-26', '2026-12-27', '2026-12-28']),
     body: () => recordedNve().nordenskioldLand
+  },
+  {
+    name: 'nve landslide getFeed',
+    message: LANDSLIDE_TIMED_OUT,
+    make: () => new LandslideWarningsService(),
+    call: s => (s as LandslideWarningsService).getFeed({ from: '2025-10-23', to: '2025-10-26' }),
+    body: () => landslideXml('feed-october')
+  },
+  {
+    name: 'nve landslide getDocument',
+    message: LANDSLIDE_TIMED_OUT,
+    make: () => new LandslideWarningsService(),
+    call: s => (s as LandslideWarningsService).getDocument({ identifier: ID.orange }),
+    body: () => landslideXml('584701')
   }
 ];
 

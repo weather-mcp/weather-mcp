@@ -1,0 +1,339 @@
+/**
+ * Service for the landslide warnings of the Norwegian Water Resources and Energy Directorate (NVE), keyless, published
+ * under NLOD (compatible with CC BY 3.0). `get_alerts` shows them for mainland Norway, because MeteoAlarm's list had
+ * none of them: 0 of 5 in five recorded lists that had 7 of 7 of NVE's flood warnings.
+ *
+ * **Contract.** A feed that could not be read is a `LandslideWarningsError` with one of six fixed reasons, never an
+ * empty list. A single document that could not be read is an entry of `unread`, by its title in the feed, because it
+ * may apply to the point. No failure is cached and there is no retry here.
+ *
+ * **NVE gets dates and the numbers of its own warnings, never a coordinate.** One request for the feed, then one for
+ * each warning. The `link` of the feed or of an item is never followed: the address is built from the number.
+ *
+ * Terms (read 2026-12-26): free to use, no key, no request limit stated, no robots file on this host. A version of
+ * the interface lives at least 6 months after a newer one and is then deleted without notice, so the version stands in
+ * one constant; after a deletion every call is a stated failure.
+ *
+ * Seen 2026-12-26: 295 bytes and 0.5 s for a quiet feed, 11 KB and 3.5 s for the busiest four days, 12 to 68 KB and
+ * under 1 s for a document, and HTTP 500 for an unknown number. In all eight documents both languages had equal
+ * outlines and levels; the English text can be older than the Norwegian one, or empty.
+ */
+
+import axios, { AxiosInstance } from 'axios';
+import type { CapAlertInfo } from '../types/cap.js';
+import type { LandslideFeed, LandslideFeedItem, LandslideList, LandslideMessage, LandslideWarning } from '../types/landslide.js';
+import { Cache } from '../utils/cache.js';
+import { CacheConfig } from '../config/cache.js';
+import { logger } from '../utils/logger.js';
+import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
+import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
+import { withinSectionWait } from '../utils/boundedSection.js';
+import { chooseInfo, hasInfoContent } from '../utils/capActiveFilter.js';
+import { MAX_RINGS_PER_WARNING, parseCapDocument } from '../utils/capParse.js';
+import { readCapStatus } from '../utils/capStatus.js';
+import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
+import { singleLineText } from '../utils/upstreamText.js';
+import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, readLandslideFeed } from '../utils/landslideWarnings.js';
+import { drawsMore, parseAwarenessColour, readOutline, selectEnglishInfo } from './meteoalarm.js';
+
+const NVE_ORIGIN = 'https://api01.nve.no';
+const NVE_PATH = '/hydrology/forecast/landslide/v1.0.10/api';
+
+/** Measured 2026-12-26: 11 KB for the busiest four days, and 88 KB for a whole year. */
+export const LANDSLIDE_FEED_MAX_RESPONSE_BYTES = 512 * 1024;
+/** Measured 2026-12-26: 68 KB for the largest of eight. */
+export const LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES = 1024 * 1024;
+
+/** From the start of the call. Ends before the 10 s that the answer waits, so that slow documents never cost the whole section. */
+const DOCUMENTS_WAIT_MS = 8_000;
+const DOCUMENTS_AT_ONCE = 4;
+
+/** The one failure of this service. Outside `ApiServiceName`, as for the other peripheral services. */
+export class LandslideWarningsError extends Error {
+  constructor(readonly reason: NveFailureReason) {
+    super(
+      `NVE's landslide warnings could not be read (${reason}), so a warning may be in force. ` +
+      `This is not an all-clear. Look here: ${LANDSLIDE_LINK}`
+    );
+    this.name = 'LandslideWarningsError';
+  }
+}
+
+export interface LandslideWarningsServiceConfig {
+  timeout?: number;
+  /** For a local test server. The versioned path stays in this file. */
+  origin?: string;
+}
+
+/** What a document says: a warning, or a message that is cancelled, green or a test. */
+export type LandslideDocument = LandslideWarning | 'notCounted';
+
+export class LandslideWarningsService {
+  private feedClient: AxiosInstance;
+  private documentClient: AxiosInstance;
+  private base: string;
+  private feedCache: Cache<LandslideFeed>;
+  private documentCache: Cache<LandslideDocument>;
+  private inFlight = new Map<string, Promise<unknown>>();
+
+  constructor(config: LandslideWarningsServiceConfig = {}) {
+    const { timeout = CacheConfig.apiTimeoutMs, origin = NVE_ORIGIN } = config;
+
+    this.base = origin + NVE_PATH;
+    this.feedCache = new Cache(CacheConfig.maxSize);
+    this.documentCache = new Cache(CacheConfig.maxSize);
+    this.feedClient = axios.create({
+      timeout,
+      responseType: 'text',
+      headers: { Accept: 'application/xml, text/xml, */*' },
+      maxRedirects: 0,
+      maxContentLength: LANDSLIDE_FEED_MAX_RESPONSE_BYTES,
+      maxBodyLength: LANDSLIDE_FEED_MAX_RESPONSE_BYTES,
+      adapter: withRequestDeadline()
+    });
+    this.documentClient = axios.create({
+      timeout,
+      responseType: 'text',
+      headers: { Accept: 'application/xml, text/xml, */*' },
+      maxRedirects: 0,
+      maxContentLength: LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES,
+      maxBodyLength: LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES,
+      adapter: withRequestDeadline()
+    });
+  }
+
+  /**
+   * Every landslide warning in Norway that NVE lists from yesterday to the day after tomorrow, ended ones included.
+   * Rejects only when the feed itself could not be read. After 8 s no document is asked for or waited for any more;
+   * one that is on its way is held for the next call.
+   */
+  async getWarnings(): Promise<LandslideList> {
+    // The clock decides as well as the timer (G293), and it starts before the feed is asked for.
+    const endsAtMs = performance.now() + DOCUMENTS_WAIT_MS;
+    const isOver = (): boolean => performance.now() >= endsAtMs;
+    const { items, overLimit } = await this.getFeed(landslideDates(Date.now()));
+
+    // What is held costs no time, so it counts also when the feed took all of it.
+    const results = items.map(({ identifier }) => (identifier === undefined ? undefined : this.heldDocument(identifier)));
+    const wanted = items.flatMap(({ identifier, title }, index) =>
+      identifier === undefined || results[index] !== undefined ? [] : [{ item: { identifier, title }, index }]);
+    const readNext = async (): Promise<void> => {
+      while (wanted.length > 0 && !isOver()) {
+        const [{ item, index }] = wanted.splice(0, 1);
+        // The service has logged the failure; here it is only one more message that nobody read.
+        const result = await this.getDocument(item).catch(() => undefined);
+        if (!isOver()) {
+          results[index] = result;
+        }
+      }
+    };
+    // Rejects at the end of the time only, and the documents without a result are then unread.
+    await withinSectionWait(endsAtMs - performance.now(), () =>
+      Promise.all(Array.from({ length: DOCUMENTS_AT_ONCE }, readNext))
+    ).catch(() => undefined);
+
+    const warnings: LandslideWarning[] = [];
+    const notCounted: LandslideMessage[] = [];
+    const unread: LandslideMessage[] = [];
+    items.forEach((item, index) => {
+      const result = results[index];
+      if (result === undefined) {
+        unread.push(item);
+      } else if (result === 'notCounted') {
+        notCounted.push(item);
+      } else {
+        warnings.push(result);
+      }
+    });
+    if (unread.length > 0) {
+      logger.warn('NVE landslide warnings could not be read', { service: 'NVE', count: unread.length, total: items.length });
+    }
+    return { warnings, unread: [...unread, ...overLimit], notCounted, trimmed: overLimit.length > 0 };
+  }
+
+  /** The items of the feed for these dates. One request. */
+  async getFeed({ from, to }: { from: string; to: string }): Promise<LandslideFeed> {
+    // The first date is in the key, so after midnight in Norway the feed of yesterday is not found.
+    const cacheKey = Cache.generateKey('nve-landslide', 'feed', from);
+    const held = CacheConfig.enabled ? this.feedCache.get(cacheKey) : undefined;
+    if (held) {
+      return held;
+    }
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () => this.pullFeed(cacheKey, from, to),
+      () => this.failRequest(budgetTimeoutError())
+    );
+  }
+
+  /** One warning by its number, which `readLandslideFeed` has checked. One request. Rejects when it cannot be read. */
+  async getDocument(item: LandslideFeedItem & { identifier: string }): Promise<LandslideDocument> {
+    const held = this.heldDocument(item.identifier);
+    if (held) {
+      return held;
+    }
+    const cacheKey = documentKey(item.identifier);
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () => this.pullDocument(cacheKey, item),
+      () => this.failRequest(budgetTimeoutError())
+    );
+  }
+
+  private heldDocument(identifier: string): LandslideDocument | undefined {
+    return CacheConfig.enabled ? this.documentCache.get(documentKey(identifier)) : undefined;
+  }
+
+  private async pullFeed(cacheKey: string, from: string, to: string): Promise<LandslideFeed> {
+    let response;
+    try {
+      response = await this.feedClient.get<unknown>(`${this.base}/Cap/Feed/${from}/${to}`);
+    } catch (error) {
+      this.failRequest(error);
+    }
+    const feed = readLandslideFeed(response.data, LANDSLIDE_FEED_MAX_RESPONSE_BYTES);
+    if (feed === undefined) {
+      this.failBody(response.status);
+    }
+    if (feed.overLimit.length > 0) {
+      logger.warn('NVE landslide feed exceeds max entries', {
+        service: 'NVE',
+        maxEntries: LANDSLIDE_MAX_ITEMS,
+        securityEvent: true
+      });
+    }
+    // A feed with an item that cannot be asked for is read again at the next call.
+    if (CacheConfig.enabled && feed.items.every(({ identifier }) => identifier !== undefined)) {
+      this.feedCache.set(cacheKey, feed, CacheConfig.ttl.alerts);
+    }
+    return feed;
+  }
+
+  private async pullDocument(cacheKey: string, item: LandslideFeedItem & { identifier: string }): Promise<LandslideDocument> {
+    let response;
+    try {
+      response = await this.documentClient.get<unknown>(`${this.base}/Cap/Id/${item.identifier}`);
+    } catch (error) {
+      this.failRequest(error);
+    }
+    const document = readLandslideDocument(response.data, item);
+    if (document === 'unread') {
+      this.failBody(response.status);
+    }
+    if (CacheConfig.enabled) {
+      // A changed warning gets a new number. Whether it has ended is never held (G6).
+      this.documentCache.set(cacheKey, document, CacheConfig.ttl.capDocument);
+    }
+    return document;
+  }
+
+  /** An answer came and is not what was asked for. */
+  private failBody(status: number | undefined): never {
+    logger.warn('NVE landslide answer not usable', { service: 'NVE', status });
+    throw new LandslideWarningsError('unreadable answer');
+  }
+
+  /** Log status and code only: an address holds the number of a warning. */
+  private failRequest(error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    const status = failure?.response?.status;
+    logger.warn('NVE landslide request failed', {
+      service: 'NVE',
+      ...(status !== undefined ? { status } : {}),
+      ...(failure?.code !== undefined ? { code: failure.code } : {})
+    });
+    throw new LandslideWarningsError(nveFailureReason(error));
+  }
+}
+
+function documentKey(identifier: string): string {
+  return Cache.generateKey('nve-landslide', 'cap', identifier);
+}
+
+/** Highest first. Any other word is no level. */
+const COLOURS = ['red', 'orange', 'yellow', 'green'];
+
+function parameterOf(info: CapAlertInfo, name: string): string | undefined {
+  return info.parameter?.find(({ valueName }) => valueName === name)?.value;
+}
+
+function colourOf(info: CapAlertInfo): string | undefined {
+  const colour = parseAwarenessColour(parameterOf(info, 'awareness_level'));
+  return colour !== undefined && COLOURS.includes(colour) ? colour : undefined;
+}
+
+const isEnglish = ({ language }: CapAlertInfo): boolean => (language ?? '').toLowerCase().startsWith('en');
+
+const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
+  singleLineText(area.map(({ areaDesc }) => singleLineText(areaDesc)).filter(Boolean).join('; '));
+
+/**
+ * One CAP document. `'unread'` when it is not the message that was asked for, or holds nothing to show: the caller
+ * then says that a warning may apply.
+ *
+ * The English block is shown, or the other one when the English has no content. The level is the highest of all
+ * blocks, and the outline is whole only when no other block draws more, so a text in one language never makes a
+ * warning smaller. `references` is not read: the feed has only the latest version of a warning.
+ */
+export function readLandslideDocument(
+  xml: unknown,
+  { identifier, title }: LandslideFeedItem & { identifier: string }
+): LandslideDocument | 'unread' {
+  if (typeof xml !== 'string') {
+    return 'unread';
+  }
+  let document;
+  try {
+    document = parseCapDocument(xml, LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES, true);
+  } catch {
+    return 'unread';
+  }
+  const blocks = document.info ?? [];
+  const hasContent = (block: CapAlertInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
+  const { info } = chooseInfo(blocks, list => selectEnglishInfo(list) as CapAlertInfo | undefined, hasContent);
+  const status = readCapStatus(document.status);
+  if (document.identifier !== identifier || status === 'unreadable' || info === undefined || !hasContent(info)) {
+    return 'unread';
+  }
+  const colours = blocks.map(colourOf);
+  if (status === 'not-actual' || document.msgType === 'Cancel' || colours.every(colour => colour === 'green')) {
+    return 'notCounted';
+  }
+  // A green block beside one that cannot be read proves nothing: the severity then stands for the level.
+  const highest = COLOURS.find(colour => colours.includes(colour));
+  const colour = highest === 'green' ? undefined : highest;
+
+  const { rings, complete } = readOutline(info.area ?? []);
+  const english = isEnglish(info);
+  const norwegian = english ? blocks.find(block => !isEnglish(block)) : undefined;
+  const area = areaText(info);
+  const areaNorwegian = norwegian && areaText(norwegian);
+  return {
+    identifier,
+    title,
+    colour,
+    severity: info.severity,
+    urgency: info.urgency,
+    certainty: info.certainty,
+    event: info.event,
+    typeName: parameterOf(info, 'eventAwarenessName'),
+    headline: info.headline,
+    area,
+    areaNorwegian: areaNorwegian === area ? undefined : areaNorwegian,
+    sent: document.sent,
+    onset: info.onset,
+    expires: info.expires,
+    allExpires: blocks.map(({ expires }) => expires),
+    description: info.description,
+    descriptionNorwegian: norwegian?.description,
+    consequences: parameterOf(info, 'consequences'),
+    instruction: info.instruction,
+    norwegianOnly: !english,
+    rings: rings.slice(0, MAX_RINGS_PER_WARNING),
+    outlineComplete:
+      complete && rings.length <= MAX_RINGS_PER_WARNING && !blocks.some(block => block !== info && drawsMore(block, rings))
+  };
+}
