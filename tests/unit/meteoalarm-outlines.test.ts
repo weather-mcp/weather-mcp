@@ -63,13 +63,13 @@ describe('the JSON feed', () => {
     expect(lon).toBeLessThan(7);
   });
 
-  it('the same body for Sweden has no new field, and is otherwise equal', async () => {
-    const swedish = await feedOf('sweden', recorded.aanaSira).service.getWarnings('se');
+  it('the same body for Denmark has no new field, and is otherwise equal', async () => {
+    const danish = await feedOf('denmark', recorded.aanaSira).service.getWarnings('dk');
     const [{ rings, outlineComplete, ...rest }] = await norwegian(recorded.aanaSira);
     expect([rings?.length, outlineComplete]).toEqual([1, true]);
-    expect(Object.keys(swedish[0])).not.toContain('rings');
-    expect(Object.keys(swedish[0])).not.toContain('outlineComplete');
-    expect(swedish[0]).toStrictEqual(rest);
+    expect(Object.keys(danish[0])).not.toContain('rings');
+    expect(Object.keys(danish[0])).not.toContain('outlineComplete');
+    expect(danish[0]).toStrictEqual(rest);
   });
 
   it('all nine recorded warnings in force can be read whole', async () => {

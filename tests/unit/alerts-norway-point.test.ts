@@ -350,10 +350,10 @@ describe('where nothing changes', () => {
     expect(text).toBe(head(OSLO).replace(/\n\n$/, '\n') + OLD_NOTE + '⚠️ **2 active warnings for Norway**\n\n' + block('Snow') + block('Flood') + HINT + METEOALARM_FOOTER);
   });
 
-  it('Stockholm with the same service: country level, as before', async () => {
+  it('Copenhagen with the same service: country level, as before', async () => {
     const metAlerts = metList();
-    const text = await ask({ latitude: 59.33, longitude: 18.07 }, { meteoAlarm: planted([made('Snow', FINNMARK)]), metAlerts }, {}, 'se');
-    expect(text).toContain(OLD_NOTE + '⚠️ **1 active warning for Sweden**\n\n' + block('Snow') + HINT);
+    const text = await ask({ latitude: 55.68, longitude: 12.57 }, { meteoAlarm: planted([made('Snow', FINNMARK)]), metAlerts }, {}, 'dk');
+    expect(text).toContain(OLD_NOTE + '⚠️ **1 active warning for Denmark**\n\n' + block('Snow') + HINT);
     expect(metAlerts.getWarnings).not.toHaveBeenCalled();
   });
 });

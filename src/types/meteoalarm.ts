@@ -24,7 +24,7 @@ export interface MeteoAlarmCapArea {
   geocode?: unknown;
   /** Text of `lat,lon` pairs, or a list of such texts. Read only for a country with `readsOutlines`. */
   polygon?: unknown;
-  /** Never matched to a point: an area with one counts as not fully read. None was seen in Norway's list. */
+  /** Never matched to a point: an area with one counts as not fully read. None was seen in the feeds that are read. */
   circle?: unknown;
 }
 
@@ -203,8 +203,15 @@ export interface MeteoAlarmCountryFeed {
   officialPages?: string;
   /**
    * The outlines of the warnings are read (`rings`), so the answer can put those for the point first. Set it only
-   * after a check that the country's feed publishes outlines and that they can be read. For Norway all 505
-   * recorded ones could be (2026-12-25). Outlines never leave a warning out.
+   * after a check, over lists of several months, that the country's feed publishes outlines and that they can be
+   * read. For Norway all 505 recorded ones could be (2026-12-25), and so could all 1,129 of Sweden, Switzerland,
+   * the United Kingdom, Estonia and Latvia (2026-12-26). Outlines never leave a warning out.
    */
   readsOutlines?: true;
+  /**
+   * How far beside a drawn area, in kilometres, a point still counts as "for your point". Set it only with
+   * `readsOutlines`. Its presence puts the warnings for the point first in the answer. Norway has none: there
+   * the reading of MET Norway's own list does that, with no margin.
+   */
+  nearKm?: number;
 }

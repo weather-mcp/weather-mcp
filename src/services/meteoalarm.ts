@@ -108,6 +108,15 @@ export interface MeteoAlarmServiceConfig {
 }
 
 /**
+ * The margin around a drawn area for the countries that have one (`nearKm`), in kilometres. The outlines are
+ * simplified, so a town can lie outside the outline of the warning that names its own region. The largest such
+ * error found was 0.9 km (Haparanda); Chur and Neuchâtel lie 0.3 km outside, Sion and Stirling 0.1 km
+ * (2026-12-26, recorded feeds and lists of 2023 to 2026). No publisher states how large the error can be, so
+ * the margin is more than five times that.
+ */
+const NEAR_OUTLINE_KM = 5;
+
+/**
  * MeteoAlarm membership: lowercase ISO 3166-1 alpha-2 country code → feed
  * slug, display name, and (where known) the national meteorological service
  * for the attribution footer.
@@ -139,7 +148,7 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   cy: { slug: 'cyprus', name: 'Cyprus' },
   cz: { slug: 'czechia', name: 'Czechia', service: 'CHMI' },
   dk: { slug: 'denmark', name: 'Denmark', service: 'Danish Meteorological Institute' },
-  ee: { slug: 'estonia', name: 'Estonia', service: 'Estonian Environment Agency' },
+  ee: { slug: 'estonia', name: 'Estonia', service: 'Estonian Environment Agency', readsOutlines: true, nearKm: NEAR_OUTLINE_KM },
   fi: { slug: 'finland', name: 'Finland', service: 'Finnish Meteorological Institute' },
   fr: { slug: 'france', name: 'France', service: 'Météo-France' },
   de: { slug: 'germany', name: 'Germany', service: 'Deutscher Wetterdienst' },
@@ -149,7 +158,14 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   ie: { slug: 'ireland', name: 'Ireland', service: 'Met Éireann' },
   il: { slug: 'israel', name: 'Israel', service: 'Israel Meteorological Service' },
   it: { slug: 'italy', name: 'Italy', service: 'Italian Air Force National Meteorological Service' },
-  lv: { slug: 'latvia', name: 'Latvia', service: 'Latvian Environment, Geology and Meteorology Centre' },
+  lv: {
+    slug: 'latvia',
+    name: 'Latvia',
+    service: 'Latvian Environment, Geology and Meteorology Centre',
+    // The sea areas of the Gulf of Riga have no outline, so such a warning may apply anywhere in the country.
+    readsOutlines: true,
+    nearKm: NEAR_OUTLINE_KM
+  },
   lt: { slug: 'lithuania', name: 'Lithuania', service: 'Lithuanian Hydrometeorological Service under the Ministry of Environment' },
   lu: { slug: 'luxembourg', name: 'Luxembourg' },
   mt: { slug: 'malta', name: 'Malta' },
@@ -174,9 +190,9 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
   sk: { slug: 'slovakia', name: 'Slovakia', service: 'SHMÚ' },
   si: { slug: 'slovenia', name: 'Slovenia', service: 'ARSO' },
   es: { slug: 'spain', name: 'Spain', service: 'AEMET' },
-  se: { slug: 'sweden', name: 'Sweden', service: 'SMHI' },
-  ch: { slug: 'switzerland', name: 'Switzerland', service: 'MeteoSwiss' },
-  gb: { slug: 'united-kingdom', name: 'United Kingdom', service: 'UK Met Office' },
+  se: { slug: 'sweden', name: 'Sweden', service: 'SMHI', readsOutlines: true, nearKm: NEAR_OUTLINE_KM },
+  ch: { slug: 'switzerland', name: 'Switzerland', service: 'MeteoSwiss', readsOutlines: true, nearKm: NEAR_OUTLINE_KM },
+  gb: { slug: 'united-kingdom', name: 'United Kingdom', service: 'UK Met Office', readsOutlines: true, nearKm: NEAR_OUTLINE_KM },
   ua: { slug: 'ukraine', name: 'Ukraine', service: 'Ukrainian Hydrometeorological Center' }
 };
 

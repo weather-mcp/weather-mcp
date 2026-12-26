@@ -44,6 +44,13 @@ const HEAD =
   '# Weather Alerts — Switzerland\n\n**Location:** 47.3700, 8.5400\n' +
   '**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. ' +
   'Warnings below may not affect your exact location.\n\n';
+/** Above a list that holds a warning: Swiss warnings are grouped by the point, and these have no outline. */
+const POINT_HEAD =
+  '# Weather Alerts — Switzerland\n\n**Location:** 47.3700, 8.5400\n\n' +
+  '**Coverage note:** The MeteoAlarm warnings we could read for Switzerland are grouped below, those for your point first. ' +
+  'They are matched by the areas that the warning services draw. These areas are rough, so a warning drawn within 5 km of ' +
+  'your point is listed with those for your point. Some Swiss warnings are for certain heights only, for example for the ' +
+  'mountains, and this answer does not always say which.\n\n';
 const NOTE =
   "*MeteoAlarm's full list for Switzerland did not arrive, so this answer uses its short list (updated 2026-12-25 08:35 (UTC)). " +
   'The list covers today and normally tomorrow; warnings that start later and warnings with no end time are not in it. ' +
@@ -66,10 +73,10 @@ const SECOND = madeWarning({ identifier: 'made.2', event: 'Snow', severity: 'Sev
 const GREEN = madeWarning({ identifier: 'made.3', event: 'Calm', colour: 'green' });
 const WIND_TEXT =
   '🟡 **Wind** — Yellow (Moderate)\n\n---\n**Severity:** Moderate | **Urgency:** Expected | **Certainty:** Likely\n' +
-  '**Area:** Valley\n**Issued:** 2026-12-24 08:16 (+01:00)\n**Expires:** 2099-12-31 23:00 (+01:00)\n\n';
+  '**Area:** Valley\n**Area note:** no usable area published; it may apply to your point\n**Issued:** 2026-12-24 08:16 (+01:00)\n**Expires:** 2099-12-31 23:00 (+01:00)\n\n';
 const SNOW_TEXT =
   '🟠 **Snow** — Orange (Severe)\n\n---\n**Severity:** Severe | **Urgency:** Expected | **Certainty:** Likely\n' +
-  '**Area:** Valley\n**Issued:** 2026-12-25 07:55 (+01:00)\n**Expires:** 2099-12-31 23:00 (+01:00)\n\n';
+  '**Area:** Valley\n**Area note:** no usable area published; it may apply to your point\n**Issued:** 2026-12-25 07:55 (+01:00)\n**Expires:** 2099-12-31 23:00 (+01:00)\n\n';
 const STANDARD_HINT = '*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n';
 
 /** What the service gives when the full feed did not arrive. */
@@ -87,18 +94,22 @@ describe('the whole Swiss answer from the short list', () => {
   it('two warnings', async () => {
     const list = fromList([WARNING, SECOND]);
     const count = '⚠️ **2 active warnings for Switzerland**\n\n';
+    const forPoint =
+      '**For your point: 2** (Orange: 1 | Yellow: 1)\n\n' +
+      '*2 of them have no usable area published, so they may apply to your point.*\n\n';
     expect(await alertsAnswer('ch', list, { detail: 'summary' })).toBe(
-      HEAD + NOTE + count +
+      POINT_HEAD + NOTE + count +
         '**By severity:** Severe: 1 | Moderate: 1\n**By colour:** Orange: 1 | Yellow: 1\n' +
         '**Issued:** 2026-12-24 08:16 (+01:00) to 2026-12-25 07:55 (+01:00)\n\n' +
+        forPoint +
         '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n' +
         FOOTER
     );
     expect(await alertsAnswer('ch', list, { detail: 'standard' })).toBe(
-      HEAD + NOTE + count + SNOW_TEXT + WIND_TEXT + STANDARD_HINT + FOOTER
+      POINT_HEAD + NOTE + count + forPoint + SNOW_TEXT + WIND_TEXT + STANDARD_HINT + FOOTER
     );
     expect(await alertsAnswer('ch', list, { detail: 'full' })).toBe(
-      HEAD + NOTE + count + SNOW_TEXT + WIND_TEXT + FOOTER
+      POINT_HEAD + NOTE + count + forPoint + SNOW_TEXT + WIND_TEXT + FOOTER
     );
   });
 
@@ -107,7 +118,9 @@ describe('the whole Swiss answer from the short list', () => {
       HEAD + ONE_UNREAD + NOTE + NONE_READ + FOOTER
     );
     expect(await alertsAnswer('ch', fromList([WARNING], { unreadableCount: 1 }))).toBe(
-      HEAD + ONE_UNREAD + NOTE + '⚠️ **1 active warning for Switzerland**\n\n' + WIND_TEXT + STANDARD_HINT + FOOTER
+      POINT_HEAD + ONE_UNREAD + NOTE + '⚠️ **1 active warning for Switzerland**\n\n**For your point: 1** (Yellow: 1)\n\n' +
+        '*1 of them has no usable area published, so it may apply to your point.*\n\n' +
+        WIND_TEXT + STANDARD_HINT + FOOTER
     );
   });
 
