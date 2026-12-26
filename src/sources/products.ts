@@ -1,9 +1,11 @@
 import { CacheConfig } from '../config/cache.js';
+import { AVALANCHE_REGIONS_MAX_RESPONSE_BYTES } from '../services/avalancheForecast.js';
 import { SWOB_REQUEST_TIMEOUT_MS } from '../services/ecccSwob.js';
 import { NATIONAL_CAP_FEEDS, indexItemLimit } from '../services/nationalCap.js';
 import { NEA_REQUEST_TIMEOUT_MS } from '../services/neaSingapore.js';
 import { OPENMETEO_MAX_RESPONSE_BYTES } from '../services/openmeteo.js';
 import { PEGEL_REQUEST_TIMEOUT_MS } from '../services/pegelonline.js';
+import { AVALANCHE_ATTRIBUTION } from '../utils/avalancheForecast.js';
 import { MAX_DOCUMENT_BYTES } from '../utils/capParse.js';
 import {
   PEGEL_MAX_AGE_MS,
@@ -276,6 +278,55 @@ const OPEN_METEO_FORECAST: SourceProduct = {
   },
 };
 
+const NVE_TERMS_URL = 'https://api.nve.no/';
+
+const NVE_AVALANCHE: SourceProduct = {
+  id: 'nve-avalanche',
+  aliases: [],
+  title: 'NVE avalanche danger levels, Norway and Svalbard',
+  producerId: 'nve',
+  lineage: [],
+  channel: { distributorId: 'nve', hosts: ['api01.nve.no'], adapter: 'nve-avalanche' },
+  capability: 'warnings',
+  kind: 'official',
+  tool: 'get_alerts',
+  role: 'supplement',
+  onFailure: 'stated-line',
+  coverage: {
+    area: ['NO', 'SJ'],
+    predicate: null,
+    radiusKm: null,
+    limit:
+      '24 regions are rated daily in winter and 22 only at level 4 or 5. Jan Mayen, Bjørnøya, Hopen and the sea are in no region.',
+  },
+  units: [],
+  cadence: 'Daily in winter, in the afternoon for the next day, with changes during the day',
+  freshness: { notApplicable: 'Each level is for a named day, and a level for another day is never used.' },
+  budget: {
+    requestsPerAnswer: 2,
+    timeoutMs: CacheConfig.apiTimeoutMs,
+    // The larger of the two limits, for the list of regions.
+    maxResponseBytes: AVALANCHE_REGIONS_MAX_RESPONSE_BYTES,
+    cacheTtl: 'avalancheRegions',
+  },
+  access: 'keyless',
+  rights: {
+    basis: 'licence',
+    evidenceUrl: NVE_TERMS_URL,
+    attribution: AVALANCHE_ATTRIBUTION,
+    reviewedOn: '2026-12-25',
+  },
+  probe: { id: 'nve-avalanche-regions' },
+  approval: {
+    state: 'approved',
+    reviewedOn: '2026-12-25',
+    evidence: ['src/utils/avalancheForecast.ts', 'tests/unit/avalanche-forecast.test.ts', NVE_TERMS_URL],
+    note:
+      'The version is part of the address, and NVE deletes an old one without notice. The check asks for the regions ' +
+      'only, so it says nothing about the daily levels.',
+  },
+};
+
 /**
  * The index URL, hosts, size limit and credit all come from the feed's own entry.
  *
@@ -423,6 +474,6 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
 
 export const SOURCE_REGISTRY: SourceRegistry = {
   schemaVersion: SOURCE_SCHEMA_VERSION,
-  products: [ECCC_SWOB, ...NEA_PRODUCTS, PEGELONLINE, OPEN_METEO_FORECAST, ...WARNING_FEEDS],
+  products: [ECCC_SWOB, ...NEA_PRODUCTS, PEGELONLINE, OPEN_METEO_FORECAST, ...WARNING_FEEDS, NVE_AVALANCHE],
   unmappedServices: UNMAPPED_SERVICES,
 };

@@ -4,6 +4,7 @@ import {
   PEGEL_WATERWAYS_SHOWN,
   selectPegelGauges,
 } from '../../../src/utils/pegelGauges.js';
+import type { AvalancheRegionList } from '../../../src/utils/avalancheForecast.js';
 import type { PegelStation } from '../../../src/utils/pegelGauges.js';
 import { NEA_MAX_AGE_MS, selectNeaReading } from '../../../src/utils/singaporeReadings.js';
 import type { NeaFeed } from '../../../src/utils/singaporeReadings.js';
@@ -109,4 +110,13 @@ export function judgeCapIndex(index: Pick<CapIndex, 'entries' | 'trimmed' | 'dro
   const partial = index.trimmed || index.dropped > 0;
   const reason = partial ? 'partial-answer' : index.entries.length === 0 ? 'quiet-index' : 'ok';
   return { usable: true, reason, ageMinutes: null };
+}
+
+/** NVE had 46 regions on 2026-12-26, 24 of type A and 22 of type B. */
+const NVE_MIN_REGIONS = 40;
+
+/** The list of regions only. It has no time of its own, and it says nothing about the daily levels. */
+export function judgeNveRegions({ regions, whole }: AvalancheRegionList): Judgement {
+  const bothTypes = (['A', 'B'] as const).every(type => regions.some(region => region.type === type));
+  return whole && bothTypes && regions.length > NVE_MIN_REGIONS ? usable(null) : { usable: false, reason: 'unusable-body' };
 }

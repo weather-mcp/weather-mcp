@@ -70,12 +70,12 @@ describe('parseHistoryArguments', () => {
 });
 
 describe('registryEnvironment', () => {
-  it('holds the nine probed products with a host, and the two warning feeds', () => {
+  it('holds the ten probed products with a host, and the three warning products', () => {
     const env = registryEnvironment(NOW);
     expect(env.nowMs).toBe(NOW);
-    expect(env.products.size).toBe(9);
+    expect(env.products.size).toBe(10);
     expect([...env.products.values()].every(facts => facts.host.length > 0)).toBe(true);
-    expect([...env.products.values()].filter(facts => facts.isWarning)).toHaveLength(2);
+    expect([...env.products.values()].filter(facts => facts.isWarning)).toHaveLength(3);
     expect(env.products.get('open-meteo-forecast')?.host).toBe('api.open-meteo.com');
   });
 });

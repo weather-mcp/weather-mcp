@@ -377,7 +377,7 @@ describe('due and missed', () => {
   });
 
   it('due: every approved product of a new history, in registry order', async () => {
-    expect(APPROVED).toHaveLength(9);
+    expect(APPROVED).toHaveLength(10);
     const result = await run('due', '--store', store(fresh()));
     expect(result).toEqual({ stdout: APPROVED.map(id => `${id}\n`).join(''), stderr: '', exitCode: 0 });
   });

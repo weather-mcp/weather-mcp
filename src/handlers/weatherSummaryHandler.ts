@@ -35,6 +35,7 @@ import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
+import type { AvalancheForecastService } from '../services/avalancheForecast.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
@@ -224,7 +225,10 @@ export async function handleGetWeatherSummary(
   // Threaded *down* to `handleGetAlerts`: MET Norway's own warnings for Norway.
   // Left out here, Svalbard and Jan Mayen would read as not covered, and the mainland would lose the
   // warnings that MeteoAlarm lacks and the order by point (G19).
-  metAlertsService?: MetAlertsService
+  metAlertsService?: MetAlertsService,
+  // Threaded *down* to `handleGetAlerts`: NVE's avalanche danger in Norway and Svalbard. Left out here, the
+  // summary would keep a ✅ that get_alerts does not give (G19).
+  avalancheService?: Pick<AvalancheForecastService, 'getForecastAt'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -429,7 +433,7 @@ export async function handleGetWeatherSummary(
             subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
-            environmentAgencyService, metAlertsService
+            environmentAgencyService, metAlertsService, avalancheService
           );
           break;
         case 'air_quality':

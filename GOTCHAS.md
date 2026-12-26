@@ -12717,6 +12717,20 @@ Dominican Republic was not.
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
 **Status:** active. Related: [G256], [G344], [G378].
+## G382 — NVE's avalanche service fills a day without a rating with a row that looks like data
+
+**Trigger:** reading `DangerLevel` from NVE's avalanche forecast.
+
+**Rule:** level `"0"` with id 0 is never a level and never "no danger". The region's type decides the text. Match a point to a region with `placeOf`, not `pointInRing`. Check that a ring closes before its area is used to exclude a point: a cut outline reads as a whole, smaller one.
+
+**Why:** the row has "No Rating" and a `PublishTime` that is the start of the day, not a time of issue. The same row stands for summer, for a type B region (rated only at level 4 or 5) and for a rating not yet published. An unknown region number gives HTTP 500, and a point outside all regions gives `null`. `pointInRing` misses midpoints of sloping shared edges (regions 3002 and 3003).
+
+**Verify:** `tests/unit/avalanche-forecast.test.ts`.
+
+**Evidence:** 2026-12-26, avalanche-warnings: 28 requests in the design, plan review `codex-R1` and `codex-R2`. NVE misspells the field `TriggerSenitivityPropagationDestuctiveSizeText`.
+
+**Status:** active. Related: [G8], [G378].
+
 ## G383 — A quiet source can deny the other source's alert
 
 **Trigger:** showing two alert sources in one answer.

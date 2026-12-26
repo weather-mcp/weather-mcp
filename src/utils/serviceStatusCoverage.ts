@@ -43,6 +43,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('Census.gov geocoder', ['geocoding.ts', 'usdm.ts'], ['geocoding.geo.census.gov']),
   entry('Nominatim (OpenStreetMap)', ['nominatim.ts', 'geocoding.ts'], ['nominatim.openstreetmap.org']),
   entry('MET Norway', ['metno.ts', 'metAlerts.ts'], ['api.met.no']),
+  entry('NVE avalanche warnings', ['avalancheForecast.ts'], ['api01.nve.no']),
   entry('MeteoAlarm', ['meteoalarm.ts'], ['feeds.meteoalarm.org']),
   entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts', 'ecccSwob.ts', 'ecccCityForecast.ts'], ['api.weather.gc.ca']),
   entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),

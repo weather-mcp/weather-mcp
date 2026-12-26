@@ -30,6 +30,7 @@ const PROBE_OF: Readonly<Record<SourceProductId, ProbeId>> = {
   'open-meteo-forecast': 'open-meteo-forecast',
   'smn-argentina-cap': 'national-cap-index',
   'tci-emergency-alerts-cap': 'national-cap-index',
+  'nve-avalanche': 'nve-avalanche-regions',
 };
 
 const SCOPE_OF: Readonly<Record<SourceProductId, ProbeScope>> = {
@@ -42,6 +43,7 @@ const SCOPE_OF: Readonly<Record<SourceProductId, ProbeScope>> = {
   'open-meteo-forecast': 'point',
   'smn-argentina-cap': 'index-only',
   'tci-emergency-alerts-cap': 'index-only',
+  'nve-avalanche': 'file',
 };
 
 /** Invented hosts. The four NEA products share one, as they do in the registry. */

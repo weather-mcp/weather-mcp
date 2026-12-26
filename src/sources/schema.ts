@@ -22,6 +22,7 @@ export const SOURCE_PRODUCT_IDS = [
   'open-meteo-forecast',
   'smn-argentina-cap',
   'tci-emergency-alerts-cap',
+  'nve-avalanche',
 ] as const;
 export type SourceProductId = (typeof SOURCE_PRODUCT_IDS)[number];
 
@@ -35,6 +36,7 @@ export const PRODUCER_IDS = [
   'tci-emergency-alerts',
   'data-gov-sg',
   'cap-sources-bucket',
+  'nve',
 ] as const;
 export type ProducerId = (typeof PRODUCER_IDS)[number];
 
@@ -48,6 +50,7 @@ export const ADAPTER_IDS = [
   'pegelonline',
   'open-meteo-forecast',
   'national-cap',
+  'nve-avalanche',
 ] as const;
 export type AdapterId = (typeof ADAPTER_IDS)[number];
 
@@ -69,6 +72,7 @@ export const PROBE_IDS = [
   'pegelonline-gauge',
   'open-meteo-forecast',
   'national-cap-index',
+  'nve-avalanche-regions',
 ] as const;
 export type ProbeId = (typeof PROBE_IDS)[number];
 

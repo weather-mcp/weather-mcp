@@ -149,7 +149,7 @@ When adding new features:
 
 ### Defining a Weather Product
 
-`src/sources/products.ts` holds one reviewed definition for each weather product. It covers nine
+`src/sources/products.ts` holds one reviewed definition for each weather product. It covers ten
 products so far. The server does not read the definitions, so adding one changes no answer.
 
 To add a product:
@@ -312,8 +312,9 @@ CAP 1.2, and whose behaviour fits the existing settings:
 #### Checking the live sources
 
 `npm run sources:check` asks each approved product's real source one small question, through the same
-code that the server uses. It needs the network. A full run normally makes 11 requests and takes about 15
-seconds. A request that is repeated because the source had closed the connection is counted too.
+code that the server uses. It needs the network. A full run normally makes 12 requests and takes about 15
+seconds. For NVE it asks for the list of avalanche regions only, so `healthy` there says nothing about the daily
+levels. A request that is repeated because the source had closed the connection is counted too.
 
 ```bash
 npm run sources:check                                   # every approved product

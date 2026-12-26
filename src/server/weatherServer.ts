@@ -69,6 +69,7 @@ import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
+import { AvalancheForecastService } from '../services/avalancheForecast.js';
 import { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
@@ -286,6 +287,8 @@ const jmaService = new JmaService();
 const metnoService = new MetnoService();
 /** MET Norway's own warnings for Norway, Svalbard and Jan Mayen: passed to get_alerts and to the summary (G19). */
 const metAlertsService = new MetAlertsService();
+/** NVE's avalanche danger for Norway and Svalbard: passed to get_alerts and to the summary (G19). */
+const avalancheForecastService = new AvalancheForecastService();
 // The SPC day files and storm-report files: passed to get_forecast (outlook line) and
 // get_historical_weather (storm-report section) only, never to the summary.
 const spcService = new SpcService();
@@ -1220,7 +1223,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_alerts':
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService, avalancheForecastService)
             );
 
           case 'get_historical_weather':
@@ -1233,7 +1236,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
               handleGetWeatherSummary(
                 args, noaaService, openMeteoService, nceiService, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService,
-                jmaService, true, metnoService, environmentAgencyService, metAlertsService
+                jmaService, true, metnoService, environmentAgencyService, metAlertsService, avalancheForecastService
               )
             );
 
