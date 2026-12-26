@@ -1,9 +1,10 @@
 /**
  * The parts that say in the answer that they failed wait at most 12 s for their source
  * (plan-small-faults-1225b D2): each storm report day, the four NOAA parts of the observed water, and the
- * solar section. The Australian wave buoy has no such limit.
+ * solar section. The Australian wave buoy waits at most 20 s and says that it failed. The modelled tide
+ * and sea temperature wait at most 12 s and are then left out without a word (plan-marine-slow-sections).
  *
- * Fake timers, so 12 s pass at once. Real services are built before the fake clock starts (G133).
+ * Fake timers, so the waits pass at once. Real services are built before the fake clock starts (G133).
  * The clock text of the marine blocks differs between Node versions, so its spaces are made plain (G75, G365).
  */
 
@@ -22,12 +23,14 @@ import {
   type ObservedWaterTempSource,
   type ObservedWaveBuoySource,
 } from '../../src/handlers/observedWaterSection.js';
+import { appendModelledSection, fetchModelledWaterData } from '../../src/handlers/modelledWaterSection.js';
 import { resolveSolarSection } from '../../src/handlers/solarSection.js';
 import { resolveStormReportsSection } from '../../src/handlers/stormReportsSection.js';
 import { CoopsService } from '../../src/services/coops.js';
-import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { ImosService } from '../../src/services/imos.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { SpcService, StormReportDayResult } from '../../src/services/spc.js';
-import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import type { OpenMeteoForecastResponse, OpenMeteoSeaLevelResponse } from '../../src/types/openmeteo.js';
 import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { parseImosWaves } from '../../src/utils/imosBuoys.js';
 import { logger } from '../../src/utils/logger.js';
@@ -58,6 +61,25 @@ const never = (): Promise<never> => new Promise(() => undefined);
 const later = <T>(ms: number, value: T): Promise<T> => new Promise(resolve => setTimeout(() => resolve(value), ms));
 const failsLater = (ms: number): Promise<never> =>
   new Promise((_, reject) => setTimeout(() => reject(new Error('down')), ms));
+
+/** An adapter that answers `body` after `ms`, unless the request is aborted first. Counts its requests. */
+function slowAdapter(ms: number, body: unknown): { adapter: AxiosAdapter; requests: () => number } {
+  let requests = 0;
+  const answer: AxiosAdapter = async config => {
+    requests += 1;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      config.signal?.addEventListener?.('abort', () => {
+        clearTimeout(timer);
+        reject(new Error('canceled'));
+      });
+    });
+    return new Promise((resolve, reject) => {
+      settle(resolve, reject, { status: 200, statusText: '', headers: {}, data: body, config, request: {} });
+    });
+  };
+  return { adapter: withRequestDeadline(answer), requests: () => requests };
+}
 
 /** The text of `work`, which must come at `atMs` and not 1 ms before. */
 async function textAt(atMs: number, work: () => Promise<string>): Promise<string> {
@@ -117,6 +139,8 @@ const WAVE_BUOY = `### Wave buoy (Australia)
 *One buoy's reading, not quality controlled. It may sit in different water from this point, for example inside a bay or across a headland.*
 
 *Source: Data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National Collaborative Research Infrastructure strategy (NCRIS). AODN, CC BY 4.0.*`;
+
+const WAVE_BUOY_FAILED = '### Wave buoy (Australia)\nAustralian wave buoy readings could not be retrieved.';
 
 const section = (blocks: string[], intro = NOAA_INTRO): string =>
   `## 🌊 Observed Water Levels, Tides and Buoys\n${intro}\n\n${blocks.join('\n\n')}`;
@@ -220,11 +244,84 @@ describe('observed water', () => {
     expect(partWarns()).toEqual([part]);
   });
 
-  it('the Australian buoy after 20 s is shown', async () => {
+  it('the Australian buoy after 19,999 ms is shown', async () => {
     fakeTimers();
-    const waves = { getRecentWaves: () => later(20_000, WAVE_ROWS) };
-    expect(await textAt(20_000, () => observed({}, waves))).toBe(section([...Object.values(SHOWN), WAVE_BUOY], AU_INTRO));
+    const waves = { getRecentWaves: () => later(19_999, WAVE_ROWS) };
+    expect(await textAt(19_999, () => observed({}, waves))).toBe(section([...Object.values(SHOWN), WAVE_BUOY], AU_INTRO));
     expect(partWarns()).toEqual([]);
+  });
+
+  it('the Australian buoy hangs: its line at 20 s, the NOAA parts whole', async () => {
+    fakeTimers();
+    expect(await textAt(20_000, () => observed({}, { getRecentWaves: never }))).toBe(
+      section([...Object.values(SHOWN), WAVE_BUOY_FAILED], AU_INTRO)
+    );
+    expect(partWarns()).toEqual(['waveBuoyAu']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the Australian buoy hangs and no NOAA station is near: the coverage line, then its line', async () => {
+    fakeTimers();
+    const far = { ...STATION, lat: 42.36, lng: -71.05 };
+    const noneNear: Partial<Source> = {
+      getTideStations: async () => ({ stations: [far], trimmed: false }),
+      getWaterLevelStations: async () => ({ stations: [far], trimmed: false }),
+      getWaterTempStations: async () => ({ stations: [{ ...far, waterTempSensor: 'active' }], trimmed: false }),
+      getLatestObservations: async () => ({
+        rows: [{ id: '55099', lat: 42.36, lon: -71.05, timeMs: NOW - 14 * 60_000, wvht: 1.2 }],
+        trimmed: false,
+      }),
+    };
+    expect(await textAt(20_000, () => observed(noneNear, { getRecentWaves: never }))).toBe(
+      section(
+        [
+          'No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km.',
+          WAVE_BUOY_FAILED,
+        ],
+        AU_INTRO
+      )
+    );
+    expect(partWarns()).toEqual(['waveBuoyAu']);
+  });
+
+  it('no Australian buoy in range, answered in time: no word about it and no warning', async () => {
+    fakeTimers();
+    const distant = WAVE_ROWS.filter(row => row.site === 'Lakes Entrance');
+    expect(distant.some(row => row.heightM !== undefined)).toBe(true);
+    expect(await observed({}, { getRecentWaves: async () => distant })).toBe(sectionWith([]));
+    expect(warn).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the Australian buoy fails at 30 s: one warning, and nothing more after the answer', async () => {
+    fakeTimers();
+    expect(await textAt(20_000, () => observed({}, { getRecentWaves: () => failsLater(30_000) }))).toBe(
+      section([...Object.values(SHOWN), WAVE_BUOY_FAILED], AU_INTRO)
+    );
+    await vi.advanceTimersByTimeAsync(20_000);
+    await eventLoopTurn();
+    expect(partWarns()).toEqual(['waveBuoyAu']);
+  });
+
+  it('an Australian list after 25 s is there for the calls that follow, from one request', async () => {
+    const imos = new ImosService();
+    const { adapter, requests } = slowAdapter(25_000, JSON.parse(fixture('imos/recent-waves.json')));
+    (imos as unknown as { client: AxiosInstance }).client.defaults.adapter = adapter;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    vi.setSystemTime(NOW);
+    const ask = (): Promise<string> =>
+      runWithToolBudget(55_000, async () => {
+        const source = answering();
+        const data = await fetchObservedWaterData(SYDNEY.lat, SYDNEY.lon, source, source, NOW, source, imos);
+        return data.waveBuoyAu?.kind ?? 'not asked';
+      });
+
+    expect(await textAt(20_000, ask)).toBe('failed');
+    await vi.advanceTimersByTimeAsync(2_000);
+    // Joins the request that is still under way, which answers 25 s after its start.
+    expect(await textAt(3_000, ask)).toBe('shown');
+    expect(await ask()).toBe('shown');
+    expect(requests()).toBe(1);
   });
 
   it('a list that comes after the limit is kept for the next call', async () => {
@@ -269,6 +366,81 @@ describe('observed water', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await ask()).toBe('shown');
     expect(requests.filter(name => name === 'tidepredictions')).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Modelled tide and sea temperature
+// ---------------------------------------------------------------------------
+
+const SEA_LEVEL = JSON.parse(fixture('open-meteo-sea-level/raw-honolulu-with-sst.json')) as OpenMeteoSeaLevelResponse;
+const SEA_LEVEL_NOW = Date.UTC(2026, 11, 3, 22, 0);
+const REPORT = '# Marine Conditions\n\n**Wave Height:** 1.2m\n';
+const MODELLED = `
+## 🌊 Modelled Tide and Sea Temperature
+*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*
+
+**Sea surface temperature (modelled):** 78.3°F (25.7°C)
+
+### Modelled high and low tide
+Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
+- Low: Thu Dec 3, between 5:00 PM and 6:00 PM HST, +0.30 m (+1.0 ft)
+- High: Fri Dec 4, between 1:00 AM and 2:00 AM HST, +0.82 m (+2.7 ft)
+- Low: Fri Dec 4, between 7:00 AM and 9:00 AM HST, +0.47 m (+1.5 ft)
+- High: Fri Dec 4, between 12:00 PM and 1:00 PM HST, +0.59 m (+1.9 ft)
+- Low: Fri Dec 4, between 6:00 PM and 7:00 PM HST, +0.26 m (+0.9 ft)
+- High: Sat Dec 5, between 1:00 AM and 3:00 AM HST, +0.88 m (+2.9 ft)
+- Low: Sat Dec 5, between 8:00 AM and 10:00 AM HST, +0.43 m (+1.4 ft)
+*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*`;
+
+const modelled = async (answer: () => Promise<OpenMeteoSeaLevelResponse>): Promise<string> => {
+  const pending = fetchModelledWaterData(21.2811, -157.8374, { getSeaLevelAndTemperature: answer }, SEA_LEVEL_NOW);
+  return plain(await appendModelledSection(REPORT, pending, undefined, 'Pacific/Honolulu'));
+};
+/** The one warning of a wait that ended. It holds no coordinate. */
+const EXPIRED_WARNING = [
+  'Modelled water section unavailable; omitting it',
+  { errorType: 'SectionWaitExpiredError', securityEvent: false },
+];
+
+describe('modelled tide and sea temperature', () => {
+  it('the answer after 11,999 ms is shown', async () => {
+    fakeTimers();
+    expect(await textAt(11_999, () => modelled(() => later(11_999, SEA_LEVEL)))).toBe(REPORT + MODELLED);
+    expect(warn).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the request hangs: the report alone at 12 s, one warning', async () => {
+    fakeTimers();
+    expect(await textAt(12_000, () => modelled(never))).toBe(REPORT);
+    expect(warn.mock.calls).toEqual([EXPIRED_WARNING]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the request fails at 30 s: one warning, and nothing more after the answer', async () => {
+    fakeTimers();
+    expect(await textAt(12_000, () => modelled(() => failsLater(30_000)))).toBe(REPORT);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await eventLoopTurn();
+    expect(warn.mock.calls).toEqual([EXPIRED_WARNING]);
+  });
+
+  it('an answer after 20 s is there for the next call, from one request', async () => {
+    const openMeteo = new OpenMeteoService();
+    const { adapter, requests } = slowAdapter(20_000, SEA_LEVEL);
+    (openMeteo as unknown as { marineClient: AxiosInstance }).marineClient.defaults.adapter = adapter;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    vi.setSystemTime(SEA_LEVEL_NOW);
+    const ask = (): Promise<string> =>
+      runWithToolBudget(55_000, async () =>
+        (await fetchModelledWaterData(21.2811, -157.8374, openMeteo, SEA_LEVEL_NOW)).kind
+      );
+
+    expect(await textAt(12_000, ask)).toBe('failed');
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await ask()).toBe('data');
+    expect(requests()).toBe(1);
   });
 });
 
