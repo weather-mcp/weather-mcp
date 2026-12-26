@@ -207,6 +207,39 @@ describe('get_air_quality — ECCC AQHI section', () => {
     ]);
   });
 
+  it('the clock is read after the wait for the smoke forecast too, the last one that can cross midnight', async () => {
+    vi.setSystemTime(Date.parse('2026-12-07T04:59:59Z'));
+    const f = fakeAqhi();
+    let release: (value: null) => void = () => undefined;
+    const smoke = { getForecast: vi.fn(() => new Promise<null>(resolve => { release = resolve; })) };
+    const pending = handleGetAirQuality(
+      TORONTO,
+      openMeteoService,
+      locationStore,
+      geocodingService,
+      googlePollenService,
+      f as unknown as EcccAqhiService,
+      nominatim('ca') as unknown as NominatimService,
+      undefined,
+      undefined,
+      undefined,
+      smoke as never
+    );
+    await vi.waitFor(() => expect(f.getLatestPeriodForecast).toHaveBeenCalledTimes(1));
+    for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setImmediate(resolve));
+    expect(smoke.getForecast).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse('2026-12-07T05:00:01Z'));
+    release(null);
+
+    const lines = textOf(await pending).split('\n');
+    const issue = lines.findIndex(line => line.startsWith('**Forecast** (issued'));
+    expect(lines[issue]?.endsWith('; the day names count from Sun Dec 6, and today is Mon Dec 7):')).toBe(true);
+    expect(lines.slice(issue + 1, issue + 3).map(line => line.split(':**')[0])).toEqual([
+      '- **Tonight (Sun Dec 6)',
+      '- **Tomorrow (Mon Dec 7)'
+    ]);
+  });
+
   it('text that cannot be made is no section: one warning, and the rest of the answer', async () => {
     const f = fakeAqhi({
       stations: async () => ({
