@@ -66,7 +66,7 @@ describe('the national service', () => {
 
 describe('the times of issue at detail="summary"', () => {
   const answer = (...sent: Array<string | undefined>): Promise<string> =>
-    alertsAnswer('ch', warningList(sent.map((time, i) => madeWarning({ identifier: `made.${i}`, sent: time }))), {
+    alertsAnswer('at', warningList(sent.map((time, i) => madeWarning({ identifier: `made.${i}`, sent: time }))), {
       detail: 'summary'
     });
 
@@ -105,14 +105,14 @@ describe('the times of issue at detail="summary"', () => {
 
   it('stands after the severities when no warning has a colour, and nowhere without a warning', async () => {
     const list = warningList([madeWarning({ colour: undefined })]);
-    expect(await alertsAnswer('ch', list, { detail: 'summary' })).toContain(
+    expect(await alertsAnswer('at', list, { detail: 'summary' })).toContain(
       '**By severity:** Moderate: 1\n**Issued:** 2026-12-24 08:16 (+01:00)\n\n*Counts only'
     );
-    expect(await alertsAnswer('ch', warningList([]), { detail: 'summary' })).not.toContain('**Issued:**');
+    expect(await alertsAnswer('at', warningList([]), { detail: 'summary' })).not.toContain('**Issued:**');
   });
 
   it('is in get_weather_summary, whose default is these counts', async () => {
-    const text = await summaryAnswer('ch', warningList([madeWarning()]));
+    const text = await summaryAnswer('at', warningList([madeWarning()]));
     expect(text).toContain('**By colour:** Yellow: 1\n**Issued:** 2026-12-24 08:16 (+01:00)\n\n*Counts only');
     expect(text).toContain(NOTICE.trim());
   });

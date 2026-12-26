@@ -75,6 +75,9 @@ const UK_HEAD = lines(
 const UK_HEADING_EA = '## Weather warnings — MeteoAlarm (UK Met Office)';
 const UK_NOTE_EA =
   '**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect your exact location. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.';
+/** The note above a list that holds a warning: those are grouped by the point. */
+const UK_POINT_NOTE_EA =
+  "**Coverage note:** This section has all warnings in MeteoAlarm's list for the United Kingdom, those for your point first. They are matched by the areas that the warning services draw. These areas are rough, so a warning drawn within 5 km of your point is listed with those for your point. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.";
 const UK_VERDICT_EA = '✅ **No active MeteoAlarm weather warnings for United Kingdom.**';
 const UK_POINTER_EA = '*Flood warnings are reported separately, in the Environment Agency section below.*';
 const UK_HEAD_EA = lines(
@@ -473,8 +476,8 @@ const EA_STATES: Array<[string, () => ReturnType<typeof eaFake>]> = [
   ['failed', () => eaFake(async () => Promise.reject(new Error('Environment Agency flood-monitoring request failed')))]
 ];
 
-function expectScopedHead(text: string): void {
-  expect(text.startsWith('# Weather Alerts — United Kingdom\n\n**Location:** 51.6380, -2.1590\n\n' + UK_HEADING_EA + '\n\n' + UK_NOTE_EA + '\n\n')).toBe(true);
+function expectScopedHead(text: string, note = UK_NOTE_EA): void {
+  expect(text.startsWith('# Weather Alerts — United Kingdom\n\n**Location:** 51.6380, -2.1590\n\n' + UK_HEADING_EA + '\n\n' + note + '\n\n')).toBe(true);
   expect(text).not.toContain(UNSCOPED_VERDICT);
   expect(text).not.toContain(UNSCOPED_NOTE);
   expect(text).not.toContain('European alerts are matched at country level');
@@ -497,7 +500,7 @@ describe('get_alerts gb with the EA section: the MeteoAlarm head names its sourc
       await callAlerts({ ea: makeEa(), meteoAlarm: meteoAlarmFake(async () => [UK_WARNING]) })
     );
 
-    expectScopedHead(text);
+    expectScopedHead(text, UK_POINT_NOTE_EA);
     expect(text).toContain('\n\n⚠️ **1 active MeteoAlarm warning for United Kingdom**\n\n');
     expect(text).not.toContain('⚠️ **1 active warning for United Kingdom**');
     expect(text).not.toContain(UK_VERDICT_EA);
@@ -514,8 +517,8 @@ describe('get_alerts gb with the EA section: the MeteoAlarm head names its sourc
       })
     );
 
-    expectScopedHead(text);
-    expect(text).toContain(`${UK_NOTE_EA}\n\n⚠️ **2 active MeteoAlarm warnings for United Kingdom**\n\n`);
+    expectScopedHead(text, UK_POINT_NOTE_EA);
+    expect(text).toContain(`${UK_POINT_NOTE_EA}\n\n⚠️ **2 active MeteoAlarm warnings for United Kingdom**\n\n`);
     expect(text).not.toContain('⚠️ **2 active warnings for United Kingdom**');
   });
 

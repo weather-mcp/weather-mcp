@@ -7,10 +7,11 @@
  *   Canada → MSC GeoMet (Environment and Climate Change Canada),
  *   MeteoAlarm member countries → the country's MeteoAlarm feed, except a point that shares the
  *     code of France, the Netherlands or Norway but lies outside the area their feed covers
- *     (Réunion, Bonaire, Bouvet Island; `overseasArea`), which takes the "elsewhere" route. In
- *     mainland Norway the warnings drawn over the point come first, and MET Norway's own list is read
- *     beside the feed for the warnings that the feed lacks (`metNorwayParts`). When the feed fails there, that
- *     list is the answer if it holds a warning on or near the mainland (`renderMetAlerts`), never with a ✅,
+ *     (Réunion, Bonaire, Bouvet Island; `overseasArea`), which takes the "elsewhere" route. In Sweden,
+ *     Switzerland, the United Kingdom, Estonia and Latvia (`nearKm`) the warnings drawn over the point or within
+ *     5 km of it come first. In mainland Norway those drawn over the point do, and MET Norway's own list is
+ *     read beside the feed for the warnings that the feed lacks (`metNorwayParts`). When the feed fails there,
+ *     that list is the answer if it holds a warning on or near the mainland (`renderMetAlerts`), never with a ✅,
  *   Svalbard and Jan Mayen, and the sea around them where no country is known → MET Norway's own
  *     list, MetAlerts (`metAlertsPlace`), matched to the point by the areas it draws and never with a ✅,
  *   Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand / Brazil /
@@ -100,7 +101,7 @@ import {
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapWarning } from '../types/cap.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
-import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
+import { distanceToRingKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
@@ -989,10 +990,10 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
 }
 
 /**
- * One MeteoAlarm warning. `areaUncertain` is set only where the warnings are matched to the point: the outline is
- * missing or damaged, so the warning stands with those for the point and says why.
+ * One MeteoAlarm warning. `areaNote` is set only where the warnings are matched to the point, for one that stands
+ * with those for the point although it is not known to be drawn over it. It says why.
  */
-function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaUncertain = false): string {
+function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: string): string {
   const colour = singleLineText(warning.colour);
   const severity = singleLineText(warning.severity);
   const colourSuffix = colour
@@ -1010,8 +1011,8 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaUncerta
   if (areas.length > 0) {
     output += `**Area:** ${areas.join('; ')}\n`;
   }
-  if (areaUncertain) {
-    output += `**Area note:** no usable area published; it may apply to your point\n`;
+  if (areaNote !== undefined) {
+    output += `**Area note:** ${areaNote}\n`;
   }
   // The issue time is always shown — a MeteoAlarm licence term.
   output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
@@ -1044,19 +1045,19 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaUncerta
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
-  uncertain?: ReadonlySet<MeteoAlarmWarning>
+  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
 ): string {
   const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
   const remainder = warnings.slice(cap);
   return (
-    warnings.slice(0, cap).map(warning => meteoAlarmBlock(warning, detail, uncertain?.has(warning))).join('') +
+    warnings.slice(0, cap).map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
       ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
       : '')
   );
 }
 
-/** Under the heading of an answer that puts the warnings for the point first (Norway). */
+/** Under the heading of an answer that puts the warnings for the point first, in Norway. */
 function matchedCoverageNote(countryName: string): string {
   return (
     `**Coverage note:** All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first. ` +
@@ -1067,49 +1068,94 @@ function matchedCoverageNote(countryName: string): string {
 }
 
 /**
+ * The same for a country with a margin around the drawn areas (`nearKm`). `allRead` is false when an entry could
+ * not be read or the short list was used: the note then does not say that all warnings are included. `floods`:
+ * the Environment Agency's section follows, with a match rule of its own.
+ */
+function nearCoverageNote(countryCode: string, countryName: string, nearKm: number, allRead: boolean, floods: boolean): string {
+  const country = withArticle(countryName);
+  const scope = !allRead
+    ? `The MeteoAlarm warnings we could read for ${country} are grouped below, those for your point first.`
+    : floods
+      ? `This section has all warnings in MeteoAlarm's list for ${country}, those for your point first.`
+      : `All warnings in MeteoAlarm's list for ${country} are included, those for your point first.`;
+  return (
+    `**Coverage note:** ${scope} They are matched by the areas that the warning services draw. These areas are ` +
+    `rough, so a warning drawn within ${nearKm} km of your point is listed with those for your point.` +
+    // The heights are in the feed, but in a unit that is not confirmed, so they are not printed.
+    (countryCode === 'ch'
+      ? ' Some Swiss warnings are for certain heights only, for example for the mountains, and this answer does not always say which.'
+      : '') +
+    (floods
+      ? ` Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.`
+      : '') +
+    '\n\n'
+  );
+}
+
+/**
  * MeteoAlarm's warnings in two groups: those for the point, then those elsewhere in the country. The first has
- * the warnings drawn over the point and those whose area is not known, which may apply there (G8).
+ * the warnings drawn over the point, those whose area is not wholly known, which may apply there (G8), and, with
+ * `nearKm`, those drawn at most that far from it. The kinds are tested in that order: "not over your point" is
+ * said only of a warning whose whole outline was read. The three stand mixed, in the order of `sorted`.
  *
  * **Nothing that the one list showed is lost.** `sorted` is in the order of that list and a split keeps it, so a
  * warning among its first ten is among the first ten of its own group. Each group therefore has the whole
  * display limit for itself, and its own line on the rest.
  *
  * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
+ * `allRead` as in `nearCoverageNote`; it changes a text only together with `nearKm`.
  */
 function pointGroups(
   sorted: readonly MeteoAlarmWarning[],
   { latitude, longitude }: ResolvedLocation,
   countryName: string,
   detail: Detail,
-  otherListMatches: boolean
+  { otherListMatches, nearKm, allRead }: { otherListMatches: boolean; nearKm?: number; allRead: boolean }
 ): { forPoint: string; elsewhere: string } {
   const forPoint: MeteoAlarmWarning[] = [];
   const elsewhere: MeteoAlarmWarning[] = [];
-  const uncertain = new Set<MeteoAlarmWarning>();
+  const areaNotes = new Map<MeteoAlarmWarning, string>();
+  let uncertain = 0;
+  let near = 0;
   for (const warning of sorted) {
     const place = placeOf(warning, latitude, longitude);
-    (place === 'elsewhere' ? elsewhere : forPoint).push(warning);
-    if (place === 'uncertain') {
-      uncertain.add(warning);
+    if (place === 'over') {
+      forPoint.push(warning);
+    } else if (place === 'uncertain') {
+      uncertain++;
+      areaNotes.set(warning, 'no usable area published; it may apply to your point');
+      forPoint.push(warning);
+    } else if (nearKm !== undefined && warning.rings?.some(ring => distanceToRingKm(latitude, longitude, ring) <= nearKm)) {
+      near++;
+      areaNotes.set(warning, `drawn beside your point, within ${nearKm} km, not over it`);
+      forPoint.push(warning);
+    } else {
+      elsewhere.push(warning);
     }
   }
 
   const blocks = (group: readonly MeteoAlarmWarning[]): string =>
-    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, uncertain);
+    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, areaNotes);
+  const country = withArticle(countryName);
+  const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
     ? `**For your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`
     : otherListMatches
       ? "**For your point: none in MeteoAlarm's list.**\n\n"
-      : `**For your point: none drawn over it. This is not an all-clear.** The warnings below are elsewhere in ${countryName}, and one beside your point can matter too.\n\n`;
-  if (uncertain.size > 0) {
-    first += uncertain.size === 1
+      : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
+  if (near > 0) {
+    first += `*${near} of them ${near === 1 ? 'is' : 'are'} not drawn over your point, but within ${nearKm} km of it.*\n\n`;
+  }
+  if (uncertain > 0) {
+    first += uncertain === 1
       ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
-      : `*${uncertain.size} of them have no usable area published, so they may apply to your point.*\n\n`;
+      : `*${uncertain} of them have no usable area published, so they may apply to your point.*\n\n`;
   }
   return {
     forPoint: first + blocks(forPoint),
     elsewhere: elsewhere.length > 0
-      ? `**Elsewhere in ${countryName}: ${elsewhere.length}** (${metAlertsColourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
+      ? `**Elsewhere in ${country}: ${elsewhere.length}** (${metAlertsColourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
       : ''
   };
 }
@@ -1227,7 +1273,7 @@ function metNorwayParts(
  * verdict: the MeteoAlarm heading, coverage note, verdict and count line name
  * MeteoAlarm, so its all-clear never reads as covering the flood section.
  * Without the EA section (every other country, and `gb` with no service) the
- * head is unchanged.
+ * page has one part, with the plain heading, verdict and count line.
  *
  * Non-warning entries (green, MeteoAlarm's own "no warning" level, or marked
  * `AllClear` with proof in the entry that it is over; `isMeteoAlarmNonWarning`)
@@ -1247,8 +1293,9 @@ function metNorwayParts(
  * plain ✅ gives way to a not-an-all-clear line with the reason. An empty answer with an unreadable entry or
  * from a short list keeps its own text, and the reason follows it. Warnings in force are listed as usual.
  *
- * With `metAlertsService` (passed for `no` only) the warnings for the point come first (`pointGroups`). Every
- * warning of the country stays in the answer. MET Norway's own list is read beside MeteoAlarm's, and the
+ * With `metAlertsService` (passed for `no` only), or in a country with `nearKm`, the warnings for the point come
+ * first (`pointGroups`). Every warning of the country stays in the answer, and an empty answer is the same as
+ * without the groups: no ✅ comes from them. In Norway MET Norway's own list is read beside MeteoAlarm's, and the
  * warnings that only it holds are added (`metNorwayParts`). The ✅ needs both lists.
  *
  * **A MeteoAlarm failure there** (a `MeteoAlarmRequestError`, never a fault of the program) is answered from MET
@@ -1337,11 +1384,19 @@ async function handleMeteoAlarmAlerts(
   const place = singleLineText(resolved.location_name) ?? 'your exact location';
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
+  const nearKm = feed?.nearKm;
+  const allRead = unreadableCount === 0 && !shortList;
+  // Only above a warning: an empty answer keeps the country-level note, because its verdict is for the country.
+  const nearNote = nearKm !== undefined && listed.length > 0
+    ? nearCoverageNote(countryCode, countryName, nearKm, allRead, floods !== undefined)
+    : undefined;
   if (floods !== undefined) {
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
-    output += `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
+    output += nearNote ?? `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
   } else if (met) {
     output += `\n${matchedCoverageNote(countryName)}`;
+  } else if (nearNote !== undefined) {
+    output += `\n${nearNote}`;
   } else {
     output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${place}.\n\n`;
   }
@@ -1400,8 +1455,10 @@ async function handleMeteoAlarmAlerts(
 
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
     const sorted = [...listed].sort(compareByColourThenSeverity);
-    const groups = met && pointGroups(sorted, resolved, countryName, detail, met.matchesPoint);
-    const matched = groups && met ? groups.forPoint + met.onlyHere + groups.elsewhere + met.elsewhere : undefined;
+    const groups = met || nearKm !== undefined
+      ? pointGroups(sorted, resolved, countryName, detail, { otherListMatches: met?.matchesPoint ?? false, nearKm, allRead })
+      : undefined;
+    const matched = groups && groups.forPoint + (met?.onlyHere ?? '') + groups.elsewhere + (met?.elsewhere ?? '');
 
     if (detail === 'summary') {
       // Counts by severity and colour only, each in its own order.
