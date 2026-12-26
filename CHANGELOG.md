@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.119.0] - 2026-12-26
+
 ### Changed
 
 - **Norway: flood warnings when MeteoAlarm's list cannot be read.** NVE's flood warnings normally come with MeteoAlarm's list. When that list fails, `get_alerts` and the alerts section of `get_weather_summary` now read them from NVE itself, for a point on the mainland, and show them in a section of their own. Before this, such an answer had no flood warnings and said so.
@@ -5214,7 +5216,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...HEAD
+[1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0
 [1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0
 [1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0
 [1.116.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...v1.116.0
