@@ -113,6 +113,10 @@ export interface MeteoAlarmServiceConfig {
  * error found was 0.9 km (Haparanda); Chur and Neuchâtel lie 0.3 km outside, Sion and Stirling 0.1 km
  * (2026-12-26, recorded feeds and lists of 2023 to 2026). No publisher states how large the error can be, so
  * the margin is more than five times that.
+ *
+ * In Norway, on the same day: Kristiansand and Andenes lie 0.2 km outside a warning, Oslo 0.3 km, and Haugesund
+ * 4.1 km outside a coastal one. Coastal warnings are drawn along the shore only, so a town farther inland is not
+ * reached: Bergen lies 7.9 km from the nearest gale outline.
  */
 const NEAR_OUTLINE_KM = 5;
 
@@ -182,7 +186,7 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
       'https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)'
   },
   mk: { slug: 'republic-of-north-macedonia', name: 'North Macedonia' },
-  no: { slug: 'norway', name: 'Norway', service: 'MET Norway', readsOutlines: true },
+  no: { slug: 'norway', name: 'Norway', service: 'MET Norway', readsOutlines: true, nearKm: NEAR_OUTLINE_KM },
   pl: { slug: 'poland', name: 'Poland', service: 'IMGW-PIB' },
   pt: { slug: 'portugal', name: 'Portugal', service: 'IPMA' },
   ro: { slug: 'romania', name: 'Romania' },
@@ -1410,7 +1414,7 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  *
  * `readsOutlines` is the country's setting: only then does a record get `rings` and `outlineComplete`, from the
  * areas of the block that is shown. With `nearKm` too, the outline is complete only when no other block draws
- * more (`drawsMore`), in any language. Norway has no `nearKm`, and its outlines are read as before.
+ * more (`drawsMore`), in any language.
  */
 function parseFeed(
   data: MeteoAlarmFeedEnvelope,

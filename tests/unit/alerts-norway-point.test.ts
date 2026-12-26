@@ -1,6 +1,7 @@
 /**
- * get_alerts in mainland Norway (plan-norway-point-warnings D5 to D11): the warnings for the point first, and every
- * warning that the one list of the country showed still there.
+ * get_alerts in mainland Norway (plan-norway-point-warnings D5 to D11, plan-norway-outline-margin): the warnings for
+ * the point first, those within 5 km of it included, and every warning that the one list of the country showed still
+ * there.
  *
  * Real handlers and the real MeteoAlarm service over recorded bodies, MET Norway's service planted. Every expected
  * text is a literal. The clock stands at 2026-12-25 23:56 UTC, when the two lists were recorded.
@@ -57,12 +58,20 @@ const OSLO: Point = { latitude: 59.91, longitude: 10.75 };
 const HVALER: Point = { latitude: 59.03, longitude: 10.95 };
 const DETAILS = ['summary', 'standard', 'full'];
 
+/** Above an answer that lists no MeteoAlarm warning. */
 const NOTE =
   "**Coverage note:** All warnings in MeteoAlarm's list for Norway are included, those for your point first. They are matched by the areas that the warning services draw. These areas are rough, and coastal warnings are drawn only along the shore, so a warning beside your point can matter too. Avalanche warnings come from NVE (https://www.varsom.no); none was seen in this list in an earlier check.\n\n";
+/** Above one that lists some, and the same when not all of them could be read. */
+const GROUPED_NOTE =
+  "**Coverage note:** All warnings in MeteoAlarm's list for Norway are included, those for your point first. They are matched by the areas that the warning services draw. These areas are rough, and coastal warnings are drawn only along the shore, so a warning drawn within 5 km of your point is listed with those for your point, and one farther away can matter too. Avalanche warnings come from NVE (https://www.varsom.no); none was seen in this list in an earlier check.\n\n";
+const GROUPED_NOTE_UNREAD = GROUPED_NOTE.replace(
+  "All warnings in MeteoAlarm's list for Norway are included, those for your point first.",
+  'The MeteoAlarm warnings we could read for Norway are grouped below, those for your point first.'
+);
 const OLD_NOTE =
   '**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect your exact location.\n\n';
 const NONE_DRAWN =
-  '**For your point: none drawn over it. This is not an all-clear.** The warnings below are elsewhere in Norway, and one beside your point can matter too.\n\n';
+  '**For your point: none drawn over it or within 5 km. This is not an all-clear.** The warnings below are elsewhere in Norway, and one beside your point can matter too.\n\n';
 const HINT = '*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n';
 const COUNTS_ONLY =
   '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n';
@@ -70,6 +79,8 @@ const METEOALARM_FOOTER =
   '---\n*Data source: EUMETNET – MeteoAlarm (national warnings: MET Norway). Alerts shown unmodified as issued; times as published.*\n' +
   '*MeteoAlarm: https://www.meteoalarm.org — "Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org."*\n';
 const AREA_NOTE = '**Area note:** no usable area published; it may apply to your point\n';
+const NEAR_NOTE = '**Area note:** drawn beside your point, within 5 km, not over it\n';
+const ONE_NEAR = '*1 of them is not drawn over your point, but within 5 km of it.*\n\n';
 
 const head = ({ latitude, longitude }: Point): string =>
   `# Weather Alerts — Norway\n\n**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n\n`;
@@ -82,6 +93,8 @@ const around = ({ latitude, longitude }: Point): Array<[number, number]> => [
   [latitude - 0.5, longitude + 0.5],
   [latitude - 0.5, longitude - 0.5]
 ];
+/** The centre of such a square due north of a point, whose nearest edge is `km` kilometres away. */
+const northOf = ({ latitude, longitude }: Point, km: number): Point => ({ latitude: latitude + 0.5 + km / 111.195, longitude });
 const FINNMARK: Point = { latitude: 70, longitude: 25 };
 const made = (event: string, where: Point | undefined, over: Partial<MeteoAlarmWarning> = {}): MeteoAlarmWarning =>
   madeWarning({
@@ -189,7 +202,7 @@ describe('the recorded list of 25 December', () => {
 
   it('Hvaler: the gale over the point first, then the eight others', async () => {
     const text = await ask(HVALER, { meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() });
-    expect(text.startsWith(head(HVALER) + NOTE + '⚠️ **9 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n🟡 **Gale** — Yellow (Moderate)\n')).toBe(true);
+    expect(text.startsWith(head(HVALER) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n🟡 **Gale** — Yellow (Moderate)\n')).toBe(true);
     const [forPoint, elsewhere] = text.split('**Elsewhere in Norway: 8** (Yellow: 8)\n\n');
     expect(headlines(forPoint)).toEqual([LYNGOER]);
     expect(new Set(headlines(elsewhere)).size).toBe(8);
@@ -201,7 +214,7 @@ describe('the recorded list of 25 December', () => {
 
   it('Oslo: none drawn over the point, and all nine below', async () => {
     const text = await ask(OSLO, { meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() });
-    expect(text.startsWith(head(OSLO) + NOTE + '⚠️ **9 active warnings for Norway**\n\n' + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n🟡 **Gale**')).toBe(true);
+    expect(text.startsWith(head(OSLO) + GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n' + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n🟡 **Gale**')).toBe(true);
     expect(new Set(headlines(text)).size).toBe(9);
     expect(text).not.toContain('✅');
   });
@@ -211,10 +224,10 @@ describe('the recorded list of 25 December', () => {
     const counts =
       '⚠️ **9 active warnings for Norway**\n\n**By severity:** Moderate: 9\n**By colour:** Yellow: 9\n**Issued:** 2026-12-25 07:55 (+00:00) to 2026-12-25 19:01 (+00:00)\n\n';
     expect(await ask(HVALER, sources(), { detail: 'summary' })).toContain(
-      head(HVALER) + NOTE + counts + '**For your point: 1** (Yellow: 1)\n\n**Elsewhere in Norway: 8** (Yellow: 8)\n\n' + COUNTS_ONLY + METEOALARM_FOOTER
+      head(HVALER) + GROUPED_NOTE + counts + '**For your point: 1** (Yellow: 1)\n\n**Elsewhere in Norway: 8** (Yellow: 8)\n\n' + COUNTS_ONLY + METEOALARM_FOOTER
     );
     expect(await ask(OSLO, sources(), { detail: 'summary' })).toContain(
-      head(OSLO) + NOTE + counts + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n' + COUNTS_ONLY + METEOALARM_FOOTER
+      head(OSLO) + GROUPED_NOTE + counts + NONE_DRAWN + '**Elsewhere in Norway: 9** (Yellow: 9)\n\n' + COUNTS_ONLY + METEOALARM_FOOTER
     );
   });
 
@@ -240,7 +253,7 @@ describe('the two groups', () => {
     const rain = block('Rain', { colour: 'Orange', note: AREA_NOTE }).replace('**Area:** Area of Rain\n', '');
     const text = await ask(OSLO, { meteoAlarm: planted(warnings), metAlerts: metList() });
     expect(text).toContain(
-      head(OSLO) + NOTE + '⚠️ **4 active warnings for Norway**\n\n**For your point: 3** (Orange: 1 | Yellow: 2)\n\n' +
+      head(OSLO) + GROUPED_NOTE + '⚠️ **4 active warnings for Norway**\n\n**For your point: 3** (Orange: 1 | Yellow: 2)\n\n' +
         '*2 of them have no usable area published, so they may apply to your point.*\n\n' +
         rain + block('Flood', { note: AREA_NOTE }) + block('Ice') +
         '**Elsewhere in Norway: 1** (Yellow: 1)\n\n' + block('Snow') + HINT + METEOALARM_FOOTER
@@ -263,14 +276,15 @@ describe('the two groups', () => {
     async (_name, facts) => {
       const text = await ask(OSLO, { meteoAlarm: planted([made('Snow', FINNMARK)], facts), metAlerts: metList() });
       expect(text).toMatch(/\n\n(?:⚠️ \*1 entry in the MeteoAlarm feed could not be read|\*MeteoAlarm's full list for Norway did not arrive)[^\n]*\n\n⚠️ \*\*1 active warning for Norway\*\*\n\n/);
-      expect(text).toContain(NONE_DRAWN);
+      expect(text).toContain(head(OSLO) + GROUPED_NOTE_UNREAD);
+      expect(text).toContain(NONE_DRAWN.replace('within 5 km', 'within 5 km among the warnings we could read'));
       expect(text).not.toContain('✅');
     }
   );
 
   it('active_only false: the note about earlier warnings', async () => {
     const text = await ask(OSLO, { meteoAlarm: planted([made('Ice', OSLO)]), metAlerts: metList() }, { active_only: false });
-    expect(text).toContain(NOTE + '*Note: historical alerts are not available for this region — showing current warnings only.*\n\n⚠️');
+    expect(text).toContain(GROUPED_NOTE + '*Note: historical alerts are not available for this region — showing current warnings only.*\n\n⚠️');
   });
 });
 
@@ -324,9 +338,10 @@ describe('nothing that was shown disappears', () => {
       Date.parse(a.expires ?? '') - Date.parse(b.expires ?? '');
 
     let mixed = 0;
+    let beside = 0;
     for (let run = 0; run < 500; run++) {
       const warnings = Array.from({ length: Math.floor(random() * 45) + 1 }, (_value, index) =>
-        made(`Warning ${index}`, pick([OSLO, FINNMARK, undefined]), {
+        made(`Warning ${index}`, pick([OSLO, northOf(OSLO, 2), FINNMARK, undefined]), {
           colour: pick(COLOURS),
           severity: pick(SEVERITIES),
           expires: `2026-12-${pick(['26', '27', '28'])}T12:00:00+00:00`
@@ -334,13 +349,24 @@ describe('nothing that was shown disappears', () => {
       );
       for (const [detail, limit] of [['standard', 10], ['full', 25]] as const) {
         const text = await ask(OSLO, { meteoAlarm: planted(warnings), metAlerts: metList() }, { detail });
-        const shown = new Set([...text.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]));
-        const expected = [...warnings].sort(old).slice(0, limit).map(({ event }) => event);
+        const areas = [...text.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
+        const shown = new Set(areas);
+        // Also those that the answer showed before the margin: the first of the group for the point, then of the rest.
+        const inOrder = [...warnings].sort(old);
+        const direct = ({ rings, outlineComplete }: MeteoAlarmWarning): boolean =>
+          outlineComplete !== true || rings?.[0][0][0] === around(OSLO)[0][0];
+        const expected = [
+          ...new Set([inOrder, inOrder.filter(direct), inOrder.filter(warning => !direct(warning))].flatMap(list => list.slice(0, limit)))
+        ].map(({ event }) => event);
         expect(expected.filter(event => !shown.has(event ?? '')), `run ${run}, ${detail}`).toEqual([]);
-        mixed += shown.size > expected.length ? 1 : 0;
+        expect(areas).toHaveLength(shown.size);
+        expect(text).not.toContain('✅');
+        mixed += shown.size > limit ? 1 : 0;
+        beside += text.includes(NEAR_NOTE) ? 1 : 0;
       }
     }
     expect(mixed).toBeGreaterThan(100);
+    expect(beside).toBeGreaterThan(100);
   });
 });
 
@@ -396,9 +422,9 @@ const feature = (event: string, where: Point | undefined, over: Record<string, u
   },
   when: { interval: ['2026-12-26T06:00:00+00:00', '2026-12-26T22:00:00+00:00'] }
 });
-const metBlock = (event: string, { colour = 'Yellow', severity = 'Moderate', mark = '🟡' } = {}): string =>
+const metBlock = (event: string, { colour = 'Yellow', severity = 'Moderate', mark = '🟡', note = '' } = {}): string =>
   `${mark} **${event}** — ${colour} (${severity})\n\n---\n**Headline:** ${event}, title\n**Severity:** ${severity} | **Certainty:** Likely\n` +
-  `**Area:** Area of ${event}\n**From:** 2026-12-26 06:00 (UTC)\n**Until:** 2026-12-26 22:00 (UTC)\n\n`;
+  `**Area:** Area of ${event}\n${note}**From:** 2026-12-26 06:00 (UTC)\n**Until:** 2026-12-26 22:00 (UTC)\n\n`;
 const recordedA4 = met.features.filter(({ properties }) => properties.area === 'A4');
 const recordedBank = met.features.filter(({ properties }) => properties.area === 'Halten Bank');
 const only = (event: string, colours = 'Yellow: 1'): string =>
@@ -460,7 +486,7 @@ describe('a warning that only MET Norway has', () => {
     const list = [feature('Storm', FINNMARK), feature('Fog', undefined, { awareness_level: '3; orange; Severe' }), ice];
     const text = await ask(OSLO, { meteoAlarm: planted([snow, made('Rain', OSLO)]), metAlerts: metList(list) });
     expect(text).toBe(
-      head(OSLO) + NOTE + '⚠️ **2 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n' + block('Rain') +
+      head(OSLO) + GROUPED_NOTE + '⚠️ **2 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n' + block('Rain') +
         only(metBlock('Ice')) + uncertainOnly('Orange: 1') +
         '- Orange: Fog, title (no usable area published; it may apply here)\n\n' +
         '**Elsewhere in Norway: 1** (Yellow: 1)\n\n' + block('Snow') + AWAY_ONE + HINT + METEOALARM_FOOTER + ALSO_READ
@@ -551,6 +577,182 @@ describe('a warning that only MET Norway has', () => {
     });
     const outsideFences = text.replace(/^```[\s\S]*?^```$/gm, '');
     expect(outsideFences.split('\n').filter(line => line.startsWith('✅') || (line.startsWith('# ') && line !== '# Weather Alerts — Norway'))).toEqual([]);
+  });
+});
+
+describe('a warning drawn beside the point', () => {
+  /** 0.23 km outside the recorded gale "Lyngoer - Oksoey". At 58.15, 8.00 it would be inside. */
+  const KRISTIANSAND: Point = { latitude: 58.146, longitude: 7.996 };
+  const HAUGESUND: Point = { latitude: 59.41, longitude: 5.27 };
+  const BERGEN: Point = { latitude: 60.39, longitude: 5.32 };
+  const snow = made('Snow', FINNMARK);
+  const nearIce = feature('Ice', northOf(OSLO, 2));
+  const damaged = (where: Point): unknown => ({
+    ...feature('Fog', where),
+    geometry: { type: 'MultiPolygon', coordinates: [[around(where).map(([lat, lon]) => [lon, lat])], null] }
+  });
+  const onlyNear = (count: number, colours: string): string =>
+    `**Only in MET Norway's own list, for your point: ${count}** (${colours})\n\n${ONE_NEAR}`;
+  /** The areas of the blocks in the group for the point. */
+  const forPoint = (text: string): string[] =>
+    [...text.split('**Elsewhere in Norway')[0].matchAll(/^\*\*Area:\*\* (.*)$/gm)].map(match => match[1]);
+
+  it('the Norwegian text alone has a second area over the point: for the point, never elsewhere', async () => {
+    const [{ alert }] = recorded.inForce;
+    const [norwegian, english] = alert.info;
+    expect([norwegian.language, english.language]).toEqual(['no', 'en-GB']);
+    const area = [...(norwegian.area as unknown[]), { areaDesc: 'Oslo', polygon: around(OSLO).map(String).join(' ') }];
+    const entry = { alert: { ...alert, info: [{ ...norwegian, area }, english] } };
+    const text = await ask(OSLO, { meteoAlarm: fromFeed(entry), metAlerts: metList() });
+    expect(text).toContain('**For your point: 1** (Yellow: 1)\n\n*1 of them has no usable area published, so it may apply to your point.*\n\n');
+    expect(text).toContain(AREA_NOTE);
+    expect(text).not.toContain('Elsewhere in Norway');
+  });
+
+  it('eleven orange ones that draw more in Norwegian do not push out the yellow one over the point', async () => {
+    const [{ alert }] = recorded.inForce;
+    const [norwegian, english] = alert.info;
+    const area = (areaDesc: string, where: Point): object => ({ areaDesc, polygon: around(where).map(String).join(' ') });
+    const entry = (name: string, colour: string, shown: object[], hidden: object[]): object => ({
+      alert: {
+        ...alert,
+        identifier: name,
+        info: [
+          { ...norwegian, area: hidden },
+          { ...english, area: shown, parameter: [{ valueName: 'awareness_level', value: `x; ${colour}; x` }] }
+        ]
+      }
+    });
+    const [away, more] = [area('Away', FINNMARK), area('More', { latitude: 66, longitude: 14 })];
+    const eleven = Array.from({ length: 11 }, (_value, index) => entry(`Language ${index}`, 'orange', [away], [away, more]));
+    const text = await ask(OSLO, {
+      meteoAlarm: fromFeed(...eleven, entry('Over', 'yellow', [area('Oslo', OSLO)], [area('Oslo', OSLO)])),
+      metAlerts: metList()
+    });
+    expect(text).toContain('**For your point: 12** (Orange: 11 | Yellow: 1)\n\n*11 of them have no usable area published');
+    expect(forPoint(text)).toEqual([...Array.from({ length: 10 }, () => 'Away'), 'Oslo']);
+    expect(text.match(/\*…and .*\*/g)).toEqual(['*…and 1 more warning (1 orange), mostly Moderate. Use detail="full" to see more.*']);
+  });
+
+  it('Kristiansand, 0.2 km outside the recorded gale: for the point, in get_alerts and in the summary', async () => {
+    const sources = (): Sources => ({ meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList(met.features) });
+    const text = await ask(KRISTIANSAND, sources());
+    expect(text).toContain(GROUPED_NOTE + '⚠️ **9 active warnings for Norway**\n\n**For your point: 1** (Yellow: 1)\n\n' + ONE_NEAR + '🟡 **Gale**');
+    expect(forPoint(text)).toEqual(['Lyngoer - Oksoey']);
+    expect(text).toContain('**Area:** Lyngoer - Oksoey\n' + NEAR_NOTE);
+    expect(text).toContain('**Elsewhere in Norway: 8** (Yellow: 8)\n\n');
+    expect(await summary(KRISTIANSAND, sources(), { detail: 'standard' })).toContain(text.trim());
+  });
+
+  it('Haugesund: the gale 4.2 km away is near, and the one 8.3 km away is elsewhere', async () => {
+    const [near, elsewhere] = (await ask(HAUGESUND, { meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList() })).split('**Elsewhere in Norway');
+    expect(near).toContain('**Area:** Karmoey - Slaatteroey\n' + NEAR_NOTE);
+    expect(near).not.toContain('**Area:** Obrestad - Karmoey\n');
+    expect(elsewhere).toContain('**Area:** Obrestad - Karmoey\n');
+  });
+
+  it('Bergen, 7.9 km from an outline in either list: elsewhere, and the line names the 5 km', async () => {
+    const away = northOf(BERGEN, 7.9);
+    const text = await ask(BERGEN, { meteoAlarm: planted([made('Gale', away)]), metAlerts: metList([feature('Wind', away)]) });
+    expect(text).toContain(NONE_DRAWN + '**Elsewhere in Norway: 1** (Yellow: 1)\n\n' + block('Gale') + AWAY_ONE);
+  });
+
+  it('only in the list of MET Norway, one over the point and one beside it: blocks, and not in the closing count', async () => {
+    const list = [nearIce, feature('Wind', OSLO), feature('Storm', FINNMARK)];
+    const blocks = metBlock('Ice', { note: NEAR_NOTE }) + metBlock('Wind');
+    for (const detail of DETAILS) {
+      const text = await ask(OSLO, { meteoAlarm: planted([made('Rain', OSLO), snow]), metAlerts: metList(list) }, { detail });
+      expect(text).toContain(onlyNear(2, 'Yellow: 2') + (detail === 'summary' ? '' : blocks) + '**Elsewhere in Norway: 1** (Yellow: 1)\n\n');
+      expect(text).toContain(AWAY_ONE);
+    }
+  });
+
+  it("beside the point in MET Norway's list and none in MeteoAlarm's group: that is what the line says", async () => {
+    const answer = (facts?: ListFacts): Promise<string> =>
+      ask(OSLO, { meteoAlarm: planted([snow], facts), metAlerts: metList([nearIce]) });
+    const own = onlyNear(1, 'Yellow: 1') + metBlock('Ice', { note: NEAR_NOTE }) + '**Elsewhere in Norway: 1** (Yellow: 1)\n\n';
+    expect(await answer()).toContain(NONE_IN_METEOALARM + own);
+    for (const facts of [{ unreadableCount: 1 }, { listUpdated: CURRENT }]) {
+      const text = await answer(facts);
+      expect(text).toContain('**For your point: none among the MeteoAlarm warnings we could read.**\n\n' + own);
+      expect(text).not.toContain(NONE_IN_METEOALARM);
+    }
+  });
+
+  it('an outline that is not whole is uncertain also 1 km away, in both lists', async () => {
+    const where = northOf(OSLO, 1);
+    const text = await ask(OSLO, { meteoAlarm: planted([made('Rain', where, { outlineComplete: false })]), metAlerts: metList([damaged(where)]) });
+    expect(text).toContain(block('Rain', { note: AREA_NOTE }) + uncertainOnly('Yellow: 1') + '- Yellow: Fog, title (no usable area published; it may apply here)\n\n');
+    expect(text).not.toContain(NEAR_NOTE);
+    expect(text).not.toContain(ONE_NEAR);
+  });
+
+  it("MeteoAlarm empty and one beside the point in MET Norway's list: the note of before, no ✅, the block", async () => {
+    const answer = (detail: string): Promise<string> => ask(OSLO, { meteoAlarm: planted([]), metAlerts: metList([nearIce]) }, { detail });
+    const start = head(OSLO) + NOTE + MET_HAS_OTHERS + onlyNear(1, 'Yellow: 1');
+    const nearBlock = metBlock('Ice', { note: NEAR_NOTE });
+    expect(await answer('summary')).toBe(start + COUNTS_ONLY + METEOALARM_FOOTER + ALSO_READ);
+    expect(await answer('standard')).toBe(start + nearBlock + HINT + METEOALARM_FOOTER + ALSO_READ);
+    expect(await answer('full')).toBe(start + nearBlock + METEOALARM_FOOTER + ALSO_READ);
+  });
+
+  it('beside a point at the edge of the box and drawn wholly outside it: no ✅ above the block', async () => {
+    // The square ends at 1.95 east; the box of the mainland begins at 2 east.
+    const text = await ask({ latitude: 65, longitude: 2 }, { meteoAlarm: planted([]), metAlerts: metList([feature('Gale', { latitude: 65, longitude: 1.45 })]) });
+    expect(text).toContain(NOTE + NOT_CONFIRMED + onlyNear(1, 'Yellow: 1') + metBlock('Gale', { note: NEAR_NOTE }));
+    expect(text).not.toContain('✅');
+  });
+
+  it('in the list of MET Norway too 4.9 km is near and 5.1 km is not', async () => {
+    const text = await ask(OSLO, {
+      meteoAlarm: planted([]),
+      metAlerts: metList([feature('Ice', northOf(OSLO, 4.9)), feature('Wind', northOf(OSLO, 5.1))])
+    });
+    expect(text).toContain(onlyNear(1, 'Yellow: 1') + metBlock('Ice', { note: NEAR_NOTE }) + AWAY_ONE);
+  });
+
+  it.each([['standard', 10], ['full', 25]] as const)(
+    '%s: those beside the point have a limit of their own, so equal ones never push out one over it',
+    async (detail, limit) => {
+      const numbers = Array.from({ length: limit + 2 }, (_value, index) => index + 1);
+      const last = { colour: 'red', severity: 'Extreme' };
+      const inMeteoAlarm = await ask(OSLO, {
+        meteoAlarm: planted([...numbers.map(index => made(`Near ${index}`, northOf(OSLO, 2), last)), ...numbers.map(index => made(`Over ${index}`, OSLO, last))]),
+        metAlerts: metList()
+      }, { detail });
+      const red = { awareness_level: '4; red; Extreme', severity: 'Extreme' };
+      const inMetNorway = await ask(OSLO, {
+        meteoAlarm: planted([]),
+        metAlerts: metList([...numbers.map(index => feature(`Near ${index}`, northOf(OSLO, 2), red)), ...numbers.map(index => feature(`Over ${index}`, OSLO, red))])
+      }, { detail });
+      const shown = numbers.slice(0, limit);
+      for (const text of [inMeteoAlarm, inMetNorway]) {
+        expect(events(text)).toEqual([...shown.map(index => `Near ${index}`), ...shown.map(index => `Over ${index}`)]);
+        expect(text.match(/\*…and .*\*/g)).toEqual([`*…and 4 more warnings (4 red), mostly Extreme.${detail === 'full' ? '' : ' Use detail="full" to see more.'}*`]);
+      }
+    }
+  );
+
+  it('eleven over the point and a red one beside it: that one first, ten others, and the rest counted', async () => {
+    const eleven = Array.from({ length: 11 }, (_value, index) => index + 1);
+    const expected = ['Storm', ...eleven.slice(0, 10).map(index => `Wind ${index}`)];
+    const rest = '*…and 1 more warning, mostly Moderate. Use detail="full" to see more.*\n\n';
+    const inMeteoAlarm = await ask(OSLO, {
+      meteoAlarm: planted([...eleven.map(index => made(`Wind ${index}`, OSLO)), made('Storm', northOf(OSLO, 2), { colour: 'red', severity: 'Extreme' })]),
+      metAlerts: metList()
+    });
+    const inMetNorway = await ask(OSLO, {
+      meteoAlarm: planted([]),
+      metAlerts: metList([
+        ...eleven.map(index => feature(`Wind ${index}`, OSLO)),
+        feature('Storm', northOf(OSLO, 2), { awareness_level: '4; red; Extreme', severity: 'Extreme' })
+      ])
+    });
+    for (const text of [inMeteoAlarm, inMetNorway]) {
+      expect(events(text)).toEqual(expected);
+      expect(text).toContain('or your point: 12** (Red: 1 | Yellow: 11)\n\n' + ONE_NEAR);
+      expect(text).toContain(rest);
+    }
   });
 });
 

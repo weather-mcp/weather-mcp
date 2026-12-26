@@ -264,12 +264,12 @@ afterEach(() => {
 });
 
 describe('which countries', () => {
-  it('the margin is set for five, and the outlines are read for these and Norway', () => {
+  it('the margin is set for these five and Norway, and the outlines are read for the same six', () => {
     const having = (field: 'nearKm' | 'readsOutlines'): string[] =>
       Object.keys(COUNTRY_FEEDS).filter(code => COUNTRY_FEEDS[code][field] !== undefined).sort();
-    expect(having('nearKm')).toEqual(['ch', 'ee', 'gb', 'lv', 'se']);
+    expect(having('nearKm')).toEqual(['ch', 'ee', 'gb', 'lv', 'no', 'se']);
     expect(having('readsOutlines')).toEqual(['ch', 'ee', 'gb', 'lv', 'no', 'se']);
-    expect(FIVE.map(code => COUNTRY_FEEDS[code].nearKm)).toEqual([5, 5, 5, 5, 5]);
+    expect([...FIVE, 'no'].map(code => COUNTRY_FEEDS[code].nearKm)).toEqual([5, 5, 5, 5, 5, 5]);
   });
 
   it('Denmark: outlines in the feed are not read, and damaged areas fail nothing', async () => {
@@ -680,12 +680,12 @@ describe('the languages of one message draw different areas', () => {
     expect(await ask('lv', RIGA, fromFeed('lv', [entry]))).toContain(MAY_APPLY);
   });
 
-  it('Norway has no margin, and its outlines are read as before: the shown block only', async () => {
+  it('Norway: the other language is read there too', async () => {
     const [{ alert }] = recorded.estonia;
     const [info] = alert.info;
     const entry = { alert: { ...alert, info: [{ ...info, area: [AWAY] }, { ...info, language: 'no', area: [AWAY, HERE] }] } };
     const { service } = exchange({ '/api/v1/warnings/feeds-norway': JSON.stringify({ warnings: [entry] }) });
-    expect(await service.getWarnings('no')).toMatchObject([{ outlineComplete: true }]);
+    expect(await service.getWarnings('no')).toMatchObject([{ outlineComplete: false }]);
   });
 });
 
@@ -711,6 +711,22 @@ describe('nothing changes when no warning is listed', () => {
 });
 
 describe('nothing that was shown disappears', () => {
+  it.each(FIVE)('%s: twelve red ones of each kind, all equal: ten of each', async code => {
+    // With one limit for all, the ten blocks were all of the kind that came first.
+    const twelve = Array.from({ length: 12 }, (_value, index) => index + 1);
+    const red = { colour: 'red', severity: 'Extreme' };
+    const warnings = [
+      ...twelve.map(index => made(`Near ${index}`, northOf(HAPARANDA, 2), red)),
+      ...twelve.map(index => made(`Unclear ${index}`, undefined, red)),
+      ...twelve.map(index => made(`Over ${index}`, square(HAPARANDA, 9), red))
+    ];
+    const answer = await ask(code, HAPARANDA, planted(warnings));
+    const shown = [...answer.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
+    expect(shown).toEqual(['Near', 'Unclear', 'Over'].flatMap(kind => twelve.slice(0, 10).map(index => `${kind} ${index}`)));
+    expect(answer.match(/…and \d+ more/g)).toEqual(['…and 6 more']);
+    expect(answer).toContain('*…and 6 more warnings (6 red), mostly Extreme. Use detail="full" to see more.*');
+  });
+
   it('500 made lists: every block of the old order is in the new answer', async () => {
     // A small fixed generator (mulberry32), so that a failure repeats.
     let seed = 20261226;
@@ -753,7 +769,11 @@ describe('nothing that was shown disappears', () => {
       for (const [detail, limit] of [['standard', 10], ['full', 25]] as const) {
         const answer = await ask(code, point, planted(warnings), { detail });
         const shown = [...answer.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
-        const expected = listed.slice(0, limit).map(({ event }) => event ?? '');
+        // Also the first ones of those over the point, and of the rest without those beside it.
+        const direct = listed.filter(({ rings }) => rings !== near.rings);
+        const expected = [listed, direct, direct.filter(({ rings }) => rings === over.rings)].flatMap(list =>
+          list.slice(0, limit).map(({ event }) => event ?? '')
+        );
         expect(expected.filter(event => !shown.includes(event)), `run ${run}, ${detail}`).toEqual([]);
         expect(new Set(shown).size, `run ${run}, ${detail}: shown twice`).toBe(shown.length);
         largeGroups += detail === 'full' && Number(/For your point: (\d+)/.exec(answer)?.[1]) > 25 ? 1 : 0;

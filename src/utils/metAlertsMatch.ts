@@ -15,7 +15,7 @@
 
 import { capTestWord } from './capTestWord.js';
 import { capInstantMs } from './capTime.js';
-import { pointInAnyRing, type Ring } from './pointInPolygon.js';
+import { distanceToRingKm, pointInAnyRing, type Ring } from './pointInPolygon.js';
 
 /** The most entries that are read. The 30-day list had 568; the list that is read had 21. */
 export const METALERTS_MAX_FEATURES = 5000;
@@ -262,6 +262,16 @@ export function placeOf(
     return 'over';
   }
   return outlineComplete === true ? 'elsewhere' : 'uncertain';
+}
+
+/**
+ * Whether an edge of the outline is at most `km` kilometres from the point, the limit included.
+ *
+ * Ask `placeOf` first, and this only for `elsewhere`. The distance is to the edge from both sides, so deep inside
+ * a large area the answer is false, and an outline that is not whole proves nothing about the parts it lacks.
+ */
+export function isWithinKm({ rings = [] }: WarningOutline, latitude: number, longitude: number, km: number): boolean {
+  return rings.some(ring => distanceToRingKm(latitude, longitude, ring) <= km);
 }
 
 /** Whether the bounding box of a ring touches the box, edges included. */
