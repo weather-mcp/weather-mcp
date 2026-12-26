@@ -8231,6 +8231,8 @@ required the script in T1 and T7 before a plan review caught it.
 
 **Status:** active. Related: [G12], [G22], [G38].
 
+**A branch that may not edit `CLAUDE.md` leaves every count site alone.** Writing only the others makes `derived-facts.test.ts` (contract 4) red, not only the doc check.
+
 ---
 
 ## G173 — A live probe's clean environment is per process and runs the `basic` preset
@@ -9608,6 +9610,9 @@ re-times minutes later stayed under 15.2 s: the tail is real but rare, so one pr
 to the first byte and 2 of 7 cold servers printed the failure line on a working feed. The cap is now 30 s.
 
 **Status:** active. Lint candidate: no.
+
+**More evidence, 2026-12-26** (marine-slow-sections): 24 AODN requests in one hour, median 5.4 s, slowest complete answer 24.7 s, one with no byte after 60 s, 5 over 12 s. The feed
+was slower than on 12 December. The section waits 20 s; the request keeps its 30 s and fills the cache.
 
 ---
 
