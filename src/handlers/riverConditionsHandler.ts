@@ -38,11 +38,13 @@ import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import type { EAStationThresholds } from '../services/environmentAgency.js';
 import {
   EA_GROUNDWATER_QUALIFIER,
+  EA_TIDAL_LEVEL_QUALIFIER,
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
   hasTidalMeasure,
   hasUnusableFirstReading,
+  isLakeOrReservoir,
   isTidalQualifier,
   bandRiverLevel,
   selectStationsWithinRadius,
@@ -788,8 +790,8 @@ const EA_SOURCE_LINE =
   '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)';
 
 /**
- * The same line when the level of a borehole, or of a station on the tide or the coast, is printed:
- * neither is given as a river level, and a borehole's can be hourly.
+ * The same line when the level of a borehole, of a station on the tide or the coast, or one marked as tidal
+ * is printed: none is given as a river level, and a borehole's can be hourly.
  */
 const EA_SOURCE_LINE_WATER_LEVELS = '**Source:** Environment Agency water level observations';
 
@@ -828,6 +830,14 @@ const EA_TIDAL_LEVEL_SHOWN =
 /** The `Tidal` line of a river gauge that shows another level and also has a tidal measure. */
 const EA_TIDAL_LEVEL_BESIDE =
   'this station also measures a tidal level, so the level above can rise and fall with the tide';
+
+/** The `Tidal` line of a river gauge with no tidal measure that the Agency classes as `Coastal`. */
+const EA_COASTAL_CLASS =
+  'the Environment Agency classes this station as coastal, its class for levels at the coast or substantially influenced by tides. ' +
+  'The level above may rise and fall with the tide, so it does not show by itself whether the river is high';
+
+/** The `Water body` line of a river gauge whose name is a lake or a reservoir. */
+const EA_LAKE_OR_RESERVOIR = 'a lake or reservoir, not a river. It is counted with the river gauges here';
 
 /**
  * Default search radius for the EA path, in km. Deliberately smaller than the
@@ -967,6 +977,11 @@ function isGroundwaterLevel(entry: EAUnnamedLevel): boolean {
   return !isTideOrCoast(entry) && entry.selected.qualifier === EA_GROUNDWATER_QUALIFIER;
 }
 
+/** Whether a listed level is one that the Agency marks as tidal, at a station with no name in the river field. */
+function isMarkedTidal(entry: EAUnnamedLevel): boolean {
+  return !isTideOrCoast(entry) && entry.selected.qualifier === EA_TIDAL_LEVEL_QUALIFIER;
+}
+
 /** Where a station with no river name is, in both units. */
 function eaStationPlace(distanceKm: number | undefined): string {
   return distanceKm === undefined
@@ -978,7 +993,8 @@ function eaStationPlace(distanceKm: number | undefined): string {
  * One station with no river name and its level. The line must be true when it is read alone, so it
  * says itself that the water is not known, that a borehole's level is not a river level, or under which
  * name of the tide or a coast the Agency lists the station, and it carries no range, band or word of
- * comparison. That name does not prove salt water, so the line never says what the water is.
+ * comparison. That name does not prove salt water, so the line never says what the water is. The mark
+ * `Tidal Level` does not prove a tide either, so a station with no such name reads "marked as tidal".
  * The name and the number come after our own words (G203).
  */
 function eaUnnamedStationLine(
@@ -990,8 +1006,10 @@ function eaUnnamedStationLine(
   const groundwater = isGroundwaterLevel(entry);
   const quantity = groundwater
     ? 'Groundwater level'
-    : selected.qualifier === 'Tidal Level'
-      ? 'Tidal level'
+    : selected.qualifier === EA_TIDAL_LEVEL_QUALIFIER
+      ? listedUnder === undefined
+        ? 'Level marked as tidal'
+        : 'Tidal level'
       : selected.qualifier === 'Downstream Stage'
         ? 'Water level downstream of the structure'
         : 'Water level';
@@ -1020,20 +1038,23 @@ function unnamedLimit(detail: DetailLevel): number {
 
 /**
  * The stations with no river name whose lines the answer prints, in the order of `listed`. The stations on
- * the tide or the coast and the others each have the whole limit, so neither kind pushes the other out.
+ * the tide or the coast, those with a level marked as tidal and the others each have the whole limit, so no
+ * kind pushes another out.
  */
 function printedUnnamed(listed: readonly EAUnnamedLevel[], detail: DetailLevel): readonly EAUnnamedLevel[] {
   const limit = unnamedLimit(detail);
   const printed = new Set([
     ...listed.filter(isTideOrCoast).slice(0, limit),
-    ...listed.filter((entry) => !isTideOrCoast(entry)).slice(0, limit)
+    ...listed.filter(isMarkedTidal).slice(0, limit),
+    ...listed.filter((entry) => !isTideOrCoast(entry) && !isMarkedTidal(entry)).slice(0, limit)
   ]);
   return listed.filter((entry) => printed.has(entry));
 }
 
 /**
  * The first words of the section: what a level in it can be, and where the stations are, by the kinds
- * that are printed. With only stations on the tide or the coast nothing is said about other ones.
+ * that are printed. With only stations on the tide or the coast nothing is said about other ones. With only
+ * those and levels marked as tidal, nothing is said about pumping stations and the like.
  */
 function eaUnnamedOpening(printed: readonly EAUnnamedLevel[], besideNamed: boolean): string {
   if (printed.every(isTideOrCoast)) {
@@ -1042,9 +1063,12 @@ function eaUnnamedOpening(printed: readonly EAUnnamedLevel[], besideNamed: boole
       (besideNamed ? 'One can stand beside a gauge listed above and measure from a different zero. ' : '')
     );
   }
-  const places =
-    'Some are at pumping stations, ' +
-    `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. `;
+  const marked = printed.some(isMarkedTidal) ? 'A level marked as tidal can rise and fall with the tide. ' : '';
+  const others = printed.some((entry) => !isTideOrCoast(entry) && !isMarkedTidal(entry));
+  const places = others
+    ? 'Some are at pumping stations, ' +
+      `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. ${marked}`
+    : `${besideNamed ? 'One can stand beside a gauge listed above and measure from a different zero. ' : ''}${marked}`;
   const groundwater = printed.some(isGroundwaterLevel);
   const tideOrCoast = printed.some(isTideOrCoast);
   if (!groundwater && !tideOrCoast) {
@@ -1136,9 +1160,14 @@ function appendUnnamedStations(
   if (listed.length > printed.length) {
     const remaining = listed.length - printed.length;
     const limit = unnamedLimit(detail);
-    // With a tide or coast station the two limits are named. "Up to" is true for every mix: a kind can have fewer, or none.
-    const shown = listed.some(isTideOrCoast)
-      ? `up to ${limit} tide and coast stations and up to ${limit} others, the nearest of each${detail === 'full' ? '' : ','}`
+    // With a tide or coast station, or a level marked as tidal, each limit is named. "Up to" is true for every mix:
+    // a kind can have fewer, or none.
+    const kinds = [
+      ...(listed.some(isTideOrCoast) ? [`up to ${limit} tide and coast stations`] : []),
+      ...(listed.some(isMarkedTidal) ? [`up to ${limit} stations with a level marked as tidal`] : [])
+    ];
+    const shown = kinds.length > 0
+      ? `${kinds.join(', ')} and up to ${limit} others, the nearest of each${detail === 'full' ? '' : ','}`
       : `nearest ${printed.length}`;
     output = appendParagraph(
       output,
@@ -1187,8 +1216,8 @@ function appendUnnamedStations(
  * level (`appendUnnamedStations`). A station that names a river (`stationRiverName`;
  * a borehole's `Groundwater Level`, `Tide`, a sea and a coast are no river) is a river
  * gauge wherever it sits — Sprouston on the Tweed is in Scotland and is
- * correctly included; Leith is a tide gauge with no river name and is correctly
- * excluded (G53). A river gauge with a tidal measure stays one, and its block says so.
+ * correctly included; the two at Leith have no river name, so they are no river
+ * gauges and their levels, marked as tidal, are listed apart (G53). A river gauge with a tidal measure stays one, and its block says so.
  */
 async function formatEARiverConditions(
   eaService: EnvironmentAgencyService | undefined,
@@ -1257,7 +1286,9 @@ async function formatEARiverConditions(
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
   const { listed, notListed, tideOrCoastWithoutLevel } = splitUnnamedStations(selection.stations, readings, now);
-  const waterLevels = printedUnnamed(listed, detail).some((entry) => isGroundwaterLevel(entry) || isTideOrCoast(entry));
+  const waterLevels = printedUnnamed(listed, detail).some(
+    (entry) => isGroundwaterLevel(entry) || isTideOrCoast(entry) || isMarkedTidal(entry)
+  );
   output += `${waterLevels ? EA_SOURCE_LINE_WATER_LEVELS : EA_SOURCE_LINE}\n\n`;
   const unnamed = summarizeUnnamedStations(notListed);
   const unnamedOptions = {
@@ -1273,8 +1304,8 @@ async function formatEARiverConditions(
     // Five different answers with no river gauge, told apart by the DATA rather
     // than by any geographic box — the box routes and must never decide a rendered
     // claim (G53). Zero stations inside the radius means the network does not reach
-    // here; stations with no name at all that all have a tidal measure means it
-    // reaches here but publishes no river gauge; a station listed under the tide or a
+    // here; stations with no name at all that all have a tidal measure, and none with a
+    // level to show, means it reaches here but publishes no river gauge; a station listed under the tide or a
     // coast proves nothing about the water (Totnes is on the River Dart), so with one
     // of those nothing may say that there is no river gauging; any other station may well be on a river, and the
     // Agency just gives no river name for it, so nothing here may say that there
@@ -1393,8 +1424,9 @@ async function formatEARiverConditions(
   // each on its own capped request (EA_STATION_DETAIL_TIMEOUT_MS in
   // environmentAgency.ts), and it never fails the request. A **rejected** fetch
   // is stated on that gauge ("not checked — … could not be retrieved"), so a
-  // failure never reads as "nothing to compare". A `null` answer (no range
-  // published) and a non-comparable measure stay silent, so silence still
+  // failure never reads as "nothing to compare". The same answer says whether the
+  // Agency classes the station as coastal. A `null` answer (no range published, and
+  // not coastal) and a non-comparable measure stay silent, so silence still
   // means "none published" or "not comparable". Every gauge is still listed
   // and still counted.
   const enrichTargets = gaugesToShow.slice(0, EA_DETAIL_FAN_OUT);
@@ -1430,6 +1462,9 @@ async function formatEARiverConditions(
       // Both units unconditionally, matching the NWPS gauge block below.
       output += `- **Distance:** ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)\n`;
     }
+    if (isLakeOrReservoir(station)) {
+      output += `- **Water body:** ${EA_LAKE_OR_RESERVOIR}\n`;
+    }
 
     if (!selected) {
       // Honest absence: the station exists and is a river gauge, but there is no
@@ -1449,24 +1484,28 @@ async function formatEARiverConditions(
     output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
     output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
     output += `- **Observed:** ${eaObservedWhen(selected.ageMinutes)}\n`;
+    const ref = station.notation ?? station.stationReference;
+    const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
     const tidal = hasTidalMeasure(station);
+    // Known only for the gauges whose detail was fetched, and those are the only ones ever compared.
+    const coastal = !tidal && thresholds?.coastal === true;
     if (tidal) {
       output += `- **Tidal:** ${isTidalQualifier(selected.qualifier) ? EA_TIDAL_LEVEL_SHOWN : EA_TIDAL_LEVEL_BESIDE}\n`;
+    } else if (coastal) {
+      output += `- **Tidal:** ${EA_COASTAL_CLASS}\n`;
     }
     if (unusableFirst) {
       output += `- **Not shown:** a reading that this tool would use first, because its date, value or unit cannot be right\n`;
     }
-
-    const ref = station.notation ?? station.stationReference;
-    const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
 
     // The range belongs to a current reading in the unit of the station's usual Stage
     // measure. A level with an unknown time may not be current, and one that took the
     // place of a reading that is left out can have another zero point. A level at a
     // station that also measures the tide can move with it, a Stage included, so
     // "within the range" would say nothing about the river (Keadby on the Trent
-    // publishes such a range). None of these is set beside the range.
-    const comparable = selected.ageMinutes !== null && !unusableFirst && !tidal;
+    // publishes such a range). The same holds at a station that the Agency classes as
+    // coastal. None of these is set beside the range.
+    const comparable = selected.ageMinutes !== null && !unusableFirst && !tidal && !coastal;
 
     // Banded in display space with the same prefs used to print the level
     // above, so the words and the figures cannot disagree at a rounding edge.

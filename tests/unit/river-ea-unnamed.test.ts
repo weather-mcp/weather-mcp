@@ -85,12 +85,12 @@ function expectNotListed(station: TestStation) {
 }
 
 describe('splitUnnamedStations', () => {
-  it.each(['Stage', 'Downstream Stage'])('lists the qualifier %s', (qualifier) => {
+  it.each(['Stage', 'Downstream Stage', 'Tidal Level'])('lists the qualifier %s', (qualifier) => {
     expectListed({ measures: [{ qualifier, unitName: 'm', value: 1.5 }] }, qualifier, 'm', 1.5);
   });
 
   it.each([
-    'Tidal Level', 'TIDAL', 'Groundwater', 'Reservoir Level', 'Sump Level', '1', 'Logged', '', undefined, 'stage', 'Stage ', 7
+    'TIDAL', 'Groundwater', 'Reservoir Level', 'Sump Level', '1', 'Logged', '', undefined, 'stage', 'Stage ', 7
   ])('does not list the qualifier %s', (qualifier) => {
     expectNotListed({ measures: [{ qualifier, unitName: 'm', value: 1.5 }] });
   });
@@ -107,7 +107,13 @@ describe('splitUnnamedStations', () => {
     expectNotListed({ measures: [{ qualifier: 'Stage', value: 1.5 }] });
   });
 
-  it.each(['Tidal Level', 'TIDAL', 'High tidal stage', 'Groundwater', 'Reservoir Level', 'Sump Level'])(
+  it('lists the Tidal Level and never a Stage beside it', () => {
+    expectListed({ measures: [stage(), { qualifier: 'Tidal Level', unitName: 'mAOD', value: 2 }] }, 'Tidal Level', 'mAOD', 2);
+    expectNotListed({ measures: [stage(), { qualifier: 'Tidal Level', unitName: 'mAOD' }] });
+    expectNotListed({ measures: [{ qualifier: 'Tidal Level', unitName: 'mAOD' }, stage()] });
+  });
+
+  it.each(['TIDAL', 'High tidal stage', 'Groundwater', 'Reservoir Level', 'Sump Level'])(
     'does not list a Stage beside a %s measure, with or without a reading of its own',
     (qualifier) => {
       expectNotListed({ measures: [stage(), { qualifier, unitName: 'mAOD', value: 2 }] });
@@ -228,8 +234,9 @@ const level = (fields: Record<string, unknown> = AT_17_5, measures = [stage()]):
 const silent = (fields: Record<string, unknown> = AT_17_5): TestStation => ({
   measures: [{ qualifier: 'Stage', unitName: 'm' }], fields
 });
+/** Marked as tidal, with no level to show. */
 const tidal = (fields: Record<string, unknown> = AT_17_5): TestStation => ({
-  measures: [{ qualifier: 'Tidal Level', unitName: 'mAOD', value: 3 }], fields
+  measures: [{ qualifier: 'Tidal Level', unitName: 'mAOD' }], fields
 });
 const named = (id: string, fields: Record<string, unknown> = AT_23_7): [string, TestStation] => [
   id, { measures: [stage(2)], fields: { riverName: `River ${id}`, ...fields } }

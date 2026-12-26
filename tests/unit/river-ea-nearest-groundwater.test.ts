@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe('a gauge outside the radius is never called the nearest', () => {
-  const tide = raw('T', [measure('Tidal Level', 3, 'mAOD')], {});
+  const tide = raw('T', [{ qualifier: 'Tidal Level', unitName: 'mAOD' }], {});
   const level = raw('U', [measure('Stage', 1)], {});
   const silent = raw('S', [{ qualifier: 'Stage', unitName: 'm' }], {});
 

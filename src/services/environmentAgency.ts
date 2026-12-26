@@ -20,7 +20,7 @@
  * The *typical range* alone is garnish **within** that contract: a station
  * whose detail fetch fails or is refused renders its level with no range, with no retry, and
  * the handler states on that gauge that the range could not be retrieved. A
- * station that publishes no range (`null`) stays silent. The request runs on
+ * station that publishes no range stays silent. The request runs on
  * its own cap (`EA_STATION_DETAIL_TIMEOUT_MS`), so a hung detail fetch cannot
  * hold the answer for the whole tool budget.
  *
@@ -29,9 +29,9 @@
  * **and** each measure's 15-minute-volatile `latestReading` in the same
  * response body. Caching that response whole at 24 h would serve a day-old
  * river level as current on a safety-critical surface. So `getStationDetail`
- * caches a **projected object carrying the threshold numbers only** — never
- * the raw response and never a spread of it. Nothing this method returns can
- * carry a reading, by construction rather than by discipline.
+ * caches a **projected object carrying the threshold numbers and the class
+ * `Coastal` only** — never the raw response and never a spread of it. Nothing
+ * this method returns can carry a reading, by construction rather than by discipline.
  *
  * The station *list* endpoint is safe to cache at 24 h for the same reason
  * inverted: its `measures` carry `@id`, `qualifier`, `unitName` and `period`
@@ -157,6 +157,11 @@ export interface EALatestReading {
  * populate, so a future edit cannot accidentally cache one (G7).
  */
 export interface EAStationThresholds {
+  /**
+   * The Agency classes the station as `Coastal`: its level is coastal or substantially influenced by tides.
+   * The key is absent for every other station, never `false`.
+   */
+  coastal?: true;
   /** Datum the stage is measured against, metres. */
   datum?: number;
   /** Top of the gauge's published typical range, metres. */
@@ -519,7 +524,8 @@ export class EnvironmentAgencyService {
   }
 
   /**
-   * The published typical range for one station, and **nothing else**.
+   * The published typical range of one station and whether the Agency classes it as `Coastal`, and
+   * **nothing else**.
    *
    * The upstream response also carries every measure's `latestReading`. That is
    * deliberately dropped here rather than returned and ignored by the caller:
@@ -530,9 +536,11 @@ export class EnvironmentAgencyService {
    * station list, an object here. It is narrowed on `typeof === 'object'`; a
    * string yields no range rather than throwing.
    *
-   * Returns `null` when the station publishes no usable `stageScale`. That is a
+   * `type` is one class URL or an array of them. The class is the end of the URL, `/Coastal`.
+   *
+   * Returns `null` when the station has neither a usable `stageScale` nor the class. That is a
    * legitimate answer, not a failure: the caller renders the level without a
-   * range.
+   * range. A station with the class and no range gives `{ coastal: true }`.
    */
   async getStationDetail(stationReference: string): Promise<EAStationThresholds | null> {
     const cacheKey = Cache.generateKey('ea', 'station', stationReference);
@@ -551,12 +559,16 @@ export class EnvironmentAgencyService {
       const [station] = this.readItems<EAStation>('getStationDetail', response.data, {
         acceptSingleObject: true
       });
+      const type: unknown = station?.type;
+      const classes: unknown[] = Array.isArray(type) ? type : [type];
+      const coastal = classes.some((url) => typeof url === 'string' && url.endsWith('/Coastal'));
+      const classOnly: EAStationThresholds | null = coastal ? { coastal } : null;
       const stageScale = station?.stageScale;
 
       // The list endpoint sends a URL string here; only `?_view=full` inlines
       // the object. A string is not a range and must not throw.
       if (typeof stageScale !== 'object' || stageScale === null) {
-        return null;
+        return classOnly;
       }
 
       const scale = stageScale as EAStageScale;
@@ -573,10 +585,10 @@ export class EnvironmentAgencyService {
         thresholds.typicalRangeHigh === undefined &&
         thresholds.typicalRangeLow === undefined
       ) {
-        return null;
+        return classOnly;
       }
 
-      return thresholds;
+      return coastal ? { ...thresholds, coastal } : thresholds;
     }, 'getStationDetail');
   }
 

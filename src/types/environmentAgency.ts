@@ -102,6 +102,11 @@ export interface EAStation {
   easting?: number;
   northing?: number;
   gridReference?: string;
+  /**
+   * The station's class URLs, one or several. Read from `/id/stations/{ref}?_view=full` only, for one of them:
+   * `…/def/core/Coastal`, a level that is coastal or substantially influenced by tides.
+   */
+  type?: string | string[];
   status?: string; // URL identifying operational status
   dateOpened?: string; // ISO 8601 date
   /** Height of the station's own zero above Ordnance Datum, in metres, where published. */

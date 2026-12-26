@@ -112,7 +112,10 @@ export const EA_SQUARE_REACH = 2;
  */
 const EA_STATION_EXTENT = { south: 49, north: 61.5, west: -9, east: 2.5 };
 
-/** The qualifiers of a stage, compared exactly: shown for a station with no river name, and judged by `hasOffsetTakenTwice`. */
+/**
+ * The qualifiers of a stage, compared exactly: shown for a station with no river name and no tidal measure,
+ * and judged by `hasOffsetTakenTwice`.
+ */
 const EA_STAGE_QUALIFIERS: ReadonlySet<unknown> = new Set(['Stage', 'Downstream Stage']);
 
 /** The units whose level is shown for a station with no river name, compared exactly: all are metres. */
@@ -121,7 +124,22 @@ const EA_UNNAMED_LEVEL_UNITS: ReadonlySet<unknown> = new Set(['m', 'mASD', 'mAOD
 /** The qualifier of a borehole's level, compared exactly. */
 export const EA_GROUNDWATER_QUALIFIER = 'Groundwater';
 
-/** One measure with such a qualifier says that a station with no river name does not measure open, inland surface water. */
+/**
+ * The qualifier of a level that the Agency marks as tidal, compared exactly. The mark does not prove a tide:
+ * Teddington Lock Head, above the lock, has it.
+ */
+export const EA_TIDAL_LEVEL_QUALIFIER = 'Tidal Level';
+
+/**
+ * The start of the reference of a record that is the difference between two gauges and no level: eight at the
+ * Thames Barrier (2026-12-26), each sent as a `Tidal Level` in `m`. No other field tells them apart.
+ */
+const EA_DIFFERENCE_REFERENCE = /^\s*DIFF_/i;
+
+/**
+ * One measure with such a qualifier says that a station with no river name does not measure open surface water,
+ * so no level is shown for it. A tidal measure is not one of these: it changes which level is shown.
+ */
 const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set([EA_GROUNDWATER_QUALIFIER, 'Reservoir Level', 'Sump Level']);
 
 /** What the Agency writes as the river name of a borehole (49 stations, 2026-12-24). It names no river. */
@@ -132,6 +150,15 @@ const EA_TIDE_AND_SEA_NAMES: ReadonlySet<string> = new Set(['Tide', 'North Sea',
 
 /** The ending of a name that is a coast, with its space: `Coastal Stream` and `Coast Brook` are streams. */
 const EA_COAST_ENDING = ' Coast';
+
+/**
+ * The river names that are a lake or a reservoir, compared exactly (9 stations, 2026-12-26). A list and no
+ * rule on the ending: `Dawlish Water`, `Pendle Water` and `Tadburn Lake` are streams.
+ */
+const EA_LAKE_AND_RESERVOIR_NAMES: ReadonlySet<string> = new Set([
+  'Windermere', 'Bassenthwaite Lake', 'Derwentwater', 'Ullswater', 'Coniston Water',
+  'Thirlmere Reservoir', 'Haweswater Reservoir', 'Reservoir'
+]);
 
 /** The lowest value of a 16-bit logger, in thousandths. It is never a level, at any station. */
 export const EA_LOGGER_FLOOR_VALUE = -32.768;
@@ -185,9 +212,23 @@ export function stationRiverName(station: EAStation): string | undefined {
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
+/** Whether a record is the difference between two gauges. Either reference is enough, read as it is printed: on one clean line. */
+function isDifferenceRecord({ notation, stationReference }: EAStation): boolean {
+  return [notation, stationReference].some((id: unknown) => EA_DIFFERENCE_REFERENCE.test(singleLineText(id) ?? ''));
+}
+
 /** The names of rivers that a station publishes. */
 function riverNames(station: EAStation): string[] {
   return publishedNames(station.riverName, namesNoRiver);
+}
+
+/**
+ * Whether a river gauge stands on a lake or a reservoir: it has a river name, and every one is in the list.
+ * It stays a river gauge in every count, and its level is compared with its own typical range.
+ */
+export function isLakeOrReservoir(station: EAStation): boolean {
+  const names = riverNames(station);
+  return names.length > 0 && names.every((name) => EA_LAKE_AND_RESERVOIR_NAMES.has(name));
 }
 
 /**
@@ -403,6 +444,7 @@ export function isTidalQualifier(qualifier: unknown): boolean {
  *
  * It also decides two things for a river gauge (47 have one, 2026-12-26): its block says that the
  * level can move with the tide, and its level is never set beside a typical range, a `Stage` included.
+ * For a station with no river name it decides which level is shown: the tidal one alone.
  */
 export function hasTidalMeasure(station: EAStation): boolean {
   return normalizeMeasures(station.measures).some(({ qualifier }) => isTidalQualifier(qualifier));
@@ -467,9 +509,10 @@ export interface EATideOrCoastWithoutLevel extends EAStationInRadius {
  *
  * Takes the whole radius selection and leaves the named stations out itself. A station is listed
  * when it has a current `Stage` or `Downstream Stage` reading in metres, and no measure that says it
- * measures other water (tidal, groundwater, reservoir, sump). The label never decides, so a listed
+ * measures other water (groundwater, reservoir, sump). With a tidal measure it is listed for its
+ * `Tidal Level` reading alone, never for a `Stage`. The label never decides, so a listed
  * station can still be at a pumping station, a borehole, a reservoir or the coast: a render must say that the
- * water is not known. A station with the river name `Groundwater Level` is listed for its `Groundwater`
+ * water is not known. A record that is the difference between two gauges (`DIFF_`) has no level to show. A station with the river name `Groundwater Level` is listed for its `Groundwater`
  * reading alone, and a render says what that is. A station whose river name cannot be read may be a river gauge and is not listed.
  *
  * A station on the tide or the coast (`Tide`, a sea, a coast) is listed for the reading that a river
@@ -510,6 +553,7 @@ export function splitUnnamedStations(
 /**
  * A station with no river name, reduced to the measures whose level may be shown for it; none when no
  * level may be. Not for a station on the tide or the coast: there every measure takes part.
+ * A tidal measure with another qualifier than `Tidal Level` still keeps a `Stage` out, and is not shown itself.
  */
 function unnamedLevelMeasures(station: EAStation): EAStation {
   const measures = normalizeMeasures(station.measures);
@@ -523,12 +567,14 @@ function unnamedLevelMeasures(station: EAStation): EAStation {
   }
   const refused =
     hasUnreadableRiverName(station) ||
-    hasTidalMeasure(station) ||
     measures.some(({ qualifier }) => EA_UNNAMED_REFUSED_QUALIFIERS.has(qualifier));
+  const tidal = hasTidalMeasure(station);
   const allowed = refused
     ? []
     : measures.filter(
-        ({ qualifier, unitName }) => EA_STAGE_QUALIFIERS.has(qualifier) && EA_UNNAMED_LEVEL_UNITS.has(unitName)
+        ({ qualifier, unitName }) =>
+          (tidal ? qualifier === EA_TIDAL_LEVEL_QUALIFIER : EA_STAGE_QUALIFIERS.has(qualifier)) &&
+          EA_UNNAMED_LEVEL_UNITS.has(unitName)
       );
   return { ...station, measures: allowed };
 }
@@ -682,12 +728,18 @@ function hasOffsetTakenTwice(value: number, { qualifier, unitName }: EAMeasure, 
  * its value or unit. A reading that names no moment is not old: its time cannot be right, so it is
  * unusable. The time is read with `capInstantMs`, because `new Date` reads 31 November as 1 December
  * and a time with no zone in the zone of the server (G162, G272).
+ *
+ * A record that is the difference between two gauges has none: its number is no level. The check is here, so
+ * that it holds for every kind of station, a river gauge and one on the tide or the coast included.
  */
 function rankReadings(
   station: EAStation,
   readings: ReadonlyMap<string, EAJoinedReading>,
   now: Date
 ): RankedReading[] {
+  if (isDifferenceRecord(station)) {
+    return [];
+  }
   const ranked: RankedReading[] = [];
   for (const measure of normalizeMeasures(station.measures)) {
     const resolved = resolveMeasureReading(measure, readings);

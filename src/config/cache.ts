@@ -296,14 +296,14 @@ export const CacheConfig = {
 
     // EA per-station detail (GET /id/stations/{ref}?_view=full) — mirrors
     // nwpsGaugeDetail: read only for its stageScale threshold fields
-    // (datum, typicalRangeHigh/Low, scaleMax, min/maxOnRecord), which are
-    // gauge metadata revised on the order of years. This entry MUST carry the
-    // threshold fields only and never a reading — the same response body also
+    // (datum, typicalRangeHigh/Low, scaleMax) and for the station's class
+    // `Coastal`, which are gauge metadata revised on the order of years. This
+    // entry MUST carry these fields only and never a reading — the same response body also
     // carries each measure's 15-minute-volatile latestReading, and caching
     // that whole would serve a day-old river level as current on a
     // safety-critical output surface (see G7). The service builds a fresh
     // copy each refresh and merges the volatile reading into that copy;
-    // only the threshold projection is cached at this TTL.
+    // only the projection of thresholds and class is cached at this TTL.
     eaStationDetail: 24 * HOUR,
 
     // ECCC hydrometric station list (GeoMet hydrometric-stations, every active
