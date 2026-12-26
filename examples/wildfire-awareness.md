@@ -40,41 +40,41 @@ get_wildfire_info({
 ````markdown
 # Wildfire Information Report
 
-**Location:** 39.7392, -104.9903
-**Search Radius:** 300 km (186.4 miles)
+- **Location:** 39.7392, -104.9903
+- **Search Radius:** 300 km (186.4 miles)
 
 🔥 **Found 2 active fires**
    - 2 wildfires
 
 ## Willow
 
-**Type:** 🔥 Wildfire
-**Distance:** 132.3 km (82.21 mi)
-**Measured to:** nearest edge of the mapped fire perimeter
-**Location:** US-CO, Lake County near Leadville
-**Point of Origin (reported):** 39.1872, -106.4753
+- **Type:** 🔥 Wildfire
+- **Distance:** 132.3 km (82.21 mi)
+- **Measured to:** nearest edge of the mapped fire perimeter
+- **Location:** US-CO, Lake County near Leadville
+- **Point of Origin (reported):** 39.1872, -106.4753
 
 ### Status
-**Size:** 7259 acres (2937 hectares)
-**Containment:** 100% ██████████
-**Discovery Date:** Jun 28, 2026
-**Days Active:** 172
+- **Size:** 7259 acres (2937 hectares)
+- **Containment:** 100% ██████████
+- **Discovery Date:** Jun 28, 2026
+- **Days Active:** 172
 
 ---
 
 ## Aspen Acres
 
-**Type:** 🔥 Wildfire
-**Distance:** 169.9 km (105.57 mi)
-**Measured to:** nearest edge of the mapped fire perimeter
-**Location:** US-CO, Custer County near Beulah
-**Point of Origin (reported):** 38.1500, -105.1855
+- **Type:** 🔥 Wildfire
+- **Distance:** 169.9 km (105.57 mi)
+- **Measured to:** nearest edge of the mapped fire perimeter
+- **Location:** US-CO, Custer County near Beulah
+- **Point of Origin (reported):** 38.1500, -105.1855
 
 ### Status
-**Size:** 102003 acres (41279 hectares)
-**Containment:** 96% █████████░
-**Discovery Date:** Jun 29, 2026
-**Days Active:** 171
+- **Size:** 102003 acres (41279 hectares)
+- **Containment:** 96% █████████░
+- **Discovery Date:** Jun 29, 2026
+- **Days Active:** 171
 
 ---
 
@@ -90,7 +90,9 @@ get_wildfire_info({
 
 ---
 *Data source: NIFC (National Interagency Fire Center) WFIGS*
+
 *Wildfire data is updated throughout the day. Always consult official sources for evacuation orders and emergency information.*
+
 *For active incidents and evacuation orders, visit: https://inciweb.nwcg.gov/*
 ````
 
@@ -123,38 +125,39 @@ get_air_quality({
 ````markdown
 # Air Quality Report
 
-**Location:** 39.7392, -104.9903
-**Timezone:** America/Denver
-**Elevation:** 1599m
+- **Location:** 39.7392, -104.9903
+- **Timezone:** America/Denver
+- **Elevation:** 1599m
 
 **Observation Time:** Dec 17, 2026, 8:00 PM
 
 ## 🟡 US Air Quality Index: 67
 
-**Category:** Moderate (Yellow)
-**Main pollutant:** PM2.5
-**Description:** Air quality is acceptable
+- **Category:** Moderate (Yellow)
+- **Main pollutant:** PM2.5
+- **Description:** Air quality is acceptable
 
 **Health Implications:**
+
 Air quality is acceptable; however, unusually sensitive people may experience minor respiratory symptoms.
 
 ⚠️ **Caution:** Unusually sensitive people should consider reducing prolonged outdoor exertion.
 
 ## 🟢 UV Index: 0.0
 
-**Level:** Low
-**Description:** Minimal protection required
-**Recommendation:** No protection required. You can safely stay outside.
+- **Level:** Low
+- **Description:** Minimal protection required
+- **Recommendation:** No protection required. You can safely stay outside.
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 26 μg/m³
-**PM10 (Coarse Particulate Matter):** 28 μg/m³
-**Ozone (O₃):** 16 μg/m³
-**Nitrogen Dioxide (NO₂):** 61 μg/m³
-**Sulfur Dioxide (SO₂):** 2.2 μg/m³
-**Carbon Monoxide (CO):** 202 μg/m³
-**Aerosol Optical Depth:** 0.080 (atmospheric haze indicator)
+- **PM2.5 (Fine Particulate Matter):** 26 μg/m³
+- **PM10 (Coarse Particulate Matter):** 28 μg/m³
+- **Ozone (O₃):** 16 μg/m³
+- **Nitrogen Dioxide (NO₂):** 61 μg/m³
+- **Sulfur Dioxide (SO₂):** 2.2 μg/m³
+- **Carbon Monoxide (CO):** 202 μg/m³
+- **Aerosol Optical Depth:** 0.080 (atmospheric haze indicator)
 
 *European AQI: 60 (Moderate)*
 ````
@@ -193,27 +196,28 @@ get_current_conditions({
 ````markdown
 # Current Weather Conditions
 
-**Station:** https://api.weather.gov/stations/KBJC
-**Time:** Dec 17, 2026, 7:45 PM MST (1.2 hours ago)
+- **Station:** https://api.weather.gov/stations/KBJC
+- **Time:** Dec 17, 2026, 7:45 PM MST (1.2 hours ago)
 
-**Conditions:** Clear
-**Temperature:** 36°F
-**Feels Like (Wind Chill):** 30°F
-**Dewpoint:** 0°F
-**Humidity:** 21%
-**Wind:** 7 mph from 310°
-**Pressure:** 30.16 inHg
-**Visibility:** 10.0 miles (clear)
-**Cloud Cover:** Clear
+- **Conditions:** Clear
+- **Temperature:** 36°F
+- **Feels Like (Wind Chill):** 30°F
+- **Dewpoint:** 0°F
+- **Humidity:** 21%
+- **Wind:** 7 mph from 310°
+- **Pressure:** 30.16 inHg
+- **Visibility:** 10.0 miles (clear)
+- **Cloud Cover:** Clear
 
 ## Fire Weather
 
 ℹ️ **Seasonal Fire Risk:** Low
+
 Winter season with minimal fire risk due to cold temperatures, snow cover, or high humidity. Fire danger indices are calculated during dry, warm periods with elevated fire potential.
 
-**Atmospheric Monitoring:**
-**Mixing Height:** 594 ft (very poor dispersion)
-**Transport Wind:** 13 mph (moderate smoke transport)
+- **Atmospheric Monitoring:**
+- **Mixing Height:** 594 ft (very poor dispersion)
+- **Transport Wind:** 13 mph (moderate smoke transport)
 
 *Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
 
@@ -267,10 +271,10 @@ get_wildfire_info({
 ````markdown
 # Wildfire Information Report
 
-**Location:** 37.9838, 23.7275
-**Search Radius:** 200 km (124.3 miles)
-**Source:** NASA FIRMS satellite fire detections (VIIRS, near real-time)
-**Satellites:** NOAA-20, NOAA-21 (VIIRS)
+- **Location:** 37.9838, 23.7275
+- **Search Radius:** 200 km (124.3 miles)
+- **Source:** NASA FIRMS satellite fire detections (VIIRS, near real-time)
+- **Satellites:** NOAA-20, NOAA-21 (VIIRS)
 
 ⚠️ Satellite heat detections — not managed incident data. No fire names, sizes, or containment are available; detections may include industrial heat sources, gas flares, or agricultural burns.
 
@@ -278,63 +282,63 @@ get_wildfire_info({
 
 ## Detection Cluster 1
 
-**Detections:** 2 hotspots (0 day / 2 night)
-**Distance:** 24.1 km (14.98 mi) NW
-**Measured to:** nearest detection
-**Center:** 38.1300, 23.5238
-**Peak intensity:** 1.9 MW (fire radiative power)
-**Newest detection:** 41.5 hours ago
-**Confidence:** 2 nominal
-**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+- **Detections:** 2 hotspots (0 day / 2 night)
+- **Distance:** 24.1 km (14.98 mi) NW
+- **Measured to:** nearest detection
+- **Center:** 38.1300, 23.5238
+- **Peak intensity:** 1.9 MW (fire radiative power)
+- **Newest detection:** 41.5 hours ago
+- **Confidence:** 2 nominal
+- **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
 ---
 
 ## Detection Cluster 2
 
-**Detections:** 3 hotspots (0 day / 3 night)
-**Distance:** 58.0 km (36.04 mi) W
-**Measured to:** nearest detection
-**Center:** 37.9199, 23.0695
-**Peak intensity:** 1.5 MW (fire radiative power)
-**Newest detection:** 41.5 hours ago
-**Confidence:** 3 nominal
-**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+- **Detections:** 3 hotspots (0 day / 3 night)
+- **Distance:** 58.0 km (36.04 mi) W
+- **Measured to:** nearest detection
+- **Center:** 37.9199, 23.0695
+- **Peak intensity:** 1.5 MW (fire radiative power)
+- **Newest detection:** 41.5 hours ago
+- **Confidence:** 3 nominal
+- **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
 ---
 
 ## Detection Cluster 3
 
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 66.7 km (41.45 mi) NW
-**Center:** 38.3995, 23.1776
-**Peak intensity:** 6.0 MW (fire radiative power)
-**Newest detection:** 31.1 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
+- **Detections:** 1 hotspot (1 day / 0 night)
+- **Distance:** 66.7 km (41.45 mi) NW
+- **Center:** 38.3995, 23.1776
+- **Peak intensity:** 6.0 MW (fire radiative power)
+- **Newest detection:** 31.1 hours ago
+- **Confidence:** 1 nominal
+- **Satellite:** NOAA-21 (VIIRS)
 
 ---
 
 ## Detection Cluster 4
 
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 90.7 km (56.36 mi) SE
-**Center:** 37.3976, 24.4442
-**Peak intensity:** 3.3 MW (fire radiative power)
-**Newest detection:** 31.1 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
+- **Detections:** 1 hotspot (1 day / 0 night)
+- **Distance:** 90.7 km (56.36 mi) SE
+- **Center:** 37.3976, 24.4442
+- **Peak intensity:** 3.3 MW (fire radiative power)
+- **Newest detection:** 31.1 hours ago
+- **Confidence:** 1 nominal
+- **Satellite:** NOAA-21 (VIIRS)
 
 ---
 
 ## Detection Cluster 5
 
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 161.8 km (100.54 mi) NNW
-**Center:** 39.2315, 22.7684
-**Peak intensity:** 3.1 MW (fire radiative power)
-**Newest detection:** 31.1 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
+- **Detections:** 1 hotspot (1 day / 0 night)
+- **Distance:** 161.8 km (100.54 mi) NNW
+- **Center:** 39.2315, 22.7684
+- **Peak intensity:** 3.1 MW (fire radiative power)
+- **Newest detection:** 31.1 hours ago
+- **Confidence:** 1 nominal
+- **Satellite:** NOAA-21 (VIIRS)
 
 ---
 
@@ -351,7 +355,9 @@ get_wildfire_info({
 
 ---
 *Data source: NASA FIRMS (Fire Information for Resource Management System)*
+
 *We acknowledge the use of data from NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System (ESDIS).*
+
 *Satellite detections update with each polar overpass. Always consult official sources for evacuation orders and emergency information.*
 
 ## Fire Danger Forecast (EFFIS)
@@ -402,19 +408,20 @@ get_current_conditions({
 
 **Time:** Dec 18, 2026, 5:45 AM GMT+2
 
-**Conditions:** Clear sky
-**Temperature:** 39°F
-**Feels Like:** 33°F
-**Today's Range:** High 57°F / Low 38°F
-**Dewpoint:** 29°F
-**Humidity:** 67%
-**Wind:** 3 mph from 51°, gusting to 7 mph
-**Pressure:** 30.28 inHg
-**Cloud Cover:** 2%
+- **Conditions:** Clear sky
+- **Temperature:** 39°F
+- **Feels Like:** 33°F
+- **Today's Range:** High 57°F / Low 38°F
+- **Dewpoint:** 29°F
+- **Humidity:** 67%
+- **Wind:** 3 mph from 51°, gusting to 7 mph
+- **Pressure:** 30.28 inHg
+- **Cloud Cover:** 2%
 
 ## Fire Weather
 
 **🟢 Fosberg Fire Weather Index:** 4 (Low)
+
 Computed from current temperature, humidity, and sustained wind. Higher values mean faster potential fire spread in fine fuels.
 
 **Dryness context:**

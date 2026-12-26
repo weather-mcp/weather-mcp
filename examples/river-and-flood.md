@@ -33,38 +33,38 @@ get_river_conditions({
 ````markdown
 # River Conditions Report
 
-**Location:** 35.1495, -90.0490
-**Search Radius:** 50 km (31.1 miles)
+- **Location:** 35.1495, -90.0490
+- **Search Radius:** 50 km (31.1 miles)
 
 📊 **Found 20 river gauges**
 
 ## Mississippi River at Memphis
 
-**Distance:** 3.9 km (2.4 mi)
-**Location:** TN
-**Coordinates:** 35.1231, -90.0775
-**Gauge ID:** MEMT1
-**Status:** ✅ Active
+- **Distance:** 3.9 km (2.4 mi)
+- **Location:** TN
+- **Coordinates:** 35.1231, -90.0775
+- **Gauge ID:** MEMT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 13.93 ft  ↘ falling (-0.3 ft / 6h)
-**Flow Rate:** 560.00 kcfs (560000 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 13.93 ft  ↘ falling (-0.3 ft / 6h)
+- **Flow Rate:** 560.00 kcfs (560000 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 28.0 ft
-**Minor Flood:** 34.0 ft
-**Moderate Flood:** 40.0 ft
-**Major Flood:** 46.0 ft
+- **Action Stage:** 28.0 ft
+- **Minor Flood:** 34.0 ft
+- **Moderate Flood:** 40.0 ft
+- **Major Flood:** 46.0 ft
 
 **Current stage is 50% of action stage**
 
 ### Forecast
-**Valid Time:** Dec 18, 2026, 12:00 AM
-**Forecasted Stage:** 13.80 ft
-**Forecasted Flow:** 557.00 kcfs
-**Forecasted Category:** ✅ NO FLOODING
+- **Valid Time:** Dec 18, 2026, 12:00 AM
+- **Forecasted Stage:** 13.80 ft
+- **Forecasted Flow:** 557.00 kcfs
+- **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
 - **Dec 17, 2026, 12:00 PM:** 14.40 ft
@@ -157,20 +157,20 @@ get_river_conditions({
 
 ## Nonconnah Creek at Farrisview Boulevard
 
-**Distance:** 11.9 km (7.4 mi)
-**Location:** TN
-**Coordinates:** 35.0764, -89.9542
-**Gauge ID:** FRST1
-**Status:** ✅ Active
+- **Distance:** 11.9 km (7.4 mi)
+- **Location:** TN
+- **Coordinates:** 35.0764, -89.9542
+- **Gauge ID:** FRST1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 6.87 ft  → steady (last 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 6.87 ft  → steady (last 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 26.0 ft
-**Minor Flood:** 31.0 ft
+- **Action Stage:** 26.0 ft
+- **Minor Flood:** 31.0 ft
 
 **Current stage is 26% of action stage**
 
@@ -185,22 +185,22 @@ get_river_conditions({
 
 ## Wolf River at Raleigh
 
-**Distance:** 12.9 km (8.0 mi)
-**Location:** TN
-**Coordinates:** 35.2017, -89.9225
-**Gauge ID:** RLGT1
-**Status:** ✅ Active
+- **Distance:** 12.9 km (8.0 mi)
+- **Location:** TN
+- **Coordinates:** 35.2017, -89.9225
+- **Gauge ID:** RLGT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** -1.78 ft  ↘ falling (-0.1 ft / 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:15 PM
+- **River Stage:** -1.78 ft  ↘ falling (-0.1 ft / 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 5.0 ft
-**Minor Flood:** 7.0 ft
-**Moderate Flood:** 12.0 ft
-**Major Flood:** 15.0 ft
+- **Action Stage:** 5.0 ft
+- **Minor Flood:** 7.0 ft
+- **Moderate Flood:** 12.0 ft
+- **Major Flood:** 15.0 ft
 
 **Current stage is -36% of action stage**
 
@@ -235,22 +235,22 @@ get_river_conditions({
 
 ## Loosahatchie River near Frayser
 
-**Distance:** 13.2 km (8.2 mi)
-**Location:** TN
-**Coordinates:** 35.2597, -89.9942
-**Gauge ID:** FRRT1
-**Status:** ✅ Active
+- **Distance:** 13.2 km (8.2 mi)
+- **Location:** TN
+- **Coordinates:** 35.2597, -89.9942
+- **Gauge ID:** FRRT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 6.30 ft  ↘ falling (-0.3 ft / 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:00 PM
+- **River Stage:** 6.30 ft  ↘ falling (-0.3 ft / 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 21.0 ft
-**Minor Flood:** 28.0 ft
-**Moderate Flood:** 32.0 ft
-**Major Flood:** 36.0 ft
+- **Action Stage:** 21.0 ft
+- **Minor Flood:** 28.0 ft
+- **Moderate Flood:** 32.0 ft
+- **Major Flood:** 36.0 ft
 
 **Current stage is 30% of action stage**
 
@@ -264,16 +264,16 @@ get_river_conditions({
 
 ## Fletcher Creek at Bartlett
 
-**Distance:** 16.7 km (10.4 mi)
-**Location:** TN
-**Coordinates:** 35.1694, -89.8664
-**Gauge ID:** MPHT1
-**Status:** ✅ Active
+- **Distance:** 16.7 km (10.4 mi)
+- **Location:** TN
+- **Coordinates:** 35.1694, -89.8664
+- **Gauge ID:** MPHT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:30 PM
-**River Stage:** 2.02 ft  → steady (last 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 9:30 PM
+- **River Stage:** 2.02 ft  → steady (last 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -289,16 +289,16 @@ get_river_conditions({
 
 ## Loosahatchie River at Singleton Parkway
 
-**Distance:** 20.3 km (12.6 mi)
-**Location:** TN
-**Coordinates:** 35.2750, -89.8872
-**Gauge ID:** SPYT1
-**Status:** ✅ Active
+- **Distance:** 20.3 km (12.6 mi)
+- **Location:** TN
+- **Coordinates:** 35.2750, -89.8872
+- **Gauge ID:** SPYT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 1.86 ft  → steady (last 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 1.86 ft  → steady (last 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -310,31 +310,31 @@ get_river_conditions({
 
 ## Wolf River at Germantown
 
-**Distance:** 22.8 km (14.2 mi)
-**Location:** TN
-**Coordinates:** 35.1164, -89.8014
-**Gauge ID:** GERT1
-**Status:** ✅ Active
+- **Distance:** 22.8 km (14.2 mi)
+- **Location:** TN
+- **Coordinates:** 35.1164, -89.8014
+- **Gauge ID:** GERT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 3.69 ft  → steady (last 6h)
-**Flow Rate:** 0.46 kcfs (464 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 3.69 ft  → steady (last 6h)
+- **Flow Rate:** 0.46 kcfs (464 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 15.0 ft
-**Minor Flood:** 20.5 ft
-**Moderate Flood:** 25.0 ft
-**Major Flood:** 28.0 ft
+- **Action Stage:** 15.0 ft
+- **Minor Flood:** 20.5 ft
+- **Moderate Flood:** 25.0 ft
+- **Major Flood:** 28.0 ft
 
 **Current stage is 25% of action stage**
 
 ### Forecast
-**Valid Time:** Dec 18, 2026, 12:00 AM
-**Forecasted Stage:** 3.70 ft
-**Forecasted Flow:** 0.47 kcfs
-**Forecasted Category:** ✅ NO FLOODING
+- **Valid Time:** Dec 18, 2026, 12:00 AM
+- **Forecasted Stage:** 3.70 ft
+- **Forecasted Flow:** 0.47 kcfs
+- **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
 - **Dec 17, 2026, 12:00 PM:** 3.70 ft
@@ -389,20 +389,20 @@ get_river_conditions({
 
 ## Nonconnah Creek at Winchester Rd
 
-**Distance:** 23.8 km (14.8 mi)
-**Location:** TN
-**Coordinates:** 35.0497, -89.8181
-**Gauge ID:** NONT1
-**Status:** ✅ Active
+- **Distance:** 23.8 km (14.8 mi)
+- **Location:** TN
+- **Coordinates:** 35.0497, -89.8181
+- **Gauge ID:** NONT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 6.78 ft  → steady (last 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 6.78 ft  → steady (last 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 16.0 ft
-**Minor Flood:** 23.0 ft
+- **Action Stage:** 16.0 ft
+- **Minor Flood:** 23.0 ft
 
 **Current stage is 42% of action stage**
 
@@ -426,23 +426,23 @@ get_river_conditions({
 
 ## Big Creek at Millington
 
-**Distance:** 23.8 km (14.8 mi)
-**Location:** TN
-**Coordinates:** 35.3344, -89.9178
-**Gauge ID:** MLLT1
-**Status:** ✅ Active
+- **Distance:** 23.8 km (14.8 mi)
+- **Location:** TN
+- **Coordinates:** 35.3344, -89.9178
+- **Gauge ID:** MLLT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 9.85 ft  ↘ falling (-0.1 ft / 6h)
-**Flow Rate:** 0.03 kcfs (31 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 9.85 ft  ↘ falling (-0.1 ft / 6h)
+- **Flow Rate:** 0.03 kcfs (31 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 26.0 ft
-**Minor Flood:** 34.0 ft
-**Moderate Flood:** 38.0 ft
-**Major Flood:** 42.0 ft
+- **Action Stage:** 26.0 ft
+- **Minor Flood:** 34.0 ft
+- **Moderate Flood:** 38.0 ft
+- **Major Flood:** 42.0 ft
 
 **Current stage is 38% of action stage**
 
@@ -477,22 +477,22 @@ get_river_conditions({
 
 ## Loosahatchie River at Brunswick
 
-**Distance:** 29.6 km (18.4 mi)
-**Location:** TN
-**Coordinates:** 35.2811, -89.7661
-**Gauge ID:** BRNT1
-**Status:** ✅ Active
+- **Distance:** 29.6 km (18.4 mi)
+- **Location:** TN
+- **Coordinates:** 35.2811, -89.7661
+- **Gauge ID:** BRNT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** 3.81 ft  → steady (last 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:15 PM
+- **River Stage:** 3.81 ft  → steady (last 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 19.0 ft
-**Minor Flood:** 23.0 ft
-**Moderate Flood:** 26.0 ft
-**Major Flood:** 28.0 ft
+- **Action Stage:** 19.0 ft
+- **Minor Flood:** 23.0 ft
+- **Moderate Flood:** 26.0 ft
+- **Major Flood:** 28.0 ft
 
 **Current stage is 20% of action stage**
 
@@ -527,22 +527,22 @@ get_river_conditions({
 
 ## Big Creek near Rosemark
 
-**Distance:** 32.8 km (20.4 mi)
-**Location:** TN
-**Coordinates:** 35.3658, -89.8036
-**Gauge ID:** ROMT1
-**Status:** ✅ Active
+- **Distance:** 32.8 km (20.4 mi)
+- **Location:** TN
+- **Coordinates:** 35.3658, -89.8036
+- **Gauge ID:** ROMT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 11.00 ft  → steady (last 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 11.00 ft  → steady (last 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 23.0 ft
-**Minor Flood:** 31.0 ft
-**Moderate Flood:** 34.0 ft
-**Major Flood:** 36.0 ft
+- **Action Stage:** 23.0 ft
+- **Minor Flood:** 31.0 ft
+- **Moderate Flood:** 34.0 ft
+- **Major Flood:** 36.0 ft
 
 **Current stage is 48% of action stage**
 
@@ -554,22 +554,22 @@ get_river_conditions({
 
 ## Wolf River at Collierville
 
-**Distance:** 37.0 km (23.0 mi)
-**Location:** TN
-**Coordinates:** 35.0814, -89.6506
-**Gauge ID:** COTT1
-**Status:** ✅ Active
+- **Distance:** 37.0 km (23.0 mi)
+- **Location:** TN
+- **Coordinates:** 35.0814, -89.6506
+- **Gauge ID:** COTT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 3.58 ft  → steady (last 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 8:45 PM
+- **River Stage:** 3.58 ft  → steady (last 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 9.0 ft
-**Minor Flood:** 13.0 ft
-**Moderate Flood:** 16.0 ft
-**Major Flood:** 19.0 ft
+- **Action Stage:** 9.0 ft
+- **Minor Flood:** 13.0 ft
+- **Moderate Flood:** 16.0 ft
+- **Major Flood:** 19.0 ft
 
 **Current stage is 40% of action stage**
 
@@ -583,22 +583,22 @@ get_river_conditions({
 
 ## Coldwater River at Olive Branch
 
-**Distance:** 38.1 km (23.7 mi)
-**Location:** MS
-**Coordinates:** 34.9075, -89.7533
-**Gauge ID:** OLVM6
-**Status:** ✅ Active
+- **Distance:** 38.1 km (23.7 mi)
+- **Location:** MS
+- **Coordinates:** 34.9075, -89.7533
+- **Gauge ID:** OLVM6
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 0.84 ft  → steady (last 6h)
-**Flow Rate:** 0.08 kcfs (84 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 0.84 ft  → steady (last 6h)
+- **Flow Rate:** 0.08 kcfs (84 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Minor Flood:** 11.0 ft
-**Moderate Flood:** 13.0 ft
-**Major Flood:** 15.0 ft
+- **Minor Flood:** 11.0 ft
+- **Moderate Flood:** 13.0 ft
+- **Major Flood:** 15.0 ft
 
 ### Recent Historic Crests
 - **2019:** 9.99 ft
@@ -609,31 +609,31 @@ get_river_conditions({
 
 ## Loosahatchie River at Arlington
 
-**Distance:** 41.3 km (25.7 mi)
-**Location:** TN
-**Coordinates:** 35.3109, -89.6396
-**Gauge ID:** ARLT1
-**Status:** ✅ Active
+- **Distance:** 41.3 km (25.7 mi)
+- **Location:** TN
+- **Coordinates:** 35.3109, -89.6396
+- **Gauge ID:** ARLT1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** 1.27 ft  → steady (last 6h)
-**Flow Rate:** 0.16 kcfs (156 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:15 PM
+- **River Stage:** 1.27 ft  → steady (last 6h)
+- **Flow Rate:** 0.16 kcfs (156 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 19.0 ft
-**Minor Flood:** 20.0 ft
-**Moderate Flood:** 22.0 ft
-**Major Flood:** 24.0 ft
+- **Action Stage:** 19.0 ft
+- **Minor Flood:** 20.0 ft
+- **Moderate Flood:** 22.0 ft
+- **Major Flood:** 24.0 ft
 
 **Current stage is 7% of action stage**
 
 ### Forecast
-**Valid Time:** Dec 18, 2026, 12:00 AM
-**Forecasted Stage:** 1.30 ft
-**Forecasted Flow:** 0.16 kcfs
-**Forecasted Category:** ✅ NO FLOODING
+- **Valid Time:** Dec 18, 2026, 12:00 AM
+- **Forecasted Stage:** 1.30 ft
+- **Forecasted Flow:** 0.16 kcfs
+- **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
 - **Dec 17, 2026, 12:00 PM:** 1.30 ft
@@ -688,16 +688,16 @@ get_river_conditions({
 
 ## Coldwater River near Coldwater River at Hernando
 
-**Distance:** 41.6 km (25.8 mi)
-**Location:** MS
-**Coordinates:** 34.8012, -89.8831
-**Gauge ID:** HHSM6
-**Status:** ✅ Active
+- **Distance:** 41.6 km (25.8 mi)
+- **Location:** MS
+- **Coordinates:** 34.8012, -89.8831
+- **Gauge ID:** HHSM6
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 247.32 ft  → steady (last 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 247.32 ft  → steady (last 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -711,21 +711,21 @@ get_river_conditions({
 
 ## Coldwater River at Arkabutla Dam
 
-**Distance:** 44.2 km (27.4 mi)
-**Location:** MS
-**Coordinates:** 34.7572, -90.1244
-**Gauge ID:** ARKM6
-**Status:** ✅ Active
+- **Distance:** 44.2 km (27.4 mi)
+- **Location:** MS
+- **Coordinates:** 34.7572, -90.1244
+- **Gauge ID:** ARKM6
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 205.49 ft  ↗ rising (+0.1 ft / 6h)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 205.49 ft  ↗ rising (+0.1 ft / 6h)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Minor Flood:** 238.3 ft
-**Moderate Flood:** 240.0 ft
-**Major Flood:** 244.0 ft
+- **Minor Flood:** 238.3 ft
+- **Moderate Flood:** 240.0 ft
+- **Major Flood:** 244.0 ft
 
 ### Recent Historic Crests
 - **2019:** 238.59 ft
@@ -746,16 +746,16 @@ get_river_conditions({
 
 ## Tyronza River near Twist
 
-**Distance:** 45.6 km (28.3 mi)
-**Location:** AR
-**Coordinates:** 35.3747, -90.4683
-**Gauge ID:** TWGA4
-**Status:** ✅ Active
+- **Distance:** 45.6 km (28.3 mi)
+- **Location:** AR
+- **Coordinates:** 35.3747, -90.4683
+- **Gauge ID:** TWGA4
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 11.91 ft  ↘ falling (-1.4 ft / 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 11.91 ft  ↘ falling (-1.4 ft / 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -767,31 +767,31 @@ get_river_conditions({
 
 ## Wolf River at Rossville
 
-**Distance:** 47.4 km (29.5 mi)
-**Location:** TN
-**Coordinates:** 35.0542, -89.5408
-**Gauge ID:** ROST1
-**Status:** ✅ Active
+- **Distance:** 47.4 km (29.5 mi)
+- **Location:** TN
+- **Coordinates:** 35.0542, -89.5408
+- **Gauge ID:** ROST1
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 2.69 ft  → steady (last 6h)
-**Flow Rate:** 0.43 kcfs (430 cfs)
-**Flood Category:** ✅ NO FLOODING
+- **Observed:** Dec 17, 2026, 9:00 PM
+- **River Stage:** 2.69 ft  → steady (last 6h)
+- **Flow Rate:** 0.43 kcfs (430 cfs)
+- **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
-**Action Stage:** 11.0 ft
-**Minor Flood:** 13.0 ft
-**Moderate Flood:** 14.0 ft
-**Major Flood:** 15.5 ft
+- **Action Stage:** 11.0 ft
+- **Minor Flood:** 13.0 ft
+- **Moderate Flood:** 14.0 ft
+- **Major Flood:** 15.5 ft
 
 **Current stage is 24% of action stage**
 
 ### Forecast
-**Valid Time:** Dec 18, 2026, 12:00 AM
-**Forecasted Stage:** 2.70 ft
-**Forecasted Flow:** 0.43 kcfs
-**Forecasted Category:** ✅ NO FLOODING
+- **Valid Time:** Dec 18, 2026, 12:00 AM
+- **Forecasted Stage:** 2.70 ft
+- **Forecasted Flow:** 0.43 kcfs
+- **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
 - **Dec 17, 2026, 12:00 PM:** 2.70 ft
@@ -841,16 +841,16 @@ get_river_conditions({
 
 ## St. Francis River at Parkin
 
-**Distance:** 48.3 km (30.0 mi)
-**Location:** AR
-**Coordinates:** 35.2731, -90.5592
-**Gauge ID:** PNGA4
-**Status:** ✅ Active
+- **Distance:** 48.3 km (30.0 mi)
+- **Location:** AR
+- **Coordinates:** 35.2731, -90.5592
+- **Gauge ID:** PNGA4
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 8.04 ft  ↘ falling (-0.8 ft / 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 8:00 PM
+- **River Stage:** 8.04 ft  ↘ falling (-0.8 ft / 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -859,16 +859,16 @@ get_river_conditions({
 
 ## Tyronza River near Tyronza
 
-**Distance:** 49.6 km (30.8 mi)
-**Location:** AR
-**Coordinates:** 35.5050, -90.3800
-**Gauge ID:** TYGA4
-**Status:** ✅ Active
+- **Distance:** 49.6 km (30.8 mi)
+- **Location:** AR
+- **Coordinates:** 35.5050, -90.3800
+- **Gauge ID:** TYGA4
+- **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 9.54 ft  ↘ falling (-0.7 ft / 6h)
-**Flood Category:** ⚪ no category published
+- **Observed:** Dec 17, 2026, 8:00 PM
+- **River Stage:** 9.54 ft  ↘ falling (-0.7 ft / 6h)
+- **Flood Category:** ⚪ no category published
 
 ### Flood Stages
 *NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*
@@ -878,6 +878,7 @@ get_river_conditions({
 
 ---
 *Data source: NOAA National Water Prediction Service (NWPS)*
+
 *River conditions are updated hourly. Always consult official sources for critical decisions.*
 ````
 
@@ -913,8 +914,8 @@ get_river_conditions({
 ````markdown
 # River Conditions Report
 
-**Location:** -3.1190, -60.0217
-**Source:** Open-Meteo Flood API (GloFAS v4, ~5 km model grid)
+- **Location:** -3.1190, -60.0217
+- **Source:** Open-Meteo Flood API (GloFAS v4, ~5 km model grid)
 
 ⚠️ Model-estimated river discharge — not gauge observations. No official flood-stage thresholds exist for this data; levels are shown relative to recent history and the forecast ensemble.
 
@@ -922,8 +923,8 @@ Nearest modeled river channel: ~6 km E of requested point
 
 ## Current Discharge
 
-**Discharge:** 54,449 m³/s (1,922,860 ft³/s)  → steady (last 6d)
-**vs. recent history:** near the recent average — 31-day mean 54,807 m³/s (1,935,491 ft³/s)
+- **Discharge:** 54,449 m³/s (1,922,860 ft³/s)  → steady (last 6d)
+- **vs. recent history:** near the recent average — 31-day mean 54,807 m³/s (1,935,491 ft³/s)
 
 ## Ensemble Forecast
 
@@ -941,6 +942,7 @@ Daily median with the p25–p75 ensemble band, in ft³/s, starting today. Member
 
 ---
 *River discharge data by Open-Meteo.com (CC-BY 4.0)*
+
 *Always consult official sources for flood-critical decisions.*
 ````
 
@@ -981,9 +983,9 @@ get_river_conditions({
 ````markdown
 # River Conditions Report
 
-**Location:** 53.9600, -1.0800
-**Search Radius:** 25 km (15.5 miles)
-**Source:** Environment Agency real-time river level gauges (observed, 15-minute)
+- **Location:** 53.9600, -1.0800
+- **Search Radius:** 25 km (15.5 miles)
+- **Source:** Environment Agency real-time river level gauges (observed, 15-minute)
 
 📊 **Found 45 river gauges**
 
@@ -1040,6 +1042,7 @@ The Environment Agency gives no river name for these stations, so this tool cann
 
 ---
 *this uses Environment Agency flood and river level data from the real-time data API (Beta)*
+
 *These are observed levels, not a forecast. The Environment Agency publishes no flood-stage categories on this API, so the typical range is a normal-conditions reference and not a flood threshold. Always consult official flood warnings for critical decisions.*
 ````
 
@@ -1080,9 +1083,9 @@ get_river_conditions({
 ````markdown
 # River Conditions Report
 
-**Location:** 43.6500, -79.3800
-**Search Radius:** 25 km (15.5 miles)
-**Source:** Environment and Climate Change Canada real-time hydrometric data (observed, 5-minute)
+- **Location:** 43.6500, -79.3800
+- **Search Radius:** 25 km (15.5 miles)
+- **Source:** Environment and Climate Change Canada real-time hydrometric data (observed, 5-minute)
 
 📊 **Found 11 ECCC hydrometric stations**
 
@@ -1117,10 +1120,12 @@ get_river_conditions({
 - **Observed:** 34 minutes ago
 
 *ECCC publishes readings, not flood thresholds: these levels are not banded. Each level is a height above that station's own reference datum (at some stations an elevation above sea level), not a water depth. Check your provincial river forecast centre for flood status.*
+
 *Note: 6 additional stations found within radius (showing nearest 5 only — use detail="full" for more)*
 
 ---
 *Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.*
+
 *This search uses the ECCC hydrometric network: river, lake and coastal stations in Canada, plus a few near its border. These are observed readings, not a forecast. Always consult official flood warnings for critical decisions.*
 ````
 

@@ -42,13 +42,14 @@ These could not be tested against this point. This is not an all-clear for them.
 ### G-AIRMETs
 
 **TURB-HI (turbulence at or above FL180)** — G-AIRMET TANGO, MOD
-**Altitude:** 18,000 ft (FL180)–25,000 ft (FL250)
-**Snapshot valid:** 2026-12-18 03:00Z
+
+- **Altitude:** 18,000 ft (FL180)–25,000 ft (FL250)
+- **Snapshot valid:** 2026-12-18 03:00Z
 
 ## TAF — New York/JF Kennedy Intl (KJFK)
 
-**Issued:** 2026-12-18 02:39Z
-**Valid:** 2026-12-18 03:00Z to 2026-12-19 06:00Z
+- **Issued:** 2026-12-18 02:39Z
+- **Valid:** 2026-12-18 03:00Z to 2026-12-19 06:00Z
 
 ```
 TAF KJFK 180239Z 1803/1906 24011KT P6SM FEW035 FEW250 FM180400 25008KT P6SM SCT250 FM180700 29006KT P6SM SCT250 FM181500 26008KT P6SM FEW035 FEW250 FM181900 27012KT P6SM FEW035 SCT070 FM190200 29011KT P6SM FEW250
@@ -186,25 +187,28 @@ These could not be tested against this point. This is not an all-clear for them.
 ### G-AIRMETs
 
 **LLWS (low-level wind shear)** — G-AIRMET TANGO
-**Snapshot valid:** 2026-12-18 03:00Z
-**Due to:** AIR SPEED LOSS OR GAIN OF 20KTS OR MORE BELOW 2000 FT AGL
+
+- **Snapshot valid:** 2026-12-18 03:00Z
+- **Due to:** AIR SPEED LOSS OR GAIN OF 20KTS OR MORE BELOW 2000 FT AGL
 
 **TURB-LO (turbulence below FL180)** — G-AIRMET TANGO, MOD
-**Altitude:** surface–18,000 ft (FL180)
-**Snapshot valid:** 2026-12-18 03:00Z
-**Due to:** MTN WAVE
+
+- **Altitude:** surface–18,000 ft (FL180)
+- **Snapshot valid:** 2026-12-18 03:00Z
+- **Due to:** MTN WAVE
 
 **TURB-HI (turbulence at or above FL180)** — G-AIRMET TANGO, MOD
-**Altitude:** 24,000 ft (FL240)–38,000 ft (FL380)
-**Snapshot valid:** 2026-12-18 03:00Z
-**Due to:** MTN WAVE
+
+- **Altitude:** 24,000 ft (FL240)–38,000 ft (FL380)
+- **Snapshot valid:** 2026-12-18 03:00Z
+- **Due to:** MTN WAVE
 
 ## TAF — Buckley SFB (KBKF)
 
 *Nearest TAF airport to this point: KBKF, 11 nm E of this point.*
 
-**Issued:** 2026-12-18 02:30Z
-**Valid:** 2026-12-18 02:00Z to 2026-12-19 07:00Z
+- **Issued:** 2026-12-18 02:30Z
+- **Valid:** 2026-12-18 02:00Z to 2026-12-19 07:00Z
 
 ```
 TAF AMD KBKF 180230Z 1802/1907 31015G35KT 9999 SKC 520009 520901 QNH3012INS BECMG 1805/1806 VRB06KT 9999 SKC QNH3016INS TX06/1822Z TNM04/1814Z
