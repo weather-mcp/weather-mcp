@@ -145,7 +145,7 @@ function onEdge(point: Position, ring: Ring): boolean {
  * back over a corner, or two equal halves drawn in opposite directions. It is damaged, so it proves neither
  * where the warning applies nor where it does not. The slack is that of `onLine`, once for each triangle.
  */
-function hasNoArea(ring: Ring): boolean {
+export function hasNoArea(ring: Ring): boolean {
   let area = 0;
   let slack = 0;
   for (let index = 2; index < ring.length; index++) {
@@ -238,6 +238,29 @@ export function metAlertsAge(updated: string | undefined, nowMs: number): 'curre
   return nowMs - madeMs > METALERTS_MAX_AGE_MS ? 'old' : 'current';
 }
 
+/** An outline as both warning lists give it: the rings that could be read, and whether those are all of it. */
+export interface WarningOutline {
+  rings?: readonly Ring[];
+  outlineComplete?: boolean;
+}
+
+/**
+ * Where a warning is drawn: over the point (edges included), away from it, or `uncertain` when it is not drawn
+ * over the point but a part of its outline is missing or damaged, so that it may apply there (G8).
+ *
+ * No outline that is read here is near 180 degrees, so the plain ring test is enough (G205).
+ */
+export function placeOf(
+  { rings = [], outlineComplete }: WarningOutline,
+  latitude: number,
+  longitude: number
+): 'over' | 'uncertain' | 'elsewhere' {
+  if (pointInAnyRing(latitude, longitude, rings) || rings.some(ring => onEdge([latitude, longitude], ring))) {
+    return 'over';
+  }
+  return outlineComplete === true ? 'elsewhere' : 'uncertain';
+}
+
 /** Whether the bounding box of a ring touches the box, edges included. */
 function touches(ring: Ring, box: MetAlertsBox): boolean {
   // `some`, not `Math.max(...)`: a long ring would overflow the call stack.
@@ -250,8 +273,6 @@ function touches(ring: Ring, box: MetAlertsBox): boolean {
 /**
  * The entries that matter for a point in the box of its place. An entry that is drawn whole and away
  * from the place is on the mainland or far off, and is in no group.
- *
- * Neither box is near 180 degrees, so the plain ring test is enough (G205).
  */
 export function groupMetAlerts(
   entries: readonly MetAlertsEntry[],
@@ -261,15 +282,9 @@ export function groupMetAlerts(
 ): MetAlertsGroups {
   const groups: MetAlertsGroups = { over: [], uncertain: [], around: [], ended: [] };
   for (const entry of entries) {
-    const over =
-      pointInAnyRing(latitude, longitude, entry.rings) || entry.rings.some(ring => onEdge([latitude, longitude], ring));
-    const where = over
-      ? 'over'
-      : !entry.outlineComplete
-        ? 'uncertain'
-        : entry.rings.some(ring => touches(ring, box))
-          ? 'around'
-          : undefined;
+    const drawn = placeOf(entry, latitude, longitude);
+    const where =
+      drawn !== 'elsewhere' ? drawn : entry.rings.some(ring => touches(ring, box)) ? 'around' : undefined;
     if (where !== undefined) {
       groups[entry.state === 'inForce' ? where : 'ended'].push(entry);
     }

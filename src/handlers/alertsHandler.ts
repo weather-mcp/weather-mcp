@@ -81,7 +81,7 @@ import {
   isMeteoAlarmNonWarning,
   MeteoAlarmRequestError
 } from '../services/meteoalarm.js';
-import type { MeteoAlarmCountryFeed } from '../types/meteoalarm.js';
+import type { MeteoAlarmCountryFeed, MeteoAlarmWarning } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
@@ -123,7 +123,7 @@ import {
   type OverseasPlace
 } from '../utils/meteoAlarmArea.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
-import { groupMetAlerts, metAlertsAge, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
+import { groupMetAlerts, metAlertsAge, placeOf, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
@@ -366,7 +366,8 @@ export async function handleGetAlerts(
       countryCode,
       active_only,
       detail,
-      environmentAgencyService
+      environmentAgencyService,
+      countryCode === 'no' ? metAlertsService : undefined
     );
   }
 
@@ -982,6 +983,127 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
 }
 
 /**
+ * One MeteoAlarm warning. `areaUncertain` is set only where the warnings are matched to the point: the outline is
+ * missing or damaged, so the warning stands with those for the point and says why.
+ */
+function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaUncertain = false): string {
+  const colour = singleLineText(warning.colour);
+  const severity = singleLineText(warning.severity);
+  const colourSuffix = colour
+    ? ` — ${capitalize(colour)}${severity ? ` (${severity})` : ''}`
+    : '';
+  let output = `${capSeverityEmoji(warning.severity)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
+  output += `\n---\n`;
+
+  const headline = singleLineText(warning.headline);
+  if (headline) {
+    output += `**Headline:** ${headline}\n`;
+  }
+  output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${singleLineText(warning.urgency) ?? 'Unknown'} | **Certainty:** ${singleLineText(warning.certainty) ?? 'Unknown'}\n`;
+  const areas = singleLineList(warning.areaDesc);
+  if (areas.length > 0) {
+    output += `**Area:** ${areas.join('; ')}\n`;
+  }
+  if (areaUncertain) {
+    output += `**Area note:** no usable area published; it may apply to your point\n`;
+  }
+  // The issue time is always shown — a MeteoAlarm licence term.
+  output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
+  const onset = formatPublishedTime(warning.onset);
+  if (onset) {
+    output += `**Onset:** ${onset}\n`;
+  }
+  const expires = formatPublishedTime(warning.expires);
+  if (expires) {
+    output += `**Expires:** ${expires}\n`;
+  }
+
+  // CAP text renders verbatim (licence term): description at full only,
+  // instruction at standard+full — the NOAA detail contract.
+  if (detail === 'full' && hasText(warning.description)) {
+    output += `\n**Description:**\n${fenceRawText(warning.description)}\n`;
+  }
+  if (hasText(warning.instruction)) {
+    output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
+  }
+  const senderName = singleLineText(warning.senderName);
+  if (senderName) {
+    output += `\n**Sender:** ${senderName}\n`;
+  }
+  output += `\n`;
+  return output;
+}
+
+/** The blocks of one list of MeteoAlarm warnings up to the limit of `detail`, then the line on the rest. */
+function meteoAlarmBlocks(
+  warnings: readonly MeteoAlarmWarning[],
+  detail: Detail,
+  uncertain?: ReadonlySet<MeteoAlarmWarning>
+): string {
+  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+  const remainder = warnings.slice(cap);
+  return (
+    warnings.slice(0, cap).map(warning => meteoAlarmBlock(warning, detail, uncertain?.has(warning))).join('') +
+    (remainder.length > 0
+      ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
+      : '')
+  );
+}
+
+/** Under the heading of an answer that puts the warnings for the point first (Norway). */
+function matchedCoverageNote(countryName: string): string {
+  return (
+    `**Coverage note:** All warnings in MeteoAlarm's list for ${countryName} are included, those for your point first. ` +
+    'They are matched by the areas that the warning services draw. These areas are rough, and coastal warnings are ' +
+    'drawn only along the shore, so a warning beside your point can matter too. Avalanche warnings come from NVE ' +
+    '(https://www.varsom.no); none was seen in this list in an earlier check.\n\n'
+  );
+}
+
+/**
+ * MeteoAlarm's warnings in two groups: those for the point, then those elsewhere in the country. The first has
+ * the warnings drawn over the point and those whose area is not known, which may apply there (G8).
+ *
+ * **Nothing that the one list showed is lost.** `sorted` is in the order of that list and a split keeps it, so a
+ * warning among its first ten is among the first ten of its own group. Each group therefore has the whole
+ * display limit for itself, and its own line on the rest.
+ */
+function pointGroups(
+  sorted: readonly MeteoAlarmWarning[],
+  { latitude, longitude }: ResolvedLocation,
+  countryName: string,
+  detail: Detail
+): { forPoint: string; elsewhere: string } {
+  const forPoint: MeteoAlarmWarning[] = [];
+  const elsewhere: MeteoAlarmWarning[] = [];
+  const uncertain = new Set<MeteoAlarmWarning>();
+  for (const warning of sorted) {
+    const place = placeOf(warning, latitude, longitude);
+    (place === 'elsewhere' ? elsewhere : forPoint).push(warning);
+    if (place === 'uncertain') {
+      uncertain.add(warning);
+    }
+  }
+
+  const blocks = (group: readonly MeteoAlarmWarning[]): string =>
+    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, uncertain);
+  let first = forPoint.length > 0
+    ? `**For your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`
+    : `**For your point: none drawn over it. This is not an all-clear.** The warnings below are elsewhere in ${countryName}, and one beside your point can matter too.\n\n`;
+  if (uncertain.size > 0) {
+    first += uncertain.size === 1
+      ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
+      : `*${uncertain.size} of them have no usable area published, so they may apply to your point.*\n\n`;
+  }
+  return {
+    forPoint: first + blocks(forPoint),
+    elsewhere: elsewhere.length > 0
+      ? `**Elsewhere in ${countryName}: ${elsewhere.length}** (${metAlertsColourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
+      : ''
+  };
+}
+
+/**
  * MeteoAlarm (Europe) renderer — CAP-shaped, so visually close to the NOAA
  * blocks. Licence terms honoured here: CAP text verbatim, the issue time
  * always shown, EUMETNET – MeteoAlarm + national service attribution.
@@ -1014,6 +1136,9 @@ function issuedRangeLine(warnings: ReadonlyArray<{ sent?: string }>): string {
  * At a place that the feed is not seen to serve (the Golan Heights, Malta; `unservedAlertPlaces.ts`) the
  * plain ✅ gives way to a not-an-all-clear line with the reason. An empty answer with an unreadable entry or
  * from a short list keeps its own text, and the reason follows it. Warnings in force are listed as usual.
+ *
+ * With `metAlertsService` (passed for `no` only) the warnings for the point come first (`pointGroups`). Every
+ * warning of the country stays in the answer.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1021,7 +1146,8 @@ async function handleMeteoAlarmAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
-  environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>
+  environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>,
+  metAlertsService?: Pick<MetAlertsService, 'getWarnings'>
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1066,6 +1192,8 @@ async function handleMeteoAlarmAlerts(
   if (floods !== undefined) {
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
     output += `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
+  } else if (metAlertsService) {
+    output += `\n${matchedCoverageNote(countryName)}`;
   } else {
     output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${place}.\n\n`;
   }
@@ -1113,6 +1241,7 @@ async function handleMeteoAlarmAlerts(
 
     // The highest awareness colour first, then CAP severity, then expiry (`compareByColourThenSeverity`).
     const sorted = [...listed].sort(compareByColourThenSeverity);
+    const groups = metAlertsService ? pointGroups(sorted, resolved, countryName, detail) : undefined;
 
     if (detail === 'summary') {
       // Counts by severity and colour only, each in its own order.
@@ -1137,59 +1266,10 @@ async function handleMeteoAlarmAlerts(
           .join(' | ')}\n`;
       }
       output += issuedRangeLine(listed);
+      output += groups ? `\n${groups.forPoint}${groups.elsewhere}`.replace(/\n$/, '') : '';
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
-      const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const shown = sorted.slice(0, cap);
-      const remainder = sorted.slice(cap);
-
-      for (const warning of shown) {
-        const colour = singleLineText(warning.colour);
-        const severity = singleLineText(warning.severity);
-        const colourSuffix = colour
-          ? ` — ${capitalize(colour)}${severity ? ` (${severity})` : ''}`
-          : '';
-        output += `${capSeverityEmoji(warning.severity)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
-        output += `\n---\n`;
-
-        const headline = singleLineText(warning.headline);
-        if (headline) {
-          output += `**Headline:** ${headline}\n`;
-        }
-        output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${singleLineText(warning.urgency) ?? 'Unknown'} | **Certainty:** ${singleLineText(warning.certainty) ?? 'Unknown'}\n`;
-        const areas = singleLineList(warning.areaDesc);
-        if (areas.length > 0) {
-          output += `**Area:** ${areas.join('; ')}\n`;
-        }
-        // The issue time is always shown — a MeteoAlarm licence term.
-        output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
-        const onset = formatPublishedTime(warning.onset);
-        if (onset) {
-          output += `**Onset:** ${onset}\n`;
-        }
-        const expires = formatPublishedTime(warning.expires);
-        if (expires) {
-          output += `**Expires:** ${expires}\n`;
-        }
-
-        // CAP text renders verbatim (licence term): description at full only,
-        // instruction at standard+full — the NOAA detail contract.
-        if (detail === 'full' && hasText(warning.description)) {
-          output += `\n**Description:**\n${fenceRawText(warning.description)}\n`;
-        }
-        if (hasText(warning.instruction)) {
-          output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
-        }
-        const senderName = singleLineText(warning.senderName);
-        if (senderName) {
-          output += `\n**Sender:** ${senderName}\n`;
-        }
-        output += `\n`;
-      }
-
-      if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder));
-      }
+      output += groups ? groups.forPoint + groups.elsewhere : meteoAlarmBlocks(sorted, detail);
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
       }
@@ -1262,10 +1342,11 @@ function metAlertsTitle(entry: MetAlertsEntry): string {
   ].filter(Boolean).join(', ') + mark;
 }
 
-/** "Orange: 1 | Yellow: 2", in the order of the list. */
-function metAlertsColourCounts(entries: readonly MetAlertsEntry[]): string {
+/** "Orange: 1 | Yellow: 2", in the order of the list. MeteoAlarm's colour is text from the feed. */
+function metAlertsColourCounts(entries: ReadonlyArray<{ colour?: string }>): string {
   const counts = new Map<string, number>();
-  for (const { colour } of entries) {
+  for (const entry of entries) {
+    const colour = singleLineText(entry.colour);
     const label = colour ? capitalize(colour) : 'Unknown';
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }

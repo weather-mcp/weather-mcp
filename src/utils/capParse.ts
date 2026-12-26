@@ -1398,9 +1398,25 @@ function parseParameterArray(value: unknown): CapAlertParameter[] {
   }));
 }
 
-function parseAreaArray(value: unknown): CapAlertArea[] {
+/**
+ * With `keepUnusable`, an area that is no element with content stays as `{ polygon: [] }`, and a polygon that has
+ * no plain text (an attribute, a child) stays as `''`. A reader that says where a warning does *not* apply
+ * needs to see that a part of the area is missing (G8). Without it both are left out.
+ */
+function parseAreaArray(value: unknown, keepUnusable: boolean): CapAlertArea[] {
   if (!Array.isArray(value)) {
     return [];
+  }
+  if (keepUnusable) {
+    return value.map((node: unknown) =>
+      isPlainObject(node)
+        ? {
+            areaDesc: asString(node.areaDesc),
+            polygon: Array.isArray(node.polygon) ? node.polygon.map(text => asString(text) ?? '') : [],
+            geocode: node.geocode
+          }
+        : { polygon: [] }
+    );
   }
   return value.filter(isPlainObject).map(node => ({
     areaDesc: asString(node.areaDesc),
@@ -1418,7 +1434,7 @@ function presentText(value: unknown): string | undefined {
   return value === undefined || typeof value === 'string' ? value : '';
 }
 
-function parseInfo(node: RawRecord): CapAlertInfo {
+function parseInfo(node: RawRecord, keepUnusableAreas: boolean): CapAlertInfo {
   return {
     language: asString(node.language),
     event: asString(node.event),
@@ -1435,15 +1451,15 @@ function parseInfo(node: RawRecord): CapAlertInfo {
     instruction: asString(node.instruction),
     web: asString(node.web),
     parameter: parseParameterArray(node.parameter),
-    area: parseAreaArray(node.area)
+    area: parseAreaArray(node.area, keepUnusableAreas)
   };
 }
 
-function parseInfoArray(value: unknown): CapAlertInfo[] {
+function parseInfoArray(value: unknown, keepUnusableAreas: boolean): CapAlertInfo[] {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.filter(isPlainObject).map(parseInfo);
+  return value.filter(isPlainObject).map(node => parseInfo(node, keepUnusableAreas));
 }
 
 /** The one text of an element that has attributes or is repeated, or `''` when there is none. */
@@ -1561,9 +1577,10 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * had zero, one, or many. `status` is read by `statusText`: absent only when
  * the element is absent. A `status`, `msgType`, `expires` or `responseType` that
  * CDATA splits is read as unreadable, and a split `references` or `sent` makes the message name no other
- * (`withoutSplitValues`).
+ * (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
+ * (`parseAreaArray`); MeteoAlarm's short list sets it for a country whose outlines are read.
  */
-export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
+export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
@@ -1582,7 +1599,7 @@ export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocume
     msgType: asString(alert.msgType),
     scope: asString(alert.scope),
     references: asString(alert.references),
-    info: parseInfoArray(alert.info)
+    info: parseInfoArray(alert.info, keepUnusableAreas)
   };
 }
 

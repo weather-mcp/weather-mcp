@@ -1,4 +1,5 @@
 import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
+import type { Ring } from '../utils/pointInPolygon.js';
 
 /**
  * Types for the MeteoAlarm country warning feeds
@@ -19,8 +20,9 @@ import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
 /** A single named area within a CAP `info` block. */
 export interface MeteoAlarmCapArea {
   areaDesc?: string;
-  /** EMMA_ID / WARNCELLID geocodes; some feeds also carry polygons. Unused in v1. */
+  /** EMMA_ID / WARNCELLID geocodes. Not read. */
   geocode?: unknown;
+  /** Text of `lat,lon` pairs, or a list of such texts. Read only for a country with `readsOutlines`. */
   polygon?: unknown;
 }
 
@@ -128,6 +130,16 @@ export interface MeteoAlarmWarning {
   /** Affected area descriptions (one per CAP `area` entry). */
   areaDesc: string[];
   sent?: string;
+  /**
+   * The outlines that could be read, `[lat, lon]`, one that encloses no area included. Present only for a
+   * country with `readsOutlines`, and so is `outlineComplete`.
+   */
+  rings?: readonly Ring[];
+  /**
+   * Whether every published area has an outline that could be used, and there is at least one. When it is not
+   * true, the warning may apply anywhere: a point outside the rings proves nothing (G8).
+   */
+  outlineComplete?: boolean;
 }
 
 /**
@@ -183,4 +195,10 @@ export interface MeteoAlarmCountryFeed {
    * country then names them. Name each page that is needed to see all warnings.
    */
   officialPages?: string;
+  /**
+   * The outlines of the warnings are read (`rings`), so the answer can put those for the point first. Set it only
+   * after a check that the country's feed publishes outlines and that they can be read. For Norway all 505
+   * recorded ones could be (2026-12-25). Outlines never leave a warning out.
+   */
+  readsOutlines?: true;
 }
