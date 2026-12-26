@@ -9142,6 +9142,8 @@ Revillagigedo (118 SMN-CONAGUA polygons), Isla del Coco (173 IMN documents), Tie
 south of 50° N, 16 % at 50-60°, 63 % at 60-64°, 91 % at 64-70°, over 99 % at 70-84°. Public alerts stay in the zones (501 of 503 areas in force), so an empty
 answer outside them is no all-clear: `src/utils/ecccForecastZones.ts`.
 
+**MeteoAlarm feeds that are empty for a long time (2026-12-25).** All 38 lists were read. 28 held a coloured warning that day. For Belgium, Cyprus, Denmark, Luxembourg, the Netherlands, North Macedonia, Romania, Serbia and Slovenia an archived list of 2026 held one. Only Malta's feed was never seen with a warning. The table with dates and links is in plan-meteoalarm-silent-feeds.
+
 **MeteoAlarm, NWS and IDEAM, extended 2026-12-25** (alert-coverage-leftovers, `8b7cf0e0`).
 
 | Place, code | What the source holds | ✅ |
@@ -12585,6 +12587,8 @@ Dominican Republic was not.
 
 **Evidence:** 2026-12-25, arctic-warnings. The 30-day list: 568 entries, 13 of them green, all `Update` with "This warning is cancelled" or "The warning is downgraded", one with `Severe`; no `Cancel`; `eventEndingTime` absent on 226. A gale warning for the sea area A5 went from yellow to green between 21:39 and 22:11 UTC. Relates to [G43], [G336], [G371], [G372].
 
+**The normal age of the list:** with our hold of 30 minutes, `lastChange` is normally under 31 minutes old, so over 3 hours means that the list is no longer renewed.
+
 **Status:** Active.
 
 ---
@@ -12635,6 +12639,34 @@ Dominican Republic was not.
 **Evidence:** 2026-12-25, ambiguous-place-names; diff review `codex-B1`.
 
 **Status:** active. Related: [G48], [G189].
+
+## G377 — Neither warning list for Norway is the whole country
+
+**Trigger:** reading warnings for Norway from one source, or giving an all-clear from one.
+
+**Rule:** read MeteoAlarm and MET Norway's MetAlerts together. Compare by CAP identifier, never by area name, and show an entry that has no identifier. A ✅ needs both lists.
+
+**Why:** MeteoAlarm can lack a warning that MET Norway issued. MetAlerts never has NVE's floods, and those can come without an outline.
+
+**Evidence:** 21 February 2025, 08:35 UTC: MeteoAlarm's short list lacked three ice warnings on land (Oslo, Hamar, Vardø). The full feed of that day is not archived.
+
+**Verify:** `tests/unit/alerts-norway-point.test.ts`, the "21 February 2025" rows.
+
+**Status:** active. Related: [G207], [G373].
+
+## G378 — A CAP parser can lose the evidence that an outline was incomplete
+
+**Trigger:** using parsed CAP areas to decide that a warning is elsewhere.
+
+**Rule:** keep the presence of unreadable areas and polygons, and of a `circle`, through the parse (`keepUnusableAreas`). Readable rings prove a match. A miss proves exclusion only when every published part was usable.
+
+**Why:** filtering out a bad polygon or area leaves a smaller outline that looks complete. A circle beside a polygon was ignored, so a warning whose circle held the point was listed as elsewhere.
+
+**Verify:** `tests/unit/meteoalarm-outlines.test.ts`.
+
+**Evidence:** 2026-12-25, norway-point-warnings: plan review `codex-R1`, diff review `codex-B2`.
+
+**Status:** active. Related: [G8], [G197].
 
 ## Graveyard
 

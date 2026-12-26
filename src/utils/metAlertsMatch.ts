@@ -14,16 +14,25 @@
  */
 
 import { capTestWord } from './capTestWord.js';
+import { capInstantMs } from './capTime.js';
 import { pointInAnyRing, type Ring } from './pointInPolygon.js';
 
 /** The most entries that are read. The 30-day list had 568; the list that is read had 21. */
 export const METALERTS_MAX_FEATURES = 5000;
+
+/**
+ * A list made longer ago than this is named as old. Normally it is less than about 31 minutes old: it is
+ * made up to 37 seconds before it is served (ten answers, 2026-12-25) and held here for 30 minutes at most.
+ */
+const METALERTS_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 export type MetAlertsColour = 'red' | 'orange' | 'yellow' | 'green';
 
 const COLOURS: readonly MetAlertsColour[] = ['red', 'orange', 'yellow', 'green'];
 
 export interface MetAlertsEntry {
+  /** The CAP identifier, as MeteoAlarm has it too. */
+  id?: string;
   title?: string;
   event?: string;
   area?: string;
@@ -40,9 +49,9 @@ export interface MetAlertsEntry {
   state: 'inForce' | 'ended' | 'test';
   /** In force by its level, although its type is `Cancel`. */
   sentAsCancel?: true;
-  /** The usable outer rings, `[lat, lon]`. */
+  /** The outer rings that could be read, `[lat, lon]`, one with no area included: a point on it still matches. */
   rings: readonly Ring[];
-  /** Whether every part of the outline could be used, and there was at least one. */
+  /** Whether every part of the outline could be used and encloses an area, and there was at least one. */
   outlineComplete: boolean;
 }
 
@@ -133,19 +142,23 @@ function onEdge(point: Position, ring: Ring): boolean {
   });
 }
 
-/** Whether all positions are on one line, so that the ring has no area. True for fewer than three places. */
-function isCollapsed(ring: Ring): boolean {
-  const first = ring[0];
-  let far = first;
-  let best = 0;
-  for (const point of ring) {
-    const distance = Math.abs(point[0] - first[0]) + Math.abs(point[1] - first[1]);
-    if (distance > best) {
-      best = distance;
-      far = point;
-    }
+/**
+ * Whether the ring encloses no area, but for rounding: all positions on one line, a ring that goes out and
+ * back over a corner, or two equal halves drawn in opposite directions. It is damaged, so it proves neither
+ * where the warning applies nor where it does not. The slack is that of `onLine`, once for each triangle.
+ */
+export function hasNoArea(ring: Ring): boolean {
+  let area = 0;
+  let slack = 0;
+  for (let index = 2; index < ring.length; index++) {
+    const [lat0, lon0] = ring[0];
+    const [a, b] = [ring[index - 1], ring[index]];
+    const [aLat, aLon, bLat, bLon] = [a[0] - lat0, a[1] - lon0, b[0] - lat0, b[1] - lon0];
+    const size = Math.max(...[lat0, lon0, ...a, ...b].map(Math.abs));
+    area += aLon * bLat - aLat * bLon;
+    slack += 4 * Number.EPSILON * size * (Math.abs(aLat) + Math.abs(aLon) + Math.abs(bLat) + Math.abs(bLon));
   }
-  return ring.every(point => onLine(point, first, far));
+  return Math.abs(area) <= slack;
 }
 
 /** One outer ring from GeoJSON's `[lon, lat]` to `[lat, lon]`; undefined when any position cannot be used. */
@@ -164,7 +177,7 @@ function readRing(value: unknown): Ring | undefined {
     }
     ring.push([lat, lon]);
   }
-  return isCollapsed(ring) ? undefined : ring;
+  return ring;
 }
 
 /** The outer rings only. A hole is not subtracted, which is the cautious side; none was seen. */
@@ -174,7 +187,7 @@ function readOutline(geometry: unknown): Pick<MetAlertsEntry, 'rings' | 'outline
     type === 'Polygon' ? [coordinates] : type === 'MultiPolygon' && Array.isArray(coordinates) ? coordinates : [];
   const outer = polygons.map(polygon => (Array.isArray(polygon) ? readRing(polygon[0]) : undefined));
   const rings = outer.filter((ring): ring is Ring => ring !== undefined);
-  return { rings, outlineComplete: rings.length > 0 && rings.length === outer.length };
+  return { rings, outlineComplete: rings.length > 0 && rings.length === outer.length && !rings.some(hasNoArea) };
 }
 
 function readEntry(value: unknown): MetAlertsEntry {
@@ -185,6 +198,7 @@ function readEntry(value: unknown): MetAlertsEntry {
   const colour = colourOf(properties);
   const state = stateOf(properties, colour);
   return {
+    id: text(properties.id),
     title: text(properties.title),
     event: text(properties.eventAwarenessName) ?? text(properties.event),
     area: text(properties.area),
@@ -215,8 +229,43 @@ export function readMetAlerts(body: unknown): MetAlertsList | undefined {
   };
 }
 
+/**
+ * Whether a list is still renewed, by the time at which it was made. A time ahead of this computer's clock is
+ * not old, because that clock may be wrong. Asked at each call and never kept with the list (G6).
+ */
+export function metAlertsAge(updated: string | undefined, nowMs: number): 'current' | 'old' | 'unknown' {
+  const madeMs = capInstantMs(updated);
+  if (madeMs === undefined) {
+    return 'unknown';
+  }
+  return nowMs - madeMs > METALERTS_MAX_AGE_MS ? 'old' : 'current';
+}
+
+/** An outline as both warning lists give it: the rings that could be read, and whether those are all of it. */
+export interface WarningOutline {
+  rings?: readonly Ring[];
+  outlineComplete?: boolean;
+}
+
+/**
+ * Where a warning is drawn: over the point (edges included), away from it, or `uncertain` when it is not drawn
+ * over the point but a part of its outline is missing or damaged, so that it may apply there (G8).
+ *
+ * No outline that is read here is near 180 degrees, so the plain ring test is enough (G205).
+ */
+export function placeOf(
+  { rings = [], outlineComplete }: WarningOutline,
+  latitude: number,
+  longitude: number
+): 'over' | 'uncertain' | 'elsewhere' {
+  if (pointInAnyRing(latitude, longitude, rings) || rings.some(ring => onEdge([latitude, longitude], ring))) {
+    return 'over';
+  }
+  return outlineComplete === true ? 'elsewhere' : 'uncertain';
+}
+
 /** Whether the bounding box of a ring touches the box, edges included. */
-function touches(ring: Ring, box: MetAlertsBox): boolean {
+export function touches(ring: Ring, box: MetAlertsBox): boolean {
   // `some`, not `Math.max(...)`: a long ring would overflow the call stack.
   return (
     ring.some(([lat]) => lat >= box.minLat) && ring.some(([lat]) => lat <= box.maxLat) &&
@@ -227,8 +276,6 @@ function touches(ring: Ring, box: MetAlertsBox): boolean {
 /**
  * The entries that matter for a point in the box of its place. An entry that is drawn whole and away
  * from the place is on the mainland or far off, and is in no group.
- *
- * Neither box is near 180 degrees, so the plain ring test is enough (G205).
  */
 export function groupMetAlerts(
   entries: readonly MetAlertsEntry[],
@@ -238,15 +285,9 @@ export function groupMetAlerts(
 ): MetAlertsGroups {
   const groups: MetAlertsGroups = { over: [], uncertain: [], around: [], ended: [] };
   for (const entry of entries) {
-    const over =
-      pointInAnyRing(latitude, longitude, entry.rings) || entry.rings.some(ring => onEdge([latitude, longitude], ring));
-    const where = over
-      ? 'over'
-      : !entry.outlineComplete
-        ? 'uncertain'
-        : entry.rings.some(ring => touches(ring, box))
-          ? 'around'
-          : undefined;
+    const drawn = placeOf(entry, latitude, longitude);
+    const where =
+      drawn !== 'elsewhere' ? drawn : entry.rings.some(ring => touches(ring, box)) ? 'around' : undefined;
     if (where !== undefined) {
       groups[entry.state === 'inForce' ? where : 'ended'].push(entry);
     }

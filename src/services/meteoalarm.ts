@@ -85,7 +85,7 @@ import {
   SKIPPED_EMPTY_BLOCK,
   type CapOtherBlock
 } from '../utils/capActiveFilter.js';
-import { MAX_DOCUMENT_BYTES, parseCapDocument } from '../utils/capParse.js';
+import { MAX_DOCUMENT_BYTES, MAX_RINGS_PER_WARNING, parseCapDocument, parseCapPolygon } from '../utils/capParse.js';
 import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
 import { capInstantMs } from '../utils/capTime.js';
 import {
@@ -97,6 +97,8 @@ import {
   type MeteoAlarmIndex,
   type MeteoAlarmListedDocument
 } from '../utils/meteoAlarmIndex.js';
+import { hasNoArea } from '../utils/metAlertsMatch.js';
+import type { Ring } from '../utils/pointInPolygon.js';
 import { sharedPull } from '../utils/sharedPull.js';
 import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
@@ -164,7 +166,7 @@ export const COUNTRY_FEEDS: Record<string, MeteoAlarmCountryFeed> = {
       'https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee (coast and North Sea)'
   },
   mk: { slug: 'republic-of-north-macedonia', name: 'North Macedonia' },
-  no: { slug: 'norway', name: 'Norway', service: 'MET Norway' },
+  no: { slug: 'norway', name: 'Norway', service: 'MET Norway', readsOutlines: true },
   pl: { slug: 'poland', name: 'Poland', service: 'IMGW-PIB' },
   pt: { slug: 'portugal', name: 'Portugal', service: 'IPMA' },
   ro: { slug: 'romania', name: 'Romania' },
@@ -318,9 +320,11 @@ export function filterActiveWarnings(warnings: MeteoAlarmWarning[], now: Date): 
  * Merge two copies of one CAP message: the first copy's record with the union
  * of both copies' `areaDesc`. Call it only for copies whose lifecycle fields,
  * level and event agree (`collapseAgreeingCopies` checks). It is local, not `mergeCapAreas`, because a
- * MeteoAlarm record carries no `polygons`. The union only adds areas the
+ * MeteoAlarm record holds its outlines in another form (`rings`, with `outlineComplete`), and only for a country
+ * with `readsOutlines`. The union only adds areas the
  * publisher stated, so the second half of a split message is never dropped.
- * Areas keep order, exact duplicates are dropped, and neither input is mutated.
+ * Areas keep order, exact duplicates are dropped, and neither input is mutated. The outlines are those of both
+ * copies, complete only when both are.
  */
 export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoAlarmWarning): MeteoAlarmWarning {
   const areaDesc = [...first.areaDesc];
@@ -329,7 +333,48 @@ export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoA
       areaDesc.push(area);
     }
   }
-  return { ...first, areaDesc };
+  return {
+    ...first,
+    areaDesc,
+    ...(first.rings || duplicate.rings
+      ? boundedOutline(
+          [...(first.rings ?? []), ...(duplicate.rings ?? [])],
+          first.outlineComplete === true && duplicate.outlineComplete === true
+        )
+      : {})
+  };
+}
+
+/** At most `MAX_RINGS_PER_WARNING` rings. When more came, the outline is not complete, so no ring is dropped in silence. */
+function boundedOutline(rings: readonly Ring[], complete: boolean): Pick<MeteoAlarmWarning, 'rings' | 'outlineComplete'> {
+  return { rings: rings.slice(0, MAX_RINGS_PER_WARNING), outlineComplete: complete && rings.length <= MAX_RINGS_PER_WARNING };
+}
+
+/**
+ * The outlines of the areas of one `info` block. A `polygon` is one text or a list of texts, in CAP's order
+ * `lat,lon`. An area with no polygon, one with a `circle` (which is not read), a polygon that cannot be read, or one that encloses no area makes the
+ * outline incomplete; every ring that can be read stays, because a point on it still matches.
+ */
+function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: boolean } {
+  const rings: Ring[] = [];
+  let complete = areas.length > 0;
+  for (const area of areas) {
+    const polygon = isPlainObject(area) ? area.polygon : undefined;
+    const texts: unknown[] = Array.isArray(polygon) ? polygon : [polygon];
+    complete &&= texts.length > 0 && !(isPlainObject(area) && hasCircle(area.circle));
+    for (const text of texts) {
+      const ring = typeof text === 'string' ? parseCapPolygon(text) : null;
+      complete &&= ring !== null && !hasNoArea(ring);
+      if (ring) {
+        rings.push(ring);
+      }
+    }
+  }
+  return { rings, complete };
+}
+
+function hasCircle(circle: unknown): boolean {
+  return circle !== undefined && circle !== null && !(Array.isArray(circle) && circle.length === 0);
 }
 
 /**
@@ -703,7 +748,7 @@ export class MeteoAlarmService {
       });
       throw new MeteoAlarmRequestError(SHAPE_TEXT, false);
     }
-    const parsed = parseFeed(data);
+    const parsed = parseFeed(data, feed.readsOutlines);
     if (parsed.unreadableCount > 0) {
       logger.warn('MeteoAlarm feed has warnings that could not be read', {
         country: countryCode,
@@ -794,6 +839,7 @@ export class MeteoAlarmService {
         const position = missing[next++];
         results[position] = await this.fetchDocument(
           wanted[position],
+          feed.readsOutlines,
           signal && { signal, timeout: Math.ceil(timeLeft()) }
         );
       }
@@ -896,6 +942,7 @@ export class MeteoAlarmService {
    */
   private async fetchDocument(
     document: MeteoAlarmListedDocument,
+    readsOutlines?: boolean,
     standIn?: { signal: AbortSignal; timeout: number }
   ): Promise<DocumentResult> {
     const { pathname, search } = new URL(document.url);
@@ -914,7 +961,7 @@ export class MeteoAlarmService {
       return error instanceof MeteoAlarmRequestError ? error.fault : 'unreachable';
     }
 
-    const record = readDocument(body);
+    const record = readDocument(body, readsOutlines);
     if (record === undefined) {
       return 'unusable';
     }
@@ -1134,15 +1181,16 @@ function unprovenEntries(record: MeteoAlarmWarning, document: MeteoAlarmListedDo
 /**
  * The one record of a CAP document, read with the rules of a JSON entry, or `undefined` when it gives none:
  * not XML, not a CAP alert, no identifier, or no `info`. A JSON feed may skip the
- * last two in silence; here the list named a warning, so the caller counts it once (G4).
+ * last two in silence; here the list named a warning, so the caller counts it once (G4). With `readsOutlines`
+ * the parser keeps a place for each area that it cannot read, so that the outline is known to be incomplete.
  */
-function readDocument(body: unknown): MeteoAlarmWarning | undefined {
+function readDocument(body: unknown, readsOutlines = false): MeteoAlarmWarning | undefined {
   if (typeof body !== 'string') {
     return undefined;
   }
   try {
-    const feed: unknown = { warnings: [{ alert: parseCapDocument(body, MAX_DOCUMENT_BYTES) }] };
-    return isMeteoAlarmFeed(feed) ? parseFeed(feed).warnings[0] : undefined;
+    const feed: unknown = { warnings: [{ alert: parseCapDocument(body, MAX_DOCUMENT_BYTES, readsOutlines) }] };
+    return isMeteoAlarmFeed(feed) ? parseFeed(feed, readsOutlines).warnings[0] : undefined;
   } catch {
     return undefined;
   }
@@ -1286,10 +1334,17 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * `filterActiveWarnings` retires, so it becomes a lifecycle-only record with
  * no area. It never renders: the filter drops every `Cancel`. Any other record gets no
  * status test here, only `presentText`; the filter owns `Actual`/`Test`/`Exercise`.
+ *
+ * `readsOutlines` is the country's setting: only then does a record get `rings` and `outlineComplete`, from the
+ * areas of the block that is shown.
  */
-function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
+function parseFeed(
+  data: MeteoAlarmFeedEnvelope,
+  readsOutlines = false
+): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
   const warnings: MeteoAlarmWarning[] = [];
   let unreadableCount = 0;
+  let overRingLimit = 0;
 
   for (const entry of data.warnings) {
     const alert = entry.alert;
@@ -1348,6 +1403,13 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       otherBlocks.push(SKIPPED_EMPTY_BLOCK);
     }
 
+    // Unvalidated like the rest: a list or an area of another kind must not fail the country.
+    const areas: unknown[] = Array.isArray(info.area) ? info.area : [];
+    const outline = readsOutlines ? readOutline(areas) : undefined;
+    if (outline && outline.rings.length > MAX_RINGS_PER_WARNING) {
+      overRingLimit++;
+    }
+
     warnings.push({
       identifier: alert.identifier,
       status: alert.msgType === 'Cancel' || hasContent(info) ? status : statusWithoutContent(status),
@@ -1369,12 +1431,21 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       senderName: info.senderName,
       ...(responseType !== undefined ? { responseType } : {}),
       ...(otherBlocks.length > 0 ? { otherBlocks } : {}),
-      areaDesc: (info.area ?? [])
-        .map(area => area.areaDesc)
+      areaDesc: areas
+        .map(area => (isPlainObject(area) ? area.areaDesc : undefined))
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),
-      sent
+      sent,
+      ...(outline ? boundedOutline(outline.rings, outline.complete) : {})
     });
   }
 
+  if (overRingLimit > 0) {
+    logger.warn('MeteoAlarm warnings with more outlines than the limit', {
+      service: 'MeteoAlarm',
+      count: overRingLimit,
+      maxRings: MAX_RINGS_PER_WARNING,
+      securityEvent: true
+    });
+  }
   return { warnings, unreadableCount };
 }

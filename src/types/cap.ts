@@ -51,6 +51,8 @@ export interface CapAlertArea {
   polygon?: string[];
   /** Geocodes (EMMA_ID, WARNCELLID, etc.). */
   geocode?: unknown;
+  /** Whatever the `circle` elements gave. Set only for a reader that keeps unusable areas; no reader matches it. */
+  circle?: unknown;
 }
 
 /** One key-value pair in a CAP alert's parameters (CAP `<parameter>` block). */

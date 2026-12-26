@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Norway: the warnings for your point come first.** `get_alerts` and the alerts section of `get_weather_summary` now compare the areas that the Norwegian warnings draw with your point. Those drawn over it come first, then every other warning in Norway. No warning is left out: one whose area is missing or cannot be read stands with those for your point and says so. When no warning is drawn over your point, the answer says that this is not an all-clear, because the areas are rough.
+- **Norway: MET Norway's own warning list is read as well.** The European list can lack a warning. On 21 February 2025 its short version lacked three ice warnings on land, one of them for Oslo. A warning that only MET Norway has is now shown in full when it is drawn over your point. The others are counted in one line with a link. No coordinate is sent, and no key is needed. If MET Norway's list does not arrive within 10 seconds, the European answer stands and says that a warning may be missing.
+
+### Changed
+
+- **Norway: longer answers, and fewer green checks.** The warnings for your point and those elsewhere each have the full display limit, so an answer can hold up to twice as many warnings. The ✅ now needs both lists: there is none when MET Norway's list has a warning for the mainland or its coast, or could not be read, was cut or is old. Other countries are not affected.
+
+### Fixed
+
+- **Svalbard and Jan Mayen: a warning with a damaged outline is always listed.** An outline that encloses no area could make a warning disappear when it lay away from the place. It is now listed as one that may apply to you.
+- **Svalbard and Jan Mayen: an old warning list is named as old.** MET Norway normally renews its list within minutes. When the list was made more than 3 hours ago, or does not say when it was made, the answer now says that newer warnings may be missing. The warnings in it are shown as before.
+- **With a `GOOGLE_WEATHER_API_KEY`: no ✅ in the Dominican Republic.** Google answers there that it has no alerts, but its own coverage page lists no weather alerts for the country. An empty list now says that it is not an all-clear, and names the national weather service, INDOMET. Alerts that Google does have are shown as before.
+
 ## [1.110.0] - 2026-12-25
 
 ### Added

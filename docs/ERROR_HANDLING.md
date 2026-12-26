@@ -887,7 +887,7 @@ omitted: wait expired`. No line carries a coordinate, a region or a request URL.
 there, read EUMETNET's MeteoAlarm country feed. The overseas places of France, the Netherlands and
 Norway (Réunion, Bonaire, Bouvet Island and others) do not read it: without a Google key they get a
 not-covered answer, which is not an error and not an all-clear. Svalbard and Jan Mayen read MET Norway's
-own list (see the next section). Each MeteoAlarm call retries a rate limit (429), a
+own list alone, and mainland Norway reads it beside MeteoAlarm (see the next section). Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
 either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
@@ -969,7 +969,7 @@ recognise. No error text is shown, and the result is not an error result. An ent
 that the server cannot read is named on its own line as not an all-clear. A MeteoAlarm failure
 still fails `get_alerts` with its message above, whatever the Environment Agency answered.
 
-### MET Norway Warning List (Svalbard and Jan Mayen) Errors
+### MET Norway Warning List Errors
 
 `get_alerts` for a point in Svalbard, on Jan Mayen or in the sea around them, and the alerts section of
 `get_weather_summary` there, read MET Norway's own list of warnings. A list that cannot be read is an
@@ -994,6 +994,21 @@ There is no retry, Google is not asked, a failure is not cached, and an older li
 place. Ask again in a few minutes, or open the page in the message. In the weather summary the alerts
 section has the same text, and the other sections are not affected.
 
+A list that MET Norway sends but no longer renews is not an error. When it was made more than 3 hours ago, or
+does not say when it was made, its warnings are shown and a line above the result says that newer ones may be
+missing.
+
+**Mainland Norway.** There the same list is read beside MeteoAlarm's, and MeteoAlarm's answer stands without
+it. So a list that cannot be read, or that has not come 10 seconds after both were asked for, is not an error
+result. The answer has this line above its result, and no ✅:
+
+```
+⚠️ *MET Norway's own list could not be read, so a warning that MeteoAlarm lacks may be missing here.*
+```
+
+The reason is not shown; the server logs it to stderr. A list that is cut or old is used, with its own line, and
+gives no ✅ either. A MeteoAlarm failure fails the call with its message above, whatever MET Norway answered.
+
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and
@@ -1002,7 +1017,8 @@ that NWS refused after a failed country lookup (see Invalid Point above). So doe
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
 all-clear, and it says so. So does a point in an overseas place of France, the Netherlands or Norway
 (not Svalbard or Jan Mayen, which read MET Norway's own list),
-where an empty answer is not an all-clear either. When a point with no known country is also
+where an empty answer is not an all-clear either. The same is true in the Dominican Republic, for which
+Google's coverage page lists no weather alerts. When a point with no known country is also
 within 41–84° N, 141–52° W, Environment Canada's marine zones are read as well and their section
 follows Google's answer; a failed marine read there is the failure line above, not an error result,
 and a Google failure still fails the call. No call is retried.

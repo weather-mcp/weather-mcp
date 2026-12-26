@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { groupMetAlerts, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
+import { groupMetAlerts, metAlertsAge, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
 import { metAlertsPlace } from '../../src/utils/meteoAlarmArea.js';
 import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 
@@ -132,6 +132,35 @@ describe('groupMetAlerts', () => {
     expect(Object.keys(at(SVALBARD, [78.0, 14], withGeometry({ type: 'Polygon', coordinates: [[[15, 78], [16, 78], [16, 79]]] })))).toEqual(['around']);
   });
 
+  const ring = (...positions: Array<[number, number]>): object => withGeometry({ type: 'Polygon', coordinates: [positions] });
+
+  it.each<[string, object]>([
+    ['out and back over a corner, away from the place', ring([14, 73], [15, 73], [15, 72], [15, 73], [14, 73])],
+    ['out and back over a corner, beside the point', ring([14, 78], [15, 78], [15, 79], [15, 78], [14, 78])],
+    ['the same with decimals', ring([14.1, 73.1], [15.3, 73.7], [15.7, 72.3], [15.3, 73.7], [14.1, 73.1])],
+    ['two equal halves in opposite directions', ring([14, 72], [15, 73], [15, 72], [14, 73], [14, 72])]
+  ])('a ring that encloses no area, %s: uncertain, never dropped', (_name, feature) => {
+    expect(at(SVALBARD, LONGYEARBYEN, feature)).toEqual({ uncertain: ['A4'] });
+  });
+
+  it('a point on a ring that encloses no area is over it', () => {
+    expect(at(SVALBARD, [78.5, 15], ring([14, 78], [15, 78], [15, 79], [15, 78], [14, 78]))).toEqual({ over: ['A4'] });
+    expect(at(SVALBARD, [78, 14.5], ring([14, 78], [15, 78], [16, 78], [14, 78]))).toEqual({ over: ['A4'] });
+  });
+
+  it('a very thin area is an area, drawn in either direction', () => {
+    expect(at(SVALBARD, LONGYEARBYEN, ring([14, 78], [16, 78], [15, 78.000001], [14, 78]))).toEqual({ around: ['A4'] });
+    expect(at(SVALBARD, LONGYEARBYEN, ring([14, 78], [15, 78.000001], [16, 78], [14, 78]))).toEqual({ around: ['A4'] });
+  });
+
+  it('the closing edge of a ring that does not repeat its first position is an edge', () => {
+    expect(at(SVALBARD, [78.3, 14.3], ring([14.1, 78.1], [16, 78], [14.7, 78.7]))).toEqual({ over: ['A4'] });
+  });
+
+  it('a point past the end of a north-south edge is not on it', () => {
+    expect(at(SVALBARD, [77.9, 15], ring([15, 78], [15, 79], [16, 79], [15, 78]))).toEqual({ around: ['A4'] });
+  });
+
   it('a null entry, and one with nothing in it, stay as uncertain warnings', () => {
     const groups = groupMetAlerts(read(null, 'text', {}), SVALBARD, ...LONGYEARBYEN);
     expect(groups.uncertain).toHaveLength(3);
@@ -152,6 +181,7 @@ describe('readMetAlerts', () => {
     const { rings, ...entry } = one(a4);
     expect(rings[0][0]).toEqual([80, 10]);
     expect(entry).toEqual({
+      id: '2.49.0.1.578.0.261225100000.0835_1_0',
       title: 'Gale Force, A4, 26 December 06:00 UTC to 26 December 22:00 UTC.',
       event: a4.properties.eventAwarenessName,
       area: 'A4',
@@ -226,6 +256,16 @@ describe('readMetAlerts', () => {
       updated: '2026-12-25T21:37:29+00:00'
     });
   });
+});
+
+it('metAlertsAge: old after 3 hours, and only a certain moment has an age', () => {
+  const made = Date.parse('2026-12-25T21:37:29Z');
+  const threeHours = 10_800_000;
+  const age = (now: number): string => metAlertsAge('2026-12-25T21:37:29+00:00', now);
+  expect([made - 3_600_000, made, made + threeHours, made + threeHours + 1].map(age)).toEqual(['current', 'current', 'current', 'old']);
+  expect([undefined, '', 'yesterday', '2026-12-25', '2026-12-25T21:37:29', '2026-02-30T00:00:00Z'].map(value => metAlertsAge(value, made))).toEqual(
+    Array.from({ length: 6 }, () => 'unknown')
+  );
 });
 
 describe('metAlertsPlace', () => {

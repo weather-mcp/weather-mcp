@@ -7,14 +7,14 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
-import type { MetAlertsService } from '../../src/services/metAlerts.js';
+import { MetAlertsService } from '../../src/services/metAlerts.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -141,6 +141,14 @@ async function summary(point: Point, sources: Fakes, args: Record<string, unknow
   return result.content[0].text;
 }
 
+// Tied to the time of the recorded list, 2026-12-25 21:39 UTC: more than 3 hours later the answer calls it old.
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-25T21:45:00Z'), toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('routing', () => {
   it.each(['no', 'sj', 'SJ '])('Longyearbyen with the code "%s": MET Norway only, with a Google key too', async country => {
     const sources = fakes([]);
@@ -163,10 +171,10 @@ describe('routing', () => {
   it.each<[string, Point, string]>([
     ['Tromsø', { latitude: 69.65, longitude: 18.96 }, 'no'],
     ['Oslo', { latitude: 59.91, longitude: 10.75 }, 'no']
-  ])('%s: MeteoAlarm as before, and the new service is not asked', async (_place, point, country) => {
+  ])('%s: MeteoAlarm as before, and a warning far at sea in the second list does not take the ✅ away', async (_place, point, country) => {
     const sources = fakes([a4]);
     expect(await ask(point, sources, { country })).toContain('✅ **No active weather alerts for Norway.**');
-    expect(sources.metAlerts.getWarnings).not.toHaveBeenCalled();
+    expect(sources.metAlerts.getWarnings).toHaveBeenCalledTimes(1);
   });
 
   it('Bouvet Island and Réunion: Google, as before', async () => {
@@ -225,6 +233,16 @@ describe('nothing in force', () => {
             FOOTER
         );
       }
+    });
+
+    it('says so too when a warning beside the point, or one with no usable outline, was read', async () => {
+      const cutHeadline = "⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n";
+      expect(await ask(LONGYEARBYEN, fakes([a4, ...remote(5000)]))).toBe(
+        svalbard(LONGYEARBYEN) + CUT + cutHeadline + AROUND + A4_LINE + '\n' + FOOTER
+      );
+      const uncertain = await ask(LONGYEARBYEN, fakes([{ ...a4, geometry: null }, ...remote(5000)]));
+      expect(uncertain).toContain(CUT + cutHeadline);
+      expect(uncertain).not.toContain('No active weather alert found');
     });
 
     it('a warning that was read is shown, with the line about the cut', async () => {
@@ -286,6 +304,7 @@ describe('warnings', () => {
     );
     expect(await ask(LONGYEARBYEN, sources)).toBe(
       svalbard(LONGYEARBYEN) +
+        "⚠️ *MET Norway's list does not say when it was made, so it may be old and newer warnings may be missing here.*\n\n" +
         '⚠️ **1 active warning for this point**\n\n🔴 **Weather warning** — Red\n\n---\n' +
         '**Severity:** Unknown | **Certainty:** Unknown\n\n' +
         FOOTER.replace(' List of 2026-12-25 21:39 (UTC).', '')
@@ -501,4 +520,77 @@ describe('a list that could not be read', () => {
 it('get_weather_summary at Longyearbyen has the section of get_alerts', async () => {
   const section = await ask(LONGYEARBYEN, fakes([a4, b4]), { args: { detail: 'standard' } });
   expect(await summary(LONGYEARBYEN, fakes([a4, b4]), { detail: 'standard' })).toContain(section.trim());
+});
+
+describe('a list that is no longer renewed', () => {
+  const MADE = '2026-12-25T21:39:10+00:00';
+  const THREE_HOURS = 3 * 60 * 60 * 1000;
+  const OLD =
+    "⚠️ *MET Norway's list was made at 2026-12-25 21:39 (UTC), more than 3 hours ago. It is normally renewed within minutes, so newer warnings may be missing here.*\n\n";
+  const UNKNOWN =
+    "⚠️ *MET Norway's list does not say when it was made, so it may be old and newer warnings may be missing here.*\n\n";
+  const withTime = (lastChange: unknown, features: unknown[] = []): Fakes => {
+    const sources = fakes([]);
+    sources.metAlerts.getWarnings = vi.fn(async () => readMetAlerts({ features, lastChange }));
+    return sources;
+  };
+
+  it('exactly 3 hours after it was made there is no line, and 1 ms later there is one, at every detail level', async () => {
+    for (const detail of DETAILS) {
+      vi.setSystemTime(Date.parse(MADE) + THREE_HOURS);
+      expect(await ask(LONGYEARBYEN, withTime(MADE), { args: { detail } }), detail).toBe(svalbard(LONGYEARBYEN) + NOT_ALL_CLEAR + FOOTER);
+      vi.setSystemTime(Date.parse(MADE) + THREE_HOURS + 1);
+      expect(await ask(LONGYEARBYEN, withTime(MADE), { args: { detail } }), detail).toBe(svalbard(LONGYEARBYEN) + OLD + NOT_ALL_CLEAR + FOOTER);
+    }
+    expect(await summary(LONGYEARBYEN, withTime(MADE))).toContain(OLD + NOT_ALL_CLEAR);
+  });
+
+  it('the warnings of an old list are shown', async () => {
+    vi.setSystemTime(Date.parse(MADE) + THREE_HOURS + 1);
+    expect(await ask(LONGYEARBYEN, withTime(MADE, [nordenskioldLand]))).toContain(
+      OLD + '⚠️ **1 active warning for this point**\n\n🟡 **Possiblity of very strong wind gusts** — Yellow (Severe)\n'
+    );
+  });
+
+  it.each([undefined, null, 'yesterday', '2026-12-25T21:39:10', 5])('the time %j names no moment: the list may be old', async lastChange => {
+    for (const detail of DETAILS) {
+      expect(await ask(LONGYEARBYEN, withTime(lastChange), { args: { detail } }), detail).toContain(svalbard(LONGYEARBYEN) + UNKNOWN + NOT_ALL_CLEAR);
+    }
+  });
+
+  it('a time one hour ahead of the clock is not old', async () => {
+    vi.setSystemTime(Date.parse(MADE) - 60 * 60 * 1000);
+    expect(await ask(LONGYEARBYEN, withTime(MADE))).toBe(svalbard(LONGYEARBYEN) + NOT_ALL_CLEAR + FOOTER);
+  });
+
+  it('a held list that MET Norway confirms with a 304 for more than 3 hours is named as old', async () => {
+    // The cache keeps a list for 1 hour and a 304 stores it again, so the clocks move in steps of 45 minutes.
+    const LIST_TIME = 'Fri, 25 Dec 2026 21:39:10 GMT';
+    const real = new MetAlertsService({ now: () => Date.now() });
+    const headers = { 'last-modified': LIST_TIME };
+    const get = vi
+      .fn<(url: string, config: unknown) => Promise<object>>(async () => ({ status: 304, data: '', headers }))
+      .mockResolvedValueOnce({ status: 200, data: { features: [], lastChange: MADE }, headers });
+    (real as unknown as { client: { get: typeof get } }).client = { get };
+    const sources = { ...fakes([]), metAlerts: real as unknown as Fakes['metAlerts'] };
+
+    const start = Date.parse(MADE);
+    let text = '';
+    for (const minutes of [0, 45, 90, 135, 180]) {
+      vi.setSystemTime(start + minutes * 60_000 + (minutes === 180 ? 1 : 0));
+      expect(text).not.toContain('more than 3 hours ago');
+      text = await ask(LONGYEARBYEN, sources);
+    }
+    expect(get.mock.calls.slice(1).map(call => call[1])).toEqual(
+      Array.from({ length: 4 }, () => ({ params: { lang: 'en' }, headers: { 'If-Modified-Since': LIST_TIME } }))
+    );
+    expect(text).toBe(svalbard(LONGYEARBYEN) + OLD + NOT_ALL_CLEAR + FOOTER);
+  });
+
+  it('a list both cut and old has both lines', async () => {
+    vi.setSystemTime(Date.parse(MADE) + THREE_HOURS + 1);
+    expect(await ask(LONGYEARBYEN, withTime(MADE, Array.from({ length: 5001 }, () => skagerrak)))).toContain(
+      "⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n" + OLD
+    );
+  });
 });
