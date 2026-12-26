@@ -376,6 +376,7 @@ const WARNING_FEEDS: readonly SourceProduct[] = [
 export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'acis.ts', state: 'none' },
   { file: 'archiveTableStore.ts', state: 'no-upstream' },
+  { file: 'avalancheForecast.ts', state: 'none' },
   { file: 'aviationWeather.ts', state: 'none' },
   { file: 'basemap.ts', state: 'none' },
   { file: 'blitzortung.ts', state: 'none' },
