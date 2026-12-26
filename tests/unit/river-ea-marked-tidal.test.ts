@@ -15,6 +15,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { splitUnnamedStations } from '../../src/utils/eaGauges.js';
 import { logger } from '../../src/utils/logger.js';
 import { textOf } from '../helpers/toolResult.js';
 
@@ -22,6 +23,7 @@ const NOW = Date.parse('2026-12-26T12:00:00Z');
 
 /** Positions around 52.5, -1.5. */
 const AT_17_5 = { lat: 52.6, long: -1.3 }; // 17.5 km (10.9 mi)
+const AT_23_7 = { lat: 52.5, long: -1.15 }; // 23.7 km (14.7 mi)
 /** `n` steps east of the query, about 0.68 km each, so that a larger n is farther. */
 const east = (n: number): { lat: number; long: number } => ({ lat: 52.5, long: -1.5 + n / 100 });
 
@@ -264,5 +266,278 @@ describe('a river gauge on a lake or a reservoir', () => {
     const text = await report([lake(name)]);
     expect(text).toContain('📊 **Found 1 river gauge**\n');
     expect(block(text, `${name} — Weir`)[2]).toMatch(/^- \*\*Level:\*\* 1\.50 m /);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stations with no river name and a level that the Agency marks as tidal
+// ---------------------------------------------------------------------------
+
+/** A station with no river name and, unless `measures` says otherwise, a level marked as tidal. */
+const marked = (id: string, at: Record<string, unknown>, measures: Measure[] = [measure('Tidal Level', 'mAOD', 2.38)], fields = {}): Sent =>
+  raw(id, measures, { label: `${id} quay`, ...at, ...fields });
+const other = (id: string, at: Record<string, unknown>, measures: Measure[] = [measure('Stage', 'm', 1.5)]): Sent =>
+  raw(id, measures, { label: `${id} pumps`, ...at });
+const tide = (id: string, at: Record<string, unknown>, measures: Measure[] = [measure('Tidal Level', 'mAOD', 1.93)]): Sent =>
+  raw(id, measures, { riverName: 'Tide', label: `${id} pier`, ...at });
+const borehole = (id: string, at: Record<string, unknown>): Sent =>
+  raw(id, [measure('Groundwater', 'mAOD', 34.11)], { riverName: 'Groundwater Level', label: id, ...at });
+const river = (id: string, at: Record<string, unknown>): Sent => raw(id, [measure('Stage', 'm', 2)], { riverName: `River ${id}`, label: id, ...at });
+
+const stationLines = (text: string): string[] => text.split('\n').filter((line) => line.startsWith('- **Station'));
+const printedIds = (text: string): string[] => stationLines(text).map((line) => /^- \*\*Station (\S+):/.exec(line)?.[1] ?? '?');
+const notes = (text: string): string[] => text.split('\n').filter((line) => line.startsWith('*Note: '));
+/** The paragraph after the heading of the section. */
+const opening = (text: string): string => {
+  const paragraphs = text.split('\n\n');
+  return paragraphs[paragraphs.indexOf(HEADING) + 1];
+};
+/** The answer from its source line to the line before the credits. */
+const body = (text: string): string => text.slice(text.indexOf('**Source:**'), text.indexOf('\n---\n'));
+
+const HEADING = '## Level stations with no river name';
+const WATER_SOURCE = '**Source:** Environment Agency water level observations';
+const RIVER_SOURCE = '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)';
+const GLOFAS =
+  'Try a larger `radius`, or use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.';
+const NOT_ALL_CLEAR = `This is not an all-clear: rivers here may be in flood. ${GLOFAS}`;
+const NO_NAME =
+  'The Environment Agency gives no river name for these stations, so this tool cannot say which water each one measures, and no level here is given as a river level.';
+const T = 'A level marked as tidal can rise and fall with the tide.';
+const NO_RANGE = 'No level here is compared with a typical range, so none of them shows whether there is a flood.';
+const BESIDE = 'One can stand beside a gauge listed above and measure from a different zero.';
+const PLACES = 'Some are at pumping stations, boreholes, reservoirs or the coast.';
+const PLACES_BESIDE =
+  'Some are at pumping stations, boreholes, reservoirs or the coast, and one can stand beside a gauge listed above and measure from a different zero.';
+const FOR_OTHERS = 'For other stations the water body is not stated. No level here is given as a river level.';
+
+describe('two stations at Leith, marked as tidal, with no river gauge', () => {
+  const leith = [
+    marked('E70124', AT_17_5, [measure('Tidal Level', 'm', 5.28, 43)], { label: 'Leith' }),
+    marked('E70839', AT_17_5, [measure('Tidal Level', 'mAOD', 2.38, 43)], { label: 'Leith' })
+  ];
+
+  it.each([['metric', '5.28 m', '2.38 m'], ['imperial', '17.32 ft', '7.81 ft']])('lists both levels, in %s', async (units, first, second) => {
+    const { service, detailRefs } = serviceFor(leith);
+    const text = await ask(service, { units });
+    expect(body(text)).toBe(
+      [
+        WATER_SOURCE,
+        '**No gauge with a river name was found within 25 km, but 2 level stations without one report a level.**',
+        HEADING,
+        `${NO_NAME} ${T} ${NO_RANGE}`,
+        `- **Station E70124:** Leith, 17.5 km (10.9 mi) away. Level marked as tidal ${first} (zero point not stated; may not be the water depth), water body not stated, observed 43 minutes ago.\n` +
+          `- **Station E70839:** Leith, 17.5 km (10.9 mi) away. Level marked as tidal ${second} ${AOD}, water body not stated, observed 43 minutes ago.`,
+        `${NOT_ALL_CLEAR}\n`
+      ].join('\n\n')
+    );
+    expect(text).not.toMatch(/Found|✅/);
+    expect(detailRefs()).toEqual([]);
+  });
+});
+
+describe('which level marked as tidal is listed', () => {
+  /** The listed level of a station beside a control that is always listed. */
+  const listedOf = async (measures: Measure[], fields = {}): Promise<string | undefined> => {
+    const text = await report([marked('X', AT_17_5, measures, fields), other('CONTROL', AT_23_7)]);
+    expect(printedIds(text)).toContain('CONTROL');
+    return stationLines(text).find((line) => line.startsWith('- **Station X:**'))?.replace(/^.* away\. /, '');
+  };
+
+  it.each([
+    ['m', '2.00 m (zero point not stated; may not be the water depth)'],
+    ['mASD', "2.00 m above the gauge datum (the gauge's own zero; may not be the water depth)"],
+    ['mAOD', `2.00 m ${AOD}`]
+  ])('is one in %s', async (unitName, shown) => {
+    expect(await listedOf([measure('Tidal Level', unitName, 2)])).toBe(
+      `Level marked as tidal ${shown}, water body not stated, observed 5 minutes ago.`
+    );
+  });
+
+  it('is one at most 360 minutes old', async () => {
+    expect(await listedOf([measure('Tidal Level', 'm', 2, 360)])).toMatch(/^Level marked as tidal 2\.00 m /);
+    expect(await listedOf([measure('Tidal Level', 'm', 2, 361)])).toBeUndefined();
+  });
+
+  it.each([
+    ['in mm', [measure('Tidal Level', 'mm', 2)]],
+    ['in m3/s', [measure('Tidal Level', 'm3/s', 2)]],
+    ['in another case', [measure('Tidal level', 'm', 2)]],
+    ['of a Stage beside a silent tidal measure', [measure('Stage', 'm', 2), silent('Tidal Level', 'm')]],
+    ['of a Stage beside a tidal measure in another unit', [measure('Stage', 'm', 2), measure('Tidal Level', 'mm', 2)]],
+    ['beside a reservoir measure', [measure('Tidal Level', 'm', 2), silent('Reservoir Level', 'm')]],
+    ['beside a sump measure', [measure('Tidal Level', 'm', 2), silent('Sump Level', 'm')]],
+    ['beside a groundwater measure', [measure('Tidal Level', 'm', 2), silent('Groundwater', 'm')]]
+  ])('is never one %s', async (_name, measures) => {
+    expect(await listedOf(measures)).toBeUndefined();
+  });
+
+  it('is the tidal one beside a Stage that comes first in the order', async () => {
+    expect(await listedOf([measure('Stage', 'm', 9), measure('Tidal Level', 'mAOD', 2)])).toMatch(/^Level marked as tidal 2\.00 m above Ordnance/);
+  });
+
+  it('says that a first reading is left out', async () => {
+    expect(await listedOf([measure('Tidal Level', 'm', 5000), measure('Tidal Level', 'mAOD', 2)])).toBe(
+      `Level marked as tidal 2.00 m ${AOD}, water body not stated, observed 5 minutes ago. ` +
+        'A reading that this tool would use first is not shown, because its date or value cannot be right.'
+    );
+  });
+
+  it('is never one at a station whose river name cannot be read', () => {
+    // Through the pure function: the service drops such a station from its list.
+    const sent = [marked('BAD', {}, undefined, { riverName: {} }), marked('GOOD', {})];
+    const readings = new Map(sent.flatMap((entry) => entry.readings).map(({ measure: id, ...reading }) => [id, reading]));
+    const split = splitUnnamedStations(sent.map(({ station }) => ({ station, distanceKm: 1 })), readings, new Date(NOW));
+    expect(split.listed.map(({ station }) => station.notation)).toEqual(['GOOD']);
+    expect(split.notListed.map(({ station }) => station.notation)).toEqual(['BAD']);
+  });
+});
+
+describe('a record that is the difference between two gauges', () => {
+  const level = [measure('Tidal Level', 'm', 0.017)];
+  const LEFT = (name: string) =>
+    `*Note: 1 more level station within 25 km has no river name and is not listed. It is ${name}, 17.5 km (10.9 mi) away. This tool found no current stage reading for it that it can show.*`;
+
+  it.each([
+    ['the notation', 'DIFF_1', {}],
+    ['the station reference only', '0001', { stationReference: 'DIFF_1' }],
+    ['lower case', 'diff_1', {}]
+  ])('has no line by %s, and stays in the counts', async (_name, id, fields) => {
+    const alone = await report([marked(id, AT_17_5, level, fields)]);
+    expect(stationLines(alone)).toEqual([]);
+    expect(alone).toContain('1 Environment Agency monitoring station was found nearby, but it does not publish a river name');
+    expect(alone).toContain('That is an absence of river gauging, not an all-clear.');
+    const text = await report([marked(id, AT_17_5, level, fields), other('S', AT_23_7, [silent('Stage', 'm')])]);
+    expect(text).toContain('2 level stations were found, 1 of them marked as tidal.');
+    expect(text).not.toContain('0.02 m');
+  });
+
+  it('has no line for a Stage either', async () => {
+    const text = await report([other('DIFF_1', AT_17_5), marked('E1', AT_23_7)]);
+    expect(printedIds(text)).toEqual(['E1']);
+    expect(notes(text)).toEqual([LEFT('DIFF_1 pumps')]);
+  });
+
+  it('has no level under the tide, as a borehole or as a river gauge', async () => {
+    const underTide = await report([tide('DIFF_1', AT_17_5), marked('E1', AT_23_7)]);
+    expect(printedIds(underTide)).toEqual(['E1']);
+    expect(notes(underTide)).toEqual([
+      '*Note: 1 station on the tide or the coast within 25 km has no current level that this tool can show: DIFF_1 pier, 17.5 km (10.9 mi) away. This does not mean that the level is normal.*'
+    ]);
+    expect(printedIds(await report([borehole('DIFF_1', AT_17_5), marked('E1', AT_23_7)]))).toEqual(['E1']);
+    const gauge = await report([river('DIFF_1', AT_17_5)]);
+    expect(gauge).toContain('📊 **Found 1 river gauge**');
+    expect(gauge).not.toContain('2.00 m');
+  });
+
+  it('is not one by the first letters alone', async () => {
+    expect(printedIds(await report([marked('DIFFORD', AT_17_5)]))).toEqual(['DIFFORD']);
+  });
+});
+
+describe('the limits of the three kinds', () => {
+  /** `count` stations of each kind, in turn, so that the nearest ones are of every kind. */
+  const mixed = (count: number, kinds: Array<(id: string, at: Record<string, unknown>) => Sent>): Sent[] =>
+    Array.from({ length: count }, (_, i) =>
+      kinds.map((make, k) => make(`${'MTO'[[marked, tide, other].indexOf(make as typeof marked)]}${i + 1}`, { lat: 52.5, long: -1.5 + (i * kinds.length + k + 1) / 1000 }))
+    ).flat();
+  const ids = (count: number, letters: string): string[] =>
+    Array.from({ length: count }, (_, i) => [...letters].map((letter) => `${letter}${i + 1}`)).flat();
+
+  it('gives each kind five lines at standard', async () => {
+    const text = await report(mixed(7, [marked, tide, other]));
+    expect(printedIds(text)).toEqual(ids(5, 'MTO'));
+    expect(text).toContain('but 21 level stations without one report a level.**');
+    expect(notes(text)).toEqual([
+      '*Note: 6 additional level stations with no river name found within radius (showing up to 5 tide and coast stations, up to 5 stations with a level marked as tidal and up to 5 others, the nearest of each, only — use detail="full" for more)*'
+    ]);
+  });
+
+  it('gives each kind 25 lines at full', async () => {
+    const text = await report([...mixed(30, [marked, tide, other]), river('A', AT_17_5)], { detail: 'full' });
+    expect(printedIds(text)).toEqual(ids(25, 'MTO'));
+    expect(text).toContain('📊 **Found 1 river gauge**\n\nAlso 90 level stations with no river name that report a level');
+    expect(notes(text)).toEqual([
+      '*Note: 15 additional level stations with no river name found within radius (showing up to 25 tide and coast stations, up to 25 stations with a level marked as tidal and up to 25 others, the nearest of each)*'
+    ]);
+  });
+
+  it.each([
+    ['marked ones and others', [marked, other], 'MO', 4, 'up to 5 stations with a level marked as tidal and up to 5 others, the nearest of each,'],
+    ['marked ones alone', [marked], 'M', 2, 'up to 5 stations with a level marked as tidal and up to 5 others, the nearest of each,'],
+    ['tide stations and others', [tide, other], 'TO', 4, 'up to 5 tide and coast stations and up to 5 others, the nearest of each,'],
+    ['others alone', [other], 'O', 2, 'nearest 5']
+  ])('names the kinds that are there: %s', async (_name, kinds, letters, over, shown) => {
+    const text = await report(mixed(7, kinds));
+    expect(printedIds(text)).toEqual(ids(5, letters));
+    expect(notes(text)).toEqual([
+      `*Note: ${over} additional level stations with no river name found within radius (showing ${shown} only — use detail="full" for more)*`
+    ]);
+  });
+});
+
+describe('the first words and the source line', () => {
+  it.each([
+    ['a marked one', [marked('M', east(1))], `${NO_NAME} ${T} ${NO_RANGE}`, `${NO_NAME} ${BESIDE} ${T} ${NO_RANGE}`],
+    [
+      'a marked one and a tide station', [marked('M', east(1)), tide('E', east(2))],
+      `Stations on the tide or the coast are identified separately. ${FOR_OTHERS} ${T} ${NO_RANGE}`,
+      `Stations on the tide or the coast are identified separately. ${FOR_OTHERS} ${BESIDE} ${T} ${NO_RANGE}`
+    ],
+    [
+      'a marked one and a Stage', [marked('M', east(1)), other('O', east(2))],
+      `${NO_NAME} ${PLACES} ${T} ${NO_RANGE}`, `${NO_NAME} ${PLACES_BESIDE} ${T} ${NO_RANGE}`
+    ],
+    [
+      'a marked one and a borehole', [marked('M', east(1)), borehole('B', east(2))],
+      `Groundwater levels are identified separately. ${FOR_OTHERS} ${PLACES} ${T} ${NO_RANGE}`,
+      `Groundwater levels are identified separately. ${FOR_OTHERS} ${PLACES_BESIDE} ${T} ${NO_RANGE}`
+    ]
+  ] as Array<[string, Sent[], string, string]>)('are for %s, without and with a river gauge', async (_name, sent, alone, beside) => {
+    const without = await report(sent);
+    expect(opening(without)).toBe(alone);
+    expect(without).toContain(`${WATER_SOURCE}\n\n`);
+    expect(without).toContain(`\n\n${NOT_ALL_CLEAR}\n`);
+    const withRiver = await report([...sent, river('A', east(3))]);
+    expect(opening(withRiver)).toBe(beside);
+    expect(withRiver).toContain(`${WATER_SOURCE}\n\n📊 **Found 1 river gauge**\n\nAlso ${sent.length} level station`);
+  });
+
+  it('keep the present text and source line with no marked one', async () => {
+    const text = await report([other('O', east(1))]);
+    expect(opening(text)).toBe(`${NO_NAME} ${PLACES} ${NO_RANGE}`);
+    expect(text).toContain(`${RIVER_SOURCE}\n\n`);
+  });
+});
+
+describe('a marked station with no level to show', () => {
+  const none = marked('M', AT_17_5, [silent('Tidal Level', 'mAOD')]);
+
+  it.each([false, true])('is not named beside river gauges or beside a listed station (cut readings: %s)', async (cut) => {
+    for (const rest of [[river('A', AT_23_7)], [other('O', AT_23_7)]]) {
+      expect(await report([none, ...rest], {}, { cut })).toBe(await report(rest, {}, { cut }));
+    }
+  });
+
+  it('is counted beside a silent station that is not tidal', async () => {
+    expect(body(await report([none, other('S', AT_23_7, [silent('Stage', 'm')])]))).toBe(
+      `${RIVER_SOURCE}\n\n**The Environment Agency has level stations within 25 km, but gives no river name for them.**\n\n` +
+        '2 level stations were found, 1 of them marked as tidal. The other one is S pumps, 23.7 km (14.7 mi) away. This tool found no current stage reading for them that it can show.\n\n' +
+        `${NOT_ALL_CLEAR}\n`
+    );
+  });
+
+  it('is counted beside a silent tide station', async () => {
+    const text = await report([none, tide('E', AT_23_7, [silent('Tidal Level', 'mAOD')])]);
+    expect(text).toContain('The Environment Agency has 1 level station here that it marks as tidal and does not list under the name of any water.\n');
+    expect(text).toContain(NOT_ALL_CLEAR);
+  });
+
+  it.each([false, true])('has the present answer alone (cut readings: %s)', async (cut) => {
+    expect(body(await report([none], {}, { cut }))).toBe(
+      `${RIVER_SOURCE}\n\n**No Environment Agency river gauges were found within 25 km.**\n\n` +
+        '1 Environment Agency monitoring station was found nearby, but it does not publish a river name — they are tidal or coastal gauges, which this tool does not report as river levels.\n\n' +
+        `That is an absence of river gauging, not an all-clear. ${GLOFAS}\n`
+    );
   });
 });

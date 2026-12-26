@@ -250,7 +250,7 @@ const river = (id: string, at: Record<string, unknown>): Sent =>
 /** A level station with no river name. */
 const other = (id: string, at: Record<string, unknown>, measures: Measure[] = [measure('Stage', 'm', 1.5)]): Sent =>
   raw(id, measures, { label: id, ...at });
-const unnamedTidal = (id: string, at: Record<string, unknown>): Sent => other(id, at, [measure('Tidal Level', 'mAOD', 3)]);
+const unnamedTidal = (id: string, at: Record<string, unknown>): Sent => other(id, at, [silent('Tidal Level', 'mAOD')]);
 const borehole = (id: string, at: Record<string, unknown>): Sent =>
   raw(id, [measure('Groundwater', 'mAOD', 34.11)], { riverName: 'Groundwater Level', label: id, ...at });
 
