@@ -114,7 +114,7 @@ describe('thermal-stress lines: get_forecast only, never the summary (dispatch)'
 
     expect(hoursSpy).toHaveBeenCalledTimes(1);
     expect(spcSpy).toHaveBeenCalledTimes(3);
-    expect(text.split('\n').filter(l => l.startsWith(HEAT_PREFIX))).toHaveLength(1);
+    expect(text.split('\n').filter(l => l.startsWith(`- ${HEAT_PREFIX}`))).toHaveLength(1);
   });
 
   it('get_weather_summary renders no line and makes no hourly call', async () => {

@@ -108,6 +108,7 @@ import {
   handleRemoveSavedLocation
 } from '../handlers/savedLocationsHandler.js';
 import { withAnalytics } from '../analytics/index.js';
+import { separateLines, separateResultLines } from '../utils/answerLines.js';
 import { VERSION } from '../utils/version.js';
 import {
   FORECAST_SOURCES,
@@ -1200,7 +1201,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
       // Before any handler: a place under an unknown name must not be answered for another place.
       assertPlaceArgumentsDeclared(name, args, declaredArgNames(name));
 
-      return await runWithCallerAudience(remoteCallers, () => runWithToolBudget(toolBudget, async () => {
+      const result = await runWithCallerAudience(remoteCallers, () => runWithToolBudget(toolBudget, async () => {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
@@ -1319,6 +1320,10 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
             throw new Error(`Unknown tool: ${name}`);
         }
       }));
+
+      // Handlers write label lines with single line breaks, which Markdown joins into one paragraph.
+      // Once per answer, here and nowhere else: white space and list marks only, never inside a fence.
+      return separateResultLines(result);
     } catch (error) {
       // What was called and how it failed — never what the user typed. Every
       // message reaching this catch can embed a place name, query or coordinate,
@@ -1344,14 +1349,15 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
       // get_current_conditions before their weather request failed. The warning
       // outranks the failure, so it renders above the message rather than being
       // lost with the thrown error. Every other error carries nothing and this
-      // is the empty string, leaving the existing output byte-identical.
+      // is the empty string, leaving the existing output byte-identical. The banner's lines
+      // are kept apart as on a forecast; the error message stays as it is.
       const banner = criticalAlertBannerFromError(error);
 
       return {
         content: [
           {
             type: 'text',
-            text: banner + userMessage
+            text: separateLines(banner) + userMessage
           }
         ],
         isError: true

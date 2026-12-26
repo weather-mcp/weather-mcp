@@ -40,6 +40,7 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { PegelonlineService } from '../../src/services/pegelonline.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { separateLines } from '../../src/utils/answerLines.js';
 import { logger } from '../../src/utils/logger.js';
 import { formatPegelSection, parsePegelStations, selectPegelGauges, type PegelStation } from '../../src/utils/pegelGauges.js';
 import { resolveUnitPreferences } from '../../src/utils/unitPreferences.js';
@@ -461,7 +462,7 @@ describe('get_river_conditions through the MCP dispatch', () => {
     const base = (await callBase(FRANKFURT, { model: makeModel(modelAnswering(200)).service })).content[0].text;
 
     expectModelAnswer(base);
-    expectAppended(base, text, sectionFor(FRANKFURT_STATIONS, FRANKFURT));
+    expectAppended(separateLines(base), text, separateLines(sectionFor(FRANKFURT_STATIONS, FRANKFURT)));
     expect(model).toHaveBeenCalledTimes(1);
     expect(gauges.mock.calls).toEqual([[FRANKFURT.latitude, FRANKFURT.longitude]]);
     expect(country).toHaveBeenCalledTimes(1);
