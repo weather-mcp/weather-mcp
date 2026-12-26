@@ -12030,6 +12030,10 @@ which a test for "not empty" takes for a place.
 
 **Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
 
+**A reader that filters a list of language blocks hides a damaged one** (2026-12-26, norway-nve-warnings, diff review `codex-B3`). `parseCapDocument` drops an `<info>` with no
+element in it, so its end, level and area vanish, and the warning can count as ended. Count the dropped blocks and treat each as unknown. A test of this needs languages with
+different ends; with equal ends it cannot fail.
+
 ---
 
 ## G337 — A warning in a point answer can cover a different place
@@ -12870,6 +12874,22 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-26, norway-nve-warnings: the recorded feed of October 2025.
 
 **Status:** active. Related: [G377].
+
+---
+
+## G391 — A JSON feed can carry an XML escape as text
+
+**Trigger:** `&amp;` in an answer, for example Greece's `East Sterea &amp; Evvoia`.
+
+**Rule:** decode `&amp;` only, once, on the record and not on the raw `info`, so that matching reads what it read before. A list that then holds one name twice names it once.
+
+**Why:** a loop would also change `&amp;amp;`, and an entity decoder could make Markdown structure.
+
+**Verify:** `tests/unit/meteoalarm-doubled-ampersand.test.ts`. Replay each feed with the escape added against the clean feed on the old build.
+
+**Evidence:** 2026-12-26, small-faults-1227.
+
+**Status:** active. Related: [G116], [G203].
 
 ---
 
