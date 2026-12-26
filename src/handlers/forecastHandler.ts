@@ -222,6 +222,15 @@ function notShownWithoutNoaaLine(parts: string[], solar: boolean): string {
   return `*There is no NOAA forecast to show, so any NWS ${names} are not shown either.${solar ? ' The solar section, which comes from Open-Meteo, is not shown either.' : ''} That is not an all-clear. ${alertsToolPointer('emptyNoaaForecast')}*`;
 }
 
+/**
+ * Under a forecast that took the place of NOAA's: `amounts` names what only the NWS forecast gives
+ * there, so that its absence does not read as "none". The server has not read the NWS amounts, so the
+ * line never says that there are any.
+ */
+function noNwsAmountsNote(amounts: string): string {
+  return `*This forecast is not from the National Weather Service (NWS), so any NWS ${amounts} are missing here. That does not mean that no ice is expected.*`;
+}
+
 /** Stands where the astronomy lines end when one of them had to be left out. */
 const ASTRONOMY_INCOMPLETE_LINE =
   '*Some moon and twilight lines can be missing, because a date or time in this forecast cannot be read.*\n\n';
@@ -863,6 +872,10 @@ export async function handleGetForecast(
   let result: { content: Array<{ type: string; text: string }> };
   // True when MET Norway, handed the forecast at the handoff point, answered first.
   let metnoHandoffWon = false;
+  // Who answered after NOAA's forecast failed for a point that NOAA covers. Never set after a coverage refusal.
+  let productFallback: 'openmeteo' | 'metno' | undefined;
+  // The NWS amounts to name as missing, when another source answered in place of NOAA's forecast.
+  let missingNwsAmounts: 'ice amounts' | 'snow and ice amounts' | undefined;
   // True when the forecast served is NOAA's own, not Open-Meteo's or MET Norway's.
   let noaaAnswered = false;
   // True when NOAA answered with a forecast that holds no usable period.
@@ -1013,6 +1026,9 @@ export async function handleGetForecast(
             handoff
           });
           const fallbackResult = served.result;
+          if (productFailure) {
+            productFallback = served.servedBy;
+          }
           const note = productFailure
             ? (served.servedBy === 'metno' ? NOAA_PRODUCT_FAILURE_METNO_NOTE : NOAA_PRODUCT_FAILURE_NOTE)
             : (served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE);
@@ -1029,6 +1045,17 @@ export async function handleGetForecast(
       result = outcome.result;
       metnoHandoffWon = outcome.metnoStage !== undefined;
       noaaAnswered = !noaaRefused && !metnoHandoffWon;
+      // Chosen here, once. After a handoff win the NOAA chain can still end and set `productFallback`,
+      // so nothing below reads it again.
+      if (metnoHandoffWon) {
+        if (outcome.metnoStage === 'noaa' || outcome.metnoStage === 'noaa-product') {
+          missingNwsAmounts = 'snow and ice amounts';
+        }
+      } else if (productFallback !== undefined) {
+        // Only the daily table of Open-Meteo prints snowfall amounts.
+        missingNwsAmounts =
+          productFallback === 'openmeteo' && granularity === 'daily' ? 'ice amounts' : 'snow and ice amounts';
+      }
     } else {
       // Use Open-Meteo for international locations. MET Norway is handed the
       // forecast at the handoff point as on the NOAA arm (design §2).
@@ -1095,10 +1122,13 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
-  // The severe weather notice first, directly under the forecast body, then the SPC lines, the
-  // CPC outlook, the MET Malaysia district forecast, the Environment Canada city forecast, the
-  // solar section and the discussion. No point has both US lines and the Malaysian section, or
-  // both national sections.
+  // The line on missing NWS amounts first, directly under the forecast body, then the severe
+  // weather notice, the SPC lines, the CPC outlook, the MET Malaysia district forecast, the
+  // Environment Canada city forecast, the solar section and the discussion. No point has both US
+  // lines and the Malaysian section, or both national sections.
+  if (missingNwsAmounts !== undefined && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += `\n${noNwsAmountsNote(missingNwsAmounts)}\n`;
+  }
   if (include_severe_weather && !noaaAnswered && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += `\n${severeNotNoaaNote()}\n`;
   }
