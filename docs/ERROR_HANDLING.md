@@ -1929,8 +1929,8 @@ other parts and the marine report above still render.
 Each of the four NOAA parts has 12 seconds for all its requests together. A part that is not ready
 by then fails in the same way. Its requests go on, so a station list or a reading that comes later is
 kept for the next call. The section logs one line for each part that failed; the client's own line on
-the request can come later. The Australian part has no such limit, because its good answers can take
-over 12 seconds: it fails when its request times out, after 30 seconds.
+the request can come later. The Australian part has 20 seconds, because its good answers can take
+over 12. Its request also goes on, for 30 seconds at most, and a late answer is kept for the next call.
 
 The water-level part also fails when the answer names another station than the one the server asked
 for. The tide and water-level parts also fail when the answer is for the other product: a water level
@@ -1972,6 +1972,7 @@ the HTTP status and error code.
 
 **The Australian wave buoy part** fails when:
 
+- it has no answer after 20 seconds;
 - its request cannot connect, is rate limited, answers with an error status or a redirect, or takes
   longer than 30 seconds (or `API_TIMEOUT_MS`, if that is shorter);
 - the answer is larger than 1 MiB, is not a list of readings, states a count that differs from its
@@ -1988,8 +1989,10 @@ buoys go silent for days. It says nothing about the sea. `stale, older than 3 ho
 is not a failure either: the feed refreshes hourly and can run that late.
 
 Each failed buoy request is logged once to stderr as `IMOS wave buoy request failed`, with the status
-and error code and no coordinate, buoy name or operator. The section adds no second warning. The
-failure is not cached, so the next call asks again.
+and error code and no coordinate, buoy name or operator. The section adds no second warning. When the
+wait of 20 seconds ends first, the section logs `Observed water section part failed`, and the line on
+the request can come later. The failure is not cached, so the next call asks again, or joins the
+request that is still under way.
 
 **An Open-Meteo failure still fails the tool.** When the marine model cannot be reached, the tool
 returns its error as before, and no observed section is shown: the section is never a fallback for
@@ -2055,11 +2058,15 @@ What renders no section:
 
 - The request times out, cannot connect, answers with an error status, a redirect or an oversize
   body, or answers with a body that is not a JSON object.
+- There is no answer after 12 seconds. The request goes on, and a late answer is still kept for an
+  hour, so a call shortly after can have the section.
 - The section's render throws.
 
-These log **one** stderr warning with the error class and code only: no coordinate, no URL and no
-message. When the Open-Meteo client already logged that failure (a rate limit or a rejected
-request), the section adds no warning of its own.
+When the marine report itself was given, these log **one** stderr warning with the error class and
+code only: no coordinate, no URL and no message. For an expired wait the class is
+`SectionWaitExpiredError`. When the Open-Meteo client already logged that failure (a rate limit or a
+rejected request), the section adds no warning of its own. A rate limit or a rejected request that
+ends after the wait can still add the client's own line.
 
 What renders part of the section, or none of it, with **no** warning:
 

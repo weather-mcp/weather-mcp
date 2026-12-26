@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Marine: two slow sources hold up the answer for less time.** Near Australia, `get_marine_conditions` now waits at most 20 seconds for the wave buoy reading, not 30, and then says that it could not be retrieved. Everywhere, it waits at most 12 seconds, not 30, for the modelled tide and sea temperature, and then leaves them out. In both cases the request goes on, so a call shortly after can have them. Answers that come in time are unchanged.
+
 ## [1.115.0] - 2026-12-26
 
 ### Added
