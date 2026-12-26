@@ -2520,7 +2520,10 @@ async function formatOpenMeteoForecast(
 
       if (noSunTimes === null && daily.sunset?.[i]) {
         const sunset = sunTime(daily.sunset[i]);
-        output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}\n`;
+        // Open-Meteo gives a sunset after midnight the date of the next day. Read from the printed time, which the clock
+        // of the place can move back over midnight. Two dates that cannot be read are both null, so they are not compared.
+        const nextDay = dates[i] !== '' && sunset.toISODate() === dt.plus({ days: 1 }).toISODate();
+        output += `**Sunset:** ${formatLuxonTime(sunset, prefs)}${nextDay ? ' (next day)' : ''}\n`;
       }
 
       // Astronomy block: moon phase/rise/set and twilight, right after the sun lines

@@ -10,8 +10,9 @@
  * No word, colour or advice of this server is put to a level. The slope directions and heights of a problem come here as
  * decoded values, never as codes. What `utils/avalancheForecast.ts` could not read, code 3 and contradictions included, is
  * "not given here", which does not claim that NVE gave nothing. NVE asks that nothing is left out, so every rated answer
- * says what is missing and has the link. It also says that other slopes can be dangerous, because a bulletin can warn in
- * its text of slopes that are not in the code (Finnmarkskysten, 2026-04-10).
+ * says that not all is shown and has the link. Where a slope direction or height is shown, it also says that other slopes
+ * can be dangerous, because a bulletin can warn in its text of slopes that are not in the code (Finnmarkskysten,
+ * 2026-04-10). Where no problem is listed, it says that this does not mean that there is no danger.
  *
  * A main text, an advice or a name is one line; the Norwegian prose stands in a fence. A list line whose text could
  * open a block of its own gets a word of ours in front (G203). Each list has an empty line before and after it, because a
@@ -99,12 +100,18 @@ function problemLine({ name, text, slopes, heights = {} }: AvalancheProblem, dis
   return `${said}${/[.!?]$/.test(said) ? '' : '.'} Slopes facing: ${facing}. Heights: ${heightsText(heights, distance)}.`;
 }
 
-/** What the closing line says of the parts that are not shown, over all problems of all days that are. */
+/**
+ * What the closing line says of the parts that are not shown, over all problems of all days that are. A problem that was
+ * left out is one that NVE has, so "no problem is listed" needs lists with nothing left out.
+ */
 function notShownText(days: readonly AvalancheDay[], detail: Detail): string {
   if (detail === 'summary') {
     return ' (only the levels).';
   }
   const lists = days.flatMap(day => (day.state === 'rated' ? [day.problems] : []));
+  if (lists.every(({ items, leftOut }) => items.length + leftOut === 0)) {
+    return '. No avalanche problem is listed above, which does not mean that there is no danger.';
+  }
   const problems = lists.flatMap(({ items }) => items);
   if (!problems.some(({ slopes, heights }) => slopes ?? heights)) {
     return ' (heights and slope directions are missing).';

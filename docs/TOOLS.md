@@ -379,7 +379,7 @@ reason it strips `compare_models`.
 
 **Returns:**
 - Temperature (high/low, feels like)
-- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day
+- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day. A sunset after midnight (Open-Meteo path) has `(next day)` after the time, for example `12:02 AM (next day)` in Reykjavik in June
 - Precipitation chances and amounts
 - Wind speed, direction, and gusts
 - Weather conditions and descriptions
@@ -884,7 +884,7 @@ The official service is named, with a link to its page, for every place in this 
   - **`not given here`** means that NVE's value is missing, unknown or contradictory. NVE may have given a value, so look at the bulletin. The problem itself is still listed with its text. One of NVE's codes, for heights above one limit and below another, is always shown as `not given here`, because a bulletin was seen to use it for the heights between the two.
   - **Metres are NVE's.** When the server's distance unit is miles, feet follow in brackets. They are rounded to 100 ft so that the zone is never smaller: a lower limit down, an upper limit up. The feet follow the server's setting (`WEATHER_UNITS`, `WEATHER_DISTANCE_UNIT`), not `units` of `get_weather_summary`.
   - **Other slopes can be dangerous too.** The directions and heights are where NVE sees each problem, and a bulletin can warn of more slopes in its text. An answer that shows a direction or a height says so.
-- **Not all of the bulletin is shown.** Every answer with a level says so and links to the whole bulletin. The names of the sides and the words "above", "below" and "between" are this server's, made from NVE's codes. The other texts of the bulletin are NVE's. This server adds no level, colour or advice of its own.
+- **Not all of the bulletin is shown.** Every answer with a level says so and links to the whole bulletin. When NVE lists no problem for any day with a level, the same line says at `standard` and `full`: `No avalanche problem is listed above, which does not mean that there is no danger.` It does not say this when a problem could not be read. The names of the sides and the words "above", "below" and "between" are this server's, made from NVE's codes. The other texts of the bulletin are NVE's. This server adds no level, colour or advice of its own.
 - **A level takes the ✅ away in mainland Norway**, also level 1 and also when only tomorrow has one, and so does a day that could not be read. The answer then says `No active weather alert for Norway in the lists of MeteoAlarm and MET Norway`, with no ✅. With no level, or in no region, the ✅ follows the weather lists as described above. In Svalbard there is never a ✅.
 - **When MeteoAlarm fails** and the answer is made from MET Norway's list alone, the section stands there too. When neither list gives an answer, the call fails, also when NVE has a level.
 - NVE is asked beside the weather lists, and the answer waits for it for at most 10 seconds.

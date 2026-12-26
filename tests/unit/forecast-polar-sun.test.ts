@@ -76,12 +76,74 @@ describe('the sun lines of the daily list', () => {
 
   it.each<[string, Fields, string[]]>([
     ['a sunrise at midnight and a sunset at noon', { sunrise: [`${DAY}T00:00`], sunset: [`${DAY}T12:00`] }, ['**Sunrise:** 12:00 AM\n', '**Sunset:** 12:00 PM\n']],
-    ['a sunset after midnight', { sunrise: [`${DAY}T02:38`], sunset: [`${NEXT}T01:11`] }, ['**Sunrise:** 2:38 AM\n', '**Sunset:** 1:11 AM\n']],
     ['midnights of another row', { sunrise: ['2026-02-02T00:00'], sunset: ['2026-02-03T00:00'] }, ['**Sunrise:** 12:00 AM\n', '**Sunset:** 12:00 AM\n']],
     ['no sunset', { sunrise: [`${DAY}T00:00`] }, ['**Sunrise:** 12:00 AM\n']],
     ['no sunrise', { sunrise: [null], sunset: [`${DAY}T00:00`] }, ['**Sunset:** 12:00 AM\n']]
   ])('%s prints as before', async (_name, sun, expected) => {
     expect(sunLines(await render(daily(sun)))).toEqual(expected);
+  });
+});
+
+describe('a sunset after midnight', () => {
+  /** Rows with a temperature each, because a row with sun times alone is not listed. */
+  const days = (time: string[], sunset: string[], timezone: string, utc_offset_seconds: number): Fields => ({
+    timezone,
+    utc_offset_seconds,
+    daily: { time, sunset, temperature_2m_max: time.map(() => 20), temperature_2m_min: time.map(() => 10) }
+  });
+  /** Without the note on a clock change, which speaks of the sun times too. */
+  const sunsets = async (body: Fields, count: number, args: Fields = {}): Promise<string[]> =>
+    sunLines(await render(body, { days: count, ...args })).filter(l => l.startsWith('**Sun'));
+
+  it('says that it is on the next day, and leaves the sunrise as it is', async () => {
+    const text = await render(daily({ sunrise: [`${DAY}T02:38`], sunset: [`${NEXT}T01:11`], daylight_duration: [81180] }));
+    expect(sunLines(text)).toEqual(['**Sunrise:** 2:38 AM\n', '**Sunset:** 1:11 AM (next day)\n']);
+    expect(text).toContain('**Sunset:** 1:11 AM (next day)\n**Daylight Duration:** 22h 33m\n');
+  });
+
+  const REYKJAVIK = days(
+    ['2026-06-16', '2026-06-17', '2026-06-21'],
+    ['2026-06-16T23:59', '2026-06-18T00:00', '2026-06-22T00:03'],
+    'Atlantic/Reykjavik', 0
+  );
+
+  it('Reykjavik in June', async () => {
+    expect(await sunsets(REYKJAVIK, 3)).toEqual([
+      '**Sunset:** 11:59 PM\n', '**Sunset:** 12:00 AM (next day)\n', '**Sunset:** 12:03 AM (next day)\n'
+    ]);
+  });
+
+  it('in the 24 h format', async () => {
+    expect(await sunsets(REYKJAVIK, 3, { time_format: '24h' })).toEqual([
+      '**Sunset:** 23:59\n', '**Sunset:** 00:00 (next day)\n', '**Sunset:** 00:03 (next day)\n'
+    ]);
+  });
+
+  it('over the end of the year', async () => {
+    const body = days(['2026-12-31'], ['2027-01-01T01:00'], 'Antarctica/McMurdo', 46800);
+    expect(await sunsets(body, 1)).toEqual(['**Sunset:** 1:00 AM (next day)\n']);
+  });
+
+  it('follows the printed time when the clock goes back', async () => {
+    const body = days(['2026-10-24', '2026-10-25'], ['2026-10-25T00:10', '2026-10-26T00:10'], 'Europe/Oslo', 7200);
+    expect(await sunsets(body, 2)).toEqual(['**Sunset:** 12:10 AM (next day)\n', '**Sunset:** 11:10 PM\n']);
+  });
+
+  it('follows the printed time when the clock goes forward', async () => {
+    const body = days(['2026-03-28', '2026-03-29'], ['2026-03-28T23:30', '2026-03-29T23:30'], 'Europe/Oslo', 3600);
+    expect(await sunsets(body, 2)).toEqual(['**Sunset:** 11:30 PM\n', '**Sunset:** 12:30 AM (next day)\n']);
+  });
+
+  it.each<[string, string, string]>([
+    ['a sunset two days later', DAY, '2026-12-26T01:11'],
+    ['a sunset on the day before', DAY, '2026-12-23T23:50'],
+    ['a row whose date cannot be read', 'soon', `${NEXT}T01:11`],
+    ['a row whose date and sunset cannot be read', 'soon', 'later']
+  ])('no label: %s', async (_name, date, sunset) => {
+    const lines = await sunsets(days([date], [sunset], 'Europe/Oslo', 3600), 1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\*\*Sunset:\*\* /);
+    expect(lines[0]).not.toContain('next day');
   });
 });
 
