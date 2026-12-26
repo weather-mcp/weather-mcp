@@ -232,7 +232,10 @@ export async function handleGetWeatherSummary(
   avalancheService?: Pick<AvalancheForecastService, 'getForecastAt'>,
   // Threaded *down* to `handleGetAlerts`: NVE's landslide warnings in mainland Norway. Left out here, the
   // summary would show a ✅ that `get_alerts` does not (G19).
-  landslideService?: Pick<LandslideWarningsService, 'getWarnings'>
+  landslideService?: Pick<LandslideWarningsService, 'getWarnings'>,
+  // Threaded *down* to `handleGetAlerts`: NVE's flood warnings there, asked only when MeteoAlarm failed. Left out
+  // here, the summary would say "unavailable" where `get_alerts` has official warnings (G19).
+  floodService?: Pick<LandslideWarningsService, 'getWarnings'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -437,7 +440,7 @@ export async function handleGetWeatherSummary(
             subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
-            environmentAgencyService, metAlertsService, avalancheService, landslideService
+            environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
           );
           break;
         case 'air_quality':

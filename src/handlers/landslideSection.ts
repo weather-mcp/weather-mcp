@@ -1,6 +1,7 @@
 /**
- * The texts on NVE's landslide warnings in the Norwegian answers of `get_alerts` (`src/services/landslideWarnings.ts`).
- * Pure: the outcome of the read goes in, and the parts of the answer come out.
+ * The texts on NVE's landslide warnings, and on its flood warnings (`hazard: 'flood'`), in the Norwegian answers of
+ * `get_alerts` (`src/services/landslideWarnings.ts`). Pure: the outcome of the read goes in, and the parts of the
+ * answer come out. Both hazards have one form; what differs is in `TEXTS`. The names say "landslide" for both.
  *
  * **Contract.** Nothing that NVE lists is left out without a word: a warning over the point, within 5 km of it or of
  * uncertain area is a full block, every other one is a line or in a count with its level, and a message that could not
@@ -9,6 +10,9 @@
  *
  * Whether a warning has ended is asked here, with the clock of the caller, which makes the text after its last wait
  * (G385). A warning that MeteoAlarm's list has too is marked and stays, compared by its number alone.
+ *
+ * The flood section stands only in an answer that was made without MeteoAlarm's list, so its quiet text says itself
+ * that it is no all-clear. `holdsWarning` decides whether such an answer is made at all.
  *
  * No word, colour or advice of this server is put to a level. NVE's prose stands in a fence, everything else is one
  * line. A list line starts with a word of ours, or gets one when its text could open a block of its own (G203).
@@ -20,11 +24,13 @@ import type { LandslideList, LandslideMessage, LandslideWarning } from '../types
 import { capSeverityRank, compareByColourThenSeverity } from '../utils/alertOrder.js';
 import { SectionWaitExpiredError } from '../utils/boundedSection.js';
 import {
+  FLOOD_ATTRIBUTION,
   LANDSLIDE_ATTRIBUTION,
   LANDSLIDE_LINK,
   LANDSLIDE_MAX_ITEMS,
   currentLandslides,
-  groupLandslides
+  groupLandslides,
+  type NveHazard
 } from '../utils/landslideWarnings.js';
 import type { NveFailureReason } from '../utils/nveFailure.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
@@ -66,22 +72,48 @@ export interface LandslideView {
   latitude: number;
   longitude: number;
   detail: Detail;
+  /** Which of NVE's two lists was read. `landslide` when not given. */
+  hazard?: NveHazard;
   /** The numbers of the warnings that MeteoAlarm's list shows. */
   alsoListed: ReadonlySet<string>;
   /** Read after the caller's last wait. */
   nowMs: number;
 }
 
-const HEADING = '## Landslide warnings (NVE)\n\n';
-const COVERAGE_NOTE =
-  '**Coverage note:** NVE warns for debris avalanches, debris flows and slushflows in mainland Norway. ' +
-  "MeteoAlarm's list had none of these warnings in an earlier check. They are matched by the areas that NVE draws; " +
+const MATCHED_BY_AREA =
+  'They are matched by the areas that NVE draws; ' +
   `one drawn within ${NEAR_OUTLINE_KM} km of your point is listed with those for your point.\n\n`;
-const NOTHING_LISTED =
+const LANDSLIDE_COVERAGE_NOTE =
+  '**Coverage note:** NVE warns for debris avalanches, debris flows and slushflows in mainland Norway. ' +
+  "MeteoAlarm's list had none of these warnings in an earlier check. " + MATCHED_BY_AREA;
+const FLOOD_COVERAGE_NOTE =
+  "**Coverage note:** These warnings come from NVE itself, because MeteoAlarm's list, which normally has them, " +
+  `could not be read. ${MATCHED_BY_AREA}`;
+const NO_LANDSLIDES =
   "ℹ️ **NVE's list has no landslide warning in force or announced.** NVE lists warnings from yellow level up, for " +
   `today and the next two days. A landslide can also happen without a warning. All warnings: ${LANDSLIDE_LINK}\n\n`;
-const CLOSING = `*A landslide can also happen where no warning is in force. All warnings: ${LANDSLIDE_LINK}*\n\n`;
-const FOOTER = `*${LANDSLIDE_ATTRIBUTION}*\n`;
+const NO_FLOODS =
+  "ℹ️ **NVE's list has no flood warning in force or announced. This is not an all-clear.** NVE lists warnings from " +
+  `yellow level up, for today and the next two days. A flood can also happen without a warning. All warnings: ${LANDSLIDE_LINK}\n\n`;
+
+interface HazardTexts {
+  /** At the start of a line or of a name. */
+  name: string;
+  coverageNote: string;
+  nothingListed: string;
+  footer: string;
+}
+const TEXTS: Record<NveHazard, HazardTexts> = {
+  landslide: {
+    name: 'Landslide',
+    coverageNote: LANDSLIDE_COVERAGE_NOTE,
+    nothingListed: NO_LANDSLIDES,
+    footer: `*${LANDSLIDE_ATTRIBUTION}*\n`
+  },
+  flood: { name: 'Flood', coverageNote: FLOOD_COVERAGE_NOTE, nothingListed: NO_FLOODS, footer: `*${FLOOD_ATTRIBUTION}*\n` }
+};
+const closing = (hazard: NveHazard): string =>
+  `*A ${hazard} can also happen where no warning is in force. All warnings: ${LANDSLIDE_LINK}*\n\n`;
 
 /**
  * Most one-line entries for the warnings elsewhere and for the messages that are no warnings, at every detail level;
@@ -89,8 +121,8 @@ const FOOTER = `*${LANDSLIDE_ATTRIBUTION}*\n`;
  */
 const LINE_CAP = 10;
 
-const failedFeed = (reason: NveFailureReason): string =>
-  `⚠️ **NVE's landslide warnings could not be read (${reason}), so a warning may be in force. This is not an all-clear.** Look here: ${LANDSLIDE_LINK}\n\n`;
+const failedFeed = (reason: NveFailureReason, hazard: NveHazard): string =>
+  `⚠️ **NVE's ${hazard} warnings could not be read (${reason}), so a warning may be in force. This is not an all-clear.** Look here: ${LANDSLIDE_LINK}\n\n`;
 
 /** Never from the text of the error. */
 function reasonOf(error: unknown): NveFailureReason {
@@ -100,22 +132,26 @@ function reasonOf(error: unknown): NveFailureReason {
   return error instanceof SectionWaitExpiredError ? 'timed out' : 'not available';
 }
 
-function messageName({ identifier, title }: LandslideMessage): string {
+function messageName({ identifier, title }: LandslideMessage, hazard: NveHazard): string {
+  const { name } = TEXTS[hazard];
   return singleLineText(title)
-    ?? (identifier === undefined ? 'Landslide warning with no title' : `Landslide warning number ${identifier.slice(identifier.lastIndexOf('.') + 1)}`);
+    ?? (identifier === undefined ? `${name} warning with no title` : `${name} warning number ${identifier.slice(identifier.lastIndexOf('.') + 1)}`);
 }
 
 /** One line for each message, at most `cap`, then how many more there are. */
-function messageLines(messages: readonly LandslideMessage[], cap: number): string {
+function messageLines(messages: readonly LandslideMessage[], cap: number, hazard: NveHazard): string {
   const lines = messages.slice(0, cap).map(message => {
-    const name = messageName(message);
+    const name = messageName(message, hazard);
     return `- ${OPENS_A_BLOCK.test(name) ? 'Warning: ' : ''}${name}\n`;
   }).join('');
   const more = messages.length - cap;
   return `${lines}\n${more > 0 ? `*…and ${more} more, not listed here.*\n\n` : ''}`;
 }
 
-function block(warning: LandslideWarning, detail: Detail, areaNote: string | undefined, alsoListed: boolean): string {
+function block(
+  warning: LandslideWarning,
+  { detail, hazard, areaNote, alsoListed }: { detail: Detail; hazard: NveHazard; areaNote: string | undefined; alsoListed: boolean }
+): string {
   const { colour, norwegianOnly } = warning;
   const severity = singleLineText(warning.severity);
   // The mark follows the colour, not the severity (G372).
@@ -129,7 +165,7 @@ function block(warning: LandslideWarning, detail: Detail, areaNote: string | und
   const prose = (label: string, value: string | undefined): string =>
     hasText(value) ? `\n**${label}:**\n${fenceRawText(value)}\n` : '';
 
-  let output = `${mark} **${singleLineText(warning.event) ?? 'Landslide warning'}**${level ? ` — ${level}` : ''}\n\n---\n`;
+  let output = `${mark} **${singleLineText(warning.event) ?? `${TEXTS[hazard].name} warning`}**${level ? ` — ${level}` : ''}\n\n---\n`;
   const headline = singleLineText(warning.headline);
   output += headline
     ? line(`Headline${inNorwegian}`, headline)
@@ -160,40 +196,58 @@ function block(warning: LandslideWarning, detail: Detail, areaNote: string | und
   return `${output}\n`;
 }
 
-function elsewhereLine(warning: LandslideWarning): string {
-  const name = singleLineText(warning.headline) ?? messageName(warning);
+function elsewhereLine(warning: LandslideWarning, hazard: NveHazard): string {
+  const name = singleLineText(warning.headline) ?? messageName(warning, hazard);
   const area = singleLineText(warning.areaNorwegian);
   // The Norwegian text can name a place that the English title leaves out.
   const newer = area ? `${name.endsWith('.') ? '' : '.'} Norwegian text, may be newer: ${area}` : '';
   return `- ${warning.colour ? capitalize(warning.colour) : 'Warning'}: ${name}${newer}\n`;
 }
 
-function elsewhereLines(warnings: readonly LandslideWarning[]): string {
+function elsewhereLines(warnings: readonly LandslideWarning[], hazard: NveHazard): string {
   const rest = warnings.slice(LINE_CAP);
-  const lines = warnings.slice(0, LINE_CAP).map(elsewhereLine).join('');
+  const lines = warnings.slice(0, LINE_CAP).map(warning => elsewhereLine(warning, hazard)).join('');
   // The limit does not grow at detail="full", so the rest never carries the hint to ask for it.
   return `${lines}\n${rest.length > 0 ? remainderNote(rest, 'warning', 'full', capSeverityRank, leftOutColours(rest)) : ''}`;
 }
 
-/** The parts of the answer for the settled read: its value, or its error. */
+/** A settled read: its value, or its error. */
+type ReadOutcome = { ok: true; value: LandslideList } | { ok: false; error: unknown };
+
+/**
+ * Whether NVE's list has an official warning for anywhere on the mainland, so that it can be an answer when no weather
+ * list was read: one that has not ended, or one that could not be read and has a title, because the title is NVE's own
+ * text with the level, the area and the date. A failed list, a message that is not counted as a warning, and one of
+ * which nothing is known are none.
+ */
+export function holdsWarning(outcome: ReadOutcome, nowMs: number): boolean {
+  return outcome.ok && (
+    currentLandslides(outcome.value.warnings, nowMs).length > 0 ||
+    outcome.value.unread.some(({ title }) => singleLineText(title) !== undefined)
+  );
+}
+
+/** The parts of the answer for the settled read. */
 export function landslideParts(
-  outcome: { ok: true; value: LandslideList } | { ok: false; error: unknown },
-  { latitude, longitude, detail, alsoListed, nowMs }: LandslideView
+  outcome: ReadOutcome,
+  { latitude, longitude, detail, hazard = 'landslide', alsoListed, nowMs }: LandslideView
 ): LandslideParts {
+  const { name, coverageNote, nothingListed, footer } = TEXTS[hazard];
+  const heading = `## ${name} warnings (NVE)\n\n`;
   if (!outcome.ok) {
-    return { topLine: '', section: HEADING + failedFeed(reasonOf(outcome.error)), footer: '', allClear: 'unread' };
+    return { topLine: '', section: heading + failedFeed(reasonOf(outcome.error), hazard), footer: '', allClear: 'unread' };
   }
 
   const { unread, notCounted } = outcome.value;
   const warnings = currentLandslides(outcome.value.warnings, nowMs);
   if (warnings.length + unread.length + notCounted.length === 0) {
-    return { topLine: '', section: HEADING + NOTHING_LISTED, footer: FOOTER, allClear: 'keep' };
+    return { topLine: '', section: heading + nothingListed, footer, allClear: 'keep' };
   }
 
   const { over, uncertain, near, elsewhere } = groupLandslides(warnings, latitude, longitude, NEAR_OUTLINE_KM);
   const forPoint = [...over, ...uncertain, ...near].sort(compareByColourThenSeverity);
 
-  let section = HEADING + COVERAGE_NOTE;
+  let section = heading + coverageNote;
   section += forPoint.length > 0
     ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`
     : `**For your point: none drawn over it or within ${NEAR_OUTLINE_KM} km${unread.length > 0 ? ' among the warnings we could read' : ''}. This is not an all-clear.**\n\n`;
@@ -209,7 +263,7 @@ export function landslideParts(
       uncertain.includes(warning) ? UNCERTAIN_AREA_NOTE : near.includes(warning) ? nearAreaNote(NEAR_OUTLINE_KM) : undefined;
     section += forPoint
       .filter(warning => shown.has(warning))
-      .map(warning => block(warning, detail, areaNote(warning), alsoListed.has(warning.identifier)))
+      .map(warning => block(warning, { detail, hazard, areaNote: areaNote(warning), alsoListed: alsoListed.has(warning.identifier) }))
       .join('');
     const rest = forPoint.filter(warning => !shown.has(warning));
     section += rest.length > 0 ? remainderNote(rest, 'warning', detail, capSeverityRank, leftOutColours(rest)) : '';
@@ -217,27 +271,27 @@ export function landslideParts(
 
   if (unread.length > 0) {
     section += unread.length === 1
-      ? '⚠️ **1 landslide warning could not be read, so it may apply to your point. This is not an all-clear.**\n\n'
-      : `⚠️ **${unread.length} landslide warnings could not be read, so they may apply to your point. This is not an all-clear.**\n\n`;
-    section += showsTexts ? messageLines(unread, LANDSLIDE_MAX_ITEMS) : '';
+      ? `⚠️ **1 ${hazard} warning could not be read, so it may apply to your point. This is not an all-clear.**\n\n`
+      : `⚠️ **${unread.length} ${hazard} warnings could not be read, so they may apply to your point. This is not an all-clear.**\n\n`;
+    section += showsTexts ? messageLines(unread, LANDSLIDE_MAX_ITEMS, hazard) : '';
   }
   if (elsewhere.length > 0) {
     section += `**Elsewhere in Norway: ${elsewhere.length}** (${colourCounts(elsewhere)})\n`;
-    section += showsTexts ? elsewhereLines(elsewhere) : '\n';
+    section += showsTexts ? elsewhereLines(elsewhere, hazard) : '\n';
   }
   if (notCounted.length > 0) {
     const one = notCounted.length === 1;
     section += showsTexts
-      ? `*Not counted as ${one ? 'a warning, by its' : 'warnings, by their'} own marking:*\n${messageLines(notCounted, LINE_CAP)}`
+      ? `*Not counted as ${one ? 'a warning, by its' : 'warnings, by their'} own marking:*\n${messageLines(notCounted, LINE_CAP, hazard)}`
       : `*${notCounted.length} ${one ? 'message is not counted as a warning, by its' : 'messages are not counted as warnings, by their'} own marking.*\n\n`;
   }
-  section += CLOSING;
+  section += closing(hazard);
 
   const more = unread.length > 0 ? ` ${unread.length} more could not be read and may apply.` : '';
   const top = forPoint.length > 0
-    ? `⚠️ **NVE landslide warnings for your point: ${forPoint.length}** (${colourCounts(forPoint)}).${more}`
+    ? `⚠️ **NVE ${hazard} warnings for your point: ${forPoint.length}** (${colourCounts(forPoint)}).${more}`
     : unread.length > 0
-      ? `⚠️ **NVE landslide warnings that could not be read and may apply to your point: ${unread.length}.**`
+      ? `⚠️ **NVE ${hazard} warnings that could not be read and may apply to your point: ${unread.length}.**`
       : '';
   const missing = forPoint.length > 0 ? 'the warnings themselves' : unread.length === 1 ? 'its title' : 'their titles';
   const pointer = showsTexts ? 'Details below.' : `Use detail="standard" or detail="full" for ${missing}.`;
@@ -245,7 +299,7 @@ export function landslideParts(
     topLine: top && `${top} ${pointer}\n\n`,
     ...(top && !showsTexts ? { topLineBesideHint: `${top}\n\n` } : {}),
     section,
-    footer: FOOTER,
+    footer,
     allClear: warnings.length > 0 ? 'listed' : unread.length > 0 ? 'unread' : 'notNormal'
   };
 }

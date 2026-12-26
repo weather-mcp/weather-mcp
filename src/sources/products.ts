@@ -345,7 +345,9 @@ const NVE_LANDSLIDE: SourceProduct = {
     area: ['NO'],
     predicate: null,
     radiusKm: null,
-    limit: 'Mainland Norway only, from yellow level up, for today and the next two days.',
+    limit:
+      'Mainland Norway only, from yellow level up, for today and the next two days. The same service gives the flood ' +
+      "warnings, asked for only when MeteoAlarm's list for Norway failed.",
   },
   units: [],
   cadence: 'When there is a danger, with changes during the day',
@@ -372,7 +374,8 @@ const NVE_LANDSLIDE: SourceProduct = {
     evidence: ['src/utils/landslideWarnings.ts', 'tests/unit/landslide-warnings.test.ts', NVE_TERMS_URL],
     note:
       'The version is part of the address, and NVE deletes an old one without notice. The check reads the list only, ' +
-      'so it says nothing about the documents of the warnings.',
+      'so it says nothing about the documents of the warnings. When the flood warnings are asked for, an answer can ' +
+      'cost as many requests again. The check does not read the flood list.',
   },
 };
 
@@ -496,6 +499,8 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'googleWeather.ts', state: 'none' },
   { file: 'imos.ts', state: 'none' },
   { file: 'jma.ts', state: 'none' },
+  // The flood warnings, which the same class reads from another path, have no definition.
+  { file: 'landslideWarnings.ts', state: 'partial' },
   { file: 'locationStore.ts', state: 'no-upstream' },
   { file: 'metAlerts.ts', state: 'none' },
   { file: 'metMalaysia.ts', state: 'none' },

@@ -1,5 +1,5 @@
 /**
- * Why an answer of NVE could not be read, in the six fixed words that the avalanche and the landslide sections print.
+ * Why an answer of NVE could not be read, in the six fixed words that the avalanche, landslide and flood sections print.
  * Pure: a request failure goes in and one word comes out, never a text of the error itself.
  */
 
