@@ -64,6 +64,7 @@ import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
+import { SmokeForecastService } from '../services/smokeForecast.js';
 import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
@@ -317,6 +318,9 @@ const neaSingaporeService = new NeaSingaporeService();
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
 // The request sends a box around the 2 dp point.
 const ecccSwobService = new EcccSwobService();
+// NOAA's smoke forecast (NWS image service, keyless, public domain): passed to get_air_quality only,
+// never to the summary. The request sends the 2 dp point.
+const smokeForecastService = new SmokeForecastService();
 // Environment Canada's city forecasts (MSC GeoMet, keyless, ECCC Data Server End-use Licence):
 // passed to get_forecast only (the Environment Canada forecast section), never to the summary.
 // The request sends a box around the 2 dp point.
@@ -685,7 +689,7 @@ export const TOOL_DEFINITIONS = {
   get_air_quality: {
     name: 'get_air_quality' as const,
     ...TOOL_METADATA.get_air_quality,
-    description: 'Get air quality data including AQI (Air Quality Index), pollutant concentrations, and UV index for a location, worldwide. Use this when asked about "air quality", "pollution", "AQI", "UV index", "safe to exercise outside", "pollen count", "allergy day", or health-related environmental conditions. Shows the appropriate AQI scale (US AQI for US locations, European EAQI elsewhere) with health recommendations. In Europe, pollen is included automatically in grains/m³ with no API key; elsewhere a grass/tree/weed Universal Pollen Index (0–5) is included only when an optional GOOGLE_POLLEN_API_KEY is configured, and without that key pollen is not available outside Europe. Near a Canadian AQHI community, Environment and Climate Change Canada\'s official Air Quality Health Index (observed and forecast) is added. In Singapore, NEA\'s official 24-hour PSI and measured PM2.5 are added.',
+    description: 'Get air quality data including AQI (Air Quality Index), pollutant concentrations, and UV index for a location, worldwide. Use this when asked about "air quality", "pollution", "AQI", "UV index", "safe to exercise outside", "pollen count", "allergy day", or health-related environmental conditions. Shows the appropriate AQI scale (US AQI for US locations, European EAQI elsewhere) with health recommendations. In Europe, pollen is included automatically in grains/m³ with no API key; elsewhere a grass/tree/weed Universal Pollen Index (0–5) is included only when an optional GOOGLE_POLLEN_API_KEY is configured. Near a Canadian AQHI community, Canada\'s official Air Quality Health Index (observed and forecast) is added. In Singapore, NEA\'s official 24-hour PSI and measured PM2.5 are added. In the US, NOAA\'s model forecast of smoke near the ground is added when it reaches a displayed amount; its absence does not mean clean air.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -1245,8 +1249,9 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_air_quality':
             return await withAnalytics('get_air_quality', async () =>
-              // The empty slot is the summary's known country; here the resolved location carries it.
-              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService, ecccAqhiService, nominatimService, undefined, neaSingaporeService)
+              // The empty slots are the summary's known country and clock: here the resolved location carries
+              // the one, and the server's own setting is the other.
+              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService, ecccAqhiService, nominatimService, undefined, neaSingaporeService, undefined, smokeForecastService)
             );
 
           case 'get_marine_conditions':

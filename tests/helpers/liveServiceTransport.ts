@@ -2,7 +2,7 @@
  * Transport-failure classifiers for the live smoke tests of the weather and fire services
  * (GOTCHAS G9): Open-Meteo, NOAA, ACIS, FIRMS, AviationWeather, RainViewer, the Environment
  * Agency flood warnings, the CPC outlooks, SWPC, SNOTEL, the US Drought Monitor (with its Census
- * county lookup) and the SPC. Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
+ * county lookup), the SPC and the NWS smoke forecast. Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
  *
  * A live smoke test may skip (log and pass) only when the upstream could not be reached or
  * answered with a server-side fault. Anything else — a 4xx, an unexpected body shape, an
@@ -169,6 +169,13 @@ const SPC_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
 ]);
 const SPC_THROTTLE_OR_SERVER_ERROR = /^SPC (outlook|storm reports) returned status (429|5\d\d)$/;
 
+const SMOKE_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'NWS smoke forecast request timed out',
+  'Unable to connect to the NWS smoke forecast service',
+  'NWS smoke forecast rate limit exceeded',
+]);
+const SMOKE_SERVER_ERROR = /^NWS smoke forecast server error \(status 5\d\d\)$/;
+
 /** An Error whose message is in `messages` or matches `pattern` exactly. */
 function matchesExactly(err: unknown, messages: ReadonlySet<string>, pattern?: RegExp): boolean {
   if (!(err instanceof Error)) {
@@ -208,6 +215,11 @@ export function isUsdmTransportFailure(err: unknown): boolean {
 /** SPC outlooks and storm reports: timeout, connection failure, 429 and 5xx only. */
 export function isSpcTransportFailure(err: unknown): boolean {
   return matchesExactly(err, SPC_TRANSPORT_MESSAGES, SPC_THROTTLE_OR_SERVER_ERROR);
+}
+
+/** NWS smoke forecast: timeout, connection failure, 429 and 5xx only. */
+export function isSmokeTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, SMOKE_TRANSPORT_MESSAGES, SMOKE_SERVER_ERROR);
 }
 
 const DIRECT_AXIOS_TIMEOUT_CODES: ReadonlySet<string> = new Set([

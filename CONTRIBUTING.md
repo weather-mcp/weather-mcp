@@ -238,7 +238,9 @@ family.
 #### The `garnish-json` family
 
 `src/utils/garnishJsonReader.ts` is the shared reader for keyless JSON garnish sources. ECCC SWOB
-(`src/services/ecccSwob.ts`) and PEGELONLINE (`src/services/pegelonline.ts`) read through it.
+(`src/services/ecccSwob.ts`), PEGELONLINE (`src/services/pegelonline.ts`), the ECCC city forecast
+(`src/services/ecccCityForecast.ts`) and the NWS smoke forecast (`src/services/smokeForecast.ts`) read
+through it.
 
 The reader holds the order that the rules depend on. It builds one bounded client: no redirect is
 followed, the byte limit applies, and the deadline adapter owns the timer. It maps a request

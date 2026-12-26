@@ -28,6 +28,7 @@ import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
+import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
@@ -238,6 +239,13 @@ const SITES: Site[] = [
     make: () => new EcccCityForecastService(),
     call: s => (s as EcccCityForecastService).getForecastsNear(45.42, -75.7),
     body: () => json('eccc-city-forecast/ottawa.json')
+  },
+  {
+    name: 'nws-smoke getForecast',
+    message: 'NWS smoke forecast request timed out',
+    make: () => new SmokeForecastService(),
+    call: s => (s as SmokeForecastService).getForecast(29.78, -93.78, 'conus'),
+    body: () => json('nws-smoke/sabine-pass.json')
   }
 ];
 

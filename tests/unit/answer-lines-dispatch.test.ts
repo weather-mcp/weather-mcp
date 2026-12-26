@@ -58,6 +58,7 @@ import { NIFCService } from '../../src/services/nifc.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { parseAgriculturalForecast } from '../../src/utils/agriculture.js';
@@ -474,6 +475,7 @@ beforeEach(() => {
   answer(EcccSwobService.prototype, 'getReadingsNear', []);
   answer(EcccCityForecastService.prototype, 'getForecastsNear', []);
   fail(CpcOutlookService.prototype, 'getOutlook', new Error('offline'));
+  fail(SmokeForecastService.prototype, 'getForecast', new Error('offline'));
   for (const method of ['getTideStations', 'getWaterLevelStations', 'getWaterTempStations']) {
     answer(CoopsService.prototype, method, { stations: [], trimmed: false });
   }

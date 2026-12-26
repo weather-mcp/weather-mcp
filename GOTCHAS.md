@@ -12731,6 +12731,34 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G370].
 
+## G384 — The NWS map service answers 0 outside its grid, and its unit text is wrong
+
+**Trigger:** reading `ndgd_smoke_*` (an ArcGIS ImageServer) at a point.
+
+**Rule:** the values are kg/m³ (times 1e9 is μg/m³), whatever the service text says. Never print a 0 and never read it as no smoke. `Values[i]` belongs to `features[i]`, and the list is not in time order.
+
+**Why:** London and San Juan answer a plain 0. A point outside every raster (Midway Atoll) gives HTTP 200 with empty lists, and an error body can come with HTTP 200 too.
+
+**Verify:** `tests/unit/smoke-forecast.test.ts`.
+
+**Evidence:** 2026-12-26, smoke-forecasts: live answers.
+
+**Status:** active.
+
+## G385 — A fast section can print an hour that ended while another request ran
+
+**Trigger:** a section with "now" in it, fetched beside the main request.
+
+**Rule:** fetch beside the main request, and make the text after the handler's last wait, with one clock.
+
+**Why:** a text made at 19:59:59 names the hour that is over at 20:00:01, when the answer leaves.
+
+**Verify:** `tests/unit/air-quality-smoke.test.ts`.
+
+**Evidence:** 2026-12-26, smoke-forecasts: plan review `codex-R1`.
+
+**Status:** active.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

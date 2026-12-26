@@ -468,6 +468,10 @@ export const PRESETS = TOOL_PRESETS;
  * (plan-dominican-warnings): basic 14,976, standard 23,897, full 41,947 (`all` the same), each 24 bytes longer.
  * Budgets unchanged: `basic` keeps 24 bytes of headroom and `full` 53, so the next country name needs a shorter
  * text first.
+ * Re-measured 2026-12-26 on the built dist with get_air_quality's description naming the US smoke forecast and
+ * two shorter phrases before it (plan-smoke-forecasts): basic 14,976 unchanged (it does not carry the tool),
+ * standard 23,945, full 41,995 (`all` the same), the last two 48 bytes longer. Budgets unchanged: `full` keeps 5
+ * bytes of headroom, so the next description edit needs a shorter text first.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
