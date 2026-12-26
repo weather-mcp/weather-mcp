@@ -14,6 +14,11 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import { textOf } from '../helpers/toolResult.js';
 
+// The texts name get_alerts only when that tool is on (G360).
+vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+});
+
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
 const NOW = Date.UTC(2026, 9, 1, 12, 0);
 const HOUR = 60 * 60 * 1000;
@@ -174,6 +179,10 @@ describe('get_forecast include_severe_weather: every wind chance above 0', () =>
     expect(await tailOf(zeros({
       gust60: [30], gust50: [30], gust40: [30], gust30: [30], hurricane: [30], tropical: [30],
     }))).toBe(section(...WIND.map(([, label]) => `${label} 30% chance`)));
+    // A chance below 1 % is a chance too.
+    expect(await tailOf(zeros({
+      gust60: [0.5], gust50: [0.5], gust40: [0.5], gust30: [0.5], hurricane: [0.5], tropical: [0.5],
+    }))).toBe(section(...WIND.map(([, label]) => `${label} 0.5% chance`)));
   });
 
   it('prints the hurricane chance and then the tropical storm chance', async () => {
@@ -189,6 +198,8 @@ describe('get_forecast include_severe_weather: every wind chance above 0', () =>
   it('names a 30+ mph chance of 20 % alone in the note, and prints a line at 21 %', async () => {
     expect(await tailOf(zeros({ gust30: [20] }))).toBe(noteOnly(', except a 20% chance of wind gusts of 30+ mph'));
     expect(await tailOf(zeros({ gust30: [21] }))).toBe(section(`${G30} 21% chance`));
+    expect(await tailOf(zeros({ gust30: [0.5] }))).toBe(noteOnly(', except a 0.5% chance of wind gusts of 30+ mph'));
+    expect(await tailOf(zeros({ gust30: [20.5] }))).toBe(section(`${G30} 20.5% chance`));
   });
 
   it.each<[string, Partial<Grid>, string[]]>([
@@ -263,7 +274,8 @@ describe('get_forecast include_severe_weather: every wind chance above 0', () =>
     interface Chance { series: Series; percent: number; atLeast: boolean }
     const chance = (): Chance => {
       const kind = random();
-      const percent = 1 + Math.floor(random() * (random() < 0.5 ? 25 : 99));
+      const whole = 1 + Math.floor(random() * (random() < 0.5 ? 25 : 99));
+      const percent = random() < 0.2 ? whole - 0.5 : whole;
       if (kind < 0.15) return { series: [], percent: 0, atLeast: false };
       if (kind < 0.35) return { series: [0], percent: 0, atLeast: false };
       if (kind < 0.45) return { series: [130], percent: 0, atLeast: false };
