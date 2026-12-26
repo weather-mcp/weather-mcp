@@ -212,6 +212,12 @@ describe('one document', () => {
   it('has the Norwegian area only when it is another one', () => {
     expect(warning('584776')).toMatchObject({ area: 'Norhtern parts of Nordland og Troms', areaNorwegian: 'deler av Nordland' });
     expect(warning('584701').areaNorwegian).toBeUndefined();
+    // "Deler av østlandet" and "deler av Østlandet" are one name.
+    expect(warning('584699')).toMatchObject({ area: 'Deler av østlandet', areaNorwegian: undefined });
+    const named = (text: string): string | undefined =>
+      warning('584776', landslideXml('584776', ['<areaDesc>deler av Nordland<', `<areaDesc>${text}<`])).areaNorwegian;
+    expect(named('norhtern  PARTS of Nordlandog Troms')).toBeUndefined();
+    expect(named('deler av Nordland og Trøndelag')).toBe('deler av Nordland og Trøndelag');
   });
 
   it('has the Norwegian description when the English one is blank', () => {

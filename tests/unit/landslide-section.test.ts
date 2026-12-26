@@ -58,7 +58,7 @@ const ORANGE_LINES =
 describe('the recorded day, over Dokka', () => {
   const both = { warnings: [yellow(), orange()] };
   const { description, descriptionNorwegian, consequences, instruction } = orange();
-  const TOP = '⚠️ **NVE landslide warnings for your point: 1** (Orange: 1). Details below.\n\n';
+  const TOP = '⚠️ **NVE landslide warnings for your point: 1** (Orange: 1).';
 
   it.each<[Detail, string]>([
     ['summary', '**Elsewhere in Norway: 1** (Yellow: 1)\n\n'],
@@ -70,10 +70,11 @@ describe('the recorded day, over Dokka', () => {
       : `${ORANGE_LINES}\n**Description:**\n${fence(description)}${special}\n**Consequences:**\n${fence(consequences)}` +
         `\n**Instructions:**\n${fence(instruction)}\n**Elsewhere in Norway: 1** (Yellow: 1)\n- Yellow: ${YELLOW_TITLE}\n\n`;
     expect(parts(both, { detail })).toEqual({
-      topLine: TOP,
+      topLine: `${TOP} ${detail === 'summary' ? 'Use detail="standard" or detail="full" for the warnings themselves.' : 'Details below.'}\n\n`,
       section: `${HEAD}${NOTE}**For your point: 1** (Orange: 1)\n\n${blocks}${CLOSING}`,
       footer: FOOTER,
-      allClear: 'listed'
+      allClear: 'listed',
+      ...(detail === 'summary' ? { topLineBesideHint: `${TOP}\n\n` } : {})
     });
   });
 
@@ -138,7 +139,12 @@ describe('a message that could not be read', () => {
       footer: FOOTER,
       allClear: 'unread'
     });
-    expect(parts({ unread: [one] }, { detail: 'summary' }).section).toBe(`${HEAD}${NOTE}${NONE}${ONE}${CLOSING}`);
+    const summary = parts({ unread: [one] }, { detail: 'summary' });
+    expect(summary.section).toBe(`${HEAD}${NOTE}${NONE}${ONE}${CLOSING}`);
+    const LINE = '⚠️ **NVE landslide warnings that could not be read and may apply to your point: 1.**';
+    expect(summary.topLine).toBe(`${LINE} Use detail="standard" or detail="full" for its title.\n\n`);
+    expect(summary.topLineBesideHint).toBe(`${LINE}\n\n`);
+    expect(parts({ unread: [one, one] }, { detail: 'summary' }).topLine).toContain(': 2.** Use detail="standard" or detail="full" for their titles.\n');
   });
 
   it('stands beside a warning for the point, and "listed" is the stronger reason', () => {
@@ -241,6 +247,17 @@ describe('elsewhere', () => {
     expect(section).toContain('- Yellow: line 7\n\n*…and 3 more warnings, mostly Moderate.*\n\n');
   });
 
+  it('has the Norwegian area too, when that text names another one', () => {
+    const line = (fields: Partial<LandslideWarning>): string =>
+      parts({ warnings: [yellow({ headline: 'Warning for Nordland', ...fields })] }, { point: BERGEN }).section;
+    expect(line({ areaNorwegian: 'deler av Nordland og Trøndelag' }))
+      .toContain('- Yellow: Warning for Nordland. Norwegian text, may be newer: deler av Nordland og Trøndelag\n\n');
+    expect(line({ headline: 'For Nordland.', areaNorwegian: 'Troms' })).toContain('- Yellow: For Nordland. Norwegian text, may be newer: Troms\n');
+    expect(line({ areaNorwegian: undefined })).toContain('- Yellow: Warning for Nordland\n\n');
+    expect(parts({ warnings: [recorded('584776')] }, { point: BERGEN, now: DECEMBER }).section)
+      .toMatch(/\n- Yellow: [^\n]*Troms[^\n]*\. Norwegian text, may be newer: deler av Nordland\n/);
+  });
+
   it('names one with no level or no headline', () => {
     const { section } = parts({ warnings: [yellow({ colour: undefined, headline: ' ' })] }, { point: BERGEN });
     expect(section).toContain('**Elsewhere in Norway: 1** (Unknown: 1)\n- Warning: Title of 584699\n\n');
@@ -297,11 +314,20 @@ describe('the block', () => {
     expect(parts({ warnings: [orange(fields)] }).section).toContain(text);
   });
 
+  it('says why it is still listed when no language has an end', () => {
+    const section = (expires: string | undefined): string => parts({ warnings: [orange({ expires, allExpires: [expires, expires] })] }).section;
+    expect(section(undefined)).toContain('(+02:00)\n**Expires:** not given, so this warning is still listed\n\n');
+    expect(section('')).toContain('(+02:00)\n**Expires:** not clear, so this warning is still listed\n\n');
+    const other = parts({ warnings: [orange({ expires: undefined, otherExpires: { at: '2025-10-25T12:00:00+02:00' } })] }).section;
+    expect(other).toContain('**Expires (Norwegian text):** 2025-10-25 12:00');
+    expect(other).not.toContain('**Expires:**');
+  });
+
   it('has the feed title for an absent headline, and no line for an absent text', () => {
     const bare: LandslideWarning = { identifier: ID.orange, title: 'Varsel', allExpires: [], norwegianOnly: false, rings: [], outlineComplete: false };
     expect(parts({ warnings: [bare] }).section).toContain(
       '⚪ **Landslide warning**\n\n---\n**Headline (in Norwegian):** Varsel\n**Severity:** Unknown | **Urgency:** Unknown | **Certainty:** Unknown\n' +
-      '**Area note:** no usable area published; it may apply to your point\n\n' + CLOSING
+      '**Area note:** no usable area published; it may apply to your point\n**Expires:** not given, so this warning is still listed\n\n' + CLOSING
     );
   });
 });

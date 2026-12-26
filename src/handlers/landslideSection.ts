@@ -49,6 +49,11 @@ import { OPENS_A_BLOCK } from './avalancheSection.js';
 export interface LandslideParts {
   /** One paragraph for above the headline when anything is, or may be, for the point, else ''. */
   topLine: string;
+  /**
+   * At `summary` the line above asks for more detail, because no text of a warning follows. This is the same line
+   * without that, for an answer whose weather part says it already. Set only when the two differ.
+   */
+  topLineBesideHint?: string;
   /** The section with its heading. Never empty. */
   section: string;
   /** The credit, when the feed was read, else ''. */
@@ -136,7 +141,8 @@ function block(warning: LandslideWarning, detail: Detail, areaNote: string | und
   output += line('Area note', areaNote);
   output += line('Issued', formatPublishedTime(warning.sent));
   output += line('Onset', formatPublishedTime(warning.onset));
-  output += line('Expires', formatPublishedTime(warning.expires));
+  output += line('Expires', formatPublishedTime(warning.expires) ??
+    (warning.otherExpires ? undefined : `not ${warning.expires === undefined ? 'given' : 'clear'}, so this warning is still listed`));
   // Why a warning is still here after the end above it: one is dropped only when every language has ended.
   output += line(
     `Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
@@ -154,11 +160,17 @@ function block(warning: LandslideWarning, detail: Detail, areaNote: string | und
   return `${output}\n`;
 }
 
+function elsewhereLine(warning: LandslideWarning): string {
+  const name = singleLineText(warning.headline) ?? messageName(warning);
+  const area = singleLineText(warning.areaNorwegian);
+  // The Norwegian text can name a place that the English title leaves out.
+  const newer = area ? `${name.endsWith('.') ? '' : '.'} Norwegian text, may be newer: ${area}` : '';
+  return `- ${warning.colour ? capitalize(warning.colour) : 'Warning'}: ${name}${newer}\n`;
+}
+
 function elsewhereLines(warnings: readonly LandslideWarning[]): string {
   const rest = warnings.slice(LINE_CAP);
-  const lines = warnings.slice(0, LINE_CAP)
-    .map(warning => `- ${warning.colour ? capitalize(warning.colour) : 'Warning'}: ${singleLineText(warning.headline) ?? messageName(warning)}\n`)
-    .join('');
+  const lines = warnings.slice(0, LINE_CAP).map(elsewhereLine).join('');
   // The limit does not grow at detail="full", so the rest never carries the hint to ask for it.
   return `${lines}\n${rest.length > 0 ? remainderNote(rest, 'warning', 'full', capSeverityRank, leftOutColours(rest)) : ''}`;
 }
@@ -222,13 +234,16 @@ export function landslideParts(
   section += CLOSING;
 
   const more = unread.length > 0 ? ` ${unread.length} more could not be read and may apply.` : '';
-  const topLine = forPoint.length > 0
-    ? `⚠️ **NVE landslide warnings for your point: ${forPoint.length}** (${colourCounts(forPoint)}).${more} Details below.\n\n`
+  const top = forPoint.length > 0
+    ? `⚠️ **NVE landslide warnings for your point: ${forPoint.length}** (${colourCounts(forPoint)}).${more}`
     : unread.length > 0
-      ? `⚠️ **NVE landslide warnings that could not be read and may apply to your point: ${unread.length}.** Details below.\n\n`
+      ? `⚠️ **NVE landslide warnings that could not be read and may apply to your point: ${unread.length}.**`
       : '';
+  const missing = forPoint.length > 0 ? 'the warnings themselves' : unread.length === 1 ? 'its title' : 'their titles';
+  const pointer = showsTexts ? 'Details below.' : `Use detail="standard" or detail="full" for ${missing}.`;
   return {
-    topLine,
+    topLine: top && `${top} ${pointer}\n\n`,
+    ...(top && !showsTexts ? { topLineBesideHint: `${top}\n\n` } : {}),
     section,
     footer: FOOTER,
     allClear: warnings.length > 0 ? 'listed' : unread.length > 0 ? 'unread' : 'notNormal'

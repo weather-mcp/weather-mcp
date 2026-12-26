@@ -1320,6 +1320,11 @@ function startLandslideRead(service: LandslideReader | undefined): Promise<Settl
   return service && settle(withinSectionWait(LANDSLIDE_WAIT_MS, () => service.getWarnings()));
 }
 
+/** The line on landslides above the headline. `hintsDetail`: the weather part says how to ask for more detail. */
+function landslideTopLine(landslide: LandslideParts | undefined, hintsDetail: boolean): string {
+  return (hintsDetail ? landslide?.topLineBesideHint : undefined) ?? landslide?.topLine ?? '';
+}
+
 /** In place of the ✅ of an answer without weather warnings (`noneListed`), when the landslide list takes it away. */
 function landslideHeadline(reason: Exclude<LandslideParts['allClear'], 'keep'>, noneListed: string): string {
   switch (reason) {
@@ -1542,7 +1547,9 @@ async function handleMeteoAlarmAlerts(
     output += shortListNote(feed, warnings.listUpdated);
   }
   output += met?.notes ?? '';
-  output += landslide?.topLine ?? '';
+  // At "summary" the hint to ask for more detail stands once: in the weather part, or else in this line.
+  const hintsDetail = detail === 'summary' && (listed.length > 0 || (met?.matchesPoint ?? false));
+  output += landslideTopLine(landslide, hintsDetail);
   output += avalanche?.topLine ?? '';
 
   if (listed.length === 0) {
@@ -1880,7 +1887,8 @@ function renderMetAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
   output += metAlertsListNotes(list, Date.now());
-  output += landslide?.topLine ?? '';
+  const hintsDetail = detail === 'summary' && over.length + uncertain.length + around.length + ended.length > 0;
+  output += landslideTopLine(landslide, hintsDetail);
   output += avalanche?.topLine ?? '';
 
   output += over.length > 0
@@ -1908,7 +1916,7 @@ function renderMetAlerts(
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
     }
     output += awayLine;
-    if (over.length + uncertain.length + around.length + ended.length > 0) {
+    if (hintsDetail) {
       output += COUNTS_ONLY_LINE;
     }
   } else {

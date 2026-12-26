@@ -283,6 +283,12 @@ function countDamagedBlocks(xml: string): number {
   return Array.isArray(alert.info) ? alert.info.filter(info => typeof info !== 'object' || info === null).length : 0;
 }
 
+/** Whether two names of an area differ in more than capitals and spaces. */
+function isOtherArea(area: string, shown: string | undefined): boolean {
+  const plain = (text = ''): string => text.replace(/\s+/g, '').toLowerCase();
+  return plain(area) !== plain(shown);
+}
+
 /** The end to print beside `shown`: of the blocks with another end, the one that keeps the warning longest. */
 function otherEnd(shown: string | undefined, ends: ReadonlyArray<string | undefined>): LandslideWarning['otherExpires'] {
   const shownMs = capInstantMs(shown);
@@ -357,7 +363,7 @@ export function readLandslideDocument(
     typeName: parameterOf(info, 'eventAwarenessName'),
     headline: info.headline,
     area,
-    areaNorwegian: areaNorwegian === area ? undefined : areaNorwegian,
+    areaNorwegian: areaNorwegian && isOtherArea(areaNorwegian, area) ? areaNorwegian : undefined,
     sent: document.sent,
     onset: info.onset,
     expires: info.expires,
