@@ -10135,6 +10135,8 @@ level-1 `awareness_level` read `1; green; Minor` (729 entries in 11 feeds); leve
 Hungary 4. Germany carried one level-2 (yellow) `AllClear`. Iceland's feed was empty that day, so its habit was not seen:
 a probe of one day does not show how a publisher uses a field.
 
+**The first `awareness_level` wins** (2026-12-26): a change that renames or drops one can promote a later green.
+
 **Status:** active. Lint candidate: no. Related: [G6] (filter at read time), [G8] (a trimmed list is never "none"),
 [G239] (the copy signature reads `responseType`), [G371] (`AllClear` needs proof).
 
@@ -12163,10 +12165,15 @@ first, widen it by the margin in latitude, and by the margin over the cosine of 
 outer space. Where they differ, the value is unreadable. Look from the root on, not in the whole text: 9,583 of 10,285 recorded CAP documents have an
 `<?xml-stylesheet` line above the root, and a search of the whole text would parse almost every document twice.
 
+**Parameters and polygons are repaired, not dropped** (2026-12-26, cap-split-values). A parameter's value, the name `awareness_level` (no other name) and a polygon take
+the text of the second reading, without its outer space, where the two differ by more than the amount of space; the lifecycle fields stay unreadable. A ring recovered so
+proves a match and never a miss: an empty polygon stands beside it. A split `awareness_level` leaves an entry of the joined name with no value, or a later green level
+takes the place of an orange one.
+
 **Why:** `Can <![CDATA[cel]]>` reads `Cancel` although its text is `Can cel`. The text inside CDATA is not trimmed, so `Can<![CDATA[ cel]]>` keeps its space. A comment
 does not split a value; a processing instruction does.
 
-**Status:** active. **Verify:** `npx vitest run tests/unit/cap-parse-split-values.test.ts`. Related: [G336].
+**Status:** active. **Verify:** `npx vitest run tests/unit/cap-parse-split-values.test.ts tests/unit/cap-parse-split-geometry.test.ts tests/unit/alerts-cap-split-ring.test.ts`. Related: [G336].
 
 ---
 
@@ -12698,6 +12705,8 @@ Dominican Republic was not.
 **Rule:** keep the presence of unreadable areas and polygons, and of a `circle`, through the parse (`keepUnusableAreas`). Readable rings prove a match. A miss proves exclusion only when every published part was usable.
 
 **Why:** filtering out a bad polygon or area leaves a smaller outline that looks complete. A circle beside a polygon was ignored, so a warning whose circle held the point was listed as elsewhere.
+
+**Open on the national feeds matched by outline:** an attributed polygon, a circle or an area with no polygon is still dropped without a trace. 0 cases in the recordings of the eight such feeds (2026-12-26). Check a feed's circles before you set `polygonSource: 'inline'`.
 
 **Verify:** `tests/unit/meteoalarm-outlines.test.ts`.
 
