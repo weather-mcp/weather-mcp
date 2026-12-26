@@ -906,6 +906,28 @@ omitted`, with the error class and code. An expired wait is one info line, `Sing
 omitted: wait expired`. No line carries a coordinate, a region or a request URL. See
 [get_air_quality](TOOLS.md#8-get_air_quality).
 
+### Smoke Forecast Section Failures
+
+`get_air_quality`'s `## Smoke Forecast Near the Ground (NOAA model)` section reads one answer of the National
+Weather Service's map service. It is garnish: it never fails the call and never makes it an error result.
+**The section is omitted silently** when the request fails, takes longer than 5 seconds, or returns an answer
+that is too large or not usable, and when it has not finished within 6 seconds. The map service sometimes
+answers HTTP 200 with an error body; that counts as not usable. An answer whose hours cannot be matched to
+their values for certain is not usable either. A single value that is missing or impossible makes its hour
+missing, and its day reads `not known (hours missing)`.
+
+The section is also left out when it has nothing to show: amounts under 5 μg/m³, a point outside the model's
+area, or a run more than 30 hours old. The answer does not tell these cases from a failure. **No section does
+not mean clean air.**
+
+There is no retry. A good answer is cached for 1 hour, one of only zeros included; a failed one is not cached,
+so the next call asks again.
+
+A failed request is logged once to stderr as `NWS smoke forecast request failed`, with the status and the error
+code. A failure the client did not log is logged once as `Smoke forecast section omitted`, with the error class
+and code. An expired wait is one info line, `Smoke forecast section omitted: wait expired`. No line carries a
+coordinate or a request URL. See [get_air_quality](TOOLS.md#8-get_air_quality).
+
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
@@ -1404,7 +1426,9 @@ station list and file has a limit too, and an oversize one drops only its own co
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
 section out, and an oversize file drops only the columns that needed it
-(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)).
+(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The US smoke
+forecast section has its own limit, and an oversize answer leaves the section out
+(see [Smoke Forecast Section Failures](#smoke-forecast-section-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.

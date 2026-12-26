@@ -1502,6 +1502,31 @@ The server downloads two national files from data.gov.sg and sends no coordinate
 
 The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither file has anything to show, when the country lookup fails, or when it has not finished within 6 seconds. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the section. It ends with the licence line for the [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence).
 
+**United States (NOAA smoke forecast):** when NOAA's model expects smoke from fires near the ground, the answer gains a `## Smoke Forecast Near the Ground (NOAA model)` section. It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it. The answer for Sabine Pass, Texas, at 12:50 AM on December 26, 2026:
+
+```
+## Smoke Forecast Near the Ground (NOAA model)
+
+- **Now:** under 5 μg/m³
+- **Sat, Dec 26:** highest about 12 μg/m³, around 3 PM
+- **Sun, Dec 27:** highest about 10 μg/m³, around 5 PM
+
+*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of Dec 25, 9 PM. This is a forecast, not a measurement, and not an air quality index. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*
+```
+
+How to read it:
+
+- **It is a model forecast, not a measurement.** The source is one run of NOAA's RAP weather model, published by the National Weather Service: smoke from fires, wild or planned, about 8 m above the ground, one value an hour for about two days. The model can miss a fire, and a fire that started or grew after the run is not in it.
+- **5 μg/m³ is this project's own limit.** The section appears when the running hour, or the highest hour of a listed day, reaches 5 as displayed. An amount below that reads `under 5 μg/m³`. There is no category, no air quality index and no advice.
+- **Now** is the running hour. `not known` means that the model run has no value for it.
+- **Days** are dates of the place, three at most. Each line gives the highest hour still to come. A date with fewer than 6 hours left in the data is listed only when it reaches 5. A date with a missing hour reads `not known (hours missing)`. When the data end before 11 PM, the last date says so: `(forecast ends at 6 PM)`.
+- **A run more than 30 hours old is not shown.** The note names the time of the run. Times follow the server's 12-hour or 24-hour setting.
+- **It can disagree with the PM2.5 in the same answer.** That one is from another model (CAMS) and counts all fine particles.
+
+The server sends the point, rounded to 2 decimal places, to NOAA's map service: one request, and a good answer is kept for an hour. Only a point inside boxes drawn around the contiguous US, Alaska and Hawaii is asked for, and never a place whose known country is not the US. Raw coordinates in the south of Canada or the north of Mexico lie inside a box and can get the section, because the model covers them too.
+
+The section is garnish. **Its absence says nothing about the air, and it does not mean clean air.** It is left out when the amounts are under the limit, outside the model's area, when the run is too old, and when the request fails or has not finished within 6 seconds. The answer does not say which. It runs at the same time as the main request and can make an answer one to two seconds longer. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the section.
+
 **Examples:**
 ```
 "What's the air quality in Los Angeles?"
@@ -1517,6 +1542,7 @@ The section is garnish and a positive assertion only. **Its absence says nothing
 - Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
 - Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
 - In Singapore: NEA's 24-hour PSI and one-hour PM2.5 for its five regions, in their own section
+- In the contiguous US, Alaska and Hawaii: NOAA's model forecast of smoke near the ground, in its own section, from 5 μg/m³ (no section does not mean clean air)
 - Activity recommendations for sensitive groups
 - Optional 5-day hourly forecast
 
