@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.115.0] - 2026-12-26
+
 ### Added
 
 - **Norway and Svalbard: avalanche danger.** `get_alerts` and the alerts section of `get_weather_summary` now have a section with the danger level that NVE, the Norwegian avalanche warning service, publishes for the region around your point: today, tomorrow and, when it is out, the day after. A line above the result has the levels, for example "today 3 Considerable, tomorrow 3 Considerable". The section has NVE's main message, avalanche problems and advice, and `detail: "full"` adds its mountain weather and the assessment in Norwegian. NVE rates 24 regions daily in winter. For the other 22 it publishes a warning only at level 4 or 5, and the answer says so. A missing rating, a point outside all regions and a forecast that cannot be read each have their own text, and none of them reads as "no danger". The level is for a whole region, not for one slope, and heights and slope directions are not shown, so the answer always links to the whole bulletin. NVE gets the number of the region, never your coordinates. No key is needed.
@@ -5158,7 +5160,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...HEAD
+[1.115.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...v1.115.0
 [1.114.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...v1.114.0
 [1.113.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.112.0...v1.113.0
 [1.112.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.111.0...v1.112.0
