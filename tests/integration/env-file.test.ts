@@ -1,7 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdtemp, rm, writeFile, access } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +8,7 @@ import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
 import { PRESETS, TOOL_NAMES } from '../../src/config/tools.js';
 import { ENV_FILE_UNREADABLE_PREFIX } from '../../src/config/envFile.js';
 import { ERR_ISSUER_REQUIRED, ERR_PUBLIC_URL_REQUIRED } from '../../src/config/http.js';
+import { freePort } from '../helpers/freePort.js';
 
 /**
  * The server reads a `.env` only from the path in DOTENV_CONFIG_PATH. Every row spawns the real
@@ -173,15 +173,6 @@ async function expectFile(path: string, needle: string): Promise<void> {
   await access(path);
   const { readFile } = await import('node:fs/promises');
   expect(await readFile(path, 'utf8')).toContain(needle);
-}
-
-async function freePort(): Promise<number> {
-  const srv = createServer();
-  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
-  const addr = srv.address();
-  const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
-  await new Promise<void>((resolve) => srv.close(() => resolve()));
-  return port;
 }
 
 afterAll(async () => {

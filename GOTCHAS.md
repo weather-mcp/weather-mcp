@@ -12837,6 +12837,23 @@ of the primary checkout. Nothing was committed, because the primary has to be cl
 
 ---
 
+## G389 — A port from `listen(0)` can be given to the next program that asks, before the test checks it
+
+**Trigger:** a test that takes a free port, releases it, and hands it to a child process or checks later that it is still free.
+
+**Rule:** use `freePort` of `tests/helpers/freePort.ts`. It draws from 20000-29999, which no system hands out by itself, and proves each port by binding it.
+
+**Why:** the test files run in parallel, and each `listen(0)` and each outgoing connection takes a port of the same range. With other servers coming and going, 32 of 600
+released ports were taken within 1.5 s; from 20000-29999, 0 of 600.
+
+**Verify:** `grep -rn 'listen(0' tests/integration` shows only servers that keep their port.
+
+**Evidence:** 2026-12-26, `http-entry.test.ts` ("leaves the port free") red once in a review and once in CI of v1.116.0, on two different rows.
+
+**Status:** active. Related: [G41].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
-import { createConnection, createServer as createNetServer, type AddressInfo } from 'node:net';
+import { createConnection } from 'node:net';
 import { SHUTDOWN_DEADLINE_MS } from '../../src/server/shutdown.js';
 import {
   ERR_ISSUER_REQUIRED,
@@ -41,6 +41,7 @@ import {
   type IssuerServerOptions,
   type TestIssuer
 } from '../helpers/oauthTestIssuer.js';
+import { freePort, portIsFree } from '../helpers/freePort.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ENTRY_PATH = join(__dirname, '../../src/http.ts');
@@ -93,26 +94,6 @@ afterEach(async () => {
 afterAll(() => {
   for (const child of liveChildren) child.kill('SIGKILL');
 });
-
-/** Bind port 0, read the number, close. The child is handed a port that was free a moment ago. */
-async function freePort(): Promise<number> {
-  const srv = createNetServer();
-  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
-  const { port } = srv.address() as AddressInfo;
-  await new Promise<void>((resolve) => srv.close(() => resolve()));
-  return port;
-}
-
-/** True when nothing holds the port: the bind itself is the proof (G41), not a missing log line. */
-async function portIsFree(port: number): Promise<boolean> {
-  const srv = createNetServer();
-  const bound = await new Promise<boolean>((resolve) => {
-    srv.once('error', () => resolve(false));
-    srv.listen(port, '127.0.0.1', () => resolve(true));
-  });
-  if (bound) await new Promise<void>((resolve) => srv.close(() => resolve()));
-  return bound;
-}
 
 async function issuerServer(options?: IssuerServerOptions): Promise<IssuerServer> {
   const srv = await startIssuerServer(issuer, options);
