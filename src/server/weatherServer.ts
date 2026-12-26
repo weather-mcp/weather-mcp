@@ -341,7 +341,7 @@ const swpcService = new SwpcService();
  * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the
  * Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria,
  * Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the
- * Dominican Republic, and JMA
+ * Dominican Republic (where a key adds Google's list below the feed's), and JMA
  * in Japan — and the elsewhere branch returns the not-covered message unchanged.
  */
 const googleWeatherService = new GoogleWeatherService();

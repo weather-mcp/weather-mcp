@@ -235,6 +235,7 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache, type CacheStats } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
+import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull } from '../utils/sharedPull.js';
@@ -1489,10 +1490,13 @@ export class NationalCapService {
         reason,
         securityEvent: true
       });
-      if (message === INDEX_TOO_LARGE_SENTENCE) {
-        throw new Error(`${feed.publisher} alert feed response too large`);
-      }
-      throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+      const failure = new Error(
+        message === INDEX_TOO_LARGE_SENTENCE
+          ? `${feed.publisher} alert feed response too large`
+          : `${feed.publisher} alert feed index has an unexpected shape`
+      );
+      markLogged(failure);
+      throw failure;
     }
   }
 
@@ -1916,7 +1920,9 @@ export class NationalCapService {
         reason: 'empty-view-unquiet-envelope',
         securityEvent: true
       });
-      throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+      const failure = new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+      markLogged(failure);
+      throw failure;
     }
     const withheld = withheldAt(cached, now, feed);
     if (withheld.impossibleExpiry > 0) {

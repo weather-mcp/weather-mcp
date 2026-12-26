@@ -44,7 +44,9 @@
  * The branch order is the invariant: a US (including its territories), Canadian, MeteoAlarm-country,
  * national-CAP-country, or Japanese request, or one for Svalbard or Jan Mayen, never contacts Google,
  * key or no key — those
- * are jurisdictional authorities and stay first-choice. Two exceptions. An overseas
+ * are jurisdictional authorities and stay first-choice. Three exceptions. In the Dominican Republic
+ * neither list is complete (`GOOGLE_UNCONFIRMED_COUNTRIES`), so with a key both are asked and both are
+ * shown, INDOMET's first (`handleNationalCapBesideGoogle`). An overseas
  * place outside its parent's MeteoAlarm feed, with no source of its own here, is asked of Google when a key is set, and
  * neither that answer nor the not-covered one carries an all-clear there. And when the
  * country lookup failed, the bounding-box fallback sent the point to NOAA, and NWS
@@ -92,7 +94,7 @@ import type { MeteoAlarmCountryFeed, MeteoAlarmWarning, MeteoAlarmWarningList } 
 import { GeoMetService } from '../services/geomet.js';
 import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
-import { GoogleWeatherService } from '../services/googleWeather.js';
+import { GoogleWeatherKeyRejectedError, GoogleWeatherService, type PublicAlertsResult } from '../services/googleWeather.js';
 import {
   NationalCapService,
   NATIONAL_CAP_FEEDS,
@@ -101,7 +103,7 @@ import {
   isNationalCapCountry
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
-import type { NationalCapWarning } from '../types/cap.js';
+import type { NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { distanceToRingKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
@@ -166,6 +168,7 @@ import {
   type EaFloodList
 } from '../utils/eaFloodWarnings.js';
 import { wasLogged } from '../utils/loggedFailure.js';
+import { carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 
 interface AlertsArgs {
   latitude?: number;
@@ -406,6 +409,12 @@ export async function handleGetAlerts(
   //     that can be used, so warnings are matched to the requested point; the rest
   //     are listed at country level.
   if (countryCode && isNationalCapCountry(countryCode) && nationalCapService) {
+    // Where neither the national list nor Google's is complete, a key means that both are shown.
+    if (GOOGLE_UNCONFIRMED_COUNTRIES.has(countryCode) && googleWeatherService?.isKeyAvailable()) {
+      return handleNationalCapBesideGoogle(
+        resolved, nationalCapService, googleWeatherService, countryCode, active_only, detail
+      );
+    }
     return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail);
   }
 
@@ -1942,13 +1951,18 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
  * on safety data.
+ *
+ * `beside` is set only by `handleNationalCapBesideGoogle`, which has read both sources: one line under the
+ * header says that Google lists an alert too, and Google's section follows the footer. Absent ⇒ the
+ * feed is read here and the answer is the feed's alone.
  */
 async function handleNationalCapAlerts(
   resolved: ResolvedLocation,
   nationalCapService: NationalCapService,
   countryCode: string,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  beside?: { national: NationalCapResult; google: Settled<PublicAlertsResult> }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1973,7 +1987,7 @@ async function handleNationalCapAlerts(
     indexTrimmed,
     documentOutcomes,
     unreadLanguages = []
-  } = await nationalCapService.getWarnings(countryCode);
+  } = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
 
   // The language editions of this feed in display order; empty for a feed read in one language.
   const languages = feed?.languageFeeds?.length
@@ -2085,6 +2099,10 @@ async function handleNationalCapAlerts(
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
   if (withheldReason !== undefined && !emptyAndFullyRead) {
     output += `⚠️ *${withheldReason} This is not a complete list.*\n\n`;
+  }
+  if (beside?.google.ok && beside.google.value.alerts.length > 0) {
+    // Above everything that says what this feed holds, so that no line below reads as a denial.
+    output += googleListsTooLine(beside.google.value.alerts.length, publisher, warnings.length > 0);
   }
   // Set where the line about corrected times is printed; the footer reads it.
   let saysTimesCorrected = false;
@@ -2398,6 +2416,9 @@ async function handleNationalCapAlerts(
     ? 'alert text shown unmodified as issued, times corrected as stated above'
     : 'alerts shown unmodified as issued, times as published';
   output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; ${asShown}.*\n`;
+  if (beside) {
+    output += googleSection(beside.google, countryCode, detail);
+  }
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]
@@ -3331,18 +3352,105 @@ function formatGoogleAlertTime(
 
 /**
  * Countries where Google answers "covered, no alert" although its own page lists no weather alerts for them:
- * the code, with the note that takes the place of the ✅.
+ * the code, with the note that takes the place of the ✅, and what an error says when the national service
+ * could not be read and Google lists nothing. Where this server also reads the country's own feed, a key
+ * means that both lists are asked for and shown (`handleNationalCapBesideGoogle`).
  *
  * `do`: https://developers.google.com/maps/documentation/weather/coverage, read 2026-12-25, has the country
  * without alerts, while the API answers 200 with an empty list (G370). Remove a row once an alert of the
  * country's own service was seen in Google's answer. INDOMET's page was opened the same day.
  */
-const GOOGLE_UNCONFIRMED_COUNTRIES: ReadonlyMap<string, string> = new Map([
+const GOOGLE_UNCONFIRMED_COUNTRIES: ReadonlyMap<string, { emptyNote: string; errorNote: string }> = new Map([
   [
     'do',
-    "*Google's own coverage page lists no weather alerts for the Dominican Republic, so an empty list here is not an all-clear. The national weather service is INDOMET (https://indomet.gob.do).*"
+    {
+      emptyNote:
+        "*Google's own coverage page lists no weather alerts for the Dominican Republic, so an empty list here is not an all-clear. The national weather service is INDOMET (https://indomet.gob.do).*",
+      errorNote: 'This is not an all-clear. Check INDOMET at https://indomet.gob.do.\n\n'
+    }
   ]
 ]);
+
+/** The line under a national feed's header that points to Google's alerts below it. */
+function googleListsTooLine(count: number, publisher: string, nationalHasWarnings: boolean): string {
+  const lists = `The Google Weather API lists ${count} alert${count > 1 ? 's' : ''} for this location`;
+  const below = `${count > 1 ? 'They are' : 'It is'} below ${publisher}'s answer`;
+  return nationalHasWarnings
+    ? `⚠️ *${lists} too. ${below}, and the same warning can be in both.*\n\n`
+    : `⚠️ *${lists}. ${below}.*\n\n`;
+}
+
+/**
+ * Google's part below a national feed's answer: its list with the credit, or one line when it does not cover
+ * the place or could not be read. That line shows nothing of Google's, so it has no credit. The service has
+ * logged its own failure.
+ */
+function googleSection(google: Settled<PublicAlertsResult>, countryCode: string, detail: Detail): string {
+  const heading = '\n## Google Weather API\n\n';
+  if (!google.ok) {
+    return google.error instanceof GoogleWeatherKeyRejectedError
+      ? `${heading}*${errorTextForCaller(google.error)} This is not an all-clear.*\n`
+      : `${heading}*The Google Weather API could not be checked. This is not an all-clear.*\n`;
+  }
+  if (!google.value.covered && google.value.alerts.length === 0) {
+    return `${heading}*The Google Weather API does not cover this location.*\n`;
+  }
+  return heading + renderGoogleAlerts(google.value, countryCode, detail);
+}
+
+/**
+ * A country where neither the national feed nor Google's list is complete, with a Google key: both are asked
+ * at once and both are shown, the national service first, because it is the authority. Neither can hide what
+ * the other lists, and neither gives a ✅.
+ *
+ * Contract: when the national feed fails, its error is the answer, unless Google lists an alert. That alert
+ * must not be lost, so then Google's list is the answer and one line says what is missing. The error keeps
+ * the caution and the address of the national service that Google's empty answer had before (G333), through
+ * `carryCriticalAlertBannerOnError`.
+ */
+async function handleNationalCapBesideGoogle(
+  resolved: ResolvedLocation,
+  nationalCapService: NationalCapService,
+  googleWeatherService: GoogleWeatherService,
+  countryCode: string,
+  active_only: boolean,
+  detail: Detail
+): Promise<HandlerResult> {
+  // Both requests start here, with no `await` between them, on the budget of this call.
+  const nationalPending = settle(nationalCapService.getWarnings(countryCode));
+  const googlePending = settle(googleWeatherService.getPublicAlerts(resolved.latitude, resolved.longitude));
+  const [national, google] = await Promise.all([nationalPending, googlePending]);
+
+  if (national.ok) {
+    return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
+      national: national.value,
+      google
+    });
+  }
+  if (!google.ok || google.value.alerts.length === 0) {
+    throw carryCriticalAlertBannerOnError(
+      national.error,
+      GOOGLE_UNCONFIRMED_COUNTRIES.get(countryCode)?.errorNote ?? ''
+    );
+  }
+
+  // The error does not reach the dispatch, so it is logged here unless the service did.
+  if (!wasLogged(national.error)) {
+    logger.warn('National CAP feed unavailable, only Google alerts shown', {
+      country: countryCode,
+      securityEvent: true,
+      ...describeErrorForLogging(national.error)
+    });
+  }
+  let output = `# Weather Alerts — ${regionDisplayName(countryCode)}\n\n`;
+  output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
+  if (!active_only) {
+    output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
+  }
+  output += `⚠️ *${NATIONAL_CAP_FEEDS[countryCode].publisher}'s warning list could not be read, so only Google's alerts are shown. This is not a complete list.*\n\n`;
+  output += renderGoogleAlerts(google.value, countryCode, detail);
+  return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
+}
 
 /**
  * Google Weather API renderer (D5) — the fourth CAP-shaped renderer, kept
@@ -3417,6 +3525,29 @@ async function handleGoogleAlerts(
     output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
   }
 
+  output += renderGoogleAlerts({ alerts, covered }, countryCode, detail, noAllClearNote, overseas, marineShown);
+  if (marineResult) {
+    output += appendedMarineSection(marineResult);
+  }
+
+  return prependLocationLine({
+    content: [{ type: 'text', text: output }]
+  }, resolved);
+}
+
+/**
+ * Google's answer from the verdict to the mandatory credit, shared by `handleGoogleAlerts` and the section
+ * below a national feed's answer (`googleSection`). The header and the notes above the verdict are the caller's.
+ */
+function renderGoogleAlerts(
+  { alerts, covered }: PublicAlertsResult,
+  countryCode: string | null,
+  detail: Detail,
+  noAllClearNote?: string,
+  overseas?: OverseasArea,
+  marineShown = false
+): string {
+  let output = '';
   if (alerts.length === 0 && !covered && marineShown) {
     // Google's 404 beside a marine section: "no check could be made here" would contradict it (R1).
     output += `Google Weather does not cover this location. This is not an all-clear.\n\n`;
@@ -3437,7 +3568,7 @@ async function handleGoogleAlerts(
     // Honest empty (D6): a covered region with nothing active. The message
     // still credits the source rather than claiming a bare all-clear — the
     // FIRMS empty-result framing.
-    const emptyNote = noAllClearNote ?? (countryCode ? GOOGLE_UNCONFIRMED_COUNTRIES.get(countryCode) : undefined);
+    const emptyNote = noAllClearNote ?? (countryCode ? GOOGLE_UNCONFIRMED_COUNTRIES.get(countryCode)?.emptyNote : undefined);
     if (emptyNote) {
       output += `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n`;
       output += `${emptyNote}\n\n`;
@@ -3591,13 +3722,7 @@ async function handleGoogleAlerts(
 
   output += covered ? GOOGLE_COVERAGE_CAVEAT : GOOGLE_UNCOVERED_CAVEAT;
   output += GOOGLE_FOOTER;
-  if (marineResult) {
-    output += appendedMarineSection(marineResult);
-  }
-
-  return prependLocationLine({
-    content: [{ type: 'text', text: output }]
-  }, resolved);
+  return output;
 }
 
 /**
