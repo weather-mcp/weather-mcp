@@ -12682,6 +12682,20 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G8].
 
+## G381 — A published outline can miss the town that its own area names
+
+**Trigger:** calling a warning "elsewhere" because the point is outside its outline.
+
+**Rule:** require a complete outline and a margin (`nearKm`), and test uncertain before near.
+
+**Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km.
+
+**Verify:** `tests/unit/alerts-point-outlines.test.ts`.
+
+**Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
+
+**Status:** active. Related: [G256], [G344], [G378].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
