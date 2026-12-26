@@ -2376,6 +2376,8 @@ that is not usable, the gauge still renders its level, with `Against typical ran
 range for this gauge could not be retrieved` in place of the comparison. The result is a normal report.
 A gauge that publishes no typical range shows no comparison and no such line. The line is stated only for a level
 that could be compared: a gauge that also measures the tide has no range, no comparison and no such line.
+A gauge that the Environment Agency classes as coastal has no range and no comparison either. The class comes with
+the same request, so when that request fails the class is not known and the line is stated.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a

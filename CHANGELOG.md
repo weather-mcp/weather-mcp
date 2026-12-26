@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **England: levels marked as tidal are shown.** `get_river_conditions` left out about a hundred stations that report a level, because the Environment Agency gives no river name for them and marks the level as tidal. At Leith the answer said that no river gauge was found, while two stations there reported a level. These levels are now in the section for stations with no river name, up to 5 of them (25 with `detail: "full"`), with the words "Level marked as tidal". They are never counted as river gauges, and an answer with no river gauge still says that it is not an all-clear. Records that are only the difference between two gauges, at the Thames Barrier, are not shown as levels.
+- **England: gauges classed as coastal say so.** A river gauge that the Agency classes as coastal, such as the River Ouse at Goole, now says that its level may rise and fall with the tide. Its level is no longer compared with a typical range. Seven gauges near the Humber that had such a comparison no longer show a range. This is known for the nearest 5 gauges of an answer.
+- **England: lakes and reservoirs are named as such.** Windermere, Ullswater, Derwentwater and five other names in the list of river gauges now have a line that says that the water is a lake or reservoir and not a river. They keep their typical range and stay in the count.
+
 ## [1.117.0] - 2026-12-26
 
 ### Added
