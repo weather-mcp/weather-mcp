@@ -67,6 +67,23 @@ describe('SmokeForecastService', () => {
     expect(CacheConfig.ttl.smokeForecast).toBe(3_600_000);
   });
 
+  it('a kept answer is used for one hour and no longer', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: Date.parse('2026-12-26T06:00:00Z') });
+    try {
+      mockGet.mockImplementation(() => ok(sabine()));
+      const service = new SmokeForecastService();
+      await ask(service);
+      vi.advanceTimersByTime(3_599_000);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(2_000);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends exactly the documented request, the point at 2 dp', async () => {
     mockGet.mockImplementation(() => ok(sabine()));
     const forecast = await ask(new SmokeForecastService());

@@ -20,6 +20,7 @@ import { zoneAtInstant } from './timezone.js';
 // Constants (pinned to literals in the tests, G160)
 // ---------------------------------------------------------------------------
 
+const HOUR_MS = 3_600_000;
 /** Per-request cap. */
 export const SMOKE_REQUEST_TIMEOUT_MS = 5_000;
 /** The section's own wait. */
@@ -129,7 +130,8 @@ function readValue(value: unknown): number | null {
 /**
  * One `identify` answer. Throws one fixed text when the values cannot be paired with their hours for certain: an
  * `error` body, unequal or empty or too long lists, more than one sector or issue time, a repeated or unreadable
- * time. One bad value is only a missing hour.
+ * time, or one that is not on the hour (the days are read hour by hour, so its value would be passed over in
+ * silence). One bad value is only a missing hour.
  */
 export function parseSmokeForecast(body: unknown): SmokeForecast {
   if (!isRecord(body)) return unusable();
@@ -150,7 +152,7 @@ export function parseSmokeForecast(body: unknown): SmokeForecast {
     sectors.add(attributes.idp_subset);
     issued.add(readTime(attributes.idp_issueddate));
     const validAtMs = readTime(attributes.idp_validtime);
-    if (hours.has(validAtMs)) return unusable();
+    if (validAtMs % HOUR_MS !== 0 || hours.has(validAtMs)) return unusable();
     hours.set(validAtMs, { validAtMs, ugPerM3: readValue(values[i]) });
   });
   // Also the empty lists of a point outside every raster: no sector and no issue time.
@@ -164,8 +166,6 @@ export function parseSmokeForecast(body: unknown): SmokeForecast {
 // ---------------------------------------------------------------------------
 
 export const SMOKE_SECTION_HEADING = '## Smoke Forecast Near the Ground (NOAA model)';
-
-const HOUR_MS = 3_600_000;
 
 interface SmokeDay {
   /** The first instant of the date that is still to come: the running hour, or the start of the day. */
@@ -256,11 +256,9 @@ export function formatSmokeSection(
   const lines = [`**Now:** ${now === null ? 'not known' : reachesLimit(now) ? amount(now) : under}`];
   for (const day of listed) {
     const label = `**${placeTime(day.firstMs, zone).toFormat('ccc, LLL d')}:**`;
-    if (day.hourMissing || day.peak === undefined) {
-      lines.push(`${label} not known (hours missing)`);
-      continue;
-    }
-    const text = hasSmoke(day) ? `highest ${amount(day.peak.ugPerM3)}, around ${clock(day.peak.validAtMs)}` : under;
+    let text = under;
+    if (day.hourMissing || day.peak === undefined) text = 'not known (hours missing)';
+    else if (hasSmoke(day)) text = `highest ${amount(day.peak.ugPerM3)}, around ${clock(day.peak.validAtMs)}`;
     const endsEarly = day.lastMs === lastMs && placeTime(lastMs, zone).hour < 23;
     lines.push(`${label} ${text}${endsEarly ? ` (forecast ends at ${clock(lastMs)})` : ''}`);
   }

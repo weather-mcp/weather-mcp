@@ -61,9 +61,10 @@ export async function fetchSmokeForecast(
   // The helper races texts, so a run in hand is a word that is never shown.
   const outcome = await runBoundedSection(
     SMOKE_SECTION_WAIT_MS,
-    async () => {
+    async ({ isOver }) => {
       forecast = await service.getForecast(latitude, longitude, sector);
-      return 'in hand';
+      // The timer cannot fire while other work holds the thread, so the clock is asked too (G293).
+      return isOver() ? '' : 'in hand';
     },
     warnOmitted,
     () => logger.info('Smoke forecast section omitted: wait expired', { service: 'NwsSmoke' })

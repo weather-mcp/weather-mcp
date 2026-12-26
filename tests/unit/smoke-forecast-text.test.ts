@@ -218,6 +218,14 @@ describe('days', () => {
     );
   });
 
+  it.each<[string, Record<string, number | null | undefined>]>([
+    ['an hour with no row', { '2026-12-28T00:00:00Z': undefined }],
+    ['no value in the last row', { '2026-12-28T06:00:00Z': null }]
+  ])('a last date with %s still says when the data end', (_name, special) => {
+    const text = lines(run(RUN, { ...special, '2026-12-27T00:00:00Z': 9 }), '2026-12-26T22:30:00Z', 'America/Los_Angeles');
+    expect(text?.[2]).toBe('**Sun, Dec 27:** not known (hours missing) (forecast ends at 10 PM)');
+  });
+
   it('New York when the clock goes back: 25 hours, and the hour that comes twice has its zone', () => {
     const RUN_FALL = '2026-10-31T03:00:00Z';
     const now = '2026-10-31T16:00:00Z';

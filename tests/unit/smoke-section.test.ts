@@ -115,6 +115,15 @@ describe('failures', () => {
     expect(info).toHaveBeenCalledTimes(1);
   });
 
+  it('a run that arrives after the wait, before the timer could fire, is not shown', async () => {
+    let clock = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const service = source(async () => { clock += 6_001; return RUN; });
+    expect(await fetchSmokeForecast(service, ...DENVER, undefined)).toBeNull();
+    expect(info.mock.calls).toEqual([['Smoke forecast section omitted: wait expired', { service: 'NwsSmoke' }]]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('a throw while the text is made gives no section and one line', () => {
     const broken = { issuedAtMs: ISSUED, get hours(): never { throw new TypeError('x'); } };
     expect(smokeSectionText(broken, ...DENVER, 'America/Denver', NOW, '12h')).toBe('');

@@ -52,6 +52,23 @@ const answer = (values: unknown[]): Raw => ({
   }
 });
 
+describe('an hour that is not on the hour', () => {
+  const last = 51;
+  it.each<[string, (body: Raw) => void]>([
+    ['the last hour one second early', (body) => { body.catalogItems.features[last]!.attributes.idp_validtime = ISSUED + last * HOUR - 1000; }],
+    ['the last hour one second late', (body) => { body.catalogItems.features[last]!.attributes.idp_validtime = ISSUED + last * HOUR + 1000; }],
+    ['one more row, a second after an hour', (body) => {
+      body.properties.Values.push('1e-7');
+      body.catalogItems.features.push({ attributes: { idp_subset: 'conus', idp_issueddate: ISSUED, idp_validtime: ISSUED + 5 * HOUR + 1000 } });
+    }]
+  ])('%s: the answer is refused', (_name, damage) => {
+    const body = answer(Array.from({ length: 52 }, () => '1e-9'));
+    expect(parseSmokeForecast(body).hours).toHaveLength(52);
+    damage(body);
+    expect(() => parseSmokeForecast(body)).toThrow(SMOKE_UNUSABLE_MESSAGE);
+  });
+});
+
 describe('constants', () => {
   it('are the settled numbers (G160)', () => {
     expect([SMOKE_REQUEST_TIMEOUT_MS, SMOKE_SECTION_WAIT_MS, SMOKE_MAX_RESPONSE_BYTES, SMOKE_MAX_VALUES]).toEqual([5000, 6000, 262144, 200]);
