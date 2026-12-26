@@ -269,7 +269,8 @@ NOAA API Error: NOAA returned no forecast periods for this location. Try again l
 ```
 
 What the empty page could still show stands above that text: a life-threatening alert, the SPC outlook
-lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. One line
+lines and, with `include_discussion`, the forecast discussion with the Hazardous Weather Outlook. When you sent
+a name, the `**Location:**` line with the place that was used stands there too, under the alert. One line
 names what is not shown and says that this is not an all-clear:
 
 ```
@@ -281,7 +282,18 @@ outlook when the page would have had them, and the solar section, which comes fr
 `auto` and both fallbacks failed. `get_weather_summary` shows the line in its `## forecast (unavailable)` section.
 
 On `auto` you get a forecast from Open-Meteo instead, or from MET Norway when Open-Meteo does not
-respond, under a note that NOAA could not provide its forecast. The request is not retried. An
+respond, under a note that NOAA could not provide its forecast. One line under the forecast says what
+only NWS gives there:
+
+```
+*This forecast is not from the National Weather Service (NWS), so any NWS ice amounts are missing here. That does not mean that no ice is expected.*
+```
+
+The line names ice alone on a daily Open-Meteo forecast, which has snow amounts of its own. On an hourly one,
+and on a MET Norway forecast, it names snow and ice amounts. It says the same after a forecast request that failed
+with a 404 or other 4xx. It does not say that ice is forecast. A place that NOAA does not cover has no such line.
+
+The request is not retried. An
 answer with no usable period at all is not kept, so the next call asks NOAA again. The server then logs one warning
 (`NOAA forecast has no usable period; not cached`) with the product and the number of entries.
 
@@ -352,7 +364,8 @@ after the retries described at the top of this section. A request that reaches
 its deadline shows the same message without a retry. For `get_forecast` on `auto`, if a NOAA
 forecast is still loading when the last 8 seconds of the tool's time budget start, MET Norway
 starts beside it. NOAA is not cut: the first forecast wins, and a MET Norway answer carries the
-note `NOAA did not answer in time; showing MET Norway model data instead.` A NOAA failure after
+note `NOAA did not answer in time; showing MET Norway model data instead.` and the line on missing NWS snow and
+ice amounts (see [Empty Forecast](#empty-forecast-no-periods)). A NOAA failure after
 that point waits on MET Norway rather than showing this message at once. A NOAA timeout earlier
 in the call still shows this message, and so does a NOAA failure when MET Norway fails too.
 Possible causes are a problem with your own internet connection or DNS, or an outage at
@@ -1562,6 +1575,11 @@ NOAA unreachable, a timeout, a malformed response — the banner is **omitted si
 placeholder, no "could not check". The weather report itself is unaffected and answers the question
 as asked. The notice that takes the banner's place for an NWS test message comes from the same lookup,
 so it is omitted in the same way.
+
+The reverse case is different. When the banner was found and the forecast or the observation fails, the
+banner is kept: it stands above the error message of `get_forecast` and `get_current_conditions`. When you
+sent a name, the `**Location:**` line with the place that was used follows it, so a wrong match can be seen.
+A failure with nothing above its message does not name the place.
 
 `get_weather_summary` gets a second look when it includes `alerts`. If its first lookup gave no banner,
 it reads the list that its own alerts section loaded, with no extra request. So a failed first lookup can

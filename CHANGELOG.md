@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **One line for each label.** Answers with several labelled lines, such as a forecast day or a river gauge, now show one line each in clients that render Markdown. The words and numbers are the same, and the published text of a warning is not changed. In a marine forecast the `•` of each line is now `-`.
 
+### Fixed
+
+- **A US forecast from another source says that NWS ice amounts are missing.** When the forecast of the National Weather Service fails or is slow, Open-Meteo or MET Norway answers in its place. Neither gives ice amounts, and the answer did not say so, so in an ice storm it looked complete. One line under the forecast now says that they are missing, and that this does not mean that no ice is expected. It names ice alone on a daily Open-Meteo forecast, and snow and ice on an hourly one and on a MET Norway forecast. The line does not mean that ice is forecast: it stands there in summer too. `get_weather_summary` has it as well.
+- **A life-threatening warning above an error names the place that was used.** When `get_forecast` or `get_current_conditions` fails while such a warning is in force, the warning stands above the error. With a place name in the request, the **Location:** line now follows the warning, so you can see whether the name was matched to the right place.
+- **A place with no readable name shows its coordinates.** When a geocoder or a saved entry gives a position and no name, the answer had no **Location:** line at all. It now shows the coordinates and says that the place has no readable name, in every tool that takes a name.
+
 ## [1.111.0] - 2026-12-25
 
 ### Added
