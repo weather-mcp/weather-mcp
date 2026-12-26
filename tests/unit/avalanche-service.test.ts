@@ -128,6 +128,17 @@ describe('what is held', () => {
     expect(count('/Region/0')).toBe(2);
   });
 
+  it('the regions until 24 hours after they were read', async () => {
+    const service = new AvalancheForecastService();
+    await land(service);
+    wait(24 * HOUR - MINUTE);
+    await land(service);
+    expect(count('/Region/0')).toBe(1);
+    wait(2 * MINUTE);
+    await land(service);
+    expect(count('/Region/0')).toBe(2);
+  });
+
   it('each region on its own', async () => {
     const service = new AvalancheForecastService();
     rows = url => (url.includes('/3011/') ? recordedNve().tromso : url.includes('/3045/') ? recordedNve().oslo : recordedNve().nordenskioldLand);
@@ -157,6 +168,28 @@ describe('what is held', () => {
     await land(service);
     await land(service);
     expect(asked()).toEqual([REGIONS, LAND_DAYS, REGIONS, LAND_DAYS]);
+  });
+
+  it('nothing of a call with caching off, once it is on', async () => {
+    setCaching(false);
+    const service = new AvalancheForecastService();
+    await land(service);
+    setCaching(true);
+    await land(service);
+    expect(asked()).toEqual([REGIONS, LAND_DAYS, REGIONS, LAND_DAYS]);
+  });
+
+  it('no list with an outline that was cut: a failure, then the region from a second request', async () => {
+    const [outline] = nveRegion(3011).Polygon as string[];
+    const cut = outline.split(' ').slice(0, 4).join(' ');
+    regions = () => recordedNve().regions.map(region => (region.Id === 3011 ? { ...region, Polygon: [cut] } : region));
+    rows = () => recordedNve().tromso;
+    const service = new AvalancheForecastService();
+    const tromso = (): ReturnType<typeof land> => service.getForecastAt(TROMSO.latitude, TROMSO.longitude);
+    await expect(tromso()).rejects.toMatchObject({ reason: 'unreadable answer' });
+    regions = () => recordedNve().regions;
+    expect(await tromso()).toMatchObject({ state: 'region', region: { id: 3011 } });
+    expect(count('/Region/0')).toBe(2);
   });
 
   it('no list with an outline that cannot be read, although it answers', async () => {

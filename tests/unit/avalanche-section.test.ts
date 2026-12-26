@@ -43,12 +43,15 @@ const BAD = { DangerLevel: '7' };
 
 const TODAY_LINES = `**Today, 2026-12-26: 3 Considerable**
 **Main message:** Avoid wind-loaded areas where fresh wind slabs are accumulating. Persistent weak layers are present in the snowpack.
+
 **Avalanche problems:**
 - Wind drifted snow (slab avalanches): You can easily trigger avalanches on some steep slopes. Avalanches can get large enough to bury or even kill you (size 2).
 - Persistent weak layer (slab avalanches): You can easily trigger avalanches on a few steep slopes. Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible.
+
 **NVE's advice:**
 - Avoid terrain steeper than 30 degrees and runout zones. Remote triggering of avalanches is possible.
 - Avoid terrain traps.
+
 `;
 const PUBLISHED = '**Published:** 2026-12-25 15:43 (as published, no time zone given)\n';
 const TOMORROW_BLOCK = `**Tomorrow, 2026-12-27: 3 Considerable** (short outlook)
@@ -86,6 +89,7 @@ describe('a rated region', () => {
 - Precipitation as snow.
 - Moderate gale from northeast, changing to gale from the east during the afternoon.
 - -11 °C to -4 °C at 700 m a.s.l.
+
 ${PUBLISHED}
 **NVE's assessment (in Norwegian):**
 \`\`\`
@@ -149,10 +153,31 @@ ${TOMORROW_BLOCK}${closing('heights and slope directions are missing')}`
       AvalancheAdvices: many({ Text: 'Take care.' }).slice(1),
       MountainWeather: { MeasurementTexts: many({ Text: 'Rain.' }) }
     } }), 'full');
-    expect(section).toContain('- Wet snow\n*2 more entries are not shown here.*\n**NVE');
-    expect(section).toContain('- Take care.\n*1 more entry is not shown here.*\n');
-    expect(section).toContain('- Rain.\n*2 more entries are not shown here.*\n');
+    expect(section).toContain('- Wet snow\n\n*2 more entries are not shown here.*\n\n**NVE');
+    expect(section).toContain('- Take care.\n\n*1 more entry is not shown here.*\n\n**Mountain');
+    expect(section).toContain('- Rain.\n\n*2 more entries are not shown here.*\n\n**Published');
   });
+});
+
+it.each(DETAILS)('no line follows a list item but another item or an empty line, and no empty line is doubled, %s', detail => {
+  const { nordenskioldLand, tromso, jotunheimen, svalbardVestApril } = recordedNve();
+  const long = edit(nordenskioldLand, { 0: { AvalancheAdvices: Array.from({ length: 12 }, () => ({ Text: 'Take care.' })), PublishTime: null } });
+  // Nothing below the lists, and lists that hold only what is left out.
+  const bare = edit(nordenskioldLand, { 0: { MainText: '', PublishTime: null, AvalancheProblems: 'x', AvalancheAdvices: null } });
+  const sections = [
+    parts(LAND, nordenskioldLand, detail), parts(TROMSO, tromso, detail), parts({ id: 3028, name: 'Jotunheimen', type: 'A' }, jotunheimen, detail),
+    parts(VEST, svalbardVestApril, detail, APRIL), parts(LAND, long, detail), parts(LAND, bare, detail)
+  ].map(({ section }) => section);
+  expect(sections.join('')).toMatch(detail === 'summary' ? /^(?![^]*\n- )/ : /\n- /);
+  if (detail !== 'summary') {
+    expect(sections.at(-1)).toContain('**\n\n**Avalanche problems:**\n*1 more entry is not shown here.*\n\n');
+  }
+  for (const section of sections) {
+    expect(section).not.toMatch(/\n- .*\n(?!- |\n)/);
+    expect(section).not.toMatch(/\n\n\n/);
+    expect(section).not.toMatch(/[^\n]\n\*\*(?:Avalanche problems|NVE's advice|Mountain weather):/);
+    expect(section).not.toMatch(/not shown here\.\*\n(?!\n)/);
+  }
 });
 
 describe('no rating for today', () => {

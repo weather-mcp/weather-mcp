@@ -80,13 +80,19 @@ describe('the regions', () => {
       ['an empty text', ['']],
       ['a missing longitude', [outline.replace(/,[\d.]+ /, ' ')]],
       ['a comma too many', [outline.replace(' ', ',1 ')]],
-      ['a word', [`${outline} NaN,NaN`]],
-      ['an exponent', [`${outline} 6e1,10`]],
-      ['a latitude over 90', [`${outline} 91,10`]],
-      ['a longitude over 180', [`${outline} 60,181`]],
+      ['a word', [outline.replace(' ', ' NaN,NaN ')]],
+      ['cut after four positions', [outline.split(' ').slice(0, 4).join(' ')]],
+      ['one that ends at another longitude', ['60,10 61,10 61,11 60,11']],
+      ['one that ends at another latitude', ['60,10 60,11 61,11 61,10']],
+      ['one that lacks its last position', [outline.split(' ').slice(0, -1).join(' ')]],
+      ['an exponent', [outline.replace(' ', ' 6e1,10 ')]],
+      ['a latitude over 90', [outline.replace(' ', ' 91,10 ')]],
+      ['a longitude over 180', [outline.replace(' ', ' 60,181 ')]],
       ['no area', ['60,10 61,11 60,10']],
       ['one of two damaged', [outline, 'x']],
-      ['over 10,000 positions', [Array.from({ length: 10_001 }, (_, i) => `${60 + (i % 2)},${10 + i / 10_000}`).join(' ')]]
+      ['over 10,000 positions', [
+        [...Array.from({ length: 10_000 }, (_, i) => (i < 5_000 ? `60,${10 + i / 10_000}` : `61,${10 + (9_999 - i) / 10_000}`)), '60,10'].join(' ')
+      ]]
     ])('%s: a point in no other region is unknown, not outside', (_, Polygon) => {
       const read = list([{ ...nveRegion(3045), Polygon }, nveRegion(3011)]);
       expect(read).toMatchObject({ whole: false, trimmed: false });

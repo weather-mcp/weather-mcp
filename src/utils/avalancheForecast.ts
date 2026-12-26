@@ -99,7 +99,11 @@ function plainName(value: unknown): string | undefined {
 
 const POSITION = /^(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/;
 
-/** One outline, "lat,lon lat,lon …"; undefined when any position cannot be used or it encloses no area. */
+/**
+ * One outline, "lat,lon lat,lon …"; undefined when any position cannot be used, when it encloses no area, or when the
+ * last position is not the first one again. NVE closes every outline, so an open one was cut, and a point that the
+ * lost part held would read as outside.
+ */
 function readOutline(value: unknown): Ring | undefined {
   if (typeof value !== 'string') {
     return undefined;
@@ -117,7 +121,9 @@ function readOutline(value: unknown): Ring | undefined {
     }
     ring.push([lat, lon]);
   }
-  return hasNoArea(ring) ? undefined : ring;
+  const [first, last] = [ring[0], ring[ring.length - 1]];
+  const closed = first[0] === last[0] && first[1] === last[1];
+  return !closed || hasNoArea(ring) ? undefined : ring;
 }
 
 function readRegion(value: unknown): AvalancheRegionList['regions'][number] | undefined {

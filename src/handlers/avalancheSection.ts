@@ -11,7 +11,8 @@
  * directions come as codes that are not decoded here, so every rated answer says what is missing and has the link.
  *
  * A main text, an advice or a name is one line; the Norwegian prose stands in a fence. A list line whose text could
- * open a block of its own gets a word of ours in front (G203).
+ * open a block of its own gets a word of ours in front (G203). Each list has an empty line before and after it, because a
+ * label right below an item is read as part of that item.
  */
 
 import { AvalancheForecastError, type AvalancheFailureReason, type AvalancheForecast } from '../services/avalancheForecast.js';
@@ -50,13 +51,17 @@ const field = (label: string, value: string | undefined): string => (value === u
 /** What would open a heading, quote, list, rule, fence, table, link definition or HTML after a list mark. */
 const OPENS_A_BLOCK = /^(?:#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3}|~{3}|(?:[-*_]\s*){3,}$|[><[|])/;
 
-function list(label: string, word: string, { items, leftOut }: Shortened<string>): string {
+/** The text with exactly one empty line at its end. */
+const spaced = (text: string): string => (text.endsWith('\n\n') ? text : `${text}\n`);
+
+/** `before` with the list after it, when there is one. */
+function withList(before: string, label: string, word: string, { items, leftOut }: Shortened<string>): string {
   if (items.length + leftOut === 0) {
-    return '';
+    return before;
   }
   const lines = items.map(item => `- ${OPENS_A_BLOCK.test(item) ? `${word}: ` : ''}${item}\n`).join('');
-  const rest = leftOut === 0 ? '' : `*${leftOut} more ${leftOut === 1 ? 'entry is' : 'entries are'} not shown here.*\n`;
-  return `**${label}:**\n${lines}${rest}`;
+  const rest = leftOut === 0 ? '' : `${items.length === 0 ? '' : '\n'}*${leftOut} more ${leftOut === 1 ? 'entry is' : 'entries are'} not shown here.*\n`;
+  return `${spaced(before)}**${label}:**\n${lines}${rest}\n`;
 }
 
 const levelText = ({ level, levelName }: RatedDay): string => levelName ?? String(level);
@@ -71,26 +76,29 @@ function ratedBlock(day: RatedDay, name: string, detail: Detail): string {
   }
   output += field('Emergency note', day.emergency);
   output += field('Main message', day.mainText);
-  output += list('Avalanche problems', 'Problem', {
+  output = withList(output, 'Avalanche problems', 'Problem', {
     items: day.problems.items.map(({ name: problem, text }) => [problem, text].filter(Boolean).join(': ')),
     leftOut: day.problems.leftOut
   });
-  output += list("NVE's advice", 'Advice', day.advice);
+  output = withList(output, "NVE's advice", 'Advice', day.advice);
   if (detail === 'full') {
-    output += list('Mountain weather', 'Weather', day.weather);
+    output = withList(output, 'Mountain weather', 'Weather', day.weather);
   }
   output += field('Published', day.published && `${day.published} (as published, no time zone given)`);
   if (detail === 'full') {
     const { assessment, snowSurface, weakLayers, activity, observations } = day.norwegian;
-    const prose = (label: string, text: string | undefined): string =>
-      text === undefined ? '' : `\n**${label} (in Norwegian):**\n${fenceRawText(text)}\n`;
-    output += prose("NVE's assessment", assessment);
-    output += prose('Snow surface', snowSurface);
-    output += prose('Weak layers', weakLayers);
-    output += prose('Latest avalanche activity', activity);
-    output += prose('Latest observations', observations);
+    const addProse = (label: string, text: string | undefined): void => {
+      if (text !== undefined) {
+        output = `${spaced(output)}**${label} (in Norwegian):**\n${fenceRawText(text)}\n`;
+      }
+    };
+    addProse("NVE's assessment", assessment);
+    addProse('Snow surface', snowSurface);
+    addProse('Weak layers', weakLayers);
+    addProse('Latest avalanche activity', activity);
+    addProse('Latest observations', observations);
   }
-  return `${output}\n`;
+  return spaced(output);
 }
 
 const regionName = ({ id, name }: AvalancheRegion): string => name ?? `NVE region ${id}`;
