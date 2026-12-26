@@ -1505,10 +1505,13 @@ async function handleMeteoAlarmAlerts(
         if (!list || !box) {
           return renderNveOnly(resolved, countryName, active_only, nve, reason);
         }
+        const floodsBelow = nveFloods?.ok
+          ? "NVE's flood warnings have a section of their own below."
+          : "NVE's flood warnings could not be read either, see below.";
         return renderMetAlerts(resolved, list, { name: countryName, ...box }, active_only, detail, {
           lead:
             `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so this answer uses MET Norway's own list for the weather warnings. ` +
-            `This is not an all-clear.** NVE's flood warnings have a section of their own below. Reason: ${reason}. ` +
+            `This is not an all-clear.** ${floodsBelow} Reason: ${reason}. ` +
             'For all warnings, see https://www.meteoalarm.org.\n\n',
           around: `elsewhere in ${countryName} or off its coast`,
           countsAway: true,
@@ -1968,7 +1971,7 @@ function renderNveOnly(
  *
  * `avalanche` has NVE's texts (`avalancheSection.ts`), for Svalbard and the mainland. Without it, as on Jan Mayen,
  * nothing is said about that read. `landslide` and `flood` are the same for NVE's landslide and flood warnings, on the
- * mainland only. With `flood`, which has a verdict of its own, the headline of a quiet list names MET Norway's list.
+ * mainland only. With `flood`, which has a verdict of its own, the headline names MET Norway's list, so that its count is not read as the total.
  */
 function renderMetAlerts(
   resolved: ResolvedLocation,
@@ -2012,7 +2015,7 @@ function renderMetAlerts(
   output += nveTopLines(nve, hintsDetail);
 
   output += over.length > 0
-    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point**\n\n`
+    ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**\n\n`
     : list.trimmed
       // The entries that were not read could be the ones for this point, so the cut never says "none found" (G8).
       ? `⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n`

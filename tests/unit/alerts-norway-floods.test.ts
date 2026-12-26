@@ -39,9 +39,12 @@ const DETAILS = ['summary', 'standard', 'full'];
 
 const REASON = 'MeteoAlarm API server error (status 503)';
 const TODAY = `${REASON}. This is not an all-clear. For the official warnings, see https://www.meteoalarm.org or MET Norway.`;
-const LEAD =
+const leadWith = (floods: string): string =>
   "⚠️ **MeteoAlarm's list for Norway could not be read, so this answer uses MET Norway's own list for the weather warnings. This is not an all-clear.** " +
-  `NVE's flood warnings have a section of their own below. Reason: ${REASON}. For all warnings, see https://www.meteoalarm.org.\n\n`;
+  `${floods} Reason: ${REASON}. For all warnings, see https://www.meteoalarm.org.\n\n`;
+const LEAD = leadWith("NVE's flood warnings have a section of their own below.");
+/** When the flood list was not read, the top says so too. */
+const LEAD_NO_FLOODS = leadWith("NVE's flood warnings could not be read either, see below.");
 const LEAD_NVE =
   "⚠️ **Neither MeteoAlarm's list for Norway nor MET Norway's own list could be read, so this answer has only NVE's warnings. " +
   'Warnings for wind, rain, snow or ice may be in force. This is not an all-clear.** ' +
@@ -154,9 +157,9 @@ const FLOOD_READS: Record<string, { read: Read; says: string }> = {
 describe.each(DETAILS)('which reads make an answer, at %s', detail => {
   const args = { detail };
 
-  it.each(Object.entries(FLOOD_READS))("MET Norway has a warning on the mainland, floods %s: its answer with the flood section", async (_, { read, says }) => {
+  it.each(Object.entries(FLOOD_READS))("MET Norway has a warning on the mainland, floods %s: its answer with the flood section", async (state, { read, says }) => {
     const text = await ask({ metAlerts: met(FINNMARK), floods: read, args });
-    expect(text.startsWith(headOf(HONEFOSS) + LEAD + "**Coverage note:** These are MET Norway's own warnings")).toBe(true);
+    expect(text.startsWith(headOf(HONEFOSS) + (state === 'failed' ? LEAD_NO_FLOODS : LEAD) + "**Coverage note:** These are MET Norway's own warnings")).toBe(true);
     expect(text).toContain(NONE_IN_LIST);
     expect(text).toContain(detail === 'summary' ? '**Elsewhere in Norway or off its coast:** Yellow: 1' : '- Yellow: Gale 0\n');
     expect(text.split(FLOODS)[1]).toContain(says);
@@ -170,7 +173,7 @@ describe.each(DETAILS)('which reads make an answer, at %s', detail => {
   ])('MET Norway has none and NVE has %s: an answer', async (_, asked) => {
     for (const point of [HONEFOSS, BERGEN]) {
       const text = await ask({ ...asked, point, args });
-      expect(text.startsWith(headOf(point) + LEAD)).toBe(true);
+      expect(text.startsWith(headOf(point) + (asked.floods === FLOOD_READS.failed.read ? LEAD_NO_FLOODS : LEAD))).toBe(true);
       expect(text).toContain(NONE_IN_LIST);
       expect(text).toContain('*Data source: MET Norway, MetAlerts');
       expect(text.indexOf(FLOODS)).toBeGreaterThan(0);
@@ -231,7 +234,8 @@ it('Bergen, the three floods and a landslide elsewhere: the headline names the l
     expect(text).toContain('**Elsewhere in Norway: 3** (Red: 1 | Orange: 1 | Yellow: 1)\n');
     expect(text).toContain('**Elsewhere in Norway: 1** (Red: 1)\n');
     // One over the point, and a list that was cut, keep their own lines.
-    expect(await ask({ point: BERGEN, metAlerts: met(BERGEN), floods: FLOOD_READS.read.read, args: { detail } })).toContain('⚠️ **1 active warning for this point**');
+    expect(await ask({ point: BERGEN, metAlerts: met(BERGEN), floods: FLOOD_READS.read.read, args: { detail } })).toContain("⚠️ **1 active warning for this point in MET Norway's list**\n\n");
+    expect(await ask({ point: BERGEN, metAlerts: met(BERGEN, BERGEN), floods: FLOOD_READS.failed.read, args: { detail } })).toContain("⚠️ **2 active warnings for this point in MET Norway's list**\n\n");
     const cut: MetNorway = { getWarnings: async () => ({ ...(await met().getWarnings()), trimmed: true }) };
     const partial = await ask({ point: BERGEN, metAlerts: cut, floods: FLOOD_READS.read.read, args: { detail } });
     expect(partial).toContain("⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**");
@@ -472,9 +476,9 @@ it('300 made combinations: never a ✅, and every warning in force is shown or c
     for (const detail of DETAILS) {
       // `ask` holds that there is no ✅ and no `isError`.
       const text = await ask({ ...asked, args: { detail } });
-      expect(text, what).toContain(metRead === 'failed' ? LEAD_NVE : LEAD);
+      expect(text, what).toContain(metRead === 'failed' ? LEAD_NVE : flood.ok ? LEAD : LEAD_NO_FLOODS);
       if (metRead === 'on the mainland') {
-        expect(text, what).toContain('⚠️ **1 active warning for this point**');
+        expect(text, what).toContain("⚠️ **1 active warning for this point in MET Norway's list**");
         expect(text, what).toContain(detail === 'summary' ? '**Elsewhere in Norway or off its coast:** Yellow: 1' : '- Yellow: Gale 0\n');
       }
       const [, rest] = text.split(FLOODS);

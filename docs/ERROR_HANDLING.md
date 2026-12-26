@@ -1139,7 +1139,8 @@ Each of these cases takes the ✅ away. There is no retry and a failure is not c
 
 **Flood warnings.** NVE's flood warnings are normally in MeteoAlarm's list. Only when that list fails does the server
 ask NVE for them, in the same way and with the same limits, and it waits at most 10 seconds from that failure. When
-they cannot be read, an answer made from the other lists says so, with one of the same six reasons:
+they cannot be read, an answer made from the other lists says so at the top and in their section, with one of the
+same six reasons:
 
 ```
 ⚠️ **NVE's flood warnings could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://www.varsom.no/en/flood-and-landslide-warning-service/
