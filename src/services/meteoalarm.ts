@@ -118,7 +118,7 @@ export interface MeteoAlarmServiceConfig {
  * 4.1 km outside a coastal one. Coastal warnings are drawn along the shore only, so a town farther inland is not
  * reached: Bergen lies 7.9 km from the nearest gale outline.
  */
-const NEAR_OUTLINE_KM = 5;
+export const NEAR_OUTLINE_KM = 5;
 
 /**
  * MeteoAlarm membership: lowercase ISO 3166-1 alpha-2 country code → feed
@@ -378,7 +378,7 @@ type OutlineSettings = Pick<MeteoAlarmCountryFeed, 'readsOutlines' | 'nearKm'>;
  * `lat,lon`. An area with no polygon, one with a `circle` (which is not read), a polygon that cannot be read, or one that encloses no area makes the
  * outline incomplete; every ring that can be read stays, because a point on it still matches.
  */
-function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: boolean } {
+export function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: boolean } {
   const rings: Ring[] = [];
   let complete = areas.length > 0;
   for (const area of areas) {
@@ -401,7 +401,7 @@ function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: bool
  * among `rings`. The blocks are one warning in several languages, so what only one of them draws can still hold
  * the point. A block with no areas, or with fewer, says nothing against `rings`.
  */
-function drawsMore({ area }: MeteoAlarmCapInfo, rings: readonly Ring[]): boolean {
+export function drawsMore({ area }: MeteoAlarmCapInfo, rings: readonly Ring[]): boolean {
   const areas: unknown = area;
   if (areas === undefined || areas === null || (Array.isArray(areas) && areas.length === 0)) {
     return false;

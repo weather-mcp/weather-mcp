@@ -55,7 +55,7 @@ const FOOTER = `*${AVALANCHE_ATTRIBUTION}*\n`;
 const field = (label: string, value: string | undefined): string => (value === undefined ? '' : `**${label}:** ${value}\n`);
 
 /** What would open a heading, quote, list, rule, fence, table, link definition or HTML after a list mark. */
-const OPENS_A_BLOCK = /^(?:#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3}|~{3}|(?:[-*_]\s*){3,}$|[><[|])/;
+export const OPENS_A_BLOCK = /^(?:#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3}|~{3}|(?:[-*_]\s*){3,}$|[><[|])/;
 
 /** The text with exactly one empty line at its end. */
 const spaced = (text: string): string => (text.endsWith('\n\n') ? text : `${text}\n`);
