@@ -1009,7 +1009,8 @@ the server does not fall back to the large feed.
 `get_alerts` fails with the message. `get_weather_summary` keeps its other sections and renders
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised fetch is always an error and never an empty "no alerts" answer (except in mainland Norway,
-where MET Norway's own warnings can take its place, see the next section; that answer is never "no alerts" either).
+where MET Norway's own warnings and NVE's flood and landslide warnings can take its place, see the next section;
+that answer is never "no alerts" either).
 
 An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
 call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
@@ -1069,10 +1070,12 @@ result. The answer has this line above its result, and no ✅:
 The reason is not shown; the server logs it to stderr. A list that is cut or old is used, with its own line, and
 gives no ✅ either.
 
-When MeteoAlarm fails, the answer is made from MET Norway's list if that holds a warning on or near the
-mainland. It is not an error result, and its first lines say what is missing. Otherwise the call fails with
-MeteoAlarm's message above. The error can then come later than MeteoAlarm's failure, because the server waits for
-MET Norway's list, at most 10 seconds after both were asked for.
+When MeteoAlarm fails, the server also asks NVE for its flood warnings. The answer is made from MET Norway's list
+if that holds a warning on or near the mainland, or if NVE has a flood or landslide warning anywhere in Norway. When
+MET Norway's list could not be read either, a flood or landslide warning of NVE is an answer on its own. None of
+these is an error result, the first lines say what is missing, and there is never a ✅. Otherwise the call fails
+with MeteoAlarm's message above, which does not mention the other lists. The error can then come up to 10 seconds
+later than MeteoAlarm's failure, because the server waits for NVE's flood warnings.
 
 ### NVE Avalanche Forecast Errors
 
@@ -1099,8 +1102,10 @@ When only a later day could not be read, that day has a line of its own that say
 these cases takes the ✅ away. There is no retry, a failure is not cached, and an older forecast is never shown in
 its place.
 
-The avalanche forecast never replaces the weather warnings. When the warning lists cannot be read, the call fails
-with their message, also when NVE has published a level.
+An avalanche level alone never replaces the weather warnings. When no warning list gives an answer, the call fails
+with the message of MeteoAlarm, or of MET Norway for Svalbard, also when NVE has published a level. On the mainland
+MET Norway's list, or a flood or landslide warning of NVE, can still be an answer, and the avalanche section stands
+in it.
 
 ### NVE Landslide Warning Errors
 
@@ -1132,8 +1137,19 @@ other warnings are shown, and that one is named:
 
 Each of these cases takes the ✅ away. There is no retry and a failure is not cached, so the next call asks again.
 
-The landslide warnings never replace the weather warnings. When the weather lists cannot be read, the call fails
-with their message, also when NVE has a landslide warning.
+**Flood warnings.** NVE's flood warnings are normally in MeteoAlarm's list. Only when that list fails does the server
+ask NVE for them, in the same way and with the same limits, and it waits at most 10 seconds from that failure. When
+they cannot be read, an answer made from the other lists says so at the top and in their section, with one of the
+same six reasons:
+
+```
+⚠️ **NVE's flood warnings could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://www.varsom.no/en/flood-and-landslide-warning-service/
+```
+
+When MeteoAlarm's list cannot be read, a flood or landslide warning of NVE makes an answer, also when MET Norway's
+list could not be read. A warning whose document failed counts too, when NVE's list has its title. When NVE has none
+and MET Norway's list has none on or near the mainland, or when these lists could not be read either, the call fails
+with MeteoAlarm's message.
 
 ### Google Weather (Elsewhere) Errors
 
@@ -1472,7 +1488,7 @@ FIRMS service response too large.
 
 It means the service answered with more data than this server accepts. For MeteoAlarm the short list of the
 country is tried first (see [MeteoAlarm (Europe) Errors](#meteoalarm-europe-errors)), and in mainland Norway
-MET Norway's own warnings can then still give an answer. It is not a network fault,
+MET Norway's own warnings, or NVE's flood and landslide warnings, can then still give an answer. It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
 One exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer

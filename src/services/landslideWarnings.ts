@@ -3,6 +3,10 @@
  * under NLOD (compatible with CC BY 3.0). `get_alerts` shows them for mainland Norway, because MeteoAlarm's list had
  * none of them: 0 of 5 in five recorded lists that had 7 of 7 of NVE's flood warnings.
  *
+ * **One class for two hazards.** With `hazard: 'flood'` an instance reads NVE's flood warnings: the same form, limits,
+ * times and rules, another path, and keys of its own. `get_alerts` asks that one only when MeteoAlarm's list for Norway
+ * could not be read, because MeteoAlarm has the floods. The names say "landslide" for both.
+ *
  * **Contract.** A feed that could not be read is a `LandslideWarningsError` with one of six fixed reasons, never an
  * empty list. A single document that could not be read is an entry of `unread`, by its title in the feed, because it
  * may apply to the point. No failure is cached and there is no retry here.
@@ -16,7 +20,9 @@
  *
  * Seen 2026-12-26: 295 bytes and 0.5 s for a quiet feed, 11 KB and 3.5 s for the busiest four days, 12 to 68 KB and
  * under 1 s for a document, and HTTP 500 for an unknown number. In all eight documents both languages had equal
- * outlines and levels; the English text can be older than the Norwegian one, or empty.
+ * outlines and levels; the English text can be older than the Norwegian one, or empty. Floods: 281 bytes for a quiet
+ * feed, 11 KB and 3.5 s for the four worst days of August 2023, 40 to 91 KB and under 1 s for a document, and the same
+ * in both languages in all four.
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -30,20 +36,20 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
 import { withinSectionWait } from '../utils/boundedSection.js';
 import { chooseInfo, hasInfoContent } from '../utils/capActiveFilter.js';
-import { MAX_RINGS_PER_WARNING, parseCapDocument, parseXml } from '../utils/capParse.js';
+import { MAX_RINGS_PER_WARNING, parseCapDocument, parseReferences, parseXml } from '../utils/capParse.js';
 import { readCapStatus } from '../utils/capStatus.js';
 import { capInstantMs } from '../utils/capTime.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
-import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, readLandslideFeed } from '../utils/landslideWarnings.js';
+import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, readLandslideFeed, type NveHazard } from '../utils/landslideWarnings.js';
 import { drawsMore, parseAwarenessColour, readOutline, selectEnglishInfo } from './meteoalarm.js';
 
 const NVE_ORIGIN = 'https://api01.nve.no';
-const NVE_PATH = '/hydrology/forecast/landslide/v1.0.10/api';
+const nvePath = (hazard: NveHazard): string => `/hydrology/forecast/${hazard}/v1.0.10/api`;
 
-/** Measured 2026-12-26: 11 KB for the busiest four days, and 88 KB for a whole year. */
+/** Measured 2026-12-26: 11 KB for the busiest four days of either hazard, and 88 KB for a whole year of landslides. */
 export const LANDSLIDE_FEED_MAX_RESPONSE_BYTES = 512 * 1024;
-/** Measured 2026-12-26: 68 KB for the largest of eight. */
+/** Measured 2026-12-26: 68 KB for the largest of eight landslide documents, 91 KB for the largest of four on floods. */
 export const LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 /** From the start of the call. Ends before the 10 s that the answer waits, so that slow documents never cost the whole section. */
@@ -52,9 +58,9 @@ const DOCUMENTS_AT_ONCE = 4;
 
 /** The one failure of this service. Outside `ApiServiceName`, as for the other peripheral services. */
 export class LandslideWarningsError extends Error {
-  constructor(readonly reason: NveFailureReason) {
+  constructor(readonly reason: NveFailureReason, hazard: NveHazard = 'landslide') {
     super(
-      `NVE's landslide warnings could not be read (${reason}), so a warning may be in force. ` +
+      `NVE's ${hazard} warnings could not be read (${reason}), so a warning may be in force. ` +
       `This is not an all-clear. Look here: ${LANDSLIDE_LINK}`
     );
     this.name = 'LandslideWarningsError';
@@ -63,6 +69,8 @@ export class LandslideWarningsError extends Error {
 
 export interface LandslideWarningsServiceConfig {
   timeout?: number;
+  /** Which of NVE's two lists. `landslide` when not given. */
+  hazard?: NveHazard;
   /** For a local test server. The versioned path stays in this file. */
   origin?: string;
 }
@@ -74,14 +82,16 @@ export class LandslideWarningsService {
   private feedClient: AxiosInstance;
   private documentClient: AxiosInstance;
   private base: string;
+  private readonly hazard: NveHazard;
   private feedCache: Cache<LandslideFeed>;
   private documentCache: Cache<LandslideDocument>;
   private inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: LandslideWarningsServiceConfig = {}) {
-    const { timeout = CacheConfig.apiTimeoutMs, origin = NVE_ORIGIN } = config;
+    const { timeout = CacheConfig.apiTimeoutMs, origin = NVE_ORIGIN, hazard = 'landslide' } = config;
 
-    this.base = origin + NVE_PATH;
+    this.hazard = hazard;
+    this.base = origin + nvePath(hazard);
     this.feedCache = new Cache(CacheConfig.maxSize);
     this.documentCache = new Cache(CacheConfig.maxSize);
     this.feedClient = axios.create({
@@ -105,7 +115,7 @@ export class LandslideWarningsService {
   }
 
   /**
-   * Every landslide warning in Norway that NVE lists from yesterday to the day after tomorrow, ended ones included.
+   * Every warning for this hazard in Norway that NVE lists from yesterday to the day after tomorrow, ended ones included.
    * Rejects only when the feed itself could not be read. After 8 s no document is asked for or waited for any more;
    * one that is on its way is held for the next call.
    */
@@ -148,7 +158,7 @@ export class LandslideWarningsService {
       }
     });
     if (unread.length > 0) {
-      logger.warn('NVE landslide warnings could not be read', { service: 'NVE', count: unread.length, total: items.length });
+      logger.warn(`NVE ${this.hazard} warnings could not be read`, { service: 'NVE', count: unread.length, total: items.length });
     }
     return { warnings, unread: [...unread, ...overLimit], notCounted, trimmed: overLimit.length > 0 };
   }
@@ -156,7 +166,7 @@ export class LandslideWarningsService {
   /** The items of the feed for these dates. One request. */
   async getFeed({ from, to }: { from: string; to: string }): Promise<LandslideFeed> {
     // The first date is in the key, so after midnight in Norway the feed of yesterday is not found.
-    const cacheKey = Cache.generateKey('nve-landslide', 'feed', from);
+    const cacheKey = Cache.generateKey(`nve-${this.hazard}`, 'feed', from);
     const held = CacheConfig.enabled ? this.feedCache.get(cacheKey) : undefined;
     if (held) {
       return held;
@@ -175,7 +185,7 @@ export class LandslideWarningsService {
     if (held) {
       return held;
     }
-    const cacheKey = documentKey(item.identifier);
+    const cacheKey = this.documentKey(item.identifier);
     return sharedPull(
       this.inFlight,
       cacheKey,
@@ -185,7 +195,11 @@ export class LandslideWarningsService {
   }
 
   private heldDocument(identifier: string): LandslideDocument | undefined {
-    return CacheConfig.enabled ? this.documentCache.get(documentKey(identifier)) : undefined;
+    return CacheConfig.enabled ? this.documentCache.get(this.documentKey(identifier)) : undefined;
+  }
+
+  private documentKey(identifier: string): string {
+    return Cache.generateKey(`nve-${this.hazard}`, 'cap', identifier);
   }
 
   private async pullFeed(cacheKey: string, from: string, to: string): Promise<LandslideFeed> {
@@ -195,12 +209,12 @@ export class LandslideWarningsService {
     } catch (error) {
       this.failRequest(error);
     }
-    const feed = readLandslideFeed(response.data, LANDSLIDE_FEED_MAX_RESPONSE_BYTES);
+    const feed = readLandslideFeed(response.data, LANDSLIDE_FEED_MAX_RESPONSE_BYTES, this.hazard);
     if (feed === undefined) {
       this.failBody(response.status);
     }
     if (feed.overLimit.length > 0) {
-      logger.warn('NVE landslide feed exceeds max entries', {
+      logger.warn(`NVE ${this.hazard} feed exceeds max entries`, {
         service: 'NVE',
         maxEntries: LANDSLIDE_MAX_ITEMS,
         securityEvent: true
@@ -233,25 +247,21 @@ export class LandslideWarningsService {
 
   /** An answer came and is not what was asked for. */
   private failBody(status: number | undefined): never {
-    logger.warn('NVE landslide answer not usable', { service: 'NVE', status });
-    throw new LandslideWarningsError('unreadable answer');
+    logger.warn(`NVE ${this.hazard} answer not usable`, { service: 'NVE', status });
+    throw new LandslideWarningsError('unreadable answer', this.hazard);
   }
 
   /** Log status and code only: an address holds the number of a warning. */
   private failRequest(error: unknown): never {
     const failure = isAxiosLikeError(error) ? error : undefined;
     const status = failure?.response?.status;
-    logger.warn('NVE landslide request failed', {
+    logger.warn(`NVE ${this.hazard} request failed`, {
       service: 'NVE',
       ...(status !== undefined ? { status } : {}),
       ...(failure?.code !== undefined ? { code: failure.code } : {})
     });
-    throw new LandslideWarningsError(nveFailureReason(error));
+    throw new LandslideWarningsError(nveFailureReason(error), this.hazard);
   }
-}
-
-function documentKey(identifier: string): string {
-  return Cache.generateKey('nve-landslide', 'cap', identifier);
 }
 
 /** Highest first. Any other word is no level. */
@@ -311,13 +321,17 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
 
 /**
  * One CAP document. `'unread'` when it is not the message that was asked for, or holds nothing to show: the caller
- * then says that a warning may apply.
+ * then says that a warning may apply. A test or a cancellation that holds nothing to show is `'notCounted'` all the
+ * same; such a cancellation must have `references`, else it is `'unread'` (G159).
  *
  * The English block is shown, or the other one when the English has no content. The level is the highest of all
  * blocks, and the outline is whole only when no other block draws more, so a text in one language never makes a
  * warning smaller. A block that is damaged as a whole has an unknown end, level and area: the warning then never counts
- * as ended or as green, and may apply to every point. `references` is not read: the feed has only the latest version of
- * a warning.
+ * as ended or as green, and may apply to every point. A document that has not both an English block and one that names
+ * another language has lost a language without a trace: that text can end later, so the end is then unknown too. The level and the outline
+ * stay as they are, because every recorded document has equal ones in both languages, and an outline that counts as
+ * unknown would put each such warning at every point in Norway. What `references` names is not read: the feed has only
+ * the latest version of a warning.
  */
 export function readLandslideDocument(
   xml: unknown,
@@ -336,16 +350,28 @@ export function readLandslideDocument(
   const hasContent = (block: CapAlertInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
   const { info } = chooseInfo(blocks, list => selectEnglishInfo(list) as CapAlertInfo | undefined, hasContent);
   const status = readCapStatus(document.status);
-  if (document.identifier !== identifier || status === 'unreadable' || info === undefined || !hasContent(info)) {
+  if (document.identifier !== identifier || status === 'unreadable') {
+    return 'unread';
+  }
+  const isEmpty = info === undefined || !hasContent(info);
+  // The marking counts without a text too: CAP lets a cancellation stand alone, but then it must name what it cancels.
+  if (status === 'not-actual' || (document.msgType === 'Cancel' && (!isEmpty || parseReferences(document.references).length > 0))) {
+    return 'notCounted';
+  }
+  if (isEmpty) {
     return 'unread';
   }
   const damaged = countDamagedBlocks(xml);
   const colours = [...blocks.map(colourOf), ...Array<undefined>(damaged)];
-  if (status === 'not-actual' || document.msgType === 'Cancel' || colours.every(colour => colour === 'green')) {
+  // After the question whether there is a text, because every level of no text is green.
+  if (colours.every(colour => colour === 'green')) {
     return 'notCounted';
   }
 
-  const allExpires = [...blocks.map(({ expires }) => expires), ...Array<undefined>(damaged)];
+  // A block with no readable language proves no second one: it can be the English text once more.
+  const hasBoth = blocks.some(isEnglish) && blocks.some(block => Boolean(block.language?.trim()) && !isEnglish(block));
+  const unknownEnds = damaged > 0 || hasBoth ? damaged : 1;
+  const allExpires = [...blocks.map(({ expires }) => expires), ...Array<undefined>(unknownEnds)];
   const { rings, complete } = readOutline(info.area ?? []);
   const english = isEnglish(info);
   const norwegian = english ? blocks.find(block => !isEnglish(block)) : undefined;
@@ -367,7 +393,7 @@ export function readLandslideDocument(
     sent: document.sent,
     onset: info.onset,
     expires: info.expires,
-    otherExpires: damaged > 0 ? {} : otherEnd(info.expires, allExpires),
+    otherExpires: unknownEnds > 0 ? {} : otherEnd(info.expires, allExpires),
     allExpires,
     description: info.description,
     descriptionNorwegian: norwegian?.description,

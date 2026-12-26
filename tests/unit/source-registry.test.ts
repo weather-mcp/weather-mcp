@@ -48,7 +48,7 @@ const sortedUnique = (values: readonly string[]): string[] => [...new Set(values
 const definedHosts = (file: string): string[] =>
   sortedUnique(SOURCE_REGISTRY.products.filter(item => serviceFile(item) === file).flatMap(item => item.channel.hosts));
 
-const FULLY_DEFINED = ['avalancheForecast.ts', 'ecccSwob.ts', 'landslideWarnings.ts', 'pegelonline.ts'];
+const FULLY_DEFINED = ['avalancheForecast.ts', 'ecccSwob.ts', 'pegelonline.ts'];
 
 describe('the source registry', () => {
   it('has no problem', () => {
@@ -122,7 +122,7 @@ describe('hosts', () => {
     expect(definedHosts(file)).toEqual(sortedUnique(statusHosts));
   });
 
-  it.each(['openmeteo.ts', 'nationalCap.ts', 'neaSingapore.ts'])('of %s are among its status hosts', file => {
+  it.each(['openmeteo.ts', 'landslideWarnings.ts', 'nationalCap.ts', 'neaSingapore.ts'])('of %s are among its status hosts', file => {
     expect(definedHosts(file)).not.toEqual([]);
     expect(REGISTRY_CONTEXT.hostsByFile[file]).toEqual(expect.arrayContaining(definedHosts(file)));
   });
