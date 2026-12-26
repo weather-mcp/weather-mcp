@@ -2,8 +2,9 @@
  * The bounded wait of a section, in two forms:
  * - `runBoundedSection`, for a section that is left out without a word: races its work against a limit,
  *   never rejects, and writes at most one line to the log that explains a missing section.
- * - `withinSectionWait`, for a part that says in the answer that it failed: the work's own outcome, or a
- *   rejection at the limit. It writes nothing; the caller's one failure path gives the text and the log line.
+ * - `withinSectionWait`, for a caller with its own failure path, whether that path prints a line in the answer
+ *   or not: the work's own outcome, or a rejection at the limit. It writes nothing; the caller's one failure
+ *   path gives the text, if any, and the log line.
  *
  * What follows is about `runBoundedSection`.
  *
@@ -79,7 +80,7 @@ export async function runBoundedSection(
   }
 }
 
-/** The wait of a stated part ended before its work did. */
+/** The wait of a `withinSectionWait` caller ended before its work did. */
 export class SectionWaitExpiredError extends Error {
   constructor() {
     super('section wait expired');
@@ -88,8 +89,8 @@ export class SectionWaitExpiredError extends Error {
 }
 
 /**
- * `work`'s own outcome, or a `SectionWaitExpiredError` once `limitMs` has passed. For a part that states its
- * failure: the caller's failure path answers either way. The work starts at once, and a synchronous throw is a
+ * `work`'s own outcome, or a `SectionWaitExpiredError` once `limitMs` has passed. For a caller with its own
+ * failure path, stated or silent: that path answers either way. The work starts at once, and a synchronous throw is a
  * rejection. The work is not cancelled, and the race handles its late rejection.
  */
 export async function withinSectionWait<T>(limitMs: number, work: () => Promise<T>): Promise<T> {
