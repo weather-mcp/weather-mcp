@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sweden, Switzerland, the United Kingdom, Estonia and Latvia: the warnings for your point come first.** `get_alerts` and the alerts section of `get_weather_summary` now compare the areas that these warnings draw with your point, as they do in Norway. In Switzerland one storm can be dozens of warnings, one for each small region, and those for your valley could be missing from the ten that were shown. The drawn areas are rough, so a warning drawn within 5 km of your point stands with those for your point and says so. No warning is left out: one whose area is missing or cannot be read whole is also listed with those for your point, and says that it may apply. An answer can be longer than before, because the warnings for your point and those elsewhere each have their own display limit. No all-clear is added: when nothing is drawn over your point or near it, the answer says that this is not an all-clear.
+
 ### Changed
 
 - **Norway: official warnings also when the European list cannot be read.** When MeteoAlarm failed, `get_alerts` for mainland Norway gave an error only. Now the answer shows MET Norway's own warnings when that list has any in force on or near the mainland. It begins by saying that the European list is missing, and with it NVE's flood warnings, and that this is not an all-clear. It is then no error result, and it never has a ✅. When MET Norway's list has nothing there, or cannot be read within 10 seconds, the error stays as it was. `get_weather_summary` has the same section.
