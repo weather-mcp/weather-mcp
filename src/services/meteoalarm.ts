@@ -1418,8 +1418,8 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * more (`drawsMore`), in any language.
  *
  * `headline` and `areaDesc` lose a doubled `&amp;` (`decodeDoubledAmpersand`), for every country and for both
- * sources. Only the record gets it: `info` stays as published, so the content test, the event, the level and the
- * outlines read what they read before.
+ * sources, and a list of areas that held one names each area once. Only the record gets it: `info` stays as
+ * published, so the content test, the event, the level and the outlines read what they read before.
  */
 function parseFeed(
   data: MeteoAlarmFeedEnvelope,
@@ -1496,6 +1496,12 @@ function parseFeed(
       overRingLimit++;
     }
 
+    const published = areas
+      .map(area => (isPlainObject(area) ? area.areaDesc : undefined))
+      .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0);
+    const decoded = published.map(decodeDoubledAmpersand);
+    // Only a list that held an escape: a feed without one stays byte-identical, its repeats included.
+    const areaNames = decoded.some((name, i) => name !== published[i]) ? [...new Set(decoded)] : decoded;
     warnings.push({
       identifier: alert.identifier,
       status: alert.msgType === 'Cancel' || hasContent(info) ? status : statusWithoutContent(status),
@@ -1518,10 +1524,7 @@ function parseFeed(
       senderName: info.senderName,
       ...(responseType !== undefined ? { responseType } : {}),
       ...(otherBlocks.length > 0 ? { otherBlocks } : {}),
-      areaDesc: areas
-        .map(area => (isPlainObject(area) ? area.areaDesc : undefined))
-        .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0)
-        .map(decodeDoubledAmpersand),
+      areaDesc: areaNames,
       sent,
       ...(outline ? boundedOutline(outline.rings, outline.complete) : {})
     });

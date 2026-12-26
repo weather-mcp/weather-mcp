@@ -25,8 +25,8 @@ const greek = recorded.feeds.greece.find(({ alert }) => alert.identifier === '2.
 /** Inside the validity of the recorded entry, and of every made one. */
 const CLOCK = '2026-12-22T04:00:00Z';
 
-const throughFeed = (entries: readonly unknown[]): MeteoAlarmService =>
-  exchange({ '/api/v1/warnings/feeds-greece': JSON.stringify({ warnings: entries }) }).service;
+const throughFeed = (entries: readonly unknown[], slug = 'greece'): MeteoAlarmService =>
+  exchange({ [`/api/v1/warnings/feeds-${slug}`]: JSON.stringify({ warnings: entries }) }).service;
 
 const xml = (name: string, value: unknown): string =>
   value === undefined ? '' : `<${name}>${String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</${name}>`;
@@ -133,6 +133,14 @@ describe('what is decoded', () => {
     }
   });
 
+  it('every area, and a country whose outlines are read', async () => {
+    const entry = made({ headline: 'H &amp; I', area: ['One', 'A &amp; B', 'C &amp; D'].map(areaDesc => ({ areaDesc })) });
+    for (const [service, country] of [[throughFeed([entry], 'switzerland'), 'ch'], [throughDocument(entry), 'nl']] as const) {
+      const { headline, areaDesc } = await onlyWarning(service, country);
+      expect({ headline, areaDesc }).toEqual({ headline: 'H & I', areaDesc: ['One', 'A & B', 'C & D'] });
+    }
+  });
+
   it('no new character but `&` comes out, so no line, fence, heading or tag can start', () => {
     for (const code of ['#10', '#13', '#x0A', '#96', '#42', '#35', '#62', '#8232', 'NewLine', 'grave', 'ast', 'num', 'lt', 'gt']) {
       const published = `Coast &amp;${code};&amp;${code};&amp;${code}; x`;
@@ -208,6 +216,18 @@ describe('nothing else about a warning changes', () => {
     const copy = (areaDesc: string): Entry => made({ area: [{ areaDesc }] });
     const warning = await onlyWarning(throughFeed([copy('A &amp; B'), copy('C'), copy('A & B')]));
     expect(warning.areaDesc).toEqual(['A & B', 'C']);
+  });
+
+  it.each<[string[], string[]]>([
+    [['A &amp; B', 'A & B'], ['A & B']],
+    [['A & B', 'C', 'A &amp; B'], ['A & B', 'C']],
+    // No escape, so the repeat stays as published.
+    [['A & B', 'A & B'], ['A & B', 'A & B']]
+  ])('one block with the areas %j lists %j', async (published, expected) => {
+    const entry = made({ area: published.map(areaDesc => ({ areaDesc })) });
+    for (const [service, country] of [[throughFeed([entry]), 'gr'], [throughDocument(entry), 'nl']] as const) {
+      expect((await onlyWarning(service, country)).areaDesc).toEqual(expected);
+    }
   });
 
   it('two messages with one text stay two', async () => {
