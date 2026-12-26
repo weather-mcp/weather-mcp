@@ -155,6 +155,7 @@ describe('each published form, through the full feed and through a document of t
     const text = await answer('gr', throughFeed([greece.orangeRain]), 'full');
     const [info] = greece.orangeRain.alert.info;
     expect(text).toContain('**Headline:** Orange warning for East Peloponnisos\n');
+    expect(text).toContain('\n**Area:** East Peloponnisos\n');
     expect(info.description).toMatch(/\w/);
     expect(text).toContain(String(info.description));
   });
@@ -172,6 +173,9 @@ describe('what stays as published', () => {
     ['Yellow Warning', undefined],
     ['Yellow Warning', 'high'],
     ['awareness_type=1, awareness_level=2', undefined],
+    // A damaged level: the word in the place of the colour is a hazard.
+    ['Wind Warning', '2; Wind; Moderate'],
+    ['awareness_type=1, awareness_level=2', '2; Wind; Moderate'],
     ['Yellow Fog Warning', '2; yellow; Moderate'],
     ['Wind Level 1', '2; yellow; Moderate'],
     ['Moderate wind warning', '2; yellow; Moderate'],
@@ -233,6 +237,16 @@ describe('copies of one message', () => {
     const rain = made('Yellow Warning', '10; Rain');
     const list = await throughFeed([rain, wind]).getWarnings('gr');
     expect(list.map(({ event, areaDesc }) => [event, areaDesc])).toEqual([['Rain warning', ['Valley']], ['Wind warning', ['Coast']]]);
+  });
+
+  it('a damaged level with a hazard in the place of the colour: two warnings, in both orders and on both routes', async () => {
+    const north = made('Wind Warning', '10; Rain', '2; Wind; Moderate', { area: [{ areaDesc: 'North' }] });
+    const south = made('Rain warning', '10; Rain', '2; Wind; Moderate', { area: [{ areaDesc: 'South' }] });
+    for (const order of [[north, south], [south, north]]) {
+      const list = await throughFeed(order).getWarnings('gr');
+      expect(list.map(({ event, areaDesc }) => [event, areaDesc]).sort()).toEqual([['Rain warning', ['South']], ['Wind Warning', ['North']]]);
+    }
+    expect(await eventsOf(throughDocument(north, RAIN_CLOCK), 'nl')).toEqual(['Wind Warning']);
   });
 
   it('one hazard and two areas: one warning with both', async () => {

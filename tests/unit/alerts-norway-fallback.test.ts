@@ -273,6 +273,21 @@ describe('when the list of MET Norway is used', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it.each<[string, unknown[]]>([['null', [null]], ['an empty object', [{}]]])('an entry with nothing in it (%s) is no warning: the error of before', async (_name, features) => {
+    for (const detail of DETAILS) {
+      expect(await errorOf(OSLO, { metAlerts: metList(features) }, { detail })).toBe(TODAY);
+    }
+    expect(await summary(OSLO, metList(features), 'standard')).toBe(await summary(OSLO, undefined, 'standard'));
+  });
+
+  it('an entry with nothing in it beside a warning with a title and no outline: both are named', async () => {
+    const titled = { geometry: null, properties: { title: 'Gale, title' } };
+    expect(await ask(OSLO, { metAlerts: metList([titled]) })).toContain('Gale, title (no usable area published; it may apply here)');
+    const both = await ask(OSLO, { metAlerts: metList([null, titled]) });
+    expect(both).toContain('Gale, title (no usable area published; it may apply here)');
+    expect(both.match(/no usable area published; it may apply here/g)).toHaveLength(2);
+  });
+
   it('a list that is cut or old and shows nothing on the mainland: the error of before', async () => {
     const many = Array.from({ length: 5001 }, () => feature('Over', OSLO, GREEN));
     expect(await errorOf(OSLO, { metAlerts: metList(many) })).toBe(TODAY);

@@ -1601,10 +1601,17 @@ async function handleMetAlerts(
   });
 }
 
-/** Whether a warning in force is, or may be, in the box: one with no usable outline may be anywhere. */
+/**
+ * Whether a warning in force is, or may be, in the box: one with no usable outline may be anywhere. An entry of
+ * which nothing could be read is no official warning, so it alone does not replace MeteoAlarm's error. Beside a
+ * real one it is still listed.
+ */
 function hasWarningInBox(entries: readonly MetAlertsEntry[], box: MetAlertsBox): boolean {
   return entries.some(
-    entry => entry.state === 'inForce' && (!entry.outlineComplete || entry.rings.some(ring => touches(ring, box)))
+    entry =>
+      entry.state === 'inForce' &&
+      [entry.colour, entry.title, entry.event, entry.area, entry.description].some(text => text !== undefined && text !== '') &&
+      (!entry.outlineComplete || entry.rings.some(ring => touches(ring, box)))
   );
 }
 

@@ -1307,6 +1307,9 @@ function colourOf(info: MeteoAlarmCapInfo): string | undefined {
   return parseAwarenessColour(level?.value);
 }
 
+/** The colours of MeteoAlarm. `parseAwarenessColour` takes any word, and a damaged level can hold `Wind`. */
+const AWARENESS_COLOURS: ReadonlySet<string> = new Set(['green', 'yellow', 'orange', 'red']);
+
 /** An event made of codes only: `awareness_type=6, awareness_level=2` (Romania, and green Dutch entries). */
 const EVENT_CODES = /^awareness_type\s*=\s*[\d.]+\s*,\s*awareness_level\s*=\s*[\d.]+$/i;
 
@@ -1328,7 +1331,7 @@ function eventName(info: MeteoAlarmCapInfo, colour: string | undefined): string 
   const event: unknown = info.event;
   const word = typeof event === 'string' ? event.trim().toLowerCase() : '';
   const unnamed = word === '' || word === 'no text';
-  const levelOnly = colour !== undefined && (EVENT_CODES.test(word) || word === `${colour} warning`);
+  const levelOnly = colour !== undefined && AWARENESS_COLOURS.has(colour) && (EVENT_CODES.test(word) || word === `${colour} warning`);
   if (!unnamed && !levelOnly) {
     return info.event;
   }
