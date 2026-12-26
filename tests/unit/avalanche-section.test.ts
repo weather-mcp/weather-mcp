@@ -3,7 +3,7 @@
  * recorded rows. Four of them say that they are no all-clear, and none has a ✅.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { DistanceUnit } from '../../src/config/units.js';
 import { avalancheParts, type AvalancheParts } from '../../src/handlers/avalancheSection.js';
 import { AvalancheForecastError, type AvalancheFailureReason } from '../../src/services/avalancheForecast.js';
@@ -373,6 +373,42 @@ describe('the slope directions and heights of a problem', () => {
         expect(feet(heightLine(4, 2500, metres - 100, 'mi'))[0]).toBeLessThanOrEqual((metres - 100) / 0.3048);
       }
     }
+  });
+
+  // 762, 1,524 and 2,286 m are 2,500, 5,000 and 7,500 ft exactly.
+  it.each([
+    [761, '761', '2,500'], [762, '762', '2,500'], [763, '763', '2,600'], [1524, '1,524', '5,000'], [2286, '2,286', '7,500']
+  ])('an upper limit of %i m at or beside a whole step of feet', (metres, shown, feet) => {
+    expect(heightLine(2, metres, 0, 'mi')).toContain(` Heights: below ${shown} m (about ${feet} ft).`);
+    expect(heightLine(4, metres, 400, 'mi')).toContain(` Heights: between 400 and ${shown} m (about 1,300 to ${feet} ft).`);
+  });
+
+  describe('the distance unit on each day', () => {
+    const start = '- Wet snow: Take care. Slopes facing: N, NE, E, SE, NW. Heights: ';
+    const problemLines = (section: string): string[] => section.split('\n').filter(line => line.startsWith('- Wet snow'));
+    const LOWER: NveRow = { ...WET, ExposedHeightFill: 2 };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    it('is the one that is given, today and tomorrow', () => {
+      expect(problemLines(withProblems([WET], [LOWER], 'standard', 'km'))).toEqual([`${start}above 400 m.`, `${start}below 400 m.`]);
+      expect(problemLines(withProblems([WET], [LOWER], 'standard', 'mi')))
+        .toEqual([`${start}above 400 m (about 1,300 ft).`, `${start}below 400 m (about 1,400 ft).`]);
+    });
+
+    it("is the server's setting when none is given", async () => {
+      vi.stubEnv('WEATHER_UNITS', 'metric');
+      vi.resetModules();
+      const metric = await import('../../src/handlers/avalancheSection.js');
+      const rows = edit(recordedNve().nordenskioldLand, { 0: { AvalancheProblems: [WET] }, 1: { AvalancheProblems: [LOWER] } });
+      const { section } = metric.avalancheParts(
+        { ok: true, value: { state: 'region', region: LAND, days: readDays(rows, LAND.id, DECEMBER)! } }, 'standard'
+      );
+      expect(problemLines(section)).toEqual([`${start}above 400 m.`, `${start}below 400 m.`]);
+    });
   });
 
   it.each([

@@ -32,7 +32,6 @@ import {
   type Shortened
 } from '../utils/avalancheForecast.js';
 import { SectionWaitExpiredError } from '../utils/boundedSection.js';
-import { metersToFeet } from '../utils/units.js';
 import { fenceRawText } from '../utils/upstreamText.js';
 
 type Detail = 'summary' | 'standard' | 'full';
@@ -75,9 +74,9 @@ const NOT_GIVEN = 'not given here';
 const ALL_SLOPES = 8;
 const NUMBER = new Intl.NumberFormat('en-US');
 
-/** To 100 ft, so that the zone never gets smaller: a lower limit goes down, an upper limit up. */
-const lowerFeet = (metres: number): string => NUMBER.format(Math.floor(metersToFeet(metres) / 100) * 100);
-const upperFeet = (metres: number): string => NUMBER.format(Math.ceil(metersToFeet(metres) / 100) * 100);
+/** To 100 ft, so that the zone never gets smaller: a lower limit goes down, an upper limit up. By the exact foot, 0.3048 m. */
+const lowerFeet = (metres: number): string => NUMBER.format(Math.floor(metres * 100 / 3048) * 100);
+const upperFeet = (metres: number): string => NUMBER.format(Math.ceil(metres * 100 / 3048) * 100);
 
 /** Metres as published, with feet after them where the server's distances are in miles. */
 function heightsText({ from, to }: ProblemHeights, distance: DistanceUnit): string {
