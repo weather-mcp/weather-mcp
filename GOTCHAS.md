@@ -12028,6 +12028,8 @@ never ends a warning.
 `info` in the chosen language is counted while it is in force, on each read. An empty element is no content: the parser gives `<polygon/><geocode/>` as `['']`,
 which a test for "not empty" takes for a place.
 
+**"Not English" is not "the other language"** (2026-12-26, norway-floods-without-meteoalarm). A second English block with an absent or repeated language tag counted as the Norwegian one, so the warning could end early. Ask for a block that names another language.
+
 **Status:** active. **Verify:** `npx vitest run --project unit cap`. Related: [G77], [G162], [G239], [G272].
 
 **A reader that filters a list of language blocks hides a damaged one** (2026-12-26, norway-nve-warnings, diff review `codex-B3`). `parseCapDocument` drops an `<info>` with no
@@ -12687,6 +12689,8 @@ Dominican Republic was not.
 
 **MeteoAlarm has NVE's floods, not its landslides** (2026-12-26): 7 of 7 floods and 0 of 5 landslide warnings of the recorded days were in its list.
 
+**When MeteoAlarm fails, NVE itself is a third source** (2026-12-26, norway-floods-without-meteoalarm): its floods are then read from NVE, and never beside a MeteoAlarm list that was read, or each one stands twice.
+
 ## G378 — A CAP parser can lose the evidence that an outline was incomplete
 
 **Trigger:** using parsed CAP areas to decide that a warning is elsewhere.
@@ -12870,6 +12874,8 @@ released ports were taken within 1.5 s; from 20000-29999, 0 of 600.
 
 **Why:** a warning runs to 06:59 local time, so one in force in the night started the day before. The English text can be older than the Norwegian one and name a smaller
 area. NVE deletes old versions of its service without notice.
+
+**The flood feed is the same service with the same rule** (2026-12-26): only the path and the feed's own link differ.
 
 **Verify:** `tests/unit/landslide-warnings.test.ts`, `tests/unit/landslide-service.test.ts`.
 
