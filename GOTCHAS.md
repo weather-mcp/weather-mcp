@@ -12727,9 +12727,12 @@ Dominican Republic was not.
 
 **Rule:** require a complete outline and a margin (`nearKm`), and test uncertain before near.
 
-**Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km.
+**Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km. In Norway Kristiansand lies 0.2 km outside a gale, Oslo 0.3 km outside a rain warning and Haugesund 4.1 km outside a coastal gale;
+Bergen, 7.9 km away, is not reached.
 
-**Verify:** `tests/unit/alerts-point-outlines.test.ts`.
+**A new kind in the first group needs a display limit of its own.** With one shared limit, near warnings pushed a red one drawn over the point into the count (2026-12-26, diff review `codex-B1`).
+
+**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`.
 
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
