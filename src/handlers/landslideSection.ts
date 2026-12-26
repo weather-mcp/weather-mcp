@@ -19,7 +19,13 @@ import { NEAR_OUTLINE_KM } from '../services/meteoalarm.js';
 import type { LandslideList, LandslideMessage, LandslideWarning } from '../types/landslide.js';
 import { capSeverityRank, compareByColourThenSeverity } from '../utils/alertOrder.js';
 import { SectionWaitExpiredError } from '../utils/boundedSection.js';
-import { LANDSLIDE_ATTRIBUTION, LANDSLIDE_LINK, currentLandslides, groupLandslides } from '../utils/landslideWarnings.js';
+import {
+  LANDSLIDE_ATTRIBUTION,
+  LANDSLIDE_LINK,
+  LANDSLIDE_MAX_ITEMS,
+  currentLandslides,
+  groupLandslides
+} from '../utils/landslideWarnings.js';
 import type { NveFailureReason } from '../utils/nveFailure.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import {
@@ -72,7 +78,10 @@ const NOTHING_LISTED =
 const CLOSING = `*A landslide can also happen where no warning is in force. All warnings: ${LANDSLIDE_LINK}*\n\n`;
 const FOOTER = `*${LANDSLIDE_ATTRIBUTION}*\n`;
 
-/** Most one-line entries in each list of titles, at every detail level; the rest are counted. */
+/**
+ * Most one-line entries for the warnings elsewhere and for the messages that are no warnings, at every detail level;
+ * the rest are counted. Unread messages may be for the point, so each one that was asked for is named.
+ */
 const LINE_CAP = 10;
 
 const failedFeed = (reason: NveFailureReason): string =>
@@ -91,13 +100,13 @@ function messageName({ identifier, title }: LandslideMessage): string {
     ?? (identifier === undefined ? 'Landslide warning with no title' : `Landslide warning number ${identifier.slice(identifier.lastIndexOf('.') + 1)}`);
 }
 
-/** One line for each message, then how many more there are. */
-function messageLines(messages: readonly LandslideMessage[]): string {
-  const lines = messages.slice(0, LINE_CAP).map(message => {
+/** One line for each message, at most `cap`, then how many more there are. */
+function messageLines(messages: readonly LandslideMessage[], cap: number): string {
+  const lines = messages.slice(0, cap).map(message => {
     const name = messageName(message);
     return `- ${OPENS_A_BLOCK.test(name) ? 'Warning: ' : ''}${name}\n`;
   }).join('');
-  const more = messages.length - LINE_CAP;
+  const more = messages.length - cap;
   return `${lines}\n${more > 0 ? `*…and ${more} more, not listed here.*\n\n` : ''}`;
 }
 
@@ -198,7 +207,7 @@ export function landslideParts(
     section += unread.length === 1
       ? '⚠️ **1 landslide warning could not be read, so it may apply to your point. This is not an all-clear.**\n\n'
       : `⚠️ **${unread.length} landslide warnings could not be read, so they may apply to your point. This is not an all-clear.**\n\n`;
-    section += showsTexts ? messageLines(unread) : '';
+    section += showsTexts ? messageLines(unread, LANDSLIDE_MAX_ITEMS) : '';
   }
   if (elsewhere.length > 0) {
     section += `**Elsewhere in Norway: ${elsewhere.length}** (${colourCounts(elsewhere)})\n`;
@@ -207,7 +216,7 @@ export function landslideParts(
   if (notCounted.length > 0) {
     const one = notCounted.length === 1;
     section += showsTexts
-      ? `*Not counted as ${one ? 'a warning, by its' : 'warnings, by their'} own marking:*\n${messageLines(notCounted)}`
+      ? `*Not counted as ${one ? 'a warning, by its' : 'warnings, by their'} own marking:*\n${messageLines(notCounted, LINE_CAP)}`
       : `*${notCounted.length} ${one ? 'message is not counted as a warning, by its' : 'messages are not counted as warnings, by their'} own marking.*\n\n`;
   }
   section += CLOSING;

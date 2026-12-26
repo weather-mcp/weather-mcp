@@ -151,11 +151,20 @@ describe('a message that could not be read', () => {
     expect(allClear).toBe('listed');
   });
 
-  it('has its number when there is no title, and a count past ten', () => {
-    const { section } = parts({ unread: Array.from({ length: 12 }, (_, n) => ({ identifier: `2.49.0.1.578.1.251024151227.${n + 1}` })) });
-    expect(section).toContain('- Landslide warning number 1\n');
-    expect(section).toContain('- Landslide warning number 10\n\n*…and 2 more, not listed here.*\n\n');
-    expect(section).not.toContain('number 11');
+  it('has its number when there is no title, and each of forty is named, then a count', () => {
+    const many = (length: number): LandslideList['unread'] =>
+      Array.from({ length }, (_, n) => (n === 10 ? one : { identifier: `2.49.0.1.578.1.251024151227.${n + 1}` }));
+    for (const detail of ['standard', 'full'] as const) {
+      const eleven = parts({ unread: many(11) }, { detail }).section;
+      expect(eleven).toContain(`- Landslide warning number 1\n`);
+      expect(eleven).toContain(`- Landslide warning number 10\n- ${TITLE}\n\n`);
+      expect(eleven).not.toContain('more, not listed here');
+      expect(parts({ unread: many(40) }, { detail }).section).not.toContain('more, not listed here');
+      const { section } = parts({ unread: many(41) }, { detail });
+      expect(section).toContain('⚠️ **41 landslide warnings could not be read');
+      expect(section).toContain('- Landslide warning number 40\n\n*…and 1 more, not listed here.*\n\n');
+      expect(section).not.toContain('number 41');
+    }
   });
 });
 
@@ -173,6 +182,7 @@ describe('a message that is no warning', () => {
     expect(parts({ notCounted: [one] }, { detail: 'summary' }).section).toContain('*1 message is not counted as a warning, by its own marking.*\n\n');
     expect(parts({ notCounted: [one, one] }, { detail: 'summary' }).section)
       .toContain('*2 messages are not counted as warnings, by their own marking.*\n\n');
+    expect(parts({ notCounted: Array.from({ length: 12 }, () => one) }).section).toContain(`- ${TITLE}\n\n*…and 2 more, not listed here.*\n\n`);
     expect(parts({ notCounted: [one], unread: [one] }).allClear).toBe('unread');
     expect(parts({ notCounted: [one], warnings: [yellow()] }).allClear).toBe('listed');
   });
