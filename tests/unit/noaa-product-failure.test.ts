@@ -42,7 +42,7 @@ vi.mock('axios', async (importOriginal) => {
 import { NOAAService } from '../../src/services/noaa.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { DataNotFoundError, InvalidLocationError } from '../../src/errors/ApiError.js';
-import { markNoaaProductFailure, isNoaaProductFailure } from '../../src/utils/noaaProductFailure.js';
+import { markNoaaProductFailure, isNoaaProductFailure, isNoaaEmptyForecast } from '../../src/utils/noaaProductFailure.js';
 import { logger } from '../../src/utils/logger.js';
 
 function httpError(status: number): AxiosError {
@@ -144,6 +144,39 @@ describe.each([true, false])('NOAAService product requests, cache enabled = %s',
     const err = await caught(call(svc));
     expect(err).toBeInstanceOf(DataNotFoundError);
     expect(isNoaaProductFailure(err)).toBe(true);
+  });
+
+  const NO_FORECAST =
+    'NWS knows this location but gave no forecast for it. It has none for points at sea or on the Great Lakes. For model data, use source "openmeteo".';
+  const OUTSIDE = "Location not found\n\nThis location may be outside NOAA's coverage area (US only).";
+
+  it.each(methods.slice(0, 2))('%s: a 404 says that NWS has no forecast here, not that the place is outside', async (_n, call, fragment) => {
+    const svc = new NOAAService({ maxRetries: 0 });
+    route([[fragment, 404]]);
+    for (const asked of [1, 2]) {
+      const err = await caught(call(svc));
+      expect((err as DataNotFoundError).userMessage).toBe(NO_FORECAST);
+      expect((err as Error).message).toBe(NO_FORECAST);
+      expect(NO_FORECAST).not.toMatch(/coverage/i);
+      expect(isNoaaProductFailure(err)).toBe(true);
+      expect(isNoaaEmptyForecast(err)).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(asked); // never cached
+    }
+  });
+
+  it.each(methods.slice(0, 2))('%s: a 200 with no periods is still the empty forecast', async (_n, call, fragment) => {
+    const svc = new NOAAService({ maxRetries: 0 });
+    route([[fragment, 200, { properties: { periods: [] } }]]);
+    const err = await caught(call(svc));
+    expect(isNoaaEmptyForecast(err)).toBe(true);
+    expect((err as Error).message).toMatch(/^NOAA returned no forecast periods/);
+  });
+
+  it('a 404 of the point lookup or of the observations keeps its text', async () => {
+    const svc = new NOAAService({ maxRetries: 0 });
+    route([['/points/', 404], ['/observations', 404]]);
+    expect(((await caught(svc.getPointData(43.65, -79.38))) as DataNotFoundError).userMessage).toBe(OUTSIDE);
+    expect(((await caught(svc.getObservations('KPHX'))) as DataNotFoundError).userMessage).toBe(OUTSIDE);
   });
 
   it.each(methods)('%s: a 403 rejects with a marked InvalidLocationError', async (_n, call, fragment) => {
