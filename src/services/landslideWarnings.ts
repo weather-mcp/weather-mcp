@@ -326,8 +326,8 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
  * The English block is shown, or the other one when the English has no content. The level is the highest of all
  * blocks, and the outline is whole only when no other block draws more, so a text in one language never makes a
  * warning smaller. A block that is damaged as a whole has an unknown end, level and area: the warning then never counts
- * as ended or as green, and may apply to every point. A document that has not both an English block and another one has
- * lost a language without a trace: that text can end later, so the end is then unknown too. The level and the outline
+ * as ended or as green, and may apply to every point. A document that has not both an English block and one that names
+ * another language has lost a language without a trace: that text can end later, so the end is then unknown too. The level and the outline
  * stay as they are, because every recorded document has equal ones in both languages, and an outline that counts as
  * unknown would put each such warning at every point in Norway. `references` is not read: the feed has only the latest version of
  * a warning.
@@ -358,7 +358,8 @@ export function readLandslideDocument(
     return 'notCounted';
   }
 
-  const hasBoth = blocks.some(isEnglish) && !blocks.every(isEnglish);
+  // A block with no readable language proves no second one: it can be the English text once more.
+  const hasBoth = blocks.some(isEnglish) && blocks.some(block => Boolean(block.language?.trim()) && !isEnglish(block));
   const unknownEnds = damaged > 0 || hasBoth ? damaged : 1;
   const allExpires = [...blocks.map(({ expires }) => expires), ...Array<undefined>(unknownEnds)];
   const { rings, complete } = readOutline(info.area ?? []);

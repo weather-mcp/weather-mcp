@@ -110,6 +110,28 @@ describe('one language is missing', () => {
     expect(read(twice)).toMatchObject({ allExpires: ['2025-10-25T06:59:00+02:00', '2025-10-25T06:59:00+02:00', undefined], otherExpires: {} });
   });
 
+  it.each([
+    ['absent', ''],
+    ['empty', '<language> </language>'],
+    ['repeated', '<language>en-GB</language><language>en-GB</language>']
+  ])('the English text twice, the second with its language %s: still listed after the end, with no ✅', async (_name, tag) => {
+    const twice = ENGLISH_ONLY.replace(/<info>.*<\/info>/s, block => block + block.replace(/<language>[^<]*<\/language>/, tag));
+    expect(twice.match(/<info>/g)).toHaveLength(2);
+    expect(read(twice)).toMatchObject({ allExpires: ['2025-10-25T06:59:00+02:00', '2025-10-25T06:59:00+02:00', undefined], otherExpires: {}, colour: 'orange' });
+
+    const text = await answer(twice, AFTER_THE_END);
+    expect(text).toContain('⚠️ **NVE landslide warnings for your point: 1** (Orange: 1).');
+    expect(text).toContain('**Expires (Norwegian text):** not clear, so this warning is still listed\n');
+    expect(text).not.toContain('✅');
+  });
+
+  it.each(['nb', 'nn-NO', 'NO'])('a second text in %s is the other language', tag => {
+    const xml = orange.replace('<language>no</language>', `<language>${tag}</language>`);
+    expect(xml === orange).toBe(false);
+    expect(read(xml).allExpires).toHaveLength(2);
+    expect(read(xml).otherExpires).toBeUndefined();
+  });
+
   it('the one that is left has no end either: the end of the missing one is still named', () => {
     const noEnd = ENGLISH_ONLY.replace(/<expires>[^<]*<\/expires>/, '');
     expect(read(noEnd).allExpires).toEqual([undefined, undefined]);
