@@ -1,4 +1,6 @@
 import { METRIC_PREFERENCES } from '../../../src/config/units.js';
+import { AvalancheForecastService } from '../../../src/services/avalancheForecast.js';
+import type { AvalancheForecastServiceConfig } from '../../../src/services/avalancheForecast.js';
 import { EcccSwobService } from '../../../src/services/ecccSwob.js';
 import type { EcccSwobServiceConfig } from '../../../src/services/ecccSwob.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../../src/services/nationalCap.js';
@@ -11,7 +13,7 @@ import { PegelonlineService } from '../../../src/services/pegelonline.js';
 import type { PegelonlineServiceConfig } from '../../../src/services/pegelonline.js';
 import { ADAPTERS } from '../../../src/sources/references.js';
 import type { ProbeId, SourceProduct } from '../../../src/sources/schema.js';
-import { judgeCapIndex, judgeNea, judgeOpenMeteo, judgePegel, judgeSwob } from './judge.js';
+import { judgeCapIndex, judgeNea, judgeNveRegions, judgeOpenMeteo, judgePegel, judgeSwob } from './judge.js';
 import type { Judgement, Place } from './judge.js';
 import type { ProbeScope } from './report.js';
 
@@ -29,6 +31,7 @@ export interface ProbeServices {
   readonly pegel: () => Pick<PegelonlineService, 'getStationsNear'>;
   readonly openMeteo: () => Pick<OpenMeteoService, 'getForecast'>;
   readonly cap: () => Pick<NationalCapService, 'getIndex'>;
+  readonly nve: () => Pick<AvalancheForecastService, 'getRegions'>;
 }
 
 /**
@@ -43,6 +46,7 @@ export const defaultServices = {
   // This service has no retry setting. A wait this long never fits the tool budget, so it gives up
   // at once. With no budget it would retry.
   cap: (config: NationalCapServiceConfig = {}) => new NationalCapService({ ...config, backoffJitter: () => 1e9 }),
+  nve: (config: AvalancheForecastServiceConfig = {}) => new AvalancheForecastService(config),
 } satisfies ProbeServices;
 
 /** One question to the source. The answer is judged later, at the clock of the caller. */
@@ -147,6 +151,21 @@ export const PROBE_DEFINITIONS: Readonly<Record<ProbeId, ProbeDefinition>> = {
         async () => {
           const index = await service.getIndex(feedCode);
           return () => judgeCapIndex(index);
+        },
+      ];
+    },
+  },
+  // The regions only: their address has the version that NVE can delete. No daily level is asked.
+  'nve-avalanche-regions': {
+    version: 1,
+    scope: 'file',
+    host: firstHost,
+    asks: (_product, services) => {
+      const service = services.nve();
+      return [
+        async () => {
+          const list = await service.getRegions();
+          return () => judgeNveRegions(list);
         },
       ];
     },

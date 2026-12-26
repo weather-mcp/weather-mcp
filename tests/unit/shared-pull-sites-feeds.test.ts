@@ -18,6 +18,7 @@ vi.mock('axios', () => ({
   default: { create: () => ({ get: (...args: unknown[]) => mockGet(...args) }) }
 }));
 
+import { AvalancheForecastService } from '../../src/services/avalancheForecast.js';
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
@@ -33,6 +34,7 @@ import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { UsdmService } from '../../src/services/usdm.js';
 import { logger } from '../../src/utils/logger.js';
+import { recordedNve } from '../helpers/avalancheFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 
@@ -52,6 +54,10 @@ function coneBytes(): ArrayBuffer {
   const buf = readFileSync(fixturePath('nhc-cone-al092024-016Aadv.kmz'));
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
+
+const AVALANCHE_TIMED_OUT =
+  "NVE's avalanche forecast could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
+  'Look here: https://www.varsom.no/en/avalanches/avalanche-warnings/';
 
 interface Site {
   name: string;
@@ -238,6 +244,20 @@ const SITES: Site[] = [
     make: () => new EcccCityForecastService(),
     call: s => (s as EcccCityForecastService).getForecastsNear(45.42, -75.7),
     body: () => json('eccc-city-forecast/ottawa.json')
+  },
+  {
+    name: 'nve avalanche getRegions',
+    message: AVALANCHE_TIMED_OUT,
+    make: () => new AvalancheForecastService(),
+    call: s => (s as AvalancheForecastService).getRegions(),
+    body: () => recordedNve().regions
+  },
+  {
+    name: 'nve avalanche getRegionDays',
+    message: AVALANCHE_TIMED_OUT,
+    make: () => new AvalancheForecastService(),
+    call: s => (s as AvalancheForecastService).getRegionDays(3003, ['2026-12-26', '2026-12-27', '2026-12-28']),
+    body: () => recordedNve().nordenskioldLand
   }
 ];
 

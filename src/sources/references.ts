@@ -1,5 +1,6 @@
 import { CacheConfig } from '../config/cache.js';
 import { TOOL_NAMES } from '../config/tools.js';
+import { AvalancheForecastService } from '../services/avalancheForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../services/nationalCap.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
@@ -26,6 +27,7 @@ export const PRODUCERS: Readonly<Record<ProducerId, string>> = {
   'tci-emergency-alerts': 'TCI Emergency Alerts, Turks and Caicos Islands',
   'data-gov-sg': 'data.gov.sg',
   'cap-sources-bucket': 'The cap-sources storage bucket, which many alert publishers share',
+  nve: 'Norwegian Water Resources and Energy Directorate (NVE)',
 };
 
 /** `method` is a public key of the class, so a renamed method fails the build. */
@@ -48,6 +50,7 @@ export const ADAPTERS: Readonly<Record<AdapterId, AdapterReference>> = {
   pegelonline: adapter('pegelonline.ts', PegelonlineService, 'getStationsNear', 'garnish-json'),
   'open-meteo-forecast': adapter('openmeteo.ts', OpenMeteoService, 'getForecast'),
   'national-cap': adapter('nationalCap.ts', NationalCapService, 'getWarnings', 'national-cap'),
+  'nve-avalanche': adapter('avalancheForecast.ts', AvalancheForecastService, 'getForecastAt'),
 };
 
 /** Request filters. Each box holds places outside the country, so none may back a coverage claim. */
@@ -64,6 +67,7 @@ export const PROBES: Readonly<Record<ProbeId, string>> = {
   'pegelonline-gauge': 'Asks for the gauges near one point on a federal waterway.',
   'open-meteo-forecast': 'Asks for a one-day forecast at one point.',
   'national-cap-index': 'Asks for the index of one national warning feed.',
+  'nve-avalanche-regions': "Asks for NVE's list of avalanche regions, and for no forecast.",
 };
 
 /**

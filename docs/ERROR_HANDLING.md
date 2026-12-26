@@ -1041,6 +1041,34 @@ mainland. It is not an error result, and its first lines say what is missing. Ot
 MeteoAlarm's message above. The error can then come later than MeteoAlarm's failure, because the server waits for
 MET Norway's list, at most 10 seconds after both were asked for.
 
+### NVE Avalanche Forecast Errors
+
+`get_alerts` for a point in mainland Norway or Svalbard, and the alerts section of `get_weather_summary`
+there, read NVE's avalanche forecast beside the weather warnings. A forecast that cannot be read is not an
+error result, because the weather warnings stand without it. The section says so:
+
+```
+⚠️ **NVE's avalanche forecast could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://www.varsom.no/en/avalanches/avalanche-warnings/
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within `API_TIMEOUT_MS`, or not within 10 seconds |
+| `could not connect` | The connection failed |
+| `too large` | The list of regions was over 3 MB, or the forecast over 1 MB |
+| `rate limit` | NVE answered 429 |
+| `not available` | Any other status or any other failure. NVE deletes an old version of its service without notice, and then every call has this reason until this server is updated |
+| `unreadable answer` | The answer was not a list, or today's level or the region of the point could not be read from it |
+
+When only a later day could not be read, that day has a line of its own that says so. In mainland Norway each of
+these cases takes the ✅ away. There is no retry, a failure is not cached, and an older forecast is never shown in
+its place.
+
+The avalanche forecast never replaces the weather warnings. When the warning lists cannot be read, the call fails
+with their message, also when NVE has published a level.
+
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and

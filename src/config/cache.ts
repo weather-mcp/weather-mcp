@@ -372,6 +372,13 @@ export const CacheConfig = {
     metAlertsFreshMax: 30 * MINUTE,
     metAlerts: 1 * HOUR,
 
+    // NVE's avalanche regions with their outlines (Norway and Svalbard), the
+    // whole parsed list under one key. An outline or a region's type can change
+    // between winters. A list with an entry that could not be read is never
+    // written. A region's forecast shares `alerts`: 161 of 4,383 ratings of the
+    // season 2025/26 were changed during their own day.
+    avalancheRegions: 24 * HOUR,
+
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the
     // not-covered null sentinel only. Model domains are a slow-changing fact,
     // so a point found outside one is not re-probed for a day. The covered

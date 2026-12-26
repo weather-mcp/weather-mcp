@@ -158,3 +158,19 @@ export function capItem(feed: keyof typeof CAP_INDEX_LINKS, atMs: number): strin
 export const capIndexBody = (link: string, items = ''): string =>
   '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Latest alerts</title>' +
   `<link>${link}</link><description>Latest alerts</description>${items}</channel></rss>`;
+
+/** NVE's list of avalanche regions: 24 of type A and 22 of type B, as on 2026-12-26. It has no time. */
+export function nveRegionsBody(): string {
+  return JSON.stringify(
+    Array.from({ length: 46 }, (_, i) => {
+      const west = 5 + i * 0.5;
+      return {
+        Id: 3001 + i,
+        Name: i === 0 ? 'Station One' : `Region ${i}`,
+        TypeId: i < 24 ? 10 : 20,
+        TypeName: i < 24 ? 'A' : 'B',
+        Polygon: [`60,${west} 60,${west + 0.4} 60.4,${west + 0.4} 60,${west}`],
+      };
+    })
+  );
+}
