@@ -11,7 +11,10 @@
  * - The parsed value holds no age, no day and no verdict (G7): those are worked out per call.
  */
 
+import { DateTime } from 'luxon';
 import type { SmokeCatalogAttributes, SmokeIdentifyResponse } from '../types/smokeForecast.js';
+import { displayValue } from './displayBanding.js';
+import { zoneAtInstant } from './timezone.js';
 
 // ---------------------------------------------------------------------------
 // Constants (pinned to literals in the tests, G160)
@@ -29,6 +32,16 @@ export const SMOKE_MAX_VALUES = 200;
 export const SMOKE_UNIT_FACTOR = 1e9;
 /** kg/m³. A higher value is no reading; it also catches a silent change of unit to μg/m³. */
 export const SMOKE_MAX_PLAUSIBLE_KG_M3 = 1e-4;
+/** A run older than this gives no section: one missed daily run hides it. */
+export const SMOKE_MAX_RUN_AGE_MS = 30 * 3_600_000;
+/** A run stamped further ahead of the clock than this gives no section. */
+export const SMOKE_MAX_RUN_AHEAD_MS = 60 * 60_000;
+/** μg/m³, compared with the displayed whole number. This project's own limit, not an official one. */
+export const SMOKE_SHOW_FROM = 5;
+/** Local dates looked at, from today. */
+export const SMOKE_MAX_DAYS = 3;
+/** A date with fewer hours left in the data than this is listed only when its peak reaches the limit. */
+export const SMOKE_MIN_DAY_HOURS = 6;
 
 export const SMOKE_UNUSABLE_MESSAGE = 'NWS smoke forecast returned an unusable response';
 
@@ -144,4 +157,123 @@ export function parseSmokeForecast(body: unknown): SmokeForecast {
   const [issuedAtMs] = issued;
   if (sectors.size !== 1 || issued.size !== 1 || issuedAtMs === undefined) return unusable();
   return { issuedAtMs, hours: [...hours.values()].sort((a, b) => a.validAtMs - b.validAtMs) };
+}
+
+// ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+
+export const SMOKE_SECTION_HEADING = '## Smoke Forecast Near the Ground (NOAA model)';
+
+const HOUR_MS = 3_600_000;
+
+interface SmokeDay {
+  /** The first instant of the date that is still to come: the running hour, or the start of the day. */
+  firstMs: number;
+  /** The last hour of the date in the data. */
+  lastMs: number;
+  /** Whole hours from the first to the last, whether the data have them or not. */
+  hoursLeft: number;
+  hourMissing: boolean;
+  /** The highest raw value, the earliest on a tie. */
+  peak?: { validAtMs: number; ugPerM3: number };
+}
+
+function reachesLimit(ugPerM3: number): boolean {
+  return displayValue(ugPerM3, 0) >= SMOKE_SHOW_FROM;
+}
+
+/** The clock of the place at one instant, in the offset in force there then. */
+function placeTime(ms: number, zone: string): DateTime {
+  return DateTime.fromMillis(ms, { zone: zoneAtInstant(zone, ms), locale: 'en-US' });
+}
+
+/** `3 PM` or `15:00`, with the zone's short name when that hour comes twice on its date. */
+function hourText(ms: number, zone: string, timeFormat: '12h' | '24h'): string {
+  const at = placeTime(ms, zone);
+  const clock = at.toFormat(timeFormat === '24h' ? 'HH:mm' : 'h a');
+  return at.getPossibleOffsets().length > 1 ? `${clock} ${at.offsetNameShort}` : clock;
+}
+
+/**
+ * The first three local dates from the running hour on. Hours are counted by instant, one hour apart, so a day of
+ * 23 or 25 hours needs no arithmetic, and an hour with no row is missing like one with no value (G302, G338).
+ */
+function smokeDays(byTime: Map<number, number | null>, fromMs: number, lastMs: number, zone: string): SmokeDay[] {
+  const days: SmokeDay[] = [];
+  let date = '';
+  for (let ms = fromMs; ms <= lastMs; ms += HOUR_MS) {
+    const localDate = placeTime(ms, zone).toFormat('yyyy-MM-dd');
+    if (localDate !== date) {
+      if (days.length === SMOKE_MAX_DAYS) break;
+      date = localDate;
+      days.push({ firstMs: ms, lastMs: ms, hoursLeft: 0, hourMissing: false });
+    }
+    const day = days[days.length - 1]!;
+    day.lastMs = ms;
+    day.hoursLeft++;
+    const ugPerM3 = byTime.get(ms) ?? null;
+    if (ugPerM3 === null) day.hourMissing = true;
+    else if (day.peak === undefined || ugPerM3 > day.peak.ugPerM3) day.peak = { validAtMs: ms, ugPerM3 };
+  }
+  return days;
+}
+
+/** Whether every hour of the day is known and its highest one reaches the limit. */
+function hasSmoke(day: SmokeDay): boolean {
+  return !day.hourMissing && day.peak !== undefined && reachesLimit(day.peak.ugPerM3);
+}
+
+/**
+ * The section, without a leading or trailing newline, or `null` for none: a run that is too old or ahead of the
+ * clock, or no listed value at the limit. `null` says nothing about the air.
+ *
+ * @param zone The zone name of the place, not a fixed offset: that would hide a clock change.
+ */
+export function formatSmokeSection(
+  forecast: SmokeForecast,
+  nowMs: number,
+  zone: string,
+  timeFormat: '12h' | '24h'
+): string | null {
+  const ageMs = nowMs - forecast.issuedAtMs;
+  if (ageMs > SMOKE_MAX_RUN_AGE_MS || ageMs < -SMOKE_MAX_RUN_AHEAD_MS) return null;
+  const lastMs = forecast.hours[forecast.hours.length - 1]?.validAtMs;
+  if (lastMs === undefined) return null;
+
+  const byTime = new Map(forecast.hours.map((hour) => [hour.validAtMs, hour.ugPerM3]));
+  const runningMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const now = byTime.get(runningMs) ?? null;
+  const listed = smokeDays(byTime, runningMs, lastMs, zone).filter(
+    (day) => day.hoursLeft >= SMOKE_MIN_DAY_HOURS || hasSmoke(day)
+  );
+  // Only what is listed can open the section, or it could open with nothing to say (G262).
+  if (!(now !== null && reachesLimit(now)) && !listed.some(hasSmoke)) return null;
+
+  const under = `under ${SMOKE_SHOW_FROM} μg/m³`;
+  const amount = (ugPerM3: number): string => `about ${displayValue(ugPerM3, 0)} μg/m³`;
+  const clock = (ms: number): string => hourText(ms, zone, timeFormat);
+  const lines = [`**Now:** ${now === null ? 'not known' : reachesLimit(now) ? amount(now) : under}`];
+  for (const day of listed) {
+    const label = `**${placeTime(day.firstMs, zone).toFormat('ccc, LLL d')}:**`;
+    if (day.hourMissing || day.peak === undefined) {
+      lines.push(`${label} not known (hours missing)`);
+      continue;
+    }
+    const text = hasSmoke(day) ? `highest ${amount(day.peak.ugPerM3)}, around ${clock(day.peak.validAtMs)}` : under;
+    const endsEarly = day.lastMs === lastMs && placeTime(lastMs, zone).hour < 23;
+    lines.push(`${label} ${text}${endsEarly ? ` (forecast ends at ${clock(lastMs)})` : ''}`);
+  }
+  const run = `${placeTime(forecast.issuedAtMs, zone).toFormat('LLL d')}, ${clock(forecast.issuedAtMs)}`;
+  return [SMOKE_SECTION_HEADING, lines.join('\n'), smokeNote(run)].join('\n\n');
+}
+
+function smokeNote(run: string): string {
+  return (
+    `*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of ${run}. ` +
+    'This is a forecast, not a measurement, and not an air quality index. Amounts can be wrong by a factor of two or more. ' +
+    'A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. ' +
+    'Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. ' +
+    'Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*'
+  );
 }
