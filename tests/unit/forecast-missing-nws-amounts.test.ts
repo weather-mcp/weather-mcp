@@ -104,13 +104,13 @@ function call(args: Record<string, unknown>, services: Services) {
 const answer = async (args: Record<string, unknown>, services: Services): Promise<string> =>
   textOf(await call(args, services));
 
-/** The call inside a tool budget with `left` ms of it to go. */
-async function answerInBudget(args: Record<string, unknown>, services: Services, left = 55_000): Promise<string> {
+/** The call inside a tool budget with `left` ms of it to go. `onSettled` watches the handler's own promise. */
+async function answerInBudget(args: Record<string, unknown>, services: Services, left = 55_000, onSettled: () => void = () => undefined): Promise<string> {
   const start = Date.now();
   let spent = 0;
   const pending = runWithToolBudget(55_000, () => {
     spent = 55_000 - left;
-    return call(args, services);
+    return call(args, services).finally(onSettled);
   }, { now: () => Date.now() - start + spent });
   await vi.advanceTimersByTimeAsync(60_000);
   return textOf(await pending);
@@ -190,7 +190,7 @@ describe('get_forecast: another source answers for a NOAA forecast', () => {
       metno: metno(after(600, metno().getForecast as Fn)),
     };
     // 10 s left: MET Norway starts at 2 s and wins at 2.6 s, before NOAA fails at 3 s.
-    const text = await answerInBudget({ include_solar: true, days: 1 }, services, 10_000).finally(() => { returned = true; });
+    const text = await answerInBudget({ include_solar: true, days: 1 }, services, 10_000, () => { returned = true; });
     expect(lateOpenMeteo).toHaveBeenCalledTimes(1);
     expect(pendingAtLateAnswer).toBe(true);
     expect(text).toContain(SLOW_NOTE);

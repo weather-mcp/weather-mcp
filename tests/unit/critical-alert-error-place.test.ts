@@ -19,6 +19,9 @@ import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 import { noaaEmptyForecastError } from '../../src/utils/noaaProductFailure.js';
 import { textOf } from '../helpers/toolResult.js';
 
+// The literals below name `get_alerts` (G360).
+vi.hoisted(() => { process.env.ENABLED_TOOLS = 'all'; });
+
 const NONE = {} as never;
 const POINT = { latitude: 42.9634, longitude: -85.6681 };
 const NAMED = { city_name: 'Grand Rapids, Michigan' };
