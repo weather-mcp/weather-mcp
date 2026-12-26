@@ -3295,9 +3295,11 @@ function humanizeEventType(eventType: string | undefined): string | undefined {
  * (`"28800s"` for UTC+08:00), not the `±HH:MM` the design plan assumed. The
  * `±HH:MM` form is still accepted defensively, since misreading an offset
  * silently shifts a safety-critical expiry time rather than failing loudly.
+ * A value that is not text counts as absent: a throw here would lose the whole answer, and with it the
+ * warnings of a national feed shown above.
  */
-function parseTimezoneOffsetMinutes(timezoneOffset: string | undefined): number | undefined {
-  if (!timezoneOffset) {
+function parseTimezoneOffsetMinutes(timezoneOffset: unknown): number | undefined {
+  if (typeof timezoneOffset !== 'string') {
     return undefined;
   }
   const raw = timezoneOffset.trim();

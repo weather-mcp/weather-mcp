@@ -314,6 +314,29 @@ describe('INDOMET was read', () => {
   });
 });
 
+describe('an alert of Google whose offset is no text', () => {
+  const odd = (timezoneOffset: unknown): GoogleWeatherAlert =>
+    ({ ...STORM, startTime: '2026-10-20T16:00:00Z', timezoneOffset }) as GoogleWeatherAlert;
+
+  it.each<[string, unknown]>([['a number', -14400], ['an object', {}], ['true', true]])('%s: both alerts stay, and the time is the published one', async (_label, offset) => {
+    indomet.warning();
+    getPublicAlerts.mockImplementation(lists([odd(offset)]));
+    for (const text of [await getAlerts('standard'), await getAlerts('full'), await getSummary('standard')]) {
+      expect(text).toContain(WARNING.trim());
+      expect(text).toContain('**Tropical Storm Warning**');
+      expect(text).toContain('**Effective:** 2026-10-20 16:00 (UTC)\n');
+    }
+  });
+
+  it('INDOMET fails: the answer is the alert of Google, not an error', async () => {
+    indomet.refused();
+    getPublicAlerts.mockImplementation(lists([odd(-14400)]));
+    const text = await getAlerts('standard');
+    expect(text.startsWith(HEAD + ONLY_GOOGLE)).toBe(true);
+    expect(text).toContain('**Tropical Storm Warning**');
+  });
+});
+
 describe('INDOMET could not be read', () => {
   const failures: Array<[string, 'refused' | 'malformed' | 'timedOut', string]> = [
     ['a refusal', 'refused', 'INDOMET alert feed returned status 403'],
