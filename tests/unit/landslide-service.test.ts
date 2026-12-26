@@ -350,6 +350,11 @@ describe('one document', () => {
     expect(warning('584701', landslideXml('584701', ['<info>', '<info/><info>'])).otherExpires).toEqual({});
   });
 
+  it('has no Norwegian description when that block is missing, which the live test asks for', () => {
+    const { descriptionNorwegian, outlineComplete } = warning('584701', landslideXml('584701').replace(NORWEGIAN, ''));
+    expect([descriptionNorwegian, outlineComplete]).toEqual([undefined, true]);
+  });
+
   it('keeps the end of every language block', () => {
     expect(change('584701', ['<expires>2025-10-25T06:59:00+02:00', '<expires>2025-10-25T12:00:00+02:00'])).toMatchObject({
       expires: '2025-10-25T06:59:00+02:00', allExpires: ['2025-10-25T12:00:00+02:00', '2025-10-25T06:59:00+02:00']

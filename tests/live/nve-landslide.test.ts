@@ -30,6 +30,8 @@ describe('Live NVE landslide warnings (api01.nve.no)', () => {
     expect(feed.items).toHaveLength(2);
     if (document === 'notCounted') throw new Error('the document is not a warning');
     expect(document).toMatchObject({ colour: 'orange', outlineComplete: true, norwegianOnly: false });
+    // Both languages are there: `norwegianOnly` alone says nothing about a missing Norwegian block.
+    expect(document.descriptionNorwegian).toMatch(/\S/);
     expect(groupLandslides([document], 60.835, 10.071, 5).over).toHaveLength(1);
   });
 });

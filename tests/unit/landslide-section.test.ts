@@ -215,6 +215,21 @@ describe('beside the point, or of uncertain area', () => {
     const all = parts({ warnings: [...others, ...over] }, { point: beside, detail: 'full' }).section;
     expect(all.split('**Headline:**')).toHaveLength(36);
   });
+
+  it.each(['over', 'near', 'uncertain'])('shows 25 of one kind at full, and counts the rest with its level: %s', crowded => {
+    const KINDS: Record<string, Partial<LandslideWarning>> = {
+      over: { rings: [[[60, 10], [60, 12], [61, 12], [61, 10], [60, 10]]] },
+      near: { rings: square },
+      uncertain: { rings: [], outlineComplete: false }
+    };
+    const warnings = Object.entries(KINDS).flatMap(([kind, fields]) =>
+      Array.from({ length: kind === crowded ? 26 : 1 }, (_, n) => orange({ identifier: `${kind}${n}`, headline: `${kind} ${n}.`, ...fields })));
+    const { section } = parts({ warnings }, { point: beside, detail: 'full' });
+    expect(Object.keys(KINDS).map(kind => section.split(`**Headline:** ${kind} `).length - 1))
+      .toEqual(Object.keys(KINDS).map(kind => (kind === crowded ? 25 : 1)));
+    expect(section).toContain('*…and 1 more warning (1 orange), mostly Severe.*');
+    expect(section).not.toContain('Use detail=');
+  });
 });
 
 describe('elsewhere', () => {

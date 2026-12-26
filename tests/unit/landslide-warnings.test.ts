@@ -199,6 +199,12 @@ describe('groupLandslides', () => {
     expect(place({ rings: [SQUARE] }, { latitude: 61.5, longitude: 11 })).toBe('over');
   });
 
+  // At 60 N a degree of longitude is half as long as one of latitude (G269): the points are 4.9 and 5.1 km east.
+  it.each([[12.088133459238275, 'near'], [12.091730743288817, 'elsewhere']])('measures east of an outline too: %d is %s', (longitude, group) => {
+    const ring = [[60, 10], [60, 12], [61, 12], [61, 10], [60, 10]] as const;
+    expect(place({ rings: [ring] }, { latitude: 60, longitude })).toBe(group);
+  });
+
   it('asks for a whole outline before the distance', () => {
     const beside = { latitude: 60.95593, longitude: 11 };
     expect(place({ rings: [SQUARE], outlineComplete: false }, beside)).toBe('uncertain');
