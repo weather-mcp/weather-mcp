@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.111.0] - 2026-12-25
+
 ### Added
 
 - **Norway: the warnings for your point come first.** `get_alerts` and the alerts section of `get_weather_summary` now compare the areas that the Norwegian warnings draw with your point. Those drawn over it come first, then every other warning in Norway. No warning is left out: one whose area is missing or cannot be read stands with those for your point and says so. When no warning is drawn over your point, the answer says that this is not an all-clear, because the areas are rough.
@@ -5121,7 +5123,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.110.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.111.0...HEAD
+[1.111.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.110.0...v1.111.0
 [1.110.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.109.0...v1.110.0
 [1.109.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.1...v1.109.0
 [1.108.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.0...v1.108.1
