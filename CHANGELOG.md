@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.114.0] - 2026-12-26
+
 ### Added
 
 - **United States: a forecast of smoke near the ground.** When NOAA's model expects smoke from fires at your point, `get_air_quality` now shows it in a section of its own: the amount now, and the highest amount and its hour for up to three days. It works in the contiguous US, Alaska and Hawaii, with no key and no setting. The amounts are a model forecast and can be wrong by a factor of two or more. The section appears from 5 μg/m³, which is this project's own limit. When there is no section, that does not mean clean air: the amount can be low, the model can miss a fire, or the source may not have answered. An air quality answer for a US place can take one to two seconds longer. `get_weather_summary` does not show the section.
@@ -5148,7 +5150,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...HEAD
+[1.114.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...v1.114.0
 [1.113.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.112.0...v1.113.0
 [1.112.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.111.0...v1.112.0
 [1.111.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.110.0...v1.111.0
