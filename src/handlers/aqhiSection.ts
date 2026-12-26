@@ -3,12 +3,19 @@
  * routing, the two per-community parts and the bounded wait.
  *
  * **Garnish, and its failure posture lives here and nowhere else.**
- * `buildAqhiSection` never rejects and returns `''` for no section. A section
+ * `fetchAqhiSection` never rejects, `aqhiSectionText` never throws, and both
+ * have an answer for "no section" (`null`, `''`). A section
  * renders only when the observation or the forecast holds content (`value` or
  * `stale`); its absence asserts nothing, so no schema, description or doc may
  * say the tool "checks" Canadian air quality. No retry.
  *
- * **Routing, in this order** (Pattern 8; each step ends with `''` when it fails):
+ * **Two steps, because the text has a clock** (G385). `fetchAqhiSection` starts
+ * beside the main request and ends with the classified parts. `aqhiSectionText`
+ * runs after the handler's last wait, with the handler's own clock: a text made
+ * earlier could miss that the local day turned while another request ran.
+ * `buildAqhiSection` is the two in a row.
+ *
+ * **Routing, in this order** (Pattern 8; each step ends with no section when it fails):
  * 1. `isInCanadaGaugeBox` — a request filter only, never rendered (G53). Outside
  *    it: no ECCC request and no country lookup.
  * 2. A supplied country code that is not `ca`, in any casing: the same. An empty
@@ -23,7 +30,7 @@
  * 5. The observation and the forecast for that community, concurrently, each
  *    classified at read time against `Date.now()`; a rejected part is `failed`.
  *
- * **The wait.** Steps 3-6 run under `runBoundedSection` with `AQHI_SECTION_WAIT_MS`, started after the steps before
+ * **The wait.** Steps 3-5 run under `runBoundedSection` with `AQHI_SECTION_WAIT_MS`, started after the steps before
  * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
  * missing section; its header states them. A late answer is still cached for the next call.
  *
@@ -44,6 +51,7 @@ import {
   type AqhiCommunity,
   type AqhiForecastPart,
   type AqhiObservationPart,
+  type AqhiSectionInput,
 } from '../utils/ecccAqhi.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
@@ -110,22 +118,23 @@ async function aqhiSectionWork(
   longitude: number,
   resolvedCountryCode: string | undefined,
   state: WaitState
-): Promise<string> {
+): Promise<AqhiSectionInput | null> {
   // 3. The nearest community within 25 km. None: no country lookup.
   let stations: AqhiCommunity[];
   try {
     ({ stations } = await service.getStations());
   } catch (error) {
-    return state.omit(() => {
+    state.omit(() => {
       if (!wasLogged(error)) warnOmitted('list', error);
     });
+    return null;
   }
   const nearest = nearestAqhiCommunity(stations, latitude, longitude);
-  if (nearest === null) return '';
+  if (nearest === null) return null;
 
   // 4. Country is `ca`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
-  if (countryCode?.toLowerCase() !== 'ca') return '';
+  if (countryCode?.toLowerCase() !== 'ca') return null;
 
   // 5. Both parts concurrently, classified at read time.
   const id = nearest.community.id;
@@ -139,7 +148,7 @@ async function aqhiSectionWork(
   const forecast = classifyForecast(forecastResult, id, now, failures);
 
   if (!aqhiSectionHasContent({ observation, forecast })) {
-    return state.omit(() => {
+    state.omit(() => {
       const unlogged = failures.find(failure => !wasLogged(failure.error));
       if (unlogged !== undefined) {
         warnOmitted('parts', unlogged.error);
@@ -151,23 +160,73 @@ async function aqhiSectionWork(
         });
       }
     });
+    return null;
   }
-
-  // 6. Render: the point's zone (S7) and the env-default units (S8; the tool has no unit parameters).
-  return formatAqhiSection(
-    { community: nearest.community, distanceKm: nearest.distanceKm, observation, forecast },
-    resolveUnitPreferences(undefined),
-    guessTimezoneFromCoords(latitude, longitude)
-  );
+  return { community: nearest.community, distanceKm: nearest.distanceKm, observation, forecast };
 }
 
 /**
- * The AQHI section for a point, without a leading or trailing newline, or `''`
- * when there is none, anything fails or the wait expires. Never rejects.
+ * The classified parts for a point, or `null` when there is no section, anything
+ * fails or the wait expires. Never rejects.
  *
  * @param resolvedCountryCode The place's country code when the resolver already
  *   knows it (saved or geocoded location), in any casing.
  */
+export async function fetchAqhiSection(
+  service: EcccAqhiService,
+  nominatimService: NominatimService | undefined,
+  latitude: number,
+  longitude: number,
+  resolvedCountryCode: string | undefined
+): Promise<AqhiSectionInput | null> {
+  // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
+  if (!isInCanadaGaugeBox(latitude, longitude)) return null;
+  // 2. A known country that is not Canada sends nothing.
+  if (isKnownOtherCountry(resolvedCountryCode, 'ca')) return null;
+
+  let parts: AqhiSectionInput | null = null;
+  // The helper races texts, so parts in hand are a word that is never shown.
+  const outcome = await runBoundedSection(
+    AQHI_SECTION_WAIT_MS,
+    async (state) => {
+      parts = await aqhiSectionWork(service, nominatimService, latitude, longitude, resolvedCountryCode, state);
+      return parts === null ? '' : 'in hand';
+    },
+    (error) => {
+      if (!wasLogged(error)) warnOmitted('section', error);
+    },
+    () => logger.info('AQHI section omitted: wait expired', { service: 'EcccAqhi' })
+  );
+  return outcome === '' ? null : parts;
+}
+
+/**
+ * The section's text, without a leading or trailing newline, or `''` for none. Never throws. It stands in the
+ * point's zone (S7) and the env-default units (S8; the tool has no unit parameters).
+ *
+ * @param nowMs The clock after the handler's last wait.
+ */
+export function aqhiSectionText(
+  parts: AqhiSectionInput | null,
+  latitude: number,
+  longitude: number,
+  nowMs: number
+): string {
+  if (parts === null) return '';
+  try {
+    return formatAqhiSection(
+      parts,
+      resolveUnitPreferences(undefined),
+      guessTimezoneFromCoords(latitude, longitude),
+      nowMs
+    );
+  } catch (error) {
+    if (!wasLogged(error)) warnOmitted('section', error);
+    return '';
+  }
+}
+
+/** Both steps in a row, for a caller that waits for nothing else. Never rejects; `''` for no section. */
 export async function buildAqhiSection(
   service: EcccAqhiService,
   nominatimService: NominatimService | undefined,
@@ -175,17 +234,6 @@ export async function buildAqhiSection(
   longitude: number,
   resolvedCountryCode: string | undefined
 ): Promise<string> {
-  // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
-  if (!isInCanadaGaugeBox(latitude, longitude)) return '';
-  // 2. A known country that is not Canada sends nothing.
-  if (isKnownOtherCountry(resolvedCountryCode, 'ca')) return '';
-
-  return runBoundedSection(
-    AQHI_SECTION_WAIT_MS,
-    (state) => aqhiSectionWork(service, nominatimService, latitude, longitude, resolvedCountryCode, state),
-    (error) => {
-      if (!wasLogged(error)) warnOmitted('section', error);
-    },
-    () => logger.info('AQHI section omitted: wait expired', { service: 'EcccAqhi' })
-  );
+  const parts = await fetchAqhiSection(service, nominatimService, latitude, longitude, resolvedCountryCode);
+  return aqhiSectionText(parts, latitude, longitude, Date.now());
 }

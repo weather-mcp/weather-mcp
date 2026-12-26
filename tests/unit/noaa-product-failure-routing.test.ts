@@ -69,6 +69,7 @@ import type { OpenMeteoForecastResponse, OpenMeteoHistoricalResponse } from '../
 import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
 import {
   DataNotFoundError,
+  formatErrorForUser,
   RateLimitError,
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
@@ -95,6 +96,8 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
   '*NOAA could not provide its forecast for this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
 const NOAA_OBSERVATIONS_FAILURE_NOTE =
   '*NOAA could not provide its observations for this location; showing Open-Meteo model data instead.*';
+const NO_FORECAST_TEXT =
+  'NWS knows this location but gave no forecast for it. It has none for points at sea or on the Great Lakes. For model data, use source "openmeteo".';
 const METNO_ATTRIBUTION = '*Forecast data by MET Norway (CC BY 4.0)*';
 
 const FORECAST_WARN = 'NOAA rejected auto-routed location; falling back to Open-Meteo';
@@ -412,6 +415,26 @@ describe('handleGetForecast — coverage rejection and routing are unchanged', (
     expect(fakes.metno.getForecast).not.toHaveBeenCalled();
   });
 
+  it.each(['daily', 'hourly'])('case 6b: source "noaa", %s forecast 404 → the user reads that NWS has none here', async (granularity) => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast/hourly', 404], ['/forecast', 404]]);
+    const fakes = buildFakes();
+
+    const error = await caught(callForecast({ ...SEATTLE, source: 'noaa', granularity }, fakes));
+
+    expect(formatErrorForUser(error as Error)).toBe(`NOAA API Error: ${NO_FORECAST_TEXT}`);
+    expect(urlsCalled().some(u => u.includes('/forecast/hourly'))).toBe(granularity === 'hourly');
+    expect(fakes.openMeteo.getForecast).not.toHaveBeenCalled();
+    expect(fakes.metno.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('case 6c: source "noaa", `/points` 404 → the text about NOAA\'s coverage, as today', async () => {
+    route([['/points/', 404]]);
+    const error = await caught(callForecast({ ...TORONTO, source: 'noaa' }, buildFakes()));
+    expect(formatErrorForUser(error as Error)).toBe(
+      "NOAA API Error: Location not found\n\nThis location may be outside NOAA's coverage area (US only)."
+    );
+  });
+
   it('case 7a: forecast 503 after `/points` 200 → ServiceUnavailableError propagates; Open-Meteo untouched', async () => {
     route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 503]]);
     const fakes = buildFakes();
@@ -495,6 +518,23 @@ describe('handleGetWeatherSummary — NOAA product failure (G19)', () => {
     // composite (G96, triage codex-DR3).
     expect(lineUnderHeading(text, '# Weather Forecast')).toBe(NOAA_PRODUCT_FAILURE_NOTE);
     expectNoCoverageNote(text);
+  });
+});
+
+describe('handleGetWeatherSummary with source "noaa" — forecast 404', () => {
+  it('case 9b: the unavailable block has the text, once, and Open-Meteo is not asked', async () => {
+    route([['/points/', 200, SEATTLE_POINTS], ['/forecast', 404], ['/alerts', 200, { features: [] }]]);
+    const fakes = buildFakes();
+
+    const text = textOf(await callSummary({ ...SEATTLE, source: 'noaa' }, fakes));
+
+    const lines = text.split('\n');
+    const at = lines.indexOf('## forecast (unavailable)');
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 2]).toContain(NO_FORECAST_TEXT);
+    expect(text.split(NO_FORECAST_TEXT).length - 1).toBe(1);
+    expect(text).not.toContain('coverage area');
+    expect(fakes.openMeteo.getForecast).not.toHaveBeenCalled();
   });
 });
 

@@ -222,6 +222,17 @@ This location may be outside NOAA's coverage area (US only).
 The text is fixed. The National Weather Service's own wording for the refusal is not
 shown. It is written to the log only when `LOG_PII=true`.
 
+#### No Forecast at a Point That NWS Knows (404 error)
+```
+NOAA API Error: NWS knows this location but gave no forecast for it. It has none for points at sea or on the Great Lakes. For model data, use source "openmeteo".
+```
+
+The National Weather Service resolved the point, so it is inside its area, and then answered
+the request for the daily or hourly forecast with 404. This is the normal answer for points at
+sea and on the Great Lakes. You see the text only with `source: "noaa"`, in `get_forecast` and
+in the forecast section of `get_weather_summary`. On `"auto"`, Open-Meteo answers, with a note
+that NOAA could not provide its forecast. The error is not cached, so the next call asks again.
+
 #### No Weather Station Listed
 
 For some places it covers, the National Weather Service answers with a station list
