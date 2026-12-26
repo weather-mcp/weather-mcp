@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.112.0] - 2026-12-26
+
 ### Changed
 
 - **One line for each label.** Answers with several labelled lines, such as a forecast day or a river gauge, now show one line each in clients that render Markdown. The words and numbers are the same, and the published text of a warning is not changed. In a marine forecast the `•` of each line is now `-`.
@@ -5135,7 +5137,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.111.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.112.0...HEAD
+[1.112.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.111.0...v1.112.0
 [1.111.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.110.0...v1.111.0
 [1.110.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.109.0...v1.110.0
 [1.109.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.108.1...v1.109.0
