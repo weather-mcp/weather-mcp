@@ -23,6 +23,8 @@
  *
  * Svalbard and Jan Mayen have a source of their own: MET Norway's MetAlerts list (`metAlertsPlace`,
  * `src/services/metAlerts.ts`). Their two boxes also pick the warnings that are shown as "around" the place.
+ * On the mainland that list is read beside MeteoAlarm's, and a warning that only it holds takes the ✅ away
+ * when it touches the `no` box.
  */
 
 /** A place that shares a parent state with a MeteoAlarm feed which does not cover it. */
@@ -110,6 +112,11 @@ function isInBox(box: Box, latitude: number, longitude: number): boolean {
   return (
     latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon
   );
+}
+
+/** The area of the feed for Norway: the mainland and its coastal waters. */
+export function mainlandNorwayBox(): Box | undefined {
+  return FEED_AREAS.get('no');
 }
 
 /**

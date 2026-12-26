@@ -282,7 +282,7 @@ const jmaService = new JmaService();
  * dead on the path a default install actually exercises.
  */
 const metnoService = new MetnoService();
-/** MET Norway's warnings for Svalbard and Jan Mayen: passed to get_alerts and to the summary (G19). */
+/** MET Norway's own warnings for Norway, Svalbard and Jan Mayen: passed to get_alerts and to the summary (G19). */
 const metAlertsService = new MetAlertsService();
 // The SPC day files and storm-report files: passed to get_forecast (outlook line) and
 // get_historical_weather (storm-report section) only, never to the summary.

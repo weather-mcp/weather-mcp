@@ -7,6 +7,8 @@
  */
 
 export interface MetAlertsProperties {
+  /** The CAP identifier. MeteoAlarm's copy of the same message has the same one. */
+  id?: string | null;
   area?: string | null;
   event?: string | null;
   eventAwarenessName?: string | null;

@@ -1,6 +1,7 @@
 /**
  * Service for MET Norway's keyless MetAlerts 2.0 list, published under CC BY 4.0. `get_alerts` reads it
- * for Svalbard and Jan Mayen, which the MeteoAlarm feed for Norway does not cover.
+ * for Svalbard and Jan Mayen, which the MeteoAlarm feed for Norway does not cover, and on the mainland beside
+ * that feed, which can lack a warning that MET Norway issued.
  *
  * **Contract.** A failure is an error with a fixed text that says it is no all-clear and where to look.
  * It is never an empty list, never cached, and never answered from an older list. There is no retry here.

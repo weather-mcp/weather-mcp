@@ -181,6 +181,7 @@ describe('readMetAlerts', () => {
     const { rings, ...entry } = one(a4);
     expect(rings[0][0]).toEqual([80, 10]);
     expect(entry).toEqual({
+      id: '2.49.0.1.578.0.261225100000.0835_1_0',
       title: 'Gale Force, A4, 26 December 06:00 UTC to 26 December 22:00 UTC.',
       event: a4.properties.eventAwarenessName,
       area: 'A4',

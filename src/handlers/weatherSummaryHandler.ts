@@ -221,8 +221,9 @@ export async function handleGetWeatherSummary(
   // still showed it (G19). Trailing and optional, so every pre-existing
   // 14-argument call site is unchanged.
   environmentAgencyService?: EnvironmentAgencyService,
-  // Threaded *down* to `handleGetAlerts`: MET Norway's warnings for Svalbard and
-  // Jan Mayen. Left out here, those places would read as not covered (G19).
+  // Threaded *down* to `handleGetAlerts`: MET Norway's own warnings for Norway.
+  // Left out here, Svalbard and Jan Mayen would read as not covered, and the mainland would lose the
+  // warnings that MeteoAlarm lacks and the order by point (G19).
   metAlertsService?: MetAlertsService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;

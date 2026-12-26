@@ -31,6 +31,8 @@ export type MetAlertsColour = 'red' | 'orange' | 'yellow' | 'green';
 const COLOURS: readonly MetAlertsColour[] = ['red', 'orange', 'yellow', 'green'];
 
 export interface MetAlertsEntry {
+  /** The CAP identifier, as MeteoAlarm has it too. */
+  id?: string;
   title?: string;
   event?: string;
   area?: string;
@@ -196,6 +198,7 @@ function readEntry(value: unknown): MetAlertsEntry {
   const colour = colourOf(properties);
   const state = stateOf(properties, colour);
   return {
+    id: text(properties.id),
     title: text(properties.title),
     event: text(properties.eventAwarenessName) ?? text(properties.event),
     area: text(properties.area),
@@ -262,7 +265,7 @@ export function placeOf(
 }
 
 /** Whether the bounding box of a ring touches the box, edges included. */
-function touches(ring: Ring, box: MetAlertsBox): boolean {
+export function touches(ring: Ring, box: MetAlertsBox): boolean {
   // `some`, not `Math.max(...)`: a long ring would overflow the call stack.
   return (
     ring.some(([lat]) => lat >= box.minLat) && ring.some(([lat]) => lat <= box.maxLat) &&

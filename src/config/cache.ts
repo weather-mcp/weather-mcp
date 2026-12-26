@@ -364,7 +364,7 @@ export const CacheConfig = {
     // 2026-12-18), as the warning list below does.
     metnoRepeat: 3 * HOUR,
 
-    // MET Norway's warning list (MetAlerts, Svalbard and Jan Mayen). It is fresh
+    // MET Norway's warning list (MetAlerts, Norway). It is fresh
     // for `alerts`, or until a later `Expires`, but never for longer than
     // `metAlertsFreshMax`, with CACHE_ENABLED=false too. `metAlerts` is how long
     // it is kept so that `If-Modified-Since` has a list to renew; it must be the

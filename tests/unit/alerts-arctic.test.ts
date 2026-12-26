@@ -171,10 +171,10 @@ describe('routing', () => {
   it.each<[string, Point, string]>([
     ['Tromsø', { latitude: 69.65, longitude: 18.96 }, 'no'],
     ['Oslo', { latitude: 59.91, longitude: 10.75 }, 'no']
-  ])('%s: MeteoAlarm as before, and the new service is not asked', async (_place, point, country) => {
+  ])('%s: MeteoAlarm as before, and a warning far at sea in the second list does not take the ✅ away', async (_place, point, country) => {
     const sources = fakes([a4]);
     expect(await ask(point, sources, { country })).toContain('✅ **No active weather alerts for Norway.**');
-    expect(sources.metAlerts.getWarnings).not.toHaveBeenCalled();
+    expect(sources.metAlerts.getWarnings).toHaveBeenCalledTimes(1);
   });
 
   it('Bouvet Island and Réunion: Google, as before', async () => {
