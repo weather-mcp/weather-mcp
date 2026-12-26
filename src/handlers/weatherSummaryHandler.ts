@@ -36,6 +36,7 @@ import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js'
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import type { AvalancheForecastService } from '../services/avalancheForecast.js';
+import type { LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
@@ -228,7 +229,10 @@ export async function handleGetWeatherSummary(
   metAlertsService?: MetAlertsService,
   // Threaded *down* to `handleGetAlerts`: NVE's avalanche danger in Norway and Svalbard. Left out here, the
   // summary would keep a ✅ that get_alerts does not give (G19).
-  avalancheService?: Pick<AvalancheForecastService, 'getForecastAt'>
+  avalancheService?: Pick<AvalancheForecastService, 'getForecastAt'>,
+  // Threaded *down* to `handleGetAlerts`: NVE's landslide warnings in mainland Norway. Left out here, the
+  // summary would show a ✅ that `get_alerts` does not (G19).
+  landslideService?: Pick<LandslideWarningsService, 'getWarnings'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -433,7 +437,7 @@ export async function handleGetWeatherSummary(
             subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
-            environmentAgencyService, metAlertsService, avalancheService
+            environmentAgencyService, metAlertsService, avalancheService, landslideService
           );
           break;
         case 'air_quality':
