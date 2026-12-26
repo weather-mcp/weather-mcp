@@ -439,7 +439,7 @@ export async function handleGetWeatherSummary(
             undefined, undefined, undefined,
             // The location's own country (saved or geocoded); not `alertsKnownCountry`.
             resolved.country_code,
-            // No NEA section in the summary; the clock is the one this call asked for.
+            // No NEA or smoke section in the summary (the smoke slot is the last and stays empty); the clock is the one this call asked for.
             undefined,
             timeFormat
           );

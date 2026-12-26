@@ -21,6 +21,7 @@
  * the current-conditions drought line, the
  * current-conditions snowpack section, the current-conditions Singapore
  * readings section, the get_air_quality Singapore air quality section, the
+ * get_air_quality smoke forecast section, the
  * current-conditions Canadian station section, the
  * get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality

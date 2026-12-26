@@ -34,6 +34,7 @@ import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildAqhiSection } from './aqhiSection.js';
 import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAirSection.js';
+import { fetchSmokeForecast, smokeSectionText, type SmokeForecastSource } from './smokeSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
@@ -267,7 +268,8 @@ export async function handleGetAirQuality(
   nominatimService?: NominatimService,
   knownCountryCode?: string,
   neaService?: SingaporeAirSource,
-  timeFormat?: '12h' | '24h'
+  timeFormat?: '12h' | '24h',
+  smokeService?: SmokeForecastSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -302,6 +304,12 @@ export async function handleGetAirQuality(
         resolved.country_code,
         resolveUnitPreferences(undefined)
       )
+    : undefined;
+
+  // NOAA smoke forecast (garnish, never rejects, null = no section). Started here for the same
+  // reasons as the AQHI section; its text is made after the last wait.
+  const smokePromise = smokeService
+    ? fetchSmokeForecast(smokeService, latitude, longitude, resolved.country_code)
     : undefined;
 
   // The primary AQI scale (never rejects), started beside the AQHI section and before the
@@ -362,7 +370,10 @@ export async function handleGetAirQuality(
 
   const aqhiSection = aqhiPromise ? await aqhiPromise : undefined;
   const singaporeSection = singaporePromise ? await singaporePromise : undefined;
+  const smokeForecast = smokePromise ? await smokePromise : null;
   const useUSAQI = await scalePromise;
+  // Read here, after the last wait, so a slow section cannot make it stale.
+  const nowMs = Date.now();
 
   // Format the air quality data for display
   const output = formatAirQuality(
@@ -371,13 +382,21 @@ export async function handleGetAirQuality(
     longitude,
     forecast,
     useUSAQI,
-    // Read here, after the last wait, so a slow section cannot make it stale.
-    Date.now(),
+    nowMs,
     googlePollen,
     googleKeyRejected,
     aqhiSection,
     singaporeSection,
-    timeFormat
+    timeFormat,
+    // The tool has no unit parameters, so the server's own clock format applies.
+    smokeSectionText(
+      smokeForecast,
+      latitude,
+      longitude,
+      airQualityData.timezone,
+      nowMs,
+      timeFormat ?? resolveUnitPreferences(undefined).timeFormat
+    )
   );
 
   return prependLocationLine({
@@ -404,7 +423,8 @@ function formatAirQuality(
   googleKeyRejected?: boolean,
   aqhiSection?: string,
   singaporeSection?: string,
-  timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat
+  timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat,
+  smokeSection = ''
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -478,6 +498,11 @@ function formatAirQuality(
   // NEA PSI and PM2.5 (Singapore), in the same place; the two request boxes never overlap
   if (singaporeSection) {
     output += `${singaporeSection}\n\n`;
+  }
+
+  // NOAA smoke forecast (US), after both; absent when empty, which says nothing about the air
+  if (smokeSection) {
+    output += `${smokeSection}\n\n`;
   }
 
   // UV Index

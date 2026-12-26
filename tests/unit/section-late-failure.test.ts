@@ -15,6 +15,7 @@ import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
 import { buildSingaporeAirSection } from '../../src/handlers/singaporeAirSection.js';
 import { buildSingaporeSection } from '../../src/handlers/singaporeSection.js';
 import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
+import { fetchSmokeForecast } from '../../src/handlers/smokeSection.js';
 import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
@@ -60,6 +61,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildSingaporeSection({ getWbgt: read, getRainfall: read, getTemperature: read, getHumidity: read }, undefined, 1.35, 103.82, 'sg', prefs)],
   ['canadian stations', 'Canadian station section', 'EcccSwob', 1, read =>
     buildSwobSection({ getReadingsNear: read }, undefined, 43.65, -79.38, 'ca', prefs)],
+  ['smoke', 'Smoke forecast section', 'NwsSmoke', 1, async read =>
+    (await fetchSmokeForecast({ getForecast: read }, 39.74, -104.99, 'us')) === null ? '' : 'a run'],
   ['malaysia', 'Malaysian forecast section', 'MetMalaysia', 1, read =>
     buildMalaysiaForecastSection({ service: { getDistrictForecasts: read } } as never, 1.553, 110.359, 'my', 7, prefs)],
   ['city forecast', 'Canadian city forecast section', 'EcccCityForecast', 1, read =>
