@@ -11,7 +11,7 @@ import type { UsdmService } from '../services/usdm.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import { resolveLocationAsync, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
+import { resolveLocationAsync, formatLocationLine, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
@@ -398,9 +398,11 @@ export async function handleGetCurrentConditions(
   } catch (error) {
     // The observation failed, but the banner may still have resolved. Carry it
     // on the error so the dispatch's single error-rendering site can show the
-    // warning above the failure message; with no banner this rethrows the
-    // original error untouched and the existing error contract is unchanged.
-    throw carryCriticalAlertBannerOnError(error, bannerPromise ? await bannerPromise : '');
+    // warning above the failure message, with the place that a name was matched
+    // to below it. With no banner the original error is rethrown untouched: the
+    // place alone is never added.
+    const errorBanner = bannerPromise ? await bannerPromise : '';
+    throw carryCriticalAlertBannerOnError(error, errorBanner ? errorBanner + formatLocationLine(resolved) : '');
   }
 
   // The flag check gated the fetch at the start (before any await), so an

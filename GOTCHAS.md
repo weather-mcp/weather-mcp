@@ -12684,6 +12684,19 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G8].
 
+## G380 — A parked section can time out before the forecast handoff
+
+**Trigger:** a fake-clock test holds a section of `get_forecast` open past a MET Norway win.
+
+**Rule:** enter with 10 s of budget left, and assert that the handler is still pending when the late provider answers. Watch the handler's own promise, attached before the clock moves, and run a control in which the section ends too early.
+
+**Why:** solar gives up at 12 s, and on a full budget the handoff is at 47 s. The section is long over by then, so the test passes without testing the order.
+
+**Verify:** `git grep -n 'forecastWithLeft' tests/unit/forecast-metno-handoff.test.ts`.
+
+**Evidence:** 2026-12-25, small-faults-1226: plan review `codex-R2`; diff review `DR-1`, where the check watched the helper's promise and could never fail.
+
+**Status:** active. Related: [G323].
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

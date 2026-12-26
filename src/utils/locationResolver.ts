@@ -49,8 +49,11 @@ export interface ResolvedLocation {
  * Returns an empty string for direct-coordinate requests (nothing to disclose),
  * otherwise a Markdown line showing the matched name and coordinates so an
  * ambiguous saved/geocoded lookup is transparent to the user. Shared across all
- * weather handlers so location disclosure is consistent. Under a geocoded bare
- * name that other well-known towns share, a second paragraph names them.
+ * weather handlers so location disclosure is consistent. A saved or geocoded
+ * place whose stored name is missing or cannot be read shows its coordinates and
+ * says so, because the caller sent a name and must see which place answered.
+ * Under a geocoded bare name that other well-known towns share, a second
+ * paragraph names them.
  *
  * @param resolved - Result from resolveLocation/resolveLocationAsync
  * @returns Markdown line or two (each with trailing blank line) or '' for coordinate input
@@ -67,11 +70,12 @@ export function formatLocationLine(resolved: ResolvedLocation): string {
     return `**Location:** ${label} — server default\n\n${formatOtherPlacesLine(resolved.otherPlaces)}`;
   }
 
-  if (resolved.source === 'coordinates' || !name) {
+  if (resolved.source === 'coordinates') {
     return '';
   }
 
-  return `**Location:** ${name} (${coords})\n\n${formatOtherPlacesLine(resolved.otherPlaces)}`;
+  const label = name ? `${name} (${coords})` : `${coords} (this place has no readable name)`;
+  return `**Location:** ${label}\n\n${formatOtherPlacesLine(resolved.otherPlaces)}`;
 }
 
 /**
