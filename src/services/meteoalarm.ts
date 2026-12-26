@@ -101,6 +101,7 @@ import { hasNoArea } from '../utils/metAlertsMatch.js';
 import type { Ring } from '../utils/pointInPolygon.js';
 import { sharedPull } from '../utils/sharedPull.js';
 import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { decodeDoubledAmpersand } from '../utils/upstreamText.js';
 
 export interface MeteoAlarmServiceConfig {
   baseURL?: string;
@@ -1415,6 +1416,10 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
  * `readsOutlines` is the country's setting: only then does a record get `rings` and `outlineComplete`, from the
  * areas of the block that is shown. With `nearKm` too, the outline is complete only when no other block draws
  * more (`drawsMore`), in any language.
+ *
+ * `headline` and `areaDesc` lose a doubled `&amp;` (`decodeDoubledAmpersand`), for every country and for both
+ * sources. Only the record gets it: `info` stays as published, so the content test, the event, the level and the
+ * outlines read what they read before.
  */
 function parseFeed(
   data: MeteoAlarmFeedEnvelope,
@@ -1506,7 +1511,8 @@ function parseFeed(
       onset: info.onset,
       // `null` is absent here: no copy signature or render tells the two apart.
       expires: presentText(info.expires ?? undefined),
-      headline: info.headline,
+      // Typed as text, but nothing checks the feed: a headline of another kind must not fail the country.
+      headline: typeof info.headline === 'string' ? decodeDoubledAmpersand(info.headline) : info.headline,
       description: info.description,
       instruction: info.instruction,
       senderName: info.senderName,
@@ -1514,7 +1520,8 @@ function parseFeed(
       ...(otherBlocks.length > 0 ? { otherBlocks } : {}),
       areaDesc: areas
         .map(area => (isPlainObject(area) ? area.areaDesc : undefined))
-        .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),
+        .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0)
+        .map(decodeDoubledAmpersand),
       sent,
       ...(outline ? boundedOutline(outline.rings, outline.complete) : {})
     });
