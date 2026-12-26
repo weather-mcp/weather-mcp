@@ -32,6 +32,7 @@ import { withinSectionWait } from '../utils/boundedSection.js';
 import { chooseInfo, hasInfoContent } from '../utils/capActiveFilter.js';
 import { MAX_RINGS_PER_WARNING, parseCapDocument, parseXml } from '../utils/capParse.js';
 import { readCapStatus } from '../utils/capStatus.js';
+import { capInstantMs } from '../utils/capTime.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, readLandslideFeed } from '../utils/landslideWarnings.js';
@@ -282,6 +283,21 @@ function countDamagedBlocks(xml: string): number {
   return Array.isArray(alert.info) ? alert.info.filter(info => typeof info !== 'object' || info === null).length : 0;
 }
 
+/** The end to print beside `shown`: of the blocks with another end, the one that keeps the warning longest. */
+function otherEnd(shown: string | undefined, ends: ReadonlyArray<string | undefined>): LandslideWarning['otherExpires'] {
+  const shownMs = capInstantMs(shown);
+  const others = ends
+    .map(end => ({ end, ms: capInstantMs(end) }))
+    .filter(({ end, ms }) => end !== shown && (ms === undefined || ms !== shownMs));
+  if (others.length === 0) {
+    return undefined;
+  }
+  if (others.some(({ ms }) => ms === undefined)) {
+    return {};
+  }
+  return { at: others.reduce((a, b) => ((b.ms ?? 0) > (a.ms ?? 0) ? b : a)).end };
+}
+
 const isEnglish = ({ language }: CapAlertInfo): boolean => (language ?? '').toLowerCase().startsWith('en');
 
 const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
@@ -323,6 +339,7 @@ export function readLandslideDocument(
     return 'notCounted';
   }
 
+  const allExpires = [...blocks.map(({ expires }) => expires), ...Array<undefined>(damaged)];
   const { rings, complete } = readOutline(info.area ?? []);
   const english = isEnglish(info);
   const norwegian = english ? blocks.find(block => !isEnglish(block)) : undefined;
@@ -344,7 +361,8 @@ export function readLandslideDocument(
     sent: document.sent,
     onset: info.onset,
     expires: info.expires,
-    allExpires: [...blocks.map(({ expires }) => expires), ...Array<undefined>(damaged)],
+    otherExpires: damaged > 0 ? {} : otherEnd(info.expires, allExpires),
+    allExpires,
     description: info.description,
     descriptionNorwegian: norwegian?.description,
     consequences: parameterOf(info, 'consequences'),

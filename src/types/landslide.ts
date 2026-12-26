@@ -43,6 +43,11 @@ export interface LandslideWarning extends WarningOutline {
   sent?: string;
   onset?: string;
   expires?: string;
+  /**
+   * Only when the text in the other language has another end than `expires`: that end, the latest if there are more.
+   * With no `at` it is absent, names no certain moment, or stood in a block that is damaged as a whole.
+   */
+  otherExpires?: { at?: string };
   /** The end of every language block, for the question whether the warning has ended. */
   allExpires: ReadonlyArray<string | undefined>;
   description?: string;

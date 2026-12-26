@@ -246,6 +246,16 @@ describe('the block', () => {
     }
   });
 
+  it('has the end of the other language under the first, when it differs or is not clear', () => {
+    const FIRST = '**Expires:** 2025-10-25 06:59 (+02:00)\n';
+    const at = '2025-10-25T12:00:00+02:00';
+    const section = (fields: Partial<LandslideWarning>): string => parts({ warnings: [orange(fields)] }).section;
+    expect(section({ otherExpires: { at } })).toContain(`${FIRST}**Expires (Norwegian text):** 2025-10-25 12:00 (+02:00)\n\n**Description:**`);
+    expect(section({ otherExpires: {} })).toContain(`${FIRST}**Expires (Norwegian text):** not clear, so this warning is still listed\n\n`);
+    expect(section({ otherExpires: { at }, norwegianOnly: true })).toContain(`${FIRST}**Expires (English text):** 2025-10-25 12:00 (+02:00)\n`);
+    expect(section({})).not.toContain('**Expires (');
+  });
+
   it('marks the same message of MeteoAlarm by its number alone', () => {
     const mark = "**Expires:** 2025-10-25 06:59 (+02:00)\n**Also in MeteoAlarm's list:** yes, the same message\n";
     expect(parts({ warnings: [orange()] }, { also: [ID.orange] }).section).toContain(mark);

@@ -128,6 +128,11 @@ function block(warning: LandslideWarning, detail: Detail, areaNote: string | und
   output += line('Issued', formatPublishedTime(warning.sent));
   output += line('Onset', formatPublishedTime(warning.onset));
   output += line('Expires', formatPublishedTime(warning.expires));
+  // Why a warning is still here after the end above it: one is dropped only when every language has ended.
+  output += line(
+    `Expires (${norwegianOnly ? 'English' : 'Norwegian'} text)`,
+    warning.otherExpires && (formatPublishedTime(warning.otherExpires.at) ?? 'not clear, so this warning is still listed')
+  );
   output += line("Also in MeteoAlarm's list", alsoListed ? 'yes, the same message' : undefined);
 
   // The title alone says little, so the prose prints at standard too.

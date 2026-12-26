@@ -332,6 +332,24 @@ describe('one document', () => {
     expect(read('584701', xml.replace(NORWEGIAN, damaged).replace('<status>Actual', '<status>Test'))).toBe('notCounted');
   });
 
+  const END = '2025-10-25T06:59:00+02:00';
+  const endInNorwegian = (text: string): LandslideWarning['otherExpires'] =>
+    warning('584701', landslideXml('584701', [`<expires>${END}</expires>`, text])).otherExpires;
+  it('has the end of the other language only when it is another moment', () => {
+    expect(ALL.map(file => warning(file).otherExpires)).toEqual(ALL.map(() => undefined));
+    expect(endInNorwegian('<expires>2025-10-25T04:59:00Z</expires>')).toBeUndefined();
+    for (const at of ['2025-10-25T12:00:00+02:00', '2025-10-24T12:00:00+02:00']) {
+      expect(endInNorwegian(`<expires>${at}</expires>`)).toEqual({ at });
+    }
+    for (const text of ['', '<expires/>', '<expires>2025-10-25T06:59:00</expires>', '<expires>x</expires>']) {
+      expect(endInNorwegian(text)).toEqual({});
+    }
+    const third = '<info><language>nn</language><expires>2025-10-25T09:00:00+02:00</expires></info><info>';
+    const LATEST = '2025-10-25T12:00:00+02:00';
+    expect(warning('584701', landslideXml('584701', [END, LATEST], ['<info>', third])).otherExpires).toEqual({ at: LATEST });
+    expect(warning('584701', landslideXml('584701', ['<info>', '<info/><info>'])).otherExpires).toEqual({});
+  });
+
   it('keeps the end of every language block', () => {
     expect(change('584701', ['<expires>2025-10-25T06:59:00+02:00', '<expires>2025-10-25T12:00:00+02:00'])).toMatchObject({
       expires: '2025-10-25T06:59:00+02:00', allExpires: ['2025-10-25T12:00:00+02:00', '2025-10-25T06:59:00+02:00']

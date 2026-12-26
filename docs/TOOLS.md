@@ -847,7 +847,7 @@ The official service is named, with a link to its page, for every place in this 
   | The list could not be read | A warning may be in force, with the reason and a link |
 
   A failure is not an error result, because the weather warnings beside it stand. See [Error Handling](./ERROR_HANDLING.md#nve-landslide-warning-errors).
-- **NVE lists warnings from yellow level up, for today and the next two days.** A warning is shown until its own end, which is often 06:59 the next morning.
+- **NVE lists warnings from yellow level up, for today and the next two days.** A warning is shown until its own end, which is often 06:59 the next morning. When its two languages have different ends, it is shown until the later one, and a line `**Expires (Norwegian text):**` under the first end has the other. That line reads `not clear, so this warning is still listed` when the other end is missing or cannot be read. This was never seen.
 - **`summary`** has the counts only. **`standard`** adds the warnings for your point, with NVE's headline, area, times, description, consequences and instructions, and a line for each of the others. **`full`** adds NVE's description in Norwegian, which can be newer than the English one. When the Norwegian text names another area, a line `**Area (Norwegian text, may be newer):**` has it at both levels.
 - **At most 10 warnings for your point are shown**, or 25 with `full`. Those drawn over it, those beside it and those of unknown area have that limit each. There are at most ten lines for the others, and the rest are counted.
 - **A warning that is in both lists is shown in both**, and the one in this section says `**Also in MeteoAlarm's list:** yes, the same message`.

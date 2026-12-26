@@ -96,6 +96,28 @@ describe('NVE landslide warnings through the dispatch', () => {
     }
   });
 
+  it('at 08:00 both say why a warning whose English text ended at 06:59 is still listed', async () => {
+    vi.useFakeTimers({ now: Date.parse('2025-10-25T08:00:00+02:00'), toFake: ['Date'] });
+    try {
+      vi.mocked(MetAlertsService.prototype.getWarnings).mockResolvedValue({ entries: [], trimmed: false, updated: new Date().toISOString() });
+      const LATER = '2025-10-25T12:00:00+02:00';
+      for (const [change, text] of [
+        [['2025-10-25T06:59:00+02:00', LATER], '2025-10-25 12:00 (+02:00)'],
+        [['<expires>2025-10-25T06:59:00+02:00</expires>', ''], 'not clear, so this warning is still listed']
+      ] as const) {
+        const warning = readLandslideDocument(landslideXml('584701', change), { identifier: ID.orange }) as LandslideWarning;
+        warnings.mockResolvedValue({ warnings: [warning], unread: [], notCounted: [], trimmed: false });
+        for (const answer of [await call('get_alerts', {}), await call('get_weather_summary', { include: ['alerts'], detail: 'standard' })]) {
+          expect(answer).toContain(`- **Expires:** 2025-10-25 06:59 (+02:00)\n- **Expires (Norwegian text):** ${text}\n`);
+          expect(answer).toContain(TOP);
+          expect(answer).not.toContain('✅');
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a failed read of NVE is the stated line in both, and the alerts are not unavailable', async () => {
     warnings.mockRejectedValue(new LandslideWarningsError('rate limit'));
     for (const text of [await call('get_alerts', {}), await call('get_weather_summary', { include: ['alerts'] })]) {
