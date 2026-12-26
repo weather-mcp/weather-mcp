@@ -1400,7 +1400,7 @@ function parseParameterArray(value: unknown): CapAlertParameter[] {
 
 /**
  * With `keepUnusable`, an area that is no element with content stays as `{ polygon: [] }`, and a polygon that has
- * no plain text (an attribute, a child) stays as `''`. A reader that says where a warning does *not* apply
+ * no plain text (an attribute, a child) stays as `''`. A `circle` is kept as it came. A reader that says where a warning does *not* apply
  * needs to see that a part of the area is missing (G8). Without it both are left out.
  */
 function parseAreaArray(value: unknown, keepUnusable: boolean): CapAlertArea[] {
@@ -1413,7 +1413,8 @@ function parseAreaArray(value: unknown, keepUnusable: boolean): CapAlertArea[] {
         ? {
             areaDesc: asString(node.areaDesc),
             polygon: Array.isArray(node.polygon) ? node.polygon.map(text => asString(text) ?? '') : [],
-            geocode: node.geocode
+            geocode: node.geocode,
+            ...(node.circle === undefined ? {} : { circle: node.circle })
           }
         : { polygon: [] }
     );

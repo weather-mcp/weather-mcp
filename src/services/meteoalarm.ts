@@ -352,16 +352,16 @@ function boundedOutline(rings: readonly Ring[], complete: boolean): Pick<MeteoAl
 
 /**
  * The outlines of the areas of one `info` block. A `polygon` is one text or a list of texts, in CAP's order
- * `lat,lon`. An area with no polygon, a polygon that cannot be read, or one that encloses no area makes the
+ * `lat,lon`. An area with no polygon, one with a `circle` (which is not read), a polygon that cannot be read, or one that encloses no area makes the
  * outline incomplete; every ring that can be read stays, because a point on it still matches.
  */
-function readOutline(areas: readonly unknown[]): Pick<MeteoAlarmWarning, 'rings' | 'outlineComplete'> {
+function readOutline(areas: readonly unknown[]): { rings: Ring[]; complete: boolean } {
   const rings: Ring[] = [];
   let complete = areas.length > 0;
   for (const area of areas) {
     const polygon = isPlainObject(area) ? area.polygon : undefined;
     const texts: unknown[] = Array.isArray(polygon) ? polygon : [polygon];
-    complete &&= texts.length > 0;
+    complete &&= texts.length > 0 && !(isPlainObject(area) && hasCircle(area.circle));
     for (const text of texts) {
       const ring = typeof text === 'string' ? parseCapPolygon(text) : null;
       complete &&= ring !== null && !hasNoArea(ring);
@@ -370,7 +370,11 @@ function readOutline(areas: readonly unknown[]): Pick<MeteoAlarmWarning, 'rings'
       }
     }
   }
-  return boundedOutline(rings, complete);
+  return { rings, complete };
+}
+
+function hasCircle(circle: unknown): boolean {
+  return circle !== undefined && circle !== null && !(Array.isArray(circle) && circle.length === 0);
 }
 
 /**
@@ -1340,6 +1344,7 @@ function parseFeed(
 ): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
   const warnings: MeteoAlarmWarning[] = [];
   let unreadableCount = 0;
+  let overRingLimit = 0;
 
   for (const entry of data.warnings) {
     const alert = entry.alert;
@@ -1400,6 +1405,10 @@ function parseFeed(
 
     // Unvalidated like the rest: a list or an area of another kind must not fail the country.
     const areas: unknown[] = Array.isArray(info.area) ? info.area : [];
+    const outline = readsOutlines ? readOutline(areas) : undefined;
+    if (outline && outline.rings.length > MAX_RINGS_PER_WARNING) {
+      overRingLimit++;
+    }
 
     warnings.push({
       identifier: alert.identifier,
@@ -1426,9 +1435,17 @@ function parseFeed(
         .map(area => (isPlainObject(area) ? area.areaDesc : undefined))
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),
       sent,
-      ...(readsOutlines ? readOutline(areas) : {})
+      ...(outline ? boundedOutline(outline.rings, outline.complete) : {})
     });
   }
 
+  if (overRingLimit > 0) {
+    logger.warn('MeteoAlarm warnings with more outlines than the limit', {
+      service: 'MeteoAlarm',
+      count: overRingLimit,
+      maxRings: MAX_RINGS_PER_WARNING,
+      securityEvent: true
+    });
+  }
   return { warnings, unreadableCount };
 }

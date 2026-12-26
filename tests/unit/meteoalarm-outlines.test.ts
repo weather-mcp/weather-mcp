@@ -114,6 +114,29 @@ describe('the JSON feed', () => {
     expect(over.outlineComplete).toBe(false);
     expect(placeOf(over, ...OUTSIDE)).toBe('uncertain');
   });
+
+  it('more than 256 outlines are logged once for a feed, with no place and no text; 256 are not', async () => {
+    const many = (count: number): Entry => withAreas([{ areaDesc: 'A', polygon: Array.from({ length: count }, () => GOOD) }]);
+    await norwegian(many(256));
+    expect(logger.warn).not.toHaveBeenCalled();
+    await norwegian(many(257), many(300));
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([
+      ['MeteoAlarm warnings with more outlines than the limit', { service: 'MeteoAlarm', count: 2, maxRings: 256, securityEvent: true }]
+    ]);
+  });
+
+  it.each<[string, unknown]>([['a text', '65,14 50'], ['a list', ['65,14 50']], ['an unknown form', { x: 1 }]])(
+    'a circle as %s beside a polygon is not read, so only a point in the polygon is certain',
+    async (_name, circle) => {
+      const read = await outline([{ areaDesc: 'A', polygon: GOOD, circle }]);
+      expect(read).toEqual({ rings: [GOOD_RING], outlineComplete: false });
+      expect([placeOf(read, ...INSIDE), placeOf(read, ...OUTSIDE)]).toEqual(['over', 'uncertain']);
+    }
+  );
+
+  it.each([[[]], [null]])('circle %j is no circle', async circle => {
+    expect(await outline([{ areaDesc: 'A', polygon: GOOD, circle }])).toEqual({ rings: [GOOD_RING], outlineComplete: true });
+  });
 });
 
 describe('copies of one message', () => {
@@ -169,6 +192,8 @@ describe('the short list', () => {
     ['a second polygon with a child', area(`<polygon>${GOOD}</polygon><polygon><x>${GOOD}</x></polygon>`)],
     ['a second polygon with an attribute', area(`<polygon>${GOOD}</polygon><polygon a="1">${GOOD}</polygon>`)],
     ['an empty second polygon', area(`<polygon>${GOOD}</polygon><polygon/>`)],
+    ['a circle beside the polygon', area(`<polygon>${GOOD}</polygon><circle>65,14 50</circle>`)],
+    ['two circles in a second area', `${area(`<polygon>${GOOD}</polygon>`)}${area(`<circle>65,14 50</circle><circle>66,14 5</circle>`)}`],
     ['an empty second area', `${area(`<polygon>${GOOD}</polygon>`)}<area/>`],
     ['a second area with no polygon', `${area(`<polygon>${GOOD}</polygon>`)}<area><areaDesc>B</areaDesc></area>`]
   ])('%s: over the point inside the good one, and uncertain outside it', async (_name, areas) => {
@@ -180,11 +205,11 @@ describe('the short list', () => {
   it('every other reader of a CAP document still leaves out what it cannot read', () => {
     const document = capDocument('one').replace(
       /<area>.*<\/area>/,
-      `${area(`<polygon>${GOOD}</polygon><polygon><x/></polygon>`)}<area/>`
+      `${area(`<polygon>${GOOD}</polygon><polygon><x/></polygon><circle>65,14 50</circle>`)}<area/>`
     );
     expect(parseCapDocument(document).info?.[0].area).toEqual([{ areaDesc: 'Hvaler', polygon: [GOOD], geocode: undefined }]);
     expect(parseCapDocument(document, undefined, true).info?.[0].area).toEqual([
-      { areaDesc: 'Hvaler', polygon: [GOOD, ''], geocode: undefined },
+      { areaDesc: 'Hvaler', polygon: [GOOD, ''], geocode: undefined, circle: '65,14 50' },
       { polygon: [] }
     ]);
   });

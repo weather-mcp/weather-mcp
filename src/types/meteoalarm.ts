@@ -24,6 +24,8 @@ export interface MeteoAlarmCapArea {
   geocode?: unknown;
   /** Text of `lat,lon` pairs, or a list of such texts. Read only for a country with `readsOutlines`. */
   polygon?: unknown;
+  /** Never matched to a point: an area with one counts as not fully read. None was seen in Norway's list. */
+  circle?: unknown;
 }
 
 /** A CAP `parameter` entry (`awareness_level`, `awareness_type`, etc.). */
