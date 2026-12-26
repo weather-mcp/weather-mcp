@@ -402,7 +402,8 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
  * The level and the event are compared because the merged record is the first copy
  * with the areas of both: a yellow copy would hide an orange one, or give its own level
  * to the areas of the other. If any copy of a message differs, all its copies stay entries of
- * their own, each listed and counted, also those that agree. An absent level differs from a present one. Headline, description, instruction
+ * their own, each listed and counted, also those that agree. The event is the chosen name (`eventName`), so two
+ * copies that both say `Yellow Warning`, one for rain and one for wind, stay two. An absent level differs from a present one. Headline, description, instruction
  * and areas are not compared: copies that differ only there still merge.
  *
  * The disposition is what the render reads to keep or drop a record, so a
@@ -1306,6 +1307,41 @@ function colourOf(info: MeteoAlarmCapInfo): string | undefined {
   return parseAwarenessColour(level?.value);
 }
 
+/** An event made of codes only: `awareness_type=6, awareness_level=2` (Romania, and green Dutch entries). */
+const EVENT_CODES = /^awareness_type\s*=\s*[\d.]+\s*,\s*awareness_level\s*=\s*[\d.]+$/i;
+
+/**
+ * The event of the block that is shown, or, when that names no hazard, MeteoAlarm's own hazard word from the
+ * parameter `awareness_type` of the same block (`6; low-temperature` gives "Low-temperature warning").
+ *
+ * Seen without a hazard: Romania (the codes), Luxembourg (`no text`), Greece (`Yellow Warning`). The parameter was
+ * in all 10,346 blocks of 15 recorded feeds. An absent, blank or `no text` event is always replaced. The other two
+ * forms say the level, so they are replaced only when that level was read as the colour: the heading prints it
+ * after the name, and nothing is lost. Every other event stays as published, also an unhelpful one. The word is
+ * the publisher's, never a table of ours or a guess from the prose. Without a usable word an absent, blank or
+ * `no text` event is `undefined` (the renderer's "Weather warning"), and the other two forms stay.
+ *
+ * It decides a name only. Whether an entry is a warning is read from the raw block. The feed is unvalidated, so
+ * nothing here may throw: one bad entry would fail the country.
+ */
+function eventName(info: MeteoAlarmCapInfo, colour: string | undefined): string | undefined {
+  const event: unknown = info.event;
+  const word = typeof event === 'string' ? event.trim().toLowerCase() : '';
+  const unnamed = word === '' || word === 'no text';
+  const levelOnly = colour !== undefined && (EVENT_CODES.test(word) || word === `${colour} warning`);
+  if (!unnamed && !levelOnly) {
+    return info.event;
+  }
+  const parameters: unknown[] = Array.isArray(info.parameter) ? info.parameter : [];
+  const type = parameters.filter(isPlainObject).find(parameter => parameter.valueName === 'awareness_type')?.value;
+  // Letters, spaces and hyphens only, 2 to 40 characters, so the word can hold no Markdown.
+  const name = typeof type === 'string' ? /^\s*\d+\s*;\s*([a-z][a-z -]{0,38}[a-z])\s*$/i.exec(type)?.[1] : undefined;
+  if (name) {
+    return `${name.charAt(0).toUpperCase()}${name.slice(1).toLowerCase()} warning`;
+  }
+  return unnamed ? undefined : info.event;
+}
+
 /**
  * A copy of the list that carries the count of unreadable entries. The
  * property is set only above 0, so a normal answer stays a plain array.
@@ -1417,7 +1453,7 @@ function parseFeed(
       references: parseReferences(rawReferences),
       sender,
       referenceIdentities,
-      event: info.event,
+      event: eventName(info, colour),
       severity: info.severity,
       colour,
       urgency: info.urgency,
