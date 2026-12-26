@@ -371,6 +371,20 @@ describe('summarizeDrought and formatDroughtLine', () => {
     expect(line([cum('2026-11-24T00:00:00', 100, 100, 100, 96, 1)])).toBe(
       `${HEAD}1% of the county in D4 Exceptional Drought, 95% in D3 Extreme Drought, 4% in D2 Severe Drought, 100% at least abnormally dry (D0).`
     );
+    // A milder category at exactly 1%.
+    expect(line([cum('2026-11-24T00:00:00', 100, 100, 99, 0, 0)])).toBe(
+      `${HEAD}99% of the county in D2 Severe Drought, 1% in D1 Moderate Drought, 100% at least abnormally dry (D0).`
+    );
+    // Exact halves round up, whatever the binary subtraction leaves.
+    expect(line([cum('2026-11-24T00:00:00', 10, 2.40, 1.90, 1.40, 0.90)])).toBe(
+      `${HEAD}1% of the county in D4 Exceptional Drought, 1% in D3 Extreme Drought, 1% in D2 Severe Drought, 1% in D1 Moderate Drought, 10% at least abnormally dry (D0).`
+    );
+    expect(line([cum('2026-11-24T00:00:00', 10, 2.51, 1.01, 0, 0)])).toBe(
+      `${HEAD}1% of the county in D2 Severe Drought, 2% in D1 Moderate Drought, 10% at least abnormally dry (D0).`
+    );
+    expect(line([cum('2026-11-24T00:00:00', 10, 2.50, 1.00, 0, 0)])).toBe(
+      `${HEAD}1% of the county in D2 Severe Drought, 2% in D1 Moderate Drought, 10% at least abnormally dry (D0).`
+    );
   });
 
   it('has no milder list for one category', () => {
@@ -382,6 +396,13 @@ describe('summarizeDrought and formatDroughtLine', () => {
   it('leaves out a category below 1% between two that reach it', () => {
     expect(line([cum('2026-11-24T00:00:00', 60, 30, 10.3, 10, 0)])).toBe(
       `${HEAD}10% of the county in D3 Extreme Drought, 20% in D1 Moderate Drought, 60% at least abnormally dry (D0).`
+    );
+    // Both sides of the half: 0.49 is left out, 0.51 is named.
+    expect(line([cum('2026-11-24T00:00:00', 60, 10.49, 10, 0, 0)])).toBe(
+      `${HEAD}10% of the county in D2 Severe Drought, 60% at least abnormally dry (D0).`
+    );
+    expect(line([cum('2026-11-24T00:00:00', 60, 10.51, 10, 0, 0)])).toBe(
+      `${HEAD}10% of the county in D2 Severe Drought, 1% in D1 Moderate Drought, 60% at least abnormally dry (D0).`
     );
   });
 

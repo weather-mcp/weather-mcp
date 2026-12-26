@@ -317,7 +317,8 @@ export function summarizeDrought(
   const categories: DroughtCategory[] = [];
   for (let k = 4; k >= 1; k--) {
     const next = k === 4 ? 0 : newest.cum[k + 1]!;
-    const cat = Math.max(0, newest.cum[k]! - next);
+    // The binary subtraction can fall just below an exact half (1.40 - 0.90 is 0.4999...): take the noise off first.
+    const cat = Math.max(0, Math.round((newest.cum[k]! - next) * 1e6) / 1e6);
     const shown = displayValue(cat, 0);
     if (shown >= 1) {
       categories.push({ level: k as 1 | 2 | 3 | 4, name: LEVEL_NAMES[k]!, shown });
