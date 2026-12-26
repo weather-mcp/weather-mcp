@@ -1140,7 +1140,7 @@ interface MetNorwayParts {
 /**
  * What MET Norway's own list adds to MeteoAlarm's answer for mainland Norway: the warnings in force that are
  * not in MeteoAlarm's list. On 21 February 2025 three ice warnings on land, one of them over Oslo, were missing
- * there. A warning counts as missing by its identifier alone, and one without an identifier always does, so that
+ * from its short list (the full feed of that day is not archived). A warning counts as missing by its identifier alone, and one without an identifier always does, so that
  * a wrong comparison shows a warning twice and never hides one.
  *
  * **Contract.** A list that failed, came late, was cut or is old says so and takes the ✅ away. It is no error
