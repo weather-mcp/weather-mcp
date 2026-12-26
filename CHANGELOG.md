@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.116.0] - 2026-12-26
+
 ### Changed
 
 - **Norway and Svalbard: where each avalanche problem is.** In the avalanche section of `get_alerts`, each avalanche problem now says which slopes it is on and at which heights, for example "Slopes facing: N, NE, E, SE, NW. Heights: above 400 m (about 1,300 ft)." You see it at `detail` `standard` and `full`, and in `get_weather_summary` at those levels. The heights are NVE's, in metres. A server that is set to miles adds feet, rounded so that the zone is never smaller. "Not given here" means that NVE's value is missing or not clear. Other slopes can be dangerous too, and the answer says so. `detail: "summary"` is as before.
@@ -5175,7 +5177,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...HEAD
+[1.116.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...v1.116.0
 [1.115.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...v1.115.0
 [1.114.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...v1.114.0
 [1.113.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.112.0...v1.113.0
