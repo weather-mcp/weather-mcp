@@ -9837,6 +9837,8 @@ midnight.
 inside the 24 h freshness window, a bare "Tonight" names the night that has already passed and "Tomorrow" names
 today.
 
+**After the local day has turned, say so beside the issue time.** The dates alone left the word "Tomorrow" on today's line from midnight to about 6 AM (2026-12-26, small-faults-1227).
+
 **Verify:** a Toronto 22Z AQHI issue read at 06Z the next day renders `Tonight (<issue's local date>)` and
 `Tomorrow (<the next date>)` (`tests/unit/eccc-aqhi.test.ts`).
 
@@ -11958,6 +11960,9 @@ then print none, when the second read fails (diff review DR-3).
 **Check the calendar before you use a date.** `Date.parse('2026-02-30T06:00')` rolls to 2 March, and Luxon reads `"12:30"` as a time today: both give a
 heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaForecastPeriod.ts`) is the test.
 
+**A 404 of a request made after the point lookup says nothing about coverage.** Give it a text of its own, and keep the `try` around that request only, or the error for an
+empty forecast loses its safety lines (2026-12-26, small-faults-1227).
+
 **Status:** active. Related: [G11], [G45].
 
 ---
@@ -12771,6 +12776,9 @@ Dominican Republic was not.
 **Trigger:** a section with "now" in it, fetched beside the main request.
 
 **Rule:** fetch beside the main request, and make the text after the handler's last wait, with one clock.
+
+The section can keep its arrival clock for its own classification; only the text needs the late clock (`aqhiSection.ts`). A test must hold a *different* service across the
+boundary, or a clock read too early stays green.
 
 **Why:** a text made at 19:59:59 names the hour that is over at 20:00:01, when the answer leaves.
 
