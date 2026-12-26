@@ -3,7 +3,7 @@
  *
  * Two forms, one module: a multi-line prose field goes verbatim inside a fence
  * (`fenceRawText`); a single-line field is cleaned to one line (`singleLineText`). Neither
- * escapes Markdown (G116).
+ * escapes Markdown (G116). `decodeDoubledAmpersand` repairs one publisher fault before the second form.
  */
 
 /**
@@ -56,4 +56,18 @@ export function singleLineText(value: unknown): string | undefined {
   }
   const text = value.replace(UNSAFE_TEXT_CHARS, ' ').replace(/\s+/g, ' ').trim();
   return text.length > 0 ? text : undefined;
+}
+
+/**
+ * `&amp;` as `&`, in one pass, and nothing else. For a single-line field whose source format is already decoded
+ * (JSON, or XML after its parser), where `&amp;` can only be an escape too many: Greece publishes the area
+ * `East Sterea &amp; Evvoia`.
+ *
+ * It cannot make Markdown structure. It writes `&` only, never `<`, `*`, `#`, a backtick or a line break. What
+ * can come out is an entity (`&amp;lt;` gives `&lt;`), and CommonMark shows an entity as its character and never
+ * reads it as structure. Decoding any other entity would lose that. The text still goes through `singleLineText`
+ * at the render, behind a label of the server (G203).
+ */
+export function decodeDoubledAmpersand(text: string): string {
+  return text.replaceAll('&amp;', '&');
 }

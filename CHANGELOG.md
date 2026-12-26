@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Norway: fewer green checks.** With no weather warning in force there is no longer a ✅ when NVE has a landslide warning in force or announced anywhere on the mainland, or when its list could not be read whole. The answer says which of the two it is.
 - **Norway, when MeteoAlarm's list cannot be read:** the first line now says that the weather warnings below come from MET Norway's own list, because NVE's landslide warnings are in the answer too.
 
+### Fixed
+
+- **Greece: `&` in place of `&amp;` in warnings.** Greece publishes the name of one area with an escape too many, so `get_alerts` and `get_weather_summary` showed "East Sterea `&amp;` Evvoia" in the area and the headline. They now show "East Sterea `&` Evvoia". The same holds for every country whose warnings come from MeteoAlarm. The number of warnings, their order and all other texts do not change.
+
 ## [1.116.0] - 2026-12-26
 
 ### Changed
