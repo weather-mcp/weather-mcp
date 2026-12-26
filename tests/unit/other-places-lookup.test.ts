@@ -23,6 +23,15 @@ import { CIRCUIT_BREAKER } from '../../src/config/circuitBreaker.js';
 import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { logger, LogLevel } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { CacheConfig } from '../../src/config/cache.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import {
+  clearCityGeocodeCache,
+  formatLocationLine,
+  otherPlacesFor,
+  resolveLocationAsync,
+  type LocationInput
+} from '../../src/utils/locationResolver.js';
 
 const LISTS = (
   JSON.parse(
@@ -30,7 +39,7 @@ const LISTS = (
   ) as { lists: Record<string, unknown[]> }
 ).lists;
 
-const RIVER = { latitude: 29.7443, longitude: -102.6747, country_code: 'us' };
+const RIVER = { latitude: 29.7443, longitude: -102.6747, country_code: 'US' };
 const RIVER_PLACES = {
   places: [
     'Rio Grande, Rio Grande do Sul, Brazil',
@@ -366,5 +375,179 @@ describe('GeocodingService.findOtherPlaces', () => {
       expect(lines.filter((line) => line.includes('Optional source answering again'))).toHaveLength(1);
       expect(log).not.toMatch(/zanzibarville/i);
     });
+  });
+});
+
+describe('resolveLocationAsync', () => {
+  const HOME = {
+    name: 'Home, Ohio',
+    latitude: 40.1,
+    longitude: -82.9,
+    country_code: 'US',
+    saved_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z'
+  };
+  const store = {
+    get: (alias: string) => (alias === 'home' ? HOME : undefined),
+    getAll: () => ({ home: HOME })
+  } as unknown as LocationStore;
+  const resolve = (
+    service: GeocodingService,
+    input: LocationInput = { city_name: 'Río Grande' }
+  ): ReturnType<typeof resolveLocationAsync> => resolveLocationAsync(input, store, service);
+
+  const RIVER_ANSWER = {
+    latitude: 29.7443,
+    longitude: -102.6747,
+    source: 'geocoded',
+    location_name: 'Rio Grande, United States',
+    country_code: 'US'
+  };
+  const SENTENCE =
+    '*This answer is only for the place above. The same name is also: Rio Grande, Rio Grande do Sul, Brazil; Rio Grande, Tierra del Fuego, Argentina; Río Grande, Zacatecas, Mexico; and others. If you mean one of them, add the country to the name.*\n\n';
+
+  /** A stand-in whose place and other places a test sets. */
+  function standIn(place: Record<string, unknown>, findOtherPlaces?: () => Promise<unknown>): GeocodingService {
+    return {
+      geocode: vi.fn(async () => [place]),
+      ...(findOtherPlaces === undefined ? {} : { findOtherPlaces })
+    } as unknown as GeocodingService;
+  }
+
+  beforeEach(() => {
+    clearCityGeocodeCache();
+  });
+
+  it.each([
+    ['a 500', httpError(500)],
+    ['a 407 of the proxy', httpError(407, true)]
+  ])('1. after %s the next call asks again and has the line; the place is asked once', async (_what, failure) => {
+    const { service, asked, answer, nominatimGet } = planted(failure);
+    expect(await resolve(service)).toStrictEqual(RIVER_ANSWER);
+
+    answer(list('Río Grande'));
+    expect(await resolve(service)).toStrictEqual({ ...RIVER_ANSWER, otherPlaces: RIVER_PLACES });
+    expect(asked).toHaveLength(2);
+    expect(nominatimGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('2. "none" is kept: the second call sends nothing', async () => {
+    const { service, asked } = planted(body({}));
+    expect(await resolve(service)).toStrictEqual(RIVER_ANSWER);
+    expect(await resolve(service)).toStrictEqual(RIVER_ANSWER);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('3. a second call has the same line and sends nothing, in any casing', async () => {
+    const { service, asked } = planted(list('Río Grande'));
+    const first = await resolve(service);
+    expect(first.otherPlaces).toEqual(RIVER_PLACES);
+    expect(await resolve(service, { city_name: ' río GRANDE ' })).toStrictEqual(first);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('3. a place that Open-Meteo gave has its line from one request in all', async () => {
+    const { service, asked } = planted(list('London'), []);
+    const first = await resolve(service, { city_name: 'London' });
+    expect(first.otherPlaces?.places).toEqual(['London, Ontario, Canada']);
+    expect(await resolve(service, { city_name: 'London' })).toStrictEqual(first);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('4. the same name with another chosen place, or another country code, has its own selection', async () => {
+    const { service, asked } = planted(list('Río Grande'));
+    const namesFor = async (place: { latitude: number; longitude: number; country_code?: string }): Promise<string[]> =>
+      (await otherPlacesFor('Río Grande', place, service))?.places ?? [];
+    // The same code as the river: only the point tells the two apart.
+    const argentina = { latitude: -53.78769, longitude: -67.70946, country_code: 'US' };
+
+    expect((await namesFor(RIVER)).some((name) => name.includes('Argentina'))).toBe(true);
+    expect((await namesFor(argentina)).some((name) => name.includes('Argentina'))).toBe(false);
+
+    const withoutCode = { latitude: RIVER.latitude, longitude: RIVER.longitude };
+    expect((await namesFor(withoutCode)).some((name) => name.includes('Brazil'))).toBe(true);
+    expect((await namesFor({ ...withoutCode, country_code: 'br' })).some((name) => name.includes('Brazil'))).toBe(false);
+    expect(asked).toHaveLength(4);
+    await namesFor({ ...withoutCode, country_code: 'BR' });
+    expect(asked).toHaveLength(4);
+  });
+
+  it('5. with the cache off each call asks, and nothing is written', async () => {
+    const switches = CacheConfig as { enabled: boolean };
+    const { service, asked } = planted(list('Río Grande'));
+    try {
+      switches.enabled = false;
+      expect((await resolve(service)).otherPlaces).toEqual(RIVER_PLACES);
+      expect((await resolve(service)).otherPlaces).toEqual(RIVER_PLACES);
+      expect(asked).toHaveLength(2);
+    } finally {
+      switches.enabled = true;
+    }
+    // An entry written above would answer this call.
+    await resolve(service);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('6. coordinates and saved names ask nothing and read as before', async () => {
+    const { service, asked } = planted(list('Río Grande'));
+    const lookup = vi.spyOn(service, 'findOtherPlaces');
+
+    const coordinates = await resolve(service, { latitude: 1, longitude: 2 });
+    expect(coordinates).toStrictEqual({ latitude: 1, longitude: 2, source: 'coordinates' });
+    expect(formatLocationLine(coordinates)).toBe('');
+    const saved = await resolve(service, { location_name: 'home' });
+    expect(Object.keys(saved)).not.toContain('otherPlaces');
+    expect(formatLocationLine(saved)).toBe('**Location:** home (40.1000, -82.9000)\n\n');
+
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', 'home');
+    expect(formatLocationLine(await resolve(service, {}))).toBe(
+      '**Location:** home (40.1000, -82.9000) — server default\n\n'
+    );
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '1.5,2.5');
+    expect(formatLocationLine(await resolve(service, {}))).toBe(
+      '**Location:** 1.5000, 2.5000 — server default\n\n'
+    );
+    expect(lookup).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(0);
+  });
+
+  it('7. a free-text default has the line under its own header', async () => {
+    const { service } = planted(list('Río Grande'));
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', 'Río Grande');
+    expect(formatLocationLine(await resolve(service, {}))).toBe(
+      `**Location:** Rio Grande, United States (29.7443, -102.6747) — server default\n\n${SENTENCE}`
+    );
+  });
+
+  it('8. a geocoder without the method, or with one that throws, gives the answer without the line', async () => {
+    const place = { ...RIVER, display_name: 'Rio Grande, United States' };
+    expect(await resolve(standIn(place))).toStrictEqual(RIVER_ANSWER);
+    clearCityGeocodeCache();
+    const throwing = standIn(place, () => Promise.reject(new Error('boom')));
+    expect(await resolve(throwing)).toStrictEqual(RIVER_ANSWER);
+    clearCityGeocodeCache();
+    const sync = standIn(place, () => {
+      throw new Error('boom');
+    });
+    expect(await resolve(sync)).toStrictEqual(RIVER_ANSWER);
+  });
+
+  it('9. a slow lookup does not lose the place', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const service = standIn({ ...RIVER, display_name: 'Rio Grande, United States' }, () =>
+      new Promise((resolveLookup) => {
+        release = resolveLookup;
+      })
+    );
+    const first = resolve(service);
+    await vi.waitFor(() => expect(service.geocode).toHaveBeenCalledTimes(1));
+    await new Promise((done) => setImmediate(done));
+    const releaseFirst = release;
+    const second = resolve(service);
+    await new Promise((done) => setImmediate(done));
+    expect(service.geocode).toHaveBeenCalledTimes(1);
+    releaseFirst(undefined);
+    release(undefined);
+    expect(await first).toStrictEqual(await second);
   });
 });

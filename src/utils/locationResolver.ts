@@ -14,6 +14,7 @@ import { logger, describeErrorForLogging } from './logger.js';
 import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { singleLineText } from './upstreamText.js';
 import { toolText } from './toolMention.js';
+import { formatOtherPlacesLine, type ChosenPlace, type OtherPlaces } from './otherPlaces.js';
 
 export interface LocationInput {
   latitude?: number;
@@ -35,6 +36,11 @@ export interface ResolvedLocation {
    * not themselves a saved/geocoded location.
    */
   country_code?: string;
+  /**
+   * Other well-known towns of the same name, for a geocoded bare name. The key is there only when
+   * there is one to name. Its absence says nothing: the optional lookup may have failed.
+   */
+  otherPlaces?: OtherPlaces;
 }
 
 /**
@@ -43,10 +49,11 @@ export interface ResolvedLocation {
  * Returns an empty string for direct-coordinate requests (nothing to disclose),
  * otherwise a Markdown line showing the matched name and coordinates so an
  * ambiguous saved/geocoded lookup is transparent to the user. Shared across all
- * weather handlers so location disclosure is consistent.
+ * weather handlers so location disclosure is consistent. Under a geocoded bare
+ * name that other well-known towns share, a second paragraph names them.
  *
  * @param resolved - Result from resolveLocation/resolveLocationAsync
- * @returns Markdown line (with trailing blank line) or '' for coordinate input
+ * @returns Markdown line or two (each with trailing blank line) or '' for coordinate input
  */
 export function formatLocationLine(resolved: ResolvedLocation): string {
   const coords = `${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}`;
@@ -57,14 +64,14 @@ export function formatLocationLine(resolved: ResolvedLocation): string {
   // location at all, so the reader must be able to see what was assumed.
   if (resolved.source === 'default') {
     const label = name ? `${name} (${coords})` : coords;
-    return `**Location:** ${label} — server default\n\n`;
+    return `**Location:** ${label} — server default\n\n${formatOtherPlacesLine(resolved.otherPlaces)}`;
   }
 
   if (resolved.source === 'coordinates' || !name) {
     return '';
   }
 
-  return `**Location:** ${name} (${coords})\n\n`;
+  return `**Location:** ${name} (${coords})\n\n${formatOtherPlacesLine(resolved.otherPlaces)}`;
 }
 
 /**
@@ -152,12 +159,56 @@ function cityGeocodeKey(cityName: string): string {
   return `city-geocode:${cityName.toLowerCase().trim()}`;
 }
 
+/** The other places of a name, "none" included. A lookup that failed is never written. */
+const otherPlacesCache = new Cache<OtherPlaces>(CacheConfig.maxSize);
+
 /**
- * Clear the module-level city geocode cache.
+ * One token (G5). It holds the chosen place too, because two lookups of one name can choose two
+ * places when a provider was down for one of them, and each has its own namesakes.
+ */
+function otherPlacesKey(name: string, place: ChosenPlace): string {
+  const code = place.country_code?.toUpperCase() ?? null;
+  return `other-places:${JSON.stringify([cityGeocodeKey(name), place.latitude, place.longitude, code])}`;
+}
+
+/**
+ * Clear the module-level city geocode cache, and the other places kept beside it.
  * Exposed primarily for tests to guarantee a clean slate.
  */
 export function clearCityGeocodeCache(): void {
   cityGeocodeCache.clear();
+  otherPlacesCache.clear();
+}
+
+/**
+ * Other well-known towns with the name that the caller sent, from the cache or by one optional lookup.
+ * Garnish: `undefined` (not known) on any failure, never a throw. Pass the result object of
+ * `geocode()` itself where there is one, or the service cannot use the list it holds for it.
+ */
+export async function otherPlacesFor(
+  name: string,
+  place: ChosenPlace,
+  geocodingService: GeocodingService
+): Promise<OtherPlaces | undefined> {
+  try {
+    const key = otherPlacesKey(name, place);
+    const cached = CacheConfig.enabled ? otherPlacesCache.get(key) : undefined;
+    if (cached) return cached;
+
+    // Many tests plant a geocoder that has `geocode` only.
+    const found = await geocodingService.findOtherPlaces?.(name, place);
+    if (found !== undefined && CacheConfig.enabled) {
+      otherPlacesCache.set(key, found, CacheConfig.ttl.geocoding);
+    }
+    return found;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The optional field of a resolved location: absent, not `undefined`, with nothing to name. */
+function otherPlacesField(others: OtherPlaces | undefined): Pick<ResolvedLocation, 'otherPlaces'> {
+  return others !== undefined && others.places.length > 0 ? { otherPlaces: others } : {};
 }
 
 /**
@@ -495,7 +546,8 @@ export async function resolveLocationAsync(
           longitude: cached.longitude,
           source: 'geocoded',
           location_name: cached.display_name,
-          country_code: cached.country_code
+          country_code: cached.country_code,
+          ...otherPlacesField(await otherPlacesFor(cityName, cached, geocodingService))
         };
       }
     }
@@ -530,7 +582,9 @@ export async function resolveLocationAsync(
       longitude: best.longitude,
       source: 'geocoded',
       location_name: best.display_name,
-      country_code: best.country_code
+      country_code: best.country_code,
+      // After the place is in the cache, so that a slow lookup cannot lose it.
+      ...otherPlacesField(await otherPlacesFor(cityName, best, geocodingService))
     };
   }
 
