@@ -39,6 +39,6 @@ describe('formatLocationLine containment', () => {
   it('falls back for a whitespace-only name exactly as undefined does (named)', () => {
     const blank = formatLocationLine(resolvedWith('geocoded', ' \n\t '));
     expect(blank).toBe(formatLocationLine(resolvedWith('geocoded', undefined)));
-    expect(blank).toBe('');
+    expect(blank).toBe(`**Location:** ${COORDS} (this place has no readable name)\n\n`);
   });
 });
