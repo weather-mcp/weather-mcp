@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sunset after midnight now says that it is on the next day.** In places such as Reykjavik in June, the sun sets a few minutes after midnight. The daily `get_forecast` from Open-Meteo showed `Sunset: 12:03 AM`, which read as a sunset before the sunrise. It now shows `Sunset: 12:03 AM (next day)`. The same holds in `get_weather_summary`.
+- **Norway and Svalbard: a fitting last line when NVE lists no avalanche problem.** On a day with a low level NVE can list no avalanche problem. The avalanche section of `get_alerts` then ended with "heights and slope directions are missing", although there was no problem that they could belong to. It now says that no avalanche problem is listed, and that this does not mean that there is no danger. The levels do not change, and no ✅ is added or removed.
+
 ## [1.117.0] - 2026-12-26
 
 ### Added
