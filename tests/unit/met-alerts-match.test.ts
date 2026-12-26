@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { groupMetAlerts, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
+import { groupMetAlerts, metAlertsAge, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
 import { metAlertsPlace } from '../../src/utils/meteoAlarmArea.js';
 import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 
@@ -255,6 +255,16 @@ describe('readMetAlerts', () => {
       updated: '2026-12-25T21:37:29+00:00'
     });
   });
+});
+
+it('metAlertsAge: old after 3 hours, and only a certain moment has an age', () => {
+  const made = Date.parse('2026-12-25T21:37:29Z');
+  const threeHours = 10_800_000;
+  const age = (now: number): string => metAlertsAge('2026-12-25T21:37:29+00:00', now);
+  expect([made - 3_600_000, made, made + threeHours, made + threeHours + 1].map(age)).toEqual(['current', 'current', 'current', 'old']);
+  expect([undefined, '', 'yesterday', '2026-12-25', '2026-12-25T21:37:29', '2026-02-30T00:00:00Z'].map(value => metAlertsAge(value, made))).toEqual(
+    Array.from({ length: 6 }, () => 'unknown')
+  );
 });
 
 describe('metAlertsPlace', () => {

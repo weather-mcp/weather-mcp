@@ -123,7 +123,7 @@ import {
   type OverseasPlace
 } from '../utils/meteoAlarmArea.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
-import { groupMetAlerts, type MetAlertsEntry } from '../utils/metAlertsMatch.js';
+import { groupMetAlerts, metAlertsAge, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
@@ -1315,6 +1315,23 @@ function metAlertsBlock(entry: MetAlertsEntry, detail: Detail): string {
 }
 
 /**
+ * What the reader must know about a list of MET Norway that was read: it was cut, it is no longer renewed, or
+ * its age is not known. A paragraph for each, or '' for a whole and current list.
+ */
+function metAlertsListNotes(list: MetAlertsList): string {
+  let output = list.trimmed
+    ? `⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n`
+    : '';
+  const age = metAlertsAge(list.updated, Date.now());
+  if (age === 'old') {
+    output += `⚠️ *MET Norway's list was made at ${metAlertsTime(list.updated)}, more than 3 hours ago. It is normally renewed within minutes, so newer warnings may be missing here.*\n\n`;
+  } else if (age === 'unknown') {
+    output += `⚠️ *MET Norway's list does not say when it was made, so it may be old and newer warnings may be missing here.*\n\n`;
+  }
+  return output;
+}
+
+/**
  * MET Norway's own warnings (MetAlerts) for Svalbard and Jan Mayen.
  *
  * **Never a ✅.** Land warnings were seen for Nordenskiöld Land only, so an empty list says nothing about
@@ -1327,7 +1344,8 @@ function metAlertsBlock(entry: MetAlertsEntry, detail: Detail): string {
  * detail level and stands before the others in the ten lines. Cancelled, downgraded and test messages are
  * named apart and never counted as in force.
  *
- * The list has no time of issue, so none is printed; the footer gives the time of the list.
+ * The list has no time of issue, so none is printed; the footer gives the time of the list. A list that is
+ * no longer renewed, or that does not say when it was made, is named above the headline at every detail level.
  */
 async function handleMetAlerts(
   resolved: ResolvedLocation,
@@ -1354,9 +1372,7 @@ async function handleMetAlerts(
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
-  if (list.trimmed) {
-    output += `⚠️ *MET Norway's list was longer than this server reads, so some warnings may be missing here.*\n\n`;
-  }
+  output += metAlertsListNotes(list);
 
   output += over.length > 0
     ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point**\n\n`

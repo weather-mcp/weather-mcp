@@ -14,10 +14,17 @@
  */
 
 import { capTestWord } from './capTestWord.js';
+import { capInstantMs } from './capTime.js';
 import { pointInAnyRing, type Ring } from './pointInPolygon.js';
 
 /** The most entries that are read. The 30-day list had 568; the list that is read had 21. */
 export const METALERTS_MAX_FEATURES = 5000;
+
+/**
+ * A list made longer ago than this is named as old. Normally it is less than about 31 minutes old: it is
+ * made up to 37 seconds before it is served (ten answers, 2026-12-25) and held here for 30 minutes at most.
+ */
+const METALERTS_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 export type MetAlertsColour = 'red' | 'orange' | 'yellow' | 'green';
 
@@ -217,6 +224,18 @@ export function readMetAlerts(body: unknown): MetAlertsList | undefined {
     trimmed: features.length > METALERTS_MAX_FEATURES,
     updated: text(lastChange)
   };
+}
+
+/**
+ * Whether a list is still renewed, by the time at which it was made. A time ahead of this computer's clock is
+ * not old, because that clock may be wrong. Asked at each call and never kept with the list (G6).
+ */
+export function metAlertsAge(updated: string | undefined, nowMs: number): 'current' | 'old' | 'unknown' {
+  const madeMs = capInstantMs(updated);
+  if (madeMs === undefined) {
+    return 'unknown';
+  }
+  return nowMs - madeMs > METALERTS_MAX_AGE_MS ? 'old' : 'current';
 }
 
 /** Whether the bounding box of a ring touches the box, edges included. */
