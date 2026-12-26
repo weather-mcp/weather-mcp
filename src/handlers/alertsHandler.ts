@@ -2915,6 +2915,21 @@ function formatGoogleAlertTime(
 }
 
 /**
+ * Countries where Google answers "covered, no alert" although its own page lists no weather alerts for them:
+ * the code, with the note that takes the place of the ✅.
+ *
+ * `do`: https://developers.google.com/maps/documentation/weather/coverage, read 2026-12-25, has the country
+ * without alerts, while the API answers 200 with an empty list (G370). Remove a row once an alert of the
+ * country's own service was seen in Google's answer. INDOMET's page was opened the same day.
+ */
+const GOOGLE_UNCONFIRMED_COUNTRIES: ReadonlyMap<string, string> = new Map([
+  [
+    'do',
+    "*Google's own coverage page lists no weather alerts for the Dominican Republic, so an empty list here is not an all-clear. The national weather service is INDOMET (https://indomet.gob.do).*"
+  ]
+]);
+
+/**
  * Google Weather API renderer (D5) — the fourth CAP-shaped renderer, kept
  * deliberately close to the MeteoAlarm one and reusing the same severity rank,
  * emoji, display caps, and remainder note (Google's severity enum is exactly
@@ -2939,7 +2954,8 @@ function formatGoogleAlertTime(
  * `overseas` is set for a place outside the feed of its parent state (`overseasArea`). The country is
  * known, but this server does not read the official warnings there and Google may treat the point as the
  * parent state, so every answer names the place and carries `overseasGoogleNote`, and none has a ✅.
- * Any other known country keeps the ✅ on a covered, empty answer and carries no note.
+ * A country in `GOOGLE_UNCONFIRMED_COUNTRIES` has no ✅ on a covered, empty answer either; its other answers
+ * are as anywhere else. Any other known country keeps the ✅ on a covered, empty answer and carries no note.
  */
 async function handleGoogleAlerts(
   resolved: ResolvedLocation,
@@ -3006,9 +3022,10 @@ async function handleGoogleAlerts(
     // Honest empty (D6): a covered region with nothing active. The message
     // still credits the source rather than claiming a bare all-clear — the
     // FIRMS empty-result framing.
-    if (noAllClearNote) {
+    const emptyNote = noAllClearNote ?? (countryCode ? GOOGLE_UNCONFIRMED_COUNTRIES.get(countryCode) : undefined);
+    if (emptyNote) {
       output += `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n`;
-      output += `${noAllClearNote}\n\n`;
+      output += `${emptyNote}\n\n`;
     } else {
       output += `✅ **No active weather alerts found for this location via the Google Weather API.**\n\n`;
     }
