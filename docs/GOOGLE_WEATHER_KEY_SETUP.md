@@ -44,6 +44,10 @@ and Bouvet Island (not Svalbard and Jan Mayen, where the server reads MET
 Norway's own warnings). The European feeds do not cover them, so Google is asked. That
 answer shows no ✅ and says that the official warnings of the place were not read.
 
+**In the Dominican Republic an empty answer from Google has no ✅ either.** Google's
+coverage page lists no weather alerts for the country, so the answer says that an
+empty list is not an all-clear and names the national weather service, INDOMET.
+
 ## Before you start — the honest caveat
 
 Unlike the [NCEI and FIRMS keys](../README.md#optional-api-keys) (both true
@@ -201,9 +205,10 @@ feeds and matches them by **provider polygon**, so — in Google's own words —
 "country and region coverage alignment may not be exact". A location Google
 does not cover answers HTTP 404 and renders an explicit no-coverage note saying
 that **this is not an all-clear**. When Google covers a location and lists no
-active alerts, the server shows a ✅ only if the country is known and the point
-is outside the overseas places described above. In those places, or when the
-country is unknown, an ℹ️ message explains why an empty list is not an all-clear.
+active alerts, the server shows a ✅ only if the country is known, is not the
+Dominican Republic, and the point is outside the overseas places described above.
+In those places, or when the country is unknown, an ℹ️ message explains why an
+empty list is not an all-clear.
 The coverage caveat is repeated either way.
 Alert text is shown in the publisher's source language; only the title is
 translated, which is a provider restriction rather than a choice.
