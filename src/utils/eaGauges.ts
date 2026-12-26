@@ -212,9 +212,9 @@ export function stationRiverName(station: EAStation): string | undefined {
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
-/** Whether a record is the difference between two gauges. Either reference is enough. */
+/** Whether a record is the difference between two gauges. Either reference is enough, read as it is printed: on one clean line. */
 function isDifferenceRecord({ notation, stationReference }: EAStation): boolean {
-  return [notation, stationReference].some((id: unknown) => typeof id === 'string' && EA_DIFFERENCE_REFERENCE.test(id));
+  return [notation, stationReference].some((id: unknown) => EA_DIFFERENCE_REFERENCE.test(singleLineText(id) ?? ''));
 }
 
 /** The names of rivers that a station publishes. */

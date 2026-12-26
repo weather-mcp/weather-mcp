@@ -135,6 +135,7 @@ describe('the station detail', () => {
 
   it.each([
     ['an array', COASTAL],
+    ['an array with the class last', [`${CORE}/Station`, `${CORE}/Coastal`]],
     ['a string', `${CORE}/Coastal`],
     ['an array with members that are not strings', [null, 7, {}, `${CORE}/Coastal`]]
   ])('reads the class from %s', async (_name, type) => {
@@ -401,7 +402,9 @@ describe('a record that is the difference between two gauges', () => {
   it.each([
     ['the notation', 'DIFF_1', {}],
     ['the station reference only', '0001', { stationReference: 'DIFF_1' }],
-    ['lower case', 'diff_1', {}]
+    ['lower case', 'diff_1', {}],
+    ['the notation after an invisible character', '\u200bDIFF_TB2_TB1', {}],
+    ['the station reference only, after an invisible character', '0001', { stationReference: '\u200bDIFF_TB2_TB1' }]
   ])('has no line by %s, and stays in the counts', async (_name, id, fields) => {
     const alone = await report([marked(id, AT_17_5, level, fields)]);
     expect(stationLines(alone)).toEqual([]);
@@ -444,8 +447,8 @@ describe('the limits of the three kinds', () => {
   const ids = (count: number, letters: string): string[] =>
     Array.from({ length: count }, (_, i) => [...letters].map((letter) => `${letter}${i + 1}`)).flat();
 
-  it('gives each kind five lines at standard', async () => {
-    const text = await report(mixed(7, [marked, tide, other]));
+  it.each(['summary', 'standard'])('gives each kind five lines at %s', async (detail) => {
+    const text = await report(mixed(7, [marked, tide, other]), { detail });
     expect(printedIds(text)).toEqual(ids(5, 'MTO'));
     expect(text).toContain('but 21 level stations without one report a level.**');
     expect(notes(text)).toEqual([
