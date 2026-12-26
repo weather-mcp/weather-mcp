@@ -436,6 +436,8 @@ describe('the slope directions and heights of a problem', () => {
 
   describe('the closing line', () => {
     const NONE = closing('heights and slope directions are missing');
+    const NO_PROBLEM =
+      `*NVE's scale runs from 1 Low to 5. Level 1 is the lowest rating, not "no danger". Not all of NVE's bulletin is shown here. No avalanche problem is listed above, which does not mean that there is no danger. The whole bulletin: ${LINK}*\n\n`;
     it.each<[string, unknown, unknown, string]>([
       ['all', [WET, WET], [WET], closingShown()],
       ['a height is missing', [WET, NO_HEIGHT], [WET], closingShown(SOME)],
@@ -448,7 +450,8 @@ describe('the slope directions and heights of a problem', () => {
       ['one is left out on the second day', [WET], 'x', closingShown(SOME)],
       ['only the second day has a problem', [], [WET], closingShown()],
       ['no usable code', [NO_CODES, NO_CODES], [], NONE],
-      ['no problem', [], null, NONE],
+      ['no problem', [], null, NO_PROBLEM],
+      ['null on both days', null, null, NO_PROBLEM],
       ['only one that is left out', 'x', [], NONE]
     ])('%s', (_, today, tomorrow, expected) => {
       for (const detail of ['standard', 'full'] as const) {
@@ -460,7 +463,17 @@ describe('the slope directions and heights of a problem', () => {
 
     it('a short outlook alone', () => {
       const rows = edit(recordedNve().nordenskioldLand, { 0: { DangerLevel: '0', RegId: 0, AvalancheProblems: [WET] } });
-      expect(parts(LAND, rows).section.endsWith(NONE)).toBe(true);
+      expect(parts(LAND, rows).section.endsWith(NO_PROBLEM)).toBe(true);
+    });
+
+    it('no problem on the one day that could be read', () => {
+      const rows = edit(recordedNve().nordenskioldLand, { 0: { AvalancheProblems: [] }, 1: BAD });
+      for (const detail of ['standard', 'full'] as const) {
+        expect(parts(LAND, rows, detail).section.endsWith(
+          `**Tomorrow, 2026-12-27:** could not be read. This is not an all-clear.\n\n${NO_PROBLEM}`
+        )).toBe(true);
+      }
+      expect(parts(LAND, rows, 'summary').section.endsWith(closing('only the levels'))).toBe(true);
     });
   });
 
