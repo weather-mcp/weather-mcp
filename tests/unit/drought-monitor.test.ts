@@ -243,13 +243,13 @@ describe('summarizeDrought and formatDroughtLine', () => {
 
   it('names the worst categorical level, one level per row, with distinct values', () => {
     expect(line([cum('2026-11-24T00:00:00', 60, 30, 12, 3, 0)])).toBe(
-      `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0).`
+      `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0).`
     );
     expect(line([cum('2026-11-24T00:00:00', 61, 31, 13, 5, 2)])).toBe(
-      `${HEAD}2% of the county in D4 Exceptional Drought, 61% at least abnormally dry (D0).`
+      `${HEAD}2% of the county in D4 Exceptional Drought, 3% in D3 Extreme Drought, 8% in D2 Severe Drought, 18% in D1 Moderate Drought, 61% at least abnormally dry (D0).`
     );
     expect(line([cum('2026-11-24T00:00:00', 62, 32, 14, 0, 0)])).toBe(
-      `${HEAD}14% of the county in D2 Severe Drought, 62% at least abnormally dry (D0).`
+      `${HEAD}14% of the county in D2 Severe Drought, 18% in D1 Moderate Drought, 62% at least abnormally dry (D0).`
     );
     expect(line([cum('2026-11-24T00:00:00', 63, 33, 0, 0, 0)])).toBe(
       `${HEAD}33% of the county in D1 Moderate Drought, 63% at least abnormally dry (D0).`
@@ -270,7 +270,7 @@ describe('summarizeDrought and formatDroughtLine', () => {
 
   it('seam: a cumulative D2 of 0.5 follows displayValue rounding', () => {
     expect(line([cum('2026-11-24T00:00:00', 50, 20, 0.5, 0, 0)])).toBe(
-      `${HEAD}1% of the county in D2 Severe Drought, 50% at least abnormally dry (D0).`
+      `${HEAD}1% of the county in D2 Severe Drought, 20% in D1 Moderate Drought, 50% at least abnormally dry (D0).`
     );
   });
 
@@ -302,7 +302,7 @@ describe('summarizeDrought and formatDroughtLine', () => {
       cum('2026-11-24T00:00:00', 60, 30, 12, 3, 0)
     ];
     expect(line(rows)).toBe(
-      `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) up from 1% four weeks earlier.`
+      `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) up from 1% four weeks earlier.`
     );
   });
 
@@ -314,16 +314,16 @@ describe('summarizeDrought and formatDroughtLine', () => {
       cum('2026-10-20T00:00:00', 30, 2, 0, 0, 0)
     ];
     expect(line(rows)).toBe(
-      `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) up from 8% four weeks earlier.`
+      `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) up from 8% four weeks earlier.`
     );
   });
 
   it('trend: down, unchanged (by display value), and both zero', () => {
     expect(line([cum('2026-11-24T00:00:00', 60, 30, 12, 3, 0), cum('2026-10-27T00:00:00', 70, 45, 0, 0, 0)])).toBe(
-      `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) down from 45% four weeks earlier.`
+      `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) down from 45% four weeks earlier.`
     );
     expect(line([cum('2026-11-24T00:00:00', 60, 30.2, 12, 3, 0), cum('2026-10-27T00:00:00', 70, 29.8, 0, 0, 0)])).toBe(
-      `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) unchanged from four weeks earlier.`
+      `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0). Drought area (${D1D4}) unchanged from four weeks earlier.`
     );
     expect(line([cum('2026-11-24T00:00:00', 35.2, 0.4, 0, 0, 0), cum('2026-10-27T00:00:00', 20, 0.3, 0, 0, 0)])).toBe(
       `${HEAD}35% of the county abnormally dry (D0), none in drought.`
@@ -335,7 +335,7 @@ describe('summarizeDrought and formatDroughtLine', () => {
 
   it('trend only at exactly 28 days: 27 and 29 give none (both sides)', () => {
     const newest = cum('2026-11-24T00:00:00', 60, 30, 12, 3, 0);
-    const base = `${HEAD}3% of the county in D3 Extreme Drought, 60% at least abnormally dry (D0).`;
+    const base = `${HEAD}3% of the county in D3 Extreme Drought, 9% in D2 Severe Drought, 18% in D1 Moderate Drought, 60% at least abnormally dry (D0).`;
     expect(line([newest, cum('2026-10-28T00:00:00', 70, 45, 0, 0, 0)])).toBe(base);
     expect(line([newest, cum('2026-10-26T00:00:00', 70, 45, 0, 0, 0)])).toBe(base);
     expect(line([newest, cum('2026-10-27T00:00:00', 70, 45, 0, 0, 0)])).toBe(
@@ -365,5 +365,30 @@ describe('summarizeDrought and formatDroughtLine', () => {
   it('carries the place verbatim from USDM', () => {
     const summary = summarizeDrought([cum('2026-11-24T00:00:00', 60, 30, 12, 3, 0)], NOW);
     expect((summary as DroughtSummary).place).toBe('Test County, TS');
+  });
+
+  it('names each milder category that reaches 1%, worst first', () => {
+    expect(line([cum('2026-11-24T00:00:00', 100, 100, 100, 96, 1)])).toBe(
+      `${HEAD}1% of the county in D4 Exceptional Drought, 95% in D3 Extreme Drought, 4% in D2 Severe Drought, 100% at least abnormally dry (D0).`
+    );
+  });
+
+  it('has no milder list for one category', () => {
+    const rows = [cum('2026-11-24T00:00:00', 98, 44, 0, 0, 0)];
+    expect(line(rows)).toBe(`${HEAD}44% of the county in D1 Moderate Drought, 98% at least abnormally dry (D0).`);
+    expect(summarizeDrought(rows, NOW)).not.toHaveProperty('milder');
+  });
+
+  it('leaves out a category below 1% between two that reach it', () => {
+    expect(line([cum('2026-11-24T00:00:00', 60, 30, 10.3, 10, 0)])).toBe(
+      `${HEAD}10% of the county in D3 Extreme Drought, 20% in D1 Moderate Drought, 60% at least abnormally dry (D0).`
+    );
+  });
+
+  it('gives the total and no milder list when no category reaches 1%', () => {
+    const rows = [cum('2026-11-24T00:00:00', 10, 0.8, 0.4, 0, 0)];
+    expect(line(rows)).toBe(`${HEAD}1% of the county in drought (${D1D4}), 10% at least abnormally dry (D0).`);
+    expect(summarizeDrought(rows, NOW)).toMatchObject({ worst: null });
+    expect(summarizeDrought(rows, NOW)).not.toHaveProperty('milder');
   });
 });
