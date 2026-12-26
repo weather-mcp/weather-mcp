@@ -1,5 +1,5 @@
 /**
- * NVE's landslide warnings as this server keeps them. The feed and the CAP documents themselves are third-party XML:
+ * NVE's landslide warnings, and its flood warnings in the same form, as this server keeps them. The feed and the CAP documents themselves are third-party XML:
  * the feed is read by `src/utils/landslideWarnings.ts`, and a document comes as a `CapAlertDocument`
  * (`src/types/cap.ts`), where every field is optional.
  */
