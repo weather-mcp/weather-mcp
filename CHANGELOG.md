@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A warning level or a warning area that is published in two pieces is read as it was written.** Some XML can hold a value in pieces (CDATA). The spaces between the pieces were lost, so a level that is no colour could read as green, which means no warning, and an outline that was never closed could look complete. In both cases a warning could be missing from `get_alerts` and `get_weather_summary`. An area that only the new reading shows is used to match your point, never to say that the warning is elsewhere. No publisher is known to do this, and none of 10,746 recorded warnings reads differently.
+
 ## [1.117.0] - 2026-12-26
 
 ### Added
