@@ -711,19 +711,20 @@ describe('nothing changes when no warning is listed', () => {
 });
 
 describe('nothing that was shown disappears', () => {
-  it.each(FIVE)('%s: twelve red over the point behind twelve equal ones beside it, ten of each', async code => {
-    // With the first limit for both together, all ten blocks were of the warnings beside the point.
+  it.each(FIVE)('%s: twelve red ones of each kind, all equal: ten of each', async code => {
+    // With one limit for all, the ten blocks were all of the kind that came first.
     const twelve = Array.from({ length: 12 }, (_value, index) => index + 1);
     const red = { colour: 'red', severity: 'Extreme' };
     const warnings = [
       ...twelve.map(index => made(`Near ${index}`, northOf(HAPARANDA, 2), red)),
+      ...twelve.map(index => made(`Unclear ${index}`, undefined, red)),
       ...twelve.map(index => made(`Over ${index}`, square(HAPARANDA, 9), red))
     ];
     const answer = await ask(code, HAPARANDA, planted(warnings));
     const shown = [...answer.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
-    expect(shown).toEqual(['Near', 'Over'].flatMap(kind => twelve.slice(0, 10).map(index => `${kind} ${index}`)));
-    expect(answer.match(/…and \d+ more/g)).toEqual(['…and 4 more']);
-    expect(answer).toContain('*…and 4 more warnings (4 red), mostly Extreme. Use detail="full" to see more.*');
+    expect(shown).toEqual(['Near', 'Unclear', 'Over'].flatMap(kind => twelve.slice(0, 10).map(index => `${kind} ${index}`)));
+    expect(answer.match(/…and \d+ more/g)).toEqual(['…and 6 more']);
+    expect(answer).toContain('*…and 6 more warnings (6 red), mostly Extreme. Use detail="full" to see more.*');
   });
 
   it('500 made lists: every block of the old order is in the new answer', async () => {
@@ -768,8 +769,9 @@ describe('nothing that was shown disappears', () => {
       for (const [detail, limit] of [['standard', 10], ['full', 25]] as const) {
         const answer = await ask(code, point, planted(warnings), { detail });
         const shown = [...answer.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
-        // Also the first ones of those that are not beside the point: a near one never takes their place.
-        const expected = [listed, listed.filter(({ rings }) => rings !== near.rings)].flatMap(list =>
+        // Also the first ones of those over the point, and of the rest without those beside it.
+        const direct = listed.filter(({ rings }) => rings !== near.rings);
+        const expected = [listed, direct, direct.filter(({ rings }) => rings === over.rings)].flatMap(list =>
           list.slice(0, limit).map(({ event }) => event ?? '')
         );
         expect(expected.filter(event => !shown.includes(event)), `run ${run}, ${detail}`).toEqual([]);

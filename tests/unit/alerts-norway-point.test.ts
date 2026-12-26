@@ -609,6 +609,31 @@ describe('a warning drawn beside the point', () => {
     expect(text).not.toContain('Elsewhere in Norway');
   });
 
+  it('eleven orange ones that draw more in Norwegian do not push out the yellow one over the point', async () => {
+    const [{ alert }] = recorded.inForce;
+    const [norwegian, english] = alert.info;
+    const area = (areaDesc: string, where: Point): object => ({ areaDesc, polygon: around(where).map(String).join(' ') });
+    const entry = (name: string, colour: string, shown: object[], hidden: object[]): object => ({
+      alert: {
+        ...alert,
+        identifier: name,
+        info: [
+          { ...norwegian, area: hidden },
+          { ...english, area: shown, parameter: [{ valueName: 'awareness_level', value: `x; ${colour}; x` }] }
+        ]
+      }
+    });
+    const [away, more] = [area('Away', FINNMARK), area('More', { latitude: 66, longitude: 14 })];
+    const eleven = Array.from({ length: 11 }, (_value, index) => entry(`Language ${index}`, 'orange', [away], [away, more]));
+    const text = await ask(OSLO, {
+      meteoAlarm: fromFeed(...eleven, entry('Over', 'yellow', [area('Oslo', OSLO)], [area('Oslo', OSLO)])),
+      metAlerts: metList()
+    });
+    expect(text).toContain('**For your point: 12** (Orange: 11 | Yellow: 1)\n\n*11 of them have no usable area published');
+    expect(forPoint(text)).toEqual([...Array.from({ length: 10 }, () => 'Away'), 'Oslo']);
+    expect(text.match(/\*…and .*\*/g)).toEqual(['*…and 1 more warning (1 orange), mostly Moderate. Use detail="full" to see more.*']);
+  });
+
   it('Kristiansand, 0.2 km outside the recorded gale: for the point, in get_alerts and in the summary', async () => {
     const sources = (): Sources => ({ meteoAlarm: fromFeed(...recorded.inForce), metAlerts: metList(met.features) });
     const text = await ask(KRISTIANSAND, sources());

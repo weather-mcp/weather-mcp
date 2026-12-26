@@ -1074,22 +1074,24 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
 }
 
 /**
- * Which warnings of one group are shown, in the order of the group, and which are only counted. Those in `near`
- * (drawn beside the point) have the limit of `detail` for themselves and all others have it too, so a warning
- * beside the point never takes the place of one over it, and none that stood within one shared limit is left out.
+ * Which warnings of one group are shown, in the order of the group, and which are only counted. Each kind has the
+ * limit of `detail` for itself: those over the point (no area note), and those with the same area note. So a
+ * warning beside the point, or one that may apply there, never takes the place of one over it, and none that
+ * stood within one shared limit is left out.
  */
 function splitAtLimits<T>(
   group: readonly T[],
   detail: Detail,
-  near?: { has(warning: T): boolean }
+  areaNotes?: ReadonlyMap<T, string>
 ): { shown: T[]; remainder: T[] } {
   const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
   const shown: T[] = [];
   const remainder: T[] = [];
-  let nearCount = 0;
-  let otherCount = 0;
+  const counts = new Map<string | undefined, number>();
   for (const warning of group) {
-    const before = near?.has(warning) ? nearCount++ : otherCount++;
+    const kind = areaNotes?.get(warning);
+    const before = counts.get(kind) ?? 0;
+    counts.set(kind, before + 1);
     (before < cap ? shown : remainder).push(warning);
   }
   return { shown, remainder };
@@ -1099,10 +1101,9 @@ function splitAtLimits<T>(
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
-  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>,
-  near?: ReadonlySet<MeteoAlarmWarning>
+  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
 ): string {
-  const { shown, remainder } = splitAtLimits(warnings, detail, near);
+  const { shown, remainder } = splitAtLimits(warnings, detail, areaNotes);
   return (
     shown.map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
@@ -1181,8 +1182,8 @@ function nearCountLine(near: number, nearKm: number | undefined): string {
  *
  * **Nothing that the one list showed is lost.** `sorted` is in the order of that list and a split keeps it, so a
  * warning among its first ten is among the first ten of its own group. Each group therefore has the whole
- * display limit for itself, and its own line on the rest. In the first group the near ones have that limit once
- * more for themselves (`splitAtLimits`).
+ * display limit for itself, and its own line on the rest. In the first group each of the three
+ * kinds has that limit for itself (`splitAtLimits`).
  *
  * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
  * `allRead` as in `nearCoverageNote`; it changes a text only together with one of the other two.
@@ -1197,8 +1198,8 @@ function pointGroups(
   const forPoint: MeteoAlarmWarning[] = [];
   const elsewhere: MeteoAlarmWarning[] = [];
   const areaNotes = new Map<MeteoAlarmWarning, string>();
-  const near = new Set<MeteoAlarmWarning>();
   let uncertain = 0;
+  let near = 0;
   for (const warning of sorted) {
     const place = placeOf(warning, latitude, longitude);
     if (place === 'over') {
@@ -1208,7 +1209,7 @@ function pointGroups(
       areaNotes.set(warning, 'no usable area published; it may apply to your point');
       forPoint.push(warning);
     } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
-      near.add(warning);
+      near++;
       areaNotes.set(warning, nearAreaNote(nearKm));
       forPoint.push(warning);
     } else {
@@ -1217,7 +1218,7 @@ function pointGroups(
   }
 
   const blocks = (group: readonly MeteoAlarmWarning[]): string =>
-    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, areaNotes, near);
+    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, areaNotes);
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
@@ -1227,7 +1228,7 @@ function pointGroups(
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
         : '**For your point: none among the MeteoAlarm warnings we could read.**\n\n'
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
-  first += nearCountLine(near.size, nearKm);
+  first += nearCountLine(near, nearKm);
   if (uncertain > 0) {
     first += uncertain === 1
       ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
