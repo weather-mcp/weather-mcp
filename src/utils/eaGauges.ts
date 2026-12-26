@@ -456,6 +456,12 @@ export interface EAUnnamedLevel extends EAStationInRadius {
   listedUnder?: string;
 }
 
+/** A station on the tide or the coast with no level to show. */
+export interface EATideOrCoastWithoutLevel extends EAStationInRadius {
+  /** Whether the Agency sent a reading that is not old and cannot be right: that is never "not reported" (G4). */
+  unusableReading: boolean;
+}
+
 /**
  * Split the stations with no river name into those with a level to show and those without.
  *
@@ -478,10 +484,10 @@ export function splitUnnamedStations(
   stations: readonly EAStationInRadius[],
   readings: ReadonlyMap<string, EAJoinedReading>,
   now: Date = new Date()
-): { listed: EAUnnamedLevel[]; notListed: EAStationInRadius[]; tideOrCoastWithoutLevel: EAStationInRadius[] } {
+): { listed: EAUnnamedLevel[]; notListed: EAStationInRadius[]; tideOrCoastWithoutLevel: EATideOrCoastWithoutLevel[] } {
   const listed: EAUnnamedLevel[] = [];
   const notListed: EAStationInRadius[] = [];
-  const tideOrCoastWithoutLevel: EAStationInRadius[] = [];
+  const tideOrCoastWithoutLevel: EATideOrCoastWithoutLevel[] = [];
   for (const entry of stations) {
     if (stationRiverName(entry.station) !== undefined) continue;
     const listedUnder = tideOrCoastNames(entry.station);
@@ -493,7 +499,7 @@ export function splitUnnamedStations(
     } else if (listedUnder === undefined) {
       notListed.push(entry);
     } else {
-      tideOrCoastWithoutLevel.push(entry);
+      tideOrCoastWithoutLevel.push({ ...entry, unusableReading: hasUnusableFirstReading(allowed, readings, now) });
     }
   }
   listed.sort(nearestFirst);

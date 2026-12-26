@@ -347,8 +347,9 @@ describe('a tide station among river gauges', () => {
     expect(text).toContain(`${WATER_SOURCE}\n\n📊 **Found 5 river gauges**\n\nAlso 1 level station with no river name that reports a level, listed below the river gauges. It is 0.7 km (0.4 mi) away.\n\n### River A — A\n`);
     expect(headings(text)).toEqual(['### River A — A', '### River B — B', '### River C — C', '### River D — D', '### River E — E']);
     expect(stationLines(text)).toEqual([LINE]);
+    // Only this kind is printed, so nothing is said about other stations.
     expect(opening(text)).toBe(
-      `Stations on the tide or the coast are identified separately. For other stations the water body is not stated. No level here is given as a river level. ${REST}`
+      'Stations on the tide or the coast are identified separately. No level here is given as a river level. One can stand beside a gauge listed above and measure from a different zero. No level here is compared with a typical range, so none of them shows whether there is a flood.'
     );
     expect(notes(text)).toEqual([]);
     expect(detailRefs()).toEqual(['A', 'B', 'C', 'D', 'E']);
@@ -356,6 +357,14 @@ describe('a tide station among river gauges', () => {
 
   it('is shown in feet', async () => {
     expect(stationLines(await report([dover, ...rivers], { units: 'imperial' }))).toEqual([LINE.replace('1.93 m', '6.33 ft')]);
+  });
+
+  it('is named with a station of unknown water in the opening', async () => {
+    const text = await report([dover, other('O', east(7)), ...rivers]);
+    expect(opening(text)).toBe(
+      `Stations on the tide or the coast are identified separately. For other stations the water body is not stated. No level here is given as a river level. ${REST}`
+    );
+    expect(printedIds(text)).toEqual(['E71639', 'O']);
   });
 
   it('is named with a borehole in the opening', async () => {
@@ -494,14 +503,38 @@ describe('a tide or coast station with no level', () => {
   const silentTide = tide('T', AT_17_5, noLevel);
   const silentOther = other('S', AT_23_7, [silent('Stage', 'm')]);
   const MORE =
-    '*Note: 1 more level station within 25 km has no river name and is not listed. It is S, 23.7 km (14.7 mi) away. This tool found no current stage reading for it that it can show.*';
+    '*Note: Apart from the station on the tide or the coast in the note below, 1 more level station within 25 km has no river name and is not listed. It is S, 23.7 km (14.7 mi) away. This tool found no current stage reading for it that it can show.*';
 
   it.each([
     ['no reading', noLevel],
     ['a reading 361 minutes old', [measure('Tidal Level', 'mAOD', 1, 361)]],
-    ['an impossible value alone', [measure('Tidal Level', 'mAOD', 5000)]]
+    ['an impossible value 361 minutes old', [measure('Tidal Level', 'mAOD', 5000, 361)]]
   ])('is named: %s', async (_name, measures) => {
     expect(notes(await report([tide('T', AT_17_5, measures), river('A', AT_23_7)]))).toEqual([ONE]);
+  });
+
+  it.each([
+    ['a value', measure('Tidal Level', 'mAOD', 5000)],
+    ['a unit', measure('Stage', 'V', 12.4)],
+    ['a date', measure('Tidal Level', 'mAOD', 1, -71)]
+  ])('is named with the reason when its reading cannot be right: %s', async (_name, reading) => {
+    expect(notes(await report([tide('T', AT_17_5, [reading]), tide('Q', AT_23_7, noLevel), river('A', AT_23_7)]))).toEqual([
+      '*Note: 2 stations on the tide or the coast within 25 km have no current level that this tool can show: T pier, 17.5 km (10.9 mi) away (the Environment Agency sent a reading for this station, but its date, value or unit cannot be right); Q pier, 23.7 km (14.7 mi) away. This does not mean that the level is normal.*'
+    ]);
+  });
+
+  it('limits the present note to the other stations, also with more of each', async () => {
+    const quiet = (id: string, at: Record<string, unknown>): Sent => other(id, at, [silent('Stage', 'm')]);
+    const others = [quiet('S1', east(2)), quiet('S2', east(3))];
+    const rest = '2 more level stations within 25 km have no river name and are not listed.';
+    const found = 'This tool found no current stage reading for them that it can show.*';
+    expect(notes(await report([tide('T', east(1), noLevel), tide('Q', AT_23_7, noLevel), ...others, river('A', AT_23_7)]))[0]).toBe(
+      `*Note: Apart from the stations on the tide or the coast in the note below, ${rest} The nearest of these is S1, 1.4 km (0.8 mi) away. ${found}`
+    );
+    // A tide station with a level is in the list and in no note, so the text stays as it was.
+    expect(notes(await report([tide('T', east(1)), ...others, river('A', AT_23_7)]))).toEqual([
+      `*Note: ${rest} The nearest is S1, 1.4 km (0.8 mi) away. ${found}`
+    ]);
   });
 
   it('is named with every other one, the nearest first, up to the limit', async () => {
@@ -654,6 +687,9 @@ describe('an area with a tide station and no river gauge', () => {
     const text = await report([tide('T', AT_17_5)]);
     expect(text).toContain(
       `${WATER_SOURCE}\n\n**No gauge with a river name was found within 25 km, but 1 level station without one reports a level.**\n`
+    );
+    expect(opening(text)).toBe(
+      'Stations on the tide or the coast are identified separately. No level here is given as a river level. No level here is compared with a typical range, so none of them shows whether there is a flood.'
     );
     expect(text).toContain(`\n\n${NOT_ALL_CLEAR}\n\n---\n`);
     expect(text).not.toContain('Found');

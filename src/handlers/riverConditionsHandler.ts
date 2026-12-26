@@ -51,7 +51,7 @@ import {
   stationPlaceName,
   stationRiverName,
   summarizeUnnamedStations,
-  type EAStationInRadius,
+  type EATideOrCoastWithoutLevel,
   type EAUnnamedLevel,
   type EAUnnamedStations
 } from '../utils/eaGauges.js';
@@ -1031,14 +1031,26 @@ function printedUnnamed(listed: readonly EAUnnamedLevel[], detail: DetailLevel):
   return listed.filter((entry) => printed.has(entry));
 }
 
-/** The first words of the section: what a level in it can be, by the kinds that are printed. */
-function eaUnnamedOpening(printed: readonly EAUnnamedLevel[]): string {
+/**
+ * The first words of the section: what a level in it can be, and where the stations are, by the kinds
+ * that are printed. With only stations on the tide or the coast nothing is said about other ones.
+ */
+function eaUnnamedOpening(printed: readonly EAUnnamedLevel[], besideNamed: boolean): string {
+  if (printed.every(isTideOrCoast)) {
+    return (
+      'Stations on the tide or the coast are identified separately. No level here is given as a river level. ' +
+      (besideNamed ? 'One can stand beside a gauge listed above and measure from a different zero. ' : '')
+    );
+  }
+  const places =
+    'Some are at pumping stations, ' +
+    `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. `;
   const groundwater = printed.some(isGroundwaterLevel);
   const tideOrCoast = printed.some(isTideOrCoast);
   if (!groundwater && !tideOrCoast) {
     return (
       'The Environment Agency gives no river name for these stations, so this tool cannot say which water ' +
-      'each one measures, and no level here is given as a river level. '
+      `each one measures, and no level here is given as a river level. ${places}`
     );
   }
   const apart = !tideOrCoast
@@ -1048,23 +1060,40 @@ function eaUnnamedOpening(printed: readonly EAUnnamedLevel[]): string {
       : 'Stations on the tide or the coast';
   return (
     `${apart} are identified separately. For other stations the water body is not stated. ` +
-    'No level here is given as a river level. '
+    `No level here is given as a river level. ${places}`
   );
 }
 
 /**
  * The note that names the stations on the tide or the coast with no level to show, so that none of them
- * leaves the answer without a word. `stations` is the full set, nearest first.
+ * leaves the answer without a word. A reading that was sent and cannot be right is stated on its station (G4).
+ * `stations` is the full set, nearest first.
  */
-function eaTideOrCoastWithoutLevelNote(stations: readonly EAStationInRadius[], radius: number, detail: DetailLevel): string {
+function eaTideOrCoastWithoutLevelNote(stations: readonly EATideOrCoastWithoutLevel[], radius: number, detail: DetailLevel): string {
   const named = stations.slice(0, unnamedLimit(detail));
   const more = stations.length - named.length;
   return (
     `*Note: ${stations.length} station${stations.length > 1 ? 's' : ''} on the tide or the coast within ${radius} km ` +
     `${stations.length > 1 ? 'have' : 'has'} no current level that this tool can show: ` +
-    named.map(({ station, distanceKm }) => `${stationOwnName(station)}, ${eaStationPlace(distanceKm)}`).join('; ') +
+    named
+      .map(
+        ({ station, distanceKm, unusableReading }) =>
+          `${stationOwnName(station)}, ${eaStationPlace(distanceKm)}` +
+          (unusableReading
+            ? ' (the Environment Agency sent a reading for this station, but its date, value or unit cannot be right)'
+            : '')
+      )
+      .join('; ') +
     `${more > 0 ? `; and ${more} more` : ''}. This does not mean that the level is normal.*`
   );
+}
+
+/**
+ * The words before a count that leaves out the stations on the tide or the coast in the note that follows
+ * it; empty when there are none, so that every other answer keeps its text.
+ */
+function eaApartFromTideOrCoast(count: number): string {
+  return count > 0 ? `Apart from the station${count > 1 ? 's' : ''} on the tide or the coast in the note below, ` : '';
 }
 
 /**
@@ -1085,7 +1114,7 @@ function appendUnnamedStations(
     prefs: UnitPreferences;
     besideNamed: boolean;
     readingsCut: boolean;
-    tideOrCoastWithoutLevel: readonly EAStationInRadius[];
+    tideOrCoastWithoutLevel: readonly EATideOrCoastWithoutLevel[];
   }
 ): string {
   const { radius, detail, prefs, besideNamed, readingsCut, tideOrCoastWithoutLevel } = options;
@@ -1095,9 +1124,7 @@ function appendUnnamedStations(
     output = appendParagraph(output, '## Level stations with no river name');
     output = appendParagraph(
       output,
-      eaUnnamedOpening(printed) +
-        'Some are at pumping stations, ' +
-        `boreholes, reservoirs or the coast${besideNamed ? ', and one can stand beside a gauge listed above and measure from a different zero' : ''}. ` +
+      eaUnnamedOpening(printed, besideNamed) +
         'No level here is compared with a typical range, so none of them shows whether there is a flood.'
     );
     output = appendParagraph(
@@ -1123,12 +1150,13 @@ function appendUnnamedStations(
   // Without a named or a listed station there is nothing to be "more" than: the caller states the count.
   if (unnamed.nearestOther && (besideNamed || listed.length > 0)) {
     const { total, tidal } = unnamed;
+    const apart = tideOrCoastWithoutLevel.length;
     output = appendParagraph(
       output,
-      `*Note: ${total} more level station${total > 1 ? 's' : ''} within ${radius} km ` +
+      `*Note: ${eaApartFromTideOrCoast(apart)}${total} more level station${total > 1 ? 's' : ''} within ${radius} km ` +
         (total > 1 ? 'have no river name and are not listed' : 'has no river name and is not listed') +
         `${tidal > 0 ? `, ${tidal} of them marked as tidal` : ''}. ` +
-        `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther)} ${eaNoStageReadingSentence(total)}*`
+        `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther, { ofThese: apart > 0 })} ${eaNoStageReadingSentence(total)}*`
     );
   }
   if (tideOrCoastWithoutLevel.length > 0) {
@@ -1284,7 +1312,7 @@ async function formatEARiverConditions(
       const apart = tideOrCoastWithoutLevel.length;
       if (apart > 0) {
         output += `**No gauge with a river name was found within ${radius} km.**\n\n`;
-        output += `Apart from the station${apart > 1 ? 's' : ''} on the tide or the coast in the note below, `;
+        output += eaApartFromTideOrCoast(apart);
       } else {
         output += `**The Environment Agency has ${many ? 'level stations' : 'a level station'} within ${radius} km, `;
         output += `but gives no river name for ${many ? 'them' : 'it'}.**\n\n`;
