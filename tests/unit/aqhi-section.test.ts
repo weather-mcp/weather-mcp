@@ -276,6 +276,14 @@ describe('buildAqhiSection — parts', () => {
     expect(sectionInfos()).toHaveLength(0);
   });
 
+  it('after local midnight the forecast line says from which day the names count; the labels stay', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-07T06:00:00Z'));
+    const section = await build(fakeService(), undefined, TORONTO, 'ca');
+    const line = section.split('\n').find(l => l.startsWith('**Forecast**'));
+    expect(line?.endsWith('; the day names count from Sun Dec 6, and today is Mon Dec 7):')).toBe(true);
+    expect(section).toContain('- **Tonight (Sun Dec 6):** 2 — Low Health Risk');
+  });
+
   it('a rejected observation + forecast value renders with "not available"', async () => {
     const service = fakeService({
       observation: async () => {

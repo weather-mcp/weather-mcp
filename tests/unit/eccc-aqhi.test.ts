@@ -581,6 +581,58 @@ describe('formatAqhiSection', () => {
     expect(render({ forecast })).toContain(`**Forecast** (issued ${time(ISO_FC)}, amended):`);
   });
 
+  describe('the day names after the local day has turned', () => {
+    const at = (iso: string): number => Date.parse(iso);
+    const issueLine = (row: Record<string, unknown>, nowMs: number | undefined): string | undefined =>
+      formatAqhiSection(
+        {
+          community: toronto,
+          distanceKm: 2.7,
+          observation: { state: 'none' },
+          forecast: parseAqhiPeriodForecast(obsBody([row]), 'FAFFD', nowMs ?? NOW),
+        },
+        imperial,
+        TZ,
+        nowMs
+      )
+        .split('\n')
+        .find((line) => line.startsWith('**Forecast'));
+    const ADDITION = '; the day names count from Sun Dec 6, and today is Mon Dec 7';
+    const MORNING = '2026-12-06T11:00:00Z';
+
+    it.each<[string, Record<string, unknown>, string | undefined, string]>([
+      ['one minute before local midnight', {}, '2026-12-07T04:59:00Z', `(issued ${time(ISO_FC)}):`],
+      ['at local midnight', {}, '2026-12-07T05:00:00Z', `(issued ${time(ISO_FC)}${ADDITION}):`],
+      ['an amendment', { forecast_type: 'amendment' }, '2026-12-07T05:00:00Z', `(issued ${time(ISO_FC)}, amended${ADDITION}):`],
+      ['the 11Z issue at 23:00 local', { publication_datetime: MORNING }, '2026-12-07T04:00:00Z', `(issued ${time(MORNING)}):`],
+      ['an issue stamped ahead of the clock, on the next day', { publication_datetime: '2026-12-07T05:10:00Z' }, '2026-12-07T04:50:00Z', `(issued ${time('2026-12-07T05:10:00Z')}):`],
+      ['no clock', {}, undefined, `(issued ${time(ISO_FC)}):`],
+    ])('%s', (_name, over, now, expected) => {
+      expect(issueLine(fcRow(over), now === undefined ? undefined : at(now))).toBe(`**Forecast** ${expected}`);
+    });
+
+    it('a stale forecast keeps its own line', () => {
+      expect(issueLine(fcRow(), at('2026-12-07T22:00:01Z'))).toBe(
+        `**Forecast:** the latest forecast, issued ${time(ISO_FC)}, is more than 24 hours old.`
+      );
+    });
+
+    it('a clock that is no time adds nothing', () => {
+      const text = formatAqhiSection(
+        { community: toronto, distanceKm: 2.7, observation: obs(), forecast: fc() }, imperial, TZ, Number.NaN
+      );
+      expect(text).toBe(render());
+    });
+
+    it('changes the issue line and nothing else', () => {
+      const text = formatAqhiSection(
+        { community: toronto, distanceKm: 2.7, observation: obs(), forecast: fc() }, imperial, TZ, at('2026-12-07T05:00:00Z')
+      );
+      expect(text).toContain(ADDITION);
+      expect(text.replace(ADDITION, '')).toBe(render());
+    });
+  });
+
   it('Montreal shape: observation none, forecast value renders both lines', () => {
     const text = render({ observation: { state: 'none' } });
     expect(text).toContain('**Observed:** no observation is published for this community.');

@@ -189,6 +189,42 @@ describe('get_air_quality — ECCC AQHI section', () => {
     expect(textOf(result)).toBe(textOf(await callWith(undefined)));
   });
 
+  it('the day names are judged by the clock after the last wait, not by that of the ECCC answer', async () => {
+    vi.setSystemTime(Date.parse('2026-12-07T04:59:59Z'));
+    const f = fakeAqhi();
+    getAirQualityMock.mockImplementation(async () => {
+      await vi.waitFor(() => expect(f.getLatestPeriodForecast).toHaveBeenCalledTimes(1));
+      await new Promise(resolve => setImmediate(resolve));
+      vi.setSystemTime(Date.parse('2026-12-07T05:00:01Z'));
+      return buildResponse();
+    });
+    const lines = textOf(await callWith(f)).split('\n');
+    const issue = lines.findIndex(line => line.startsWith('**Forecast** (issued'));
+    expect(lines[issue]?.endsWith('; the day names count from Sun Dec 6, and today is Mon Dec 7):')).toBe(true);
+    expect(lines.slice(issue + 1, issue + 3).map(line => line.split(':**')[0])).toEqual([
+      '- **Tonight (Sun Dec 6)',
+      '- **Tomorrow (Mon Dec 7)'
+    ]);
+  });
+
+  it('text that cannot be made is no section: one warning, and the rest of the answer', async () => {
+    const f = fakeAqhi({
+      stations: async () => ({
+        ...STATIONS,
+        stations: STATIONS.stations.map(s => ({
+          id: s.id,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          get name(): string { throw new TypeError('unreadable'); }
+        }))
+      })
+    });
+    expect(textOf(await callWith(f))).toBe(textOf(await callWith(undefined)));
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([
+      ['AQHI section omitted', { service: 'EcccAqhi', reason: 'section', errorClass: 'TypeError' }]
+    ]);
+  });
+
   it('invalid coordinates give the validation error and no AQHI call', async () => {
     const f = fakeAqhi();
     await expect(callWith(f, { latitude: 123, longitude: -79.4 })).rejects.toThrow();
