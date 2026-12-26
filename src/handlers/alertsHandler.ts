@@ -1073,16 +1073,39 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
   return output;
 }
 
-/** The blocks of one list of MeteoAlarm warnings up to the limit of `detail`, then the line on the rest. */
+/**
+ * Which warnings of one group are shown, in the order of the group, and which are only counted. Each kind has the
+ * limit of `detail` for itself: those over the point (no area note), and those with the same area note. So a
+ * warning beside the point, or one that may apply there, never takes the place of one over it, and none that
+ * stood within one shared limit is left out.
+ */
+function splitAtLimits<T>(
+  group: readonly T[],
+  detail: Detail,
+  areaNotes?: ReadonlyMap<T, string>
+): { shown: T[]; remainder: T[] } {
+  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+  const shown: T[] = [];
+  const remainder: T[] = [];
+  const counts = new Map<string | undefined, number>();
+  for (const warning of group) {
+    const kind = areaNotes?.get(warning);
+    const before = counts.get(kind) ?? 0;
+    counts.set(kind, before + 1);
+    (before < cap ? shown : remainder).push(warning);
+  }
+  return { shown, remainder };
+}
+
+/** The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. */
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
   areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
 ): string {
-  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-  const remainder = warnings.slice(cap);
+  const { shown, remainder } = splitAtLimits(warnings, detail, areaNotes);
   return (
-    warnings.slice(0, cap).map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
+    shown.map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
       ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
       : '')
@@ -1159,7 +1182,8 @@ function nearCountLine(near: number, nearKm: number | undefined): string {
  *
  * **Nothing that the one list showed is lost.** `sorted` is in the order of that list and a split keeps it, so a
  * warning among its first ten is among the first ten of its own group. Each group therefore has the whole
- * display limit for itself, and its own line on the rest.
+ * display limit for itself, and its own line on the rest. In the first group each of the three
+ * kinds has that limit for itself (`splitAtLimits`).
  *
  * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
  * `allRead` as in `nearCoverageNote`; it changes a text only together with one of the other two.
@@ -1250,7 +1274,7 @@ interface MetNorwayParts {
  * a wrong comparison shows a warning twice and never hides one.
  *
  * With `nearKm` a warning that is drawn whole and at most that far from the point stands with those over it, in one
- * order and under one limit, as in `pointGroups`. It takes the ✅ away too, also when it lies outside the box of the
+ * order and with a limit of their own, as in `pointGroups`. It takes the ✅ away too, also when it lies outside the box of the
  * mainland: a ✅ never stands above a warning for the point.
  *
  * **Contract.** A list that failed, came late, was cut or is old says so and takes the ✅ away. It is no error
@@ -1306,9 +1330,8 @@ function metNorwayParts(
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`;
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
-      const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const remainder = forPoint.slice(cap);
-      onlyHere += forPoint.slice(0, cap).map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
+      const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
+      onlyHere += shown.map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
       onlyHere += remainder.length > 0
         ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
         : '';
