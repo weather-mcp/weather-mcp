@@ -211,8 +211,8 @@ export interface MeteoAlarmCountryFeed {
   readsOutlines?: true;
   /**
    * How far beside a drawn area, in kilometres, a point still counts as "for your point". Set it only with
-   * `readsOutlines`. Its presence puts the warnings for the point first in the answer. Norway has none: there
-   * the reading of MET Norway's own list does that, with no margin.
+   * `readsOutlines`. Its presence puts the warnings for the point first in the answer. In Norway the margin holds
+   * for MET Norway's own list too, and without that list the answer stays at country level.
    */
   nearKm?: number;
 }
