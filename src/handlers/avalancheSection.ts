@@ -7,21 +7,27 @@
  * never printed, and level 1 is explained as the lowest rating and not as "no danger". A failure is a stated line and
  * no error result, because the weather answer beside it stands.
  *
- * No word, colour or advice of this server is put to a level. NVE asks that nothing is left out, and heights and slope
- * directions come as codes that are not decoded here, so every rated answer says what is missing and has the link.
+ * No word, colour or advice of this server is put to a level. The slope directions and heights of a problem come here as
+ * decoded values, never as codes. What `utils/avalancheForecast.ts` could not read, code 3 and contradictions included, is
+ * "not given here", which does not claim that NVE gave nothing. NVE asks that nothing is left out, so every rated answer
+ * says what is missing and has the link. It also says that other slopes can be dangerous, because a bulletin can warn in
+ * its text of slopes that are not in the code (Finnmarkskysten, 2026-04-10).
  *
  * A main text, an advice or a name is one line; the Norwegian prose stands in a fence. A list line whose text could
  * open a block of its own gets a word of ours in front (G203). Each list has an empty line before and after it, because a
  * label right below an item is read as part of that item.
  */
 
+import { defaultUnitPreferences, type DistanceUnit } from '../config/units.js';
 import { AvalancheForecastError, type AvalancheFailureReason, type AvalancheForecast } from '../services/avalancheForecast.js';
 import {
   AVALANCHE_ATTRIBUTION,
   AVALANCHE_LAST_SEASON,
   AVALANCHE_LINK,
   type AvalancheDay,
+  type AvalancheProblem,
   type AvalancheRegion,
+  type ProblemHeights,
   type RatedDay,
   type Shortened
 } from '../utils/avalancheForecast.js';
@@ -64,9 +70,52 @@ function withList(before: string, label: string, word: string, { items, leftOut 
   return `${spaced(before)}**${label}:**\n${lines}${rest}\n`;
 }
 
+const NOT_GIVEN = 'not given here';
+const ALL_SLOPES = 8;
+const NUMBER = new Intl.NumberFormat('en-US');
+
+/** To 100 ft, so that the zone never gets smaller: a lower limit goes down, an upper limit up. By the exact foot, 0.3048 m. */
+const lowerFeet = (metres: number): string => NUMBER.format(Math.floor(metres * 100 / 3048) * 100);
+const upperFeet = (metres: number): string => NUMBER.format(Math.ceil(metres * 100 / 3048) * 100);
+
+/** Metres as published, with feet after them where the server's distances are in miles. */
+function heightsText({ from, to }: ProblemHeights, distance: DistanceUnit): string {
+  const feet = (text: string): string => (distance === 'mi' ? ` (about ${text} ft)` : '');
+  if (from !== undefined && to !== undefined) {
+    return `between ${NUMBER.format(from)} and ${NUMBER.format(to)} m${feet(`${lowerFeet(from)} to ${upperFeet(to)}`)}`;
+  }
+  if (to !== undefined) {
+    return `below ${NUMBER.format(to)} m${feet(upperFeet(to))}`;
+  }
+  if (from === undefined) {
+    return NOT_GIVEN;
+  }
+  return from === 0 ? 'all heights (above 0 m)' : `above ${NUMBER.format(from)} m${feet(lowerFeet(from))}`;
+}
+
+function problemLine({ name, text, slopes, heights = {} }: AvalancheProblem, distance: DistanceUnit): string {
+  const said = [name, text].filter(Boolean).join(': ');
+  const facing = slopes === undefined ? NOT_GIVEN : slopes.length === ALL_SLOPES ? 'all directions' : slopes.join(', ');
+  return `${said}${/[.!?]$/.test(said) ? '' : '.'} Slopes facing: ${facing}. Heights: ${heightsText(heights, distance)}.`;
+}
+
+/** What the closing line says of the parts that are not shown, over all problems of all days that are. */
+function notShownText(days: readonly AvalancheDay[], detail: Detail): string {
+  if (detail === 'summary') {
+    return ' (only the levels).';
+  }
+  const lists = days.flatMap(day => (day.state === 'rated' ? [day.problems] : []));
+  const problems = lists.flatMap(({ items }) => items);
+  if (!problems.some(({ slopes, heights }) => slopes ?? heights)) {
+    return ' (heights and slope directions are missing).';
+  }
+  const whole = lists.every(({ leftOut }) => leftOut === 0) && problems.every(({ slopes, heights }) => slopes && heights);
+  return `${whole ? '' : ' (some heights or slope directions are missing)'}. The heights and slope directions are where NVE sees each problem, and other slopes can be dangerous too.`;
+}
+
 const levelText = ({ level, levelName }: RatedDay): string => levelName ?? String(level);
 
-function ratedBlock(day: RatedDay, name: string, detail: Detail): string {
+function ratedBlock(day: RatedDay, name: string, detail: Detail, distance: DistanceUnit): string {
   let output = `**${name}, ${day.date}: ${levelText(day)}**${day.outlook ? ' (short outlook)' : ''}\n`;
   if (day.mayBeHigher) {
     output += '*Another entry for this day could not be read, so the level may be higher.*\n';
@@ -77,7 +126,7 @@ function ratedBlock(day: RatedDay, name: string, detail: Detail): string {
   output += field('Emergency note', day.emergency);
   output += field('Main message', day.mainText);
   output = withList(output, 'Avalanche problems', 'Problem', {
-    items: day.problems.items.map(({ name: problem, text }) => [problem, text].filter(Boolean).join(': ')),
+    items: day.problems.items.map(problem => problemLine(problem, distance)),
     leftOut: day.problems.leftOut
   });
   output = withList(output, "NVE's advice", 'Advice', day.advice);
@@ -135,10 +184,11 @@ function topLine(region: AvalancheRegion, days: readonly AvalancheDay[]): string
   return `**Avalanche danger (NVE), ${regionName(region)}:** ${parts.join(', ')}. Details below.\n\n`;
 }
 
-/** The parts of the answer for the settled read: its value, or its error. */
+/** The parts of the answer for the settled read: its value, or its error. `distance` decides only on the feet. */
 export function avalancheParts(
   outcome: { ok: true; value: AvalancheForecast } | { ok: false; error: unknown },
-  detail: Detail
+  detail: Detail,
+  distance: DistanceUnit = defaultUnitPreferences.distance
 ): AvalancheParts {
   if (!outcome.ok) {
     return { topLine: '', section: HEADING + unreadLine(reasonOf(outcome.error)), footer: '', allClear: 'unread' };
@@ -165,12 +215,12 @@ export function avalancheParts(
     section += `**Region:** ${regionName(region)}. The level is for the whole region, not for your exact point or for one slope.\n\n`;
   }
   section += today.state === 'rated'
-    ? ratedBlock(today, DAY_NAMES[0], detail)
+    ? ratedBlock(today, DAY_NAMES[0], detail, distance)
     : today.state === 'none' ? notRatedLine(region) : unreadLine('unreadable answer');
   later.forEach((day, index) => {
     const name = DAY_NAMES[index + 1];
     if (day.state === 'rated') {
-      section += ratedBlock(day, name, detail);
+      section += ratedBlock(day, name, detail, distance);
     } else if (day.state === 'none') {
       section += index === 0 && today.state === 'rated'
         ? `**${name}, ${day.date}:** no rating published. This does not mean that there is no danger.\n\n`
@@ -181,8 +231,8 @@ export function avalancheParts(
   });
   if (anyRated) {
     section +=
-      `*NVE's scale runs from 1 Low to 5. Level 1 is the lowest rating, not "no danger". Not all of NVE's bulletin is shown here ` +
-      `(${detail === 'summary' ? 'only the levels' : 'heights and slope directions are missing'}). The whole bulletin: ${AVALANCHE_LINK}*\n\n`;
+      `*NVE's scale runs from 1 Low to 5. Level 1 is the lowest rating, not "no danger". Not all of NVE's bulletin is shown here` +
+      `${notShownText(days, detail)} The whole bulletin: ${AVALANCHE_LINK}*\n\n`;
   }
 
   return {

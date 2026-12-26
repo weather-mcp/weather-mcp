@@ -3,7 +3,8 @@
  * recorded rows. Four of them say that they are no all-clear, and none has a ✅.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { DistanceUnit } from '../../src/config/units.js';
 import { avalancheParts, type AvalancheParts } from '../../src/handlers/avalancheSection.js';
 import { AvalancheForecastError, type AvalancheFailureReason } from '../../src/services/avalancheForecast.js';
 import { readDays, readRegions, type AvalancheRegion } from '../../src/utils/avalancheForecast.js';
@@ -24,6 +25,10 @@ const FOOTER =
   '*Avalanche danger: Varsler fra Snøskredvarslingen i Norge og www.varsom.no (NVE; NLOD, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/no/deed.no). Texts as published, not all fields shown.*\n';
 const closing = (what: string): string =>
   `*NVE's scale runs from 1 Low to 5. Level 1 is the lowest rating, not "no danger". Not all of NVE's bulletin is shown here (${what}). The whole bulletin: ${LINK}*\n\n`;
+/** The closing line when at least one slope direction or height is shown. */
+const closingShown = (what = ''): string =>
+  `*NVE's scale runs from 1 Low to 5. Level 1 is the lowest rating, not "no danger". Not all of NVE's bulletin is shown here${what}. The heights and slope directions are where NVE sees each problem, and other slopes can be dangerous too. The whole bulletin: ${LINK}*\n\n`;
+const SOME = ' (some heights or slope directions are missing)';
 const regionLine = (name: string): string =>
   `**Region:** ${name}. The level is for the whole region, not for your exact point or for one slope.\n\n`;
 const NO_RATING_A =
@@ -34,8 +39,10 @@ const unread = (reason: string): string =>
   `⚠️ **NVE's avalanche forecast could not be read (${reason}), so a warning may be in force. This is not an all-clear.** Look here: ${LINK}\n\n`;
 const HEADING = '## Avalanche danger (NVE)\n\n';
 
-function parts(region: AvalancheRegion, rows: NveRow[], detail: Detail = 'standard', dates: readonly string[] = DECEMBER): AvalancheParts {
-  return avalancheParts({ ok: true, value: { state: 'region', region, days: readDays(rows, region.id, dates)! } }, detail);
+function parts(
+  region: AvalancheRegion, rows: NveRow[], detail: Detail = 'standard', dates: readonly string[] = DECEMBER, distance?: DistanceUnit
+): AvalancheParts {
+  return avalancheParts({ ok: true, value: { state: 'region', region, days: readDays(rows, region.id, dates)! } }, detail, distance);
 }
 /** Rows with some of them changed, by index. */
 const edit = (rows: NveRow[], changes: Record<number, NveRow>): NveRow[] => rows.map((row, at) => ({ ...row, ...changes[at] }));
@@ -45,8 +52,8 @@ const TODAY_LINES = `**Today, 2026-12-26: 3 Considerable**
 **Main message:** Avoid wind-loaded areas where fresh wind slabs are accumulating. Persistent weak layers are present in the snowpack.
 
 **Avalanche problems:**
-- Wind drifted snow (slab avalanches): You can easily trigger avalanches on some steep slopes. Avalanches can get large enough to bury or even kill you (size 2).
-- Persistent weak layer (slab avalanches): You can easily trigger avalanches on a few steep slopes. Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible.
+- Wind drifted snow (slab avalanches): You can easily trigger avalanches on some steep slopes. Avalanches can get large enough to bury or even kill you (size 2). Slopes facing: N, S, SW, W, NW. Heights: all heights (above 0 m).
+- Persistent weak layer (slab avalanches): You can easily trigger avalanches on a few steep slopes. Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible. Slopes facing: N, S, SW, W, NW. Heights: all heights (above 0 m).
 
 **NVE's advice:**
 - Avoid terrain steeper than 30 degrees and runout zones. Remote triggering of avalanches is possible.
@@ -66,7 +73,7 @@ describe('a rated region', () => {
   it('standard', () => {
     expect(parts(LAND, rows())).toEqual({
       topLine: TOP,
-      section: `${HEADING}${regionLine('Nordenskiöld Land')}${TODAY_LINES}${PUBLISHED}\n${TOMORROW_BLOCK}${closing('heights and slope directions are missing')}`,
+      section: `${HEADING}${regionLine('Nordenskiöld Land')}${TODAY_LINES}${PUBLISHED}\n${TOMORROW_BLOCK}${closingShown()}`,
       footer: FOOTER,
       allClear: 'rated'
     });
@@ -106,7 +113,7 @@ ${today.SnowSurface as string}
 ${today.CurrentWeaklayers as string}
 \`\`\`
 
-${TOMORROW_BLOCK}${closing('heights and slope directions are missing')}`
+${TOMORROW_BLOCK}${closingShown()}`
     );
     const { section } = parts(LAND, edit(rows(), { 0: { LatestAvalancheActivity: 'Skred.', LatestObservations: 'Lite snø.' } }), 'full');
     expect(section).toContain('\n**Latest avalanche activity (in Norwegian):**\n```\nSkred.\n```\n\n**Latest observations (in Norwegian):**\n```\nLite snø.\n```\n');
@@ -153,7 +160,7 @@ ${TOMORROW_BLOCK}${closing('heights and slope directions are missing')}`
       AvalancheAdvices: many({ Text: 'Take care.' }).slice(1),
       MountainWeather: { MeasurementTexts: many({ Text: 'Rain.' }) }
     } }), 'full');
-    expect(section).toContain('- Wet snow\n\n*2 more entries are not shown here.*\n\n**NVE');
+    expect(section).toContain('- Wet snow. Slopes facing: not given here. Heights: not given here.\n\n*2 more entries are not shown here.*\n\n**NVE');
     expect(section).toContain('- Take care.\n\n*1 more entry is not shown here.*\n\n**Mountain');
     expect(section).toContain('- Rain.\n\n*2 more entries are not shown here.*\n\n**Published');
   });
@@ -296,9 +303,182 @@ describe('text that would break the layout', () => {
       AvalancheProblems: [{ AvalancheProblemTypeName: '# x' }], AvalancheAdvices: [{ Text: '1. y' }, { Text: '1.5 m' }],
       MountainWeather: { MeasurementTexts: [{ Text: '- z' }, { Text: '-3 °C' }] }
     } }), 'full');
-    expect(section).toContain('- Problem: # x\n');
+    expect(section).toContain('- Problem: # x. Slopes facing: not given here. Heights: not given here.\n');
     expect(section).toContain('- Advice: 1. y\n- 1.5 m\n');
     expect(section).toContain('- Weather: - z\n- -3 °C\n');
     expect(section).toContain('**Region:** NVE region 3003. ');
+  });
+});
+
+describe('the slope directions and heights of a problem', () => {
+  const NAME = 'AvalancheProblemTypeName';
+  const TEXT = 'TriggerSenitivityPropagationDestuctiveSizeText';
+  const CODES = { ValidExpositions: '11110001', ExposedHeightFill: 1, ExposedHeight1: 400, ExposedHeight2: 400 };
+  const WET: NveRow = { [NAME]: 'Wet snow', [TEXT]: 'Take care.', ...CODES };
+  const NO_CODES: NveRow = { [NAME]: 'Wet snow', [TEXT]: 'Take care.' };
+  const NO_HEIGHT: NveRow = { ...WET, ExposedHeightFill: 0 };
+  const NO_SLOPE: NveRow = { ...WET, ValidExpositions: '00000000' };
+
+  /** The section with these problems for today, and for tomorrow when given. */
+  const withProblems = (today: unknown, tomorrow: unknown = [], detail: Detail = 'standard', distance?: DistanceUnit): string =>
+    parts(LAND, edit(recordedNve().nordenskioldLand, { 0: { AvalancheProblems: today }, 1: { AvalancheProblems: tomorrow } }), detail, DECEMBER, distance).section;
+  /** The whole list line of the one problem. */
+  const lineOf = (problem: NveRow, distance?: DistanceUnit): string =>
+    /\*\*Avalanche problems:\*\*\n(.*)\n\n/.exec(withProblems([problem], [], 'standard', distance))![1];
+  const heightLine = (fill: unknown, upper: unknown, lower: unknown, distance?: DistanceUnit): string =>
+    lineOf({ ...WET, ExposedHeightFill: fill, ExposedHeight1: upper, ExposedHeight2: lower }, distance);
+
+  it.each<[unknown, unknown, unknown, string, string]>([
+    [1, 400, 400, 'above 400 m (about 1,300 ft)', 'above 400 m'],
+    [1, 1200, 0, 'above 1,200 m (about 3,900 ft)', 'above 1,200 m'],
+    [1, 0, 0, 'all heights (above 0 m)', 'all heights (above 0 m)'],
+    [2, 400, 0, 'below 400 m (about 1,400 ft)', 'below 400 m'],
+    [2, 1200, 0, 'below 1,200 m (about 4,000 ft)', 'below 1,200 m'],
+    [4, 1900, 1500, 'between 1,500 and 1,900 m (about 4,900 to 6,300 ft)', 'between 1,500 and 1,900 m'],
+    [4, 400, 0, 'between 0 and 400 m (about 0 to 1,400 ft)', 'between 0 and 400 m'],
+    [0, 0, 0, 'not given here', 'not given here'],
+    [3, 1500, 1000, 'not given here', 'not given here'],
+    [4, 1100, 1100, 'not given here', 'not given here'],
+    [2, 0, 0, 'not given here', 'not given here'],
+    [1, 800, 200, 'not given here', 'not given here'],
+    [2, 800, 200, 'not given here', 'not given here'],
+    [9, 400, 400, 'not given here', 'not given here'],
+    [undefined, undefined, undefined, 'not given here', 'not given here']
+  ])('code %j with %j and %j', (fill, upper, lower, miles, kilometres) => {
+    const line = (heights: string): string => `- Wet snow: Take care. Slopes facing: N, NE, E, SE, NW. Heights: ${heights}.`;
+    expect(heightLine(fill, upper, lower, 'mi')).toBe(line(miles));
+    expect(heightLine(fill, upper, lower, 'km')).toBe(line(kilometres));
+    // The server's own setting, which is miles in the tests.
+    expect(heightLine(fill, upper, lower)).toBe(line(miles));
+  });
+
+  it.each([
+    ['11111111', 'all directions'], ['01000000', 'NE'], ['01111111', 'NE, E, SE, S, SW, W, NW'], ['00000000', 'not given here'], [undefined, 'not given here']
+  ])('the directions %j', (ValidExpositions, facing) => {
+    expect(lineOf({ ...WET, ValidExpositions })).toBe(`- Wet snow: Take care. Slopes facing: ${facing}. Heights: above 400 m (about 1,300 ft).`);
+  });
+
+  it('feet never make the zone smaller', () => {
+    const feet = (line: string): number[] => /\(about (.*) ft\)/.exec(line)![1].split(' to ').map(text => Number(text.replace(',', '')));
+    for (let metres = 100; metres <= 2500; metres += 100) {
+      const exact = metres / 0.3048;
+      const [above] = feet(heightLine(1, metres, 0, 'mi'));
+      const [below] = feet(heightLine(2, metres, 0, 'mi'));
+      expect(above).toBeLessThanOrEqual(exact);
+      expect(above).toBeGreaterThan(exact - 100);
+      expect(below).toBeGreaterThanOrEqual(exact);
+      expect(below).toBeLessThan(exact + 100);
+      if (metres > 100) {
+        expect(feet(heightLine(4, metres, 100, 'mi'))).toEqual([300, below]);
+        expect(feet(heightLine(4, 2500, metres - 100, 'mi'))[0]).toBeLessThanOrEqual((metres - 100) / 0.3048);
+      }
+    }
+  });
+
+  // 762, 1,524 and 2,286 m are 2,500, 5,000 and 7,500 ft exactly.
+  it.each([
+    [761, '761', '2,500'], [762, '762', '2,500'], [763, '763', '2,600'], [1524, '1,524', '5,000'], [2286, '2,286', '7,500']
+  ])('an upper limit of %i m at or beside a whole step of feet', (metres, shown, feet) => {
+    expect(heightLine(2, metres, 0, 'mi')).toContain(` Heights: below ${shown} m (about ${feet} ft).`);
+    expect(heightLine(4, metres, 400, 'mi')).toContain(` Heights: between 400 and ${shown} m (about 1,300 to ${feet} ft).`);
+  });
+
+  describe('the distance unit on each day', () => {
+    const start = '- Wet snow: Take care. Slopes facing: N, NE, E, SE, NW. Heights: ';
+    const problemLines = (section: string): string[] => section.split('\n').filter(line => line.startsWith('- Wet snow'));
+    const LOWER: NveRow = { ...WET, ExposedHeightFill: 2 };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    it('is the one that is given, today and tomorrow', () => {
+      expect(problemLines(withProblems([WET], [LOWER], 'standard', 'km'))).toEqual([`${start}above 400 m.`, `${start}below 400 m.`]);
+      expect(problemLines(withProblems([WET], [LOWER], 'standard', 'mi')))
+        .toEqual([`${start}above 400 m (about 1,300 ft).`, `${start}below 400 m (about 1,400 ft).`]);
+    });
+
+    it("is the server's setting when none is given", async () => {
+      vi.stubEnv('WEATHER_UNITS', 'metric');
+      vi.resetModules();
+      const metric = await import('../../src/handlers/avalancheSection.js');
+      const rows = edit(recordedNve().nordenskioldLand, { 0: { AvalancheProblems: [WET] }, 1: { AvalancheProblems: [LOWER] } });
+      const { section } = metric.avalancheParts(
+        { ok: true, value: { state: 'region', region: LAND, days: readDays(rows, LAND.id, DECEMBER)! } }, 'standard'
+      );
+      expect(problemLines(section)).toEqual([`${start}above 400 m.`, `${start}below 400 m.`]);
+    });
+  });
+
+  it.each([
+    [{ [NAME]: 'Wet snow' }, 'Wet snow.'],
+    [{ [TEXT]: 'Be careful' }, 'Be careful.'],
+    [{ [NAME]: 'Wet snow', [TEXT]: 'Dangerous close to terrain traps. (size 1)' }, 'Wet snow: Dangerous close to terrain traps. (size 1).'],
+    [{ [NAME]: 'Wet snow', [TEXT]: 'Stop.' }, 'Wet snow: Stop.'],
+    [{ [NAME]: 'Wet snow', [TEXT]: 'Stop!' }, 'Wet snow: Stop!'],
+    [{ [NAME]: 'Wet snow', [TEXT]: 'Stop?' }, 'Wet snow: Stop?'],
+    // With our full stop and the words after it, a bare number would open a numbered list.
+    [{ [NAME]: '1' }, 'Problem: 1.'],
+    [{ [NAME]: '```' }, 'Problem: ```.'],
+    [{ [NAME]: '# x' }, 'Problem: # x.'],
+    [{ [NAME]: '#' }, '#.'],
+    [{ [NAME]: '-' }, '-.']
+  ])('one full stop, and a word of ours where the whole line needs it: %j', (problem, start) => {
+    expect(lineOf({ ...CODES, ...problem })).toBe(`- ${start} Slopes facing: N, NE, E, SE, NW. Heights: above 400 m (about 1,300 ft).`);
+  });
+
+  it("Tromsø's recorded text, which ends in a bracket", () => {
+    expect(parts(TROMSO, recordedNve().tromso).section).toContain(
+      ' Can be dangerous close to terrain traps. (size 1). Slopes facing: N, NE, E, SE, NW. Heights: above 500 m (about 1,600 ft).\n'
+    );
+  });
+
+  describe('the closing line', () => {
+    const NONE = closing('heights and slope directions are missing');
+    it.each<[string, unknown, unknown, string]>([
+      ['all', [WET, WET], [WET], closingShown()],
+      ['a height is missing', [WET, NO_HEIGHT], [WET], closingShown(SOME)],
+      ['a direction is missing', [WET, NO_SLOPE], [WET], closingShown(SOME)],
+      ['only a height is shown', [NO_SLOPE], [], closingShown(SOME)],
+      ['only a direction is shown', [NO_HEIGHT], [], closingShown(SOME)],
+      ['the first problem has nothing', [NO_CODES, WET], [], closingShown(SOME)],
+      ['one problem is left out', [WET, {}], [], closingShown(SOME)],
+      ['the bad one is on the second day', [WET], [NO_HEIGHT], closingShown(SOME)],
+      ['one is left out on the second day', [WET], 'x', closingShown(SOME)],
+      ['only the second day has a problem', [], [WET], closingShown()],
+      ['no usable code', [NO_CODES, NO_CODES], [], NONE],
+      ['no problem', [], null, NONE],
+      ['only one that is left out', 'x', [], NONE]
+    ])('%s', (_, today, tomorrow, expected) => {
+      for (const detail of ['standard', 'full'] as const) {
+        const section = withProblems(today, tomorrow, detail);
+        expect(section.slice(section.indexOf("*NVE's scale"))).toBe(expected);
+      }
+      expect(withProblems(today, tomorrow, 'summary')).toBe(withProblems([], [], 'summary'));
+    });
+
+    it('a short outlook alone', () => {
+      const rows = edit(recordedNve().nordenskioldLand, { 0: { DangerLevel: '0', RegId: 0, AvalancheProblems: [WET] } });
+      expect(parts(LAND, rows).section.endsWith(NONE)).toBe(true);
+    });
+  });
+
+  it('the codes touch neither the line at the top, nor the credit, nor the all-clear, and nothing at summary', () => {
+    const { nordenskioldLand, tromso, jotunheimen, svalbardVestApril } = recordedNve();
+    const stripped = (rows: NveRow[]): NveRow[] => rows.map(row => ({
+      ...row, AvalancheProblems: (row.AvalancheProblems as NveRow[] | null)?.map(problem => ({ [NAME]: problem[NAME], [TEXT]: problem[TEXT] }))
+    }));
+    for (const [region, rows, dates] of [
+      [LAND, nordenskioldLand, DECEMBER], [TROMSO, tromso, DECEMBER],
+      [{ id: 3028, name: 'Jotunheimen', type: 'A' }, jotunheimen, DECEMBER], [VEST, svalbardVestApril, APRIL]
+    ] as Array<[AvalancheRegion, NveRow[], readonly string[]]>) {
+      for (const detail of DETAILS) {
+        const [{ section, ...rest }, { section: bare, ...bareRest }] = [parts(region, rows, detail, dates), parts(region, stripped(rows), detail, dates)];
+        expect(rest).toEqual(bareRest);
+        expect(rest.allClear).toBe('rated');
+        expect(section === bare).toBe(detail === 'summary');
+      }
+    }
   });
 });

@@ -4,7 +4,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { osloDates, readDays, readRegions, regionAt, type AvalancheDay, type AvalancheRegionList } from '../../src/utils/avalancheForecast.js';
+import {
+  osloDates, readDays, readRegions, regionAt,
+  type AvalancheDay, type AvalancheProblem, type AvalancheRegionList, type RatedDay
+} from '../../src/utils/avalancheForecast.js';
 import {
   APRIL, DECEMBER, LONGYEARBYEN, NY_ALESUND, OSLO, TROMSO, nveRegion, recordedNve, type NveRow
 } from '../helpers/avalancheFixture.js';
@@ -150,11 +153,15 @@ describe('the days', () => {
         items: [
           {
             name: 'Wind drifted snow (slab avalanches)',
-            text: 'You can easily trigger avalanches on some steep slopes. Avalanches can get large enough to bury or even kill you (size 2).'
+            text: 'You can easily trigger avalanches on some steep slopes. Avalanches can get large enough to bury or even kill you (size 2).',
+            slopes: ['N', 'S', 'SW', 'W', 'NW'],
+            heights: { from: 0 }
           },
           {
             name: 'Persistent weak layer (slab avalanches)',
-            text: 'You can easily trigger avalanches on a few steep slopes. Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible.'
+            text: 'You can easily trigger avalanches on a few steep slopes. Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible.',
+            slopes: ['N', 'S', 'SW', 'W', 'NW'],
+            heights: { from: 0 }
           }
         ],
         leftOut: 0
@@ -300,6 +307,88 @@ describe('the days', () => {
     });
     expect(day.state === 'rated' && day.problems.items).toHaveLength(9);
     expect(days(changed(0, { AvalancheProblems: 'x' }))?.[0]).toMatchObject({ problems: { items: [], leftOut: 1 } });
+  });
+});
+
+describe('the slope directions and heights of a problem', () => {
+  const PROBLEM = { AvalancheProblemTypeName: 'Wet snow', TriggerSenitivityPropagationDestuctiveSizeText: 'Take care.' };
+  const GOOD = { ValidExpositions: '11110001', ExposedHeightFill: 1, ExposedHeight1: 400, ExposedHeight2: 400 };
+  const problemsOf = (AvalancheProblems: unknown): RatedDay['problems'] => {
+    const day = days(changed(0, { AvalancheProblems }))![0];
+    if (day.state !== 'rated') throw new Error('not rated');
+    return day.problems;
+  };
+  const read = (codes: object): AvalancheProblem => problemsOf([{ ...PROBLEM, ...GOOD, ...codes }]).items[0];
+  const heights = (ExposedHeightFill: unknown, ExposedHeight1: unknown, ExposedHeight2: unknown): AvalancheProblem =>
+    read({ ExposedHeightFill, ExposedHeight1, ExposedHeight2 });
+
+  it.each([
+    ['10000000', ['N']], ['01000000', ['NE']], ['00100000', ['E']], ['00010000', ['SE']],
+    ['00001000', ['S']], ['00000100', ['SW']], ['00000010', ['W']], ['00000001', ['NW']],
+    ['11110001', ['N', 'NE', 'E', 'SE', 'NW']],
+    ['11111111', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']]
+  ])('the directions %s', (ValidExpositions, slopes) => {
+    expect(read({ ValidExpositions })).toEqual({ name: 'Wet snow', text: 'Take care.', slopes, heights: { from: 400 } });
+  });
+
+  it.each([
+    ['00000000'], ['1111'], ['111100010'], ['1111000x'], [11110001], [null], [undefined], [''], ['11110001\n'], [' 11110001'], [['11110001']]
+  ])('the directions %j are not given, and the heights stay', ValidExpositions => {
+    const problem = read({ ValidExpositions });
+    expect(problem).not.toHaveProperty('slopes');
+    expect(problem).toEqual({ name: 'Wet snow', text: 'Take care.', heights: { from: 400 } });
+  });
+
+  // Fill code, height 1, height 2, as NVE published them.
+  it.each<[string, number, number, number, object | undefined]>([
+    ['Svalbard vest, 2026-04-15', 1, 400, 400, { from: 400 }],
+    ['Nordenskiöld Land, 2018-02-04', 1, 200, 0, { from: 200 }],
+    ['Jotunheimen, 2026-12-26', 1, 1200, 1200, { from: 1200 }],
+    ['Nordenskiöld Land, 2026-12-26', 1, 0, 0, { from: 0 }],
+    ['Svalbard vest, 2026-04-15', 2, 400, 0, { to: 400 }],
+    ['Nord-Troms, 2020-04-19', 2, 900, 900, { to: 900 }],
+    ['Jotunheimen, 2026-05-24', 4, 1900, 1500, { from: 1500, to: 1900 }],
+    ['Heiane, 2025-01-15', 0, 0, 0, undefined],
+    ['Indre Fjordane, 2024-03-13', 3, 1500, 1000, undefined],
+    ['Sunnmøre, 2020-04-16', 4, 1100, 1100, undefined],
+    ['Nord-Troms, 2022-03-21', 1, 800, 400, undefined],
+    ['Svartisen, 2026-04-22', 2, 800, 200, undefined],
+    ['made up', 1, 1200, 0, { from: 1200 }],
+    ['made up', 1, 800, 200, undefined],
+    ['made up', 2, 0, 0, undefined],
+    ['made up', 4, 400, 0, { from: 0, to: 400 }],
+    ['made up, the highest that is read', 1, 2500, 2500, { from: 2500 }]
+  ])('%s: code %i with %i and %i', (_, fill, upper, lower, expected) => {
+    const problem = heights(fill, upper, lower);
+    expect(problem.heights).toEqual(expected);
+    expect('heights' in problem).toBe(expected !== undefined);
+    expect(problem.slopes).toEqual(['N', 'NE', 'E', 'SE', 'NW']);
+  });
+
+  it.each<[unknown, unknown, unknown]>([
+    [3, 400, 400], [3, 400, 0], [5, 400, 400], [-1, 400, 400], ['1', 400, 400], [null, 400, 400], [undefined, 400, 400], [true, 400, 400],
+    [1, -100, -100], [1, 2501, 2501], [1, 2600, 0], [1, 450.5, 450.5], [1, '400', 0], [1, null, 0], [1, undefined, 0],
+    [1, 400, '400'], [1, 400, '0'], [1, 400, null], [1, 400, undefined],
+    [2, -100, 0], [2, 2600, 0], [2, 450.5, 0], [2, '400', 0], [2, 400, null],
+    [4, 400, -100], [4, 2600, 400], [4, 800.5, 400], [4, 800, 400.5], [4, '800', 400], [4, 800, '400'], [4, null, null],
+    // The second height over the first.
+    [1, 0, 400], [1, 400, 800], [2, 400, 800], [4, 400, 800]
+  ])('code %j with %j and %j is not given, and the directions stay', (fill, upper, lower) => {
+    const problem = heights(fill, upper, lower);
+    expect(problem).not.toHaveProperty('heights');
+    expect(problem).toEqual({ name: 'Wet snow', text: 'Take care.', slopes: ['N', 'NE', 'E', 'SE', 'NW'] });
+  });
+
+  it('four bad codes leave the problem, its text, the count, the level and the state', () => {
+    const bad = { ValidExpositions: 'x', ExposedHeightFill: 9, ExposedHeight1: 'x', ExposedHeight2: null };
+    const [good, day] = [GOOD, bad].map(codes => days(changed(0, { AvalancheProblems: [{ ...PROBLEM, ...codes }, PROBLEM] }))![0]);
+    const plain = { name: 'Wet snow', text: 'Take care.' };
+    expect(day).toMatchObject({ state: 'rated', level: 3, levelName: '3 Considerable', mayBeHigher: false });
+    expect(day).toEqual({ ...good, problems: { items: [plain, plain], leftOut: 0 } });
+  });
+
+  it('good codes do not rescue a problem with neither name nor text', () => {
+    expect(problemsOf([GOOD, { ...PROBLEM, ...GOOD }])).toMatchObject({ items: [{ name: 'Wet snow' }], leftOut: 1 });
   });
 });
 

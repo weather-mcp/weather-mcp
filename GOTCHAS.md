@@ -9051,6 +9051,8 @@ prefix removed. Evidence: 2026-12-05, plan-swpc-event-cancellation, `1b5d2ac7`.
 **Status:** active. Related: [G116] (no escaping inside code), [G188] (write the control class as
 escapes).
 
+**Test the finished list item, not the upstream text.** Our own full stop turned a harmless `1` into `1. Slopes…`, a numbered list (2026-12-26, avalanche-heights).
+
 ---
 
 ## G204 — Formatting a rejected value can throw on a JSON object, so the refusal never names the allowed values
@@ -12772,6 +12774,47 @@ Dominican Republic was not.
 **Evidence:** 2026-12-26, smoke-forecasts: plan review `codex-R1`.
 
 **Status:** active.
+
+---
+
+## G386 — NVE's height codes: `ExposedHeight1` is the upper height, and code 3 is not safe to read
+
+**Trigger:** reading `ExposedHeightFill`, `ExposedHeight1` or `ExposedHeight2` from NVE's avalanche forecast.
+
+**Rule:** code 1 is above H1, 2 is below H1, 4 is between H2 and H1. With 1 and 2, H2 is 0 or a leftover equal to H1; any other
+H2 contradicts the code, so no height is shown. Code 3 is not decoded. A bad code never drops the problem, only its height.
+
+**Why:** code 3 is documented as "above H1 and below H2", but the bulletin of Indre Fjordane for 2024-03-13 used it for the band between.
+It is 2 of 6,270 problems, winters 2018 to 2026.
+
+**Verify:** `tests/unit/avalanche-forecast.test.ts` and `tests/unit/avalanche-section.test.ts`. Related: [G298], [G382].
+
+---
+
+## G387 — An approximate factor before a ceiling can add a whole step at an exact limit
+
+**Trigger:** converting a unit and then rounding up or down to a step.
+
+**Rule:** use the exact ratio (`metres * 100 / 3048`), not a rounded factor (`metres * 3.28084`).
+
+**Why:** 762 m is exactly 2,500 ft. The rounded factor gives 2,500.00008, and a ceiling to the next hundred printed 2,600 ft.
+
+**Verify:** the rows for 762, 1,524 and 2,286 m in `tests/unit/avalanche-section.test.ts`.
+
+---
+
+## G388 — A script with relative paths edits whatever checkout the shell is in
+
+**Trigger:** a script that edits files of a second clone or worktree.
+
+**Rule:** give it the clone as an absolute path, and let it stop when that path is not there.
+
+**Why:** a shell can go back to its first directory between two commands. On 2026-12-26 a documentation script for a clone edited four files
+of the primary checkout. Nothing was committed, because the primary has to be clean before each push.
+
+**Verify:** `git status --short` in every checkout that the script must not touch.
+
+---
 
 ## Graveyard
 

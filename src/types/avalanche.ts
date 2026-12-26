@@ -48,4 +48,12 @@ export interface NveProblem {
   AvalancheProblemTypeName?: unknown;
   /** The name is spelt this way by NVE. */
   TriggerSenitivityPropagationDestuctiveSizeText?: unknown;
+  /** Slope directions: eight characters of 0 and 1, clockwise from north. "11110001" is N, NE, E, SE and NW. */
+  ValidExpositions?: unknown;
+  /** The upper height in metres, or the only one. */
+  ExposedHeight1?: unknown;
+  /** The lower height in metres with codes 3 and 4. With 1 and 2 it is 0 or a leftover. */
+  ExposedHeight2?: unknown;
+  /** 0 not given, 1 above, 2 below, 3 above the one and below the other, 4 between. */
+  ExposedHeightFill?: unknown;
 }
