@@ -24,49 +24,52 @@ search_location({
 ````markdown
 # Location Search Results
 
-**Query:** "Lake Tahoe"
-**Found:** 3 locations
+- **Query:** "Lake Tahoe"
+- **Found:** 3 locations
 
 ---
 
 ## 1. Lake Tahoe
 
-**Full Name:** Lake Tahoe, Placer County, California, United States
-**Coordinates:** 39.0885°, -120.0504°
-**Country Code:** US
-**Type:** Lake
-**Confidence:** ⚡ Medium
-**Data Source:** OpenStreetMap Nominatim
+- **Full Name:** Lake Tahoe, Placer County, California, United States
+- **Coordinates:** 39.0885°, -120.0504°
+- **Country Code:** US
+- **Type:** Lake
+- **Confidence:** ⚡ Medium
+- **Data Source:** OpenStreetMap Nominatim
 
 *To get weather for this location, use these coordinates:*
+
 *Latitude: 39.0885405, Longitude: -120.0503528*
 
 ---
 
 ## 2. Lake Tahoe
 
-**Full Name:** Lake Tahoe, Freeman Township, Clare County, Michigan, United States
-**Coordinates:** 43.9388°, -85.0404°
-**Country Code:** US
-**Type:** Lake
-**Confidence:** ⚠️ Low
-**Data Source:** OpenStreetMap Nominatim
+- **Full Name:** Lake Tahoe, Freeman Township, Clare County, Michigan, United States
+- **Coordinates:** 43.9388°, -85.0404°
+- **Country Code:** US
+- **Type:** Lake
+- **Confidence:** ⚠️ Low
+- **Data Source:** OpenStreetMap Nominatim
 
 *To get weather for this location, use these coordinates:*
+
 *Latitude: 43.9387986, Longitude: -85.0404394*
 
 ---
 
 ## 3. Lake Tahoe
 
-**Full Name:** Lake Tahoe, Duji, Mobbar, Borno State, Nigeria
-**Coordinates:** 13.0968°, 12.5604°
-**Country Code:** NG
-**Type:** Lake
-**Confidence:** ⚠️ Low
-**Data Source:** OpenStreetMap Nominatim
+- **Full Name:** Lake Tahoe, Duji, Mobbar, Borno State, Nigeria
+- **Coordinates:** 13.0968°, 12.5604°
+- **Country Code:** NG
+- **Type:** Lake
+- **Confidence:** ⚠️ Low
+- **Data Source:** OpenStreetMap Nominatim
 
 *To get weather for this location, use these coordinates:*
+
 *Latitude: 13.0967592, Longitude: 12.5603528*
 
 ---
@@ -101,12 +104,12 @@ save_location({
 ````markdown
 # Saved Location
 
-**Alias:** `cabin`
-**Name:** Lake Tahoe
-**Coordinates:** 39.0885°, -120.0504°
-**Country:** US
-**Region:** California
-**Activities:** boating, fishing, hiking
+- **Alias:** `cabin`
+- **Name:** Lake Tahoe
+- **Coordinates:** 39.0885°, -120.0504°
+- **Country:** US
+- **Region:** California
+- **Activities:** boating, fishing, hiking
 
 ---
 
@@ -148,12 +151,12 @@ list_saved_locations({})
 
 ## `cabin`
 
-**Name:** Lake Tahoe
-**Coordinates:** 39.0885°, -120.0504°
-**Country:** US
-**Region:** California
-**Activities:** boating, fishing, hiking
-**Saved:** Dec 17, 2026
+- **Name:** Lake Tahoe
+- **Coordinates:** 39.0885°, -120.0504°
+- **Country:** US
+- **Region:** California
+- **Activities:** boating, fishing, hiking
+- **Saved:** Dec 17, 2026
 
 ---
 
@@ -197,41 +200,41 @@ get_forecast({
 
 # Weather Forecast (Daily)
 
-**Location:** 39.0885, -120.0504
-**Elevation:** 6227ft
-**Timezone:** America/Los_Angeles
-**Updated:** Dec 17, 2026, 3:30 PM
-**Showing:** 4 periods
+- **Location:** 39.0885, -120.0504
+- **Elevation:** 6227ft
+- **Timezone:** America/Los_Angeles
+- **Updated:** Dec 17, 2026, 3:30 PM
+- **Showing:** 4 periods
 
 ## Tonight
-**Temperature:** 38°F
-**Precipitation Chance:** 2%
-**Wind:** 0 mph 
-**Forecast:** Mostly Clear
+- **Temperature:** 38°F
+- **Precipitation Chance:** 2%
+- **Wind:** 0 mph 
+- **Forecast:** Mostly Clear
 
 Mostly clear, with a low around 38. North wind around 0 mph.
 
 ## Friday
-**Temperature:** 55°F
-**Precipitation Chance:** 2%
-**Wind:** 0 to 5 mph W
-**Forecast:** Mostly Sunny
+- **Temperature:** 55°F
+- **Precipitation Chance:** 2%
+- **Wind:** 0 to 5 mph W
+- **Forecast:** Mostly Sunny
 
 Mostly sunny, with a high near 55. West wind 0 to 5 mph.
 
 ## Friday Night
-**Temperature:** 42°F
-**Precipitation Chance:** 0%
-**Wind:** 5 mph SW
-**Forecast:** Partly Cloudy
+- **Temperature:** 42°F
+- **Precipitation Chance:** 0%
+- **Wind:** 5 mph SW
+- **Forecast:** Partly Cloudy
 
 Partly cloudy, with a low around 42. Southwest wind around 5 mph.
 
 ## Saturday
-**Temperature:** 54°F
-**Precipitation Chance:** 0%
-**Wind:** 0 to 5 mph SW
-**Forecast:** Mostly Sunny
+- **Temperature:** 54°F
+- **Precipitation Chance:** 0%
+- **Wind:** 0 to 5 mph SW
+- **Forecast:** Mostly Sunny
 
 Mostly sunny, with a high near 54. Southwest wind 0 to 5 mph.
 
@@ -261,13 +264,13 @@ get_saved_location({
 ````markdown
 # Saved Location: `cabin`
 
-**Name:** Lake Tahoe
-**Coordinates:** 39.0885°, -120.0504°
-**Country:** US
-**Region:** California
-**County:** Placer County
-**Activities:** boating, fishing, hiking
-**Saved:** Dec 17, 2026, 10:54 PM
+- **Name:** Lake Tahoe
+- **Coordinates:** 39.0885°, -120.0504°
+- **Country:** US
+- **Region:** California
+- **County:** Placer County
+- **Activities:** boating, fishing, hiking
+- **Saved:** Dec 17, 2026, 10:54 PM
 
 ---
 

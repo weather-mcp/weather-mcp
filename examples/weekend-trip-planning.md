@@ -37,54 +37,54 @@ get_forecast({
 
 # Weather Forecast (Daily)
 
-**Location:** 35.6769, 139.7639
-**Elevation:** 89ft
-**Timezone:** Asia/Tokyo
-**Forecast Days:** 3
+- **Location:** 35.6769, 139.7639
+- **Elevation:** 89ft
+- **Timezone:** Asia/Tokyo
+- **Forecast Days:** 3
 
 ## Friday, December 18
-**Temperature:** High 61°F / Low 42°F
-**Feels Like:** High 56°F / Low 39°F
-**Sunrise:** 6:44 AM
-**Sunset:** 4:29 PM
-**Moon:** First Quarter (59% illuminated) · Rise 11:56 AM · Set none
-**Twilight:** Civil 6:16 AM / 4:58 PM · Nautical 5:44 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
-**Daylight Duration:** 9h 44m
-**Precipitation Chance:** 0%
-**Wind:** 5 mph NNW
-**Wind Gusts:** 12 mph
-**Conditions:** Overcast
-**UV Index:** 3.3
+- **Temperature:** High 61°F / Low 42°F
+- **Feels Like:** High 56°F / Low 39°F
+- **Sunrise:** 6:44 AM
+- **Sunset:** 4:29 PM
+- **Moon:** First Quarter (59% illuminated) · Rise 11:56 AM · Set none
+- **Twilight:** Civil 6:16 AM / 4:58 PM · Nautical 5:44 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
+- **Daylight Duration:** 9h 44m
+- **Precipitation Chance:** 0%
+- **Wind:** 5 mph NNW
+- **Wind Gusts:** 12 mph
+- **Conditions:** Overcast
+- **UV Index:** 3.3
 
 ## Saturday, December 19
-**Temperature:** High 54°F / Low 45°F
-**Feels Like:** High 50°F / Low 40°F
-**Sunrise:** 6:45 AM
-**Sunset:** 4:30 PM
-**Moon:** Waxing Gibbous (69% illuminated) · Rise 12:23 PM · Set 1:02 AM
-**Twilight:** Civil 6:17 AM / 4:58 PM · Nautical 5:45 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
-**Daylight Duration:** 9h 44m
-**Precipitation Chance:** 16%
-**Wind:** 5 mph N
-**Wind Gusts:** 13 mph
-**Conditions:** Overcast
-**UV Index:** 0.8
+- **Temperature:** High 54°F / Low 45°F
+- **Feels Like:** High 50°F / Low 40°F
+- **Sunrise:** 6:45 AM
+- **Sunset:** 4:30 PM
+- **Moon:** Waxing Gibbous (69% illuminated) · Rise 12:23 PM · Set 1:02 AM
+- **Twilight:** Civil 6:17 AM / 4:58 PM · Nautical 5:45 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
+- **Daylight Duration:** 9h 44m
+- **Precipitation Chance:** 16%
+- **Wind:** 5 mph N
+- **Wind Gusts:** 13 mph
+- **Conditions:** Overcast
+- **UV Index:** 0.8
 
 ## Sunday, December 20
-**Temperature:** High 45°F / Low 33°F
-**Feels Like:** High 41°F / Low 27°F
-**Sunrise:** 6:46 AM
-**Sunset:** 4:30 PM
-**Moon:** Waxing Gibbous (79% illuminated) · Rise 12:55 PM · Set 2:09 AM
-**Twilight:** Civil 6:17 AM / 4:59 PM · Nautical 5:45 AM / 5:31 PM · Astronomical 5:14 AM / 6:02 PM
-**Daylight Duration:** 9h 44m
-**Precipitation Chance:** 100%
-**Precipitation:** 0.84 in
-**Hours with Precipitation:** 11
-**Wind:** 8 mph N
-**Wind Gusts:** 28 mph
-**Conditions:** Moderate rain
-**UV Index:** 0.7
+- **Temperature:** High 45°F / Low 33°F
+- **Feels Like:** High 41°F / Low 27°F
+- **Sunrise:** 6:46 AM
+- **Sunset:** 4:30 PM
+- **Moon:** Waxing Gibbous (79% illuminated) · Rise 12:55 PM · Set 2:09 AM
+- **Twilight:** Civil 6:17 AM / 4:59 PM · Nautical 5:45 AM / 5:31 PM · Astronomical 5:14 AM / 6:02 PM
+- **Daylight Duration:** 9h 44m
+- **Precipitation Chance:** 100%
+- **Precipitation:** 0.84 in
+- **Hours with Precipitation:** 11
+- **Wind:** 8 mph N
+- **Wind Gusts:** 28 mph
+- **Conditions:** Moderate rain
+- **UV Index:** 0.7
 
 **Next full moon:** Dec 24 · **Next new moon:** Jan 8
 
@@ -126,19 +126,20 @@ get_weather_imagery({
 ````markdown
 # Weather Imagery
 
-**Location:** 35.6769, 139.7639
-**Type:** Radar
-**Coverage:** Global
-**Resolution:** Latest snapshot
-**Source:** RainViewer
-**Animated:** No
+- **Location:** 35.6769, 139.7639
+- **Type:** Radar
+- **Coverage:** Global
+- **Resolution:** Latest snapshot
+- **Source:** RainViewer
+- **Animated:** No
 
 ## 📸 Current Imagery
 
-**Timestamp:** 2026-12-18T04:40:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/16cef2f1da92/512/6/56/25/4/1_1.png
+- **Timestamp:** 2026-12-18T04:40:00.000Z
+- **Image URL:** https://tilecache.rainviewer.com/v2/radar/16cef2f1da92/512/6/56/25/4/1_1.png
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.6769,139.7639,7
+
 *Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
 
 ---
@@ -147,6 +148,7 @@ get_weather_imagery({
 
 ---
 *Generated: 2026-12-18T04:44:09.133Z*
+
 *Data source: RainViewer*
 ````
 
@@ -188,6 +190,7 @@ get_alerts({
 
 ---
 *出典：気象庁ホームページ (Source: Japan Meteorological Agency Homepage) — https://www.jma.go.jp/bosai/warning/*
+
 *Warning names are shown as published; English glosses are added for convenience.*
 ````
 

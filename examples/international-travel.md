@@ -35,15 +35,15 @@ get_current_conditions({
 
 # Current Conditions — Paris/Le Bourge Arpt, ID, FR (LFPB)
 
-**Station:** Paris/Le Bourge Arpt, ID, FR (LFPB) — 14 km NNE of the requested point, elev 50m
-**Observed:** Dec 18, 2026, 04:30 GMT+1 (24 minutes ago)
+- **Station:** Paris/Le Bourge Arpt, ID, FR (LFPB) — 14 km NNE of the requested point, elev 50m
+- **Observed:** Dec 18, 2026, 04:30 GMT+1 (24 minutes ago)
 
-**Temperature:** 10°C (dew point 8°C, humidity 87%)
-**Wind:** S (180°) at 17 km/h
-**Visibility:** +9.7 km
-**Sky:** Scattered clouds at 396m, Overcast at 914m
-**Pressure:** 1001 hPa
-**Flight category:** MVFR
+- **Temperature:** 10°C (dew point 8°C, humidity 87%)
+- **Wind:** S (180°) at 17 km/h
+- **Visibility:** +9.7 km
+- **Sky:** Scattered clouds at 396m, Overcast at 914m
+- **Pressure:** 1001 hPa
+- **Flight category:** MVFR
 
 `METAR LFPB 180330Z AUTO 18009KT 9999 SCT013 OVC030 10/08 Q1001`
 
@@ -80,46 +80,47 @@ get_air_quality({
 ````markdown
 # Air Quality Report
 
-**Location:** 48.8566, 2.3522
-**Timezone:** Europe/Paris
-**Elevation:** 36m
+- **Location:** 48.8566, 2.3522
+- **Timezone:** Europe/Paris
+- **Elevation:** 36m
 
 **Observation Time:** Dec 18, 2026, 4:00 AM
 
 ## 🟢 European Air Quality Index: 24
 
-**Category:** Fair (Green)
-**Main pollutant:** PM2.5
-**Description:** Air quality is fair
+- **Category:** Fair (Green)
+- **Main pollutant:** PM2.5
+- **Description:** Air quality is fair
 
 **Health Implications:**
+
 Enjoy your usual outdoor activities.
 
 ## 🟢 UV Index: 0.0
 
-**Level:** Low
-**Description:** Minimal protection required
-**Recommendation:** No protection required. You can safely stay outside.
+- **Level:** Low
+- **Description:** Minimal protection required
+- **Recommendation:** No protection required. You can safely stay outside.
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 7.2 μg/m³
-**PM10 (Coarse Particulate Matter):** 9.5 μg/m³
-**Ozone (O₃):** 41 μg/m³
-**Nitrogen Dioxide (NO₂):** 9.2 μg/m³
-**Sulfur Dioxide (SO₂):** 1.0 μg/m³
-**Carbon Monoxide (CO):** 159 μg/m³
-**Ammonia (NH₃):** 0.20 μg/m³
-**Aerosol Optical Depth:** 0.120 (atmospheric haze indicator)
+- **PM2.5 (Fine Particulate Matter):** 7.2 μg/m³
+- **PM10 (Coarse Particulate Matter):** 9.5 μg/m³
+- **Ozone (O₃):** 41 μg/m³
+- **Nitrogen Dioxide (NO₂):** 9.2 μg/m³
+- **Sulfur Dioxide (SO₂):** 1.0 μg/m³
+- **Carbon Monoxide (CO):** 159 μg/m³
+- **Ammonia (NH₃):** 0.20 μg/m³
+- **Aerosol Optical Depth:** 0.120 (atmospheric haze indicator)
 
 ## 🌾 Pollen
 
-**Alder:** 0 grains/m³
-**Birch:** 0 grains/m³
-**Grass:** 0 grains/m³
-**Mugwort:** 0 grains/m³
-**Olive:** 0 grains/m³
-**Ragweed:** 0 grains/m³
+- **Alder:** 0 grains/m³
+- **Birch:** 0 grains/m³
+- **Grass:** 0 grains/m³
+- **Mugwort:** 0 grains/m³
+- **Olive:** 0 grains/m³
+- **Ragweed:** 0 grains/m³
 
 *Pollen from the CAMS European forecast — available for European locations only.*
 

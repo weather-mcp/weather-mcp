@@ -33,14 +33,15 @@ get_space_weather({
 
 ## Geomagnetic Activity Now
 
-**Planetary Kp:** 5.67 (estimated, 3-hour period from 2026-12-24 06:00Z) — G2 (Moderate)
-**NOAA geomagnetic storm scale:** G2 (moderate) (as of 2026-12-24 06:13Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-24 06:13Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-24 06:13Z)
+- **Planetary Kp:** 5.67 (estimated, 3-hour period from 2026-12-24 06:00Z) — G2 (Moderate)
+- **NOAA geomagnetic storm scale:** G2 (moderate) (as of 2026-12-24 06:13Z)
+- **NOAA radio blackout scale:** below R1 (none) (as of 2026-12-24 06:13Z)
+- **NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-24 06:13Z)
 
 ## SWPC Watches and Warnings
 
 **Geomagnetic storm watch** (issued 2026-12-22 05:38Z): Thu Dec 24: G1 (Minor), Fri Dec 25: below G1 (none)
+
 **Warnings in effect:**
 - Valid 2026-12-23 13:32Z to 2026-12-24 23:59Z (extended): WARNING: Geomagnetic K-index of 4 expected
 - Valid 2026-12-23 17:13Z to 2026-12-24 21:00Z (extended): WARNING: Geomagnetic K-index of 5 expected
@@ -63,7 +64,9 @@ get_space_weather({
 ## Aurora at Fairbanks, Fairbanks North Star Borough, Alaska, United States
 
 **85%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-24 06:52Z (nearest 1° grid cell, 65°N, 148°W).
+
 Dark here now: the Sun is 36° below the horizon.
+
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*
@@ -92,14 +95,15 @@ get_space_weather({
 
 ## Geomagnetic Activity Now
 
-**Planetary Kp:** 5.67 (estimated, 3-hour period from 2026-12-24 06:00Z) — G2 (Moderate)
-**NOAA geomagnetic storm scale:** G2 (moderate) (as of 2026-12-24 06:13Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-24 06:13Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-24 06:13Z)
+- **Planetary Kp:** 5.67 (estimated, 3-hour period from 2026-12-24 06:00Z) — G2 (Moderate)
+- **NOAA geomagnetic storm scale:** G2 (moderate) (as of 2026-12-24 06:13Z)
+- **NOAA radio blackout scale:** below R1 (none) (as of 2026-12-24 06:13Z)
+- **NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-24 06:13Z)
 
 ## SWPC Watches and Warnings
 
 **Geomagnetic storm watch** (issued 2026-12-22 05:38Z): Thu Dec 24: G1 (Minor), Fri Dec 25: below G1 (none)
+
 **Warnings in effect:**
 - Valid 2026-12-23 13:32Z to 2026-12-24 23:59Z (extended): WARNING: Geomagnetic K-index of 4 expected
 - Valid 2026-12-23 17:13Z to 2026-12-24 21:00Z (extended): WARNING: Geomagnetic K-index of 5 expected
@@ -122,7 +126,9 @@ get_space_weather({
 ## Aurora at -42.88, 147.33
 
 **11%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-24 06:52Z (nearest 1° grid cell, 43°S, 147°E).
+
 Not dark here now: the Sun is 36° above the horizon (dark means more than 12° below).
+
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*

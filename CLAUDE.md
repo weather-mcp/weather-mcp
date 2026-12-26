@@ -186,6 +186,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Bands and categories are computed from the rounded display value** — via `displayValue` (`src/utils/displayBanding.ts`), which mirrors the render site's `toFixed` rather than `Math.round`, because the two disagree on negative halves — so the displayed number and its category can never disagree.
 - **When a station publishes a value, band off the published value** (NOAA `windChill`) so the risk line never contradicts the "Feels Like" line above it; when computing, say what basis was used.
 - **Heuristic bands are disclosed as project heuristics** (Fosberg categories, model-agreement bands, frostbite times, WBGT) — never presented as official ratings; mandatory inline caveats where the model's assumptions bite (WBGT full-sun).
+- **A block of label lines may use single line breaks in a handler.** The dispatch passes every finished answer through `separateLines` (`src/utils/answerLines.ts`), which makes neighbouring `**Label:**` lines list items and puts an empty line between other lines, never inside a fence (G233). A test that compares dispatched text with a handler's text must apply it too.
 
 ### Keys, secrets, attribution
 
@@ -746,7 +747,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.111.0 — Production Ready ✅
-- **Test Coverage:** 31,039 tests, 100% pass rate
+- **Test Coverage:** 31,148 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

@@ -2914,19 +2914,19 @@ Call the `check_service_status` tool with no parameters:
 
 ## NOAA Weather API (Forecasts & Current Conditions)
 
-**Status:** ✅ Answered normally | ⚠️ Rate limited (HTTP 429) | ❌ Error status (HTTP nnn) | ❌ Empty answer (HTTP 200) | ❌ No response
-**Message:** [status message]
-**Status Page:** https://weather-gov.github.io/api/planned-outages
-**Coverage:** United States locations only
+- **Status:** ✅ Answered normally | ⚠️ Rate limited (HTTP 429) | ❌ Error status (HTTP nnn) | ❌ Empty answer (HTTP 200) | ❌ No response
+- **Message:** [status message]
+- **Status Page:** https://weather-gov.github.io/api/planned-outages
+- **Coverage:** United States locations only
 
 [Recommended Actions — this machine's network first when there was no response; the upstream's status page and contacts when it answered with an error or with an empty body; none when it answered normally]
 
 ## Open-Meteo API (Historical Weather Data)
 
-**Status:** ✅ Answered normally | ⚠️ Rate limited (HTTP 429) | ❌ Error status (HTTP nnn) | ❌ Empty answer (HTTP 200) | ❌ No response
-**Message:** [status message]
-**Status Page:** https://open-meteo.com/en/docs/model-updates
-**Coverage:** Global (worldwide locations)
+- **Status:** ✅ Answered normally | ⚠️ Rate limited (HTTP 429) | ❌ Error status (HTTP nnn) | ❌ Empty answer (HTTP 200) | ❌ No response
+- **Message:** [status message]
+- **Status Page:** https://open-meteo.com/en/docs/model-updates
+- **Coverage:** Global (worldwide locations)
 
 [Recommended Actions — this machine's network first when there was no response; the upstream's status page and contacts when it answered with an error or with an empty body; none when it answered normally]
 

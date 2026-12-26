@@ -2,7 +2,7 @@
 
 Each file in this folder is a realistic session: a user prompt, the answer **Claude Code** gave, and — in collapsible blocks — the exact tool call and the **verbatim server output** behind it.
 
-**How to read these honestly:** the conversational answers were written by Claude Code from this server's data (that's the product working as intended — an AI assistant turning tool output into a friendly reply). The raw server output in each `<details>` block is captured byte-for-byte over the real MCP protocol from `dist/index.js` and can be regenerated any time with `npm run build && npm run examples`. Weather is live data, so numbers reflect the capture date stamped at the bottom of each file.
+**How to read these honestly:** the conversational answers were written by Claude Code from this server's data (that's the product working as intended — an AI assistant turning tool output into a friendly reply). The raw server output in each `<details>` block is captured byte-for-byte over the real MCP protocol from `dist/index.js` and can be regenerated any time with `npm run build && npm run examples`. Weather is live data, so numbers reflect the capture date stamped at the bottom of each file. On 2026-12-25 the line spacing and list marks of the stored captures were updated offline to the server's current form; words and numbers are as captured.
 
 ## The scenarios
 
@@ -68,34 +68,34 @@ check_service_status({})
 
 ## Server Version
 
-**Installed Version:** 1.89.1
-**Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest
-**Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md
-**Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading
+- **Installed Version:** 1.89.1
+- **Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest
+- **Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md
+- **Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading
 
 *Tip: To run the newest version, use `npx -y @dangahagan/weather-mcp@latest` in your MCP config. For the container image, run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`. Then restart your MCP client, or recreate the container if it runs as a service.*
 
 ## NOAA Weather API (Forecasts & Current Conditions)
 
-**Status:** ✅ Answered normally
-**Message:** NOAA Weather API answered normally (HTTP 200)
-**Status Page:** https://weather-gov.github.io/api/planned-outages
-**Coverage:** United States locations only
+- **Status:** ✅ Answered normally
+- **Message:** NOAA Weather API answered normally (HTTP 200)
+- **Status Page:** https://weather-gov.github.io/api/planned-outages
+- **Coverage:** United States locations only
 
 ## Open-Meteo API (Historical Weather Data)
 
-**Status:** ✅ Answered normally
-**Message:** Open-Meteo API answered normally (HTTP 200)
-**Status Page:** https://open-meteo.com/en/docs/model-updates
-**Coverage:** Global (worldwide locations)
+- **Status:** ✅ Answered normally
+- **Message:** Open-Meteo API answered normally (HTTP 200)
+- **Status Page:** https://open-meteo.com/en/docs/model-updates
+- **Coverage:** Global (worldwide locations)
 
 ## Cache Statistics
 
-**Cache Status:** ✅ Enabled
-**Overall Hit Rate:** 0.0%
-**Total Cache Hits:** 0
-**Total Cache Misses:** 0
-**Total Requests:** 0
+- **Cache Status:** ✅ Enabled
+- **Overall Hit Rate:** 0.0%
+- **Total Cache Hits:** 0
+- **Total Cache Misses:** 0
+- **Total Requests:** 0
 
 ### NOAA Service Cache
 - Entries: 0 / 1000

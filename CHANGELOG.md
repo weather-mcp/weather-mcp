@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One line for each label.** Answers with several labelled lines, such as a forecast day or a river gauge, now show one line each in clients that render Markdown. The words and numbers are the same, and the published text of a warning is not changed. In a marine forecast the `•` of each line is now `-`.
+
 ## [1.111.0] - 2026-12-25
 
 ### Added

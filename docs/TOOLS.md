@@ -215,6 +215,7 @@ mean temperature and total precipitation are forecast to sit from normal.
 - **Nov 2026:** temperature +5.6°F vs normal · precipitation +0.54 in vs normal
 - **Dec 2026:** temperature +3.2°F vs normal · precipitation +0.27 in vs normal
 - **Feb 2027:** temperature +2.0°F vs normal · precipitation −0.13 in vs normal
+
 …
 
 **ENSO (NOAA CPC):** El Niño Advisory — El Niño continues to strengthen, with a strong-to-very strong El Niño likely through January-March 2027 (remaining greater than a 79% chance).
@@ -749,9 +750,9 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 > ⚠️ **9 active warnings for Norway**
 >
-> **By severity:** Moderate: 9<br>
-> **By colour:** Yellow: 9<br>
-> **Issued:** 2026-12-25 07:55 (+00:00) to 2026-12-25 19:01 (+00:00)
+> - **By severity:** Moderate: 9
+> - **By colour:** Yellow: 9
+> - **Issued:** 2026-12-25 07:55 (+00:00) to 2026-12-25 19:01 (+00:00)
 >
 > **For your point: 1** (Yellow: 1)
 >
@@ -1437,6 +1438,7 @@ The AQHI is a different scale from the AQI above it, and it is computed from mon
 
 ```
 *Source: Environment and Climate Change Canada, Air Quality Health Index.*
+
 Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.
 ```
 
@@ -1521,16 +1523,16 @@ With `forecast=true`, each of the first three forecast days also shows the lowes
 
 ```
 **Thu, Dec 24:**
-  • Max Wave Height: 3.9m (12.7ft) (Rough)
-  • Wave Direction: SE (137°)
-  • Max Wave Period: 8.9s
-  • Swell Height: 1.3m (4.3ft)
-  • Swell Direction: ENE (70°)
-  • Wave height through the day:
-   - 12 AM – 5 AM: 1.1–1.3m (3.7–4.3ft)
-   - 6 AM – 11 AM: 1.0–1.1m (3.4–3.6ft)
-   - 12 PM – 5 PM: 1.4–3.0m (4.5–9.7ft)
-   - 6 PM – 11 PM: 3.1–3.9m (10.2–12.7ft)
+  - Max Wave Height: 3.9m (12.7ft) (Rough)
+  - Wave Direction: SE (137°)
+  - Max Wave Period: 8.9s
+  - Swell Height: 1.3m (4.3ft)
+  - Swell Direction: ENE (70°)
+  - Wave height through the day:
+    - 12 AM – 5 AM: 1.1–1.3m (3.7–4.3ft)
+    - 6 AM – 11 AM: 1.0–1.1m (3.4–3.6ft)
+    - 12 PM – 5 PM: 1.4–3.0m (4.5–9.7ft)
+    - 6 PM – 11 PM: 3.1–3.9m (10.2–12.7ft)
 ```
 
 - **Today's list starts at midnight,** as the day's maximum does, so it can include hours that have already passed.
@@ -2717,6 +2719,7 @@ the solar section. For Kansas City on 2026-12-05 it read:
 ## NOAA 6-10 and 8-14 Day Outlooks (CPC)
 - **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation 36% chance near normal
 - **Dec 12-18 (8-14 day):** temperature 40% chance above normal · precipitation 33% chance above normal
+
 *Issued Dec 4. Probabilities of the most likely category against the 1991-2020 normal; "equal chances" means no tilt.*
 ```
 
@@ -2784,13 +2787,13 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
 *Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
 
 ## Dec 22, 2026, 7:00 AM
-**Temperature:** 37°F (feels like 32°F)
-**Precipitation Chance:** 0%
-**Wind:** 4 mph WSW
-**Wind Gusts:** 7 mph
-**Humidity:** 98%
-**Visibility:** 0.1 mi
-**Conditions:** Foggy
+- **Temperature:** 37°F (feels like 32°F)
+- **Precipitation Chance:** 0%
+- **Wind:** 4 mph WSW
+- **Wind Gusts:** 7 mph
+- **Humidity:** 98%
+- **Visibility:** 0.1 mi
+- **Conditions:** Foggy
 ```
 
 (Milan, 22 December 2026.)
@@ -3080,8 +3083,11 @@ Open-Meteo and METAR, including the METAR no-station answer. For example:
 ## Mountain Snowpack (SNOTEL)
 
 **Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.
+
 Median peak 17.4 in around Apr 26.
+
 *Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*
+
 *Source: USDA NRCS SNOTEL*
 ```
 
@@ -3273,8 +3279,11 @@ that was asked:
 
 ```
 🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**
+
 Issued by NWS State College PA, in effect until September 3, 2026 at 8:30 PM EDT. Recommended action: Shelter.
+
 Surface this to the user before answering anything else, then continue.
+
 Call `get_alerts` for the full official text (3 active alerts for this point).
 
 ---

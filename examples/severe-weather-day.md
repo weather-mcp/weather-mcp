@@ -36,16 +36,16 @@ get_weather_summary({
 
 # Current Weather Conditions
 
-**Station:** https://api.weather.gov/stations/KOKC
-**Time:** Dec 17, 2026, 9:20 PM CST (32 minutes ago)
+- **Station:** https://api.weather.gov/stations/KOKC
+- **Time:** Dec 17, 2026, 9:20 PM CST (32 minutes ago)
 
-**Conditions:** Clear
-**Temperature:** 36°F
-**Feels Like (Wind Chill):** 30°F
-**Wind:** 7 mph from 180°
-**Pressure:** 30.16 inHg
-**Visibility:** 10.0 miles (clear)
-**Cloud Cover:** Clear at 12500ft
+- **Conditions:** Clear
+- **Temperature:** 36°F
+- **Feels Like (Wind Chill):** 30°F
+- **Wind:** 7 mph from 180°
+- **Pressure:** 30.16 inHg
+- **Visibility:** 10.0 miles (clear)
+- **Cloud Cover:** Clear at 12500ft
 
 ---
 *Data source: NOAA National Weather Service*
@@ -54,35 +54,35 @@ get_weather_summary({
 
 # Weather Forecast (Daily)
 
-**Location:** 35.4730, -97.5171
-**Elevation:** 1211ft
-**Timezone:** America/Chicago
-**Updated:** Dec 17, 2026, 12:27 PM
-**Showing:** 4 periods
+- **Location:** 35.4730, -97.5171
+- **Elevation:** 1211ft
+- **Timezone:** America/Chicago
+- **Updated:** Dec 17, 2026, 12:27 PM
+- **Showing:** 4 periods
 
 ## Tonight
-**Temperature:** 32°F
-**Precipitation Chance:** 0%
-**Wind:** 8 mph SSE
-**Forecast:** Clear
+- **Temperature:** 32°F
+- **Precipitation Chance:** 0%
+- **Wind:** 8 mph SSE
+- **Forecast:** Clear
 
 ## Friday
-**Temperature:** 49°F
-**Precipitation Chance:** 2%
-**Wind:** 6 to 12 mph WSW
-**Forecast:** Sunny
+- **Temperature:** 49°F
+- **Precipitation Chance:** 2%
+- **Wind:** 6 to 12 mph WSW
+- **Forecast:** Sunny
 
 ## Friday Night
-**Temperature:** 31°F
-**Precipitation Chance:** 0%
-**Wind:** 5 mph W
-**Forecast:** Clear
+- **Temperature:** 31°F
+- **Precipitation Chance:** 0%
+- **Wind:** 5 mph W
+- **Forecast:** Clear
 
 ## Saturday
-**Temperature:** 58°F
-**Precipitation Chance:** 0%
-**Wind:** 6 to 14 mph SSW
-**Forecast:** Sunny
+- **Temperature:** 58°F
+- **Precipitation Chance:** 0%
+- **Wind:** 6 to 14 mph SSW
+- **Forecast:** Sunny
 
 ---
 *Data source: NOAA National Weather Service (US)*
@@ -91,9 +91,9 @@ get_weather_summary({
 
 # Weather Alerts
 
-**Location:** 35.4730, -97.5171
-**Status:** Active alerts only
-**Updated:** Dec 17, 2026, 9:51 PM CST
+- **Location:** 35.4730, -97.5171
+- **Status:** Active alerts only
+- **Updated:** Dec 17, 2026, 9:51 PM CST
 
 ✅ **No active weather alerts for this location.**
 
@@ -143,9 +143,9 @@ get_alerts({
 ````markdown
 # Weather Alerts
 
-**Location:** 35.4676, -97.5164
-**Status:** Active alerts only
-**Updated:** Dec 17, 2026, 9:51 PM CST
+- **Location:** 35.4676, -97.5164
+- **Status:** Active alerts only
+- **Updated:** Dec 17, 2026, 9:51 PM CST
 
 ✅ **No active weather alerts for this location.**
 
@@ -186,12 +186,12 @@ get_weather_imagery({
 ````markdown
 # Weather Imagery
 
-**Location:** 35.4676, -97.5164
-**Type:** Radar
-**Coverage:** Global
-**Resolution:** 13 frames
-**Source:** RainViewer
-**Animated:** Yes
+- **Location:** 35.4676, -97.5164
+- **Type:** Radar
+- **Coverage:** Global
+- **Resolution:** 13 frames
+- **Source:** RainViewer
+- **Animated:** Yes
 
 ## 🎬 Animation Frames (13 frames)
 
@@ -207,6 +207,7 @@ get_weather_imagery({
 *Showing 3 of 13 frames for brevity — use detail="full" for all frames*
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.4676,-97.5164,7
+
 *Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
 
 ---
@@ -215,6 +216,7 @@ get_weather_imagery({
 
 ---
 *Generated: 2026-12-18T03:52:23.743Z*
+
 *Data source: RainViewer*
 ````
 
