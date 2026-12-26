@@ -865,6 +865,17 @@ describe('the ✅ needs both lists', () => {
       expect(await answer('full')).toBe(partAnswer(start + only(metBlock('Ice'))));
     });
 
+    it('two unreadable entries and a green one, and a warning over the point', async () => {
+      const green = made('Calm', OSLO, { colour: 'green' });
+      const start = ONE_UNREAD.replace('1 entry', '2 entries').replace('is not shown', 'are not shown') + UNREAD_MET_HAS_OTHERS +
+        "*1 entry not listed: MET Norway marks it as no warning (green on MeteoAlarm's scale) or as over.*\n\n";
+      const parts: Record<string, string> = { summary: only('') + COUNTS_ONLY, standard: only(metBlock('Ice')) + HINT, full: only(metBlock('Ice')) };
+      for (const detail of DETAILS) {
+        const sources = { meteoAlarm: planted([green], { unreadableCount: 2 }), metAlerts: metList([feature('Ice', OSLO)]) };
+        expect(await ask(OSLO, sources, { detail })).toBe(partAnswer(start + parts[detail]));
+      }
+    });
+
     it('the short list: its own headline, and with an unreadable entry the one above', async () => {
       const noService = "ℹ️ **MeteoAlarm's short list has no active weather warning for Norway.** This is not an all-clear.\n\n";
       for (const detail of DETAILS) {
