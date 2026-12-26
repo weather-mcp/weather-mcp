@@ -12359,7 +12359,12 @@ function. An array of this name and a member that cannot be read stays unreadabl
 
 **Why:** 49 boreholes carry that river name. Three gauges stand at -1.00, -0.99 and -0.79 of their offset; the next lowest of 232 measures at -0.004.
 
-**Status:** active. **Verify:** `tests/unit/river-ea-nearest-groundwater.test.ts`.
+**Also no river** (2026-12-26, england-tidal-stations): `Tide`, `North Sea`, `Irish Sea` and any name that ends in ` Coast` (13 names, 71 stations). `namesNoRiver` holds
+them and `stationRiverName` reads it. The name does not prove salt water: Totnes (46155) is under `Tide`, has one `Stage` and stands on the River Dart. Never conclude from the
+name that there is no river gauging; say only how the Agency lists the station. A sweep that compares blocks must key by heading **and** position: two gauges are both headed
+`River Ouse — Barcombe`.
+
+**Status:** active. **Verify:** `tests/unit/river-ea-nearest-groundwater.test.ts`, `tests/unit/river-ea-tidal.test.ts`.
 
 ---
 
