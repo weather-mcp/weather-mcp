@@ -149,7 +149,7 @@ function section(lines: string[], list: string | null): string {
     ? ''
     : `\n*NWS gives no usable probability here for: ${list}. That means unknown, not zero. ${POINTER}*\n`;
   return '\n\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n'
-    + lines.map((line) => `${line}\n`).join('')
+    + lines.map((line) => `${line}\n`).join('\n')
     + unknown
     + '\n*Note: These are probabilistic forecasts and may change. Always monitor local weather alerts for official warnings.*\n';
 }
@@ -208,12 +208,16 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
       expect(await tailOf(every(chance), DAILY)).toBe(noteOnly(ALL_FOUR));
     });
 
-  it('keeps the section unchanged when every chance has a value', async () => {
+  it('shows every chance, each a paragraph, and names nothing when every chance has a value', async () => {
     expect(await tailOf(ALL_FULL, DAILY)).toBe(
       '\n\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n' +
-      '⚡ **Thunderstorms:** 30% chance\n' +
-      '💨 **Very High Wind Gusts (60+ mph):** 1% chance\n' +
-      '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance\n' +
+      '⚡ **Thunderstorms:** 30% chance\n\n' +
+      '💨 **Very High Wind Gusts (60+ mph):** 1% chance\n\n' +
+      '💨 **High Wind Gusts (50+ mph):** 10% chance\n\n' +
+      '💨 **Strong Wind Gusts (40+ mph):** 70% chance\n\n' +
+      '💨 **Moderate Wind Gusts (30+ mph):** 95% chance\n\n' +
+      '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance\n\n' +
+      '🌀 **Tropical Storm Winds (39-73 mph):** 80% chance\n' +
       '\n*Note: These are probabilistic forecasts and may change. Always monitor local weather alerts for official warnings.*\n'
     );
   });
@@ -222,8 +226,10 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
     expect(await tailOf(every(0), DAILY)).toBe(NOTHING_TO_SHOW);
   });
 
-  it('shows no line for 30 mph gusts at 20 %', async () => {
-    expect(await tailOf({ ...every(0), gust30: 20 }, DAILY)).toBe(NOTHING_TO_SHOW);
+  it('names 30 mph gusts at 20 % in the note when nothing else has a chance', async () => {
+    expect(await tailOf({ ...every(0), gust30: 20 }, DAILY)).toBe(
+      '\n*Note: No severe weather probability to show for the next 48 hours, except a 20% chance of wind gusts of 30+ mph. This is not an all-clear. See the wind in the forecast above, and call get_alerts for official warnings.*\n'
+    );
   });
 
   it('shows the 30 mph line at 21 %', async () => {
@@ -246,20 +252,40 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
 
   it('names one missing gust tier', async () => {
     expect(await tailOf({ ...ALL_FULL, gust60: 'empty' }, DAILY)).toBe(section(
-      [THUNDER_30, '💨 **High Wind Gusts (50+ mph):** 10% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
+      [
+        THUNDER_30,
+        '💨 **High Wind Gusts (50+ mph):** 10% chance',
+        '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
+        '💨 **Moderate Wind Gusts (30+ mph):** 95% chance',
+        '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
+        '🌀 **Tropical Storm Winds (39-73 mph):** 80% chance',
+      ],
       'wind gusts of 60+ mph'
     ));
 
     // The 30+ and 50+ labels each follow their own series.
     expect(await tailOf({ ...ALL_FULL, gust30: 'empty' }, DAILY)).toBe(section(
-      [THUNDER_30, '💨 **Very High Wind Gusts (60+ mph):** 1% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
+      [
+        THUNDER_30,
+        '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
+        '💨 **High Wind Gusts (50+ mph):** 10% chance',
+        '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
+        '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
+        '🌀 **Tropical Storm Winds (39-73 mph):** 80% chance',
+      ],
       'wind gusts of 30+ mph'
     ));
   });
 
   it('names only the tropical chances when the gust tiers are full', async () => {
     expect(await tailOf({ ...ALL_FULL, tropical: 'empty', hurricane: 'empty' }, DAILY)).toBe(section(
-      [THUNDER_30, '💨 **Very High Wind Gusts (60+ mph):** 1% chance'],
+      [
+        THUNDER_30,
+        '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
+        '💨 **High Wind Gusts (50+ mph):** 10% chance',
+        '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
+        '💨 **Moderate Wind Gusts (30+ mph):** 95% chance',
+      ],
       'tropical storm winds; hurricane-force winds'
     ));
   });
@@ -278,7 +304,14 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
 
   it('names only thunderstorms when the wind chances are full', async () => {
     expect(await tailOf({ ...ALL_FULL, thunder: 'empty' }, DAILY)).toBe(section(
-      ['💨 **Very High Wind Gusts (60+ mph):** 1% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
+      [
+        '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
+        '💨 **High Wind Gusts (50+ mph):** 10% chance',
+        '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
+        '💨 **Moderate Wind Gusts (30+ mph):** 95% chance',
+        '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
+        '🌀 **Tropical Storm Winds (39-73 mph):** 80% chance',
+      ],
       'thunderstorms'
     ));
   });
@@ -291,7 +324,15 @@ describe('get_forecast include_severe_weather: chances that NWS does not give', 
   it('does not name a missing lightning level', async () => {
     expect(await tailOf({ ...every(0), lightning: 'empty' }, DAILY)).toBe(NOTHING_TO_SHOW);
     expect(await tailOf({ ...ALL_FULL, lightning: 'absent' }, DAILY)).toBe(section(
-      [THUNDER_30, '💨 **Very High Wind Gusts (60+ mph):** 1% chance', '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance'],
+      [
+        THUNDER_30,
+        '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
+        '💨 **High Wind Gusts (50+ mph):** 10% chance',
+        '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
+        '💨 **Moderate Wind Gusts (30+ mph):** 95% chance',
+        '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
+        '🌀 **Tropical Storm Winds (39-73 mph):** 80% chance',
+      ],
       null
     ));
   });

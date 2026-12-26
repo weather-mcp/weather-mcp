@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Severe weather chances: every wind chance now has its own line.** With `include_severe_weather`, `get_forecast` showed only the strongest wind with a chance above 0, so a 1% chance of hurricane-force winds could hide an 85% chance of tropical storm winds. Now each chance above 0 is shown, strongest wind first. A low chance of gusts of 30+ mph, which was left out before, is shown too. If you use another wind unit, each limit is also given in that unit, for example `60+ mph, 97+ km/h`. NWS sent no wind chances in any forecast we looked at, so you have probably not met this fault: the change is for the day when it does.
+- **US drought line: the milder categories are named too.** The line in the fire weather section of `get_current_conditions` named only the worst category, so a small area of severe drought could hide moderate drought in the rest of the county. It now names each category with at least 1% of the area, for example `22% of the county in D2 Severe Drought, 78% in D1 Moderate Drought, 100% at least abnormally dry (D0)`.
+
 ## [1.109.0] - 2026-12-25
 
 ### Added

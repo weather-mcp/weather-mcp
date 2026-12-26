@@ -4,9 +4,10 @@
  * Zero I/O. The service fetches, this module narrows and computes, the
  * handler renders. The request is `statisticsType=1` (cumulative: `d0` is the
  * share of the county at D0 or worse). Categorical shares are derived from it
- * (`cat_k = cum_k - cum_(k+1)`, `cat_4 = cum_4`), and the worst category is
- * chosen from those shares at their display value, so the percentage printed
- * is the share of the county in exactly that category.
+ * (`cat_k = cum_k - cum_(k+1)`, `cat_4 = cum_4`). Each category with at least
+ * 1% at its display value is named, worst first, so a sliver of the worst one
+ * does not hide a large share of a milder one. Each percentage printed is the
+ * share of the county in exactly that category.
  *
  * Verified live 2026-11-30: JSON numbers, `mapDate` `YYYY-MM-DDT00:00:00`.
  * A row is also checked against `none` when present: `none + d0` is 100, and a
@@ -86,8 +87,8 @@ export function droughtAreaNoun(county: string): DroughtAreaNoun {
   return 'area';
 }
 
-/** The worst category with at least 1% of the area, at display precision. */
-export interface DroughtWorst {
+/** One category with at least 1% of the area, at display precision. */
+export interface DroughtCategory {
   level: 1 | 2 | 3 | 4;
   name: string;
   shown: number;
@@ -105,7 +106,9 @@ export interface DroughtSummary {
   /** Cumulative D1-or-worse share, display value. */
   shown1: number;
   /** Worst categorical share at display value, or null when none reaches 1%. */
-  worst: DroughtWorst | null;
+  worst: DroughtCategory | null;
+  /** The categories below `worst` that reach 1%, worst first; absent when there is none. */
+  milder?: DroughtCategory[];
   /** D1-or-worse display value from the map exactly 28 days earlier, or null when there is none. */
   thenShown1: number | null;
 }
@@ -311,22 +314,32 @@ export function summarizeDrought(
   const shown0 = displayValue(newest.cum[0], 0);
   const shown1 = displayValue(newest.cum[1], 0);
 
-  let worst: DroughtWorst | null = null;
+  const categories: DroughtCategory[] = [];
   for (let k = 4; k >= 1; k--) {
     const next = k === 4 ? 0 : newest.cum[k + 1]!;
-    const cat = Math.max(0, newest.cum[k]! - next);
+    // The binary subtraction can fall just below an exact half (1.40 - 0.90 is 0.4999...): take the noise off first.
+    const cat = Math.max(0, Math.round((newest.cum[k]! - next) * 1e6) / 1e6);
     const shown = displayValue(cat, 0);
     if (shown >= 1) {
-      worst = { level: k as 1 | 2 | 3 | 4, name: LEVEL_NAMES[k]!, shown };
-      break;
+      categories.push({ level: k as 1 | 2 | 3 | 4, name: LEVEL_NAMES[k]!, shown });
     }
   }
+  const [worst = null, ...milder] = categories;
 
   const thenMs = newest.mapMs - USDM_TREND_DAYS * DAY_MS;
   const then = valid.find((r) => r.mapMs === thenMs);
   const thenShown1 = then === undefined ? null : displayValue(then.cum[1], 0);
 
-  return { mapDate: newest.mapDate, place: newest.place, area: newest.area, shown0, shown1, worst, thenShown1 };
+  return {
+    mapDate: newest.mapDate,
+    place: newest.place,
+    area: newest.area,
+    shown0,
+    shown1,
+    worst,
+    ...(milder.length > 0 ? { milder } : {}),
+    thenShown1
+  };
 }
 
 function trendText(shown1: number, thenShown1: number | null): string {
@@ -347,7 +360,8 @@ export function formatDroughtLine(summary: DroughtSummary): string {
   const trend = trendText(summary.shown1, summary.thenShown1);
   if (summary.worst !== null) {
     const w = summary.worst;
-    return `${head}${w.shown}% of the ${noun} in D${w.level} ${w.name}, ${summary.shown0}% at least abnormally dry (D0).${trend}`;
+    const milder = (summary.milder ?? []).map((m) => `, ${m.shown}% in D${m.level} ${m.name}`).join('');
+    return `${head}${w.shown}% of the ${noun} in D${w.level} ${w.name}${milder}, ${summary.shown0}% at least abnormally dry (D0).${trend}`;
   }
   if (summary.shown1 >= 1) {
     return `${head}${summary.shown1}% of the ${noun} in drought (D1–D4), ${summary.shown0}% at least abnormally dry (D0).${trend}`;

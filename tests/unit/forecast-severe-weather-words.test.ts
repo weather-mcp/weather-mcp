@@ -243,7 +243,7 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
 
   /** The answer for lines that hold a lower bound and nothing unknown. */
   const bounded = (...lines: string[]): string =>
-    HEADING + lines.map((line) => `${line}\n`).join('') + `\n*${BOUND}${POINTER}*\n` + LAST_NOTE;
+    HEADING + lines.map((line) => `${line}\n`).join('\n') + `\n*${BOUND}${POINTER}*\n` + LAST_NOTE;
 
   it.each([
     ['above the range', of(90, 130)],
@@ -274,10 +274,12 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
   it('shows a low bound for 30 mph gusts, which a sure 10 % does not get', async () => {
     expect(await tailOf({ ...zeros(of()), gust30: of(10, 130) })).toBe(
       bounded('💨 **Moderate Wind Gusts (30+ mph):** at least 10% chance'));
-    expect(await tailOf({ ...zeros(of()), gust30: of(10) })).toBe(`${NOTE_START}${POINTER}*\n`);
+    expect(await tailOf({ ...zeros(of()), gust30: of(10) })).toBe(
+      '\n*Note: No severe weather probability to show for the next 48 hours, except a 10% chance of wind gusts of 30+ mph. This is not an all-clear. '
+      + `${POINTER}*\n`);
   });
 
-  it('shows the highest sure tier below a lower bound of a higher tier', async () => {
+  it('shows every sure tier below a lower bound of a higher tier', async () => {
     expect(await tailOf({
       ...zeros(of()),
       gust30: of(80), gust40: of(45), gust50: of(20), gust60: of(3, 130),
@@ -285,17 +287,20 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
     })).toBe(bounded(
       '💨 **Very High Wind Gusts (60+ mph):** at least 3% chance',
       '💨 **High Wind Gusts (50+ mph):** 20% chance',
+      '💨 **Strong Wind Gusts (40+ mph):** 45% chance',
+      '💨 **Moderate Wind Gusts (30+ mph):** 80% chance',
       '🌀 **Hurricane-Force Winds (74+ mph):** at least 1% chance',
       '🌀 **Tropical Storm Winds (39-73 mph):** 85% chance'));
   });
 
-  it('shows a lower bound that a higher tier would hide', async () => {
+  it('shows a lower bound and a sure chance side by side in every tier', async () => {
     expect(await tailOf({
       ...zeros(of()), gust60: of(1), gust50: of(60, 130), gust40: of(70), gust30: of(95, 130),
       hurricane: of(1), tropical: of(85, 130),
     })).toBe(bounded(
       '💨 **Very High Wind Gusts (60+ mph):** 1% chance',
       '💨 **High Wind Gusts (50+ mph):** at least 60% chance',
+      '💨 **Strong Wind Gusts (40+ mph):** 70% chance',
       '💨 **Moderate Wind Gusts (30+ mph):** at least 95% chance',
       '🌀 **Hurricane-Force Winds (74+ mph):** 1% chance',
       '🌀 **Tropical Storm Winds (39-73 mph):** at least 85% chance'));

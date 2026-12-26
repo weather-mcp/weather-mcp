@@ -383,96 +383,81 @@ function chanceText({ percent, atLeast }: PercentChance): string {
   return `${atLeast ? 'at least ' : ''}${percent}% chance`;
 }
 
-/** The chance when it is sure; 0 when it is unknown or only a lower bound. */
-function surePercent({ percent, atLeast }: PercentChance): number {
-  return atLeast ? 0 : percent ?? 0;
+/**
+ * A sure 30+ mph gust chance up to this many percent is named in the note when it would be
+ * the only line. It decides only the form, never whether the number is shown.
+ */
+const LOW_MODERATE_GUST_PERCENT = 20;
+
+/**
+ * The limit of a wind tier. NWS defines the tiers in mph, so that number always prints; the
+ * caller's wind unit follows it when it is another one.
+ */
+function windTierLimit(tier: { readonly low: number; readonly high?: number }, prefs: UnitPreferences): string {
+  const { low, high } = tier;
+  const mph = high === undefined ? `${low}+ mph` : `${low}-${high} mph`;
+  const { text, convertedFrom } = noaaWindText(high === undefined ? `${low} mph` : `${low} to ${high} mph`, prefs);
+  if (convertedFrom === null) {
+    return mph;
+  }
+  return `${mph}, ${high === undefined ? text.replace(' ', '+ ') : text}`;
+}
+
+/** The chance with its article: "an 8% chance", "a 20% chance". For chances of 20 % or less. */
+function chanceWithArticle(chance: PercentChance): string {
+  const article = [8, 11, 18].includes(Math.trunc(chance.percent ?? 0)) ? 'an' : 'a';
+  return `${article} ${chanceText(chance)}`;
 }
 
 /**
- * Format severe weather probabilities for display. A chance that NWS does not
- * give, or that cannot be right, is named as unknown, and an answer with no line
- * to show says so: silence would read as "no risk". A lower bound always prints its
- * line, also where a sure chance would stay hidden (a low 30+ mph chance, or a tier
- * below the one shown).
+ * Format severe weather probabilities for display. Every chance above 0 is shown, sure or a
+ * lower bound: a 1% chance of a rare wind must not hide a likely weaker one. A chance that NWS
+ * does not give, or that cannot be right, is named as unknown, and an answer with no line to
+ * show says so: silence would read as "no risk".
  */
-function formatSevereWeather(properties: GridpointProperties): string {
-  let output = '';
-  let hasData = false;
-
-  output += `\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n`;
+function formatSevereWeather(properties: GridpointProperties, prefs: UnitPreferences): string {
+  const lines: string[] = [];
 
   // Thunder probability
   const thunder = getMaxProbabilityFromSeries(properties, 'probabilityOfThunder');
   const thunderProb = thunder.percent ?? 0;
   if (thunderProb > 0) {
-    hasData = true;
     const emoji = thunderProb > 50 ? '🌩️' : thunderProb > 20 || thunder.atLeast ? '⚡' : '🌤️';
-    output += `${emoji} **Thunderstorms:** ${chanceText(thunder)}\n`;
+    lines.push(`${emoji} **Thunderstorms:** ${chanceText(thunder)}`);
   }
 
-  // Wind gust probabilities (show the highest risk category with a sure chance; a lower
-  // bound prints beside it, so a bound of 1% never hides a sure 85% in the tier below)
+  // Wind gust and tropical wind probabilities, strongest first, one line for each tier with
+  // a chance above 0. No tier is chosen over another.
   const gust60 = getMaxProbabilityFromSeries(properties, 'potentialOf60mphWindGusts');
   const gust50 = getMaxProbabilityFromSeries(properties, 'potentialOf50mphWindGusts');
   const gust40 = getMaxProbabilityFromSeries(properties, 'potentialOf40mphWindGusts');
   const gust30 = getMaxProbabilityFromSeries(properties, 'potentialOf30mphWindGusts');
-  const windGust60 = surePercent(gust60);
-  const windGust50 = surePercent(gust50);
-  const windGust40 = surePercent(gust40);
-  const windGust30 = surePercent(gust30);
-
-  let shownGust: PercentChance | null = null;
-  if (windGust60 > 0) {
-    shownGust = gust60;
-  } else if (windGust50 > 0) {
-    shownGust = gust50;
-  } else if (windGust40 > 0) {
-    shownGust = gust40;
-  } else if (windGust30 > 20) {
-    // Only show moderate gusts if probability is significant
-    shownGust = gust30;
-  }
-
-  // Tropical storm/hurricane winds (if present)
   const tropicalStorm = getMaxProbabilityFromSeries(properties, 'probabilityOfTropicalStormWinds');
   const hurricane = getMaxProbabilityFromSeries(properties, 'probabilityOfHurricaneWinds');
-  const tropicalStormProb = surePercent(tropicalStorm);
-  const hurricaneProb = surePercent(hurricane);
 
-  let shownTropical: PercentChance | null = null;
-  if (hurricaneProb > 0) {
-    shownTropical = hurricane;
-  } else if (tropicalStormProb > 0) {
-    shownTropical = tropicalStorm;
-  }
-
-  const windLines = [
-    ['💨 **Very High Wind Gusts (60+ mph):**', gust60],
-    ['💨 **High Wind Gusts (50+ mph):**', gust50],
-    ['💨 **Strong Wind Gusts (40+ mph):**', gust40],
-    ['💨 **Moderate Wind Gusts (30+ mph):**', gust30],
-    ['🌀 **Hurricane-Force Winds (74+ mph):**', hurricane],
-    ['🌀 **Tropical Storm Winds (39-73 mph):**', tropicalStorm],
+  const windTiers = [
+    ['💨', 'Very High Wind Gusts', { low: 60 }, gust60],
+    ['💨', 'High Wind Gusts', { low: 50 }, gust50],
+    ['💨', 'Strong Wind Gusts', { low: 40 }, gust40],
+    ['💨', 'Moderate Wind Gusts', { low: 30 }, gust30],
+    ['🌀', 'Hurricane-Force Winds', { low: 74 }, hurricane],
+    ['🌀', 'Tropical Storm Winds', { low: 39, high: 73 }, tropicalStorm],
   ] as const;
-  for (const [label, chance] of windLines) {
-    if (chance === shownGust || chance === shownTropical || chance.atLeast) {
-      hasData = true;
-      output += `${label} ${chanceText(chance)}\n`;
+  for (const [emoji, name, tier, chance] of windTiers) {
+    if (chance.percent !== null && chance.percent > 0) {
+      lines.push(`${emoji} **${name} (${windTierLimit(tier, prefs)}):** ${chanceText(chance)}`);
     }
   }
 
-  // Lightning activity, in NWS's words. Each line follows an empty line, or Markdown
-  // joins it to the line above.
+  // Lightning activity, in NWS's words.
   const nowMs = Date.now();
   const lightning = lightningLevelsOverlapping(properties.lightningActivityLevel, nowMs, nowMs + SEVERE_WINDOW_MS);
   const levelWords = lightning.highest === null ? undefined : LIGHTNING_LEVEL_WORDS[lightning.highest];
   if (levelWords !== undefined) {
-    output += `${hasData ? '\n' : ''}⚡ **Lightning Activity:** ${levelWords} (NWS level ${lightning.highest} of 6)\n`;
-    hasData = true;
+    lines.push(`⚡ **Lightning Activity:** ${levelWords} (NWS level ${lightning.highest} of 6)`);
   }
   if (lightning.dry) {
-    output += `${hasData ? '\n' : ''}⚡ **Dry Lightning:** Scattered thunderstorms without the rain (NWS level 6 of 6)\n`;
-    hasData = true;
+    lines.push('⚡ **Dry Lightning:** Scattered thunderstorms without the rain (NWS level 6 of 6)');
   }
 
   // Name each chance with no usable value in the window. The lightning level is not a
@@ -506,9 +491,19 @@ function formatSevereWeather(properties: GridpointProperties): string {
   const unknown = unknownChances + lowerBound + unreadableLevel;
   const pointer = `See the wind in the forecast above, and ${alertsToolPointer('severeWeather')}`;
 
-  if (!hasData) {
-    return `*Note: No severe weather probability to show for the next 48 hours. This is not an all-clear. ${unknown}${pointer}*\n`;
+  // A chance above 0 always has a line, so with one line and a 30+ mph chance, that line is its own.
+  const onlyLowGust = lines.length === 1 && !gust30.atLeast
+    && gust30.percent !== null && gust30.percent > 0 && gust30.percent <= LOW_MODERATE_GUST_PERCENT;
+  if (lines.length === 0 || onlyLowGust) {
+    const except = onlyLowGust
+      ? `, except ${chanceWithArticle(gust30)} of wind gusts of ${windTierLimit({ low: 30 }, prefs)}`
+      : '';
+    return `*Note: No severe weather probability to show for the next 48 hours${except}. This is not an all-clear. ${unknown}${pointer}*\n`;
   }
+
+  // An empty line between two lines, or Markdown joins them into one paragraph.
+  let output = '\n## ⚠️ Severe Weather Probabilities (Next 48 Hours)\n\n';
+  output += lines.map((line) => `${line}\n`).join('\n');
 
   if (unknown !== '') {
     output += `\n*${unknown}${pointer}*\n`;
@@ -1620,7 +1615,7 @@ async function formatNOAAForecast(
         if (hasMalformedSevereSeries(gridpointRead.data.properties)) {
           severeFailed = true;
         } else {
-          severeWeatherSection = formatSevereWeather(gridpointRead.data.properties);
+          severeWeatherSection = formatSevereWeather(gridpointRead.data.properties, prefs);
         }
       } catch {
         severeFailed = true;
