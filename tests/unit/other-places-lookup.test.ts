@@ -24,6 +24,7 @@ import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { logger, LogLevel } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { CacheConfig } from '../../src/config/cache.js';
+import { Cache } from '../../src/utils/cache.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import {
   clearCityGeocodeCache,
@@ -436,6 +437,19 @@ describe('resolveLocationAsync', () => {
     expect(await resolve(service)).toStrictEqual(RIVER_ANSWER);
     expect(await resolve(service)).toStrictEqual(RIVER_ANSWER);
     expect(asked).toHaveLength(1);
+  });
+
+  it.each([
+    ['places', list('Río Grande'), 1],
+    ['"none"', body({}), 1],
+    ['a failure', httpError(500), 0]
+  ])('2. %s: kept without an end, or not at all', async (_what, answer, writes) => {
+    const set = vi.spyOn(Cache.prototype, 'set');
+    await resolve(planted(answer).service);
+    const kept = set.mock.calls.filter(([key]) => key.startsWith('other-places:'));
+    expect(kept.map(([, , ttl]) => ttl)).toEqual(Array<number>(writes).fill(Infinity));
+    // The place itself is always written, so the spy does see the resolver.
+    expect(set.mock.calls.filter(([key]) => key.startsWith('city-geocode:'))).toHaveLength(1);
   });
 
   it('3. a second call has the same line and sends nothing, in any casing', async () => {
