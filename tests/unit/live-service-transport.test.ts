@@ -10,7 +10,7 @@
  * stub reached the real mapper (G70).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { AxiosInstance } from 'axios';
 import axios, { AxiosError } from 'axios';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -24,6 +24,7 @@ import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { UsdmService } from '../../src/services/usdm.js';
+import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SpcService } from '../../src/services/spc.js';
 import { FIRMS_PRODUCTS } from '../../src/utils/firmsProducts.js';
 import { CONNECTION_FAILURE_CODES } from '../../src/utils/connectionFailure.js';
@@ -41,6 +42,7 @@ import {
   isSnotelTransportFailure,
   isUsdmTransportFailure,
   isSpcTransportFailure,
+  isSmokeTransportFailure,
   isDirectAxiosTransportFailure,
   fanOutFailureToThrow,
 } from '../helpers/liveServiceTransport.js';
@@ -438,10 +440,38 @@ const captureSpcReports = (reply: Reply): Promise<Captured> => {
   return drive(privateClient(svc), reply, () => svc.getStormReports('2025-04-02'));
 };
 
+/** The shared reader keeps its client to itself, so it is taken from the call that makes it. */
+const captureSmoke = (reply: Reply): Promise<Captured> => {
+  const create = vi.spyOn(axios, 'create');
+  const svc = new SmokeForecastService();
+  const client = create.mock.results[0]?.value as AxiosInstance;
+  create.mockRestore();
+  return drive(client, reply, () => svc.getForecast(39.74, -104.99, 'conus'));
+};
+
 const NOT_AN_ERROR: Reply = { rejectWith: 'not an error' };
 
 const EA = 'Environment Agency flood-monitoring';
 const EA_UNKNOWN = `Unknown error occurred while contacting the ${EA} API`;
+
+const SMOKE = 'NWS smoke forecast';
+const SMOKE_UNKNOWN = `Unknown error occurred while contacting the ${SMOKE} service`;
+
+const SMOKE_ROWS: Row[] = [
+  { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: `${SMOKE} request timed out`, transport: true },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: `${SMOKE} request timed out`, transport: true },
+  { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: `Unable to connect to the ${SMOKE} service`, transport: true },
+  { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: `Unable to connect to the ${SMOKE} service`, transport: true },
+  { label: '429', reply: { status: 429, data: {} }, message: `${SMOKE} rate limit exceeded`, transport: true },
+  { label: '500', reply: { status: 500, data: {} }, message: `${SMOKE} server error (status 500)`, transport: true },
+  { label: '503', reply: { status: 503, data: {} }, message: `${SMOKE} server error (status 503)`, transport: true },
+  { label: '404 (regression)', reply: { status: 404, data: {} }, message: `${SMOKE} returned status 404`, transport: false },
+  { label: '301 (regression)', reply: { status: 301, data: '' }, message: `${SMOKE} returned status 301`, transport: false },
+  { label: '200 error body', reply: { status: 200, data: { error: { code: 400 } } }, message: `${SMOKE} returned an unusable response`, transport: false },
+  { label: 'oversize body', reply: { oversize: true }, message: `${SMOKE} response too large`, transport: false },
+  { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: SMOKE_UNKNOWN, transport: false },
+  { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: SMOKE_UNKNOWN, transport: false },
+];
 
 const EA_FLOOD_ROWS: Row[] = [
   { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: `${EA} request timed out`, transport: true },
@@ -702,6 +732,12 @@ describe('SPC transport classifier (real service, stubbed adapter)', () => {
   });
 });
 
+describe('NWS smoke forecast transport classifier (real service, stubbed adapter)', () => {
+  it.each(SMOKE_ROWS)('$label', async (row) => {
+    await checkRow(captureSmoke, isSmokeTransportFailure, row);
+  });
+});
+
 // ---- the direct-axios classifier (a test's own request, no service mapper) ----
 
 /** A real axios error from a real instance, through axios's own `settle` (G70). */
@@ -788,6 +824,7 @@ const CLASSIFIERS: Array<[string, (err: unknown) => boolean]> = [
   ['SNOTEL', isSnotelTransportFailure],
   ['USDM', isUsdmTransportFailure],
   ['SPC', isSpcTransportFailure],
+  ['Smoke', isSmokeTransportFailure],
 ];
 
 describe('classifiers refuse what is not a service transport error', () => {
@@ -855,6 +892,7 @@ describe('classifiers refuse what is not a service transport error', () => {
           ...CENSUS_ROWS.filter((r) => r.transport).map((r) => captureCensusCounty(r.reply)),
         ],
       ],
+      ['Smoke', SMOKE_ROWS.filter((r) => r.transport).map((r) => captureSmoke(r.reply))],
       [
         'SPC',
         [
@@ -934,6 +972,8 @@ describe('exact match only: the six newer classifiers', () => {
     ['SPC: case folded', 'unable to connect to the spc', isSpcTransportFailure],
     ['SPC: status 600 is not a server error', 'SPC storm reports returned status 600', isSpcTransportFailure],
     ['SPC: status 499 is not a server error', 'SPC outlook returned status 499', isSpcTransportFailure],
+    ['Smoke: transport text plus a suffix', 'NWS smoke forecast request timed out.', isSmokeTransportFailure],
+    ['Smoke: status 600 is not a server error', 'NWS smoke forecast server error (status 600)', isSmokeTransportFailure],
     ['SPC: an unknown product', 'SPC watches returned status 503', isSpcTransportFailure],
   ])('%s', (_label, message, classify) => {
     expect(classify(new Error(message))).toBe(false);
@@ -945,6 +985,7 @@ describe('exact match only: the six newer classifiers', () => {
     ['SNOTEL', 'SNOTEL returned status 599', isSnotelTransportFailure],
     ['USDM', 'Census county lookup returned status 599', isUsdmTransportFailure],
     ['SPC', 'SPC storm reports returned status 599', isSpcTransportFailure],
+    ['Smoke', 'NWS smoke forecast server error (status 599)', isSmokeTransportFailure],
   ])('%s: the pattern itself still matches 599 (non-vacuity)', (_label, message, classify) => {
     expect(classify(new Error(message))).toBe(true);
   });
