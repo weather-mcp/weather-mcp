@@ -9860,6 +9860,8 @@ only in the prose block.
 
 **Status:** active. Lint candidate: no (prose shape). Related: [G65].
 
+**Since `feat/header-lines`:** the dispatch passes every finished answer through `separateLines` (`src/utils/answerLines.ts`), and `answer-lines-dispatch.test.ts` guards all tools. A handler may use single line breaks; text that belongs to the line before stays on that line. A list inside a `- ` item indented two spaces needs four spaces; three makes it a sibling. A test that compares dispatched text with a handler's text applies the pass. Still active: prompts and documents do not go through it.
+
 ## G234 — A live test under the live project's `retry: 1` replays a weighted upstream request on any assertion failure
 
 **Trigger:** writing a `tests/live/` test whose one request is expensive against a per-IP quota (Open-Meteo archive:
