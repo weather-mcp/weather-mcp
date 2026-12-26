@@ -28,6 +28,10 @@
  * as an optional enrichment argument to `bandRiverLevel` — never as a filter
  * a station must pass to be listed. `filterStationsWithRiverName` and
  * `selectStageMeasure` never look at thresholds at all.
+ *
+ * **A name is not always a river.** The Agency writes `Tide`, a sea, a coast or
+ * `Groundwater Level` in the river field of some stations. `namesNoRiver` holds
+ * those names; such a station is never a river gauge and is shown apart.
  */
 
 import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAgency.js';
@@ -123,6 +127,12 @@ const EA_UNNAMED_REFUSED_QUALIFIERS: ReadonlySet<unknown> = new Set([EA_GROUNDWA
 /** What the Agency writes as the river name of a borehole (49 stations, 2026-12-24). It names no river. */
 const EA_GROUNDWATER_NAME = 'Groundwater Level';
 
+/** What the Agency writes as the river name of a station on the tide or on a sea, compared exactly. */
+const EA_TIDE_AND_SEA_NAMES: ReadonlySet<string> = new Set(['Tide', 'North Sea', 'Irish Sea']);
+
+/** The ending of a name that is a coast, with its space: `Coastal Stream` and `Coast Brook` are streams. */
+const EA_COAST_ENDING = ' Coast';
+
 /** The lowest value of a 16-bit logger, in thousandths. It is never a level, at any station. */
 export const EA_LOGGER_FLOOR_VALUE = -32.768;
 
@@ -134,14 +144,30 @@ export const EA_LOGGER_FLOOR_VALUE = -32.768;
 const VISIBLE_CHARACTER = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
 /**
- * The first ten distinct names in a name field, a string or an array, each cleaned to one line (G203).
- * Blank members and `skipped` go before the limit, so they never push a real name out.
+ * Whether a cleaned name in the river field names no river: a borehole's, the tide, a sea or a coast.
+ *
+ * Besides `Groundwater Level` these are 13 names on 71 stations (2026-12-26): `Tide` 46, `North Sea` 4,
+ * `Irish Sea` 1, and ten that end in ` Coast` on 20. The ending is a rule and not a list, so that a new
+ * `Kent Coast` follows; no river has it. The names are exact, and any other name stays a river:
+ * `Thames Tideway`, `Exe Estuary` and `River Caen (Tidal)` each name a watercourse.
+ *
+ * Such a name does not prove salt water. `Tide` at Totnes is on the River Dart and `Suffolk Coast` at
+ * Snape on the Alde, so a render says under which name the Agency lists the station, and never what
+ * water it is.
  */
-function publishedNames(field: unknown, skipped?: string): string[] {
+function namesNoRiver(name: string): boolean {
+  return name === EA_GROUNDWATER_NAME || EA_TIDE_AND_SEA_NAMES.has(name) || name.endsWith(EA_COAST_ENDING);
+}
+
+/**
+ * The first ten distinct names in a name field, a string or an array, each cleaned to one line (G203).
+ * Blank members and those that `isSkipped` names go before the limit, so they never push a real name out.
+ */
+function publishedNames(field: unknown, isSkipped: (name: string) => boolean = () => false): string[] {
   const members: unknown[] = Array.isArray(field) ? field : [field];
   const names = members
     .map(singleLineText)
-    .filter((name): name is string => name !== undefined && name !== skipped && VISIBLE_CHARACTER.test(name));
+    .filter((name): name is string => name !== undefined && !isSkipped(name) && VISIBLE_CHARACTER.test(name));
   return [...new Set(names)].slice(0, EA_MAX_NAME_VALUES);
 }
 
@@ -151,36 +177,61 @@ function publishedNames(field: unknown, skipped?: string): string[] {
  * (2026-12-24), but the Agency sends an array for each field in which one station record has two
  * values, `label` and `lat` among them, and a gauge must not disappear for that.
  *
- * `Groundwater Level` is not the name of a river, so it never counts as one, alone or in an array.
+ * A name that is no river (`namesNoRiver`: a borehole's, the tide, a sea, a coast) never counts as one,
+ * alone or in an array. This is the one place that decides it (G358).
  */
 export function stationRiverName(station: EAStation): string | undefined {
-  const names = publishedNames(station.riverName, EA_GROUNDWATER_NAME);
+  const names = riverNames(station);
   return names.length > 0 ? names.join(' / ') : undefined;
 }
 
+/** The names of rivers that a station publishes. */
+function riverNames(station: EAStation): string[] {
+  return publishedNames(station.riverName, namesNoRiver);
+}
+
 /**
- * Whether a station gives `Groundwater Level`, and nothing else, as its river name. In an array each
- * other member must be blank: one that cannot be read may be a river.
+ * The names in the river field of a station whose every name is no river (`namesNoRiver`); none when it
+ * names a river, gives no name, or has a member that cannot be read, because that one may be a river.
+ * Blank members of an array do not count.
  */
-function isGroundwaterStation(station: EAStation): boolean {
+function nonRiverNames(station: EAStation): string[] {
   const field: unknown = station.riverName;
   const members: unknown[] = Array.isArray(field) ? field : [field];
   const isBlank = (member: unknown): boolean =>
     member === undefined || member === null || (typeof member === 'string' && publishedNames(member).length === 0);
-  const names = members.filter((member) => !isBlank(member));
-  return names.length > 0 && names.every((name) => singleLineText(name) === EA_GROUNDWATER_NAME);
+  const allNoRiver = members
+    .filter((member) => !isBlank(member))
+    .map(singleLineText)
+    .every((name) => name !== undefined && namesNoRiver(name));
+  return allNoRiver ? publishedNames(field) : [];
+}
+
+/** Whether a station gives `Groundwater Level`, and nothing else, as its river name. */
+function isGroundwaterStation(station: EAStation): boolean {
+  const names = nonRiverNames(station);
+  return names.length > 0 && names.every((name) => name === EA_GROUNDWATER_NAME);
+}
+
+/**
+ * The names under which a station on the tide or the coast is listed, joined with ` / `, or `undefined`
+ * for any other station. One such name is enough: beside it `Groundwater Level` changes nothing.
+ */
+function tideOrCoastNames(station: EAStation): string | undefined {
+  const names = nonRiverNames(station);
+  return names.some((name) => name !== EA_GROUNDWATER_NAME) ? names.join(' / ') : undefined;
 }
 
 /**
  * Whether a station sends a `riverName` that gives no name: an object, a number, or an array with
  * nothing usable. It may be a river gauge, so it must not pass for a tidal one. An absent, `null`
  * or blank name is the Agency's way to say that there is none, and so is a string with no visible
- * character. `Groundwater Level` can be read, so it is not one of these.
+ * character. `Groundwater Level`, `Tide` and the other names of `namesNoRiver` can be read, so they are not among these.
  */
 export function hasUnreadableRiverName(station: EAStation): boolean {
   const riverName: unknown = station.riverName;
   if (riverName === undefined || riverName === null || typeof riverName === 'string') return false;
-  return stationRiverName(station) === undefined && !isGroundwaterStation(station);
+  return stationRiverName(station) === undefined && nonRiverNames(station).length === 0;
 }
 
 /**
@@ -189,7 +240,9 @@ export function hasUnreadableRiverName(station: EAStation): boolean {
  * This is what makes the claim about **river gauges** true by construction:
  * only these stations are listed, counted or named as river gauges. A level
  * station with no river name can still be shown, in a section of its own
- * that says so (`splitUnnamedStations`). Measured at York (2026-09-02): of 80 stations sent for a
+ * that says so (`splitUnnamedStations`), and so is one that the Agency lists under the tide, a sea,
+ * a coast or `Groundwater Level` (`namesNoRiver`). A gauge on the tidal part of a named river stays:
+ * its block says that the level is tidal (`hasTidalMeasure`). Measured at York (2026-09-02): of 80 stations sent for a
  * 25 km search, 68 carry `riverName` and the same 68 carry `stageScale`;
  * every tidal hit in Wales, Scotland and Northern Ireland carries neither.
  * Sprouston on the Tweed (55.611 N, -2.395, in Scotland) is correctly kept
@@ -204,11 +257,11 @@ export function filterStationsWithRiverName(stations: readonly EAStation[]): EAS
  *
  * Three live stations publish an array of names (2026-12-23): `L2105` Knaresborough, `0018` Erith
  * and `E85123` Ilfracombe. Those are joined with ` / ` in the order published. Every name, a string
- * label included, is cleaned to one line (G203), without repeats and without the river's own names,
- * which the heading already holds.
+ * label included, is cleaned to one line (G203), without repeats and without the rivers that
+ * `stationRiverName` gives, which the heading already holds. A coast is not in the heading, so it stays here.
  */
 export function stationPlaceName(station: EAStation): string | undefined {
-  const rivers = new Set(publishedNames(station.riverName));
+  const rivers = new Set(riverNames(station));
   const names = publishedNames(station.label).filter((name) => !rivers.has(name));
   return names.length > 0 ? names.join(' / ') : undefined;
 }
@@ -338,15 +391,21 @@ export interface EAUnnamedStations {
   nearestOther?: { name: string; distanceKm: number | undefined; groundwater?: true };
 }
 
+/** Whether a qualifier marks a tidal measure. One rule for a station and for the measure that is shown. */
+export function isTidalQualifier(qualifier: unknown): boolean {
+  return typeof qualifier === 'string' && /tidal/i.test(qualifier);
+}
+
 /**
  * Whether a station has a tidal measure. This, and not a missing river name, makes a station tidal:
  * of 1,067 live stations with no river name, 142 have one (2026-12-24). The River Wey at Unstead
- * Sluice has none.
+ * Sluice has none. Neither does the river name `Tide` prove one: Totnes has only a `Stage`.
+ *
+ * It also decides two things for a river gauge (47 have one, 2026-12-26): its block says that the
+ * level can move with the tide, and its level is never set beside a typical range, a `Stage` included.
  */
-function hasTidalMeasure(station: EAStation): boolean {
-  return normalizeMeasures(station.measures).some(
-    ({ qualifier }: { qualifier?: unknown }) => typeof qualifier === 'string' && /tidal/i.test(qualifier)
-  );
+export function hasTidalMeasure(station: EAStation): boolean {
+  return normalizeMeasures(station.measures).some(({ qualifier }) => isTidalQualifier(qualifier));
 }
 
 /** What a station calls itself, on one line (G203), or its identifier when it publishes no name. */
@@ -357,11 +416,21 @@ export function stationOwnName(station: EAStation): string {
   return id === undefined ? 'a station with no name' : `a station with no name (${id})`;
 }
 
-/** Count the stations of a selection that name no river, and find the nearest one that is not tidal. */
+/** Order by distance, nearest first and no position last. The sort is stable, so ties stay in the order sent. */
+function nearestFirst(a: EAStationInRadius, b: EAStationInRadius): number {
+  const [first, second] = [a.distanceKm ?? Infinity, b.distanceKm ?? Infinity];
+  return first === second ? 0 : first - second;
+}
+
+/**
+ * Count the stations of a selection that name no river, and find the nearest one that is not tidal.
+ * It speaks only for the stations it is given: the caller leaves out those on the tide or the coast
+ * (`splitUnnamedStations`), so an answer must not say "none" or "all" of the whole area from these counts.
+ */
 export function summarizeUnnamedStations(stations: readonly EAStationInRadius[]): EAUnnamedStations {
   const unnamed = stations.filter(({ station }) => stationRiverName(station) === undefined);
   const others = unnamed.filter(({ station }) => !hasTidalMeasure(station));
-  const [nearest] = [...others].sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  const [nearest] = [...others].sort(nearestFirst);
   const counts = { total: unnamed.length, tidal: unnamed.length - others.length };
   return nearest === undefined
     ? counts
@@ -380,6 +449,17 @@ export interface EAUnnamedLevel extends EAStationInRadius {
   selected: EASelectedMeasure;
   /** Whether a reading that would come first is left out (`hasUnusableFirstReading`), among the allowed measures. */
   unusableFirst: boolean;
+  /**
+   * The names under which the Agency lists a station on the tide or the coast (`Tide`, `Suffolk Coast`);
+   * absent for every other station. This, and never the qualifier, says which kind a level is.
+   */
+  listedUnder?: string;
+}
+
+/** A station on the tide or the coast with no level to show. */
+export interface EATideOrCoastWithoutLevel extends EAStationInRadius {
+  /** Whether the Agency sent a reading that is not old and cannot be right: that is never "not reported" (G4). */
+  unusableReading: boolean;
 }
 
 /**
@@ -392,34 +472,45 @@ export interface EAUnnamedLevel extends EAStationInRadius {
  * water is not known. A station with the river name `Groundwater Level` is listed for its `Groundwater`
  * reading alone, and a render says what that is. A station whose river name cannot be read may be a river gauge and is not listed.
  *
- * `listed` is sorted nearest first, a station with no position last, ties in the order sent.
- * `notListed` keeps the order sent. Together they hold every unnamed station of the selection.
+ * A station on the tide or the coast (`Tide`, a sea, a coast) is listed for the reading that a river
+ * gauge would show, whatever its qualifier, and `listedUnder` names the kind. Without one it is in
+ * `tideOrCoastWithoutLevel` and never in `notListed`, so that an answer can name each one.
+ *
+ * `listed` and `tideOrCoastWithoutLevel` are sorted nearest first, a station with no position last, ties
+ * in the order sent. `notListed` keeps the order sent. The three together hold every station of the
+ * selection that names no river.
  */
 export function splitUnnamedStations(
   stations: readonly EAStationInRadius[],
   readings: ReadonlyMap<string, EAJoinedReading>,
   now: Date = new Date()
-): { listed: EAUnnamedLevel[]; notListed: EAStationInRadius[] } {
+): { listed: EAUnnamedLevel[]; notListed: EAStationInRadius[]; tideOrCoastWithoutLevel: EATideOrCoastWithoutLevel[] } {
   const listed: EAUnnamedLevel[] = [];
   const notListed: EAStationInRadius[] = [];
+  const tideOrCoastWithoutLevel: EATideOrCoastWithoutLevel[] = [];
   for (const entry of stations) {
     if (stationRiverName(entry.station) !== undefined) continue;
-    const allowed = unnamedLevelMeasures(entry.station);
+    const listedUnder = tideOrCoastNames(entry.station);
+    const allowed = listedUnder === undefined ? unnamedLevelMeasures(entry.station) : entry.station;
     const selected = selectStageMeasure(allowed, readings, now);
-    if (selected === null) {
+    if (selected !== null) {
+      const unusableFirst = hasUnusableFirstReading(allowed, readings, now);
+      listed.push({ ...entry, selected, unusableFirst, ...(listedUnder === undefined ? {} : { listedUnder }) });
+    } else if (listedUnder === undefined) {
       notListed.push(entry);
     } else {
-      listed.push({ ...entry, selected, unusableFirst: hasUnusableFirstReading(allowed, readings, now) });
+      tideOrCoastWithoutLevel.push({ ...entry, unusableReading: hasUnusableFirstReading(allowed, readings, now) });
     }
   }
-  listed.sort((a, b) => {
-    const [first, second] = [a.distanceKm ?? Infinity, b.distanceKm ?? Infinity];
-    return first === second ? 0 : first - second;
-  });
-  return { listed, notListed };
+  listed.sort(nearestFirst);
+  tideOrCoastWithoutLevel.sort(nearestFirst);
+  return { listed, notListed, tideOrCoastWithoutLevel };
 }
 
-/** A station with no river name, reduced to the measures whose level may be shown for it; none when no level may be. */
+/**
+ * A station with no river name, reduced to the measures whose level may be shown for it; none when no
+ * level may be. Not for a station on the tide or the coast: there every measure takes part.
+ */
 function unnamedLevelMeasures(station: EAStation): EAStation {
   const measures = normalizeMeasures(station.measures);
   if (isGroundwaterStation(station)) {

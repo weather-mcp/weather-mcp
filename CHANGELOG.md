@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Norway and Svalbard: where each avalanche problem is.** In the avalanche section of `get_alerts`, each avalanche problem now says which slopes it is on and at which heights, for example "Slopes facing: N, NE, E, SE, NW. Heights: above 400 m (about 1,300 ft)." You see it at `detail` `standard` and `full`, and in `get_weather_summary` at those levels. The heights are NVE's, in metres. A server that is set to miles adds feet, rounded so that the zone is never smaller. "Not given here" means that NVE's value is missing or not clear. Other slopes can be dangerous too, and the answer says so. `detail: "summary"` is as before.
 
+### Fixed
+
+- **England: stations on the tide or the coast are no longer called river gauges.** The Environment Agency lists 71 of its stations under `Tide`, a sea or a coast in place of a river. `get_river_conditions` counted them as river gauges, so at Dover the first "river gauge" was the sea, and at Portsmouth three of the five gauges shown were. They are now in the section for level stations with no river name, each with its level and the name it is listed under, and the river gauges take their places in the list. One with no current level is named in a note. Where no river gauge is near, the answer now says so, and says that this is not an all-clear.
+- **England: a river level that moves with the tide says so.** River gauges that measure the tide, such as the River Tweed at Berwick and the Thames in London, showed a level with no word about it. One line now says that it can rise and fall with the tide and does not show by itself whether the river is high. A level at such a gauge is never compared with a typical range.
+
 ## [1.115.0] - 2026-12-26
 
 ### Added
