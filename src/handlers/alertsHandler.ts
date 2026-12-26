@@ -68,6 +68,11 @@
  * on the unknown-country arms the lines that would claim the area is clear, or that nothing else
  * was checked, are reworded whenever the marine read ran.
  *
+ * In mainland Norway and in Svalbard NVE's avalanche danger is read beside the main request, in a section of its
+ * own (`avalancheSection.ts`). The read is contract: a failure is a stated line, never `isError`, because the
+ * weather answer stands, and a failed weather answer stays the error it is. It can only take the ✅ of the
+ * mainland away, when a level is published or something could not be read. No other place asks NVE.
+ *
  * A few places carry the code of a country whose source is not seen to serve them (Fernando de
  * Noronha, Alert, the Golan Heights, Malta, Wake Island and others: `src/utils/unservedAlertPlaces.ts`). On
  * the national CAP, GeoMet, MeteoAlarm and NOAA arms the source is still asked and its warnings are
@@ -129,6 +134,12 @@ import {
   type OverseasPlace
 } from '../utils/meteoAlarmArea.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
+import {
+  AvalancheForecastError,
+  type AvalancheForecast,
+  type AvalancheForecastService
+} from '../services/avalancheForecast.js';
+import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { groupMetAlerts, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
@@ -285,7 +296,12 @@ export async function handleGetAlerts(
   // Trailing and optional, so every pre-existing 12-argument call site passes
   // `undefined` here and takes the old path by construction. Read only in
   // Norway (alone in Svalbard and on Jan Mayen, beside MeteoAlarm on the mainland), and threaded through `get_weather_summary` (G19).
-  metAlertsService?: Pick<MetAlertsService, 'getWarnings'>
+  metAlertsService?: Pick<MetAlertsService, 'getWarnings'>,
+  // Trailing and optional, so every pre-existing 13-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only in
+  // mainland Norway and Svalbard, for the section on avalanche danger, and
+  // threaded through `get_weather_summary` (G19).
+  avalancheService?: AvalancheReader
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -358,7 +374,9 @@ export async function handleGetAlerts(
   // is tested first, so without it nothing here changes.
   const arctic = metAlertsService ? metAlertsPlace(countryCode, latitude, longitude) : undefined;
   if (metAlertsService && arctic) {
-    return handleMetAlerts(resolved, metAlertsService, arctic, active_only, detail, reverseLookupFailed);
+    // NVE has no region on Jan Mayen, so that answer asks nothing there.
+    const avalanche = arctic.name === 'Svalbard' ? avalancheService : undefined;
+    return handleMetAlerts(resolved, metAlertsService, arctic, active_only, detail, reverseLookupFailed, avalanche);
   }
 
   // A place that shares its parent state's code but lies outside the area the parent's MeteoAlarm
@@ -374,7 +392,8 @@ export async function handleGetAlerts(
       active_only,
       detail,
       environmentAgencyService,
-      countryCode === 'no' ? metAlertsService : undefined
+      countryCode === 'no' ? metAlertsService : undefined,
+      countryCode === 'no' ? avalancheService : undefined
     );
   }
 
@@ -1259,6 +1278,40 @@ function metNorwayParts(
   };
 }
 
+/** The one read of NVE that this file makes. */
+type AvalancheReader = Pick<AvalancheForecastService, 'getForecastAt'>;
+
+/** How long an answer waits for NVE, both requests together, from their start beside the main request. */
+const AVALANCHE_WAIT_MS = 10_000;
+
+/**
+ * Start NVE's read before the main request is awaited. `settle` attaches its handlers now, so a failure of the
+ * main request leaves no unhandled rejection. A late answer is not stopped: it is held for the next call.
+ */
+function startAvalancheRead(
+  service: AvalancheReader | undefined,
+  { latitude, longitude }: ResolvedLocation
+): Promise<Settled<AvalancheForecast>> | undefined {
+  return service && settle(withinSectionWait(AVALANCHE_WAIT_MS, () => service.getForecastAt(latitude, longitude)));
+}
+
+/** The texts for a started read; undefined where NVE is not asked. */
+async function avalancheAnswer(
+  pending: Promise<Settled<AvalancheForecast>> | undefined,
+  detail: Detail
+): Promise<AvalancheParts | undefined> {
+  const outcome = await pending;
+  // The service has logged each of its own failures.
+  if (outcome?.ok === false && !(outcome.error instanceof AvalancheForecastError)) {
+    if (outcome.error instanceof SectionWaitExpiredError) {
+      logger.warn('NVE avalanche forecast not ready in time', { service: 'NVE', limitMs: AVALANCHE_WAIT_MS });
+    } else {
+      logger.warn('NVE avalanche forecast unavailable', { service: 'NVE', ...describeErrorForLogging(outcome.error) });
+    }
+  }
+  return outcome && avalancheParts(outcome, detail);
+}
+
 /**
  * MeteoAlarm (Europe) renderer — CAP-shaped, so visually close to the NOAA
  * blocks. Licence terms honoured here: CAP text verbatim, the issue time
@@ -1304,6 +1357,12 @@ function metNorwayParts(
  * official warnings are the answer, and some clients hide an error result. Otherwise MeteoAlarm's error stands and
  * does not mention the second list: "the other list is quiet" would read as good news, while the floods of NVE
  * were not checked. So this way never leads to a ✅.
+ *
+ * With `avalancheService` (passed for `no` only) NVE's avalanche danger is read beside both lists
+ * (`avalancheSection.ts`): a line above the headline when a level is published, a section after the warnings, and
+ * its credit. **The ✅ needs that read too:** it goes when any level is published, level 1 included, and when any
+ * day could not be read. A region with no rating keeps it, with a section that says it is no all-clear. The answer
+ * from MET Norway's list alone has the same three parts. MeteoAlarm's error stays that error.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1312,7 +1371,8 @@ async function handleMeteoAlarmAlerts(
   active_only: boolean,
   detail: Detail,
   environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>,
-  metAlertsService?: Pick<MetAlertsService, 'getWarnings'>
+  metAlertsService?: Pick<MetAlertsService, 'getWarnings'>,
+  avalancheService?: AvalancheReader
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1327,6 +1387,8 @@ async function handleMeteoAlarmAlerts(
   const metNorway: Promise<Settled<MetAlertsList>> | undefined = metAlertsService
     ? settle(withinSectionWait(METALERTS_WAIT_MS, () => metAlertsService.getWarnings()))
     : undefined;
+
+  const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
 
   let warnings: MeteoAlarmWarningList;
   try {
@@ -1345,7 +1407,8 @@ async function handleMeteoAlarmAlerts(
           `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so this answer has only MET Norway's own warnings. This is not an all-clear.** ` +
           `NVE's flood warnings are only in MeteoAlarm's list. Reason: ${errorTextForCaller(error)}. For all warnings, see https://www.meteoalarm.org.\n\n`,
         around: `elsewhere in ${countryName} or off its coast`,
-        countsAway: true
+        countsAway: true,
+        avalanche: await avalancheAnswer(pendingAvalanche, detail)
       });
     }
     throw withWhereToLook(error, feed);
@@ -1372,6 +1435,7 @@ async function handleMeteoAlarmAlerts(
     logger.warn('MET Norway warning list not ready in time', { service: 'MetAlerts', limitMs: METALERTS_WAIT_MS });
   }
   const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail);
+  const avalanche = await avalancheAnswer(pendingAvalanche, detail);
 
   // Rendered only when an entry was left out, so a feed with none renders as before.
   const publisher = feed?.service ?? 'the national weather service';
@@ -1413,6 +1477,7 @@ async function handleMeteoAlarmAlerts(
     output += shortListNote(feed, warnings.listUpdated);
   }
   output += met?.notes ?? '';
+  output += avalanche?.topLine ?? '';
 
   if (listed.length === 0) {
     if (shortList && unreadableCount === 0) {
@@ -1430,6 +1495,12 @@ async function handleMeteoAlarmAlerts(
       output += met.hasMainlandWarning
         ? `ℹ️ **MeteoAlarm lists no active weather alert for ${countryName}, but MET Norway's own list does. This is not an all-clear.**\n\n`
         : `ℹ️ **No active weather alert for ${countryName} in MeteoAlarm's list. This is not an all-clear.**\n\n`;
+    } else if (avalanche && avalanche.allClear !== 'keep' && unreadableCount === 0) {
+      // Only in place of the plain ✅ below. The other empty answers have no ✅ to take away.
+      const quiet = `No active weather alert for ${countryName} in ${met ? 'the lists of MeteoAlarm and MET Norway' : "MeteoAlarm's list"}.`;
+      output += avalanche.allClear === 'rated'
+        ? `ℹ️ **${quiet}** For avalanche danger see below.\n\n`
+        : `ℹ️ **${quiet} NVE's avalanche forecast could not be read, so this is not an all-clear.**\n\n`;
     } else {
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
@@ -1508,12 +1579,14 @@ async function handleMeteoAlarmAlerts(
     );
     output += `\n`;
   }
+  output += avalanche?.section ?? '';
 
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
   output += `---\n`;
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
   output += `${METEOALARM_DELAY_NOTICE}\n`;
   output += met?.footer ?? '';
+  output += avalanche?.footer ?? '';
   if (floods) {
     output += `${EA_FLOOD_FOOTER}\n`;
   }
@@ -1641,7 +1714,7 @@ function metAlertsListNotes(list: MetAlertsList): string {
  * Svalbard and Jan Mayen: MET Norway's own list, where no other list is read.
  *
  * **Contract:** nothing here catches the service's error, so a list that could not be read is an error result,
- * never a quiet answer.
+ * never a quiet answer. NVE's avalanche danger is read beside it for Svalbard, and does not change that.
  */
 async function handleMetAlerts(
   resolved: ResolvedLocation,
@@ -1649,12 +1722,15 @@ async function handleMetAlerts(
   place: OverseasPlace,
   active_only: boolean,
   detail: Detail,
-  reverseLookupFailed: boolean
+  reverseLookupFailed: boolean,
+  avalancheService: AvalancheReader | undefined
 ): Promise<HandlerResult> {
+  const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
   const list = await metAlertsService.getWarnings();
   return renderMetAlerts(resolved, list, place, active_only, detail, {
     lead: reverseLookupFailed ? `${LOOKUP_FAILED_NOTE}\n\n` : '',
-    around: `around ${place.name}`
+    around: `around ${place.name}`,
+    avalanche: await avalancheAnswer(pendingAvalanche, detail)
   });
 }
 
@@ -1685,6 +1761,9 @@ function hasWarningInBox(entries: readonly MetAlertsEntry[], box: MetAlertsBox):
  * `countsAway` is for a caller whose text says that these are all of MET Norway's warnings: those in force and
  * drawn away from the box of the place are then counted in one line. Svalbard's answer leaves them out, since
  * they are on the mainland.
+ *
+ * `avalanche` has NVE's texts (`avalancheSection.ts`), for Svalbard and the mainland. Without it, as on Jan Mayen,
+ * nothing is said about that read.
  */
 function renderMetAlerts(
   resolved: ResolvedLocation,
@@ -1692,7 +1771,12 @@ function renderMetAlerts(
   place: MetAlertsBox & { name: string },
   active_only: boolean,
   detail: Detail,
-  { lead, around: aroundPhrase, countsAway = false }: { lead: string; around: string; countsAway?: boolean }
+  { lead, around: aroundPhrase, countsAway = false, avalanche }: {
+    lead: string;
+    around: string;
+    countsAway?: boolean;
+    avalanche?: AvalancheParts;
+  }
 ): HandlerResult {
   const { latitude, longitude } = resolved;
   const groups = groupMetAlerts(list.entries, place, latitude, longitude);
@@ -1720,6 +1804,7 @@ function renderMetAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
   output += metAlertsListNotes(list);
+  output += avalanche?.topLine ?? '';
 
   output += over.length > 0
     ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point**\n\n`
@@ -1780,9 +1865,12 @@ function renderMetAlerts(
     }
   }
 
+  output += avalanche?.section ?? '';
+
   const updated = metAlertsTime(list.updated);
   output += `---\n`;
   output += `*Data source: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Warning texts as published, not all fields shown.${updated ? ` List of ${updated}.` : ''} Official page: ${YR_WARNINGS}*\n`;
+  output += avalanche?.footer ?? '';
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]
