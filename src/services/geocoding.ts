@@ -11,6 +11,22 @@ import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { NOMINATIM_MIN_INTERVAL_MS } from './nominatim.js';
 import { CallerInputError } from '../errors/ApiError.js';
 import { quoteCallerValue } from '../utils/validation.js';
+import {
+  createCircuitBreaker,
+  isRefusedTunnel,
+  type CircuitBreaker,
+  type Permit,
+  type SourceOutcome
+} from '../utils/circuitBreaker.js';
+import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
+import {
+  MAX_CANDIDATES,
+  isBarePlaceName,
+  selectOtherPlaces,
+  type ChosenPlace,
+  type OtherPlaces
+} from '../utils/otherPlaces.js';
 
 /**
  * Serialize query parameters using RFC 3986 percent-encoding (spaces -> %20).
@@ -43,6 +59,18 @@ const PROVIDER_RESULT_FLOOR = 5;
  * bytes. ≥ 8× that gives the 2 MiB floor.
  */
 const GEOCODING_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The whole time of the optional request for other places of a name. Measured 2026-12-25 over 77
+ * names: median 0.14 s, the first request of a run 0.6 s.
+ */
+const OTHER_PLACES_TIMEOUT_MS = 1_500;
+
+/**
+ * The least tool budget with which that request is sent: its own limit, and a useful attempt for each
+ * of the five sections that `get_weather_summary` can run after it, one after another (G220).
+ */
+const OTHER_PLACES_MIN_BUDGET_MS = OTHER_PLACES_TIMEOUT_MS + 5 * MIN_RETRY_ATTEMPT_MS;
 
 /**
  * Geocoding result with standardized format across all providers
@@ -376,7 +404,8 @@ class OpenMeteoProvider implements GeocodingProvider {
     });
   }
 
-  async geocode(query: string, limit: number): Promise<GeocodingResult[]> {
+  /** `timeoutMs` is given by the optional lookup of other places only; absent, the client's own limit holds. */
+  async geocode(query: string, limit: number, timeoutMs?: number): Promise<GeocodingResult[]> {
     try {
       logger.debug('Open-Meteo geocode', isPiiLoggingEnabled() ? { query } : undefined);
 
@@ -386,7 +415,8 @@ class OpenMeteoProvider implements GeocodingProvider {
           count: Math.min(limit, 100),
           language: 'en',
           format: 'json'
-        }
+        },
+        ...(timeoutMs === undefined ? {} : { timeout: timeoutMs })
       });
 
       const body: unknown = response.data;
@@ -428,6 +458,15 @@ class OpenMeteoProvider implements GeocodingProvider {
 
     } catch (error) {
       logger.debug('Open-Meteo error', describeErrorForLogging(error));
+      // A proxy's refusal is no answer of this host and no failure of it (G266).
+      if (
+        timeoutMs !== undefined &&
+        axios.isAxiosError(error) &&
+        error.response &&
+        isRefusedTunnel(error.response)
+      ) {
+        throw new Error('Open-Meteo was not reached: the proxy refused the connection');
+      }
       const failure = failureFor(this.name, error);
       if (failure) throw failure;
       return []; // Declined (4xx other than 429): an answer, not a failure
@@ -443,6 +482,21 @@ export class GeocodingService {
   private census: CensusGovProvider;
   private nominatim: NominatimProvider;
   private openmeteo: OpenMeteoProvider;
+
+  /**
+   * Rests the optional lookup of other places only. It never guards `geocode()`, where the same host is
+   * the last provider of a lookup that must be tried.
+   */
+  private readonly otherPlacesBreaker: CircuitBreaker | undefined = CIRCUIT_BREAKER.enabled
+    ? createCircuitBreaker({
+        failureThreshold: CIRCUIT_BREAKER.failureThreshold,
+        restMs: CIRCUIT_BREAKER.restMs,
+        maxRestMs: CIRCUIT_BREAKER.maxRestMs
+      })
+    : undefined;
+
+  /** Open-Meteo's whole list, by the result that `geocode()` returned first from it. */
+  private readonly openMeteoLists = new WeakMap<object, GeocodingResult[]>();
 
   constructor(options: { nominatimSpacer?: RequestSpacer } = {}) {
     this.census = new CensusGovProvider();
@@ -547,6 +601,7 @@ export class GeocodingService {
 
         if (results.length > 0) {
           logger.info(`Geocoding successful via ${provider.name}: ${results.length} result(s)`);
+          if (provider === this.openmeteo) this.openMeteoLists.set(results[0], results);
           return results.slice(0, limit);
         }
 
@@ -592,5 +647,56 @@ export class GeocodingService {
       `- Use a nearby major city\n` +
       `- Try providing coordinates directly (latitude, longitude)`
     );
+  }
+
+  /**
+   * Other well-known towns with the bare name `query`, for the place that the lookup chose. Pass the
+   * result object of `geocode()` itself where there is one: its list may be known already.
+   *
+   * Garnish: one request of `OTHER_PLACES_TIMEOUT_MS` at most, no retry, never a throw. An empty
+   * selection means none. `undefined` means not known, and a caller must not keep it.
+   */
+  async findOtherPlaces(query: string, place: ChosenPlace): Promise<OtherPlaces | undefined> {
+    if (!isBarePlaceName(query)) return { places: [], more: false };
+
+    const known = this.openMeteoLists.get(place);
+    if (known !== undefined) return selectOtherPlaces(query, place, known);
+
+    const remaining = remainingToolBudgetMs();
+    if (remaining !== undefined && remaining < OTHER_PLACES_MIN_BUDGET_MS) return undefined;
+
+    // No await between the permit and the request (G20). Every way out settles the permit, because a
+    // probe that is never settled would rest the source for good.
+    const permit = this.otherPlacesBreaker?.acquire();
+    if (permit === null) return undefined;
+    let outcome: SourceOutcome = { kind: 'neutral' };
+    try {
+      const candidates = await this.openmeteo.geocode(query, MAX_CANDIDATES, OTHER_PLACES_TIMEOUT_MS);
+      outcome = { kind: 'success' };
+      return selectOtherPlaces(query, place, candidates);
+    } catch (error) {
+      if (error instanceof GeocodingProviderFailure) {
+        outcome = { kind: 'failure', failure: 'transport' };
+      }
+      return undefined;
+    } finally {
+      this.settleOtherPlaces(permit, outcome);
+    }
+  }
+
+  /** Tell the breaker what the request showed, and log a change of state, without the name. */
+  private settleOtherPlaces(permit: Permit | undefined, outcome: SourceOutcome): void {
+    const breaker = this.otherPlacesBreaker;
+    if (breaker === undefined || permit === undefined) return;
+    const state = breaker.settle(permit, outcome);
+    const context = { service: 'OpenMeteoGeocoding', operation: 'otherPlaces', state };
+    if (state === 'opened') {
+      logger.warn('Optional source resting after repeated failures', {
+        ...context,
+        restMs: breaker.currentRestMs()
+      });
+    } else if (state === 'recovered') {
+      logger.info('Optional source answering again', context);
+    }
   }
 }

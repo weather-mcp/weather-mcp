@@ -5,7 +5,8 @@
 import { LocationStore } from '../services/locationStore.js';
 import type { GeocodingService } from '../services/geocoding.js';
 import { quoteCallerValue } from '../utils/validation.js';
-import { assertCoordinateInput } from '../utils/locationResolver.js';
+import { assertCoordinateInput, otherPlacesFor } from '../utils/locationResolver.js';
+import { formatSavedOtherPlacesLine } from '../utils/otherPlaces.js';
 import { CallerInputError } from '../errors/ApiError.js';
 import {
   SAVED_LOCATION_LIST_LIMITS,
@@ -383,6 +384,7 @@ export async function handleSaveLocation(
   let country_code: string | undefined;
   let admin1: string | undefined;
   let admin2: string | undefined;
+  let otherPlacesText = '';
 
   if (isPartialUpdate) {
     // Partial update: preserve existing location data, only update specified fields.
@@ -421,8 +423,8 @@ export async function handleSaveLocation(
 
     // geocode() returns a non-empty array or throws GeocodingNotFoundError /
     // GeocodingServiceUnavailableError. Both propagate unchanged: a save whose
-    // query could not be resolved writes nothing. This is the branch's only
-    // await (G100: the merge base is re-read after it).
+    // query could not be resolved writes nothing. This branch awaits twice, here
+    // and for the other places below (G100: the merge base is re-read after both).
     const results = await geocodingService.geocode(query, 1);
     const location = results[0];
     if (providedName === undefined && location.name.length > SAVED_LOCATION_TEXT_LIMITS.name) {
@@ -431,6 +433,8 @@ export async function handleSaveLocation(
         `${SAVED_LOCATION_TEXT_LIMITS.name}-character limit. Pass a shorter name with the name parameter.`
       );
     }
+    // Printed, never stored. A failure gives no text and does not stop the save.
+    otherPlacesText = formatSavedOtherPlacesLine(await otherPlacesFor(query, location, geocodingService));
     latitude = location.latitude;
     longitude = location.longitude;
     name = providedName ?? location.name;
@@ -547,6 +551,11 @@ export async function handleSaveLocation(
   output += `**Alias:** ${aliasHeadingText(alias)}\n`;
   output += `**Name:** ${escapeMarkdown(name)}\n`;
   output += `**Coordinates:** ${latitude.toFixed(4)}°, ${longitude.toFixed(4)}°\n`;
+
+  if (otherPlacesText) {
+    // A paragraph of its own (G233): it ends in an empty line already.
+    output += `\n${otherPlacesText}`;
+  }
 
   if (timezone) {
     output += `**Timezone:** ${timezone}\n`;

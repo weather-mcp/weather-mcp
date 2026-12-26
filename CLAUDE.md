@@ -466,6 +466,7 @@ via `src/utils/unitFormat.ts`.
 - **ECCC city forecasts (`cityForecast`):** 30 minutes (the parsed places near one 2 dp point, an empty list included; age, choice and days applied per call; a failure is never written)
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
+- **Other places of a name (`geocoding`):** Infinity, like the place lookup itself; the selection is keyed by the name, the chosen coordinates and the country code, "none" included; a failure is never written, so the next call asks again although the place is cached
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
 - **Climate normals (`normals`):** Infinity (the 1991-2020 period is closed); the whole table per location, also kept on disk through `ArchiveTableStore` (Open-Meteo computed normals only, complete 1991-2020 bodies only; NCEI and ACIS are memory only)
 - **Climate trend annual table (`climate-trend-table`):** the history rule on 31 December of the last complete year, or `recentHistorical` when any year is incomplete; also kept on disk through `ArchiveTableStore` when every year is complete and the last year is closed (the `Infinity` TTL); a disk hit takes the same TTL in memory
@@ -580,7 +581,7 @@ tools use to skip the reverse-geocode lookup.
 - **Aliases are normalized**: Always lowercased and trimmed for consistency
 - **Max alias length**: 50 characters
 - **Validation**: coordinates and every metadata field are type-checked before any write, on every branch, in the handler and again in `LocationStore.set()`; a malformed on-disk entry is named by the renderers and never dropped (`src/utils/savedLocationShape.ts`). The resolver refuses only a bad coordinate (`SavedLocationCoordinateError`, which `WEATHER_DEFAULT_LOCATION` must never fall through to geocoding)
-- **Geocoding**: Uses the shared `GeocodingService` (Census.gov → Nominatim → Open-Meteo), the same lookup as `city_name`; the Nominatim leg is rate-limited to 1 req/sec
+- **Geocoding**: Uses the shared `GeocodingService` (Census.gov → Nominatim → Open-Meteo), the same lookup as `city_name`; the Nominatim leg is rate-limited to 1 req/sec; for a bare name one optional Open-Meteo request finds other towns of that name, which the answer names and nothing stores
 - **Error handling**: Helpful messages if location not found or invalid
 - **No cache**: `load()` reads and parses the file on **every** operation and returns a fresh
   object. A save in one client is visible to the others with no restart. The store previously
@@ -745,7 +746,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.109.0 — Production Ready ✅
-- **Test Coverage:** 30,706 tests, 100% pass rate
+- **Test Coverage:** 30,915 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

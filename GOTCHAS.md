@@ -11777,11 +11777,11 @@ refusal had kept the feed down until a restart.
 
 **Trigger:** a test of the hourly Open-Meteo forecast; or a "show the highest tier only" rule whose values can be uncertain.
 
-**Rule:** (a) The heading reads the request, but the body falls back to daily rows when `hourly` is absent. Supply the hourly series and check a value that only that table prints. (b) When a value can be a lower bound ("at least 1%"), choose the tier among the sure values, and print each bound beside it.
+**Rule:** (a) The heading reads the request, but the body falls back to daily rows when `hourly` is absent. Supply the hourly series and check a value that only that table prints. (b) When a value can be a lower bound ("at least 1%"), choose the tier among the sure values, and print each bound beside it. The severe weather section no longer picks a tier (2026-12-25): it prints every chance above 0 ([G375]).
 
 **Why:** (a) a test can pass on the heading over the wrong table. (b) "Hurricane-force winds: at least 1%" hid a sure 85% for tropical storm winds. The change that added the bound was made to stop hiding chances, its own tests passed, and only a drive with every tier filled showed the gap.
 
-**Verify:** `tests/unit/forecast-severe-weather-words.test.ts`, "shows the highest sure tier below a lower bound of a higher tier".
+**Verify:** `tests/unit/forecast-severe-weather-words.test.ts`, "shows every sure tier below a lower bound of a higher tier".
 
 **Evidence:** 2026-12-24, severe-weather-words: plan review `codex-R5`; test drive, observation 6.
 
@@ -12607,6 +12607,34 @@ Dominican Republic was not.
 **Status:** active. Related: [G20], [G44], [G114], [G124], [G314], [G315].
 
 ---
+
+## G375 — A "highest only" display of chances hides the likely one, and cumulative shares lose a half when subtracted
+
+**Trigger:** showing one of several chances or shares that belong together: wind tiers, drought categories.
+
+**Rule:** print each one above the limit, strongest first. A share that comes from subtracting two cumulative values is cleaned of binary noise (`Math.round(x * 1e6) / 1e6`) before it is rounded for display.
+
+**Why:** a 1% chance of hurricane-force winds hid an 85% chance of tropical storm winds, and "22% in D2" said nothing of the D1 share. `1.40 - 0.90` gives 0.4999…, so a category with exactly 0.50% was not printed.
+
+**Verify:** `tests/unit/forecast-severe-weather-tiers.test.ts`, `tests/unit/drought-monitor.test.ts`.
+
+**Evidence:** 2026-12-25, severe-wind-tiers; diff review `codex-B1`.
+
+**Status:** active. Related: [G323], [G163].
+
+## G376 — Census never answers a place name, and Nominatim can answer a town's name with a river
+
+**Trigger:** reasoning about which provider chose a `city_name`, planting a geocoder answer, or testing a query for "has a digit or a comma" before it is sent somewhere.
+
+**Rule:** expect Nominatim to choose nearly every bare name. Do not take its first result for a town, and do not take a missing "same name" line for a unique name. A check that decides where a query is sent reads digits and commas of every script (`\p{Nd}`, U+FF0C, U+060C, U+3001 and the like), not only ASCII.
+
+**Why:** Census matches street addresses only: 11 of 11 place names came back empty (2026-12-25). `Río Grande` gave 29.7443, -102.6747, a point on the river with no Open-Meteo town within 50 km. *Likely, not confirmed:* the winner is the river itself. And `SW１A` passed an ASCII check, so an address went to a geocoder that the documents say it does not reach.
+
+**Verify:** `tests/unit/other-places.test.ts`, `tests/unit/other-places-lookup.test.ts`.
+
+**Evidence:** 2026-12-25, ambiguous-place-names; diff review `codex-B1`.
+
+**Status:** active. Related: [G48], [G189].
 
 ## Graveyard
 
