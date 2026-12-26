@@ -452,6 +452,7 @@ describe('the slope directions and heights of a problem', () => {
       ['no usable code', [NO_CODES, NO_CODES], [], NONE],
       ['no problem', [], null, NO_PROBLEM],
       ['null on both days', null, null, NO_PROBLEM],
+      ['only a later entry is unreadable', [], [{}], NONE],
       ['only one that is left out', 'x', [], NONE]
     ])('%s', (_, today, tomorrow, expected) => {
       for (const detail of ['standard', 'full'] as const) {
