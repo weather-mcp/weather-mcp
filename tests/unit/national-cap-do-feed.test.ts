@@ -143,6 +143,38 @@ function indexXml(links: string[], channelLink = INDEX): string {
   );
 }
 
+/**
+ * The 40 warnings in force on 18 April 2026 at noon: area and severity, in the order of sending. The first
+ * 27 were sent on 16 April and end on 20 April at 13:30, the others on 17 April and end at 17:20.
+ */
+const APRIL: Array<[string, 'M' | 'S']> = [
+  ['DAJABON', 'M'], ['INDEPENDENCIA', 'M'], ['SAN CRISTOBAL', 'M'], ['ELIAS PIÑA', 'M'], ['SAN JUAN', 'M'], ['SAMANÁ', 'M'],
+  ['VALVERDE', 'M'], ['LA ALTAGRACIA', 'M'], ['MARIA TRINIDAD SANCHEZ', 'M'], ['SAN PEDRO DE MACORÍS', 'M'],
+  ['SANCHEZ RAMIREZ', 'S'], ['MONTE CRISTI', 'S'], ['LA ROMANA', 'S'], ['HATO MAYOR', 'S'], ['EL SEIBO', 'S'],
+  ['MONTE PLATA', 'S'], ['DUARTE', 'S'], ['ESPAILLAT', 'S'], ['SANTIAGO', 'S'], ['SANTIAGO RODRIGUEZ', 'S'],
+  ['MONSEÑOR NOUEL', 'S'], ['SAN JOSE DE OCOA', 'S'], ['PUERTO PLATA', 'S'], ['HERMANAS MIRABAL', 'S'],
+  ['EL GRAN SANTO DOMINGO', 'S'], ['LA VEGA', 'S'], ['AZUA', 'M'],
+  ['SAN JOSE DE OCOA', 'S'], ['SAN PEDRO DE MACORIS', 'S'], ['LA ROMANA', 'S'], ['HATO MAYOR', 'S'], ['EL SEIBO', 'S'],
+  ['MONTE PLATA', 'S'], ['LA VEGA', 'S'], ['SAN JUAN', 'S'], ['Santo Domingo', 'M'], ['SAN CRISTOBAL', 'M'],
+  ['DAJABON', 'M'], ['DUARTE', 'M'], ['ESPAILLAT', 'M']
+];
+const APRIL_NOON = new Date('2026-04-18T16:00:00Z');
+const aprilDoc = (area: string | undefined, severity: 'M' | 'S', n: number): Doc => ({
+  ...MONTE_CRISTI,
+  id: id(`2026.4.${n < 27 ? 16 : 17}.18.${n}.0`),
+  sent: `2026-04-${n < 27 ? 16 : 17}T14:${String(n).padStart(2, '0')}:00-04:00`,
+  onset: `2026-04-${n < 27 ? 16 : 17}T13:20:05-04:00`,
+  expires: n < 27 ? '2026-04-20T13:30:00-04:00' : '2026-04-20T17:20:00-04:00',
+  event: 'inundación',
+  severity: severity === 'S' ? 'Severe' : 'Moderate',
+  areaDesc: area
+});
+/** Newest first, as the index lists them. */
+const aprilDocs = (): Doc[] => APRIL.map(([area, severity], n) => aprilDoc(area, severity, n)).reverse();
+/** `n` moderate warnings, each with the area that `area` gives it. */
+const moderate = (n: number, area: (index: number) => string | undefined): Doc[] =>
+  Array.from({ length: n }, (_, index) => aprilDoc(area(index), 'M', index));
+
 /** URL to body; a number is a status that the bucket answers with. No route is a 404. */
 let replies: Map<string, string | number>;
 
@@ -188,6 +220,10 @@ const CALLERS: Array<[string, Caller]> = [['get_alerts', getAlerts], ['get_weath
 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 const lines = (text: string): string[] => text.split('\n');
+const blocks = (text: string): number => count(text, '**Severity:** ');
+/** The areas printed in the warning blocks. */
+const shownAreas = (text: string): string[] => [...text.matchAll(/^\*\*Area:\*\* (.*)$/gm)].map(match => match[1]);
+const NOT_SHOWN = /\n\n\*Areas? of the (\d+) warnings? not shown: (.*)\. The area can differ from the place in a warning's headline\.\*\n\n/;
 const requested = (): string[] => mockGet.mock.calls.map(call => call[0] as string);
 
 /** The text of an answer, after the checks that hold for every answer of the country. */
@@ -248,6 +284,7 @@ describe('the shipped entry', () => {
       descriptionAtStandard: true,
       discloseImpossibleExpiry: true,
       withholdAllClear: REASON,
+      nameAreasNotShown: true,
       scopeEmptyAnswerToFeed: true
     });
     expect(isNationalCapCountry('do')).toBe(true);
@@ -257,6 +294,11 @@ describe('the shipped entry', () => {
     const scoped = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].scopeEmptyAnswerToFeed !== undefined);
     expect(scoped).toEqual(['do']);
   });
+});
+
+it('is the only feed that names the areas of the warnings not shown', () => {
+  const naming = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].nameAreasNotShown !== undefined);
+  expect(naming).toEqual(['do']);
 });
 
 describe.each(CALLERS)('the Dominican Republic with no key, through %s', (_name, call) => {
@@ -400,5 +442,93 @@ describe.each(CALLERS)('the Dominican Republic with no key, through %s', (_name,
     expect(text).toContain('## alerts (unavailable)');
     expect(text).toMatch(/Could not retrieve alerts data for this location: INDOMET alert feed /);
     expect(text).not.toContain('✅');
+  });
+});
+
+describe.each(CALLERS)('warnings that an answer cannot show, through %s', (_name, call) => {
+  it.each<[Detail, number, number]>([['standard', 10, 30], ['full', 25, 15]])(
+    '18 April 2026 at %s: %i of the 40 are shown, and the areas of the other %i are named',
+    async (detail, shown, left) => {
+      serve(APRIL_NOON, aprilDocs());
+      const text = await textOf(call, detail);
+      expect(blocks(text)).toBe(shown);
+      const match = NOT_SHOWN.exec(text);
+      expect(match?.[1]).toBe(String(left));
+      const named = match?.[2].split('; ') ?? [];
+      expect(new Set(named).size).toBe(named.length);
+      // Every area in force is in the answer, and nothing else is named.
+      expect(new Set([...shownAreas(text), ...named])).toEqual(new Set(APRIL.map(([area]) => area)));
+      // The line stands between the count of the rest and the closing hint.
+      expect(text).toMatch(/…and \d+ more warnings, mostly [^\n]*\n\n\*Areas of the /);
+    }
+  );
+
+  it('18 April 2026 at standard: the whole line', async () => {
+    serve(APRIL_NOON, aprilDocs());
+    // Shown: the ten newest of the 16 severe ones that end first. The others follow by severity, then by end.
+    expect(lines(await textOf(call, 'standard'))).toContain(
+      '*Areas of the 30 warnings not shown: MONTE PLATA; EL SEIBO; HATO MAYOR; LA ROMANA; MONTE CRISTI; SANCHEZ RAMIREZ; ' +
+        'SAN JUAN; LA VEGA; SAN PEDRO DE MACORIS; SAN JOSE DE OCOA; AZUA; SAN PEDRO DE MACORÍS; MARIA TRINIDAD SANCHEZ; ' +
+        'LA ALTAGRACIA; VALVERDE; SAMANÁ; ELIAS PIÑA; SAN CRISTOBAL; INDEPENDENCIA; DAJABON; ESPAILLAT; DUARTE; Santo Domingo. ' +
+        "The area can differ from the place in a warning's headline.*"
+    );
+  });
+
+  it('18 April 2026 at summary: the counts, then every area once', async () => {
+    serve(APRIL_NOON, aprilDocs());
+    const text = await textOf(call, 'summary');
+    const line = /\n\n\*\*Areas named:\*\* (.*)\n\n\*Counts only at/.exec(text)?.[1].split('; ') ?? [];
+    expect(text).toContain('**Country-level (no usable geometry):** Severe: 24 | Moderate: 16\n\n**Areas named:** ');
+    expect(line).toHaveLength(new Set(APRIL.map(([area]) => area)).size);
+    expect(new Set(line)).toEqual(new Set(APRIL.map(([area]) => area)));
+    expect(text).not.toContain('not shown:');
+  });
+
+  it('names 40 areas at most and counts the rest, and says how many warnings name none', async () => {
+    const docs = moderate(47, n => (n < 42 ? `Provincia ${n + 1}` : undefined));
+    serve(APRIL_NOON, docs);
+    const text = await textOf(call, 'summary');
+    const line = lines(text).find(l => l.startsWith('**Areas named:**')) ?? '';
+    expect(count(line, 'Provincia ')).toBe(40);
+    expect(line).toMatch(/; and 2 more; 5 with no area$/);
+  });
+
+  it('exactly 40 areas are all named, with no count', async () => {
+    serve(APRIL_NOON, moderate(40, n => `Provincia ${n + 1}`));
+    const line = lines(await textOf(call, 'summary')).find(l => l.startsWith('**Areas named:**')) ?? '';
+    expect(count(line, 'Provincia ')).toBe(40);
+    expect(line).not.toContain('more');
+  });
+
+  it('one name in two spellings is named once, as first listed, and a prototype word is a name like any other', async () => {
+    serve(APRIL_NOON, moderate(4, n => ['La Vega', 'LA VEGA', 'constructor', '__proto__'][n]));
+    expect(lines(await textOf(call, 'summary'))).toContain('**Areas named:** La Vega; constructor; __proto__');
+  });
+
+  it('a name with a line break and Markdown stays on the one line', async () => {
+    serve(APRIL_NOON, moderate(1, () => 'La Vega\n# *Duarte*\n\n- Azua'));
+    expect(lines(await textOf(call, 'summary'))).toContain('**Areas named:** La Vega # *Duarte* - Azua');
+  });
+
+  it('with no area at all the count stands alone', async () => {
+    serve(APRIL_NOON, moderate(13, () => undefined));
+    expect(lines(await textOf(call, 'standard'))).toContain(
+      "*Areas of the 3 warnings not shown: 3 with no area. The area can differ from the place in a warning's headline.*"
+    );
+    expect(lines(await textOf(call, 'summary'))).toContain('**Areas named:** 13 with no area');
+  });
+
+  it('one warning left over reads in the singular', async () => {
+    serve(APRIL_NOON, [...moderate(10, () => 'Azua').map(d => ({ ...d, severity: 'Severe' })), aprilDoc('Peravia', 'M', 11)]);
+    expect(lines(await textOf(call, 'standard'))).toContain(
+      "*Area of the 1 warning not shown: Peravia. The area can differ from the place in a warning's headline.*"
+    );
+  });
+
+  it('with exactly 10 warnings none is left over, and there is no such line', async () => {
+    serve(APRIL_NOON, moderate(10, () => 'Azua'));
+    const text = await textOf(call, 'standard');
+    expect(blocks(text)).toBe(10);
+    expect(text).not.toContain('not shown');
   });
 });

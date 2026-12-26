@@ -958,6 +958,9 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // the empty list says nothing about heat, wind or the sea.
     withholdAllClear:
       "INDOMET's list holds only its 50 newest messages, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).",
+    // More than 10 warnings were in force in 2,230 of the 5,457 hours. Their texts are nearly equal, so the
+    // place is the one fact that the count of the rest must not lose.
+    nameAreasNotShown: true,
     // A Google alert can stand below this answer, and a warning in force can have left the index.
     scopeEmptyAnswerToFeed: true
   }

@@ -419,6 +419,13 @@ export interface NationalCapFeed {
    */
   scopeEmptyAnswerToFeed?: boolean;
   /**
+   * When `true`, an answer that cannot show every warning names the areas of the rest: those beyond the
+   * display limit at `standard` and `full`, and all of them at `summary`, which prints counts only. Set it
+   * for a country-level feed that often has more warnings in force than the limit and whose texts differ
+   * mostly in the place. Default: off, so the rest is only counted.
+   */
+  nameAreasNotShown?: boolean;
+  /**
    * The offset label that the publisher puts on UTC times (`'-03:00'`). Set it where the publisher's
    * clock times are UTC but carry a local label, so every time reads some hours off. The field alone
    * corrects nothing: each document must still prove the fault (`correctMislabelledUtc`,

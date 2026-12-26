@@ -187,6 +187,8 @@ const FULL_DISPLAY_CAP = 25;
 const NWS_MESSAGE_LIMIT = 500;
 /** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
 const UNDRAWN_LIST_CAP = 10;
+/** Most area names in one line about warnings that are not shown (`nameAreasNotShown`); the rest are counted. */
+const AREA_NAMES_CAP = 40;
 
 /**
  * How many minutes to wait before asking again for the warnings that a publisher's request limit kept
@@ -1934,7 +1936,8 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either. With `scopeEmptyAnswerToFeed`
  * (the Dominican Republic) an answer with no warning speaks for the feed alone, because an alert of Google can
- * stand below it.
+ * stand below it. Its warnings beyond the display limit are named by area (`nameAreasNotShown`), and so are all
+ * of them at `summary`.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
@@ -2278,6 +2281,10 @@ async function handleNationalCapAlerts(
           ? `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`
           : `\n*Each language's message is counted on its own, so one warning can be counted more than once.*\n`;
       }
+      if (feed?.nameAreasNotShown === true) {
+        // Nothing but counts is shown here, so every warning is named by its area.
+        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel])}\n`;
+      }
       output += `\n${COUNTS_ONLY_LINE}`;
     } else {
       // The display cap is combined across the blocks, so a long
@@ -2361,6 +2368,11 @@ async function handleNationalCapAlerts(
 
       if (remainder.length > 0) {
         output += remainderNote(remainder, 'warning', detail, capSeverityRank);
+        if (feed?.nameAreasNotShown === true) {
+          const many = remainder.length > 1;
+          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder)}. `;
+          output += `The area can differ from the place in a warning's headline.*\n\n`;
+        }
       }
       if (showUndrawn) {
         // Outside the display cap above: the matched and country-level blocks render as without the flag.
@@ -2817,6 +2829,38 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
   return `**${label}:** ${[...bySeverity.entries()]
     .map(([severity, count]) => `${severity}: ${count}`)
     .join(' | ')}\n`;
+}
+
+/**
+ * The areas of `warnings` as published, for a line of names: each spelling once (case ignored, the first one
+ * kept), in the order of the list, `AREA_NAMES_CAP` at most and then `N more`, and last the number of warnings
+ * that name no area.
+ */
+function areaNames(warnings: readonly NationalCapWarning[]): string {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  let withoutArea = 0;
+  for (const warning of warnings) {
+    const areas = singleLineList(warning.areaDesc);
+    if (areas.length === 0) {
+      withoutArea += 1;
+    }
+    for (const area of areas) {
+      const spelling = area.toLowerCase();
+      if (!seen.has(spelling)) {
+        seen.add(spelling);
+        names.push(area);
+      }
+    }
+  }
+  const parts = names.slice(0, AREA_NAMES_CAP);
+  if (names.length > AREA_NAMES_CAP) {
+    parts.push(`and ${names.length - AREA_NAMES_CAP} more`);
+  }
+  if (withoutArea > 0) {
+    parts.push(`${withoutArea} with no area`);
+  }
+  return parts.join('; ');
 }
 
 /** What a feed with `languageFeeds` adds to a warning block. */
