@@ -379,7 +379,7 @@ reason it strips `compare_models`.
 
 **Returns:**
 - Temperature (high/low, feels like)
-- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day. A sunset after midnight (Open-Meteo path) has `(next day)` after the time, for example `12:03 AM (next day)` in Reykjavik in June
+- Sunrise and sunset times with daylight duration. On a polar day with neither (Open-Meteo path), one line says that the sun stays below or above the horizon all day. A sunset after midnight (Open-Meteo path) has `(next day)` after the time, for example `12:02 AM (next day)` in Reykjavik in June
 - Precipitation chances and amounts
 - Wind speed, direction, and gusts
 - Weather conditions and descriptions
