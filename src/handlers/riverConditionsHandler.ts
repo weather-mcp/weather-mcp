@@ -43,6 +43,7 @@ import {
   formatStageLevel,
   hasTidalMeasure,
   hasUnusableFirstReading,
+  isLakeOrReservoir,
   isTidalQualifier,
   bandRiverLevel,
   selectStationsWithinRadius,
@@ -829,6 +830,14 @@ const EA_TIDAL_LEVEL_SHOWN =
 const EA_TIDAL_LEVEL_BESIDE =
   'this station also measures a tidal level, so the level above can rise and fall with the tide';
 
+/** The `Tidal` line of a river gauge with no tidal measure that the Agency classes as `Coastal`. */
+const EA_COASTAL_CLASS =
+  'the Environment Agency classes this station as coastal, its class for levels at the coast or substantially influenced by tides. ' +
+  'The level above may rise and fall with the tide, so it does not show by itself whether the river is high';
+
+/** The `Water body` line of a river gauge whose name is a lake or a reservoir. */
+const EA_LAKE_OR_RESERVOIR = 'a lake or reservoir, not a river. It is counted with the river gauges here';
+
 /**
  * Default search radius for the EA path, in km. Deliberately smaller than the
  * NOAA path's 50: the EA network is dense. For 25 km at York the Agency sends
@@ -1393,8 +1402,9 @@ async function formatEARiverConditions(
   // each on its own capped request (EA_STATION_DETAIL_TIMEOUT_MS in
   // environmentAgency.ts), and it never fails the request. A **rejected** fetch
   // is stated on that gauge ("not checked — … could not be retrieved"), so a
-  // failure never reads as "nothing to compare". A `null` answer (no range
-  // published) and a non-comparable measure stay silent, so silence still
+  // failure never reads as "nothing to compare". The same answer says whether the
+  // Agency classes the station as coastal. A `null` answer (no range published, and
+  // not coastal) and a non-comparable measure stay silent, so silence still
   // means "none published" or "not comparable". Every gauge is still listed
   // and still counted.
   const enrichTargets = gaugesToShow.slice(0, EA_DETAIL_FAN_OUT);
@@ -1430,6 +1440,9 @@ async function formatEARiverConditions(
       // Both units unconditionally, matching the NWPS gauge block below.
       output += `- **Distance:** ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)\n`;
     }
+    if (isLakeOrReservoir(station)) {
+      output += `- **Water body:** ${EA_LAKE_OR_RESERVOIR}\n`;
+    }
 
     if (!selected) {
       // Honest absence: the station exists and is a river gauge, but there is no
@@ -1449,24 +1462,28 @@ async function formatEARiverConditions(
     output += `- **Level:** ${level.formatted}${downstream ? ', downstream of the structure' : ''}`;
     output += `${eaLevelBasis(selected.unitName, downstream)}\n`;
     output += `- **Observed:** ${eaObservedWhen(selected.ageMinutes)}\n`;
+    const ref = station.notation ?? station.stationReference;
+    const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
     const tidal = hasTidalMeasure(station);
+    // Known only for the gauges whose detail was fetched, and those are the only ones ever compared.
+    const coastal = !tidal && thresholds?.coastal === true;
     if (tidal) {
       output += `- **Tidal:** ${isTidalQualifier(selected.qualifier) ? EA_TIDAL_LEVEL_SHOWN : EA_TIDAL_LEVEL_BESIDE}\n`;
+    } else if (coastal) {
+      output += `- **Tidal:** ${EA_COASTAL_CLASS}\n`;
     }
     if (unusableFirst) {
       output += `- **Not shown:** a reading that this tool would use first, because its date, value or unit cannot be right\n`;
     }
-
-    const ref = station.notation ?? station.stationReference;
-    const thresholds = ref ? thresholdsByRef.get(ref) : undefined;
 
     // The range belongs to a current reading in the unit of the station's usual Stage
     // measure. A level with an unknown time may not be current, and one that took the
     // place of a reading that is left out can have another zero point. A level at a
     // station that also measures the tide can move with it, a Stage included, so
     // "within the range" would say nothing about the river (Keadby on the Trent
-    // publishes such a range). None of these is set beside the range.
-    const comparable = selected.ageMinutes !== null && !unusableFirst && !tidal;
+    // publishes such a range). The same holds at a station that the Agency classes as
+    // coastal. None of these is set beside the range.
+    const comparable = selected.ageMinutes !== null && !unusableFirst && !tidal && !coastal;
 
     // Banded in display space with the same prefs used to print the level
     // above, so the words and the figures cannot disagree at a rounding edge.

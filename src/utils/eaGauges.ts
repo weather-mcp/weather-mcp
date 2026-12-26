@@ -133,6 +133,15 @@ const EA_TIDE_AND_SEA_NAMES: ReadonlySet<string> = new Set(['Tide', 'North Sea',
 /** The ending of a name that is a coast, with its space: `Coastal Stream` and `Coast Brook` are streams. */
 const EA_COAST_ENDING = ' Coast';
 
+/**
+ * The river names that are a lake or a reservoir, compared exactly (9 stations, 2026-12-26). A list and no
+ * rule on the ending: `Dawlish Water`, `Pendle Water` and `Tadburn Lake` are streams.
+ */
+const EA_LAKE_AND_RESERVOIR_NAMES: ReadonlySet<string> = new Set([
+  'Windermere', 'Bassenthwaite Lake', 'Derwentwater', 'Ullswater', 'Coniston Water',
+  'Thirlmere Reservoir', 'Haweswater Reservoir', 'Reservoir'
+]);
+
 /** The lowest value of a 16-bit logger, in thousandths. It is never a level, at any station. */
 export const EA_LOGGER_FLOOR_VALUE = -32.768;
 
@@ -188,6 +197,15 @@ export function stationRiverName(station: EAStation): string | undefined {
 /** The names of rivers that a station publishes. */
 function riverNames(station: EAStation): string[] {
   return publishedNames(station.riverName, namesNoRiver);
+}
+
+/**
+ * Whether a river gauge stands on a lake or a reservoir: it has a river name, and every one is in the list.
+ * It stays a river gauge in every count, and its level is compared with its own typical range.
+ */
+export function isLakeOrReservoir(station: EAStation): boolean {
+  const names = riverNames(station);
+  return names.length > 0 && names.every((name) => EA_LAKE_AND_RESERVOIR_NAMES.has(name));
 }
 
 /**
