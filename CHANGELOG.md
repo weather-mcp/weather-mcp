@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Norway: a landslide warning with one of its two languages missing no longer counts as ended too early.** The missing text can have a later end, so the warning stays in the list and says that the other end is not clear. No such warning was ever seen.
 - **Norway: a cancelled or test message of NVE that has no text is named as such.** It was listed as a landslide warning that could not be read. It is still named, and there is still no ✅. No such message was ever seen.
+- **A sunset after midnight now says that it is on the next day.** In places such as Reykjavik in June, the sun sets a few minutes after midnight. The daily `get_forecast` from Open-Meteo showed `Sunset: 12:02 AM`, which read as a sunset before the sunrise. It now shows `Sunset: 12:02 AM (next day)`. The same holds in `get_weather_summary`.
+- **Norway and Svalbard: a fitting last line when NVE lists no avalanche problem.** On a day with a low level NVE can list no avalanche problem. The avalanche section of `get_alerts` then ended with "heights and slope directions are missing", although there was no problem that they could belong to. It now says that no avalanche problem is listed, and that this does not mean that there is no danger. The levels do not change, and no ✅ is added or removed.
+- **Norway: an empty MeteoAlarm list that was not read whole now says so.** When MeteoAlarm's list had no warning but one of its entries could not be read, or when only its short list was there, `get_alerts` and `get_weather_summary` still said that all warnings in the list are included. They now say that the list was not read whole and that a warning can be missing. When an entry could not be read, the headline now also says that it speaks of MeteoAlarm's list alone, and whether MET Norway's own list has a warning. No ✅ is added or removed.
 
 ## [1.118.0] - 2026-12-26
 
