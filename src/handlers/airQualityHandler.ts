@@ -32,7 +32,7 @@ import { GooglePollenKeyRejectedError } from '../services/googlePollen.js';
 import type { GooglePollenDailyInfo } from '../types/googlePollen.js';
 import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
-import { buildAqhiSection } from './aqhiSection.js';
+import { aqhiSectionText, fetchAqhiSection } from './aqhiSection.js';
 import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAirSection.js';
 import { fetchSmokeForecast, smokeSectionText, type SmokeForecastSource } from './smokeSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
@@ -284,12 +284,13 @@ export async function handleGetAirQuality(
     ? DEFAULT_FORECAST_DAYS
     : validatePositiveInteger(rawForecastDays, 'forecast_days', 1, MAX_FORECAST_DAYS);
 
-  // ECCC AQHI section (garnish, never rejects, '' = no section). Started after
+  // ECCC AQHI section (garnish, never rejects, null = no section). Started after
   // location validation so a bad input makes no ECCC request, and before the
   // Open-Meteo await so the two run concurrently. If Open-Meteo throws, the
-  // promise is left running: it never rejects and its wait is bounded.
+  // promise is left running: it never rejects and its wait is bounded. Its text is made
+  // after the last wait.
   const aqhiPromise = ecccAqhiService
-    ? buildAqhiSection(ecccAqhiService, nominatimService, latitude, longitude, resolved.country_code)
+    ? fetchAqhiSection(ecccAqhiService, nominatimService, latitude, longitude, resolved.country_code)
     : undefined;
 
   // NEA Singapore PSI and PM2.5 section (garnish, never rejects, '' = no section). Started here
@@ -368,7 +369,7 @@ export async function handleGetAirQuality(
     }
   }
 
-  const aqhiSection = aqhiPromise ? await aqhiPromise : undefined;
+  const aqhiParts = aqhiPromise ? await aqhiPromise : null;
   const singaporeSection = singaporePromise ? await singaporePromise : undefined;
   const smokeForecast = smokePromise ? await smokePromise : null;
   const useUSAQI = await scalePromise;
@@ -385,7 +386,7 @@ export async function handleGetAirQuality(
     nowMs,
     googlePollen,
     googleKeyRejected,
-    aqhiSection,
+    aqhiSectionText(aqhiParts, latitude, longitude, nowMs),
     singaporeSection,
     timeFormat,
     // The tool has no unit parameters, so the server's own clock format applies.

@@ -7,6 +7,8 @@
  * - `fetchModelledWaterData` never rejects. A failure resolves to `{ kind: 'failed' }`, so a
  *   handler that abandons the promise (the report threw) leaves no unhandled rejection. One
  *   request, no retry (the service passes a retry count of 0).
+ * - The section waits at most 12 s for that request. An expired wait is a failure like any other. The
+ *   request goes on, and a late answer is still cached for the next call.
  * - Any failure renders no section and logs one warn with the error class and code only, skipped
  *   when the service already logged that failure (`loggedFailure.ts`). No coordinate, URL or
  *   message is logged.
@@ -20,6 +22,7 @@
 
 import type { OpenMeteoService } from '../services/openmeteo.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
+import { withinSectionWait } from '../utils/boundedSection.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -39,6 +42,12 @@ export type ModelledWaterData =
   | { kind: 'failed'; error: unknown };
 
 /**
+ * The wait for the request. About 25 times the slowest of 24 answers on 2026-12-26, all from one hour
+ * (G224). The NOAA parts of the same answer can take 12 s too.
+ */
+const MODELLED_WATER_WAIT_MS = 12_000;
+
+/**
  * Fetch and parse the sea-level and SST answer. Never rejects (GD8). A body that is not a plain
  * object is a failure, as the service itself treats it.
  */
@@ -49,7 +58,9 @@ export async function fetchModelledWaterData(
   nowMs: number
 ): Promise<ModelledWaterData> {
   try {
-    const body: unknown = await source.getSeaLevelAndTemperature(lat, lon);
+    const body: unknown = await withinSectionWait(MODELLED_WATER_WAIT_MS, () =>
+      source.getSeaLevelAndTemperature(lat, lon)
+    );
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       return {
         kind: 'failed',

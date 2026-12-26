@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Norway: fewer green checks.** With no weather warning in force there is no longer a ✅ when NVE has a landslide warning in force or announced anywhere on the mainland, or when its list could not be read whole. The answer says which of the two it is.
 - **Norway, when MeteoAlarm's list cannot be read:** the first line now says that the weather warnings below come from MET Norway's own list, because NVE's landslide warnings are in the answer too.
+
+## [1.116.0] - 2026-12-26
+
+### Changed
+
 - **Norway and Svalbard: where each avalanche problem is.** In the avalanche section of `get_alerts`, each avalanche problem now says which slopes it is on and at which heights, for example "Slopes facing: N, NE, E, SE, NW. Heights: above 400 m (about 1,300 ft)." You see it at `detail` `standard` and `full`, and in `get_weather_summary` at those levels. The heights are NVE's, in metres. A server that is set to miles adds feet, rounded so that the zone is never smaller. "Not given here" means that NVE's value is missing or not clear. Other slopes can be dangerous too, and the answer says so. `detail: "summary"` is as before.
 - **Norway: a warning drawn within 5 km of your point counts as one for your point.** The areas of the warnings are rough, and a town can lie just outside: Kristiansand is 0.2 km outside a gale warning of 25 December 2026, and it was listed under "Elsewhere in Norway". `get_alerts` and `get_weather_summary` now list such a warning with those for your point and say that it is drawn beside it, as they do in Sweden, Switzerland, the United Kingdom, Estonia and Latvia. The same holds for a warning that only MET Norway's own list has: it was a number in the last line and is now shown in full. When some warnings could not be read, the note at the top no longer says that all are included. No ✅ is added. One can go: at sea at the edge of the area, when a warning is drawn beside your point.
 - **Six countries: other warnings no longer take the place of those over your point.** `get_alerts` shows at most 10 warnings for your point, or 25 with `detail: "full"`, and counts the rest. Each kind now has that limit for itself: drawn over your point, drawn within 5 km of it, and with no usable area. Before, many of the last two could push a warning drawn over your point out of the list and into the count. This holds in Norway and also in Sweden, Switzerland, the United Kingdom, Estonia and Latvia. An answer can only get longer, and only when there are more warnings for your point than the limit.
@@ -23,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **England: stations on the tide or the coast are no longer called river gauges.** The Environment Agency lists 71 of its stations under `Tide`, a sea or a coast in place of a river. `get_river_conditions` counted them as river gauges, so at Dover the first "river gauge" was the sea, and at Portsmouth three of the five gauges shown were. They are now in the section for level stations with no river name, each with its level and the name it is listed under, and the river gauges take their places in the list. One with no current level is named in a note. Where no river gauge is near, the answer now says so, and says that this is not an all-clear.
 - **England: a river level that moves with the tide says so.** River gauges that measure the tide, such as the River Tweed at Berwick and the Thames in London, showed a level with no word about it. One line now says that it can rise and fall with the tide and does not show by itself whether the river is high. A level at such a gauge is never compared with a typical range.
+- **Canada: "Tomorrow" in the air quality health index is no longer a day off after midnight.** ECCC's day names count from the time of issue, so from local midnight to about 6 AM its "Tomorrow" is today. The dates beside the names were always right. The line with the time of issue now says so too, for example "the day names count from Fri Dec 25, and today is Sat Dec 26". The names, dates and values do not change.
+- **No more "outside NOAA's coverage area" at sea and on the Great Lakes.** With `source: "noaa"`, `get_forecast` and the forecast section of `get_weather_summary` gave this text for points that the US National Weather Service knows but has no forecast for. The error now says that, and names the source that has model data. With `source: "auto"` nothing changes: Open-Meteo answers, as before.
+- **Marine: two slow sources hold up the answer for less time.** Near Australia, `get_marine_conditions` now waits at most 20 seconds for the wave buoy reading, not 30, and then says that it could not be retrieved. Everywhere, it waits at most 12 seconds, not 30, for the modelled tide and sea temperature, and then leaves them out. In both cases the request goes on, so a call shortly after can have them. Answers that come in time are unchanged.
 - **Norway: a warning that draws more in its other language is no longer listed as elsewhere.** Only the areas of the shown text were compared with your point. Such a warning now stands with those for your point, with the note that it may apply there. None was seen in recorded data.
 
 ## [1.115.0] - 2026-12-26
@@ -5178,7 +5186,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...HEAD
+[1.116.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.115.0...v1.116.0
 [1.115.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.114.0...v1.115.0
 [1.114.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.113.0...v1.114.0
 [1.113.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.112.0...v1.113.0

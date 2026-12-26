@@ -33,6 +33,7 @@ import {
   isUsableStationEntry,
   markNoaaProductFailure,
   noaaEmptyForecastError,
+  noaaForecastNotFoundError,
   noNearbyStationError,
   unreadableStationListError
 } from '../utils/noaaProductFailure.js';
@@ -506,10 +507,17 @@ export class NOAAService {
    * The grid forecast or the hourly forecast. An HTTP 200 whose body holds no usable period
    * (`isUsableForecastPeriod`), or no value that can be printed (`hasPeriodValue`), is a failed product, not an empty forecast: it is logged once here,
    * marked as a NOAA product failure and thrown, so it never reaches the cache and the next call
-   * asks again. The check runs after the retry ladder, so it is never retried.
+   * asks again. The check runs after the retry ladder, so it is never retried. A 404 of the request becomes
+   * `noaaForecastNotFoundError`, a new object: the point has resolved, so the text about NOAA's coverage would be
+   * wrong. Every other failure is rethrown as it is.
    */
   private async forecastRequest(url: string, product: 'daily' | 'hourly'): Promise<ForecastResponse> {
-    const body = await this.productRequest<unknown>(url);
+    let body: unknown;
+    try {
+      body = await this.productRequest<unknown>(url);
+    } catch (error) {
+      throw error instanceof DataNotFoundError ? noaaForecastNotFoundError() : error;
+    }
     const properties = isPlainObject(body) ? body.properties : undefined;
     const periods = isPlainObject(properties) ? properties.periods : undefined;
     // No view of the hourly forecast prints the long text

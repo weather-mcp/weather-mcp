@@ -6,7 +6,8 @@
  * station list or a station's observations request fails (`markNoaaProductFailure`). The point
  * lookup is never marked, so a mark means "NOAA resolved this point and then could not provide the
  * product". It is not a coverage rejection, and a note built on it must not say NOAA does not
- * cover the place.
+ * cover the place. The service's error for a 404 does say that, so a 404 of a forecast request becomes a new
+ * object here, `noaaForecastNotFoundError`: the point lookup has just answered.
  *
  * A station list that arrives with no station in it is the same failure: NWS answers 200 with an
  * empty list for points it covers (both grids of the Anchorage office, December 2026).
@@ -53,6 +54,20 @@ export function noaaEmptyForecastError(): DataNotFoundError {
 /** True when `error` came from `noaaEmptyForecastError`. False for any non-object. */
 export function isNoaaEmptyForecast(error: unknown): boolean {
   return typeof error === 'object' && error !== null && emptyForecasts.has(error);
+}
+
+/**
+ * The marked error for a forecast request that NWS answered with 404 although it had resolved the point. NWS does
+ * so for points at sea and on the Great Lakes (off New Jersey and Lake Superior, December 2026). The text is true
+ * on land too, so the body of the 404 is not read. It is not an empty forecast (`isNoaaEmptyForecast` is false).
+ */
+export function noaaForecastNotFoundError(): DataNotFoundError {
+  const error = new DataNotFoundError(
+    'NOAA',
+    'NWS knows this location but gave no forecast for it. It has none for points at sea or on the Great Lakes. For model data, use source "openmeteo".'
+  );
+  markNoaaProductFailure(error);
+  return error;
 }
 
 /** Record that `error` is a NOAA product failure. A non-object is a no-op. Never throws. */

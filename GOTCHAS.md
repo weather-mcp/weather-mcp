@@ -8231,6 +8231,8 @@ required the script in T1 and T7 before a plan review caught it.
 
 **Status:** active. Related: [G12], [G22], [G38].
 
+**A branch that may not edit `CLAUDE.md` leaves every count site alone.** Writing only the others makes `derived-facts.test.ts` (contract 4) red, not only the doc check.
+
 ---
 
 ## G173 — A live probe's clean environment is per process and runs the `basic` preset
@@ -9609,6 +9611,9 @@ to the first byte and 2 of 7 cold servers printed the failure line on a working 
 
 **Status:** active. Lint candidate: no.
 
+**More evidence, 2026-12-26** (marine-slow-sections): 24 AODN requests in one hour, median 5.4 s, slowest complete answer 24.7 s, one with no byte after 60 s, 5 over 12 s. The feed
+was slower than on 12 December. The section waits 20 s; the request keeps its 30 s and fills the cache.
+
 ---
 
 ## G225 — A handler test with an invented national CAP country key falls through to Google and renders ✅
@@ -9836,6 +9841,8 @@ midnight.
 **Why:** ECCC's AQHI period forecast issued at 22Z carries `period_2` = "Tonight". Read at 06Z the next day, still
 inside the 24 h freshness window, a bare "Tonight" names the night that has already passed and "Tomorrow" names
 today.
+
+**After the local day has turned, say so beside the issue time.** The dates alone left the word "Tomorrow" on today's line from midnight to about 6 AM (2026-12-26, small-faults-1227).
 
 **Verify:** a Toronto 22Z AQHI issue read at 06Z the next day renders `Tonight (<issue's local date>)` and
 `Tomorrow (<the next date>)` (`tests/unit/eccc-aqhi.test.ts`).
@@ -11958,6 +11965,9 @@ then print none, when the second read fails (diff review DR-3).
 **Check the calendar before you use a date.** `Date.parse('2026-02-30T06:00')` rolls to 2 March, and Luxon reads `"12:30"` as a time today: both give a
 heading for a day that the source never sent. `isCalendarDate` (`src/utils/noaaForecastPeriod.ts`) is the test.
 
+**A 404 of a request made after the point lookup says nothing about coverage.** Give it a text of its own, and keep the `try` around that request only, or the error for an
+empty forecast loses its safety lines (2026-12-26, small-faults-1227).
+
 **Status:** active. Related: [G11], [G45].
 
 ---
@@ -12669,6 +12679,8 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G207], [G373].
 
+**MeteoAlarm has NVE's floods, not its landslides** (2026-12-26): 7 of 7 floods and 0 of 5 landslide warnings of the recorded days were in its list.
+
 ## G378 — A CAP parser can lose the evidence that an outline was incomplete
 
 **Trigger:** using parsed CAP areas to decide that a warning is elsewhere.
@@ -12717,9 +12729,12 @@ Dominican Republic was not.
 
 **Rule:** require a complete outline and a margin (`nearKm`), and test uncertain before near.
 
-**Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km.
+**Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km. In Norway Kristiansand lies 0.2 km outside a gale, Oslo 0.3 km outside a rain warning and Haugesund 4.1 km outside a coastal gale;
+Bergen, 7.9 km away, is not reached.
 
-**Verify:** `tests/unit/alerts-point-outlines.test.ts`.
+**A new kind in the first group needs a display limit of its own.** With one shared limit, near warnings pushed a red one drawn over the point into the count (2026-12-26, diff review `codex-B1`).
+
+**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`.
 
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
@@ -12772,6 +12787,9 @@ Dominican Republic was not.
 
 **Rule:** fetch beside the main request, and make the text after the handler's last wait, with one clock.
 
+The section can keep its arrival clock for its own classification; only the text needs the late clock (`aqhiSection.ts`). A test must hold a *different* service across the
+boundary, or a clock read too early stays green.
+
 **Why:** a text made at 19:59:59 names the hour that is over at 20:00:01, when the answer leaves.
 
 **Verify:** `tests/unit/air-quality-smoke.test.ts`.
@@ -12818,6 +12836,40 @@ It is 2 of 6,270 problems, winters 2018 to 2026.
 of the primary checkout. Nothing was committed, because the primary has to be clean before each push.
 
 **Verify:** `git status --short` in every checkout that the script must not touch.
+
+---
+
+## G389 — A port from `listen(0)` can be given to the next program that asks, before the test checks it
+
+**Trigger:** a test that takes a free port, releases it, and hands it to a child process or checks later that it is still free.
+
+**Rule:** use `freePort` of `tests/helpers/freePort.ts`. It draws from 20000-29999, which no system hands out by itself, and proves each port by binding it.
+
+**Why:** the test files run in parallel, and each `listen(0)` and each outgoing connection takes a port of the same range. With other servers coming and going, 32 of 600
+released ports were taken within 1.5 s; from 20000-29999, 0 of 600.
+
+**Verify:** `grep -rn 'listen(0' tests/integration` shows only servers that keep their port.
+
+**Evidence:** 2026-12-26, `http-entry.test.ts` ("leaves the port free") red once in a review and once in CI of v1.116.0, on two different rows.
+
+**Status:** active. Related: [G41].
+
+---
+
+## G390 — NVE's date range selects landslide warnings by their start, so a request from today misses one in force
+
+**Trigger:** a request to NVE's landslide CAP feed, or an answer that says none is in force.
+
+**Rule:** ask from yesterday, in Norwegian calendar days, and judge each document by its own times. Name an entry that cannot be read.
+
+**Why:** a warning runs to 06:59 local time, so one in force in the night started the day before. The English text can be older than the Norwegian one and name a smaller
+area. NVE deletes old versions of its service without notice.
+
+**Verify:** `tests/unit/landslide-warnings.test.ts`, `tests/unit/landslide-service.test.ts`.
+
+**Evidence:** 2026-12-26, norway-nve-warnings: the recorded feed of October 2025.
+
+**Status:** active. Related: [G377].
 
 ---
 

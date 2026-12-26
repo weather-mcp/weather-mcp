@@ -9,7 +9,7 @@
  *   unhandled rejection. No retry: the services make one request each.
  * - Each of the four NOAA parts has 12 s for all its requests together (`limited`). A part that is
  *   late is `failed`. Its requests go on, so a late list or reading is there for the next call. The
- *   Australian buoy has no such limit: its good answers took up to 12.5 s.
+ *   Australian buoy has 20 s of its own, because its good answers can take more than 12 s.
  * - `none-nearby` is a claim and needs a successfully read, complete index. An index failure, or a
  *   trimmed index or one that skipped a row (`isIncompleteIndex`), or a trimmed row set is `failed`,
  *   hit or no hit: a station in a retained prefix, or a skipped row, may be the nearest (G8, G47, G53).
@@ -28,7 +28,8 @@
  *
  * Logs name the part only: no coordinate, no station id, no site or operator name. `limited` writes
  * the one line of a NOAA part, and the part functions write none. A wave-buoy failure its service
- * already logged is not logged again.
+ * already logged is not logged again. After a wait that ended, the section has written its line, and the
+ * service can still log its own failed request later.
  */
 
 import type { CoopsService } from '../services/coops.js';
@@ -139,6 +140,12 @@ const NONE_NEARBY = { kind: 'none-nearby' } as const;
 
 /** One wait for all requests of a NOAA part. A list and its reading together take about 0.4 s. */
 const OBSERVED_PART_WAIT_MS = 12_000;
+
+/**
+ * The wait for the Australian buoy list. Of 24 requests on 2026-12-26, two needed more than 20 s. The
+ * request goes on after the wait and fills the cache for the next call.
+ */
+const WAVE_BUOY_AU_WAIT_MS = 20_000;
 
 function logPartFailure(part: ObservedPart | 'waterTemp' | 'waveBuoyAu'): void {
   logger.warn('Observed water section part failed', { part, securityEvent: false });
@@ -265,7 +272,7 @@ async function fetchWaveBuoyAu(
   nowMs: number
 ): Promise<WaveBuoyAuOutcome> {
   try {
-    const rows = await source.getRecentWaves(nowMs);
+    const rows = await withinSectionWait(WAVE_BUOY_AU_WAIT_MS, () => source.getRecentWaves(nowMs));
     const near = selectNearestImosBuoy(rows, lat, lon, nowMs);
     return near === null ? NONE_NEARBY : { kind: 'shown', near };
   } catch (error) {

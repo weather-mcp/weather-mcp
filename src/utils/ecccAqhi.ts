@@ -9,7 +9,9 @@
  * an unusable list. Contract for the handler (T4): call `nearestAqhiCommunity` on the cached list, then
  * `parseAqhiObservation` / `parseAqhiPeriodForecast` with `(body, requestedId, Date.now())` for each
  * answer (a rejected fetch is `{ state: 'failed' }`, built by the handler), then
- * `formatAqhiSection`, which returns `''` when neither part holds content (`aqhiSectionHasContent`).
+ * `formatAqhiSection`, which returns `''` when neither part holds content (`aqhiSectionHasContent`). Give
+ * it the clock of the moment the answer leaves, not that of the classification: its forecast line says from
+ * which day ECCC's day names count once the local day of the issue is over (G232, G385).
  *
  * Three part states exist per part, none of which is an all-clear: `value` (fresh), `stale`,
  * `none` (an honest empty answer: Montreal and Whitehorse publish no observation) and `failed`.
@@ -430,12 +432,15 @@ function valueAndBand(aqhi: number): string {
 /** Whole local days from the issue's local day: periods 1,2 -> 0; 3,4 -> 1; 5 -> 2; others undated. */
 const PERIOD_DAY_OFFSET: Readonly<Record<number, number>> = { 1: 0, 2: 0, 3: 1, 4: 1, 5: 2 };
 
+/** A day as the period lines and the issue line print it: `Sun Dec 6`. */
+const DAY_FORMAT = 'ccc LLL d';
+
 function periodDate(issuedAt: string, timezone: string, n: number): string | undefined {
   const offset = PERIOD_DAY_OFFSET[n];
   if (offset === undefined) return undefined;
   const issued = DateTime.fromISO(issuedAt, { zone: timezone });
   if (!issued.isValid) return undefined;
-  const text = issued.plus({ days: offset }).setLocale('en-US').toFormat('ccc LLL d');
+  const text = issued.plus({ days: offset }).setLocale('en-US').toFormat(DAY_FORMAT);
   return text.length > 0 ? text : undefined;
 }
 
@@ -461,13 +466,34 @@ function observationLines(part: AqhiObservationPart, prefs: UnitPreferences, tim
   }
 }
 
-function forecastLines(part: AqhiForecastPart, prefs: UnitPreferences, timezone: string): string[] {
+/**
+ * ECCC's day names ("Tonight", "Tomorrow") count from the issue. Once the local day has turned since then, the
+ * words that say so, for the end of the issue parenthesis; else `''`. Calendar dates are compared, never hours
+ * (G338). No clock, an unreadable time or an issue stamped ahead of the clock (G295) adds nothing.
+ */
+function dayNamesNote(issuedAt: string, timezone: string, nowMs: number | undefined): string {
+  if (nowMs === undefined) return '';
+  const issued = DateTime.fromISO(issuedAt, { zone: timezone });
+  const now = DateTime.fromMillis(nowMs, { zone: timezone });
+  const issuedDate = issued.toISODate();
+  const nowDate = now.toISODate();
+  if (issuedDate === null || nowDate === null || nowDate <= issuedDate) return '';
+  const day = (at: DateTime): string => at.setLocale('en-US').toFormat(DAY_FORMAT);
+  return `; the day names count from ${day(issued)}, and today is ${day(now)}`;
+}
+
+function forecastLines(
+  part: AqhiForecastPart,
+  prefs: UnitPreferences,
+  timezone: string,
+  nowMs: number | undefined
+): string[] {
   const time = (iso: string): string => formatInTimezoneWithZone(iso, timezone, 'medium', prefs.timeFormat);
   switch (part.state) {
     case 'value': {
       const { forecast } = part;
       const amended = forecast.amended ? ', amended' : '';
-      const lines = [`**Forecast** (issued ${time(forecast.issuedAt)}${amended}):`];
+      const lines = [`**Forecast** (issued ${time(forecast.issuedAt)}${amended}${dayNamesNote(forecast.issuedAt, timezone, nowMs)}):`];
       for (const period of forecast.periods) {
         const date = periodDate(forecast.issuedAt, timezone, period.n);
         const label = date === undefined ? period.label : `${period.label} (${date})`;
@@ -491,11 +517,16 @@ function forecastLines(part: AqhiForecastPart, prefs: UnitPreferences, timezone:
  * `stale` (the caller logs; absence asserts nothing). No leading or trailing newline: the caller owns
  * the spacing. Times render in `timezone` from the UTC stamps; upstream `*_text_en` is never read. The
  * community name, labels and note are single-line text after a server-owned bold prefix (G203).
+ *
+ * @param nowMs The clock at which the answer leaves. When the local day has turned since the forecast's issue,
+ *   the issue line says from which day the day names count and what today is; the labels and their dates stay.
+ *   Without it there is no such addition.
  */
 export function formatAqhiSection(
   input: AqhiSectionInput,
   prefs: UnitPreferences,
-  timezone: string
+  timezone: string,
+  nowMs?: number
 ): string {
   if (!aqhiSectionHasContent(input)) return '';
   const distance = withLabel(convertDistanceFromKm(input.distanceKm, prefs), distanceLabel(prefs), 1);
@@ -503,7 +534,7 @@ export function formatAqhiSection(
     '## Air Quality Health Index (Canada)',
     `**Community:** ${singleLineText(input.community.name) ?? input.community.id} (${distance} away)`,
     ...observationLines(input.observation, prefs, timezone),
-    ...forecastLines(input.forecast, prefs, timezone),
+    ...forecastLines(input.forecast, prefs, timezone, nowMs),
   ];
   if (input.observation.state === 'value' && input.observation.observation.note !== undefined) {
     lines.push(`**Note:** ${input.observation.observation.note}`);
