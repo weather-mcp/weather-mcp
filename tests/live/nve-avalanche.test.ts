@@ -3,8 +3,9 @@
  * `npx vitest run --project live tests/live/nve-avalanche.test.ts --reporter=verbose --silent=false`.
  *
  * Two requests through `AvalancheForecastService`, so it asserts what production parses: the region list, which also
- * proves that the version in the address still exists, and three days of one region. It skips on a transport failure
- * only. A deleted version answers with a status ("not available"), and that fails here.
+ * proves that the version in the address still exists, and three days of one region. When a rated day has problems, at
+ * least one must have slope directions and one heights. It skips on a transport failure only. A deleted version answers
+ * with a status ("not available"), and that fails here.
  */
 import { describe, it, expect } from 'vitest';
 import { skipUnverified } from '../helpers/liveSkip.js';
@@ -26,9 +27,14 @@ describe("Live NVE avalanche forecast (api01.nve.no)", () => {
       return skipUnverified(ctx, `NVE: transport failure (${err.reason})`);
     }
 
+    const problems = days.flatMap((day) => (day.state === 'rated' ? day.problems.items : []));
+    const [slopes, heights] = [problems.filter((problem) => problem.slopes), problems.filter((problem) => problem.heights)];
     console.log(
       `NVE live: ${list.regions.length} regions; Tromsø ` +
-        days.map((day) => `${day.date} ${day.state === 'rated' ? (day.levelName ?? day.level) : day.state}`).join(', ')
+        days.map((day) => `${day.date} ${day.state === 'rated' ? (day.levelName ?? day.level) : day.state}`).join(', ') +
+        (problems.length === 0
+          ? '; no rated day has a problem, so the directions and heights were NOT checked'
+          : `; ${problems.length} problems, ${slopes.length} with directions, ${heights.length} with heights`)
     );
     expect(list.whole).toBe(true);
     expect(list.regions.length).toBeGreaterThan(40);
@@ -36,5 +42,9 @@ describe("Live NVE avalanche forecast (api01.nve.no)", () => {
     expect(regionAt(list, 69.6492, 18.9553)).toMatchObject({ id: 3011, type: 'A' });
     expect(days.map((day) => day.date)).toEqual(dates);
     expect(days.filter((day) => day.state === 'unreadable')).toEqual([]);
+    if (problems.length > 0) {
+      expect(slopes.length).toBeGreaterThan(0);
+      expect(heights.length).toBeGreaterThan(0);
+    }
   });
 });

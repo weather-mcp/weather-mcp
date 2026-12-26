@@ -42,6 +42,10 @@ export const AVALANCHE_MAX_ROWS = 10;
 /** Problems, pieces of advice and weather sentences of one day: at most four of each were seen. */
 const MAX_ITEMS = 10;
 const MAX_NAME_LENGTH = 80;
+/** Norway's highest top is 2,469 m. */
+const MAX_HEIGHT_M = 2_500;
+/** The sides of a mountain in the order of NVE's eight characters. */
+const SLOPES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
 export interface AvalancheRegion {
   id: number;
@@ -65,6 +69,21 @@ export interface Shortened<T> {
   leftOut: number;
 }
 
+/** Heights in metres. Only `from`: above it, and `from: 0` alone is all heights. Only `to`: below it. Both: between. */
+export interface ProblemHeights {
+  from?: number;
+  to?: number;
+}
+
+/** A part that is absent was missing, unknown or contradictory. NVE may have given a value. */
+export interface AvalancheProblem {
+  name?: string;
+  text?: string;
+  /** The names of the marked sides, clockwise from N. All eight are eight names. Never empty. */
+  slopes?: readonly string[];
+  heights?: ProblemHeights;
+}
+
 export interface RatedDay {
   date: string;
   state: 'rated';
@@ -77,7 +96,7 @@ export interface RatedDay {
   emergency?: string;
   /** "2026-12-25 15:43", as published. */
   published?: string;
-  problems: Shortened<{ name?: string; text?: string }>;
+  problems: Shortened<AvalancheProblem>;
   advice: Shortened<string>;
   weather: Shortened<string>;
   /** The Norwegian texts as published, each only when it has text. */
@@ -213,11 +232,50 @@ function shorten<T>(value: unknown, read: (item: unknown) => T | undefined): Sho
   return { items, leftOut: value.length - items.length };
 }
 
-function readProblem(value: unknown): { name?: string; text?: string } | undefined {
+/** The marked sides, or undefined for anything but eight characters of 0 and 1 with a 1 in them. Nothing is padded. */
+function readSlopes(value: unknown): readonly string[] | undefined {
+  if (typeof value !== 'string' || !/^[01]{8}$/.test(value) || !value.includes('1')) {
+    return undefined;
+  }
+  return SLOPES.filter((_, index) => value[index] === '1');
+}
+
+const isHeight = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_HEIGHT_M;
+
+/**
+ * The heights of a problem, or undefined when they are missing, unknown or contradictory.
+ *
+ * `ExposedHeight1` is the **upper** height. With codes 1 and 2 only it counts, and a second height that is neither 0
+ * nor the same contradicts the code. A second height over the first fits no code. Code 3 (above the one and below the
+ * other) is documented, but the one bulletin that can be compared (Indre Fjordane, 2024-03-13) uses it for the band
+ * between, so it is not read.
+ */
+function readHeights(fill: unknown, upper: unknown, lower: unknown): ProblemHeights | undefined {
+  if (!isHeight(upper) || !isHeight(lower)) {
+    return undefined;
+  }
+  const single = lower === 0 || lower === upper;
+  if (fill === 1 && single) {
+    return { from: upper };
+  }
+  if (fill === 2 && single && upper > 0) {
+    return { to: upper };
+  }
+  return fill === 4 && upper > lower ? { from: lower, to: upper } : undefined;
+}
+
+/** Undefined only with neither name nor text. The codes never add or drop a problem. */
+function readProblem(value: unknown): AvalancheProblem | undefined {
   const problem = record(value) as NveProblem;
   const name = singleLineText(problem.AvalancheProblemTypeName);
   const text = singleLineText(problem.TriggerSenitivityPropagationDestuctiveSizeText);
-  return name === undefined && text === undefined ? undefined : { name, text };
+  if (name === undefined && text === undefined) {
+    return undefined;
+  }
+  const slopes = readSlopes(problem.ValidExpositions);
+  const heights = readHeights(problem.ExposedHeightFill, problem.ExposedHeight1, problem.ExposedHeight2);
+  return { name, text, ...(slopes === undefined ? {} : { slopes }), ...(heights === undefined ? {} : { heights }) };
 }
 
 const textOf = (value: unknown): string | undefined => singleLineText(record(value).Text);
