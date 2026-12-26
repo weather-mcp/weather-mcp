@@ -12378,6 +12378,8 @@ them and `stationRiverName` reads it. The name does not prove salt water: Totnes
 name that there is no river gauging; say only how the Agency lists the station. A sweep that compares blocks must key by heading **and** position: two gauges are both headed
 `River Ouse — Barcombe`.
 
+**Also no level** (2026-12-26, england-unlisted-stations): a record whose `notation` or `stationReference` starts with `DIFF_` is the difference between two gauges (eight at the Thames Barrier), sent as a `Tidal Level` in `m`. Exclude it in `rankReadings`, which every station kind reads; a check in `unnamedLevelMeasures` misses tide stations, boreholes and river gauges. The mark `Tidal Level` does not prove a tide (Teddington Lock Head, above the lock), so write "marked as tidal". **Verify:** `npx vitest run tests/unit/river-ea-marked-tidal.test.ts`
+
 **Status:** active. **Verify:** `tests/unit/river-ea-nearest-groundwater.test.ts`, `tests/unit/river-ea-tidal.test.ts`.
 
 ---
@@ -12890,6 +12892,18 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-26, small-faults-1227.
 
 **Status:** active. Related: [G116], [G203].
+
+---
+
+## G392 — A daily row with sun times alone is not listed
+
+**Trigger:** a test body for the daily Open-Meteo list with more than one day.
+
+**Rule:** give every day a temperature, pass `days`, and assert the number of sun lines. Filter on `**Sun`, because the clock-change note also has the word "Sunset".
+
+**Why:** the list ends at the last day with a value, and sun times do not count as one. A "no label" row can then pass because its day is missing.
+
+**Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts`.
 
 ---
 
