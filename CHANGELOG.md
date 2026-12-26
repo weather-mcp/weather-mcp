@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Canada: "Tomorrow" in the air quality health index is no longer a day off after midnight.** ECCC's day names count from the time of issue, so from local midnight to about 6 AM its "Tomorrow" is today. The dates beside the names were always right. The line with the time of issue now says so too, for example "the day names count from Fri Dec 25, and today is Sat Dec 26". The names, dates and values do not change.
+- **No more "outside NOAA's coverage area" at sea and on the Great Lakes.** With `source: "noaa"`, `get_forecast` and the forecast section of `get_weather_summary` gave this text for points that the US National Weather Service knows but has no forecast for. The error now says that, and names the source that has model data. With `source: "auto"` nothing changes: Open-Meteo answers, as before.
+
 ## [1.115.0] - 2026-12-26
 
 ### Added
