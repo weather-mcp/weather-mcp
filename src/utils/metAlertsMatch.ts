@@ -40,9 +40,9 @@ export interface MetAlertsEntry {
   state: 'inForce' | 'ended' | 'test';
   /** In force by its level, although its type is `Cancel`. */
   sentAsCancel?: true;
-  /** The usable outer rings, `[lat, lon]`. */
+  /** The outer rings that could be read, `[lat, lon]`, one with no area included: a point on it still matches. */
   rings: readonly Ring[];
-  /** Whether every part of the outline could be used, and there was at least one. */
+  /** Whether every part of the outline could be used and encloses an area, and there was at least one. */
   outlineComplete: boolean;
 }
 
@@ -133,19 +133,23 @@ function onEdge(point: Position, ring: Ring): boolean {
   });
 }
 
-/** Whether all positions are on one line, so that the ring has no area. True for fewer than three places. */
-function isCollapsed(ring: Ring): boolean {
-  const first = ring[0];
-  let far = first;
-  let best = 0;
-  for (const point of ring) {
-    const distance = Math.abs(point[0] - first[0]) + Math.abs(point[1] - first[1]);
-    if (distance > best) {
-      best = distance;
-      far = point;
-    }
+/**
+ * Whether the ring encloses no area, but for rounding: all positions on one line, a ring that goes out and
+ * back over a corner, or two equal halves drawn in opposite directions. It is damaged, so it proves neither
+ * where the warning applies nor where it does not. The slack is that of `onLine`, once for each triangle.
+ */
+function hasNoArea(ring: Ring): boolean {
+  let area = 0;
+  let slack = 0;
+  for (let index = 2; index < ring.length; index++) {
+    const [lat0, lon0] = ring[0];
+    const [a, b] = [ring[index - 1], ring[index]];
+    const [aLat, aLon, bLat, bLon] = [a[0] - lat0, a[1] - lon0, b[0] - lat0, b[1] - lon0];
+    const size = Math.max(...[lat0, lon0, ...a, ...b].map(Math.abs));
+    area += aLon * bLat - aLat * bLon;
+    slack += 4 * Number.EPSILON * size * (Math.abs(aLat) + Math.abs(aLon) + Math.abs(bLat) + Math.abs(bLon));
   }
-  return ring.every(point => onLine(point, first, far));
+  return Math.abs(area) <= slack;
 }
 
 /** One outer ring from GeoJSON's `[lon, lat]` to `[lat, lon]`; undefined when any position cannot be used. */
@@ -164,7 +168,7 @@ function readRing(value: unknown): Ring | undefined {
     }
     ring.push([lat, lon]);
   }
-  return isCollapsed(ring) ? undefined : ring;
+  return ring;
 }
 
 /** The outer rings only. A hole is not subtracted, which is the cautious side; none was seen. */
@@ -174,7 +178,7 @@ function readOutline(geometry: unknown): Pick<MetAlertsEntry, 'rings' | 'outline
     type === 'Polygon' ? [coordinates] : type === 'MultiPolygon' && Array.isArray(coordinates) ? coordinates : [];
   const outer = polygons.map(polygon => (Array.isArray(polygon) ? readRing(polygon[0]) : undefined));
   const rings = outer.filter((ring): ring is Ring => ring !== undefined);
-  return { rings, outlineComplete: rings.length > 0 && rings.length === outer.length };
+  return { rings, outlineComplete: rings.length > 0 && rings.length === outer.length && !rings.some(hasNoArea) };
 }
 
 function readEntry(value: unknown): MetAlertsEntry {

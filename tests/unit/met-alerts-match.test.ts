@@ -132,6 +132,35 @@ describe('groupMetAlerts', () => {
     expect(Object.keys(at(SVALBARD, [78.0, 14], withGeometry({ type: 'Polygon', coordinates: [[[15, 78], [16, 78], [16, 79]]] })))).toEqual(['around']);
   });
 
+  const ring = (...positions: Array<[number, number]>): object => withGeometry({ type: 'Polygon', coordinates: [positions] });
+
+  it.each<[string, object]>([
+    ['out and back over a corner, away from the place', ring([14, 73], [15, 73], [15, 72], [15, 73], [14, 73])],
+    ['out and back over a corner, beside the point', ring([14, 78], [15, 78], [15, 79], [15, 78], [14, 78])],
+    ['the same with decimals', ring([14.1, 73.1], [15.3, 73.7], [15.7, 72.3], [15.3, 73.7], [14.1, 73.1])],
+    ['two equal halves in opposite directions', ring([14, 72], [15, 73], [15, 72], [14, 73], [14, 72])]
+  ])('a ring that encloses no area, %s: uncertain, never dropped', (_name, feature) => {
+    expect(at(SVALBARD, LONGYEARBYEN, feature)).toEqual({ uncertain: ['A4'] });
+  });
+
+  it('a point on a ring that encloses no area is over it', () => {
+    expect(at(SVALBARD, [78.5, 15], ring([14, 78], [15, 78], [15, 79], [15, 78], [14, 78]))).toEqual({ over: ['A4'] });
+    expect(at(SVALBARD, [78, 14.5], ring([14, 78], [15, 78], [16, 78], [14, 78]))).toEqual({ over: ['A4'] });
+  });
+
+  it('a very thin area is an area, drawn in either direction', () => {
+    expect(at(SVALBARD, LONGYEARBYEN, ring([14, 78], [16, 78], [15, 78.000001], [14, 78]))).toEqual({ around: ['A4'] });
+    expect(at(SVALBARD, LONGYEARBYEN, ring([14, 78], [15, 78.000001], [16, 78], [14, 78]))).toEqual({ around: ['A4'] });
+  });
+
+  it('the closing edge of a ring that does not repeat its first position is an edge', () => {
+    expect(at(SVALBARD, [78.3, 14.3], ring([14.1, 78.1], [16, 78], [14.7, 78.7]))).toEqual({ over: ['A4'] });
+  });
+
+  it('a point past the end of a north-south edge is not on it', () => {
+    expect(at(SVALBARD, [77.9, 15], ring([15, 78], [15, 79], [16, 79], [15, 78]))).toEqual({ around: ['A4'] });
+  });
+
   it('a null entry, and one with nothing in it, stay as uncertain warnings', () => {
     const groups = groupMetAlerts(read(null, 'text', {}), SVALBARD, ...LONGYEARBYEN);
     expect(groups.uncertain).toHaveLength(3);

@@ -227,6 +227,16 @@ describe('nothing in force', () => {
       }
     });
 
+    it('says so too when a warning beside the point, or one with no usable outline, was read', async () => {
+      const cutHeadline = "⚠️ **MET Norway's list could not be read whole for this point. This is not an all-clear.**\n\n";
+      expect(await ask(LONGYEARBYEN, fakes([a4, ...remote(5000)]))).toBe(
+        svalbard(LONGYEARBYEN) + CUT + cutHeadline + AROUND + A4_LINE + '\n' + FOOTER
+      );
+      const uncertain = await ask(LONGYEARBYEN, fakes([{ ...a4, geometry: null }, ...remote(5000)]));
+      expect(uncertain).toContain(CUT + cutHeadline);
+      expect(uncertain).not.toContain('No active weather alert found');
+    });
+
     it('a warning that was read is shown, with the line about the cut', async () => {
       expect(await ask(LONGYEARBYEN, fakes([nordenskioldLand, ...remote(5000)]))).toContain(CUT + '⚠️ **1 active warning for this point**\n\n');
     });
