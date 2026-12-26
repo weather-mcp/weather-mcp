@@ -929,18 +929,21 @@ function eaNearestOutsideSentence(
 /**
  * The sentence that names the nearest station, of those not listed, with no river name and no tidal
  * measure. Where it is, and nothing about its level: it has none that may be shown.
+ * `ofThese` is for a count that the text before it limits to a part of the area, so that "the nearest"
+ * never speaks for the stations that were left out.
  */
 function eaNearestUnnamedSentence(
   { total, tidal }: EAUnnamedStations,
-  { name, distanceKm, groundwater }: NonNullable<EAUnnamedStations['nearestOther']>
+  { name, distanceKm, groundwater }: NonNullable<EAUnnamedStations['nearestOther']>,
+  { ofThese = false }: { ofThese?: boolean } = {}
 ): string {
   const what = groundwater ? `${name} (a groundwater station)` : name;
   const one = total - tidal === 1;
   if (distanceKm === undefined) {
-    const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'One of the others' : 'One of them';
+    const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'One of the others' : ofThese ? 'One of these' : 'One of them';
     return `${subject} is ${what}, whose position is not known.`;
   }
-  const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'The nearest of the others' : 'The nearest';
+  const subject = one ? (tidal > 0 ? 'The other one' : 'It') : tidal > 0 ? 'The nearest of the others' : ofThese ? 'The nearest of these' : 'The nearest';
   return `${subject} is ${what}, ${distanceKm.toFixed(1)} km (${(distanceKm * 0.621371).toFixed(1)} mi) away.`;
 }
 
@@ -1106,9 +1109,9 @@ function appendUnnamedStations(
   if (listed.length > printed.length) {
     const remaining = listed.length - printed.length;
     const limit = unnamedLimit(detail);
-    // With both kinds the two limits are named, and they are the limits, not the numbers printed.
+    // With a tide or coast station the two limits are named. "Up to" is true for every mix: a kind can have fewer, or none.
     const shown = listed.some(isTideOrCoast)
-      ? `the nearest ${limit} of the tide and coast stations and the nearest ${limit} of the others`
+      ? `up to ${limit} tide and coast stations and up to ${limit} others, the nearest of each${detail === 'full' ? '' : ','}`
       : `nearest ${printed.length}`;
     output = appendParagraph(
       output,
@@ -1276,12 +1279,20 @@ async function formatEARiverConditions(
     } else if (unnamed.nearestOther) {
       const { total, tidal } = unnamed;
       const many = total > 1;
-      output += `**The Environment Agency has ${many ? 'level stations' : 'a level station'} within ${radius} km, `;
-      output += `but gives no river name for ${many ? 'them' : 'it'}.**\n\n`;
+      // `unnamed` leaves out the stations on the tide or the coast that the note names. With one of those
+      // here, its count and its "nearest" are not the area's, so the words say which stations they are for.
+      const apart = tideOrCoastWithoutLevel.length;
+      if (apart > 0) {
+        output += `**No gauge with a river name was found within ${radius} km.**\n\n`;
+        output += `Apart from the station${apart > 1 ? 's' : ''} on the tide or the coast in the note below, `;
+      } else {
+        output += `**The Environment Agency has ${many ? 'level stations' : 'a level station'} within ${radius} km, `;
+        output += `but gives no river name for ${many ? 'them' : 'it'}.**\n\n`;
+      }
       output += many
         ? `${total} level stations were found, ${tidal > 0 ? tidal : 'none'} of them marked as tidal. `
         : `1 level station was found, and it is not marked as tidal. `;
-      output += `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther)} ${eaNoStageReadingSentence(total)}\n`;
+      output += `${eaNearestUnnamedSentence(unnamed, unnamed.nearestOther, { ofThese: apart > 0 })} ${eaNoStageReadingSentence(total)}\n`;
       output = appendUnnamedStations(output, listed, unnamed, unnamedOptions);
       output = appendParagraph(output, notAllClear);
     } else if (tideOrCoastWithoutLevel.length > 0) {

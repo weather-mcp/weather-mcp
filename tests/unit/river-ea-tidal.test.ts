@@ -263,6 +263,8 @@ const opening = (text: string): string => {
   const paragraphs = text.split('\n\n');
   return paragraphs[paragraphs.indexOf('## Level stations with no river name') + 1];
 };
+/** The heading and the paragraph under the source line, in an answer with no river gauge. */
+const facts = (text: string): string[] => text.slice(text.indexOf('**Source:**')).split('\n\n').slice(1, 3);
 const notes = (text: string): string[] => lines(text).filter((line) => line.startsWith('*Note: '));
 
 const WATER_SOURCE = '**Source:** Environment Agency water level observations';
@@ -447,7 +449,7 @@ describe('the limits of the section', () => {
     const text = await report(mixed(7, 7));
     expect(printedIds(text)).toEqual(['T1', 'O1', 'T2', 'O2', 'T3', 'O3', 'T4', 'O4', 'T5', 'O5']);
     expect(notes(text)).toEqual([
-      '*Note: 4 additional level stations with no river name found within radius (showing the nearest 5 of the tide and coast stations and the nearest 5 of the others only — use detail="full" for more)*'
+      '*Note: 4 additional level stations with no river name found within radius (showing up to 5 tide and coast stations and up to 5 others, the nearest of each, only — use detail="full" for more)*'
     ]);
     expect(text).toContain('but 14 level stations without one report a level.**');
   });
@@ -455,10 +457,9 @@ describe('the limits of the section', () => {
   it('are 25 of each kind at full', async () => {
     const text = await report(mixed(30, 30), { detail: 'full' });
     const ids = printedIds(text);
-    expect(ids).toHaveLength(50);
-    expect([ids[0], ids[1], ids[48], ids[49]]).toEqual(['T1', 'O1', 'T25', 'O25']);
+    expect(ids).toEqual(Array.from({ length: 25 }, (_, i) => [`T${i + 1}`, `O${i + 1}`]).flat());
     expect(notes(text)).toEqual([
-      '*Note: 10 additional level stations with no river name found within radius (showing the nearest 25 of the tide and coast stations and the nearest 25 of the others)*'
+      '*Note: 10 additional level stations with no river name found within radius (showing up to 25 tide and coast stations and up to 25 others, the nearest of each)*'
     ]);
   });
 
@@ -466,7 +467,15 @@ describe('the limits of the section', () => {
     const text = await report(mixed(7, 2));
     expect(printedIds(text)).toEqual(['T1', 'O1', 'T2', 'O2', 'T3', 'T4', 'T5']);
     expect(notes(text)).toEqual([
-      '*Note: 2 additional level stations with no river name found within radius (showing the nearest 5 of the tide and coast stations and the nearest 5 of the others only — use detail="full" for more)*'
+      '*Note: 2 additional level stations with no river name found within radius (showing up to 5 tide and coast stations and up to 5 others, the nearest of each, only — use detail="full" for more)*'
+    ]);
+  });
+
+  it('are true words when there are no others', async () => {
+    const text = await report(mixed(6, 0));
+    expect(printedIds(text)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5']);
+    expect(notes(text)).toEqual([
+      '*Note: 1 additional level station with no river name found within radius (showing up to 5 tide and coast stations and up to 5 others, the nearest of each, only — use detail="full" for more)*'
     ]);
   });
 
@@ -518,6 +527,20 @@ describe('a tide or coast station with no level', () => {
     ]);
   });
 
+  it('is named up to 25 times at full, in order, with a tie at the limit', async () => {
+    const id = (n: number): string => `T${String(n).padStart(2, '0')}`;
+    // Farthest first: 26 behind the tie, then the two at the same place, then 24 to 1.
+    const sent = [
+      tide('Far', east(26), noLevel), tide('TieA', east(25), noLevel), tide('TieB', east(25), noLevel),
+      ...Array.from({ length: 24 }, (_, i) => tide(id(24 - i), east(24 - i), noLevel))
+    ];
+    const [note, ...rest] = notes(await report(sent, { detail: 'full' }));
+    expect(rest).toEqual([]);
+    expect(note.startsWith('*Note: 27 stations on the tide or the coast within 25 km have no current level that this tool can show: T01 pier, 0.7 km')).toBe(true);
+    expect([...note.matchAll(/(\S+) pier,/g)].map(([, name]) => name)).toEqual([...Array.from({ length: 24 }, (_, i) => id(i + 1)), 'TieA']);
+    expect(note.endsWith(' mi) away; and 2 more. This does not mean that the level is normal.*')).toBe(true);
+  });
+
   it('is beside river gauges, after the present note and not counted in it', async () => {
     const sent = [silentTide, silentOther, river('A', AT_23_7)];
     expect(notes(await report(sent))).toEqual([MORE, ONE]);
@@ -537,9 +560,52 @@ describe('a tide or coast station with no level', () => {
 
   it('is in the answer that names a station with no river name and no level', async () => {
     const text = await report([silentTide, silentOther], {}, { cut: true });
-    expect(text).toContain('**The Environment Agency has a level station within 25 km, but gives no river name for it.**');
+    expect(facts(text)).toEqual([
+      '**No gauge with a river name was found within 25 km.**',
+      'Apart from the station on the tide or the coast in the note below, 1 level station was found, and it is not marked as tidal. It is S, 23.7 km (14.7 mi) away. This tool found no current stage reading for it that it can show.'
+    ]);
     expect(notes(text)).toEqual([ONE, CUT_NOTE]);
     expect(text).toContain(`${ONE}\n\n${CUT_NOTE}\n\n${NOT_ALL_CLEAR}\n`);
+  });
+
+  describe('beside stations with no river name and no level', () => {
+    const silentAt = (id: string, at: Record<string, unknown>): Sent => other(id, at, [silent('Stage', 'm')]);
+
+    it('is not the one that a count or a "nearest" speaks for', async () => {
+      const others = [silentAt('GEORGE', east(1)), silentAt('HARBOUR', east(2))];
+      const FACTS = [
+        '**No gauge with a river name was found within 25 km.**',
+        'Apart from the station on the tide or the coast in the note below, 2 level stations were found, none of them marked as tidal. The nearest of these is GEORGE, 0.7 km (0.4 mi) away. This tool found no current stage reading for them that it can show.'
+      ];
+      const NOTE =
+        '*Note: 1 station on the tide or the coast within 25 km has no current level that this tool can show: BAY pier, 0.0 km (0.0 mi) away. This does not mean that the level is normal.*';
+      for (const measures of [noLevel, [silent('Stage', 'mAOD')]]) {
+        const text = await report([tide('BAY', east(0), measures), ...others]);
+        expect(facts(text)).toEqual(FACTS);
+        expect(notes(text)).toEqual([NOTE]);
+        expect(text).toContain(`${NOTE}\n\n${NOT_ALL_CLEAR}\n`);
+      }
+    });
+
+    it('has the same scope with more of them, with a tidal one and with no position', async () => {
+      const START = 'Apart from the stations on the tide or the coast in the note below, ';
+      const END = ' This tool found no current stage reading for them that it can show.';
+      const tides = [silentTide, tide('T2', AT_23_7, noLevel)];
+      const nowhere = { lat: undefined, long: undefined };
+      expect(facts(await report([...tides, silentAt('A', nowhere), silentAt('B', nowhere)]))[1]).toBe(
+        `${START}2 level stations were found, none of them marked as tidal. One of these is A, whose position is not known.${END}`
+      );
+      expect(facts(await report([...tides, silentAt('A', east(1)), unnamedTidal('U', east(2))]))[1]).toBe(
+        `${START}2 level stations were found, 1 of them marked as tidal. The other one is A, 0.7 km (0.4 mi) away.${END}`
+      );
+    });
+
+    it('leaves the answer as it was when there is none', async () => {
+      expect(facts(await report([silentAt('GEORGE', east(1)), silentAt('HARBOUR', east(2))]))).toEqual([
+        '**The Environment Agency has level stations within 25 km, but gives no river name for them.**',
+        '2 level stations were found, none of them marked as tidal. The nearest is GEORGE, 0.7 km (0.4 mi) away. This tool found no current stage reading for them that it can show.'
+      ]);
+    });
   });
 
   describe('alone', () => {
