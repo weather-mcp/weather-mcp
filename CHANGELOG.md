@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Norway: flood warnings when MeteoAlarm's list cannot be read.** NVE's flood warnings normally come with MeteoAlarm's list. When that list fails, `get_alerts` and the alerts section of `get_weather_summary` now read them from NVE itself, for a point on the mainland, and show them in a section of their own. Before this, such an answer had no flood warnings and said so.
+- **Norway: an answer where the call failed before.** When MeteoAlarm's list cannot be read and NVE has a flood or landslide warning anywhere in Norway, you now get that warning and not only an error, also when MET Norway's own list has no warning or cannot be read. The first line says what is missing. There is never a ✅ in these answers. When no list has a warning, the call fails with the same message as before. The answer or the error can take up to 10 seconds longer. NVE gets dates and the numbers of its own warnings, never your coordinates.
+
+### Fixed
+
+- **Norway: a landslide warning with one of its two languages missing no longer counts as ended too early.** The missing text can have a later end, so the warning stays in the list and says that the other end is not clear. No such warning was ever seen.
+
 ## [1.117.0] - 2026-12-26
 
 ### Added
