@@ -110,7 +110,7 @@ import {
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
-import { distanceToRingKm, pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
+import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
@@ -145,7 +145,7 @@ import {
 } from '../services/avalancheForecast.js';
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { groupMetAlerts, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
+import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
@@ -1158,7 +1158,7 @@ function pointGroups(
       uncertain++;
       areaNotes.set(warning, 'no usable area published; it may apply to your point');
       forPoint.push(warning);
-    } else if (nearKm !== undefined && warning.rings?.some(ring => distanceToRingKm(latitude, longitude, ring) <= nearKm)) {
+    } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
       near++;
       areaNotes.set(warning, `drawn beside your point, within ${nearKm} km, not over it`);
       forPoint.push(warning);

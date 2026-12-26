@@ -5,8 +5,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { groupMetAlerts, metAlertsAge, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
+import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, readMetAlerts, type MetAlertsEntry, type MetAlertsGroups } from '../../src/utils/metAlertsMatch.js';
 import { metAlertsPlace } from '../../src/utils/meteoAlarmArea.js';
+import { distanceToRingKm, type Ring } from '../../src/utils/pointInPolygon.js';
 import { RECORDED_MET_ALERTS, recordedMetAlertsBody } from '../helpers/metAlertsFixture.js';
 
 const { a4, a5, b4, d2, skagerrak, nordenskioldLand, a3Cancelled, icingCancelled } = RECORDED_MET_ALERTS;
@@ -266,6 +267,52 @@ it('metAlertsAge: old after 3 hours, and only a certain moment has an age', () =
   expect([undefined, '', 'yesterday', '2026-12-25', '2026-12-25T21:37:29', '2026-02-30T00:00:00Z'].map(value => metAlertsAge(value, made))).toEqual(
     Array.from({ length: 6 }, () => 'unknown')
   );
+});
+
+describe('isWithinKm', () => {
+  const box = (south: number, west: number, north: number, east: number): Ring => [
+    [south, west],
+    [north, west],
+    [north, east],
+    [south, east],
+    [south, west]
+  ];
+
+  it('exactly 5 km is within, and a little more is not', () => {
+    // On the equator the numbers are small enough that an edge at a distance of exactly the number 5 exists.
+    const at = (latitude: number): Ring => box(latitude, -1, 1, 1);
+    let edge = 5 / 111.195;
+    for (let step = -50; step <= 50 && distanceToRingKm(0, 0, at(edge)) !== 5; step++) {
+      edge = 5 / 111.195 + step * 2 ** -57;
+    }
+    expect(distanceToRingKm(0, 0, at(edge))).toBe(5);
+    expect(isWithinKm({ rings: [at(edge)] }, 0, 0, 5)).toBe(true);
+    expect(isWithinKm({ rings: [at(edge + 1e-6)] }, 0, 0, 5)).toBe(false);
+  });
+
+  it('no outline and an empty one are not within any distance', () => {
+    for (const outline of [{}, { rings: [] }, { rings: [[]] }]) {
+      expect(isWithinKm(outline, 0, 0, 20_000)).toBe(false);
+    }
+  });
+
+  it('the second outline of two counts', () => {
+    const [far, near] = [box(10, 10, 11, 11), box(0.01, -1, 1, 1)];
+    expect(isWithinKm({ rings: [far, near] }, 0, 0, 5)).toBe(true);
+    expect(isWithinKm({ rings: [far] }, 0, 0, 5)).toBe(false);
+  });
+
+  it('due east at 60° N a degree of longitude is half as long', () => {
+    // 4.98 km and 5.03 km.
+    expect(isWithinKm({ rings: [box(59, 10.0895, 61, 12)] }, 60, 10, 5)).toBe(true);
+    expect(isWithinKm({ rings: [box(59, 10.0905, 61, 12)] }, 60, 10, 5)).toBe(false);
+  });
+
+  it('deep inside a large area it is false, so `placeOf` is asked first', () => {
+    const large = { rings: [box(59, 9, 61, 11)], outlineComplete: true };
+    expect(placeOf(large, 60, 10)).toBe('over');
+    expect(isWithinKm(large, 60, 10, 5)).toBe(false);
+  });
 });
 
 describe('metAlertsPlace', () => {
