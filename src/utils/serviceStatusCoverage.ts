@@ -47,7 +47,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts', 'ecccSwob.ts', 'ecccCityForecast.ts'], ['api.weather.gc.ca']),
   entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),
   entry(
-    'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands Meteorological Service, TCI Emergency Alerts, Botswana Department of Meteorological Services, National Meteorological Service of Belize, Météo Madagascar, NiMet, IMN, INAMHI, IMHPA, DMH-DINAC, Libyan National Meteorological Center, Qatar Civil Aviation Authority, Bahrain Meteorological Directorate, Tanzania Meteorological Authority, Cameroon National Meteorology Department and Egyptian Meteorological Authority',
+    'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands Meteorological Service, TCI Emergency Alerts, Botswana Department of Meteorological Services, National Meteorological Service of Belize, Météo Madagascar, NiMet, IMN, INAMHI, IMHPA, DMH-DINAC, Libyan National Meteorological Center, Qatar Civil Aviation Authority, Bahrain Meteorological Directorate, Tanzania Meteorological Authority, Cameroon National Meteorology Department, Egyptian Meteorological Authority and INDOMET',
     ['nationalCap.ts'],
     [
       'sachet.ndma.gov.in',

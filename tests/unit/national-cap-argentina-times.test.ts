@@ -430,7 +430,7 @@ describe("Argentina's warning times", () => {
   describe('the other feeds', () => {
     it('ar is the only feed with the setting, and no feed has it beside discloseImpossibleExpiry', () => {
       const feeds = Object.entries(NATIONAL_CAP_FEEDS);
-      expect(feeds).toHaveLength(26);
+      expect(feeds).toHaveLength(27);
       // A second feed needs its own words in the handler's line about corrected times.
       expect(feeds.filter(([, feed]) => feed.utcStampedAs !== undefined).map(([key]) => key)).toEqual(['ar']);
       expect(NATIONAL_CAP_FEEDS.ar.utcStampedAs).toBe('-03:00');

@@ -405,12 +405,19 @@ export interface NationalCapFeed {
   discloseImpossibleExpiry?: boolean;
   /**
    * Why an empty list from this feed is not an all-clear: one finished sentence, printed as it is. Set
-   * it where the publisher's silence, its expiry times or the list itself cannot show that nothing is in force. No
+   * it where the publisher's silence, its expiry times or the list itself (one that is too short to hold every
+   * warning in force) cannot show that nothing is in force. No
    * answer of the feed then has a ✅: an empty one that was fully read gives the sentence as its reason,
    * and every other one, a list of warnings included, says under its header that it is not a complete
    * list. Default: off, and the answers are the usual ones.
    */
   withholdAllClear?: string;
+  /**
+   * When `true`, an answer with no warning says only that this feed holds none: never that there is none for
+   * the point, or none nationwide. Set it beside `withholdAllClear` where the answer can stand next to a
+   * second source, whose alert the usual sentences would deny. Default: off, and the sentences are the usual ones.
+   */
+  scopeEmptyAnswerToFeed?: boolean;
   /**
    * The offset label that the publisher puts on UTC times (`'-03:00'`). Set it where the publisher's
    * clock times are UTC but carry a local label, so every time reads some hours off. The field alone

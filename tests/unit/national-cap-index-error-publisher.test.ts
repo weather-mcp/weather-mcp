@@ -113,8 +113,8 @@ describe('national CAP index parse errors name the publisher', () => {
     vi.restoreAllMocks();
   });
 
-  it('covers twenty-six feeds (a new feed joins the rows below)', () => {
-    expect(COUNTRIES).toHaveLength(26);
+  it('covers twenty-seven feeds (a new feed joins the rows below)', () => {
+    expect(COUNTRIES).toHaveLength(27);
   });
 
   it.each(COUNTRIES)('%s: a cross-root index body rejects with the publisher-named shape sentence', async cc => {

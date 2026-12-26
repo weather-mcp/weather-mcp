@@ -7,7 +7,7 @@
  * Météo Madagascar, NiMet (Nigeria), IMN (Costa Rica), INAMHI (Ecuador), IMHPA (Panama),
  * DMH-DINAC (Paraguay), the Libyan National Meteorological Center, the Qatar Civil Aviation Authority,
  * the Bahrain Meteorological Directorate, the Tanzania Meteorological Authority, the Cameroon National
- * Meteorology Department and the Egyptian Meteorological Authority.
+ * Meteorology Department, the Egyptian Meteorological Authority and INDOMET (the Dominican Republic).
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and

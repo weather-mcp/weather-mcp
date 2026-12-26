@@ -371,15 +371,15 @@ describe('the shipped entries', () => {
     expect(NATIONAL_CAP_FEEDS.eg).toStrictEqual({ ...common(EG), withholdAllClear: REASON.eg });
   });
 
-  it('they are the only feeds whose empty list is never an all-clear', () => {
+  it('they and the Dominican Republic are the only feeds whose empty list is never an all-clear', () => {
     const withheld = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].withholdAllClear !== undefined);
-    expect(withheld).toEqual(['cm', 'eg']);
+    expect(withheld).toEqual(['cm', 'eg', 'do']);
   });
 
-  it('both are national CAP countries, and the Dominican Republic is not', () => {
+  it('both are national CAP countries, and so is the Dominican Republic', () => {
     expect([isNationalCapCountry('cm'), isNationalCapCountry('eg')]).toEqual([true, true]);
-    // Left out: Google answers there, and its warnings must not be lost to an incomplete national list.
-    expect(isNationalCapCountry('do')).toBe(false);
+    // Its list is incomplete too, so with a key Google's is shown below it (alerts-dominican-google.test.ts).
+    expect(isNationalCapCountry('do')).toBe(true);
   });
 });
 

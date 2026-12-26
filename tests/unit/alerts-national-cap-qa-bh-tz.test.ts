@@ -164,7 +164,7 @@ describe('the not-covered sentence', () => {
     // The group's own bounds, so a name in the polygon group before it cannot satisfy the rows below.
     const group = /matched by alert polygon, and ([^;]*), matched at country level; and Japan \(JMA\)/.exec(text)?.[1];
     expect(group).toContain(
-      'Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority) and India (NDMA SACHET)'
+      'Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET) and India (NDMA SACHET)'
     );
     for (const { name } of COUNTRIES) {
       expect(count(text, name), name).toBe(1);
@@ -182,7 +182,7 @@ describe('the get_alerts description', () => {
       description
     )?.[1];
     expect(group).toBe(
-      'Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Solomon Islands and the Turks and Caicos Islands'
+      'Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Dominican Republic, the Solomon Islands and the Turks and Caicos Islands'
     );
     for (const { name } of COUNTRIES) {
       expect(count(description, name), name).toBe(1);

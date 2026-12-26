@@ -135,7 +135,8 @@
  * `uncertainEndCount`, never as unavailable. That count also takes the all-clear away for the whole country.
  *
  * **No all-clear at all.** A feed may set `withholdAllClear`, the reason why its empty list proves nothing
- * (a publisher that sends few warnings, or ends some before their own text does). The rule is in the renderer (`handleNationalCapAlerts`). This
+ * (a publisher that sends few warnings, or ends some before their own text does, or lists only its newest
+ * messages). The rule is in the renderer (`handleNationalCapAlerts`). This
  * service does not read the field and still reports what it read: a full list is never called trimmed
  * or unread to get the same effect.
  *
@@ -929,6 +930,36 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // does not show that nothing is in force.
     withholdAllClear:
       'The Egyptian Meteorological Authority sends few warnings through this feed, so a warning can be missing here.'
+  },
+  do: {
+    name: 'Dominican Republic',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/do-indomet-es/rss.xml',
+    indexKind: 'rss',
+    // The area is often another province than the one in the headline (104 of the 709 warnings that name one in
+    // both, 1,760 documents of April 2025 to November 2026), so a drawn area must not decide that a warning is
+    // elsewhere.
+    polygonSource: 'none',
+    preferLanguage: 'es',
+    publisher: 'INDOMET',
+    attribution: 'INDOMET (Instituto Dominicano de Meteorología), via its public CAP feed (public domain)',
+    // INDOMET's own home page links to this index. As for `bw`, the folder is the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/do-indomet-es/'],
+    // Public domain. Largest document 102 KB and no stated request rate, so no window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The description says what is expected; the area is only the name of a province, and can be the wrong one.
+    descriptionAtStandard: true,
+    // 3 of the 1,426 warnings expired before they were sent.
+    discloseImpossibleExpiry: true,
+    // The index holds the 50 newest messages, and up to 47 warnings were in force at one time. In 777 of the
+    // 5,457 hours with a warning in force, one of them had already left the index; in 597 of those hours the
+    // list had none at all (June and July 2026). All 1,426 warnings are about floods, rain or thunderstorms, so
+    // the empty list says nothing about heat, wind or the sea.
+    withholdAllClear:
+      "INDOMET's list holds only its 50 newest messages, almost all about floods and heavy rain, so a warning that is in force can be missing here (INDOMET's own site: https://indomet.gob.do).",
+    // A Google alert can stand below this answer, and a warning in force can have left the index.
+    scopeEmptyAnswerToFeed: true
   }
 };
 

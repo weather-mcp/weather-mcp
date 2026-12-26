@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly twenty-six entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'bh', 'br', 'bw', 'bz', 'cm', 'co', 'cr', 'ec', 'eg', 'id', 'in', 'ly', 'mg', 'mx', 'ng', 'nz', 'pa', 'ph', 'py', 'qa', 'sa', 'sb', 'tc', 'th', 'tz']);
+    it('has exactly twenty-seven entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'bh', 'br', 'bw', 'bz', 'cm', 'co', 'cr', 'do', 'ec', 'eg', 'id', 'in', 'ly', 'mg', 'mx', 'ng', 'nz', 'pa', 'ph', 'py', 'qa', 'sa', 'sb', 'tc', 'th', 'tz']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);

@@ -87,7 +87,7 @@ export const GOOGLE_POLLEN_API_KEY = process.env.GOOGLE_POLLEN_API_KEY;
  *   Saudi Arabian, New Zealand, Brazilian, Argentine, Thai, Solomon Islands,
  *   Turks and Caicos, Botswanan, Belizean, Malagasy, Nigerian, Costa Rican,
  *   Ecuadorian, Panamanian, Paraguayan, Libyan, Qatari, Bahraini, Tanzanian,
- *   Cameroonian, Egyptian and Japanese alerts continue to work keyless
+ *   Cameroonian, Egyptian, Dominican and Japanese alerts continue to work keyless
  * - Alerts outside these regions are unavailable
  * - No setup required
  *
