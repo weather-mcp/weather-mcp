@@ -30,7 +30,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
 import { withinSectionWait } from '../utils/boundedSection.js';
 import { chooseInfo, hasInfoContent } from '../utils/capActiveFilter.js';
-import { MAX_RINGS_PER_WARNING, parseCapDocument } from '../utils/capParse.js';
+import { MAX_RINGS_PER_WARNING, parseCapDocument, parseXml } from '../utils/capParse.js';
 import { readCapStatus } from '../utils/capStatus.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
@@ -260,9 +260,26 @@ function parameterOf(info: CapAlertInfo, name: string): string | undefined {
   return info.parameter?.find(({ valueName }) => valueName === name)?.value;
 }
 
-function colourOf(info: CapAlertInfo): string | undefined {
-  const colour = parseAwarenessColour(parameterOf(info, 'awareness_level'));
-  return colour !== undefined && COLOURS.includes(colour) ? colour : undefined;
+/** The highest of some levels. Green beside one that cannot be read proves nothing, so that is no level. */
+function highestColour(colours: ReadonlyArray<string | undefined>): string | undefined {
+  const highest = COLOURS.find(colour => colours.includes(colour));
+  return highest === 'green' && colours.some(colour => colour !== 'green') ? undefined : highest;
+}
+
+/** The highest `awareness_level` of a block: a second one never hides the first, in either order. */
+function colourOf({ parameter = [] }: CapAlertInfo): string | undefined {
+  return highestColour(
+    parameter.filter(({ valueName }) => valueName === 'awareness_level').map(({ value }) => parseAwarenessColour(value))
+  );
+}
+
+/**
+ * How many `info` elements hold no element, so that `parseCapDocument` leaves them out. Such a block had an end, a
+ * level and an area that nobody can read. The body has been parsed once, so this does not throw.
+ */
+function countDamagedBlocks(xml: string): number {
+  const { alert } = parseXml(xml, LANDSLIDE_DOCUMENT_MAX_RESPONSE_BYTES) as { alert: { info?: unknown } };
+  return Array.isArray(alert.info) ? alert.info.filter(info => typeof info !== 'object' || info === null).length : 0;
 }
 
 const isEnglish = ({ language }: CapAlertInfo): boolean => (language ?? '').toLowerCase().startsWith('en');
@@ -276,7 +293,9 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
  *
  * The English block is shown, or the other one when the English has no content. The level is the highest of all
  * blocks, and the outline is whole only when no other block draws more, so a text in one language never makes a
- * warning smaller. `references` is not read: the feed has only the latest version of a warning.
+ * warning smaller. A block that is damaged as a whole has an unknown end, level and area: the warning then never counts
+ * as ended or as green, and may apply to every point. `references` is not read: the feed has only the latest version of
+ * a warning.
  */
 export function readLandslideDocument(
   xml: unknown,
@@ -298,13 +317,11 @@ export function readLandslideDocument(
   if (document.identifier !== identifier || status === 'unreadable' || info === undefined || !hasContent(info)) {
     return 'unread';
   }
-  const colours = blocks.map(colourOf);
+  const damaged = countDamagedBlocks(xml);
+  const colours = [...blocks.map(colourOf), ...Array<undefined>(damaged)];
   if (status === 'not-actual' || document.msgType === 'Cancel' || colours.every(colour => colour === 'green')) {
     return 'notCounted';
   }
-  // A green block beside one that cannot be read proves nothing: the severity then stands for the level.
-  const highest = COLOURS.find(colour => colours.includes(colour));
-  const colour = highest === 'green' ? undefined : highest;
 
   const { rings, complete } = readOutline(info.area ?? []);
   const english = isEnglish(info);
@@ -314,7 +331,8 @@ export function readLandslideDocument(
   return {
     identifier,
     title,
-    colour,
+    // With no level the severity stands for it.
+    colour: highestColour(colours),
     severity: info.severity,
     urgency: info.urgency,
     certainty: info.certainty,
@@ -326,7 +344,7 @@ export function readLandslideDocument(
     sent: document.sent,
     onset: info.onset,
     expires: info.expires,
-    allExpires: blocks.map(({ expires }) => expires),
+    allExpires: [...blocks.map(({ expires }) => expires), ...Array<undefined>(damaged)],
     description: info.description,
     descriptionNorwegian: norwegian?.description,
     consequences: parameterOf(info, 'consequences'),
@@ -334,6 +352,6 @@ export function readLandslideDocument(
     norwegianOnly: !english,
     rings: rings.slice(0, MAX_RINGS_PER_WARNING),
     outlineComplete:
-      complete && rings.length <= MAX_RINGS_PER_WARNING && !blocks.some(block => block !== info && drawsMore(block, rings))
+      damaged === 0 && complete && rings.length <= MAX_RINGS_PER_WARNING && !blocks.some(block => block !== info && drawsMore(block, rings))
   };
 }

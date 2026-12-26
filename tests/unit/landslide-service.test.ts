@@ -299,6 +299,39 @@ describe('one document', () => {
     expect(read('584701', landslideXmlAll('584701', '3; Orange; Severe', '1; Green; Minor'))).toBe('notCounted');
   });
 
+  const LEVEL = '<parameter><valueName>awareness_level</valueName><value>3; Orange; Severe</value></parameter>';
+  const levels = (...values: string[]): string => values.map(value => LEVEL.replace('3; Orange; Severe', value)).join('');
+  const GREEN = '1; Green; Minor';
+  it.each<[string, string[], string | undefined]>([
+    ['green before orange', [GREEN, '3; Orange; Severe'], 'orange'],
+    ['orange before green', ['3; Orange; Severe', GREEN], 'orange'],
+    ['yellow before red', ['2; Yellow; Moderate', '4; Red; Extreme'], 'red'],
+    ['green before one that cannot be read', [GREEN, 'x'], undefined],
+    ['one that cannot be read before green', ['', GREEN], undefined]
+  ])('reads every level of a block: %s', (_, values, colour) => {
+    // In both blocks, so the other language cannot supply the level.
+    expect(warning('584701', landslideXmlAll('584701', LEVEL, levels(...values)))).toMatchObject({ colour, severity: 'Severe' });
+  });
+  it('is not counted when a block has two levels and both are green', () => {
+    expect(read('584701', landslideXmlAll('584701', LEVEL, levels(GREEN, GREEN)))).toBe('notCounted');
+  });
+
+  const DAMAGED = ['<info>x</info>', '<info/>', '<info> </info>', '<info><!-- x --></info>'];
+  const NORWEGIAN = /<info><language>no<[\s\S]*?<\/info>/;
+  it.each(DAMAGED)('%s in the place of a language: an unknown end, level and area', damaged => {
+    const END = '2025-10-25T06:59:00+02:00';
+    const xml = landslideXml('584701');
+    const english = warning('584701', xml.replace(NORWEGIAN, damaged));
+    expect(english).toMatchObject({ colour: 'orange', norwegianOnly: false, allExpires: [END, undefined], outlineComplete: false });
+    const norwegian = warning('584701', xml.replace(ENGLISH, damaged));
+    expect(norwegian).toMatchObject({ colour: 'orange', norwegianOnly: true, allExpires: [END, undefined], outlineComplete: false });
+    // The readable block is green, and the damaged one may not have been.
+    const green = landslideXmlAll('584701', '3; Orange; Severe', GREEN);
+    expect(warning('584701', green.replace(NORWEGIAN, damaged)).colour).toBeUndefined();
+    expect(read('584701', xml.replace(NORWEGIAN, damaged).replace(ENGLISH, damaged))).toBe('unread');
+    expect(read('584701', xml.replace(NORWEGIAN, damaged).replace('<status>Actual', '<status>Test'))).toBe('notCounted');
+  });
+
   it('keeps the end of every language block', () => {
     expect(change('584701', ['<expires>2025-10-25T06:59:00+02:00', '<expires>2025-10-25T12:00:00+02:00'])).toMatchObject({
       expires: '2025-10-25T06:59:00+02:00', allExpires: ['2025-10-25T12:00:00+02:00', '2025-10-25T06:59:00+02:00']
