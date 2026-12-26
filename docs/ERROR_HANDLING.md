@@ -923,8 +923,9 @@ MeteoAlarm request timed out. This is not an all-clear. For the official warning
 after a timeout or an answer over the size limit, the server also asks for MeteoAlarm's short list of the
 country and the warning documents that it names. If the country feed then ends in a timeout or is too large, the
 answer comes from that list. It is not an error, it says what the list leaves out, and it never has a ✅. The
-server does this after no other failure: a 404, a server error, a failed connection or an unexpected shape
-stays an error. You see the timeout or the "too large" message only when the short list did not help: it failed, did
+server does this after no other failure: after a 404, a server error, a failed connection or an unexpected
+shape the short list is not asked for, and the failure stays an error (in mainland Norway see
+[MET Norway Warning List Errors](#met-norway-warning-list-errors)). You see the timeout or the "too large" message only when the short list did not help: it failed, did
 not come within 20 seconds, is more than 3 hours old, or none of the warnings that it names could be read. With the
 default `API_TIMEOUT_MS`, the call then ends at most about 40 seconds after it began.
 
@@ -949,7 +950,8 @@ the server does not fall back to the large feed.
 
 `get_alerts` fails with the message. `get_weather_summary` keeps its other sections and renders
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
-or unrecognised fetch is always an error and never an empty "no alerts" answer.
+or unrecognised fetch is always an error and never an empty "no alerts" answer (except in mainland Norway,
+where MET Norway's own warnings can take its place, see the next section; that answer is never "no alerts" either).
 
 An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
 call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
@@ -1007,7 +1009,12 @@ result. The answer has this line above its result, and no ✅:
 ```
 
 The reason is not shown; the server logs it to stderr. A list that is cut or old is used, with its own line, and
-gives no ✅ either. A MeteoAlarm failure fails the call with its message above, whatever MET Norway answered.
+gives no ✅ either.
+
+When MeteoAlarm fails, the answer is made from MET Norway's list if that holds a warning on or near the
+mainland. It is not an error result, and its first lines say what is missing. Otherwise the call fails with
+MeteoAlarm's message above. The error can then come later than MeteoAlarm's failure, because the server waits for
+MET Norway's list, at most 10 seconds after both were asked for.
 
 ### Google Weather (Elsewhere) Errors
 
@@ -1344,7 +1351,8 @@ FIRMS service response too large.
 ```
 
 It means the service answered with more data than this server accepts. For MeteoAlarm the short list of the
-country is tried first (see [MeteoAlarm (Europe) Errors](#meteoalarm-europe-errors)). It is not a network fault,
+country is tried first (see [MeteoAlarm (Europe) Errors](#meteoalarm-europe-errors)), and in mainland Norway
+MET Norway's own warnings can then still give an answer. It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
 One exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer

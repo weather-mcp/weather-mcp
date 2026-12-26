@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Norway: official warnings also when the European list cannot be read.** When MeteoAlarm failed, `get_alerts` for mainland Norway gave an error only. Now the answer shows MET Norway's own warnings when that list has any in force on or near the mainland. It begins by saying that the European list is missing, and with it NVE's flood warnings, and that this is not an all-clear. It is then no error result, and it never has a ✅. When MET Norway's list has nothing there, or cannot be read within 10 seconds, the error stays as it was. `get_weather_summary` has the same section.
+
+### Fixed
+
+- **European warnings whose title names no hazard now name it.** In Greece many warnings were headed only "Yellow Warning" or "Orange Warning", and at the standard level of detail the hazard was not told at all. Romania sends a code ("awareness_type=6, awareness_level=2") and Luxembourg "no text". The heading now has the hazard that MeteoAlarm publishes with the same warning, for example "Thunderstorm warning". Every other title stays as published, and no warning is added or left out.
+
 ## [1.111.0] - 2026-12-25
 
 ### Added
