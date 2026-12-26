@@ -200,7 +200,7 @@ describe('outside, and not read', () => {
   it.each<[string, unknown]>([
     ...REASONS.map((reason): [string, unknown] => [reason, new AvalancheForecastError(reason)]),
     ['timed out', new SectionWaitExpiredError()],
-    ['not available', new TypeError('secret /home/you/x')],
+    ['not available', new TypeError('text of a runtime error')],
     ['not available', undefined]
   ])('%s', (reason, error) => {
     for (const detail of DETAILS) {
