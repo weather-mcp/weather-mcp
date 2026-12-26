@@ -143,6 +143,22 @@ import {
   type AvalancheForecast,
   type AvalancheForecastService
 } from '../services/avalancheForecast.js';
+import {
+  FULL_DISPLAY_CAP,
+  STANDARD_DISPLAY_CAP,
+  UNCERTAIN_AREA_NOTE,
+  capSeverityEmoji,
+  capitalize,
+  colourCounts,
+  formatPublishedTime,
+  hasText,
+  leftOutColours,
+  nearAreaNote,
+  nearCountLine,
+  remainderNote,
+  uncertainCountLine,
+  type Detail
+} from './alertText.js';
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
@@ -190,13 +206,8 @@ interface AlertsArgs {
   detail?: 'summary' | 'standard' | 'full';
 }
 
-type Detail = 'summary' | 'standard' | 'full';
-
 type HandlerResult = { content: Array<{ type: string; text: string }> };
 
-/** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
-const STANDARD_DISPLAY_CAP = 10;
-const FULL_DISPLAY_CAP = 25;
 /** The most messages that NWS puts in one answer to `/alerts?point=`, the newest first. */
 const NWS_MESSAGE_LIMIT = 500;
 /** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
@@ -249,15 +260,6 @@ const UNKNOWN_COUNTRY_MARINE_CHECKED_NOTE =
  */
 const NWS_REFUSED_GOOGLE_NOTE =
   '*Note: the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead.*';
-
-/**
- * A multi-line upstream prose field worth rendering: a string with something left once controls,
- * zero-width and bidi characters and whitespace are set aside. A blank or controls-only body would
- * otherwise render a fence that looks empty. The fenced text itself is still the raw value.
- */
-function hasText(value: unknown): value is string {
-  return singleLineText(value) !== undefined;
-}
 
 /**
  * An NWS enum field (severity, urgency, certainty) on one line. Typed as an enum but read from
@@ -777,27 +779,6 @@ async function handleNoaaAlerts(
   }, resolved);
 }
 
-/**
- * Render a source-published ISO 8601 timestamp in the offset it was
- * published with (`2026-08-13T09:21:00+02:00` → `2026-08-13 09:21 (+02:00)`)
- * — the licence terms favour times as issued, and it skips the NOAA
- * station-timezone side-call entirely. `Z` prints as UTC. A time with no
- * offset prints `(time zone not given)`, never a zone that nobody stated.
- * Unparseable strings render raw.
- */
-function formatPublishedTime(iso: string | undefined): string | undefined {
-  if (!iso) {
-    return undefined;
-  }
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(iso);
-  if (!match) {
-    return singleLineText(iso);
-  }
-  const [, date, time, offset] = match;
-  const zone = offset === undefined ? 'time zone not given' : offset === 'Z' ? 'UTC' : offset;
-  return `${date} ${time} (${zone})`;
-}
-
 /** Human-readable region name from an ISO code ("au" → "Australia"), falling back to the uppercased code. */
 function regionDisplayName(countryCode: string): string {
   try {
@@ -827,13 +808,6 @@ function overseasGoogleNote(overseas: OverseasArea, placeName: string): string {
   );
 }
 
-function capSeverityEmoji(severity: string | undefined): string {
-  return severity === 'Extreme' ? '🔴' :
-         severity === 'Severe' ? '🟠' :
-         severity === 'Moderate' ? '🟡' :
-         severity === 'Minor' ? '🔵' : '⚪';
-}
-
 /** Each element collapsed to one line, blanks dropped (the area lists render joined by `; `). */
 function singleLineList(values: readonly unknown[] | undefined): string[] {
   const out: string[] = [];
@@ -844,67 +818,6 @@ function singleLineList(values: readonly unknown[] | undefined): string[] {
     }
   }
   return out;
-}
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-/**
- * "…and N more warnings, mostly Minor" remainder line for capped lists. When a
- * severity more severe than the most common one is left out, the line names it too.
- * `severityRank` ranks the caller's severity words, lower being more severe; it is
- * required for the same reason as `detail`.
- * Typed on the only field it reads so every CAP-shaped renderer can share it. It
- * reads no colour itself: `note` is a finished text for the place after the number,
- * and only MeteoAlarm gives one (`leftOutColours`).
- * `detail` is required rather than defaulted so a renderer that forgets it is a
- * compile error: at detail="full" the cap cannot be raised any further, so the
- * "use detail=full" hint would tell the reader to do what they have already done.
- */
-function remainderNote(
-  remainder: Array<{ severity?: string }>,
-  noun: string,
-  detail: Detail,
-  severityRank: (severity: string) => number,
-  note = ''
-): string {
-  const counts = new Map<string, number>();
-  for (const warning of remainder) {
-    const severity = singleLineText(warning.severity) ?? 'Unknown';
-    counts.set(severity, (counts.get(severity) ?? 0) + 1);
-  }
-  let top = 'Unknown';
-  let topCount = -1;
-  for (const [severity, count] of counts) {
-    if (count > topCount) {
-      top = severity;
-      topCount = count;
-    }
-  }
-  let highest = top;
-  for (const severity of counts.keys()) {
-    if (severityRank(severity) < severityRank(highest)) {
-      highest = severity;
-    }
-  }
-  const including = highest !== top ? `, including ${counts.get(highest)} ${highest}` : '';
-  const plural = remainder.length > 1 ? 's' : '';
-  const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-  return `*…and ${remainder.length} more ${noun}${plural}${note}, mostly ${top}${including}.${hint}*\n\n`;
-}
-
-/**
- * " (2 red, 17 orange)" for the red and orange warnings left out, or '' when there is none.
- * The list is ordered by colour, so its cut can leave out orange warnings unseen. A missing or
- * unknown colour is not counted and never named. Compared with the two words only (G117).
- */
-function leftOutColours(remainder: Array<{ colour?: string }>): string {
-  const parts = ['red', 'orange'].flatMap(colour => {
-    const count = remainder.filter(warning => warning.colour === colour).length;
-    return count > 0 ? [`${count} ${colour}`] : [];
-  });
-  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }
 
 /** One settled outcome; `settle` never rejects. */
@@ -1162,18 +1075,6 @@ function nearCoverageNote(countryCode: string, countryName: string, nearKm: numb
   );
 }
 
-/** The area note of a warning that is for the point although it is drawn beside it. */
-function nearAreaNote(nearKm: number): string {
-  return `drawn beside your point, within ${nearKm} km, not over it`;
-}
-
-/** Under the heading of a group for the point: how many of its warnings are drawn beside it. */
-function nearCountLine(near: number, nearKm: number | undefined): string {
-  return near > 0
-    ? `*${near} of them ${near === 1 ? 'is' : 'are'} not drawn over your point, but within ${nearKm} km of it.*\n\n`
-    : '';
-}
-
 /**
  * MeteoAlarm's warnings in two groups: those for the point, then those elsewhere in the country. The first has
  * the warnings drawn over the point, those whose area is not wholly known, which may apply there (G8), and, with
@@ -1206,7 +1107,7 @@ function pointGroups(
       forPoint.push(warning);
     } else if (place === 'uncertain') {
       uncertain++;
-      areaNotes.set(warning, 'no usable area published; it may apply to your point');
+      areaNotes.set(warning, UNCERTAIN_AREA_NOTE);
       forPoint.push(warning);
     } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
       near++;
@@ -1222,22 +1123,18 @@ function pointGroups(
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
-    ? `**For your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`
+    ? `**For your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`
     : otherListMatches
       ? allRead
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
         : '**For your point: none among the MeteoAlarm warnings we could read.**\n\n'
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
   first += nearCountLine(near, nearKm);
-  if (uncertain > 0) {
-    first += uncertain === 1
-      ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
-      : `*${uncertain} of them have no usable area published, so they may apply to your point.*\n\n`;
-  }
+  first += uncertainCountLine(uncertain);
   return {
     forPoint: first + blocks(forPoint),
     elsewhere: elsewhere.length > 0
-      ? `**Elsewhere in ${country}: ${elsewhere.length}** (${metAlertsColourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
+      ? `**Elsewhere in ${country}: ${elsewhere.length}** (${colourCounts(elsewhere)})\n\n${blocks(elsewhere)}`
       : ''
   };
 }
@@ -1327,7 +1224,7 @@ function metNorwayParts(
 
   let onlyHere = '';
   if (forPoint.length > 0) {
-    onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`;
+    onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
@@ -1338,7 +1235,7 @@ function metNorwayParts(
     }
   }
   if (uncertain.length > 0) {
-    onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${metAlertsColourCounts(uncertain)}\n\n`;
+    onlyHere += `**Only in MET Norway's own list, area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
     onlyHere += detail === 'summary' ? '' : metAlertsLines(uncertain, METALERTS_LINE_CAP, METALERTS_NO_AREA_MARK);
   }
 
@@ -1355,7 +1252,7 @@ function metNorwayParts(
     onlyHere,
     hasBlocks: forPoint.length > 0,
     elsewhere: elsewhere.length > 0
-      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${metAlertsColourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
+      ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
       : '',
     footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`
   };
@@ -1723,17 +1620,6 @@ function metAlertsTitle(entry: MetAlertsEntry): string {
   ].filter(Boolean).join(', ') + mark;
 }
 
-/** "Orange: 1 | Yellow: 2", in the order of the list. MeteoAlarm's colour is text from the feed. */
-function metAlertsColourCounts(entries: ReadonlyArray<{ colour?: string }>): string {
-  const counts = new Map<string, number>();
-  for (const entry of entries) {
-    const colour = singleLineText(entry.colour);
-    const label = colour ? capitalize(colour) : 'Unknown';
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return [...counts].map(([label, count]) => `${label}: ${count}`).join(' | ');
-}
-
 /**
  * One line for each shown entry, then the rest with its levels (G372). The limit does not grow at
  * detail="full", so the rest never carries the hint to ask for it.
@@ -1887,7 +1773,7 @@ function renderMetAlerts(
         .sort(compareByColourThenSeverity)
     : [];
   const awayLine = away.length > 0
-    ? `*MET Norway's list has ${away.length} more ${away.length === 1 ? 'warning' : 'warnings'} in force or announced, drawn away from the mainland (${metAlertsColourCounts(away)}): ${YR_WARNINGS}*\n\n`
+    ? `*MET Norway's list has ${away.length} more ${away.length === 1 ? 'warning' : 'warnings'} in force or announced, drawn away from the mainland (${colourCounts(away)}): ${YR_WARNINGS}*\n\n`
     : '';
 
   let output = `# Weather Alerts — ${place.name}\n\n`;
@@ -1908,15 +1794,15 @@ function renderMetAlerts(
       : unservedPlaceHeadline('weather alert');
 
   if (uncertain.length > 0) {
-    output += `**Area uncertain (may apply here):** ${metAlertsColourCounts(uncertain)}\n\n`;
+    output += `**Area uncertain (may apply here):** ${colourCounts(uncertain)}\n\n`;
   }
 
   if (detail === 'summary') {
     if (over.length > 0) {
-      output += `**For this point:** ${metAlertsColourCounts(over)}\n\n`;
+      output += `**For this point:** ${colourCounts(over)}\n\n`;
     }
     if (around.length > 0) {
-      output += `**${capitalize(aroundPhrase)}:** ${metAlertsColourCounts(around)}\n\n`;
+      output += `**${capitalize(aroundPhrase)}:** ${colourCounts(around)}\n\n`;
     }
     if (ended.length > 0) {
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
