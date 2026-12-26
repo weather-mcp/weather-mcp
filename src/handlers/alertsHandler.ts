@@ -1073,16 +1073,38 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
   return output;
 }
 
-/** The blocks of one list of MeteoAlarm warnings up to the limit of `detail`, then the line on the rest. */
+/**
+ * Which warnings of one group are shown, in the order of the group, and which are only counted. Those in `near`
+ * (drawn beside the point) have the limit of `detail` for themselves and all others have it too, so a warning
+ * beside the point never takes the place of one over it, and none that stood within one shared limit is left out.
+ */
+function splitAtLimits<T>(
+  group: readonly T[],
+  detail: Detail,
+  near?: { has(warning: T): boolean }
+): { shown: T[]; remainder: T[] } {
+  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+  const shown: T[] = [];
+  const remainder: T[] = [];
+  let nearCount = 0;
+  let otherCount = 0;
+  for (const warning of group) {
+    const before = near?.has(warning) ? nearCount++ : otherCount++;
+    (before < cap ? shown : remainder).push(warning);
+  }
+  return { shown, remainder };
+}
+
+/** The blocks of one list of MeteoAlarm warnings up to the limits (`splitAtLimits`), then one line on the rest. */
 function meteoAlarmBlocks(
   warnings: readonly MeteoAlarmWarning[],
   detail: Detail,
-  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>
+  areaNotes?: ReadonlyMap<MeteoAlarmWarning, string>,
+  near?: ReadonlySet<MeteoAlarmWarning>
 ): string {
-  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-  const remainder = warnings.slice(cap);
+  const { shown, remainder } = splitAtLimits(warnings, detail, near);
   return (
-    warnings.slice(0, cap).map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
+    shown.map(warning => meteoAlarmBlock(warning, detail, areaNotes?.get(warning))).join('') +
     (remainder.length > 0
       ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
       : '')
@@ -1159,7 +1181,8 @@ function nearCountLine(near: number, nearKm: number | undefined): string {
  *
  * **Nothing that the one list showed is lost.** `sorted` is in the order of that list and a split keeps it, so a
  * warning among its first ten is among the first ten of its own group. Each group therefore has the whole
- * display limit for itself, and its own line on the rest.
+ * display limit for itself, and its own line on the rest. In the first group the near ones have that limit once
+ * more for themselves (`splitAtLimits`).
  *
  * `otherListMatches`: MET Norway's own list has a warning for the point that MeteoAlarm lacks, which follows.
  * `allRead` as in `nearCoverageNote`; it changes a text only together with one of the other two.
@@ -1174,8 +1197,8 @@ function pointGroups(
   const forPoint: MeteoAlarmWarning[] = [];
   const elsewhere: MeteoAlarmWarning[] = [];
   const areaNotes = new Map<MeteoAlarmWarning, string>();
+  const near = new Set<MeteoAlarmWarning>();
   let uncertain = 0;
-  let near = 0;
   for (const warning of sorted) {
     const place = placeOf(warning, latitude, longitude);
     if (place === 'over') {
@@ -1185,7 +1208,7 @@ function pointGroups(
       areaNotes.set(warning, 'no usable area published; it may apply to your point');
       forPoint.push(warning);
     } else if (nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm)) {
-      near++;
+      near.add(warning);
       areaNotes.set(warning, nearAreaNote(nearKm));
       forPoint.push(warning);
     } else {
@@ -1194,7 +1217,7 @@ function pointGroups(
   }
 
   const blocks = (group: readonly MeteoAlarmWarning[]): string =>
-    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, areaNotes);
+    detail === 'summary' ? '' : meteoAlarmBlocks(group, detail, areaNotes, near);
   const country = withArticle(countryName);
   const margin = nearKm === undefined ? '' : ` or within ${nearKm} km${allRead ? '' : ' among the warnings we could read'}`;
   let first = forPoint.length > 0
@@ -1204,7 +1227,7 @@ function pointGroups(
         ? "**For your point: none in MeteoAlarm's list.**\n\n"
         : '**For your point: none among the MeteoAlarm warnings we could read.**\n\n'
       : `**For your point: none drawn over it${margin}. This is not an all-clear.** The warnings below are elsewhere in ${country}, and one beside your point can matter too.\n\n`;
-  first += nearCountLine(near, nearKm);
+  first += nearCountLine(near.size, nearKm);
   if (uncertain > 0) {
     first += uncertain === 1
       ? '*1 of them has no usable area published, so it may apply to your point.*\n\n'
@@ -1250,7 +1273,7 @@ interface MetNorwayParts {
  * a wrong comparison shows a warning twice and never hides one.
  *
  * With `nearKm` a warning that is drawn whole and at most that far from the point stands with those over it, in one
- * order and under one limit, as in `pointGroups`. It takes the ✅ away too, also when it lies outside the box of the
+ * order and with a limit of their own, as in `pointGroups`. It takes the ✅ away too, also when it lies outside the box of the
  * mainland: a ✅ never stands above a warning for the point.
  *
  * **Contract.** A list that failed, came late, was cut or is old says so and takes the ✅ away. It is no error
@@ -1306,9 +1329,8 @@ function metNorwayParts(
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${metAlertsColourCounts(forPoint)})\n\n`;
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
-      const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const remainder = forPoint.slice(cap);
-      onlyHere += forPoint.slice(0, cap).map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
+      const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
+      onlyHere += shown.map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
       onlyHere += remainder.length > 0
         ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
         : '';

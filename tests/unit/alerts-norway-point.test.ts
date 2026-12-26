@@ -351,11 +351,17 @@ describe('nothing that was shown disappears', () => {
         const text = await ask(OSLO, { meteoAlarm: planted(warnings), metAlerts: metList() }, { detail });
         const areas = [...text.matchAll(/^\*\*Area:\*\* Area of (.*)$/gm)].map(match => match[1]);
         const shown = new Set(areas);
-        const expected = [...warnings].sort(old).slice(0, limit).map(({ event }) => event);
+        // Also those that the answer showed before the margin: the first of the group for the point, then of the rest.
+        const inOrder = [...warnings].sort(old);
+        const direct = ({ rings, outlineComplete }: MeteoAlarmWarning): boolean =>
+          outlineComplete !== true || rings?.[0][0][0] === around(OSLO)[0][0];
+        const expected = [
+          ...new Set([inOrder, inOrder.filter(direct), inOrder.filter(warning => !direct(warning))].flatMap(list => list.slice(0, limit)))
+        ].map(({ event }) => event);
         expect(expected.filter(event => !shown.has(event ?? '')), `run ${run}, ${detail}`).toEqual([]);
         expect(areas).toHaveLength(shown.size);
         expect(text).not.toContain('✅');
-        mixed += shown.size > expected.length ? 1 : 0;
+        mixed += shown.size > limit ? 1 : 0;
         beside += text.includes(NEAR_NOTE) ? 1 : 0;
       }
     }
@@ -672,24 +678,54 @@ describe('a warning drawn beside the point', () => {
     expect(text).not.toContain('✅');
   });
 
-  it('eleven for the point, the one beside it red: that one first, nine others, and the rest counted', async () => {
-    const ten = Array.from({ length: 10 }, (_value, index) => index + 1);
-    const expected = ['Storm', ...ten.slice(0, 9).map(index => `Wind ${index}`)];
+  it('in the list of MET Norway too 4.9 km is near and 5.1 km is not', async () => {
+    const text = await ask(OSLO, {
+      meteoAlarm: planted([]),
+      metAlerts: metList([feature('Ice', northOf(OSLO, 4.9)), feature('Wind', northOf(OSLO, 5.1))])
+    });
+    expect(text).toContain(onlyNear(1, 'Yellow: 1') + metBlock('Ice', { note: NEAR_NOTE }) + AWAY_ONE);
+  });
+
+  it.each([['standard', 10], ['full', 25]] as const)(
+    '%s: those beside the point have a limit of their own, so equal ones never push out one over it',
+    async (detail, limit) => {
+      const numbers = Array.from({ length: limit + 2 }, (_value, index) => index + 1);
+      const last = { colour: 'red', severity: 'Extreme' };
+      const inMeteoAlarm = await ask(OSLO, {
+        meteoAlarm: planted([...numbers.map(index => made(`Near ${index}`, northOf(OSLO, 2), last)), ...numbers.map(index => made(`Over ${index}`, OSLO, last))]),
+        metAlerts: metList()
+      }, { detail });
+      const red = { awareness_level: '4; red; Extreme', severity: 'Extreme' };
+      const inMetNorway = await ask(OSLO, {
+        meteoAlarm: planted([]),
+        metAlerts: metList([...numbers.map(index => feature(`Near ${index}`, northOf(OSLO, 2), red)), ...numbers.map(index => feature(`Over ${index}`, OSLO, red))])
+      }, { detail });
+      const shown = numbers.slice(0, limit);
+      for (const text of [inMeteoAlarm, inMetNorway]) {
+        expect(events(text)).toEqual([...shown.map(index => `Near ${index}`), ...shown.map(index => `Over ${index}`)]);
+        expect(text.match(/\*…and .*\*/g)).toEqual([`*…and 4 more warnings (4 red), mostly Extreme.${detail === 'full' ? '' : ' Use detail="full" to see more.'}*`]);
+      }
+    }
+  );
+
+  it('eleven over the point and a red one beside it: that one first, ten others, and the rest counted', async () => {
+    const eleven = Array.from({ length: 11 }, (_value, index) => index + 1);
+    const expected = ['Storm', ...eleven.slice(0, 10).map(index => `Wind ${index}`)];
     const rest = '*…and 1 more warning, mostly Moderate. Use detail="full" to see more.*\n\n';
     const inMeteoAlarm = await ask(OSLO, {
-      meteoAlarm: planted([...ten.map(index => made(`Wind ${index}`, OSLO)), made('Storm', northOf(OSLO, 2), { colour: 'red', severity: 'Extreme' })]),
+      meteoAlarm: planted([...eleven.map(index => made(`Wind ${index}`, OSLO)), made('Storm', northOf(OSLO, 2), { colour: 'red', severity: 'Extreme' })]),
       metAlerts: metList()
     });
     const inMetNorway = await ask(OSLO, {
       meteoAlarm: planted([]),
       metAlerts: metList([
-        ...ten.map(index => feature(`Wind ${index}`, OSLO)),
+        ...eleven.map(index => feature(`Wind ${index}`, OSLO)),
         feature('Storm', northOf(OSLO, 2), { awareness_level: '4; red; Extreme', severity: 'Extreme' })
       ])
     });
     for (const text of [inMeteoAlarm, inMetNorway]) {
       expect(events(text)).toEqual(expected);
-      expect(text).toContain('or your point: 11** (Red: 1 | Yellow: 10)\n\n' + ONE_NEAR);
+      expect(text).toContain('or your point: 12** (Red: 1 | Yellow: 11)\n\n' + ONE_NEAR);
       expect(text).toContain(rest);
     }
   });
