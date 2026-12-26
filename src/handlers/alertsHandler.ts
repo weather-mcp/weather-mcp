@@ -9,7 +9,8 @@
  *     code of France, the Netherlands or Norway but lies outside the area their feed covers
  *     (Réunion, Bonaire, Bouvet Island; `overseasArea`), which takes the "elsewhere" route. In
  *     mainland Norway the warnings drawn over the point come first, and MET Norway's own list is read
- *     beside the feed for the warnings that the feed lacks (`metNorwayParts`),
+ *     beside the feed for the warnings that the feed lacks (`metNorwayParts`). When the feed fails there, that
+ *     list is the answer if it holds a warning on or near the mainland (`renderMetAlerts`), never with a ✅,
  *   Svalbard and Jan Mayen, and the sea around them where no country is known → MET Norway's own
  *     list, MetAlerts (`metAlertsPlace`), matched to the point by the areas it draws and never with a ✅,
  *   Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand / Brazil /
@@ -73,6 +74,7 @@
  * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
  */
 
+import { errorTextForCaller } from '../errors/ApiError.js';
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -83,7 +85,7 @@ import {
   isMeteoAlarmNonWarning,
   MeteoAlarmRequestError
 } from '../services/meteoalarm.js';
-import type { MeteoAlarmCountryFeed, MeteoAlarmWarning } from '../types/meteoalarm.js';
+import type { MeteoAlarmCountryFeed, MeteoAlarmWarning, MeteoAlarmWarningList } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
@@ -127,7 +129,7 @@ import {
 } from '../utils/meteoAlarmArea.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { groupMetAlerts, metAlertsAge, placeOf, touches, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
+import { groupMetAlerts, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
@@ -1248,6 +1250,13 @@ function metNorwayParts(
  * With `metAlertsService` (passed for `no` only) the warnings for the point come first (`pointGroups`). Every
  * warning of the country stays in the answer. MET Norway's own list is read beside MeteoAlarm's, and the
  * warnings that only it holds are added (`metNorwayParts`). The ✅ needs both lists.
+ *
+ * **A MeteoAlarm failure there** (a `MeteoAlarmRequestError`, never a fault of the program) is answered from MET
+ * Norway's list when that list was read in time and holds a warning in force that is, or may be, on the mainland
+ * or its coast. The first paragraph after the location then says what is missing. It is no error result, because
+ * official warnings are the answer, and some clients hide an error result. Otherwise MeteoAlarm's error stands and
+ * does not mention the second list: "the other list is quiet" would read as good news, while the floods of NVE
+ * were not checked. So this way never leads to a ✅.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1272,9 +1281,28 @@ async function handleMeteoAlarmAlerts(
     ? settle(withinSectionWait(METALERTS_WAIT_MS, () => metAlertsService.getWarnings()))
     : undefined;
 
-  const warnings = await meteoAlarmService.getWarnings(countryCode).catch((error: unknown) => {
+  let warnings: MeteoAlarmWarningList;
+  try {
+    warnings = await meteoAlarmService.getWarnings(countryCode);
+  } catch (error) {
+    // Any other error is a fault of the program: it passes on as it is, and nothing waits for the second list.
+    const outcome = error instanceof MeteoAlarmRequestError ? await metNorway : undefined;
+    const box = mainlandNorwayBox();
+    if (outcome?.ok && box && hasWarningInBox(outcome.value.entries, box)) {
+      logger.warn('MeteoAlarm unavailable, answered from the list of MET Norway', {
+        service: 'MeteoAlarm',
+        ...describeErrorForLogging(error)
+      });
+      return renderMetAlerts(resolved, outcome.value, { name: countryName, ...box }, active_only, detail, {
+        lead:
+          `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so this answer has only MET Norway's own warnings. This is not an all-clear.** ` +
+          `NVE's flood warnings are only in MeteoAlarm's list. Reason: ${errorTextForCaller(error)}. For all warnings, see https://www.meteoalarm.org.\n\n`,
+        around: `elsewhere in ${countryName} or off its coast`,
+        countsAway: true
+      });
+    }
     throw withWhereToLook(error, feed);
-  });
+  }
   const unreadableCount = warnings.unreadableCount ?? 0;
   const unserved = unservedAlertPlace(countryCode, resolved.latitude, resolved.longitude);
   const shortList = feed !== undefined && (feed.source === 'atom' || warnings.listUpdated !== undefined);
@@ -1443,11 +1471,17 @@ const METALERTS_LINE_CAP = 10;
 
 const METALERTS_NO_AREA_MARK = ' (no usable area published; it may apply here)';
 
-/** What was seen of this list's land warnings, by place name. The avalanche service covers Svalbard only. */
+/**
+ * What to know about this list's land warnings, by place name. Svalbard and Jan Mayen: what an earlier check
+ * saw. Norway is here for the answer made when MeteoAlarm failed; NVE warns for the mainland and Svalbard.
+ */
 const METALERTS_LAND_NOTE: Record<string, string> = {
   Svalbard:
     'In an earlier check of this list, the only land warnings for Svalbard were for Nordenskiöld Land, the area around ' +
     'Longyearbyen. Avalanche warnings come from NVE (https://www.varsom.no) and are not in this list.',
+  Norway:
+    'These areas are rough, and coastal warnings are drawn only along the shore, so a warning beside your point can ' +
+    'matter too. Flood, landslide and avalanche warnings come from NVE (https://www.varsom.no) and are not in this list.',
   'Jan Mayen': 'In an earlier check of this list, no land warning for Jan Mayen was found.'
 };
 
@@ -1547,20 +1581,10 @@ function metAlertsListNotes(list: MetAlertsList): string {
 }
 
 /**
- * MET Norway's own warnings (MetAlerts) for Svalbard and Jan Mayen, where no other list is read.
+ * Svalbard and Jan Mayen: MET Norway's own list, where no other list is read.
  *
- * **Never a ✅.** Land warnings were seen for Nordenskiöld Land only, so an empty list says nothing about
- * the rest. **Contract:** nothing here catches the service's error, so a list that could not be read is an
- * error result, never a quiet answer.
- *
- * Nothing in force is dropped without a word. A warning drawn over the point is a full block. One beside
- * it is a line, because the sea areas are drawn with few points and Longyearbyen lies just outside them.
- * One with no usable outline may apply to the point, so it is counted under a heading of its own at every
- * detail level and stands before the others in the ten lines. Cancelled, downgraded and test messages are
- * named apart and never counted as in force.
- *
- * The list has no time of issue, so none is printed; the footer gives the time of the list. A list that is
- * no longer renewed, or that does not say when it was made, is named above the headline at every detail level.
+ * **Contract:** nothing here catches the service's error, so a list that could not be read is an error result,
+ * never a quiet answer.
  */
 async function handleMetAlerts(
   resolved: ResolvedLocation,
@@ -1571,18 +1595,76 @@ async function handleMetAlerts(
   reverseLookupFailed: boolean
 ): Promise<HandlerResult> {
   const list = await metAlertsService.getWarnings();
+  return renderMetAlerts(resolved, list, place, active_only, detail, {
+    lead: reverseLookupFailed ? `${LOOKUP_FAILED_NOTE}\n\n` : '',
+    around: `around ${place.name}`
+  });
+}
+
+/**
+ * Whether a warning in force is, or may be, in the box: one with no usable outline may be anywhere. An entry of
+ * which nothing could be read is no official warning, so it alone does not replace MeteoAlarm's error. Beside a
+ * real one it is still listed.
+ */
+function hasWarningInBox(entries: readonly MetAlertsEntry[], box: MetAlertsBox): boolean {
+  return entries.some(
+    entry =>
+      entry.state === 'inForce' &&
+      [entry.colour, entry.title, entry.event, entry.area, entry.description].some(text => text !== undefined && text !== '') &&
+      (!entry.outlineComplete || entry.rings.some(ring => touches(ring, box)))
+  );
+}
+
+/**
+ * The answer made from MET Norway's own warnings (MetAlerts) alone. Two callers: `handleMetAlerts` for Svalbard and
+ * Jan Mayen, and `handleMeteoAlarmAlerts` for mainland Norway when MeteoAlarm failed.
+ *
+ * **Never a ✅.** For Svalbard land warnings were seen for Nordenskiöld Land only, so an empty list says nothing
+ * about the rest; on the mainland the floods of NVE are not in this list.
+ *
+ * Nothing in force is dropped without a word. A warning drawn over the point is a full block. One beside
+ * it is a line, because the sea areas are drawn with few points and Longyearbyen lies just outside them.
+ * One with no usable outline may apply to the point, so it is counted under a heading of its own at every
+ * detail level and stands before the others in the ten lines. Cancelled, downgraded and test messages are
+ * named apart and never counted as in force.
+ *
+ * The list has no time of issue, so none is printed; the footer gives the time of the list. A list that is
+ * no longer renewed, or that does not say when it was made, is named above the headline at every detail level.
+ *
+ * `lead` is printed first after the location, and `around` names where the warnings beside the point are.
+ * `countsAway` is for a caller whose text says that these are all of MET Norway's warnings: those in force and
+ * drawn away from the box of the place are then counted in one line. Svalbard's answer leaves them out, since
+ * they are on the mainland.
+ */
+function renderMetAlerts(
+  resolved: ResolvedLocation,
+  list: MetAlertsList,
+  place: MetAlertsBox & { name: string },
+  active_only: boolean,
+  detail: Detail,
+  { lead, around: aroundPhrase, countsAway = false }: { lead: string; around: string; countsAway?: boolean }
+): HandlerResult {
   const { latitude, longitude } = resolved;
   const groups = groupMetAlerts(list.entries, place, latitude, longitude);
   const over = groups.over.sort(compareByColourThenSeverity);
   const uncertain = groups.uncertain.sort(compareByColourThenSeverity);
   const around = groups.around.sort(compareByColourThenSeverity);
   const { ended } = groups;
+  const away = countsAway
+    ? list.entries
+        .filter(entry =>
+          entry.state === 'inForce' &&
+          placeOf(entry, latitude, longitude) === 'elsewhere' &&
+          !entry.rings.some(ring => touches(ring, place)))
+        .sort(compareByColourThenSeverity)
+    : [];
+  const awayLine = away.length > 0
+    ? `*MET Norway's list has ${away.length} more ${away.length === 1 ? 'warning' : 'warnings'} in force or announced, drawn away from the mainland (${metAlertsColourCounts(away)}): ${YR_WARNINGS}*\n\n`
+    : '';
 
   let output = `# Weather Alerts — ${place.name}\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n\n`;
-  if (reverseLookupFailed) {
-    output += `${LOOKUP_FAILED_NOTE}\n\n`;
-  }
+  output += lead;
   output += `**Coverage note:** These are MET Norway's own warnings, matched to your point by the areas it draws. ${METALERTS_LAND_NOTE[place.name] ?? ''}\n\n`;
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
@@ -1605,11 +1687,12 @@ async function handleMetAlerts(
       output += `**For this point:** ${metAlertsColourCounts(over)}\n\n`;
     }
     if (around.length > 0) {
-      output += `**Around ${place.name}:** ${metAlertsColourCounts(around)}\n\n`;
+      output += `**${capitalize(aroundPhrase)}:** ${metAlertsColourCounts(around)}\n\n`;
     }
     if (ended.length > 0) {
       output += `**Cancelled, downgraded or test messages:** ${ended.length}\n\n`;
     }
+    output += awayLine;
     if (over.length + uncertain.length + around.length + ended.length > 0) {
       output += COUNTS_ONLY_LINE;
     }
@@ -1625,7 +1708,7 @@ async function handleMetAlerts(
     }
 
     if (around.length > 0) {
-      output += `**In force or announced around ${place.name}, not drawn over this point:**\n`;
+      output += `**In force or announced ${aroundPhrase}, not drawn over this point:**\n`;
       output += metAlertsLines(around, METALERTS_LINE_CAP - uncertainShown);
     }
     if (ended.length > 0) {
@@ -1639,6 +1722,11 @@ async function handleMetAlerts(
       if (ended.length > METALERTS_LINE_CAP) {
         output += `*…and ${ended.length - METALERTS_LINE_CAP} more such messages, not listed here.*\n\n`;
       }
+    }
+    output += awayLine;
+    // On the mainland only: the answers for Svalbard and Jan Mayen have never had the hint.
+    if (countsAway && detail === 'standard' && over.length > 0) {
+      output += STANDARD_DETAIL_LINE;
     }
   }
 

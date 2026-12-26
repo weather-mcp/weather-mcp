@@ -671,7 +671,7 @@ describe('a second list that fails or is slow', () => {
     expect(order).toEqual(['MET Norway asked', 'MeteoAlarm answered']);
   });
 
-  it('a MeteoAlarm failure stays the error of before, whatever the second list does', async () => {
+  it("an error that is not MeteoAlarm's own stays the error of before, whatever the second list does", async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {

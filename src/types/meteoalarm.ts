@@ -102,6 +102,10 @@ export interface MeteoAlarmWarning {
   sender?: string;
   /** The parsed `references` (`parseCapReferences`): the messages this one cancels or replaces. */
   referenceIdentities?: CapReference[];
+  /**
+   * The published event, or the publisher's own hazard word (`awareness_type`) where that names no hazard
+   * (`eventName` in `src/services/meteoalarm.ts`). Absent when there is neither.
+   */
   event?: string;
   /** CAP severity vocabulary: Minor / Moderate / Severe / Extreme. */
   severity?: string;

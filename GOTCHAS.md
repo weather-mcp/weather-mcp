@@ -12670,6 +12670,20 @@ Dominican Republic was not.
 
 **Status:** active. Related: [G8], [G197].
 
+## G379 — A MeteoAlarm event may not name the hazard
+
+**Trigger:** showing or comparing `event` from a MeteoAlarm feed.
+
+**Rule:** read the name through `eventName` (`src/services/meteoalarm.ts`). It takes the word of `awareness_type` when the event is absent, `no text`, a code or only the colour.
+
+**Why:** Romania publishes a code, Luxembourg `no text`, Greece only the colour (`Yellow Warning`), so the heading said nothing about the danger.
+
+**Verify:** `git grep -n 'function eventName' src/services/meteoalarm.ts`.
+
+**Evidence:** 2026-12-25, norway-fallback-and-event-names: `awareness_type` was in all 10,346 recorded blocks.
+
+**Status:** active. Related: [G8].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
