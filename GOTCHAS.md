@@ -5629,7 +5629,7 @@ one.
 **Rule:** a fallback changes two pages that its own changelog bullet will not
 send you to. Walk `docs/ERROR_HANDLING.md` and narrow every error the fallback
 now prevents, naming the cases where the message still applies. Then walk the
-`README.md` **Data sources** table and the attribution footer, because the
+tables in `docs/DATA_SOURCES.md` and the attribution footer of `README.md`, because the
 fallback's upstream is a new public data source even though nothing in the
 feature list changed.
 
@@ -5643,8 +5643,9 @@ as behaviour never points at an inventory.
 
 **Verify:** for the upstream now behind a fallback, read every error block on
 `docs/ERROR_HANDLING.md` and ask whether a user would still see it. Then
-`grep -n '<new upstream>' README.md` and confirm a hit in the sources table and
-in the attribution footer, not only in the intro sentence.
+`grep -n '<new upstream>' README.md docs/DATA_SOURCES.md` and confirm a hit in a
+sources table and in the README's attribution footer. (The table was in the README
+until 2026-12-26.)
 
 **Evidence:** 2026-09-11, v1.30.0 release, step 4b. The met.no fallback's docs
 task (`817d7f3`) covered `docs/TOOLS.md` thoroughly — a routing table, the
@@ -8479,14 +8480,15 @@ prints `CST CDT`.
 **Status:** active. Unverified residue: whether `utc_offset_seconds` is the request-time offset or the
 `current.time` bucket's.
 
-## G183 — README's `tools/list` context-cost figures drift with no check behind them
+## G183 — The `tools/list` context-cost figures drift with no check behind them
 
 **Trigger:** any change to the `tools/list` payload: a `description:` string, a schema parameter, a
 `TOOL_METADATA` field in `src/config/tools.ts`, or a preset's membership.
 
 **Rule:** re-measure the payload on the built `dist/` (the budget test's ruler: `Buffer.byteLength` of
 `JSON.stringify(PRESETS[p].map(n => TOOL_DEFINITIONS[n]))`, with `WEATHER_DEFAULT_LOCATION=''`) and
-rewrite the three figures in README's "Context cost" paragraph in the same change.
+rewrite the three figures in the "Context cost" paragraph of `docs/CONFIGURATION.md` (in the README
+until 2026-12-26) in the same change.
 
 **Why:** `TOOLS_LIST_BYTE_BUDGET` is a ceiling rounded up to the next 1,000, so a payload can grow by
 hundreds of bytes and stay green. Nothing reads the README figures. They read 13,249 / 21,223 /
@@ -8494,14 +8496,14 @@ hundreds of bytes and stay green. Nothing reads the README figures. They read 13
 stale number unnoticed.
 
 **Verify:** `npx vitest run tests/unit/tools-list-budget.test.ts` logs the `standard` payload
-(`standard tools/list payload: N bytes`). It must equal README's `standard` figure; `basic` and
+(`standard tools/list payload: N bytes`). It must equal the documented `standard` figure; `basic` and
 `full` print only on failure, so measure those with the ruler above.
 
 **Evidence:** 2026-11-28, `tool-annotations` design survey; corrected in `b6e2c1c`.
 
 **Status:** active; for `basic` the ruler above no longer gives what the server sends (14,974 against 14,704 bytes): measure through `withoutToolsThatAreOff` ([G360]).
 Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
-three figures and compare them with README, as it already does for the test count.
+three figures and compare them with `docs/CONFIGURATION.md`, as it already does for the test count.
 
 ## G184 — The Aviation Weather Center refuses a `bbox` value with more than six decimal places, and a test with round-number boxes cannot see it
 
@@ -12919,6 +12921,22 @@ area. NVE deletes old versions of its service without notice.
 **Why:** the list ends at the last day with a value, and sun times do not count as one. A "no label" row can then pass because its day is missing.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts`.
+
+---
+
+## G393 — NWPS `primary` is not always the stage
+
+**Trigger:** reading an NWPS status, series point or flood level.
+
+**Rule:** name each number by its own unit (`readNwps`, `readSeriesPoint`), for the observation, the forecast and each series apart. Compare stage with stages and flow with flows. -9999 in `stage` says nothing about `flow`, and a flow level of 0 is none. "Could not be compared" is not "below action": say it at the row.
+
+**Why:** 122 of 13,049 gauges send flow first and nine mix the orders. A flow in kcfs read as feet gave a false MINOR at SKOM1 and hid the levels of AUBW1.
+
+**Verify:** `npx vitest run tests/unit/river-flow-first.test.ts tests/unit/nwps-reading.test.ts`.
+
+**Evidence:** 2026-12-26, nwps-flow-first-gauges.
+
+**Status:** active. Related: [G56], [G242], [G355].
 
 ---
 

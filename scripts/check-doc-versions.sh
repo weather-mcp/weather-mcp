@@ -214,6 +214,20 @@ else
   echo "   After the release: gh repo edit ${ABOUT_REPO} --description \"…${TOOL_COUNT} weather tools…\""
 fi
 
+# npmjs.com keeps only the first 65,536 bytes of a README and drops the rest without
+# a message. The page ended in the middle of a sentence until 2026-12-26, with no
+# Security, Contributing or License section. 60,000 leaves room for a release.
+README_MAX_BYTES=60000
+echo ""
+echo "📏 Checking README.md size..."
+README_BYTES=$(wc -c < README.md | tr -d '[:space:]')
+if [ "$README_BYTES" -gt "$README_MAX_BYTES" ]; then
+  echo "❌ README.md size: ${RED}${README_BYTES} bytes${NC} (limit ${README_MAX_BYTES}: npmjs.com shows only the first 65,536 bytes; move long text to docs/)"
+  ERRORS=$((ERRORS+1))
+else
+  echo "✅ README.md size: ${GREEN}${README_BYTES} bytes${NC}"
+fi
+
 # Check for broken internal links
 echo ""
 echo "🔗 Checking for broken documentation links in README.md..."

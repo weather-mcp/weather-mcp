@@ -133,7 +133,7 @@ function gauge(lid: string): NWPSGauge {
     longitude: BOSTON.longitude,
     state: { abbreviation: 'MA', name: 'Massachusetts' },
     status: {
-      observed: { primary: 4.2, secondary: 0.05, floodCategory: null, validTime: '2026-07-16T14:00:00Z' }
+      observed: { primary: 4.2, secondary: 0.05, primaryUnit: 'ft', secondaryUnit: 'kcfs', floodCategory: null, validTime: '2026-07-16T14:00:00Z' }
     }
   } as NWPSGauge;
 }

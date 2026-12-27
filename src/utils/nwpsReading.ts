@@ -1,0 +1,292 @@
+/**
+ * Reading the values of a US river gauge (NOAA NWPS). Pure: no I/O and no clock.
+ *
+ * NWPS sends two numbers, `primary` and `secondary`, and names the unit of each beside them. At about 1 % of the
+ * gauges the first number is the flow, and one gauge can send its observation in one order and its forecast in the
+ * other. So the unit decides what a number is, never its position, and a number with no readable unit has no name.
+ */
+
+import type { FloodCategories, NWPSGauge, StageFlowDataPoint, StageFlowSeries } from '../types/noaa.js';
+import { capInstantMs } from './capTime.js';
+import { displayValue } from './displayBanding.js';
+
+/**
+ * NWPS emits large negative sentinels (e.g. -999, -999999) for missing stage/flow
+ * values. Any real river stage or flow is well above this threshold, so treat values
+ * at or below it as "no data".
+ */
+const NWPS_SENTINEL_THRESHOLD = -900;
+
+/**
+ * True only for a real, present numeric reading (not null, not a missing-data sentinel).
+ */
+export function isRealValue(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > NWPS_SENTINEL_THRESHOLD;
+}
+
+/**
+ * True when a gauge's validTime names one moment, and a plausible one. NWPS uses a year-0001 placeholder (renders as
+ * "Dec 31, 1") for stale/absent forecasts, so reject anything that predates 2000. A date that is not in the calendar
+ * or a time with no zone names no moment either: `Date.parse` alone reads 30 February as 2 March (G355).
+ */
+export function hasPlausibleValidTime(validTime: string | undefined): boolean {
+  const parsed = capInstantMs(validTime);
+  return parsed !== undefined && new Date(parsed).getUTCFullYear() >= 2000;
+}
+
+/**
+ * True when a time was sent and names no moment: a date that is not in the calendar, no zone, or other text. What
+ * carries it cannot be placed in time, but its flood level may not be dropped without a word. An absent time and a
+ * year before 2000 (the year-0001 placeholder) are NOAA's "nothing here" and give `false`.
+ */
+export function isUnreadableValidTime(validTime: unknown): boolean {
+  if (typeof validTime !== 'string') return validTime !== undefined && validTime !== null;
+  if (validTime.trim() === '' || capInstantMs(validTime) !== undefined) return false;
+  const year = /^\s*(\d{4})-/.exec(validTime);
+  return year === null || Number(year[1]) >= 2000;
+}
+
+/** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */
+const OLD_READING_MS = 6 * 3600_000;
+
+/**
+ * The age of an old reading as text ("44 hours", "22 days"), in whole hours under 48 and then in whole days, both
+ * rounded down. `null` when the reading is not old: 6 hours or less, a time ahead of the clock, or no readable time.
+ */
+export function readingAge(validTime: string | undefined, now: number): string | null {
+  const time = capInstantMs(validTime);
+  if (time === undefined || now - time <= OLD_READING_MS) return null;
+  const hours = Math.floor((now - time) / 3600_000);
+  return hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
+}
+
+/** What a number of a gauge measures. */
+export type NwpsQuantity = 'stage' | 'flow';
+
+/** The two numbers of one status or one series point, under the names that their units give. */
+export interface NwpsReading {
+  stageFt?: number;
+  flowKcfs?: number;
+  /** What NOAA sends first; `null` when the first unit cannot be read. */
+  first: NwpsQuantity | null;
+  /** Real values that are neither: no readable unit, or a second value of the same kind. */
+  unnamed: number[];
+}
+
+type NwpsUnit = 'ft' | 'kcfs' | 'cfs';
+
+function readUnit(unit: unknown): NwpsUnit | null {
+  const text = typeof unit === 'string' ? unit.trim().toLowerCase() : '';
+  return text === 'ft' || text === 'kcfs' || text === 'cfs' ? text : null;
+}
+
+function quantityOf(unit: NwpsUnit | null): NwpsQuantity | null {
+  if (unit === null) return null;
+  return unit === 'ft' ? 'stage' : 'flow';
+}
+
+/** What a status or a series sends first, from its first unit alone. */
+export function firstQuantity(primaryUnit: unknown): NwpsQuantity | null {
+  return quantityOf(readUnit(primaryUnit));
+}
+
+/** Name the two numbers by their units. A sentinel is no value, whatever its unit. */
+export function readNwps(
+  primary: number | null | undefined,
+  primaryUnit: unknown,
+  secondary: number | null | undefined,
+  secondaryUnit: unknown
+): NwpsReading {
+  const reading: NwpsReading = { first: firstQuantity(primaryUnit), unnamed: [] };
+  for (const [value, unit] of [[primary, readUnit(primaryUnit)], [secondary, readUnit(secondaryUnit)]] as const) {
+    if (!isRealValue(value)) continue;
+    const quantity = quantityOf(unit);
+    if (quantity === 'stage' && reading.stageFt === undefined) {
+      reading.stageFt = value;
+    } else if (quantity === 'flow' && reading.flowKcfs === undefined) {
+      reading.flowKcfs = unit === 'cfs' ? value / 1000 : value;
+    } else {
+      reading.unnamed.push(value);
+    }
+  }
+  return reading;
+}
+
+/** One point of a series, read with the units of its own series. */
+export function readSeriesPoint(point: StageFlowDataPoint, series: StageFlowSeries): NwpsReading {
+  return readNwps(point.primary, series.primaryUnits, point.secondary, series.secondaryUnits);
+}
+
+/** The points of a series that can be read, and what of it cannot. */
+export interface NwpsSeriesPoints {
+  points: StageFlowDataPoint[];
+  /** True when a series was sent and has no list of points: nothing of it can be read. */
+  unreadable: boolean;
+  /** How many entries of the list are no point, or have text or an object where the number belongs. */
+  damagedPoints: number;
+}
+
+/**
+ * The points of a series: the one place that looks at its shape. A damaged series may not cost the gauge its report,
+ * and may not go without a word either, so the caller gets what is damaged beside the points. A series or a list that
+ * is absent, `null` or empty is NOAA's "nothing here" and is not damaged.
+ */
+export function seriesPoints(series: StageFlowSeries | null | undefined): NwpsSeriesPoints {
+  if (series === undefined || series === null) return { points: [], unreadable: false, damagedPoints: 0 };
+  if (!isRecord(series)) return { points: [], unreadable: true, damagedPoints: 0 };
+  const data: unknown = series.data;
+  if (data === undefined || data === null) return { points: [], unreadable: false, damagedPoints: 0 };
+  if (!Array.isArray(data)) return { points: [], unreadable: true, damagedPoints: 0 };
+
+  const points = (data as unknown[]).filter(isRecord) as unknown as StageFlowDataPoint[];
+  const badNumbers = points.filter(point => hasLostNumber(point, series)).length;
+  return { points, unreadable: false, damagedPoints: data.length - points.length + badNumbers };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** True for a point with a time that has nothing to show, because a value of it was sent and is no number. */
+function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): boolean {
+  const values: unknown[] = [point.primary, point.secondary];
+  if (values.every(value => value === undefined || value === null || typeof value === 'number')) return false;
+  if (!hasPlausibleValidTime(point.validTime) && !isUnreadableValidTime(point.validTime)) return false;
+  const { first, stageFt, flowKcfs } = readSeriesPoint(point, series);
+  return (first === 'flow' ? flowKcfs ?? stageFt : stageFt) === undefined;
+}
+
+/** A flow in whole cfs: the one number that every line prints and every flood mark compares. */
+export function flowCfs(kcfs: number): number {
+  return displayValue(kcfs * 1000, 0);
+}
+
+/** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002). */
+function unroundedCfs(kcfs: number): number {
+  return Number((kcfs * 1000).toFixed(3));
+}
+
+type Flood = NonNullable<NWPSGauge['flood']>;
+export type FloodLevel = 'major' | 'moderate' | 'minor' | 'action';
+
+/** From the worst down: the first level that is met is the level of a reading. */
+const LEVELS_WORST_FIRST: readonly FloodLevel[] = ['major', 'moderate', 'minor', 'action'];
+
+/**
+ * A published threshold, or `undefined` where NOAA publishes none. NWPS writes "not recorded" for a flow as -9999
+ * and also as 0 (G56), and a flood level at 0 cfs would mark every reading, so a flow counts only above 0. A stage
+ * of 0 or below is a real height.
+ */
+export function publishedThreshold(
+  categories: FloodCategories | undefined,
+  level: keyof FloodCategories,
+  quantity: NwpsQuantity
+): number | undefined {
+  const value = categories?.[level]?.[quantity];
+  if (!isRealValue(value)) return undefined;
+  return quantity === 'flow' && value <= 0 ? undefined : value;
+}
+
+/** Whether NOAA publishes at least one flood level of this kind for the gauge. */
+export function hasRealThreshold(categories: FloodCategories | undefined, quantity: NwpsQuantity): boolean {
+  return LEVELS_WORST_FIRST.some(level => publishedThreshold(categories, level, quantity) !== undefined);
+}
+
+/** True when the gauge's stage thresholds name feet as their unit. */
+export function stageThresholdsInFeet(flood: Flood): boolean {
+  return readUnit(flood.stageUnits) === 'ft';
+}
+
+/** A published flow threshold in cfs, or `undefined` when there is none or its unit cannot be read. */
+export function flowThresholdCfs(flood: Flood, level: keyof FloodCategories): number | undefined {
+  const value = publishedThreshold(flood.categories, level, 'flow');
+  const unit = readUnit(flood.flowUnits);
+  if (value === undefined || quantityOf(unit) !== 'flow') return undefined;
+  return unit === 'kcfs' ? unroundedCfs(value) : value;
+}
+
+/** The flood level of a reading, and which of its two numbers was compared. */
+export interface FloodLevelResult {
+  /** `null` when nothing could be compared. That is not "below action". */
+  comparedAs: NwpsQuantity | null;
+  level: FloodLevel | null;
+}
+
+/**
+ * The flood level of a reading: a stage against stages, a flow against flows, never one against the other.
+ *
+ * What NOAA sends first is compared. A flow-first reading falls back to its stage when it has no flow or the gauge has
+ * no usable flow threshold; a stage-first one never uses its flow. The reading is rounded as it is printed, and the
+ * thresholds stay as published, because rounding them would move the official level. A level that NOAA leaves out is
+ * skipped: on a gauge with action and minor only, a reading above minor is MINOR.
+ */
+export function deriveFloodLevel(reading: NwpsReading, flood: Flood | undefined): FloodLevelResult {
+  const { first, stageFt, flowKcfs } = reading;
+  if (!flood || first === null) return { comparedAs: null, level: null };
+
+  if (first === 'flow' && flowKcfs !== undefined) {
+    const thresholds = LEVELS_WORST_FIRST.map(level => [level, flowThresholdCfs(flood, level)] as const);
+    if (thresholds.some(([, threshold]) => threshold !== undefined)) {
+      return { comparedAs: 'flow', level: highestMet(flowCfs(flowKcfs), thresholds) };
+    }
+  }
+
+  const stageUsable = first === 'stage' || stageThresholdsInFeet(flood);
+  if (stageFt !== undefined && stageUsable && hasRealThreshold(flood.categories, 'stage')) {
+    const thresholds = LEVELS_WORST_FIRST.map(level => [level, publishedThreshold(flood.categories, level, 'stage')] as const);
+    return { comparedAs: 'stage', level: highestMet(displayValue(stageFt, 2), thresholds) };
+  }
+  return { comparedAs: null, level: null };
+}
+
+function highestMet(shown: number, thresholds: ReadonlyArray<readonly [FloodLevel, number | undefined]>): FloodLevel | null {
+  return thresholds.find(([, threshold]) => threshold !== undefined && shown >= threshold)?.[0] ?? null;
+}
+
+/** One dated number of a series. */
+export interface TimedValue {
+  time: number;
+  value: number;
+}
+
+/**
+ * The two readings that a trend compares: the latest, and the earliest inside the lookback window (or the nearest
+ * one before it when the series is sparse), with the hours between them. `undefined` with fewer than two readings.
+ */
+export function pickTrendWindow(
+  points: readonly TimedValue[],
+  windowHours: number
+): { latest: TimedValue; baseline: TimedValue; hours: number } | undefined {
+  const sorted = [...points].sort((a, b) => a.time - b.time);
+  if (sorted.length < 2) {
+    return undefined;
+  }
+
+  const latest = sorted[sorted.length - 1];
+  const cutoff = latest.time - windowHours * 3600_000;
+  const inWindow = sorted.filter(p => p.time >= cutoff && p.time < latest.time);
+  const baseline = inWindow.length > 0 ? inWindow[0] : sorted[sorted.length - 2];
+
+  if (baseline.time >= latest.time) {
+    return undefined;
+  }
+  return { latest, baseline, hours: Math.max(1, Math.round((latest.time - baseline.time) / 3600_000)) };
+}
+
+/**
+ * The trend of a flow (values in kcfs) as an inline clause, e.g. "↘ falling (-3344 cfs / 6h)". The word is "steady"
+ * when the change is under 5 % of the earlier value or under 1 cfs. The 5 % is this server's own number, so the
+ * signed amount is always there for the reader to judge.
+ */
+export function flowTrend(points: readonly TimedValue[], windowHours: number): string | undefined {
+  const window = pickTrendWindow(points, windowHours);
+  if (!window) return undefined;
+
+  const from = unroundedCfs(window.baseline.value);
+  const delta = unroundedCfs(window.latest.value) - from;
+  // Times 20 in place of 5 %: 0.05 * 1100 is 55.00000000000001, which would make an exact 5 % "steady".
+  const steady = Math.abs(delta) * 20 < Math.abs(from) || Math.abs(delta) < 1;
+  const word = steady ? '→ steady' : delta > 0 ? '↗ rising' : '↘ falling';
+  const amount = Number(delta.toFixed(0));
+  return `${word} (${amount < 0 ? '-' : '+'}${Math.abs(amount)} cfs / ${window.hours}h)`;
+}

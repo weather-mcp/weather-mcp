@@ -2,7 +2,7 @@
 
 Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
-> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README. A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
+> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](./CONFIGURATION.md#tool-selection). A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
 
 > **Common parameters (all location-based tools):** Every weather tool accepts the location in one of three ways — `latitude`+`longitude`, a saved `location_name` (e.g. `"home"`), or a free-text `city_name` (e.g. `"Bend, Oregon"`, geocoded on demand). Precedence: coordinates > `location_name` > `city_name`. When a name is used, the response echoes the resolved place in a `**Location:**` header. A place whose own name is missing or cannot be read shows its coordinates there, with `(this place has no readable name)`. When a `city_name` is a bare name (no comma, no digit, at most 100 characters) that well-known towns in other countries share, a line under that header names up to three of them, the largest first; to get one of them, add the country to the name (`"Río Grande, Argentina"`). The line does not change which place is used. **No line does not prove that a name is unique**: towns in the same country, small towns and other spellings are not named, and the lookup behind the line can fail without a note. If the server sets `WEATHER_DEFAULT_LOCATION`, all location parameters may be omitted — the configured default is used and disclosed as `— server default` in that header. The high-volume tools (`get_forecast`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`) also accept `detail`: `summary` | `standard` (default) | `full`.
 >
@@ -1429,7 +1429,7 @@ Best for broad questions like "What's the weather like in Seattle?" or "Is it sa
 
 **Returns:**
 - A `# Weather Summary` header with the resolved location and the included sections
-- Each requested section's full output (current conditions, forecast, alerts, air quality, lightning), separated by rules
+- Each requested section's full output (current conditions, forecast, alerts, air quality, lightning), separated by rules. In the area of the European air quality model, the air-quality section can have the line for wildfire smoke in the PM10 (see [get_air_quality](#8-get_air_quality))
 - A life-threatening alert banner above the `# Weather Summary` header, rendered once for the whole response rather than once per section, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 ### 6. search_location
@@ -1530,6 +1530,17 @@ A point outside the overlap makes no lookup for the scale. In `get_weather_summa
 
 The Google fallback fires only when *every* CAMS species comes back empty, so partial European coverage keeps the richer keyless data. It is garnish, never contract: a quota error, timeout, or uncovered country degrades silently to no section and never fails the air-quality call. The one exception is a **rejected key**, which adds a single note (`*Note: GOOGLE_POLLEN_API_KEY was rejected; global pollen data is unavailable.*`) so a misconfiguration isn't hidden forever.
 
+**Wildfire smoke in PM10 (Europe).** Where the CAMS model for Europe gives an amount, the answer has one line directly below the PM10 line. Near Ourense, Spain, on 15 August 2025 it would have read:
+
+```
+- **PM10 (Coarse Particulate Matter):** 96 μg/m³
+- **Wildfire smoke in this PM10:** 81 μg/m³ (CAMS model for Europe, not a measurement)
+```
+
+It is the part of the PM10 above it that comes from wildfires, for the same hour. It is modelled for a grid cell of about 11 km, not measured, and it has no category and no advice. There is no parameter, no key and no extra request: the value comes with the main air-quality answer, and is asked for only for points in and around the model's area (about 30°N to 72°N, 25°W to 45°E). That area is wider than Europe: it also covers Turkey, the north of Africa and part of the Middle East. There is no smoke forecast for the next days.
+
+The line appears only when the amount is above 0 as displayed and not more than the PM10. **A missing line does not mean that there is no smoke.** The model can miss a fire, and the line is also missing when the model has no value for the point. `get_weather_summary` shows the line in its air-quality section.
+
 **Canada (ECCC AQHI):** near a Canadian Air Quality Health Index community, the answer gains a `## Air Quality Health Index (Canada)` section from Environment and Climate Change Canada. It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it.
 
 The section is picked in three steps, and each step that fails means no section:
@@ -1623,6 +1634,7 @@ The section is garnish. **Its absence says nothing about the air, and it does no
 - Air Quality Index (AQI) with appropriate scale (US or European)
 - Health risk category and recommendations
 - Pollutant concentrations (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃)
+- In the area of the European model: the part of the PM10 that comes from wildfire smoke, when the model gives an amount (no line does not mean no smoke)
 - UV Index with sun protection guidance
 - Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
 - Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
@@ -1991,7 +2003,7 @@ claiming no immediate threat.
 
 **Note:** Data provided by Blitzortung.org, a free community-operated lightning detection network. May have regional coverage variations.
 
-**Requires the optional `mqtt` package.** It is installed by default; if the server was installed with `--omit=optional` this tool returns an error naming the package and how to reinstall it, never a "no strikes" result. The same message appears in `get_weather_summary`'s `lightning` section. See [Optional dependency](../README.md#optional-dependency).
+**Requires the optional `mqtt` package.** It is installed by default; if the server was installed with `--omit=optional` this tool returns an error naming the package and how to reinstall it, never a "no strikes" result. The same message appears in `get_weather_summary`'s `lightning` section. See [Optional dependency](./CONFIGURATION.md#optional-dependency).
 
 ### 12. get_river_conditions
 Monitor river levels and flood status worldwide — NOAA gauge observations in the US, Environment Agency gauge observations in Great Britain, Environment and Climate Change Canada (ECCC) hydrometric station observations in Canada, GloFAS modeled discharge elsewhere. In Germany, measured readings from gauges on the federal waterways follow the modeled answer.
@@ -2015,7 +2027,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 
 **Description:**
 
-*US locations (NOAA NWPS):* Finds the nearest river gauges within the specified radius and reports current water levels, flood stages, and flow rates. Each shown gauge also gets an observed rise/fall trend derived from its stage history (e.g. `↗ rising (+0.5 ft / 6h)`); gauges whose stage series can't be fetched simply omit the trend. Gauge IDs include the USGS site number where NWPS reports one, but streamflow data is not fetched from USGS Water Services.
+*US locations (NOAA NWPS):* Finds the nearest river gauges within the specified radius and reports current water levels, flood stages, and flow rates. NOAA names the unit of each number that it sends, and the answer names stage and flow by that unit: about 1 % of the gauges send the flow first. A number whose unit cannot be read is shown as a plain `**Reading:**`, with no name, trend or flood mark. Each shown gauge also gets an observed rise/fall trend of the quantity that it sends first: of the stage (e.g. `↗ rising (+0.5 ft / 6h)`), or of the flow (e.g. `↘ falling (-3344 cfs / 6h)`, on the flow line). A flow reads "steady" when it changed by less than 5 % or 1 cfs, and its amount is always shown; the 5 % is this server's own number. Gauges whose series can't be fetched simply omit the trend. Gauge IDs include the USGS site number where NWPS reports one, but streamflow data is not fetched from USGS Water Services.
 
 *Great Britain (Environment Agency):* Finds the nearest river gauges and reports their **observed** level, updated every 15 minutes, against each gauge's published typical range. A station counts as a river gauge when the Environment Agency publishes the name of a river for it, wherever it is, so Scottish river gauges are included. A borehole, whose river name is `Groundwater Level`, does not count as one, and neither does a station listed under `Tide`, a sea or a coast. A river gauge that also measures the tide stays a river gauge, and its block says so. A lake or reservoir with a name of its own is counted with the river gauges, and its block says what it is. Level stations with no river name, those with a level marked as tidal included, are shown in a section of their own, and never as river levels. There is no forecast and there are no flood categories — see **Returns** below.
 
@@ -2035,10 +2047,12 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 **Returns (US path):**
 - Nearest river gauges with current water levels
 - Observed trend per gauge (rising/falling/steady with magnitude and window)
-- Flood stage thresholds (action, minor, moderate, major), one row per level NOAA actually publishes. A gauge that publishes all four shows four rows; a gauge that publishes only some shows only those, with no row for the levels NOAA leaves unset; and a gauge that publishes none **says so explicitly**, so an absence of published thresholds is distinguishable from a threshold lookup that failed. The published thresholds are NOAA's own values and are **not** rounded. The `**Flood Category:**` line comes from NOAA's own published status string, not from these thresholds, and is unaffected by whether the threshold lookup succeeds — a gauge whose lookup fails or is rate-limited renders without a flood-stage section and is otherwise unchanged. Where NOAA publishes no flood category for a gauge (it reports many as "not defined"), the line reads `⚪ no category published`. **That is not an all-clear**, and it never shows a green check. A gauge with neither thresholds nor a published category says so, and says that neither absence is an all-clear. Where thresholds are published, forecast-series points are labelled against them using the stage **as displayed** (two decimals), so a point printing at its action stage is labelled.
-- Current flood status and forecast (multi-point forecast series at `detail="full"` for gauges that have one — mostly tidal and major-river gauges). Gauge status is at most 30 minutes old; NOAA updates most gauges about once an hour, and each reading prints its observation time
+- Flood thresholds (action, minor, moderate, major), one row per level NOAA actually publishes. A level is a stage in feet. A gauge that sends the flow first shows the flow of each level too (`9.0 ft / 30000 cfs`), and so does a gauge with no level in feet (`6000 cfs`). A stage is compared with stages and a flow with flows, never one with the other: `Current stage is 33% of action stage`, `Current flow is 22% of action flow`. A gauge that publishes all four shows four rows; a gauge that publishes only some shows only those, with no row for the levels NOAA leaves unset; and a gauge that publishes none **says so explicitly**, so an absence of published thresholds is distinguishable from a threshold lookup that failed. The published thresholds are NOAA's own values and are **not** rounded. The `**Flood Category:**` line comes from NOAA's own published status string, not from these thresholds, and is unaffected by whether the threshold lookup succeeds — a gauge whose lookup fails or is rate-limited renders without a flood-stage section and is otherwise unchanged. Where NOAA publishes no flood category for a gauge (it reports many as "not defined"), the line reads `⚪ no category published`. **That is not an all-clear**, and it never shows a green check. A gauge with neither thresholds nor a published category says so, and says that neither absence is an all-clear. Where thresholds are published, forecast-series points are labelled against them using the number **as displayed** (a stage with two decimals, a flow in whole cfs), so a point printing at its action level is labelled. A flow-first point with no flow, or at a gauge with levels in feet alone, is labelled by its stage where NOAA sends one, and then shows that stage. When nothing in a series can be compared, a line says that no flood level is marked and that this is not an all-clear; a gauge that sends the stage first and has levels in flow alone says so below the levels too. A series whose unit cannot be read is not listed: a line gives the number of its points and says that this is not an all-clear.
+- Current flood status and forecast (multi-point forecast series at `detail="full"` for gauges that have one — mostly tidal and major-river gauges). The series lists only times that are still ahead. Those that have passed are counted in one line, with the highest flood level among them (`3 forecast points whose time has passed are not listed. The highest level among them: …`). A single forecast whose time has passed has `(this time has passed)` and keeps its values. Its category keeps its word, with `(for a time that has passed)`, and never has a ✅. Where only some points could be compared with NOAA's levels, a line gives their number and a listed one ends with `(not compared)`. A series or a point that the server cannot read is named in a line, with "not an all-clear". Gauge status is at most 30 minutes old; NOAA updates most gauges about once an hour, and each reading prints its observation time
+- For a reading over 6 hours old, an `**Age:**` line (`44 hours. This reading is old and does not show the river now.`). Its flood category stays and reads `(at the time of the reading; the state now is not known)`, never with a ✅, and the percentage line begins `This old stage was` or `This old flow was`. The 6 hours are this server's own number
+- For a reading or a forecast with a time that cannot be read (a date that does not exist, or no time zone), a line that says so in place of the values. Its flood category stays and reads `(it is not known for what time)`, never with a ✅. Such points of the forecast series are counted, with the highest flood level among them
 - A `**Status:**` line per gauge: `❌ Out of Service` where NOAA reports the gauge out of service (a reading it still carries is shown, with its observation time), `✅ Active` otherwise
-- Streamflow data (cubic feet per second)
+- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second)
 - Distance to each gauge from query location
 - River and location names, safety assessment for recreation
 - Recent historic crests, where NOAA records them — year and stage, plus the flow when NOAA recorded one (many older crests have no flow on record and show the stage alone)
@@ -3555,6 +3569,8 @@ tools to call and how to report. It calls no tool and makes no upstream request 
   not evidence either way. When `get_alerts` lists more than one source, the model is told to report each
   one, because an all-clear from one source is not an all-clear from the others. The trip prompt carries the same rule, plus: state the forecast's range,
   and call a date beyond it "beyond the forecast range" rather than estimating it.
+- **What `compare_places` tells the model.** One forecast per place, compared like for like, with any
+  failed place named.
 - **Filtering.** A prompt is listed only when every tool it directs is enabled. With
   `ENABLED_TOOLS=all,-alerts`, only `compare_places` is listed; asking for one of the others is
   refused.
