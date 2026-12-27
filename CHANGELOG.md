@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.122.0] - 2026-12-27
+
 ### Added
 
 - **US forecasts say from what height it snows.** In the daily `get_forecast` for a US place, a period with rain or snow now also has the snow level of the National Weather Service, for example `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. That is the lowest height at which the precipitation is expected to be snow, and the height of your point is beside it. A range shows how the level changes while it is wet. The line is left out when the snow level is more than 1,000 m (3,281 ft) above your point, and where the National Weather Service does not publish it. So a period without the line can still have snow, and the answer says so. Hourly forecasts and `get_weather_summary` do not have it.
@@ -5262,7 +5264,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...HEAD
+[1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
 [1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
 [1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
 [1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
