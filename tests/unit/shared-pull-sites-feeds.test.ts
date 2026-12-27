@@ -33,6 +33,7 @@ import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { NhcService } from '../../src/services/nhc.js';
+import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -45,6 +46,7 @@ import { SwpcService } from '../../src/services/swpc.js';
 import { UsdmService } from '../../src/services/usdm.js';
 import { logger } from '../../src/utils/logger.js';
 import { recordedNve } from '../helpers/avalancheFixture.js';
+import { recordedSlf } from '../helpers/slfFixture.js';
 import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
@@ -73,6 +75,10 @@ const AVALANCHE_TIMED_OUT =
 const LANDSLIDE_TIMED_OUT =
   "NVE's landslide warnings could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
   'Look here: https://www.varsom.no/en/flood-and-landslide-warning-service/';
+
+const SLF_TIMED_OUT =
+  "SLF's avalanche bulletin could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
+  'Look here: https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/';
 
 interface Site {
   name: string;
@@ -336,6 +342,13 @@ const SITES: Site[] = [
     make: () => new AvalancheForecastService(),
     call: s => (s as AvalancheForecastService).getRegionDays(3003, ['2026-12-26', '2026-12-27', '2026-12-28']),
     body: () => recordedNve().nordenskioldLand
+  },
+  {
+    name: 'slf getBulletin',
+    message: SLF_TIMED_OUT,
+    make: () => new SlfBulletinService(),
+    call: s => (s as SlfBulletinService).getBulletin(),
+    body: () => recordedSlf()
   },
   {
     name: 'nve landslide getFeed',

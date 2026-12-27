@@ -389,6 +389,13 @@ export const CacheConfig = {
     // season 2025/26 were changed during their own day.
     avalancheRegions: 24 * HOUR,
 
+    // SLF's avalanche bulletin for Switzerland, the whole parsed list under one
+    // key. Held with CACHE_ENABLED=false too, because SLF's terms forbid needless
+    // load. Never past the next end of validity or time of the next update in the
+    // list (17:00 and 08:00 Swiss time). A list with an entry that could not be
+    // read is never written.
+    slfBulletin: 15 * MINUTE,
+
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the
     // not-covered null sentinel only. Model domains are a slow-changing fact,
     // so a point found outside one is not re-probed for a day. The covered
