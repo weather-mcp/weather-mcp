@@ -84,6 +84,7 @@ import type { NCEIService } from '../../src/services/ncei.js';
 import { carryCriticalAlertBannerOnError } from '../../src/handlers/criticalAlertBanner.js';
 import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { withUnreadParts, type UnreadParts } from '../../src/utils/unreadParts.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const DEFAULT: Section[] = ['current', 'forecast', 'alerts'];
@@ -170,10 +171,11 @@ describe('the sections behind gates', () => {
       fake.handlers.forecast = () => {
         throw new Error('thrown at once');
       };
+      // Each try: the alerts are asked twice
+      fake.handlers.alerts = () =>
+        Promise.reject(carryCriticalAlertBannerOnError(new ApiError('refused', 403, 'NOAA', 'down'), 'CARRIED LINE\n\n'));
       const answer = call(FOUR);
       await settle();
-      open.alerts.reject(carryCriticalAlertBannerOnError(new ApiError('refused', 403, 'NOAA', 'down'), 'CARRIED LINE\n\n'));
-      // A refusal, so the alerts are not asked again
       open.current.resolve();
       open.air_quality.resolve();
       const pieces = piecesOf(textOf(await answer));
@@ -189,6 +191,132 @@ describe('the sections behind gates', () => {
     } finally {
       process.off('unhandledRejection', unhandled);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// When the alerts are asked again
+// ---------------------------------------------------------------------------
+
+describe('when the alerts are asked again', () => {
+  const FULL_BUDGET = 55_000;
+  type Try = { after?: number; text?: string; error?: Error; unread?: UnreadParts };
+
+  /** `slow`: how long each other section takes. `reply`: what the alerts do when they are asked at `at`. */
+  async function run(include: Section[], slow: Partial<Record<Section, number>>, reply: (at: number, nth: number) => Try) {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'], now: 1_798_000_000_000 });
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const from = performance.now();
+    const clock = (): number => Math.round(performance.now() - from);
+    const later = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+    for (const section of include.filter(name => name !== 'alerts')) {
+      fake.handlers[section] = async () => {
+        await later(slow[section] ?? 0);
+        return { content: [{ type: 'text', text: `# piece of ${section}` }] };
+      };
+    }
+    const asked: number[] = [];
+    fake.handlers.alerts = async () => {
+      asked.push(clock());
+      const { after = 0, text = 'WARNING', error, unread } = reply(clock(), asked.length);
+      await later(after);
+      if (error) throw error;
+      const answer = { content: [{ type: 'text', text }] };
+      return unread ? withUnreadParts(answer, { ...unread, ...(unread.busyUntil && { busyUntil: from + unread.busyUntil }) }) : answer;
+    };
+    let text = '';
+    let at = -1;
+    void runWithToolBudget(FULL_BUDGET, () =>
+      handleGetWeatherSummary(
+        { ...SEATTLE, include }, {} as NOAAService, {} as OpenMeteoService, {} as NCEIService, {} as LocationStore, {} as GeocodingService
+      )
+    ).then(result => {
+      text = textOf(result);
+      at = clock();
+    });
+    for (let ms = 0; ms < 60_000; ms += 100) await vi.advanceTimersByTimeAsync(100);
+    return { asked, text, at };
+  }
+  const down = (): Try => ({ after: 100, error: new ServiceUnavailableError('NOAA') });
+
+  it('at the sum of the times of the sections before them, and only once', async () => {
+    const { asked, at } = await run(DEFAULT, { current: 2_000, forecast: 3_000 }, down);
+    expect(asked).toEqual([0, 5_000]);
+    expect(at).toBe(5_100);
+  });
+
+  it('after a failure that took the whole request timeout, at once', async () => {
+    const { asked, text } = await run(DEFAULT, { current: 1_000, forecast: 1_000 }, (_, nth) =>
+      nth === 1 ? { after: 30_000, error: new ServiceUnavailableError('NOAA') } : {}
+    );
+    expect(asked).toEqual([0, 30_000]);
+    expect(text).toContain('WARNING');
+  });
+
+  it('a sum past the end of the call: when the sections have ended, and again 8 s before the end', async () => {
+    const slow = { current: 30_000, forecast: 30_000 };
+    expect((await run(DEFAULT, slow, down)).asked).toEqual([0, 30_000, 47_000]);
+    vi.useRealTimers();
+    const early = await run(DEFAULT, slow, at => (at >= 10_000 ? {} : down()));
+    expect(early.asked).toEqual([0, 30_000]);
+    expect(early.at).toBeLessThanOrEqual(30_100);
+    vi.useRealTimers();
+    const late = await run(DEFAULT, slow, at => (at >= 40_000 ? {} : down()));
+    expect(late.text).toContain('WARNING');
+  });
+
+  it.each([{ ends: 49_900, tries: 2 }, { ends: 50_100, tries: 1 }])(
+    'a first try that ends at $ends ms: $tries in all, because a try needs 5 s',
+    async ({ ends, tries }) => {
+      const { asked } = await run(DEFAULT, {}, (_, nth) => (nth === 1 ? { after: ends, error: new ServiceUnavailableError('NOAA') } : {}));
+      expect(asked).toHaveLength(tries);
+    }
+  );
+
+  it('an answer with an unread part: asked again, and the whole answer is shown', async () => {
+    const { asked, text } = await run(DEFAULT, { current: 2_000, forecast: 1_000 }, (_, nth) =>
+      nth === 1 ? { text: 'PART', unread: { count: 1 } } : {}
+    );
+    expect(asked).toEqual([0, 3_000]);
+    expect(text).toContain('WARNING');
+    expect(text).not.toContain('PART');
+  });
+
+  it.each<{ name: string; second: Try; shown: string }>([
+    { name: 'has more unread parts', second: { text: 'SECOND', unread: { count: 2 } }, shown: 'FIRST' },
+    { name: 'fails', second: { error: new ServiceUnavailableError('NOAA') }, shown: 'FIRST' },
+    { name: 'has as many unread parts', second: { text: 'SECOND', unread: { count: 1 } }, shown: 'SECOND' }
+  ])('the second try $name: $shown is shown, alone', async ({ second, shown }) => {
+    const { text } = await run(DEFAULT, { current: 1_000 }, (_, nth) => (nth === 1 ? { text: 'FIRST', unread: { count: 1 } } : second));
+    expect(text.match(/FIRST|SECOND/g)).toEqual([shown]);
+  });
+
+  it('a part whose request still runs: asked again when that request is over, not before', async () => {
+    const { asked } = await run(DEFAULT, { current: 1_000, forecast: 1_000 }, (_, nth) =>
+      nth === 1 ? { after: 10_000, unread: { count: 1, busyUntil: 30_000 } } : {}
+    );
+    expect(asked).toEqual([0, 30_500]);
+  });
+
+  it('the same, with a sum past the end of the call: not at the end of the sections', async () => {
+    const { asked } = await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) =>
+      nth === 1 ? { after: 10_000, unread: { count: 1, busyUntil: 30_000 } } : {}
+    );
+    expect(asked).toEqual([0, 47_000]);
+  });
+
+  it('a first try that ends after the last moment, with a sum past it: one more try, not two', async () => {
+    const { asked } = await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) =>
+      nth === 1 ? { after: 48_000, error: new ServiceUnavailableError('NOAA') } : down()
+    );
+    expect(asked).toEqual([0, 48_000]);
+  });
+
+  it('a whole answer, or no section before them: asked once', async () => {
+    expect((await run(DEFAULT, { current: 2_000 }, () => ({}))).asked).toEqual([0]);
+    vi.useRealTimers();
+    expect((await run(['alerts', 'current'], { current: 2_000 }, down)).asked).toEqual([0]);
   });
 });
 
@@ -538,21 +666,29 @@ describe('the real services over a stubbed transport', () => {
       expect(alertRequests()).toBeLessThanOrEqual(FIRST_TRY);
     });
 
-    it('a refusal (403) is not repeated', async () => {
+    it('a refusal (403) that lasts: one more request, and the section says that it failed', async () => {
       route = url => (url.includes('/alerts/active') ? { status: 403, data: {} } : url.includes('/forecast?') ? { data: NWS_FORECAST, delay: 6_000 } : undefined);
       const state = summary(['forecast', 'alerts']);
       await pass(BUDGET);
       expect(failedSections(state.text)).toEqual(['alerts']);
-      expect(alertRequests()).toBe(2);
+      expect(alertRequests()).toBe(3);
     });
 
-    it('the row would end after the budget: no second try, and no wait for it', async () => {
-      listDownFor(BUDGET, { current: 28_000, forecast: 28_000 });
+    it('a refusal (403) for a moment: the warning is shown', async () => {
+      route = url => {
+        if (url.includes('/alerts/active')) return Date.now() - NOW < 3_000 ? { status: 403, data: {} } : { data: WARNING };
+        return url.includes('/forecast?') ? { data: NWS_FORECAST, delay: 5_000 } : undefined;
+      };
+      const state = summary(['forecast', 'alerts']);
+      await pass(BUDGET);
+      expect(alertsPiece(state, ['forecast', 'alerts'])).toContain('SENTINEL-WARNING');
+    });
+
+    it.each([{ ms: 20_000 }, { ms: 40_000 }])('the row would end after the budget, the list is down for $ms ms: the warning is shown', async ({ ms }) => {
+      listDownFor(ms, { current: 28_000, forecast: 28_000 });
       const state = summary(DEFAULT);
       await pass(BUDGET);
-      expect(failedSections(state.text)).toEqual(['alerts']);
-      expect(alertRequests()).toBe(FIRST_TRY);
-      expect(state.at).toBeLessThan(28_500);
+      expect(alertsPiece(state, DEFAULT)).toContain('SENTINEL-WARNING');
     });
 
     it('for good: they are asked again once, and the section says that it failed', async () => {
@@ -572,13 +708,19 @@ describe('the real services over a stubbed transport', () => {
       expect(alertRequests()).toBe(5);
     });
 
-    it('a list that hangs is not asked again', async () => {
-      route = url => (url.includes('/alerts/active') ? (alertRequests() > 1 ? 'hang' : { status: 503, data: {} }) : url.includes('/forecast?') ? 'hang' : undefined);
+    it('a list that hangs at first: asked again at 30 s, and the warning is shown', async () => {
+      route = url => (url.includes('/alerts/active') ? ([{ status: 503, data: {} }, 'hang' as const][alertRequests() - 1] ?? { data: WARNING }) : undefined);
       const state = summary(['forecast', 'alerts']);
       await pass(BUDGET);
+      expect(alertsPiece(state, ['forecast', 'alerts'])).toContain('SENTINEL-WARNING');
+    });
+
+    it('a list that hangs for good: the section says so at the end of the budget', async () => {
+      route = url => (url.includes('/alerts/active') ? 'hang' : undefined);
+      const state = summary(['forecast', 'alerts']);
+      await pass(BUDGET + 250);
       expect(failedSections(state.text)).toEqual(['alerts']);
-      expect(alertRequests()).toBe(2);
-      expect(state.at).toBeLessThan(31_000);
+      expect(state.at).toBeLessThanOrEqual(BUDGET + 250);
     });
   });
 

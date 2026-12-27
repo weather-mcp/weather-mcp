@@ -174,6 +174,7 @@ import type { LandslideList } from '../types/landslide.js';
 import type { NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
+import { withUnreadParts } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -454,14 +455,17 @@ export async function handleGetAlerts(
   if (!countryCode && (isInUS(latitude, longitude) || isInNwsTerritory(latitude, longitude))) {
     // The only route by which the failed-lookup flag reaches NOAA: the code arm above has a
     // country, so its flag is always false.
-    return handleNoaaAlerts(
-      resolved,
-      noaaService,
-      active_only,
-      detail,
-      reverseLookupFailed,
-      googleWeatherService,
-      marine
+    return noteUnreadParts(
+      await handleNoaaAlerts(
+        resolved,
+        noaaService,
+        active_only,
+        detail,
+        reverseLookupFailed,
+        googleWeatherService,
+        marine
+      ),
+      [marine]
     );
   }
 
@@ -497,26 +501,32 @@ export async function handleGetAlerts(
   //    regions. Reaching this line already proves the point is not US or
   //    Canadian, and not in an area a MeteoAlarm feed covers.
   if (googleWeatherService && googleWeatherService.isKeyAvailable()) {
-    return handleGoogleAlerts(
-      resolved,
-      googleWeatherService,
-      countryCode,
-      active_only,
-      detail,
-      reverseLookupFailed,
-      undefined,
-      marine,
-      overseas
+    return noteUnreadParts(
+      await handleGoogleAlerts(
+        resolved,
+        googleWeatherService,
+        countryCode,
+        active_only,
+        detail,
+        reverseLookupFailed,
+        undefined,
+        marine,
+        overseas
+      ),
+      [marine]
     );
   }
 
   // Non-coverage is established without a request, so the marine read is awaited here.
-  return notCoveredResult(
-    resolved,
-    countryCode,
-    reverseLookupFailed,
-    marine ? await readMarine(resolved, marine) : undefined,
-    overseas
+  return noteUnreadParts(
+    notCoveredResult(
+      resolved,
+      countryCode,
+      reverseLookupFailed,
+      marine ? await readMarine(resolved, marine) : undefined,
+      overseas
+    ),
+    [marine]
   );
 }
 
@@ -895,6 +905,25 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
     (value): Settled<T> => ({ ok: true, value }),
     (error: unknown): Settled<T> => ({ ok: false, error })
   );
+}
+
+/**
+ * Note on `answer`, for `get_weather_summary` alone, how many of its parts could not be read (`unreadParts.ts`).
+ * It changes nothing in the answer. `reads` are the settled reads beside the main one, undefined where none
+ * was asked; `more` counts what is missing besides them. `startedAt` is when the reads started: one that was
+ * left at the end of its wait still runs until its request timeout.
+ */
+async function noteUnreadParts(
+  answer: HandlerResult,
+  reads: ReadonlyArray<Promise<Settled<unknown>> | undefined>,
+  { more = 0, startedAt = performance.now() }: { more?: number; startedAt?: number } = {}
+): Promise<HandlerResult> {
+  const failed = (await Promise.all(reads)).filter(outcome => outcome?.ok === false);
+  const busy = failed.some(outcome => outcome?.ok === false && outcome.error instanceof SectionWaitExpiredError);
+  return withUnreadParts(answer, {
+    count: failed.length + more,
+    ...(busy ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
+  });
 }
 
 /** The Environment Canada marine read, started through `settle` before any main read is awaited. */
@@ -1489,6 +1518,7 @@ async function handleMeteoAlarmAlerts(
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
 
+  const startedAt = performance.now();
   // Started before MeteoAlarm's request, so the two run concurrently; `settle` attaches its
   // handlers now, so a MeteoAlarm rejection below leaves no unhandled rejection behind.
   const floods: Promise<Settled<EaFloodList>> | undefined =
@@ -1541,12 +1571,16 @@ async function handleMeteoAlarmAlerts(
         };
         const reason = errorTextForCaller(error);
         if (!list || !box) {
-          return renderNveOnly(resolved, countryName, active_only, nve, reason);
+          return noteUnreadParts(
+            renderNveOnly(resolved, countryName, active_only, nve, reason),
+            [metNorway, pendingAvalanche, pendingLandslides, pendingNveFloods],
+            { more: 1, startedAt }
+          );
         }
         const floodsBelow = nveFloods?.ok
           ? "NVE's flood warnings have a section of their own below."
           : "NVE's flood warnings could not be read either, see below.";
-        return renderMetAlerts(resolved, list, { name: countryName, ...box }, active_only, detail, {
+        const answer = renderMetAlerts(resolved, list, { name: countryName, ...box }, active_only, detail, {
           lead:
             `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so this answer uses MET Norway's own list for the weather warnings. ` +
             `This is not an all-clear.** ${floodsBelow} Reason: ${reason}. ` +
@@ -1555,6 +1589,7 @@ async function handleMeteoAlarmAlerts(
           countsAway: true,
           ...nve
         });
+        return noteUnreadParts(answer, [pendingAvalanche, pendingLandslides, pendingNveFloods], { more: 1, startedAt });
       }
       throw withWhereToLook(error, feed);
     }
@@ -1571,7 +1606,7 @@ async function handleMeteoAlarmAlerts(
       const scope = landslides
         ? "the weather warnings below come from MET Norway's own list"
         : "this answer has only MET Norway's own warnings";
-      return renderMetAlerts(resolved, outcome.value, { name: countryName, ...box }, active_only, detail, {
+      const answer = renderMetAlerts(resolved, outcome.value, { name: countryName, ...box }, active_only, detail, {
         lead:
           `⚠️ **MeteoAlarm's list for ${countryName} could not be read, so ${scope}. This is not an all-clear.** ` +
           `NVE's flood warnings are only in MeteoAlarm's list. Reason: ${errorTextForCaller(error)}. For all warnings, see https://www.meteoalarm.org.\n\n`,
@@ -1580,6 +1615,7 @@ async function handleMeteoAlarmAlerts(
         avalanche,
         landslide: landslideAnswer(landslides, new Set(), Date.now())
       });
+      return noteUnreadParts(answer, [pendingAvalanche, pendingLandslides], { more: 1, startedAt });
     }
     throw withWhereToLook(error, feed);
   }
@@ -1788,9 +1824,14 @@ async function handleMeteoAlarmAlerts(
     output += `${EA_FLOOD_FOOTER}\n`;
   }
 
-  return prependLocationLine({
-    content: [{ type: 'text', text: output }]
-  }, resolved);
+  return noteUnreadParts(
+    prependLocationLine({
+      content: [{ type: 'text', text: output }]
+    }, resolved),
+    [floods, metNorway, pendingAvalanche, pendingLandslides],
+    // A warning message of NVE that could not be read, beside a list that was
+    { more: landslides?.ok && landslides.value.unread.length > 0 ? 1 : 0, startedAt }
+  );
 }
 
 /** Most one-line entries beside a point in Svalbard or on Jan Mayen, at every detail level; the rest are counted. */
@@ -1916,13 +1957,15 @@ async function handleMetAlerts(
   reverseLookupFailed: boolean,
   avalancheService: AvalancheReader | undefined
 ): Promise<HandlerResult> {
+  const startedAt = performance.now();
   const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
   const list = await metAlertsService.getWarnings();
-  return renderMetAlerts(resolved, list, place, active_only, detail, {
+  const answer = renderMetAlerts(resolved, list, place, active_only, detail, {
     lead: reverseLookupFailed ? `${LOOKUP_FAILED_NOTE}\n\n` : '',
     around: `around ${place.name}`,
     avalanche: await avalancheAnswer(pendingAvalanche, detail)
   });
+  return noteUnreadParts(answer, [pendingAvalanche], { startedAt });
 }
 
 /**
@@ -2821,9 +2864,15 @@ async function handleNationalCapAlerts(
     output += googleSection(beside.google, countryCode, detail);
   }
 
-  return prependLocationLine({
-    content: [{ type: 'text', text: output }]
-  }, resolved);
+  // Only what another try can bring: a document that arrived and was refused stays refused, and one that the
+  // publisher's request limit kept back is not asked for sooner.
+  const notReached = Math.max(0, (documentOutcomes?.unreachable ?? 0) + (documentOutcomes?.unsettled ?? 0) - limitedCount);
+  return withUnreadParts(
+    prependLocationLine({
+      content: [{ type: 'text', text: output }]
+    }, resolved),
+    { count: unreadLanguages.length + notReached + (beside?.google.ok === false ? 1 : 0) }
+  );
 }
 
 
@@ -3604,9 +3653,12 @@ async function handleGeoMetAlerts(
   output += `---\n`;
   output += `*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*\n`;
 
-  return prependLocationLine({
-    content: [{ type: 'text', text: output }]
-  }, resolved);
+  return noteUnreadParts(
+    prependLocationLine({
+      content: [{ type: 'text', text: output }]
+    }, resolved),
+    [marine]
+  );
 }
 
 /**
@@ -3857,7 +3909,7 @@ async function handleNationalCapBesideGoogle(
   }
   output += `⚠️ *${NATIONAL_CAP_FEEDS[countryCode].publisher}'s warning list could not be read, so only Google's alerts are shown. This is not a complete list.*\n\n`;
   output += renderGoogleAlerts(google.value, countryCode, detail);
-  return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
+  return withUnreadParts(prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved), { count: 1 });
 }
 
 /**

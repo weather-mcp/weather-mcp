@@ -27,7 +27,6 @@ import {
   DetailLevel,
   quoteCallerValueByKind
 } from '../utils/validation.js';
-import { CacheConfig } from '../config/cache.js';
 import { resolveUnitPreferences, type UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { ApiError, ServiceUnavailableError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
@@ -46,7 +45,8 @@ import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBan
 import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
-import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { unreadPartsOf } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -225,21 +225,44 @@ type SectionResult = { content: Array<{ type: string; text: string }> };
 /** One try of the alerts section. `lookupFailed`: it was routed without the country, because that lookup failed. */
 type AlertsTry = { lookupFailed: boolean } & ({ result: SectionResult } | { error: unknown });
 
+/** The last try starts this long before the budget ends: about when the forecast is handed on in a row. */
+const LAST_ALERTS_TRY_MS = 8_000;
+
+/** Added to the instant at which an abandoned request is over, so that the next try does not join it. */
+const REQUEST_OVER_MARGIN_MS = 500;
+
+/** How much of the alerts is missing: 0 for a whole answer, `Infinity` for none. */
+function missingParts(tried: AlertsTry): number {
+  if ('error' in tried) {
+    return Infinity;
+  }
+  return (unreadPartsOf(tried.result)?.count ?? 0) + (tried.lookupFailed ? 1 : 0);
+}
+
 /**
- * Ask for the alerts. When that fails, ask once more at the moment they would have been asked in a row.
+ * Ask for the alerts. When they fail, or a part of them does, ask again at the moment they would have been
+ * asked in a row.
  *
  * In a row, the alerts were asked after the sections before them in `include`, so a source that was down
  * for some seconds had often come back, and its warnings were shown. Started with the others, the alerts
- * spend their retries inside the outage. The second try keeps that chance: it starts when the *sum* of the
+ * spend their retries inside the outage. The later try keeps that chance: it starts when the *sum* of the
  * times of those sections has passed, not when the slowest one ends. `earlier` holds one promise per
  * section, settled when that section has ended; all sections start together, so each time counts from here.
  *
- * An answer after a failed country lookup counts as a failure: it can say "not available here" for a place
- * that has warnings (Germany). It is kept when the second try fails.
+ * - A sum too near the end of the budget, or past it (two sections that hang): asked when the sections have
+ *   ended, and once more `LAST_ALERTS_TRY_MS` before the end. In a row, the forecast was handed to MET Norway
+ *   about then, so the alerts were asked no later.
+ * - A try that took a whole request timeout is over later than the sum: asked at once.
+ * - A part that was left at the end of its own wait: its request still runs, and a new try would join it
+ *   (`sharedPull`), so the later try waits until that request is over.
+ * - Every error counts, a refusal (403) too: in a row, that one request came later.
  *
- * No second try when no section stands before the alerts (in a row, they would have been asked at once too),
- * when the source answered that a repeat is useless (`isRetryable`, a 403 for example), when the failure
- * took a whole request timeout (the source hangs), or when the budget ends first.
+ * An answer after a failed country lookup lacks a part: it can say "not available here" for a place that has
+ * warnings (Germany). Of two answers the one that lacks less is shown, the later one when they lack the same,
+ * and never a mix.
+ *
+ * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
+ * or when less than `MIN_RETRY_ATTEMPT_MS` of the budget is left.
  */
 async function askAlertsAgainAfter(
   earlier: readonly Promise<unknown>[],
@@ -251,32 +274,43 @@ async function askAlertsAgainAfter(
   const inARow = Promise.all(earlier.map(section => section.then(elapsed))).then(times =>
     times.reduce((sum, time) => sum + time, 0)
   );
-  const outcomeOf = (tried: AlertsTry): SectionResult => {
-    if ('error' in tried) {
-      throw tried.error;
+
+  let best = await ask();
+  const askAgainAt = async (atMs: number): Promise<void> => {
+    const waitMs = atMs - elapsed();
+    if (waitMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, waitMs));
     }
-    return tried.result;
+    if ((remainingToolBudgetMs() ?? Infinity) < MIN_RETRY_ATTEMPT_MS) {
+      return;
+    }
+    logger.info(
+      'Weather summary asks for the alerts again',
+      'error' in best ? describeErrorForLogging(best.error) : { missingParts: missingParts(best) }
+    );
+    const next = await ask();
+    if (missingParts(next) <= missingParts(best)) {
+      best = next;
+    }
   };
 
-  const first = await ask();
-  const useless = 'error' in first && first.error instanceof ApiError && !first.error.isRetryable;
-  const worthAsking = first.lookupFailed || ('error' in first && !useless);
-  if (!worthAsking || earlier.length === 0 || elapsed() >= CacheConfig.apiTimeoutMs) {
-    return outcomeOf(first);
+  if (earlier.length > 0 && missingParts(best) > 0) {
+    const sumMs = await inARow;
+    const busyUntil = 'result' in best ? unreadPartsOf(best.result)?.busyUntil : undefined;
+    const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
+    const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
+    if (sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs) {
+      await askAgainAt(0);
+    }
+    if (missingParts(best) > 0) {
+      await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
+    }
   }
-  const waitMs = Math.max(0, (await inARow) - elapsed());
-  if (waitMs >= (remainingToolBudgetMs() ?? Infinity)) {
-    return outcomeOf(first);
+
+  if ('error' in best) {
+    throw best.error;
   }
-  if (waitMs > 0) {
-    await new Promise(resolve => setTimeout(resolve, waitMs));
-  }
-  logger.info(
-    'Weather summary asks for the alerts again',
-    'error' in first ? describeErrorForLogging(first.error) : { reason: 'the country lookup failed' }
-  );
-  const second = await ask();
-  return outcomeOf('error' in second && 'result' in first ? first : second);
+  return best.result;
 }
 
 export async function handleGetWeatherSummary(
