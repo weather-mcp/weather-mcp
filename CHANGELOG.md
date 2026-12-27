@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **England: the highest level on record at a river gauge.** In `get_river_conditions`, a gauge whose level is compared with its typical range now also shows the highest level that the Environment Agency has on record there, with its date and the year the gauge opened. The River Ouse in York reads `5.40 m on 4 November 2000 (gauge opened in 1996)`. It is a past high and not a flood level: flooding can start well below it. When the level now is at or above the record, the line says so. The line is left out when the Agency's own numbers contradict it, and it is there for the nearest 5 gauges only.
 - **England: measured rain in the last day.** When the dates you ask for include today or yesterday, `get_historical_weather` now ends with a section `## Measured rain nearby (Environment Agency, England)`: the rain in the 24 hours up to the newest reading of one gauge within 10 km, with its distance and how many of the 96 quarter-hours were read. A missing quarter-hour is never counted as dry; the total then says `at least`. The figures above it come from a model and do not change. When no gauge near you can be used, or the Agency cannot be reached, the section is left out, and that does not mean that it was dry. No key is needed, and the Agency gets no coordinate, only the number of a gauge.
 
+## [1.120.0] - 2026-12-26
+
+### Added
+
+- **Europe: how much of the PM10 is wildfire smoke.** When the European air quality model (CAMS) finds smoke from wildfires in the PM10 at your point, `get_air_quality` now has a line for it directly below the PM10 line, for example `Wildfire smoke in this PM10: 81 μg/m³` of 96. The air quality section of `get_weather_summary` has it too. It is a model value for this hour and not a measurement. No line does not mean that there is no smoke. There is no new request and no key, and nothing changes outside the area of that model, which also covers Turkey and the north of Africa.
+
+### Changed
+
+- **A shorter README.** The npm page cut off the end of the old one. The long parts are now pages of their own: features, coverage, data sources and configuration, all in `docs/`.
+
+## [1.119.1] - 2026-12-26
+
 ### Fixed
 
 - **US river gauges that publish the flow first: stage and flow are no longer mixed up.** At about 1 % of the US gauges (122 of 13,049), NOAA sends the flow before the stage. `get_river_conditions` showed the flow of these gauges as a stage in feet, and the stage as a flow. The Green River near Auburn read `1.30 ft` and `58.60 kcfs`, and is at 58.6 ft with 1,300 cfs. Each number is now named by the unit that NOAA sends with it. A number whose unit cannot be read is shown without a name.
@@ -5234,7 +5246,9 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...HEAD
+[1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
+[1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
 [1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0
 [1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0
 [1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0

@@ -10,6 +10,8 @@ Before setting up with any client, you need **Node.js 22.7.0 or newer** installe
 
 There are two exceptions. The Claude Desktop file on macOS and Windows needs none, because Claude Desktop includes its own Node.js (see [Install the bundle](#install-the-bundle)). The Docker image needs Docker or Podman in place of Node.js (see [Option 3](#option-3-docker-or-podman)).
 
+Clock rules come with Node.js. Node.js 22.23.5, 24.24.0 and newer know the changes of 2026 in western Canada and Morocco. On an older one the server corrects the present time there, and past dates can still be one hour off.
+
 ## Installation Options
 
 You have three options for installing the Weather MCP Server. (Claude Desktop on macOS and Windows has one more: a file you open, with no Node.js and no JSON. See [Install the bundle](#install-the-bundle).)
@@ -38,7 +40,8 @@ Lightning then reports that the package is missing — both from
 section — and every other tool is unaffected. Reinstall without the flag to get
 it back. Source builds still use a plain `npm install`: TypeScript needs
 `mqtt`'s bundled declarations at build time even though the emitted server loads
-the package only when lightning is requested.
+the package only when lightning is requested. See
+[Optional dependency](./CONFIGURATION.md#optional-dependency) for the details.
 
 ### Option 2: From Source
 
@@ -50,7 +53,7 @@ npm install
 npm run build
 ```
 
-Then note the absolute path to your `weather-mcp/dist/index.js` file.
+Then note the absolute path to your `weather-mcp/dist/index.js` file. Point your MCP client at `node /absolute/path/to/weather-mcp/dist/index.js`.
 
 ### Option 3: Docker or Podman
 
@@ -85,14 +88,19 @@ Things to know:
 - **Do not add `--user` with a named volume.** The volume's folder is owned by user id 1000, with mode 0700, so any other user cannot read or write it. The error then says that the server does not have permission to read the saved locations file.
 - **A folder on your machine instead of a volume.** Create it first, and make sure user id 1000 can write to it. If it does not exist, Docker creates it as root, and saving fails with `Failed to save locations to /home/node/.weather-mcp/locations.json`. If another id owns the folder, add `--user ID:ID` with that id.
 - **Rootless Podman with a folder on your machine** needs `--userns=keep-id:uid=1000,gid=1000`. Without it your own id becomes root inside the container, and the folder is not writable. On a system with SELinux, add `:z` to the volume (`-v /path/to/folder:/home/node/.weather-mcp:z`). Without it, SELinux refuses access. `:z` relabels the folder, so use it only on a folder made for this.
+- **Pin a tag if you want a fixed version.** `latest` is the newest release. A version tag such as `1.79.2` (no `v`) stays put. To pin by digest, use `ghcr.io/weather-mcp/weather-mcp@sha256:<digest>`.
+- **Check where it came from.** Each release image carries signed build provenance: `gh attestation verify oci://ghcr.io/weather-mcp/weather-mcp:<version> --repo weather-mcp/weather-mcp`.
+- **Build it yourself:** `git clone https://github.com/weather-mcp/weather-mcp.git && cd weather-mcp && docker build -t weather-mcp .`, then run `weather-mcp` in place of the published name.
 - **The image does not update itself.** Run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`, then restart your client.
 - **Read-only.** The server also runs with `--read-only --cap-drop ALL` (keep the volume).
+
+The image is about 220 MB, for `linux/amd64` and `linux/arm64`, and runs as user id 1000. It is built on `node:24-alpine`, the official Node.js image, with the digest written in the Dockerfile. The slim image is 61 MB larger. Node 26 became an LTS line only in late 2026. A distroless image has no shell or `wget`, which the smoke test and the documented health check use.
 
 The image holds the stdio server, so the same configuration works in every client below: use it in place of the `npx` entry. To serve many people over HTTP, see [Remote Hosting](./REMOTE_HOSTING.md#running-it).
 
 ### Settings
 
-Every setting is optional and goes in the client's `env` block, shown in the examples below. To keep settings in a `.env` file instead, add `"DOTENV_CONFIG_PATH": "/path/to/weather-mcp.env"` to that block. The server reads only that file. It never reads a `.env` from its working directory, because a client starts it inside whatever project is open. A setting in the `env` block wins over the same one in the file.
+Every setting is optional and goes in the client's `env` block, shown in the examples below. To keep settings in a `.env` file instead, add `"DOTENV_CONFIG_PATH": "/path/to/weather-mcp.env"` to that block. The server reads only that file. It never reads a `.env` from its working directory, because a client starts it inside whatever project is open. A setting in the `env` block wins over the same one in the file. Every setting is described in [CONFIGURATION.md](./CONFIGURATION.md).
 
 ---
 
@@ -564,6 +572,6 @@ The first three checks apply to the JSON route. If you installed the bundle, ski
 ## Need Help?
 
 If you encounter issues with this MCP server:
-1. Check the [main README](./README.md) for API limitations and requirements
-2. Review the [Testing Guide](./docs/TESTING_GUIDE.md) for debugging tips
+1. Check [Coverage & Limitations](./COVERAGE.md) for what the data can and cannot tell you
+2. Review the [Testing Guide](./testing/TESTING_GUIDE.md) for debugging tips
 3. Open an issue on GitHub with details about your client and error messages
