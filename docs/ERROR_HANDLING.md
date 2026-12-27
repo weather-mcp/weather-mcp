@@ -775,9 +775,9 @@ and that no 15-minute model covers it either.
 **`MET Norway's radar nowcast could not be used just now, and no 15-minute precipitation model covers this place. This is not a forecast of dry weather. Try again in a few minutes, or use granularity "hourly".`**
 is an error result of `granularity: "minutely"` in the Nordic countries. The
 request to MET Norway failed or took over 8 seconds, its answer could not be
-read, or its series was over 30 minutes old or had no rate left. It is not
-retried. The log has one line, `MET Norway radar nowcast request failed`, with
-the status or code, or `Radar nowcast not used: too old, or no rate left`. Where
+read, its series was over 30 minutes old or had no rate left, or its first step
+was over 15 minutes ahead. It is not retried. The log has one line, `MET Norway radar nowcast request failed`, with
+the status or code, or `Radar nowcast not used: too old, too far ahead, or no rate left`. Where
 a 15-minute model covers the place, you get the model's answer instead, with
 one of these notes under its heading:
 

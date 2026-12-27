@@ -135,12 +135,15 @@ export function readMetnoNowcast(body: unknown): MetnoNowcast {
 
 /**
  * The steps that have not ended at `nowMs`, or `null` when the series cannot be used now: it is too old or too far
- * ahead, every step has ended, or no step that is left has a rate. Call it for each answer; never store its result (G6).
+ * ahead, every step has ended, the first step that is left starts more than 15 minutes ahead (the clock lead plus one
+ * step), or no step that is left has a rate. A fresh `updated_at` does not prove that the steps are about now, and zeros
+ * for a later time would read as "no rain" today. Call it for each answer; never store its result (G6).
  */
 export function selectNowcastSteps(series: RadarSeries, nowMs: number): RadarStep[] | null {
   const ageMs = nowMs - series.updatedAtMs;
   if (ageMs > MAX_AGE_MS || ageMs < -MAX_LEAD_MS) return null;
   const live = series.steps.filter(step => step.atMs + STEP_MS > nowMs);
+  if (live.length > 0 && live[0].atMs - nowMs > MAX_LEAD_MS + STEP_MS) return null;
   return live.some(step => step.rateMmH !== null) ? live : null;
 }
 

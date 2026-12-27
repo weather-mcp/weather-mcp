@@ -107,7 +107,7 @@ export async function resolveNordicNowcast(
 
     const steps = selectNowcastSteps(nowcast, Date.now());
     if (steps === null) {
-      logger.warn('Radar nowcast not used: too old, or no rate left', { service: 'MetNoNowcast' });
+      logger.warn('Radar nowcast not used: too old, too far ahead, or no rate left', { service: 'MetNoNowcast' });
       return { status: 'failed' };
     }
     return { status: 'radar', text: formatRadarNowcast(nowcast.updatedAtMs, steps, zone, prefs) };

@@ -184,6 +184,12 @@ describe('the steps that count now', () => {
     expect(selectNowcastSteps(read, at('2026-12-27T17:57:57.999Z'))).toBeNull();
   });
 
+  it('a first step 15 minutes ahead of this clock is used, and one millisecond more is not', () => {
+    const read = series(bodyOf([0, 0], '2026-12-27T18:25:00Z'));
+    expect(selectNowcastSteps(read, at('2026-12-27T18:10:00Z'))).toHaveLength(2);
+    expect(selectNowcastSteps(read, at('2026-12-27T18:09:59.999Z'))).toBeNull();
+  });
+
   it('every step ended: not usable', () => {
     const read = series(bodyOf([0, 0]));
     expect(selectNowcastSteps(read, at('2026-12-27T18:19:59Z'))).toHaveLength(1);

@@ -76,6 +76,13 @@ const endingRain = (): MetnoNowcast => {
   return { ...read, steps: read.steps.slice(0, 3).map((s, i) => (i === 0 ? s : { ...s, rateMmH: null })) };
 };
 
+/** Zeros that lie a day ahead, under a fresh `updated_at`. */
+const tomorrowDry = (): MetnoNowcast => {
+  const read = readMetnoNowcast(body('oslo-dry'));
+  if (read.status !== 'ok') throw new Error('fixture');
+  return { ...read, steps: read.steps.map(s => ({ ...s, atMs: s.atMs + 86_400_000 })) };
+};
+
 /** An ICON-D2 answer with rain in the second quarter. */
 const modelAnswer = (): NowcastResult => ({
   status: 'covered',
@@ -205,12 +212,15 @@ describe('one source answers', () => {
   it.each<[string, () => MetnoNowcast | Error, number]>([
     ['a failed request', () => new Error('MET Norway radar nowcast request timed out'), NOW],
     ['a series that is too old', rain, old],
+    ['a dry series that starts a day ahead', tomorrowDry, NOW],
     ['a series whose steps with a rate have ended', endingRain, Date.parse('2026-12-27T18:15:00Z')]
   ])('%s: the model answer with note F, or error E', async (_name, radar, at) => {
     vi.setSystemTime(at);
     const covered = await run({ point: COPENHAGEN }, setup(radar(), modelAnswer(), 'dk'));
     const plain = await run({ point: COPENHAGEN }, setup(rain(), modelAnswer()), false);
     expect(covered).toBe(plain.replace(MODEL_HEADING, `${MODEL_HEADING}${NOTE_F}\n\n`));
+    expect(covered).toContain('ICON-D2');
+    expect(covered).not.toContain('No rain or snow is expected');
 
     const s = setup(radar(), notCovered());
     const error = await failureOf(run({ point: OSLO }, s));
@@ -338,6 +348,31 @@ describe('the wait for the country', () => {
     expect((await outcome).status).toBe(status);
     expect(s.radar).toHaveBeenCalledTimes(status === 'radar' ? 1 : 0);
     expect(vi.mocked(logger.info).mock.calls).toEqual(status === 'radar' ? [] : [EXPIRED]);
+  });
+
+  it('a lookup that rejects after the wait has ended adds only its own warning', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const s = setup(rain(), modelAnswer());
+    s.country.mockImplementation(
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error('lookup')), 4_050))
+    );
+    let settled: nordic.NordicNowcastOutcome | undefined;
+    void nordic
+      .resolveNordicNowcast(deps(s), OSLO.latitude, OSLO.longitude, undefined, prefs)
+      .then(outcome => { settled = outcome; });
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual({ status: 'not-asked' });
+    expect(vi.mocked(logger.warn)).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(vi.mocked(logger.info).mock.calls).toEqual([EXPIRED]);
+    // The resolver's own line, and none of this step.
+    expect(vi.mocked(logger.warn).mock.calls.map(call => call[0])).toEqual([
+      'Reverse country lookup failed; falling back to coordinate routing'
+    ]);
+    expect(s.radar).not.toHaveBeenCalled();
   });
 
   it('a lookup that lands past the limit before the timer could fire is late too', async () => {
