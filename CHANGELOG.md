@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.125.0] - 2026-12-27
+
 ### Added
 
 - **What NOAA expects of the drought at a place in the US, with no key.** With `include_fire_weather`, `get_current_conditions` said how much of the county is in drought, and not what comes next. Below that line it now adds what the two drought outlook maps of NOAA's Climate Prediction Center say at the point, for one month and for about three months, each with its own issue date. For example: `Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).` The words are those of NOAA's map: "improves" means that some drought remains, "removed" that NOAA expects it to end. The line appears on every source, for the 50 states and Puerto Rico, when at least one of the maps has a drought word at the point. A map that has a gap there, cannot be read, is slow or is too old is "not available here", never "No drought". The line is left out without a message after a failure or after 6 seconds, so no line says nothing about drought. The description of `include_fire_weather` now names the drought lines, so that an assistant can find them. `get_weather_summary` does not change.
@@ -5296,7 +5298,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...HEAD
+[1.125.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...v1.125.0
 [1.124.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...v1.124.0
 [1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
 [1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
