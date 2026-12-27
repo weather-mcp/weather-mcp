@@ -218,13 +218,22 @@ describe('MeteoSwissCurrentService', () => {
   });
 
   it.each(['getStations', 'getInventory'] as const)('starts the three reads together, and a failed %s ends it', async (name) => {
-    const source = lists();
     const failure = new Error('MeteoSwiss request timed out');
-    source[name] = vi.fn(() => Promise.reject(failure));
-    await expect(new MeteoSwissCurrentService(source).getReadingsNear()).rejects.toBe(failure);
+    let fail!: (error: Error) => void;
+    const parked = (): Promise<never> => new Promise(() => undefined);
+    const source = { getStations: vi.fn(parked), getInventory: vi.fn(parked) };
+    source[name] = vi.fn(() => new Promise<never>((_resolve, reject) => { fail = reject; }));
+    mockGet.mockImplementation(parked);
+
+    const pending = new MeteoSwissCurrentService(source).getReadingsNear();
+    const rejected = expect(pending).rejects.toBe(failure);
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    // None of the three has settled, and each was asked once.
+    expect(mockGet).toHaveBeenCalledTimes(1);
     expect(source.getStations).toHaveBeenCalledTimes(1);
     expect(source.getInventory).toHaveBeenCalledTimes(1);
-    expect(mockGet).toHaveBeenCalledTimes(1);
+    fail(failure);
+    await rejected;
   });
 
   it('refuses an unusable file with its fixed text', async () => {

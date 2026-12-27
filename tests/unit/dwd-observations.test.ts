@@ -27,6 +27,7 @@ import {
   parseDwdStations,
   type DwdQuantity
 } from '../../src/utils/dwdObservations.js';
+import { calculateDistance } from '../../src/utils/distance.js';
 import { readFirstZipEntry } from '../../src/utils/kmz.js';
 import { logger } from '../../src/utils/logger.js';
 import { describeGarnishRead } from '../helpers/garnishReadContract.js';
@@ -178,6 +179,14 @@ describe('chooseDwdStations', () => {
 
   it('takes none near Flensburg, where the nearest one is 30 km away', () => {
     expect(choose(FLENSBURG, 20)).toEqual([]);
+  });
+
+  it.each([
+    [13.39, 24.5, 1],
+    [13.4, 25.1, 0]
+  ])('a station at the same latitude and %s° E, %s km away: %i chosen', (longitude, km, count) => {
+    expect(calculateDistance(55.605, 13, 55.605, longitude)).toBeCloseTo(km, 1);
+    expect(chooseDwdStations([{ ...TEMPELHOF, latitude: 55.605, longitude }], 55.605, 13, 48)).toHaveLength(count);
   });
 
   it('has no choice without a finite elevation', () => {
