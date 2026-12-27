@@ -175,7 +175,8 @@ function inRange(product: NeaProduct, value: number | undefined): number | undef
   return value >= range.min && value <= range.max ? value : undefined;
 }
 
-function instantMs(value: unknown): number | undefined {
+/** The instant of a stamp that names its offset, or `undefined`. */
+export function instantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value)) return undefined;
   // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date (G272).
   if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
@@ -201,7 +202,8 @@ export function envelopeData(body: unknown): Record<string, unknown> {
   return data;
 }
 
-function coordinates(location: unknown): { latitude: number; longitude: number } | undefined {
+/** A `{ latitude, longitude }` object with two readable numbers in range, or `undefined`. */
+export function coordinates(location: unknown): { latitude: number; longitude: number } | undefined {
   if (!isRecord(location)) return undefined;
   const latitude = readNumber(location.latitude);
   const longitude = readNumber(location.longitude);
@@ -399,7 +401,8 @@ function rainText(mm: number, prefs: UnitPreferences): string {
   return `${fixed(convertPrecipFromMm(mm, prefs), 2)} in (${fixed(mm, 1)} mm)`;
 }
 
-function distanceText(km: number, prefs: UnitPreferences): string {
+/** The distance in the preferred unit first and the other in brackets, ending in ` away`. */
+export function distanceText(km: number, prefs: UnitPreferences): string {
   const own = `${fixed(convertDistanceFromKm(km, prefs), 1)} ${distanceLabel(prefs)}`;
   const other = prefs.distance === 'km' ? `${fixed(kmToMiles(km), 1)} mi` : `${fixed(km, 1)} km`;
   return `${own} (${other}) away`;
