@@ -121,3 +121,36 @@ export interface MetnoForecastResponse {
   geometry?: MetnoGeometry;
   properties?: MetnoProperties;
 }
+
+/**
+ * One step of MET Norway's radar nowcast
+ * (`https://api.met.no/weatherapi/nowcast/2.0/complete`). Only the rate is read; the first step also
+ * carries air data and a one-hour summary.
+ *
+ * A step with no `precipitation_rate` means that nothing is known there. It is never dry.
+ */
+export interface MetnoNowcastStep {
+  time?: string | null;
+  data?: {
+    instant?: {
+      details?: {
+        precipitation_rate?: number | null;
+      } | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * The nowcast answer. Verified live 2026-12-27 in Oslo, Vaasa (`radar_coverage` `ok`, 23 steps of 5 minutes)
+ * and Jotunheimen (`no coverage`: HTTP 200 with one step and no rate; `units` is the same as with `ok`).
+ */
+export interface MetnoNowcastResponse {
+  properties?: {
+    meta?: {
+      updated_at?: string | null;
+      radar_coverage?: string | null;
+      units?: { precipitation_rate?: string | null } | null;
+    } | null;
+    timeseries?: (MetnoNowcastStep | null)[] | null;
+  } | null;
+}
