@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.132.0] - 2026-12-27
+
 ### Changed
 
 - **Lightning: no SAFE from a feed that shows no sign of life.** After 30 minutes of watching, `get_lightning_activity` and the lightning section of `get_weather_summary` could read a plain `🟢 SAFE` although the live feed had sent nothing at all, or only messages that could not be used. A computer clock that was more than 30 minutes fast had the same effect. When no usable strike of the last 30 minutes has come in from any area the server watches, the answer now reads `⚪ UNKNOWN (NO RECENT DATA)`. It says why, says that it is not an all-clear, and points to official weather services. The cautions about missed or removed strikes stay beside it.
@@ -5376,7 +5378,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...HEAD
+[1.132.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...v1.132.0
 [1.131.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...v1.131.1
 [1.131.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...v1.131.0
 [1.130.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...v1.130.0
