@@ -38,6 +38,7 @@ import {
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
+import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import {
   NO_FORECAST_VALUES_LINE,
@@ -127,6 +128,7 @@ import {
   isPeriodObject,
   selectPeriods,
   withReadableTimes,
+  withoutEndedPeriods,
   type PeriodView
 } from '../utils/noaaForecastPeriod.js';
 import { alertsToolPointer } from '../utils/alertsToolPointer.js';
@@ -1339,10 +1341,12 @@ async function formatNOAAForecast(
   // full, daily shows up to days * 2 (day/night periods). When not one of them holds a value
   // that this call prints, the forecast is empty for this request, whatever comes after it:
   // refused before `onCore`, so another source can still answer. The NWS prose under a period
-  // is printed for daily only, and not at `summary`.
+  // is printed for daily only, and not at `summary`. The service keeps the answer whole for 2 hours,
+  // so the periods at its start that have ended since are left out here, at read, before the limit.
   const showsProse = granularity === 'daily' && detail !== 'summary';
   const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
-  const entries = forecast.properties.periods.map(withReadableTimes);
+  const published = forecast.properties.periods.map(withReadableTimes);
+  const entries = withoutEndedPeriods(published, Date.now());
   const entryLimit = granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2;
   const { shown: periods, leftOut, notPrinted } = selectPeriods(entries, entryLimit, view);
   // One gridpoint read for the period amounts, the severe section and the winter
@@ -1396,9 +1400,13 @@ async function formatNOAAForecast(
   // disclosure line below reports that from the response rather than from a
   // constant. Only `isDaytime: true` counts as a day, so the line needs a day.
   // An entry that is no object is no period.
-  const publishedPeriods = entries.filter(isPeriodObject);
-  const deliveredDays = publishedPeriods.filter(p => p.isDaytime === true).length;
-  const deliveredHours = publishedPeriods.length;
+  // Days and hours are counted before the ended periods were left out: a day or hour that is over was
+  // published too, and without it the line would say that NOAA publishes less than it does.
+  const aheadPeriods = entries.filter(isPeriodObject);
+  const countDays = (list: readonly unknown[]): number =>
+    list.filter(entry => isPeriodObject(entry) && entry.isDaytime === true).length;
+  const deliveredDays = countDays(published);
+  const deliveredHours = published.filter(isPeriodObject).length;
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
   // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
@@ -1412,7 +1420,7 @@ async function formatNOAAForecast(
         latitude,
         longitude,
         timezone,
-        granularity === 'hourly' ? publishedPeriods.slice(0, days * 24) : periods,
+        granularity === 'hourly' ? aheadPeriods.slice(0, days * 24) : periods,
         prefs
       )
     : new Map<string, string>();
@@ -1422,6 +1430,33 @@ async function formatNOAAForecast(
   const gridpointRead = decidingRead ?? await readGridpoint();
 
   const amounts = periodAmounts(gridpointRead);
+
+  // Garnish: the snow level of each period that prints an amount, '' for none, mapped by index. Only
+  // the hours that are wet and still ahead count: a stored forecast can be two hours old, so the clock
+  // is read here, after the waits for the forecast and the gridpoint. NWS's own sentence wins where it is
+  // printed. The catch covers all of it: a fault must not reach the outer catch above.
+  const periodSnowLevels = (read: GridpointRead): string[] => {
+    if (!read.ok) {
+      return [];
+    }
+    try {
+      // The level is compared with the height of the point, so that height must be in metres too
+      const { value: height, unitCode } = forecast.properties.elevation ?? {};
+      const pointM = unitCode === 'wmoUnit:m' ? height : undefined;
+      const now = Date.now();
+      const windows = periods.map((period, index) => {
+        const namedByNws = showsProse && hasText(period.detailedForecast) && /\bsnow levels?\b/i.test(period.detailedForecast);
+        return isPrintedAmount(amounts[index]) && Number.isFinite(pointM) && !namedByNws
+          ? { fromMs: Math.max(Date.parse(period.startTime), now), toMs: Date.parse(period.endTime) }
+          : null;
+      });
+      const { snowLevel, quantitativePrecipitation } = read.data.properties;
+      return wetSnowLevelRangesM(snowLevel, quantitativePrecipitation, windows).map(range => snowLevelLine(range, pointM, prefs));
+    } catch {
+      return [];
+    }
+  };
+  const snowLevels = periodSnowLevels(gridpointRead);
 
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -1482,7 +1517,8 @@ async function formatNOAAForecast(
   // number with no code change. With no day flag at all there is no number to give.
   const hourlyHorizonShort = granularity === 'hourly' && deliveredHours < days * 24;
   if (granularity !== 'hourly' && deliveredDays > 0 && deliveredDays < days) {
-    output += `*NOAA publishes a ${deliveredDays}-day forecast; showing all ${deliveredDays} of the ${days} days requested. For a longer horizon use source: "openmeteo".*\n\n`;
+    const shown = countDays(entries) < deliveredDays ? `${countDays(periods)}` : `all ${deliveredDays}`;
+    output += `*NOAA publishes a ${deliveredDays}-day forecast; showing ${shown} of the ${days} days requested. For a longer horizon use source: "openmeteo".*\n\n`;
   } else if (hourlyHorizonShort) {
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
@@ -1494,9 +1530,11 @@ async function formatNOAAForecast(
     : 0;
   if (fullHours > periods.length) {
     // When the horizon line rendered, the cap note must not promise a full
-    // `days`-day hourly forecast NOAA never published.
-    const remedy = hourlyHorizonShort
-      ? `Use detail="full" for ${fullHours < deliveredHours ? `${fullHours} of the` : 'all'} ${deliveredHours} hours NOAA published.`
+    // `days`-day hourly forecast NOAA never published. After an hour turn `full` has
+    // fewer hours than NOAA published, so the note counts those still ahead.
+    const aheadHours = aheadPeriods.length;
+    const remedy = aheadHours < days * 24
+      ? `Use detail="full" for ${fullHours < aheadHours ? `${fullHours} of the` : 'all'} ${aheadHours} hours ${aheadHours < deliveredHours ? 'still ahead' : 'NOAA published'}.`
       : `Use detail="full" for the full ${days}-day hourly forecast.`;
     output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }
@@ -1517,11 +1555,11 @@ async function formatNOAAForecast(
 
   // An absent wind line writes nothing. When every period lacks one, NWS has most likely
   // changed the field, so say it once in the log, with no upstream text.
-  if (publishedPeriods.length > 0 && !publishedPeriods.some(period => hasText(period.windSpeed))) {
+  if (aheadPeriods.length > 0 && !aheadPeriods.some(period => hasText(period.windSpeed))) {
     logger.warn('NOAA forecast has no readable wind in any period', {
       service: 'NOAA',
       product: granularity,
-      periods: publishedPeriods.length,
+      periods: aheadPeriods.length,
       securityEvent: true
     });
   }
@@ -1569,6 +1607,10 @@ async function formatNOAAForecast(
     const periodMm = amounts[periodIndex];
     if (isPrintedAmount(periodMm)) {
       output += `**Precipitation:** ${formatPrecipFromMm(periodMm, prefs)}\n`;
+    }
+    const snowLevel = snowLevels[periodIndex];
+    if (snowLevel) {
+      output += `${snowLevel}\n`;
     }
 
     // An empty direction keeps its space, as it always printed
@@ -1640,6 +1682,9 @@ async function formatNOAAForecast(
 
   output += `---\n`;
   output += `*Data source: NOAA National Weather Service (US)*\n`;
+  if (snowLevels.some(line => line !== '')) {
+    output += `${SNOW_LEVEL_NOTE}\n`;
+  }
 
   // Add severe weather probabilities if requested
   if (include_severe_weather) {

@@ -19,9 +19,8 @@
  * - DMI sends no units and no quality flag. The units are those of its own documentation: °C, %, m/s,
  *   degrees and mm.
  * - The station's newest temperature decides, and the other values count only at the same time
- *   and place. An
- *   hourly amount stands on the full hour, so it keeps its own time. A negative amount is no reading (DMI
- *   is believed to write a trace as -0.1): the line is left out, and 0 is never printed for it.
+ *   and place. An hourly amount stands on the full hour, so it keeps its own time. A negative amount is no
+ *   reading (DMI is believed to write a trace as -0.1): the line is left out, and 0 is never printed for it.
  */
 
 import { DateTime } from 'luxon';

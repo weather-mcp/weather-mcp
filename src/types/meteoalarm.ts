@@ -151,8 +151,9 @@ export interface MeteoAlarmWarning {
 
 /**
  * What `MeteoAlarmService.getWarnings` returns: the active warnings, with the
- * number of feed entries that hold a warning but no identifier, an `info` block
- * with no content, or a status that cannot be read. It also takes each second text
+ * number of feed entries that have no `alert`, no identifier, no `info`, an `info`
+ * block with no content, or a status that cannot be read (never a cancellation or a
+ * message marked as not real). It also takes each second text
  * in the chosen language that is in force (`otherBlocks`). Those entries are not in the array. The property is absent when there are none. Array
  * methods that return a new array (`filter`, `slice`) drop it.
  *

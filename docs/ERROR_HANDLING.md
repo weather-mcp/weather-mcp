@@ -61,6 +61,14 @@ series in a unit other than millimetres logs one warning
 forecast still answers from NOAA. A missing amount line is not a statement that
 no rain is forecast: the `**Precipitation Chance:**` line gives the likelihood.
 
+The `**Snow Level:**` line under that amount is left out when the grid's `snowLevel`
+series has no usable value for all of the wet part that is still ahead (a gap, two
+values for one hour, a missing value, an impossible date or height), holds only
+zeros, or has more than 500 entries. A non-empty series in a unit other than metres
+logs one warning (`Unrecognised gridpoint unit; line omitted`) with the field name
+`snowLevel`. There is no retry, the amount line stays, and the forecast still
+answers from NOAA. A missing line is not a statement that no snow is forecast.
+
 The Open-Meteo hourly forecast leaves out its `**Sea-Level Pressure:**` line when the value for the first hour
 or the one 24 hours later is missing. It leaves out a `**Visibility:**` line when the value is missing or the
 answer gives it in a unit other than metres or feet. Neither writes a log line, and a missing visibility line
@@ -366,6 +374,19 @@ it never reads as an all-clear. The same fixed text answers every other 4xx from
 except a rate limit (429) and a not-found (404). The National Weather Service's own
 detail is not shown. It is written to the log only when `LOG_PII=true`.
 
+#### Damaged Alert List
+
+If NWS answers an alerts request with a body that is not an alert list, `get_alerts` is an error result:
+
+```
+NOAA API Error: NWS answered, but its alert list could not be read. This is not an all-clear.
+```
+
+The request is not repeated in the same call. The answer is not kept, so the next call asks again.
+`get_weather_summary` shows the alerts section as unavailable with the same sentence. A list in which only some
+entries cannot be read is no error: the other alerts are shown, one line gives the number of damaged entries, and
+there is no ✅. That list is not kept either.
+
 #### Redirects
 
 The server never follows a redirect. If NOAA answers a request with a 3xx, you see
@@ -439,7 +460,8 @@ warning that carries no coordinate, site id or site name. The section is also
 left out when the two requests together take more than 20 seconds: the answer
 waits no longer for it, the server logs one `info` line (and the usual warning if a
 request fails later), and an answer that still arrives is kept for the next call. A snow depth in an
-unknown unit drops only the depth, with its own warning. The rest of the
+unknown unit drops only the depth, with its own warning. A missing or impossible
+median date for the end of the snow drops only that sentence, with no log line. The rest of the
 response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.
 See [Mountain snowpack section](TOOLS.md#mountain-snowpack-section).
@@ -984,7 +1006,7 @@ of that budget a retry can be skipped (see the budget paragraph under
 whose body is not the warnings feed (a maintenance page, a gateway's error object, an empty body,
 or a warning entry whose `alert`, `identifier` or `info` has the wrong type) is an error, never an empty answer, and it is not
 retried. Every message is fixed text written by this server. Text from the feed, or from a gateway
-in front of it, is never shown. An entry that holds a warning but has no `identifier` does not fail the
+in front of it, is never shown. An entry with no `alert`, no `identifier` or no `info` (but a cancellation or a test) does not fail the
 feed: the other warnings are listed, one line says how many entries could not be read, and an answer that
 lists nothing gives no ✅.
 
@@ -1042,7 +1064,7 @@ or unrecognised fetch is always an error and never an empty "no alerts" answer (
 where MET Norway's own warnings and NVE's flood and landslide warnings can take its place, see the next section;
 that answer is never "no alerts" either).
 
-An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
+An entry with no content or no identifier, or a warning with a status that cannot be read, does not fail the
 call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
 MeteoAlarm.
 

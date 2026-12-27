@@ -24,7 +24,7 @@ pollen data at all.
 
 ## Before you start — the honest caveat
 
-Unlike the other two optional keys in this project ([NCEI](../README.md#optional-api-keys)
+Unlike the other two optional keys in this project ([NCEI](./CONFIGURATION.md#optional-api-keys)
 and FIRMS, both free registrations), the Google Pollen API **requires a Google
 Cloud billing account with a credit card on file**, even to use the free tier.
 

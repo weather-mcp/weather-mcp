@@ -50,6 +50,8 @@ export interface SnotelDataElement {
   stationElement?: SnotelElementInfo | null;
   timingCentralTendencies?: {
     medianPeak?: SnotelMedianPeak | null;
+    /** "Median month and day in which snow water equivalent meltout occurs" (AWDB). */
+    medianMeltout?: { month?: number | null; day?: number | null } | null;
   } | null;
   values?: SnotelValue[] | null;
 }

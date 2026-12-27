@@ -2379,7 +2379,8 @@ export class NationalCapService {
     let record: NationalCapWarning | undefined;
     try {
       record = flattenCapAlert(
-        parseCapDocument(xml, feed.maxDocumentBytes),
+        // An outline that says where a warning does not apply keeps a place for each part that cannot be read (G378).
+        parseCapDocument(xml, feed.maxDocumentBytes, feed.polygonSource === 'inline'),
         feed,
         countryOfKey(countryCode)
       );

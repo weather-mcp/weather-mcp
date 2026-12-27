@@ -37,6 +37,7 @@ import {
   noNearbyStationError,
   unreadableStationListError
 } from '../utils/noaaProductFailure.js';
+import { isNwsAlertList, isReadableNwsAlert } from '../utils/nwsAlertList.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -236,6 +237,8 @@ export class NOAAService {
   private nwpsClient: AxiosInstance; // For NOAA water/river data
   private maxRetries: number;
   private cache: Cache;
+  /** How many alert lists had an entry that cannot be read (see `getAlerts`). */
+  private damagedAlertLists = 0;
   private productInFlight = new Map<string, Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED>>();
 
   constructor(config: NOAAServiceConfig = {}) {
@@ -1020,6 +1023,9 @@ export class NOAAService {
    *
    * A point NWS refuses as out of bounds rejects with `NwsAlertsPointOutOfBoundsError`, logged once
    * at info and marked (`loggedFailure.ts`), and the verdict is cached on the `alerts` TTL.
+   *
+   * A body that is no alert list rejects with a marked `ServiceUnavailableError`. A list with an entry that
+   * cannot be read is returned whole, and the caller must count that entry. Neither is ever cached.
    */
   async getAlerts(
     latitude: number,
@@ -1055,19 +1061,30 @@ export class NOAAService {
         ? `/alerts/active?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`
         : `/alerts?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`;
 
+      const damagedBefore = this.damagedAlertLists;
       let result: AlertCollectionResponse;
       try {
-        result = await this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+        result = await this.alertsRequest(url, maxRetries);
       } catch (error) {
         if (error instanceof NwsAlertsPointOutOfBoundsError) {
           this.noteAlertsOutOfBounds(error);
           // A collection an overlapping request cached meanwhile wins: a late refusal must not
-          // replace a warning already received. Read and write in one synchronous run (G20).
-          if (this.cache.get(cacheKey) === undefined) {
+          // replace a warning already received. Neither must it follow a list that was not cached
+          // because an entry of it is damaged. Read and write in one synchronous run (G20).
+          if (this.cache.get(cacheKey) === undefined && this.damagedAlertLists === damagedBefore) {
             this.cache.set(cacheKey, NWS_ALERTS_OUT_OF_BOUNDS, CacheConfig.ttl.alerts);
           }
         }
         throw error;
+      }
+
+      // A list with a damaged entry is not kept, so the next call asks again. It is an answer of NWS for
+      // this point all the same, so it ends a refusal that an overlapping request cached.
+      if (!result.features.every(isReadableNwsAlert)) {
+        if (this.cache.get(cacheKey) === NWS_ALERTS_OUT_OF_BOUNDS) {
+          this.cache.delete(cacheKey);
+        }
+        return result;
       }
 
       // Cache with alerts TTL (5 minutes - alerts can change rapidly)
@@ -1081,13 +1098,45 @@ export class NOAAService {
       : `/alerts?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`;
 
     try {
-      return await this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+      return await this.alertsRequest(url, maxRetries);
     } catch (error) {
       if (error instanceof NwsAlertsPointOutOfBoundsError) {
         this.noteAlertsOutOfBounds(error);
       }
       throw error;
     }
+  }
+
+  /**
+   * One alerts request. The body is checked after the retry ladder, so a 200 with a damaged body is asked
+   * once and logged once: counts only, never the URL or upstream text.
+   */
+  private async alertsRequest(url: string, maxRetries?: number): Promise<AlertCollectionResponse> {
+    const body = await this.makeRequest<unknown>(url, maxRetries);
+    if (!isNwsAlertList(body)) {
+      logger.warn('NWS answered an alerts request with no alert list; not cached', {
+        service: 'NOAA',
+        entries: null,
+        securityEvent: true
+      });
+      const error = new ServiceUnavailableError(
+        'NOAA',
+        'NWS answered, but its alert list could not be read. This is not an all-clear.'
+      );
+      markLogged(error);
+      throw error;
+    }
+    const unreadable = body.features.filter(entry => !isReadableNwsAlert(entry)).length;
+    if (unreadable > 0) {
+      this.damagedAlertLists++;
+      logger.warn('NWS alert list has entries that cannot be read; not cached', {
+        service: 'NOAA',
+        entries: body.features.length,
+        unreadable,
+        securityEvent: true
+      });
+    }
+    return body;
   }
 
   /**

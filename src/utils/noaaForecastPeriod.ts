@@ -72,6 +72,32 @@ export function withReadableTimes(entry: unknown): unknown {
   return startTime === entry.startTime && endTime === entry.endTime ? entry : { ...entry, startTime, endTime };
 }
 
+/**
+ * The end of an entry as an instant, or null when it has none that is sure. An end without an offset
+ * would be read in this computer's zone, so it is none.
+ */
+function endInstantMs(entry: unknown): number | null {
+  if (!isPeriodObject(entry) || !isCalendarDate(entry.endTime) || !/(?:Z|[+-]\d{2}:\d{2})$/.test(entry.endTime)) {
+    return null;
+  }
+  const ms = Date.parse(entry.endTime);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * The entries without those at the start that ended at or before `nowMs`; the input is not changed.
+ *
+ * Only the start is cut: one wrong time in the middle must not make a day vanish. When every entry has
+ * ended all of them stay, because then this computer's clock is the likely fault, not the forecast.
+ */
+export function withoutEndedPeriods(entries: readonly unknown[], nowMs: number): unknown[] {
+  const first = entries.findIndex(entry => {
+    const endMs = endInstantMs(entry);
+    return endMs === null || endMs > nowMs;
+  });
+  return entries.slice(Math.max(first, 0));
+}
+
 /** What `selectPeriods` made of the entries it passed. */
 export interface PeriodSelection {
   shown: ForecastPeriod[];
