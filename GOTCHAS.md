@@ -3592,6 +3592,12 @@ numeric literal is invalid SQL there. Count epoch zero with a timestamp literal 
 complement (`>= TIMESTAMP '1971-01-01 00:00:00'`) as the control, which must equal the
 `1=1` total. A 400 on the `= 0` form is not a zero count.
 
+**Evidence, fourth instance:** 2026-12-27 (small faults 1230). The same NWPS crest list has two
+more marks: `-1` and `-0.999` for a height not on record (16 and 152 of 10,299 rows from 165
+gauges, each with a real flow beside it), and `-1` for a flow (108 rows). They printed as
+`-1.00 ft` and `(-1 cfs)`. They count as marks in the crest list only, never for a reading: a tide
+gauge can stand at exactly -1 ft, and two did on the day of the count.
+
 **Status:** active. Related: [G11] (read the rendered output — the only check
 that caught this), [G4] (never trust the HTTP 200 alone), [G51] (the wire sends
 what the type denies; here the wire sends two things where the guard names one),

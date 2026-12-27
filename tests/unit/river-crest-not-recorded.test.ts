@@ -97,8 +97,9 @@ describe('a crest with no height on record', () => {
       crest('1995-12-02T00:00:00Z', -1, 14700),
       crest('1990-01-09T00:00:00Z', -1, 14100)
     ];
-    expect((await crests(recent)).split('\n')).toHaveLength(3);
-    expect(await crests(recent, 'full')).toContain('\n- **1990:** 14100 cfs');
+    const three = '- **2025:** 9100 cfs\n- **2025:** 10300 cfs\n- **1995:** 14700 cfs';
+    expect(await crests(recent)).toBe(three);
+    expect(await crests(recent, 'full')).toBe(`${three}\n- **1990:** 14100 cfs`);
   });
 });
 
@@ -106,6 +107,10 @@ describe('a crest with no flow on record', () => {
   it('SNAW1: shows the height alone, and the row before it keeps its flow', async () => {
     const recent = [crest('2025-12-18T01:00:00Z', 27.77, 62933), crest('2025-12-11T17:30:00Z', 34.15, -1)];
     expect(await crests(recent)).toBe('- **2025:** 27.77 ft (62933 cfs)\n- **2025:** 34.15 ft');
+  });
+
+  it('-0.999 is the same mark for a flow (made up, on record for heights only)', async () => {
+    expect(await crests([crest('2025-12-18T15:00:00Z', 34.15, -0.999)])).toBe('- **2025:** 34.15 ft');
   });
 });
 
@@ -121,7 +126,7 @@ describe('a height of 0 or below that is a height (made up, no crest on record h
     );
   });
 
-  it.each([[-9999], [0], [-1], [undefined]])('-1 ft with the flow %s prints as sent', async flow => {
+  it.each([[-9999], [0], [-1], [-0.999], [undefined]])('-1 ft with the flow %s prints as sent', async flow => {
     expect(await crests([crest('2020-01-02T00:00:00Z', -1, flow)])).toBe('- **2020:** -1.00 ft');
   });
 
