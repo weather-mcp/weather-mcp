@@ -13157,6 +13157,22 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G405 — A range written "from low to high" reads as a rise, and rounding can make its two ends equal
+
+**Trigger:** printing the lowest and highest value of a period beside the newest one.
+
+**Rule:** write "between X and Y", never "from X to Y". Decide whether the line is shown from the printed numbers, in one unit only, and leave it out when the two are equal as numbers (`1.00` and `1.0`). A value above 0 that prints as `0.00` needs words ("less than 0.01"), because zero reads as dry.
+
+**Why:** Torsebro Övre fell from 17.3 to 0.003 m³/s within one hour, and "from less than 0.01 m³/s to 17.3 m³/s" said the opposite.
+
+**Verify:** `npx vitest run tests/unit/smhi-flow.test.ts`.
+
+**Evidence:** 2026-12-27, river-gauges-sweden (v1.129.0), live file of 17:45Z and diff review `codex-m1`.
+
+**Status:** active. Related: [G158]: a service with one national cache key keeps its answer for a new town, so a test must stub the method, not only change the place. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
