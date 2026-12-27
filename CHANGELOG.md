@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.131.0] - 2026-12-27
+
 ### Added
 
 - **A measured reading for places in Sweden, Switzerland and Germany, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of SMHI, MeteoSwiss or the Deutscher Wetterdienst (DWD): temperature, humidity, wind and precipitation, with the station's distance, elevation and age. Finland, Denmark, Greenland, the Faroe Islands and Austria had this already, and their answers do not change.
@@ -5361,7 +5363,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...HEAD
+[1.131.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...v1.131.0
 [1.130.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...v1.130.0
 [1.129.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...v1.129.0
 [1.128.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...v1.128.0
