@@ -69,13 +69,15 @@ import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CacheConfig } from '../../src/config/cache.js';
-import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { ApiError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { LocationStore } from '../../src/services/locationStore.js';
+import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { MetnoService } from '../../src/services/metno.js';
 import { NOAAService } from '../../src/services/noaa.js';
+import { NominatimService } from '../../src/services/nominatim.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -170,8 +172,8 @@ describe('the sections behind gates', () => {
       };
       const answer = call(FOUR);
       await settle();
-      open.alerts.reject(carryCriticalAlertBannerOnError(new ServiceUnavailableError('NOAA', 'down'), 'CARRIED LINE\n\n'));
-      // Soon after, so that the alerts are not asked again
+      open.alerts.reject(carryCriticalAlertBannerOnError(new ApiError('refused', 403, 'NOAA', 'down'), 'CARRIED LINE\n\n'));
+      // A refusal, so the alerts are not asked again
       open.current.resolve();
       open.air_quality.resolve();
       const pieces = piecesOf(textOf(await answer));
@@ -291,6 +293,33 @@ const healthy: Route = url => {
   if (url.includes(METNO)) return { data: metnoBody() };
   return undefined;
 };
+
+const HALLE = { latitude: 51.4828, longitude: 11.9697 };
+/** A MeteoAlarm feed for Germany with one warning in force. */
+const FEED = {
+  warnings: [
+    {
+      alert: {
+        identifier: 'DE.CONCURRENCY.1',
+        sender: 'x@example.org',
+        sent: '2026-12-02T08:00:00+00:00',
+        status: 'Actual',
+        msgType: 'Alert',
+        info: [
+          {
+            language: 'en',
+            event: 'Sentinel storm',
+            severity: 'Severe',
+            onset: '2026-12-02T10:00:00+00:00',
+            expires: '2026-12-04T08:00:00+00:00',
+            area: [{ areaDesc: 'Halle' }]
+          }
+        ]
+      }
+    }
+  ]
+};
+
 
 describe('the real services over a stubbed transport', () => {
   let requests: string[];
@@ -466,12 +495,64 @@ describe('the real services over a stubbed transport', () => {
       vi.spyOn(Math, 'random').mockReturnValue(0.5);
     });
 
-    it.each([8_000, 12_000])('for %i ms: the alerts are asked again after the sections before them, and the warning is shown', async ms => {
-      downFor(ms);
+    /** Only the alerts list is down; `slow` holds the time that the first request of a section takes. */
+    const listDownFor = (ms: number, slow: { current?: number; forecast?: number } = {}): void => {
+      route = url => {
+        if (url.includes('/alerts/active')) return Date.now() - NOW < ms ? { status: 503, data: {} } : { data: WARNING };
+        if (url.includes('/observations/latest')) return { data: OBSERVATION, delay: slow.current };
+        if (url.includes('/forecast?')) return { data: NWS_FORECAST, delay: slow.forecast };
+        return undefined;
+      };
+    };
+    /** The banner's one request and the first ladder of four: more of them are the second try. */
+    const FIRST_TRY = 5;
+    const alertsPiece = (state: Started, include: Section[]): string => piecesOf(state.text ?? '')[include.indexOf('alerts')];
+
+    it('all of NWS, for 12 s: the alerts are asked again after the sections before them, and the warning is shown', async () => {
+      downFor(12_000);
       const state = summary(DEFAULT);
       await pass(BUDGET);
-      expect(failedSections(state.text)).not.toContain('alerts');
-      expect(state.text).toContain('active alert');
+      expect(alertsPiece(state, DEFAULT)).toContain('SENTINEL-WARNING');
+      expect(alertRequests()).toBeGreaterThan(FIRST_TRY);
+    });
+
+    it.each<{ name: string; ms: number; include: Section[]; slow: { current?: number; forecast?: number } }>([
+      { name: 'one section of 4 s', ms: 8_000, include: ['forecast', 'alerts'], slow: { forecast: 4_000 } },
+      // The warning comes only when the second try starts after both, one after the other
+      { name: 'two sections of 5.5 s', ms: 13_000, include: DEFAULT, slow: { current: 5_500, forecast: 5_500 } },
+      { name: 'quick sections', ms: 5_500, include: DEFAULT, slow: {} }
+    ])('the alerts list alone, for $ms ms, after $name: asked again, and the warning is shown', async ({ ms, include, slow }) => {
+      listDownFor(ms, slow);
+      const state = summary(include);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toEqual([]);
+      expect(alertsPiece(state, include)).toContain('SENTINEL-WARNING');
+      expect(alertRequests()).toBeGreaterThan(FIRST_TRY);
+    });
+
+    it('an answer that comes at the first try does not wait for the row', async () => {
+      listDownFor(3_000, { current: 5_500, forecast: 5_500 });
+      const state = summary(DEFAULT);
+      await pass(6_000);
+      expect(alertsPiece(state, DEFAULT)).toContain('SENTINEL-WARNING');
+      expect(alertRequests()).toBeLessThanOrEqual(FIRST_TRY);
+    });
+
+    it('a refusal (403) is not repeated', async () => {
+      route = url => (url.includes('/alerts/active') ? { status: 403, data: {} } : url.includes('/forecast?') ? { data: NWS_FORECAST, delay: 6_000 } : undefined);
+      const state = summary(['forecast', 'alerts']);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toEqual(['alerts']);
+      expect(alertRequests()).toBe(2);
+    });
+
+    it('the row would end after the budget: no second try, and no wait for it', async () => {
+      listDownFor(BUDGET, { current: 28_000, forecast: 28_000 });
+      const state = summary(DEFAULT);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toEqual(['alerts']);
+      expect(alertRequests()).toBe(FIRST_TRY);
+      expect(state.at).toBeLessThan(28_500);
     });
 
     it('for good: they are asked again once, and the section says that it failed', async () => {
@@ -488,14 +569,6 @@ describe('the real services over a stubbed transport', () => {
       const state = summary(['alerts', 'air_quality']);
       await pass(BUDGET);
       expect(failedSections(state.text)).toContain('alerts');
-      expect(alertRequests()).toBe(5);
-    });
-
-    it('the sections before them ended soon: they are asked once', async () => {
-      route = url => (url.includes('/alerts/active') ? { status: 503, data: {} } : undefined);
-      const state = summary(DEFAULT);
-      await pass(BUDGET);
-      expect(failedSections(state.text)).toEqual(['alerts']);
       expect(alertRequests()).toBe(5);
     });
 
@@ -595,6 +668,58 @@ describe('the real services over a stubbed transport', () => {
     expect(failedSections(state.text)).toEqual([]);
     expect(count(isPoint)).toBe(2);
   });
+
+  describe('a place in Germany: the country lookup is down for 4 s, and the forecast takes 6 s', () => {
+    const NOT_KNOWN = 'not yet available for this location';
+    const lookups = (): number => count(url => url.includes('/reverse'));
+
+    function german(feed: Reply): Started {
+      route = url => {
+        if (url.includes('/reverse')) {
+          return Date.now() - NOW < 4_000 ? { status: 503, data: {} } : { data: { address: { country_code: 'de' } } };
+        }
+        if (url.includes('meteoalarm')) return feed;
+        return { status: 400, data: {}, delay: 6_000 };
+      };
+      const state: Started = {};
+      void runWithToolBudget(BUDGET, () =>
+        handleGetWeatherSummary(
+          { ...HALLE, include: ['forecast', 'alerts'], detail: 'standard' },
+          new NOAAService(),
+          new OpenMeteoService(),
+          { isAvailable: () => false } as unknown as NCEIService,
+          {} as LocationStore,
+          {} as GeocodingService,
+          new MeteoAlarmService(),
+          undefined,
+          new NominatimService(),
+          undefined,
+          undefined,
+          undefined,
+          true
+        )
+      ).then(result => Object.assign(state, { text: textOf(result) }));
+      return state;
+    }
+
+    it('the alerts are asked again, and the warning is shown', async () => {
+      const state = german({ data: FEED });
+      await pass(BUDGET);
+      expect(state.text).toContain('Sentinel storm');
+      expect(state.text).not.toContain(NOT_KNOWN);
+      expect(lookups()).toBe(2);
+    });
+
+    it('the second try fails too: the first answer stays', async () => {
+      const state = german({ status: 503, data: {} });
+      await pass(BUDGET);
+      expect(state.text).toContain(NOT_KNOWN);
+      // Written only after a failed lookup: the error must reach the alerts section
+      expect(state.text).toContain('the country lookup service was unavailable');
+      expect(failedSections(state.text)).toEqual(['forecast']);
+      expect(lookups()).toBe(2);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -602,31 +727,6 @@ describe('the real services over a stubbed transport', () => {
 // ---------------------------------------------------------------------------
 
 describe('Open-Meteo never answers, for a place in Germany', () => {
-  const HALLE = { latitude: 51.4828, longitude: 11.9697 };
-  const FEED = {
-    warnings: [
-      {
-        alert: {
-          identifier: 'DE.CONCURRENCY.1',
-          sender: 'x@example.org',
-          sent: '2026-12-02T08:00:00+00:00',
-          status: 'Actual',
-          msgType: 'Alert',
-          info: [
-            {
-              language: 'en',
-              event: 'Sentinel storm',
-              severity: 'Severe',
-              onset: '2026-12-02T10:00:00+00:00',
-              expires: '2026-12-04T08:00:00+00:00',
-              area: [{ areaDesc: 'Halle' }]
-            }
-          ]
-        }
-      }
-    ]
-  };
-
   it('the warning is shown, and the call ends at 30 s', async () => {
     vi.useFakeTimers({
       toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],

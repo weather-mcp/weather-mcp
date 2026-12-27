@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A summary keeps the warnings when another source hangs.** `get_weather_summary` asked its sources one after another within one time limit. When the forecast source accepted a request and never answered, too little time was left for the sections after it, and official warnings could read "unavailable" although their source was working. This hit places with a slow warning list, such as Germany. The sections now run at the same time. A normal answer has the same text and comes slightly sooner.
+- **A summary keeps the warnings when another source hangs.** `get_weather_summary` asked its sources one after another within one time limit. When the forecast source accepted a request and never answered, too little time was left for the sections after it, and official warnings could read "unavailable" although their source was working. This hit places with a slow warning list, such as Germany. The sections now run at the same time. If the warnings cannot be read at first, they are asked once more a little later, so a short outage does not hide them. A normal answer has the same text and comes slightly sooner.
 - **A summary for a US place gives a forecast when NOAA does not answer.** When the National Weather Service accepted the forecast request and never answered, the forecast section read "unavailable". It now shows the MET Norway forecast, with a line that says so. `get_forecast` is unchanged.
 
 ## [1.125.0] - 2026-12-27

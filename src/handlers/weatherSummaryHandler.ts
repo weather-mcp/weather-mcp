@@ -46,7 +46,7 @@ import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBan
 import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
-import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { remainingToolBudgetMs } from '../utils/toolBudget.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -220,32 +220,63 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
   return shared;
 }
 
+type SectionResult = { content: Array<{ type: string; text: string }> };
+
+/** One try of the alerts section. `lookupFailed`: it was routed without the country, because that lookup failed. */
+type AlertsTry = { lookupFailed: boolean } & ({ result: SectionResult } | { error: unknown });
+
 /**
- * Ask for the alerts; when that fails and the sections before them in `include` took long, ask once more
- * when those have ended.
+ * Ask for the alerts. When that fails, ask once more at the moment they would have been asked in a row.
  *
- * In a row, the alerts were asked only then, so a source that was down for some seconds had often come
- * back, and its warnings were shown. Started with the others, the alerts spend their retries inside the
- * outage. The second try keeps that chance. There is none when the sections before them ended within
- * `MIN_RETRY_ATTEMPT_MS` (in a row, the alerts would have met the same outage), nor after a failure that
- * took a whole request timeout (the source hangs). With the budget spent, its requests fail at once.
+ * In a row, the alerts were asked after the sections before them in `include`, so a source that was down
+ * for some seconds had often come back, and its warnings were shown. Started with the others, the alerts
+ * spend their retries inside the outage. The second try keeps that chance: it starts when the *sum* of the
+ * times of those sections has passed, not when the slowest one ends. `earlier` holds one promise per
+ * section, settled when that section has ended; all sections start together, so each time counts from here.
+ *
+ * An answer after a failed country lookup counts as a failure: it can say "not available here" for a place
+ * that has warnings (Germany). It is kept when the second try fails.
+ *
+ * No second try when no section stands before the alerts (in a row, they would have been asked at once too),
+ * when the source answered that a repeat is useless (`isRetryable`, a 403 for example), when the failure
+ * took a whole request timeout (the source hangs), or when the budget ends first.
  */
-async function askAlertsAgainAfter<T>(earlier: readonly Promise<unknown>[], ask: () => Promise<T>): Promise<T> {
+async function askAlertsAgainAfter(
+  earlier: readonly Promise<unknown>[],
+  ask: () => Promise<AlertsTry>
+): Promise<SectionResult> {
   const startedAt = performance.now();
+  const elapsed = (): number => performance.now() - startedAt;
   // The sections never reject
-  const earlierTookMs = Promise.all(earlier).then(() => performance.now() - startedAt);
-  try {
-    return await ask();
-  } catch (error) {
-    if (earlier.length === 0 || performance.now() - startedAt >= CacheConfig.apiTimeoutMs) {
-      throw error;
+  const inARow = Promise.all(earlier.map(section => section.then(elapsed))).then(times =>
+    times.reduce((sum, time) => sum + time, 0)
+  );
+  const outcomeOf = (tried: AlertsTry): SectionResult => {
+    if ('error' in tried) {
+      throw tried.error;
     }
-    if ((await earlierTookMs) < MIN_RETRY_ATTEMPT_MS) {
-      throw error;
-    }
-    logger.info('Weather summary asks for the alerts again', describeErrorForLogging(error));
-    return ask();
+    return tried.result;
+  };
+
+  const first = await ask();
+  const useless = 'error' in first && first.error instanceof ApiError && !first.error.isRetryable;
+  const worthAsking = first.lookupFailed || ('error' in first && !useless);
+  if (!worthAsking || earlier.length === 0 || elapsed() >= CacheConfig.apiTimeoutMs) {
+    return outcomeOf(first);
   }
+  const waitMs = Math.max(0, (await inARow) - elapsed());
+  if (waitMs >= (remainingToolBudgetMs() ?? Infinity)) {
+    return outcomeOf(first);
+  }
+  if (waitMs > 0) {
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+  }
+  logger.info(
+    'Weather summary asks for the alerts again',
+    'error' in first ? describeErrorForLogging(first.error) : { reason: 'the country lookup failed' }
+  );
+  const second = await ask();
+  return outcomeOf('error' in second && 'result' in first ? first : second);
 }
 
 export async function handleGetWeatherSummary(
@@ -520,12 +551,35 @@ export async function handleGetWeatherSummary(
           // After the banner's country pre-check, the Nominatim slot holds the
           // stand-in over its one shared lookup, and a code that arrived inside
           // the head start is passed as known; otherwise both are as before.
-          sectionResult = await askAlertsAgainAfter(earlier, () => handleGetAlerts(
-            subArgs, alertsNoaa, locationStore, geocodingService,
-            meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
-            nationalCapService, jmaService, alertsKnownCountry,
-            environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
-          ));
+          sectionResult = await askAlertsAgainAfter(earlier, async () => {
+            let lookupFailed = false;
+            // Notes a failed lookup for the second try, and passes the same error on. After the pre-check
+            // there is one shared lookup, which a second try could not repeat.
+            const nominatim: typeof alertsNominatim =
+              sharedLookup || !nominatimService
+                ? alertsNominatim
+                : {
+                    reverseCountry: async (...lookupArgs) => {
+                      try {
+                        return await nominatimService.reverseCountry(...lookupArgs);
+                      } catch (error) {
+                        lookupFailed = true;
+                        throw error;
+                      }
+                    }
+                  };
+            try {
+              const result = await handleGetAlerts(
+                subArgs, alertsNoaa, locationStore, geocodingService,
+                meteoAlarmService, geoMetService, nominatim, googleWeatherService,
+                nationalCapService, jmaService, alertsKnownCountry,
+                environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
+              );
+              return { result, lookupFailed };
+            } catch (error) {
+              return { error, lookupFailed };
+            }
+          });
           break;
         case 'air_quality':
           sectionResult = await handleGetAirQuality(
