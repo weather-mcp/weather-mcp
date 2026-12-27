@@ -90,7 +90,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('WSV PEGELONLINE', ['pegelonline.ts'], ['www.pegelonline.wsv.de']),
   entry("Hub'Eau (France)", ['hubeau.ts'], ['hubeau.eaufrance.fr']),
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
-  entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts'], ['api-open.data.gov.sg']),
+  entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts', 'neaTwoHourForecast.ts'], ['api-open.data.gov.sg', 'api.data.gov.sg']),
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts'], ['api.data.gov.my']),
   entry('SMHI station history', ['smhi.ts'], ['opendata-download-metobs.smhi.se']),
   entry('MeteoSwiss station history', ['meteoSwiss.ts'], ['data.geo.admin.ch']),

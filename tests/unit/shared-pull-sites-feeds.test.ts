@@ -30,6 +30,7 @@ import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
+import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -115,6 +116,13 @@ const SITES: Site[] = [
     make: () => new NeaSingaporeService(),
     call: s => (s as NeaSingaporeService).getPm25(),
     body: () => json('nea-singapore/pm25.json')
+  },
+  {
+    name: 'nea two-hour forecast',
+    message: 'NEA two-hour forecast request timed out',
+    make: () => new NeaTwoHourForecastService(),
+    call: s => (s as NeaTwoHourForecastService).getForecast(),
+    body: () => json('nea-singapore/two-hour-forecast.json')
   },
   {
     name: 'nhc getActiveStorms',
