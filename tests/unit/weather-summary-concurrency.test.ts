@@ -797,6 +797,7 @@ describe('the real services over a stubbed transport', () => {
       const state = summary(DEFAULT);
       await pass(30_250);
       expect(failedSections(state.text)).toEqual(['current', 'forecast']);
+      expect(count(url => url.includes(METNO))).toBe(1);
       expect(piecesOf(state.text ?? '')[1]).toContain('The NOAA weather service is temporarily unavailable.');
     });
   });
