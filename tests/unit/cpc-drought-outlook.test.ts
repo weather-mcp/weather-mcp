@@ -220,19 +220,19 @@ describe('isDroughtMapCurrent', () => {
 describe('formatDroughtOutlookLine', () => {
   it('Denver: both maps with a drought word', () => {
     expect(formatDroughtOutlookLine(monthly(), seasonal(), NOW)).toBe(
-      `${LABEL} December 2026: drought unchanged (issued 2026-11-30). Through 2027-03-31: drought improves (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).`
     );
   });
 
   it('Chicago: the newer map says No drought, and the line says so', () => {
     expect(formatDroughtOutlookLine(monthly(), seasonal('No_Drought'), NOW)).toBe(
-      `${LABEL} December 2026: drought unchanged (issued 2026-11-30). Through 2027-03-31: marked "No drought" on that map (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: marked "No drought" on the seasonal map (issued 2026-12-17).`
     );
   });
 
   it('Honolulu: drought develops after a month with none', () => {
     expect(formatDroughtOutlookLine(monthly('No_Drought'), seasonal('Development'), NOW)).toBe(
-      `${LABEL} December 2026: marked "No drought" on that map (issued 2026-11-30). Through 2027-03-31: drought develops (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: marked "No drought" on the monthly map (issued 2026-11-30). Forecast through 2027-03-31: drought develops (issued 2026-12-17).`
     );
   });
 
@@ -244,7 +244,7 @@ describe('formatDroughtOutlookLine', () => {
     ['Worsens', 'drought worsens']
   ])('%s reads "%s" on both maps', (word, text) => {
     expect(formatDroughtOutlookLine(monthly(word), seasonal(word), NOW)).toBe(
-      `${LABEL} December 2026: ${text} (issued 2026-11-30). Through 2027-03-31: ${text} (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: ${text} (issued 2026-11-30). Forecast through 2027-03-31: ${text} (issued 2026-12-17).`
     );
   });
 
@@ -268,7 +268,7 @@ describe('formatDroughtOutlookLine', () => {
     ['out of date', monthly('No_Drought', '10/31/2026', 'Nov 2026')]
   ] as const)('a monthly map that is %s is "not available here", never "No drought"', (_name, m) => {
     const line = formatDroughtOutlookLine(m, seasonal(), NOW);
-    expect(line).toBe(`${LABEL} Monthly outlook: not available here. Through 2027-03-31: drought improves (issued 2026-12-17).`);
+    expect(line).toBe(`${LABEL} Monthly outlook: not available here. Forecast through 2027-03-31: drought improves (issued 2026-12-17).`);
     expect(line).not.toMatch(/no drought/i);
   });
 
@@ -278,7 +278,7 @@ describe('formatDroughtOutlookLine', () => {
     ['out of date', seasonal('No_Drought', '11/14/2026', 'February 28')]
   ] as const)('a seasonal map that is %s is "not available here", never "No drought"', (_name, s) => {
     const line = formatDroughtOutlookLine(monthly(), s, NOW);
-    expect(line).toBe(`${LABEL} December 2026: drought unchanged (issued 2026-11-30). Seasonal outlook: not available here.`);
+    expect(line).toBe(`${LABEL} Forecast for December 2026: drought unchanged (issued 2026-11-30). Seasonal outlook: not available here.`);
     expect(line).not.toMatch(/no drought/i);
   });
 });
@@ -301,7 +301,7 @@ describe('the whole answers of the map service for Denver, recorded on 2026-12-2
 
   it('together they give the line', () => {
     expect(formatDroughtOutlookLine(parseMonthlyDroughtOutlook(recorded('monthly')), parseSeasonalDroughtOutlook(recorded('seasonal')), NOW)).toBe(
-      `${LABEL} December 2026: drought unchanged (issued 2026-11-30). Through 2027-03-31: drought improves (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).`
     );
   });
 });
@@ -319,10 +319,10 @@ describe('in a zone far from UTC (G162)', () => {
     expect(new Date(lastInstant).getDate()).toBe(hostDay);
     expect(new Date('2026-12-27T00:00:00Z').getDate()).toBe(zone === 'Pacific/Pago_Pago' ? 26 : 27);
     expect(formatDroughtOutlookLine(monthly(), seasonal(), Date.parse('2026-12-31T23:59:59Z'))).toBe(
-      `${LABEL} December 2026: drought unchanged (issued 2026-11-30). Through 2027-03-31: drought improves (issued 2026-12-17).`
+      `${LABEL} Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).`
     );
     expect(formatDroughtOutlookLine(monthly(), seasonal(), Date.parse('2027-01-01T00:00:00Z'))).toBe(
-      `${LABEL} Monthly outlook: not available here. Through 2027-03-31: drought improves (issued 2026-12-17).`
+      `${LABEL} Monthly outlook: not available here. Forecast through 2027-03-31: drought improves (issued 2026-12-17).`
     );
   });
 });

@@ -44,7 +44,7 @@ const COOK_ROWS = parseUsdmCountyRows(fixture('usdm-county-17031.json'));
 const COUNTY_LINE =
   '\u{1F3DC}️ **Drought (US Drought Monitor, map of 2026-11-24):** Cook County, IL — 44% of the county in D1 Moderate Drought, 98% at least abnormally dry (D0). Drought area (D1–D4) up from 0% four weeks earlier.';
 const OUTLOOK_LINE =
-  '**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** November 2026: drought unchanged (issued 2026-10-31). Through 2027-02-28: drought improves (issued 2026-11-19).';
+  '**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** Forecast for November 2026: drought unchanged (issued 2026-10-31). Forecast through 2027-02-28: drought improves (issued 2026-11-19).';
 
 const MONTH: MonthlyDroughtOutlook = { kind: 'area', word: 'Persistence', issued: '2026-10-31', validTo: '2026-11-30', month: 'November', year: 2026 };
 const SEASON: SeasonalDroughtOutlook = { kind: 'area', word: 'Improvement', issued: '2026-11-19', validTo: '2027-02-28' };

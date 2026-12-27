@@ -16,6 +16,8 @@
  * the two maps have different issue dates and can disagree. A gap, a failure and an old map are "not
  * available here", never "No drought". "No drought" is never a line of its own, because the point can
  * be clear while part of the county is in drought. No probability, no advice, no merged verdict.
+ * CPC's legend is headed "Forecast Category", so each part of the line says "forecast": without it,
+ * "December 2026: drought removed" below a county in drought reads as a thing that has happened.
  *
  * Dates are read by pattern and counted as UTC days, never through `new Date(text)` (G162).
  */
@@ -42,6 +44,12 @@ export const CPC_DROUGHT_REQUEST_TIMEOUT_MS = 30_000;
 
 /** How long the answer waits for the line. */
 export const DROUGHT_OUTLOOK_WAIT_MS = 6_000;
+
+/**
+ * From the start of that wait: a map that has not answered by now is "not available here" in this answer,
+ * so that a slow map does not hide the other one. Its request goes on, for the next call.
+ */
+export const DROUGHT_MAP_WAIT_MS = 5_000;
 
 /** CPC issues the seasonal map on the third Thursday, at most 35 days apart; one week more for a late issue. */
 export const SEASONAL_MAX_ISSUE_AGE_DAYS = 42;
@@ -220,14 +228,14 @@ export function isDroughtMapCurrent(area: DroughtOutlookArea, map: DroughtOutloo
 }
 
 /** What one map says: a sentence of the line. */
-function describeArea(period: string, area: DroughtOutlookArea): string {
-  const words = OUTLOOK_WORDS[area.word] ?? 'marked "No drought" on that map';
-  return `${period}: ${words} (issued ${area.issued}).`;
+function describeArea(map: DroughtOutlookMap, period: string, area: DroughtOutlookArea): string {
+  const words = OUTLOOK_WORDS[area.word] ?? `marked "No drought" on the ${map} map`;
+  return `Forecast ${period}: ${words} (issued ${area.issued}).`;
 }
 
 /**
  * The line, without a trailing newline, or `''` when no usable map has a drought word at the point.
- * `'failed'` is a map whose request or answer failed.
+ * `'failed'` is a map whose request or answer failed, or that did not answer in time.
  */
 export function formatDroughtOutlookLine(
   monthly: MonthlyDroughtOutlook | 'failed',
@@ -238,7 +246,7 @@ export function formatDroughtOutlookLine(
   const season = seasonal !== 'failed' && seasonal.kind === 'area' && isDroughtMapCurrent(seasonal, 'seasonal', nowMs) ? seasonal : null;
   if (![month, season].some((area) => area !== null && area.word !== 'No_Drought')) return '';
 
-  const monthText = month ? describeArea(`${month.month} ${month.year}`, month) : 'Monthly outlook: not available here.';
-  const seasonText = season ? describeArea(`Through ${season.validTo}`, season) : 'Seasonal outlook: not available here.';
+  const monthText = month ? describeArea('monthly', `for ${month.month} ${month.year}`, month) : 'Monthly outlook: not available here.';
+  const seasonText = season ? describeArea('seasonal', `through ${season.validTo}`, season) : 'Seasonal outlook: not available here.';
   return `**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** ${monthText} ${seasonText}`;
 }

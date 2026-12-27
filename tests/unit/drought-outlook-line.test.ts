@@ -24,8 +24,8 @@ const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 const NOW = Date.parse('2026-12-27T07:15:00Z');
 const SERVICE = { service: 'CpcDroughtOutlook' };
 const LABEL = '**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):**';
-const MONTH_TEXT = 'December 2026: drought unchanged (issued 2026-11-30).';
-const SEASON_TEXT = 'Through 2027-03-31: drought improves (issued 2026-12-17).';
+const MONTH_TEXT = 'Forecast for December 2026: drought unchanged (issued 2026-11-30).';
+const SEASON_TEXT = 'Forecast through 2027-03-31: drought improves (issued 2026-12-17).';
 const LINE = `${LABEL} ${MONTH_TEXT} ${SEASON_TEXT}`;
 
 const MONTH: MonthlyDroughtOutlook = { kind: 'area', word: 'Persistence', issued: '2026-11-30', validTo: '2026-12-31', month: 'December', year: 2026 };
@@ -116,7 +116,8 @@ describe('which points are asked for', () => {
     expect(outlook.getMonthly).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
     expect(await ask()).toBe(LINE);
-    expect(timer).toHaveBeenCalledTimes(1);
+    // One for the section and one for each map.
+    expect(timer).toHaveBeenCalledTimes(3);
   });
 
   it.each<[string, unknown]>([['null', null], ['a number', 5], ['an object', { code: 'ca' }]])(
@@ -201,8 +202,7 @@ describe('the wait', () => {
 
   it.each<[string, Answers]>([
     ['the county never answers', { county: never }],
-    ['one map never answers', { monthly: never }],
-    ['the county takes 5 s and a map never answers', { county: after(5_000, '08031'), seasonal: never }]
+    ['the county answers at the limit', { county: after(6_000, '08031') }]
   ])('%s: over at 6 s, with one line in the log', async (_name, answers) => {
     const call = track(setUp(answers).ask());
     await vi.advanceTimersByTimeAsync(5_999);
@@ -213,10 +213,62 @@ describe('the wait', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('answers that end 1 ms before the limit are shown', async () => {
-    const call = track(setUp({ county: after(3_000, '08031'), monthly: after(2_999, MONTH) }).ask());
-    await vi.advanceTimersByTimeAsync(5_999);
-    expect(call).toEqual({ text: LINE, afterMs: 5_999 });
+  it.each<[string, Answers, string, string]>([
+    ['monthly', { monthly: never }, `${LABEL} Monthly outlook: not available here. ${SEASON_TEXT}`, 'monthly'],
+    ['seasonal', { seasonal: never }, `${LABEL} ${MONTH_TEXT} Seasonal outlook: not available here.`, 'seasonal']
+  ])('a slow %s map does not hide the other one: the line comes at 5 s', async (_name, answers, line, stage) => {
+    const call = track(setUp(answers).ask());
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(call).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(call).toEqual({ text: line, afterMs: 5_000 });
+    expect(call.text).not.toMatch(/no drought/i);
+    expect(info.mock.calls).toEqual([['Drought outlook line incomplete: wait expired', { ...SERVICE, stage }]]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Answers]>([
+    ['both maps are slow', { monthly: never, seasonal: never }],
+    ['a slow map stands beside "No drought"', { monthly: never, seasonal: async () => ({ ...SEASON, word: 'No_Drought' }) as SeasonalDroughtOutlook }],
+    ['a slow map stands beside a gap', { monthly: async () => GAP, seasonal: never }]
+  ])('%s: no line at 5 s, with one line in the log', async (_name, answers) => {
+    const call = track(setUp(answers).ask());
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(call).toEqual({ text: '', afterMs: 5_000 });
+    expect(info.mock.calls).toEqual(EXPIRED);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('the moment counts from the start of the section, not from the county answer', async () => {
+    const call = track(setUp({ county: after(3_000, '08031'), monthly: never }).ask());
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(call).toEqual({ text: `${LABEL} Monthly outlook: not available here. ${SEASON_TEXT}`, afterMs: 5_000 });
+  });
+
+  it('a county that answers after 5 s: maps in hand are shown, and slower ones are still asked for', async () => {
+    const inHand = track(setUp({ county: after(5_500, '08031') }).ask());
+    const slow = setUp({ county: after(5_500, '08031'), monthly: after(100, MONTH), seasonal: after(100, SEASON) });
+    const late = track(slow.ask());
+    await vi.advanceTimersByTimeAsync(5_501);
+    expect(inHand.text).toBe(LINE);
+    expect(late.text).toBe('');
+    expect(slow.outlook.getMonthly).toHaveBeenCalledTimes(1);
+    expect(slow.outlook.getSeasonal).toHaveBeenCalledTimes(1);
+  });
+
+  it('a slow map that fails later is handled, and writes nothing here', async () => {
+    const lateFailure = (): Promise<never> => new Promise((_, reject) => { setTimeout(() => reject(new Error('late')), 9_000); });
+    const call = track(setUp({ monthly: lateFailure }).ask());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(call.text).toContain(SEASON_TEXT);
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers that end 1 ms before that moment are shown', async () => {
+    const call = track(setUp({ county: after(3_000, '08031'), monthly: after(1_999, MONTH) }).ask());
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(call).toEqual({ text: LINE, afterMs: 4_999 });
     expect(info).not.toHaveBeenCalled();
   });
 
@@ -277,7 +329,7 @@ describe('the wait', () => {
 
     const first = ask();
     await vi.advanceTimersByTimeAsync(26_000);
-    expect(first).toEqual({ text: '', afterMs: 6_000 });
+    expect(first).toEqual({ text: `${LABEL} Monthly outlook: not available here. ${SEASON_TEXT}`, afterMs: 5_000 });
     const second = ask();
     await vi.advanceTimersByTimeAsync(0);
     expect(second.text).toBe(LINE);
