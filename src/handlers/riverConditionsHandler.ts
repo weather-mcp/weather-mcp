@@ -2449,7 +2449,8 @@ function formatGaugeDetails(
       if (crestRows.length >= crestCap) break;
       const text = crestText(crest, stageUnits, flowUnits);
       if (text === null) continue;
-      if (!crest.occurredTime) continue;
+      // A time that is no text is no date, and turning it into text can throw.
+      if (typeof crest.occurredTime !== 'string') continue;
       // Luxon fills a missing date from today's, so "12" or "12:30:00" would print the
       // current year: the text must start with a year. The year is the one at the search
       // point, never the server's (a time with no offset is that zone's wall clock).

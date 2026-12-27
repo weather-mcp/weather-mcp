@@ -91,10 +91,14 @@ function block(text: string, name: string): string {
   return parts[1].split('\n---\n')[0];
 }
 
-/** Both blocks, after a check that neither gauge lost its flood category, its flood stages or its neighbour. */
-async function blocks(near: Partial<Flood>, detail: Detail): Promise<{ near: string; far: string }> {
-  const result = await run(near, detail);
+/**
+ * Both blocks, after a check that neither gauge lost its flood category, its flood stages or its neighbour, and that
+ * the whole answer is the one for the `readable` crests alone: nothing is said about an entry that was left out.
+ */
+async function blocks(recent: unknown, readable: HistoricCrest[], detail: Detail): Promise<{ near: string; far: string }> {
+  const result = await run(damaged(recent), detail);
   expect(result.isError).toBeUndefined();
+  expect(result).toEqual(await run(damaged(readable), detail));
   const both = { near: block(result.content[0].text, NEAR), far: block(result.content[0].text, FAR) };
   for (const text of [both.near, both.far]) {
     expect(text).toMatch(MAJOR_LINE);
@@ -109,24 +113,34 @@ describe('an entry of the crest list that is no object', () => {
     ['before', [null, good]],
     ['after', [good, null]]
   ])('null %s a good crest: both gauges stay, and the good crest prints', async (_where, recent) => {
-    const { near } = await blocks(damaged(recent), 'full');
+    const { near } = await blocks(recent, [good], 'full');
     expect(near.split('### Recent Historic Crests\n')[1]?.trimEnd()).toBe(GOOD_LINE);
   });
 
   it('null alone: that gauge has no crest section, and the other keeps its own', async () => {
-    const { near } = await blocks(damaged([null]), 'full');
+    const { near } = await blocks([null], [], 'full');
     expect(near).not.toContain('Historic Crests');
   });
 
   it('does not use up the limit of 3 at standard', async () => {
-    const { near } = await blocks(damaged([null, null, null, good]), 'standard');
+    const { near } = await blocks([null, null, null, good], [good], 'standard');
     expect(near.split('### Recent Historic Crests\n')[1]?.trimEnd()).toBe(GOOD_LINE);
   });
 });
 
 it('a crest list that is no list counts as no crests', async () => {
-  const { near } = await blocks(damaged({ length: 1 }), 'full');
+  const { near } = await blocks({ length: 1 }, [], 'full');
   expect(near).not.toContain('Historic Crests');
+});
+
+describe('a crest whose time is no text', () => {
+  it.each([
+    ['an object that cannot become text', { toString: null }],
+    ['a list with a date in it', ['2025-05-01']]
+  ])('%s: that crest is left out', async (_what, occurredTime) => {
+    const { near } = await blocks([{ stage: 12.34, occurredTime }, good], [good], 'full');
+    expect(near.split('### Recent Historic Crests\n')[1]?.trimEnd()).toBe(GOOD_LINE);
+  });
 });
 
 describe('the neighbouring lists', () => {

@@ -2641,7 +2641,7 @@ The highest level on record comes with that request too. When the request fails,
 absent, and no line says so. It is also absent when the Agency's own numbers contradict it, or when its date has not come yet.
 
 If NOAA returns a gauge's details with a damaged list of recent crests, the report silently skips
-entries that are not objects. If the list is missing or malformed, or no crest can be displayed, the
+entries that are not objects and crests with no readable date. If the list is missing or malformed, or no crest can be displayed, the
 crest section is absent. The gauge's flood category and any published flood stages still appear as usual.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
