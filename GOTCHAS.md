@@ -12922,6 +12922,22 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G393 — NWPS `primary` is not always the stage
+
+**Trigger:** reading an NWPS status, series point or flood level.
+
+**Rule:** name each number by its own unit (`readNwps`, `readSeriesPoint`), for the observation, the forecast and each series apart. Compare stage with stages and flow with flows. -9999 in `stage` says nothing about `flow`, and a flow level of 0 is none. "Could not be compared" is not "below action": say it at the row.
+
+**Why:** 122 of 13,049 gauges send flow first and nine mix the orders. A flow in kcfs read as feet gave a false MINOR at SKOM1 and hid the levels of AUBW1.
+
+**Verify:** `npx vitest run tests/unit/river-flow-first.test.ts tests/unit/nwps-reading.test.ts`.
+
+**Evidence:** 2026-12-26, nwps-flow-first-gauges.
+
+**Status:** active. Related: [G56], [G242], [G355].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
