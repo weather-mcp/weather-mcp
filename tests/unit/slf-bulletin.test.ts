@@ -70,6 +70,31 @@ describe('the region of a point', () => {
     expect(at(body, SHARED_EDGE)).toBeUndefined();
   });
 
+  it.each([false, true])('on a shared edge is not known when the outline of the side with a level is broken (reversed: %s)', reversed => {
+    const body = changed(TOGGENBURG_ID, row => { ring(row).pop(); });
+    if (reversed) body.features.reverse();
+    expect(at(body, SHARED_EDGE)).toBeUndefined();
+    // Any other place without a level too: the broken outline could be on its edge.
+    expect(at(body, ZURICH)).toBeUndefined();
+    expect(at(body, DAVOS)).toMatchObject({ state: 'rated', region: 'Davos' });
+  });
+
+  it.each<[string, string, string]>([
+    ['high', 'very_high', 'Eastern Swiss plateau'],
+    ['very_high', 'high', 'Toggenburg'],
+    ['high', 'high', 'the first in the list']
+  ])('on a shared edge of two with a level (%s and %s) is %s, in both orders of the list', (toggenburg, plateau, winner) => {
+    const body = recordedSlf();
+    const { properties } = rowOf(body, TOGGENBURG_ID);
+    Object.assign(rowOf(body, PLATEAU_ID).properties, { validTime: properties.validTime, dangerRatings: [{ mainValue: plateau }] });
+    properties.dangerRatings = [{ mainValue: toggenburg }];
+    for (let turn = 0; turn < 2; turn++) {
+      const first = body.features.find(({ id }) => id === TOGGENBURG_ID || id === PLATEAU_ID)?.id === PLATEAU_ID ? 'Eastern Swiss plateau' : 'Toggenburg';
+      expect(at(body, SHARED_EDGE)).toMatchObject({ state: 'rated', region: toggenburg === plateau ? first : winner });
+      body.features.reverse();
+    }
+  });
+
   it('takes a MultiPolygon, any part of it', () => {
     const body = changed(DAVOS_ID, row => {
       row.geometry = { type: 'MultiPolygon', coordinates: [[[[1, 1], [1, 2], [2, 2], [1, 1]]], row.geometry.coordinates] };
@@ -80,7 +105,11 @@ describe('the region of a point', () => {
 
 describe('a region without a level', () => {
   it('is one thing in winter and another when no region has a level', () => {
-    expect(at(recordedSlf(), ZURICH)).toEqual({ state: 'unrated', region: 'Eastern Swiss plateau' });
+    expect(at(recordedSlf(), ZURICH)).toEqual({
+      state: 'unrated',
+      region: 'Eastern Swiss plateau',
+      validities: [{ startMs: Date.parse('2026-12-27T16:00:00Z'), endMs: Date.parse('2026-12-28T16:00:00Z') }]
+    });
     expect(at(recordedSlf('august'), DAVOS)).toEqual({ state: 'noBulletin' });
     expect(at(recordedSlf('august'), CHAMONIX)).toEqual({ state: 'outside' });
   });
@@ -94,6 +123,33 @@ describe('a region without a level', () => {
     const body = changed(ZERMATT_ID, row => { delete row.properties.validTime; });
     expect(at(body, ZURICH)).toMatchObject({ state: 'unrated' });
     expect(list(body).whole).toBe(false);
+  });
+
+  it.each<[string, (properties: Record<string, unknown>) => void]>([
+    ['its problems and its times', () => undefined],
+    ['its problems', properties => { delete properties.publicationTime; delete properties.nextUpdate; }],
+    ['its time of publishing', properties => { delete properties.avalancheProblems; delete properties.nextUpdate; }],
+    ['the time of the next update', properties => { delete properties.avalancheProblems; delete properties.publicationTime; }]
+  ])('is not what an entry is that lost its level and validity and kept %s', (_name, change) => {
+    const body = changed(DAVOS_ID, ({ properties }) => {
+      delete properties.validTime;
+      delete properties.dangerRatings;
+      delete properties.bulletinID;
+      change(properties);
+    });
+    expect(at(body, DAVOS)).toBeUndefined();
+    expect(list(body).whole).toBe(false);
+  });
+
+  it.each([[{ junk: 1 }], [{ name: 5, regionID: null }], [{ name: ' ', regionID: '' }]])('is not known when its region is only %j', region => {
+    const body = changed(DAVOS_ID, row => { row.properties.regions = [region]; }, recordedSlf('august'));
+    expect(at(body, DAVOS)).toBeUndefined();
+    expect(list(body).whole).toBe(false);
+  });
+
+  it.each([[{ name: 'Davos' }], [{ regionID: 'CH-5123' }]])('needs no more of its region than %j, and may have a new field', region => {
+    const body = changed(DAVOS_ID, row => { Object.assign(row.properties, { regions: [region], stroke: '#000' }); }, recordedSlf('august'));
+    expect(at(body, DAVOS)).toEqual({ state: 'noBulletin' });
   });
 
   it.each([['missing', undefined], ['null', null], ['a list', []], ['empty', {}], ['with an empty region list', { fill: null, regions: [] }], ['with a null region', { fill: null, regions: [null] }]])(
@@ -165,6 +221,17 @@ describe('what cannot be read', () => {
     expect(at(long(10_001), DAVOS)).toBeUndefined();
   });
 
+  it('is an outline with over 10,000 positions in all its parts', () => {
+    const small: Position[] = [[1, 1], [1, 2], [2, 2], [1, 1]];
+    const parts = (count: number): SlfBody => changed(DAVOS_ID, row => {
+      const padded = [...small];
+      while (padded.length + ring(row).length < count) padded.splice(1, 0, [1, 1]);
+      row.geometry = { type: 'MultiPolygon', coordinates: [[padded], row.geometry.coordinates] };
+    });
+    expect(at(parts(10_000), DAVOS)).toMatchObject({ state: 'rated' });
+    expect(at(parts(10_001), DAVOS)).toBeUndefined();
+  });
+
   it('is what lies beyond 400 regions, for anything but a level', () => {
     const filled = (place: number): SlfBody => {
       const body = recordedSlf();
@@ -225,6 +292,11 @@ describe('the levels', () => {
     const five = of('low', 'low', 'low', 'low', 'high');
     expect(five.levels.map(({ level }) => level)).toEqual([4, 1, 1, 1]);
     expect(five.mayBeHigher).toBe(true);
+  });
+
+  it.each([50, 51, 300])('show the highest when it is number %d of the list', place => {
+    const dangerRatings = Array.from({ length: place }, (_, index) => ({ mainValue: index === place - 1 ? 'very_high' : 'low' }));
+    expect(rated(davos({ dangerRatings }))).toMatchObject({ levels: [{ level: 5 }, { level: 1 }, { level: 1 }, { level: 1 }], mayBeHigher: true });
   });
 
   it('keep "no rating" beside them, and without one it is the whole answer', () => {

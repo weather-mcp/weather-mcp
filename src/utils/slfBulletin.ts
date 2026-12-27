@@ -5,7 +5,8 @@
  * Contract data. **A region without a level is never "no danger", and a half-filled entry is never "no level".** In
  * version 5 a region without a level has no `validTime`, `dangerRatings` or `bulletinID` at all; version 4 leaves such
  * a region out, and then Zurich and a point abroad look the same. So an entry is `unrated` only when all three are
- * absent and the rest has the recorded form. Anything between that and a usable level is `unreadable`.
+ * absent, its region is named, and nothing else of a published bulletin is there. Anything between that and a usable
+ * level is `unreadable`. And a region whose outline is broken can hold any point, so then only a level is an answer.
  *
  * A region can have two levels for one day, and the first is not always the highest (12 April 2026: moderate all day,
  * considerable later). All are kept, the highest first.
@@ -32,12 +33,10 @@ export const SLF_ATTRIBUTION =
 
 /** The list had 149 regions. A longer one is cut and then counts as not whole. */
 export const SLF_MAX_REGIONS = 400;
-/** The longest outline had 215 positions. */
+/** In all parts of an outline together. The longest outline had 215 positions. */
 const MAX_POSITIONS = 10_000;
 /** Two levels at most were seen for one region. */
 const MAX_LEVELS = 4;
-/** How many entries are read to find the highest of them. */
-const MAX_RATINGS_READ = 50;
 /** Two problems at most were seen for one region. */
 const MAX_PROBLEMS = 10;
 /** The longest danger text had 651 characters. */
@@ -85,12 +84,15 @@ export interface SlfProblemText {
   comment?: string;
 }
 
-/** The entry of one region that could be read as far as its validity. */
-interface SlfPublished {
-  /** One line with no Markdown marks. */
-  region: string;
+export interface SlfValidity {
   startMs: number;
   endMs: number;
+}
+
+/** The entry of one region that could be read as far as its validity. */
+interface SlfPublished extends SlfValidity {
+  /** One line with no Markdown marks. */
+  region: string;
 }
 
 export interface SlfRated extends SlfPublished {
@@ -131,7 +133,8 @@ export interface SlfBulletinList {
 export type SlfAnswer =
   | SlfRated
   | SlfWordOnly
-  | { state: 'unrated'; region: string }
+  /** `validities`: of the entries that have one, each once. The region itself has none. Never empty. */
+  | { state: 'unrated'; region: string; validities: readonly SlfValidity[] }
   | { state: 'noBulletin' }
   | { state: 'outside' };
 
@@ -157,7 +160,7 @@ function plainName(value: unknown): string | undefined {
 
 /** GeoJSON has `lon,lat`. It is turned to `lat,lon` here and nowhere else. */
 function readRing(value: unknown): Ring | undefined {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_POSITIONS) {
+  if (!Array.isArray(value) || value.length === 0) {
     return undefined;
   }
   const ring: Array<[number, number]> = [];
@@ -180,6 +183,10 @@ function readOutline(geometry: unknown): readonly Ring[] | undefined {
   const { type, coordinates } = record(geometry);
   const polygons: unknown[] =
     type === 'Polygon' ? [coordinates] : type === 'MultiPolygon' && Array.isArray(coordinates) ? coordinates : [];
+  const rows = polygons.flatMap(polygon => (Array.isArray(polygon) ? (polygon as unknown[]) : []));
+  if (rows.reduce<number>((sum, row) => sum + (Array.isArray(row) ? row.length : 0), 0) > MAX_POSITIONS) {
+    return undefined;
+  }
   const outlines = polygons.map(polygon => (Array.isArray(polygon) && polygon.length === 1 ? readRing(polygon[0]) : undefined));
   const rings = outlines.filter((ring): ring is Ring => ring !== undefined);
   return rings.length > 0 && rings.length === outlines.length ? rings : undefined;
@@ -248,9 +255,12 @@ function readEntry(feature: SlfFeature): SlfReading {
   const region = regionName(feature.id, properties.regions);
   // A `null` is not "absent": it was never seen in these three.
   if (properties.validTime === undefined && properties.dangerRatings === undefined && properties.bulletinID === undefined) {
-    // Without the list of its region it is not the recorded form of an entry with no level, but a damaged one.
-    const named = Array.isArray(properties.regions) && Object.keys(record(properties.regions[0])).length > 0;
-    return named ? { state: 'unrated', region } : { state: 'unreadable' };
+    // The recorded form of an entry with no level names its region and has nothing of a bulletin. Another one is damaged.
+    // A field that is not known here does not count, or a new one of SLF would make every such region a failure.
+    const { name, regionID } = record(Array.isArray(properties.regions) ? properties.regions[0] : undefined);
+    const named = [name, regionID].some(text => typeof text === 'string' && text.trim() !== '');
+    const published = [properties.avalancheProblems, properties.publicationTime, properties.nextUpdate].some(field => field !== undefined);
+    return named && !published ? { state: 'unrated', region } : { state: 'unreadable' };
   }
 
   const { startTime, endTime } = record(properties.validTime);
@@ -259,12 +269,12 @@ function readEntry(feature: SlfFeature): SlfReading {
   if (startMs === undefined || endMs === undefined || endMs <= startMs || !Array.isArray(dangerRatings)) {
     return { state: 'unreadable' };
   }
-  const ratings = (dangerRatings as unknown[]).slice(0, MAX_RATINGS_READ).map(readRating);
+  const ratings = (dangerRatings as unknown[]).map(readRating);
   const found = ratings
     .filter((rating): rating is SlfLevel => rating !== undefined && 'level' in rating)
     .sort((a, b) => b.level - a.level || PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period));
   const words = ratings.filter((rating): rating is SlfWord => rating !== undefined && 'word' in rating).slice(0, MAX_LEVELS);
-  const mayBeHigher = ratings.length < dangerRatings.length || ratings.includes(undefined) || found.length > MAX_LEVELS;
+  const mayBeHigher = ratings.includes(undefined) || found.length > MAX_LEVELS;
   const validity = { region, startMs, endMs };
   if (found.length === 0) {
     return words.length > 0 && !mayBeHigher ? { state: 'wordOnly', ...validity, words } : { state: 'unreadable' };
@@ -320,8 +330,8 @@ export function bulletinAt(list: SlfBulletinList, latitude: number, longitude: n
   if (rated.length > 0) {
     return rated.reduce((best, one) => (one.levels[0].level > best.levels[0].level ? one : best));
   }
-  // In a list that was cut, the neighbour on an edge can be in the part that is gone.
-  if (list.trimmed || matches.some(({ state }) => state === 'unreadable')) {
+  // The region that holds the point, or its neighbour on an edge, can be one that was cut off or has no usable outline.
+  if (list.trimmed || list.entries.some(({ rings }) => rings === undefined) || matches.some(({ state }) => state === 'unreadable')) {
     return undefined;
   }
   const word = matches.find((reading): reading is SlfWordOnly => reading.state === 'wordOnly');
@@ -329,8 +339,15 @@ export function bulletinAt(list: SlfBulletinList, latitude: number, longitude: n
     return word;
   }
   const unrated = matches.find(({ state }) => state === 'unrated') as { state: 'unrated'; region: string } | undefined;
-  if (unrated && list.entries.some(({ reading: { state } }) => state === 'rated' || state === 'wordOnly')) {
-    return unrated;
+  const validities = new Map<string, SlfValidity>();
+  for (const { reading } of list.entries) {
+    if (reading.state === 'rated' || reading.state === 'wordOnly') {
+      const { startMs, endMs } = reading;
+      validities.set(`${startMs} ${endMs}`, { startMs, endMs });
+    }
+  }
+  if (unrated && validities.size > 0) {
+    return { ...unrated, validities: [...validities.values()] };
   }
   // Both are claims about all regions, so they need a list that was read whole.
   if (!list.whole) {

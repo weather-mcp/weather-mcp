@@ -8,7 +8,7 @@
  * and no error result, because the weather answer beside it stands.
  *
  * All levels of a day are shown, the highest first. A bulletin whose validity is over is shown with a line that says
- * so, because hiding a level would be worse. The slopes and heights stand in SLF's own sentence, in metres in every
+ * so, because hiding a level would be worse. The same line stands when there is no level, and then "in force" is not said. The slopes and heights stand in SLF's own sentence, in metres in every
  * unit setting. No word, colour or advice of this server is put to a level.
  *
  * Upstream text is one line, behind a label of ours. A list line that could open a block of its own gets a word of
@@ -24,7 +24,8 @@ import {
   type SlfLevel,
   type SlfPeriod,
   type SlfProblemText,
-  type SlfRated
+  type SlfRated,
+  type SlfValidity
 } from '../utils/slfBulletin.js';
 import { withList, type AvalancheParts } from './avalancheSection.js';
 
@@ -60,9 +61,15 @@ function swissTime(ms: number): string {
 /** "3 Considerable (3-)". */
 const levelText = ({ level, name, subLevel }: SlfLevel): string => `${level} ${name}${subLevel === undefined ? '' : ` (${subLevel})`}`;
 
-/** The line on a validity that is over or has not begun, else ''. */
-function clockLine({ startMs, endMs }: SlfRated, nowMs: number): string {
-  const state = nowMs >= endMs ? 'is no longer valid' : nowMs < startMs ? 'is not valid yet' : undefined;
+/** The line when none of the validities holds now, because all are over or have not begun; else ''. */
+function clockLine(validities: readonly SlfValidity[], nowMs: number): string {
+  const state = validities.some(({ startMs, endMs }) => nowMs >= startMs && nowMs < endMs)
+    ? undefined
+    : validities.every(({ endMs }) => nowMs >= endMs)
+      ? 'is no longer valid'
+      : validities.every(({ startMs }) => nowMs < startMs)
+        ? 'is not valid yet'
+        : 'is not valid now';
   return state === undefined ? '' : `⚠️ *By this computer's clock this bulletin ${state}. Look at SLF's page.*\n`;
 }
 
@@ -114,7 +121,7 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
     output += '*Another level for this region could not be read, so the danger may be higher.*\n';
   }
   output += `**Valid:** ${swissTime(startMs)} to ${swissTime(endMs)} Swiss time\n`;
-  output += clockLine(answer, nowMs);
+  output += clockLine([answer], nowMs);
   if (detail !== 'summary') {
     output = withList(output, 'Avalanche problems', 'Problem', { items: problems.items.map(problemLine), leftOut: problems.leftOut });
     output += descriptions(problems.items);
@@ -125,7 +132,7 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
 
 function topLine(answer: SlfRated, nowMs: number): string {
   const levels = answer.levels.map(level => `${levelText(level)} ${PERIOD_TEXT[level.period]}`).join(', ');
-  const note = clockLine(answer, nowMs) === '' ? '' : ' (see the note below)';
+  const note = clockLine([answer], nowMs) === '' ? '' : ' (see the note below)';
   return `**Avalanche danger (SLF), ${answer.region}:** ${levels}, valid until ${swissTime(answer.endMs)} Swiss time${note}. Details below.\n\n`;
 }
 
@@ -137,10 +144,15 @@ function reasonOf(error: unknown): SlfFailureReason {
   return error instanceof SectionWaitExpiredError ? 'timed out' : 'not available';
 }
 
-function otherSection(answer: Exclude<SlfAnswer, SlfRated>): string {
+function otherSection(answer: Exclude<SlfAnswer, SlfRated>, nowMs: number): string {
   switch (answer.state) {
-    case 'unrated':
-      return `ℹ️ **SLF's bulletin in force has no avalanche danger level for ${answer.region}.** This does not mean that there is no danger. ${NO_ALL_CLEAR}\n\n`;
+    case 'unrated': {
+      const clock = clockLine(answer.validities, nowMs);
+      return (
+        `ℹ️ **SLF's bulletin${clock === '' ? ' in force' : ''} has no avalanche danger level for ${answer.region}.** ` +
+        `This does not mean that there is no danger. ${NO_ALL_CLEAR}\n\n${clock === '' ? '' : `${clock}\n`}`
+      );
+    }
     case 'noBulletin':
       return (
         'ℹ️ **SLF has no avalanche bulletin in force now.** In winter it publishes one every day; from early summer until autumn only ' +
@@ -149,8 +161,9 @@ function otherSection(answer: Exclude<SlfAnswer, SlfRated>): string {
     case 'outside':
       return `ℹ️ **This point is outside all of SLF's warning regions, so there is no level for it.** ${NO_ALL_CLEAR}\n\n`;
     case 'wordOnly': {
+      const clock = clockLine([answer], nowMs);
       const said = [...new Set(answer.words.map(({ word }) => `"${word}"`))].join(' and ');
-      return `ℹ️ **SLF gives no avalanche danger level for ${answer.region}: its entry says ${said}.** ${NO_ALL_CLEAR}\n\n`;
+      return `ℹ️ **SLF gives no avalanche danger level for ${answer.region}: its entry says ${said}.** ${NO_ALL_CLEAR}\n\n${clock === '' ? '' : `${clock}\n`}`;
     }
   }
 }
@@ -181,5 +194,5 @@ export function slfParts(
         allClear: 'rated',
         unreadText: UNREAD_TEXT
       }
-    : { topLine: '', section: HEADING + otherSection(answer), footer: FOOTER, allClear: 'keep', unreadText: UNREAD_TEXT };
+    : { topLine: '', section: HEADING + otherSection(answer, nowMs), footer: FOOTER, allClear: 'keep', unreadText: UNREAD_TEXT };
 }

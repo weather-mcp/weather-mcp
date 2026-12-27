@@ -152,6 +152,32 @@ describe('every other state', () => {
     }
   });
 
+  it.each(DETAILS)('without a level says when the bulletin is over or has not begun, at %s', detail => {
+    const at = (value: SlfAnswer, time: string) => parts(value, detail, Date.parse(time));
+    const over = "⚠️ *By this computer's clock this bulletin is no longer valid. Look at SLF's page.*\n\n";
+    const early = "⚠️ *By this computer's clock this bulletin is not valid yet. Look at SLF's page.*\n\n";
+    const here = answer(recordedSlf(), ZURICH);
+    const plain = "ℹ️ **SLF's bulletin has no avalanche danger level for Eastern Swiss plateau.** This does not mean that there is no danger. ";
+    const snow = 'ℹ️ **SLF gives no avalanche danger level for Davos: its entry says "no snow".** ';
+    for (const [time, line] of [['2026-12-28T16:00:00Z', over], ['2026-12-27T15:59:59Z', early]]) {
+      expect(at(here, time)).toMatchObject({ topLine: '', section: HEAD + plain + noAllClear + line, allClear: 'keep' });
+      expect(at(word('no_snow'), time)).toMatchObject({ topLine: '', section: HEAD + snow + noAllClear + line, allClear: 'keep' });
+    }
+    for (const time of ['2026-12-28T15:59:59Z', '2026-12-27T16:00:00Z']) {
+      expect(at(here, time).section).toContain("SLF's bulletin in force has no");
+      expect(at(here, time).section + at(word('no_snow'), time).section).not.toContain('⚠️');
+    }
+  });
+
+  it('without a level is in force while one region has a valid bulletin, and between two it is not', () => {
+    const body = changed({ validTime: { startTime: '2026-12-29T16:00:00Z', endTime: '2026-12-30T16:00:00Z' } });
+    const at = (time: string) => parts(answer(body, ZURICH), 'standard', Date.parse(time)).section;
+    expect(at('2026-12-28T12:00:00Z')).toContain('bulletin in force has no');
+    expect(at('2026-12-30T12:00:00Z')).toContain('bulletin in force has no');
+    expect(at('2026-12-29T12:00:00Z')).toContain("⚠️ *By this computer's clock this bulletin is not valid now. Look at SLF's page.*\n\n");
+    expect(at('2026-12-29T12:00:00Z')).not.toContain('in force');
+  });
+
   it.each<[string, unknown, string]>([
     ['the service', new SlfBulletinError('too large'), 'too large'],
     ['the wait', new SectionWaitExpiredError(), 'timed out'],
