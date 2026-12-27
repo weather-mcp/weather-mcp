@@ -67,6 +67,8 @@ const SMALL_FLOW_CMS = 0.005;
 /** Square miles in one square kilometre. */
 const SQUARE_MILES_PER_KM2 = 0.386102;
 const MINUTE_MS = 60_000;
+/** Whole numbers with a thousands comma, whatever the computer's language (G334). */
+const WHOLE_NUMBER = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 // ---------------------------------------------------------------------------
 // Types
@@ -298,7 +300,7 @@ function flowText(cms: number, prefs: UnitPreferences): string {
 /** One decimal below 100, whole numbers from there, chosen by what is printed. */
 function areaNumber(area: number): string {
   const oneDecimal = area.toFixed(1);
-  return Number(oneDecimal) < 100 ? oneDecimal : Math.round(area).toLocaleString('en-US');
+  return Number(oneDecimal) < 100 ? oneDecimal : WHOLE_NUMBER.format(area);
 }
 
 function basinLine({ basin, basinKm2 }: SmhiFlowReading, prefs: UnitPreferences): string | null {
