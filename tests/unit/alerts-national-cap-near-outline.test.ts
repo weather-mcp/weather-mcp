@@ -54,6 +54,8 @@ const HEADING = '**Drawn beside your point, within 5 km, not over it:**\n\n';
 const ONE_NEAR = '⚠️ **1 active warning drawn within 5 km of your location, not over it**\n\n';
 const manyNear = (count: number): string =>
   `⚠️ **${count} active warnings drawn within 5 km of your location, none over it**\n\n`;
+const ALSO_NEAR = '⚠️ *1 more warning is drawn within 5 km of this point, listed below.*\n\n';
+const alsoNear = (count: number): string => `⚠️ *${count} more warnings are drawn within 5 km of this point, listed below.*\n\n`;
 const NAMING = '**Also in force, naming Tierra del Fuego but not drawn over this point:**\n\n';
 const HINT_FEED = '*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n';
 const HINT_LIST = '*Showing standard detail. Use detail="full" to list up to 25 warnings and to add any web link.*\n\n';
@@ -303,7 +305,9 @@ describe('beside the other blocks', () => {
     const without = await ask('nz', POINT, [...matched, ...country]);
     expect(without).toContain('*…and 5 more warnings, mostly Severe. Use detail="full" to see more.*\n\n' + HINT_FEED);
     expect(await ask('nz', POINT, [...near(3), ...matched, ...country])).toBe(
-      without.replace(HINT_FEED, HEADING + nearBlocks(3) + HINT_FEED)
+      without
+        .replace('matched to your location**\n\n', `matched to your location**\n\n${alsoNear(3)}`)
+        .replace(HINT_FEED, HEADING + nearBlocks(3) + HINT_FEED)
     );
   });
 
@@ -330,6 +334,28 @@ describe('beside the other blocks', () => {
     expect(await ask('nz', POINT, near(26), 'summary')).toContain('**Drawn within 5 km, not over your point:** Severe: 26\n');
   });
 
+  it('beside a matched warning, a line under the headline names it; summary has the count already', async () => {
+    const list = [...near(1), ...matched.slice(0, 1)];
+    expect(await ask('nz', POINT, list)).toBe(
+      NZ_HEAD +
+        '⚠️ **1 active warning matched to your location**\n\n' +
+        ALSO_NEAR +
+        block('Over 0') +
+        HEADING +
+        nearBlocks(1) +
+        HINT_FEED +
+        NZ_FOOTER
+    );
+    expect(await ask('nz', POINT, list, 'full')).toContain(ALSO_NEAR);
+    expect(await ask('nz', POINT, list, 'summary')).toBe(
+      NZ_HEAD +
+        '⚠️ **1 active warning matched to your location**\n\n' +
+        '**Matched to your location:** Severe: 1\n\n**Drawn within 5 km, not over your point:** Severe: 1\n' +
+        '\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n' +
+        NZ_FOOTER
+    );
+  });
+
   it('the most severe first', async () => {
     const text = await ask('nz', POINT, [
       { event: 'Rain', severity: 'Moderate', rings: [southOf(POINT, 1)] },
@@ -340,9 +366,10 @@ describe('beside the other blocks', () => {
     );
   });
 
-  it('with a country-level warning and none matched there is no headline', async () => {
+  it('with a country-level warning and none matched, a line at the top names it', async () => {
     expect(await ask('nz', POINT, [...near(1), ...country.slice(0, 1)])).toBe(
       NZ_HEAD +
+        ALSO_NEAR +
         '**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n' +
         block('Country 0') +
         HEADING +

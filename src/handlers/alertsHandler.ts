@@ -2654,6 +2654,10 @@ async function handleNationalCapAlerts(
         ? `⚠️ **${near.length} active warnings drawn within ${NEAR_OUTLINE_KM} km of your location, none over it**\n\n`
         : `⚠️ **1 active warning drawn within ${NEAR_OUTLINE_KM} km of your location, not over it**\n\n`;
     }
+    if (near.length > 0 && matched.length + countryLevel.length > 0 && detail !== 'summary') {
+      // The near block stands last, so the top names it where the headline does not. "summary" has its count.
+      output += `⚠️ *${near.length} more warning${near.length > 1 ? 's are' : ' is'} drawn within ${NEAR_OUTLINE_KM} km of this point, listed below.*\n\n`;
+    }
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
