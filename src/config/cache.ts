@@ -488,6 +488,9 @@ export const CacheConfig = {
     // included. Most stations are published 25 minutes to an hour late. Ages are computed at read time; a
     // failure is never written.
     hubeauReadings: 10 * MINUTE,
+    // SMHI river flow (Sweden): the parsed national file of the last hour under one key. SMHI's own max-age is
+    // 10 minutes. Age and selection are computed at read time; a failure is never written.
+    smhiFlow: 10 * MINUTE,
     // Australian wave buoys (IMOS/AODN): the national last-7-hours rows under one key. The feed refreshes
     // hourly. Age and selection are computed at read time; a failure is never written.
     imosWaveBuoys: 15 * MINUTE,

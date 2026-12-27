@@ -527,6 +527,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'openmeteo.ts', state: 'partial' },
   { file: 'rainviewer.ts', state: 'none' },
   { file: 'smhi.ts', state: 'none' },
+  { file: 'smhiHydro.ts', state: 'none' },
   { file: 'smokeForecast.ts', state: 'none' },
   { file: 'snotel.ts', state: 'none' },
   { file: 'spc.ts', state: 'none' },
