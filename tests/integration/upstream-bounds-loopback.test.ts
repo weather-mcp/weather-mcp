@@ -22,6 +22,7 @@ import { EffisService } from '../../src/services/effis.js';
 import { PegelonlineService } from '../../src/services/pegelonline.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
+import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
@@ -49,7 +50,7 @@ type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-over
 /** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
 type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | ShortListMode | SwissFeedMode;
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | 'cpc-drought-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -217,7 +218,7 @@ beforeAll(async () => {
       res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
-    const size = mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' || mode === 'cpc-drought-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -538,6 +539,25 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'Austrian station list returned status 301');
+  });
+
+  it.each(['monthly', 'seasonal'] as const)('(cpc drought) the %s drought outlook: a body one byte over the cap is refused, once', async (map) => {
+    mode = 'cpc-drought-oversize';
+    const service = new CpcDroughtOutlookService({ baseUrl: origin.url });
+    const error = await rejection(map === 'monthly' ? service.getMonthly(39.74, -104.99) : service.getSeasonal(39.74, -104.99));
+    expect(error.message).toBe(`NOAA ${map} drought outlook response too large`);
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, `NOAA ${map} drought outlook response too large`);
+  });
+
+  it.each(['monthly', 'seasonal'] as const)('(cpc drought) the %s drought outlook: a 301 is not followed', async (map) => {
+    mode = 'redirect';
+    const service = new CpcDroughtOutlookService({ baseUrl: origin.url });
+    const error = await rejection(map === 'monthly' ? service.getMonthly(39.74, -104.99) : service.getSeasonal(39.74, -104.99));
+    expect(error.message).toBe(`NOAA ${map} drought outlook returned status 301`);
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, `NOAA ${map} drought outlook returned status 301`);
   });
 
   it('(u) MET Malaysia rejects a body one byte over its cap, once', async () => {

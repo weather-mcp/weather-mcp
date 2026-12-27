@@ -80,7 +80,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA National Hurricane Center', ['nhc.ts'], ['www.nhc.noaa.gov']),
   entry(
     'NOAA Climate Prediction Center and NWS map services',
-    ['cpc.ts', 'cpcOutlook.ts', 'smokeForecast.ts'],
+    ['cpc.ts', 'cpcDroughtOutlook.ts', 'cpcOutlook.ts', 'smokeForecast.ts'],
     ['www.cpc.ncep.noaa.gov', 'mapservices.weather.noaa.gov']
   ),
   entry('US Drought Monitor', ['usdm.ts'], ['usdmdataservices.unl.edu']),

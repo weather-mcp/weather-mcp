@@ -32,6 +32,7 @@ import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
+import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
 import { SnotelService } from '../../src/services/snotel.js';
@@ -324,6 +325,20 @@ const SITES: Site[] = [
     make: () => new LandslideWarningsService(),
     call: s => (s as LandslideWarningsService).getDocument({ identifier: ID.orange }),
     body: () => landslideXml('584701')
+  },
+  {
+    name: 'cpc-drought-outlook getMonthly',
+    message: 'NOAA monthly drought outlook request timed out',
+    make: () => new CpcDroughtOutlookService(),
+    call: s => (s as CpcDroughtOutlookService).getMonthly(39.74, -104.99),
+    body: () => ({ features: [{ attributes: { outlook: 'Persistence', fcst_date: '11/30/2026', target: 'Dec 2026' } }] })
+  },
+  {
+    name: 'cpc-drought-outlook getSeasonal',
+    message: 'NOAA seasonal drought outlook request timed out',
+    make: () => new CpcDroughtOutlookService(),
+    call: s => (s as CpcDroughtOutlookService).getSeasonal(39.74, -104.99),
+    body: () => ({ features: [{ attributes: { outlook: 'Improvement', fcst_date: '12/17/2026', target: 'March 31' } }] })
   }
 ];
 
