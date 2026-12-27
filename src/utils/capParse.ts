@@ -1917,6 +1917,14 @@ function lifecycleOnlyCancel(
 }
 
 /**
+ * Whether a block has a circle, which is not matched, or a polygon that cannot be read (`''`, also of an empty
+ * element). `hasInfoContent` calls such a block empty, because it says nothing that can be shown.
+ */
+function holdsUnreadShape(block: CapAlertInfo): boolean {
+  return (block.area ?? []).some(({ polygon = [], circle }) => circle !== undefined || polygon.includes(''));
+}
+
+/**
  * Flatten a parsed CAP document to a single-language-variant warning.
  * Returns `undefined` when there is no identifier, or no info block and it is not
  * an info-less `Cancel` (`lifecycleOnlyCancel`) — a
@@ -1945,7 +1953,8 @@ function lifecycleOnlyCancel(
  * list, stays as published.
  *
  * A further block with content in the language of the chosen one goes into `otherBlocks`. It is counted
- * and never shown (`countOtherCapBlocks`).
+ * and never shown (`countOtherCapBlocks`). With `polygonSource: 'inline'` a block that holds only a circle or
+ * a polygon that cannot be read goes there too (`holdsUnreadShape`): it can be over the point.
  *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
  * with one exception handled here: an inline document of which a `<polygon>`
@@ -2009,7 +2018,7 @@ export function flattenCapAlert(
   };
 
   const otherBlocks: CapOtherBlock[] = otherInfoBlocks(doc.info ?? [], info)
-    .filter(hasInfoContent)
+    .filter(block => hasInfoContent(block) || (feed.polygonSource === 'inline' && holdsUnreadShape(block)))
     .map(({ expires, responseType }) => ({ expires, responseType }));
   if (skippedEmpty) {
     otherBlocks.push(SKIPPED_EMPTY_BLOCK);

@@ -168,6 +168,16 @@ describe('a warning drawn far from Jakarta', () => {
     expect((await read('id', document)).unavailableCount).toBe(1);
     expect(await ask('id', JAKARTA, document)).not.toContain('✅');
   });
+
+  it.each([
+    ['a circle', `<area>${CIRCLE}</area>`, 1],
+    ['a polygon with an attribute', `<area>${ATTRIBUTED}</area>`, 1],
+    ['an empty area', '<area/>', 0]
+  ])('and a second English text that holds only %s', async (_name, areas, count) => {
+    const document = alert(info(area(FAR)), `<info><language>en</language>${areas}</info>`);
+    expect((await read('id', document)).unavailableCount).toBe(count);
+    expect((await ask('id', JAKARTA, document)).includes('✅')).toBe(count === 0);
+  });
 });
 
 describe('a warning with no polygon that can be read', () => {
@@ -219,6 +229,20 @@ describe('Ushuaia, with an SMN warning that names Tierra del Fuego and draws ano
     expect(text).toContain(LOST);
     expect(text).toContain(COUNTRY_LEVEL);
     expect(text.split(PLACE)).toHaveLength(2);
+  });
+
+  it.each([
+    ['a circle, and no word of Tierra del Fuego', (xml: string) =>
+      xml.replaceAll('Tierra del Fuego', 'Chubut').replace('</polygon>', '</polygon><circle>-43,-72 5</circle>')],
+    ['no polygon at all', (xml: string) => xml.replace(/<polygon>[^<]*<\/polygon>/g, '')]
+  ])('gives the description only at full with %s', async (_name, change) => {
+    vi.setSystemTime(new Date('2026-12-23T01:00:00Z'));
+    const document = change(RECORDED);
+    const part = 'El sur de Santa Cruz y';
+    const standard = await ask('ar', USHUAIA, document);
+    expect(standard).toContain(COUNTRY_LEVEL);
+    expect(standard).not.toContain(part);
+    expect(await ask('ar', USHUAIA, document, 'full')).toContain(part);
   });
 
   it('does not add the description where no place is named', async () => {
