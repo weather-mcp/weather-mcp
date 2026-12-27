@@ -12,6 +12,8 @@ This server has two commands. `weather-mcp` runs as a local process and speaks s
 
 For chat apps and editors, see [CLIENT_SETUP.md](./CLIENT_SETUP.md).
 
+The LangChain code and the bridge command on this page were run against this server. The steps inside Home Assistant and n8n follow those products' documentation and have not been tried here, so [tell us](https://github.com/weather-mcp/weather-mcp/issues) if one is wrong.
+
 > **This is not an official warning service.** Do not use it as the only trigger for a safety alarm. A missing banner or section is never an all-clear.
 
 ---
