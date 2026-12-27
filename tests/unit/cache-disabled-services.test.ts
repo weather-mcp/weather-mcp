@@ -390,3 +390,44 @@ describe('MetnoService holds an answer for 3 hours or until Expires with CACHE_E
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * The third exception for MET Norway's terms: the radar nowcast is held until its `Expires`, 15 minutes at most,
+ * and no longer, with caching off too.
+ */
+describe('MetnoNowcastService holds an answer until Expires with CACHE_ENABLED=false', () => {
+  const NOW = Date.parse('2026-12-27T18:08:59Z');
+  const MIN = 60_000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('one request before Expires and a plain one after it', async () => {
+    await withCacheEnabled('false');
+    const { MetnoNowcastService } = await import('../../src/services/metnoNowcast.js');
+    const service = new MetnoNowcastService();
+    vi.useFakeTimers({ now: NOW });
+    mockGet.mockImplementation(() =>
+      Promise.resolve({
+        status: 200,
+        data: { properties: { meta: { radar_coverage: 'no coverage' } } },
+        headers: {
+          date: new Date(NOW).toUTCString(),
+          expires: new Date(NOW + 5 * MIN).toUTCString(),
+          'last-modified': new Date(NOW).toUTCString()
+        }
+      })
+    );
+    const ask = () => service.getNowcast(59.9139, 10.7522);
+    await ask();
+    vi.setSystemTime(NOW + 5 * MIN - 1);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(NOW + 5 * MIN);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(calls()[1]![1]?.headers).toBeUndefined();
+  });
+});

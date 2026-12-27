@@ -27,6 +27,7 @@ import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
+import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
@@ -257,6 +258,13 @@ const SITES: Site[] = [
     make: () => new MetAlertsService(),
     call: s => (s as MetAlertsService).getWarnings(),
     body: () => ({ features: [] })
+  },
+  {
+    name: 'metno-nowcast getNowcast',
+    message: 'MET Norway radar nowcast request timed out',
+    make: () => new MetnoNowcastService(),
+    call: s => (s as MetnoNowcastService).getNowcast(59.9139, 10.7522),
+    body: () => json('metno-nowcast/oslo-dry.json')
   },
   {
     name: 'met-malaysia getDistrictForecasts',

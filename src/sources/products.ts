@@ -513,6 +513,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'meteoalarm.ts', state: 'none' },
   { file: 'meteoSwiss.ts', state: 'none' },
   { file: 'metno.ts', state: 'none' },
+  { file: 'metnoNowcast.ts', state: 'none' },
   { file: 'nationalCap.ts', state: 'partial' },
   { file: 'ncei.ts', state: 'none' },
   { file: 'ndbc.ts', state: 'none' },

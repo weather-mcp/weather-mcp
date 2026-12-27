@@ -373,6 +373,15 @@ export const CacheConfig = {
     metAlertsFreshMax: 30 * MINUTE,
     metAlerts: 1 * HOUR,
 
+    // MET Norway's radar nowcast for one 4 dp point (Norway, Sweden, Finland, Denmark). It is fresh
+    // until its `Expires`, about 3 minutes after it was made: `metnoNowcastDefault` when that header is
+    // missing or not usable, `metnoNowcastFreshMax` at most, with CACHE_ENABLED=false too (its terms).
+    // `metnoNowcast` is how long it is kept so that `If-Modified-Since` has a series to renew. Ended steps
+    // and the age are tested on each call; a failure is never written, and an old series never answers one.
+    metnoNowcastDefault: 3 * MINUTE,
+    metnoNowcastFreshMax: 15 * MINUTE,
+    metnoNowcast: 30 * MINUTE,
+
     // NVE's avalanche regions with their outlines (Norway and Svalbard), the
     // whole parsed list under one key. An outline or a region's type can change
     // between winters. A list with an entry that could not be read is never

@@ -71,8 +71,8 @@ import { isAxiosLikeError, mapRequestFailure, type FixedFailureTexts } from '../
 const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
 
 /**
- * Descriptive User-Agent for this service and `metAlerts.ts` only, per the METAR precedent — does
- * not touch the shared `getUserAgent()`.
+ * Descriptive User-Agent for this service, `metAlerts.ts` and `metnoNowcast.ts` only, per the METAR
+ * precedent — does not touch the shared `getUserAgent()`.
  *
  * met.no's ToS: *"All requests must (if possible) include an identifying User
  * Agent-string (UA) in the request where we can find contact information. If we
@@ -394,6 +394,6 @@ export class MetnoService {
  * also already this handler's display precision — `formatOpenMeteoForecast`
  * renders `latitude.toFixed(4)` — so nothing about the rendered location moves.
  */
-function roundCoordinate(value: number): number {
+export function roundCoordinate(value: number): number {
   return Number(value.toFixed(METNO_COORDINATE_DECIMALS));
 }
