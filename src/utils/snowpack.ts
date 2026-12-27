@@ -52,6 +52,8 @@ export interface SnotelSiteData {
   /** Latest SNWD (inches) with a finite value. */
   depth: { date: string; value: number } | undefined;
   medianPeak: { month: number; day: number; value: number } | undefined;
+  /** The median date on which the snow water at the site reaches its end; a young site has none. */
+  medianMeltout?: { month: number; day: number };
   /** Any WTEQ or SNWD element whose `storedUnitCode` is not `in`. */
   unknownUnit: boolean;
 }
@@ -251,9 +253,8 @@ function readValues(el: SnotelDataElement): SnotelValue[] {
   return values;
 }
 
-function readMedianPeak(p: SnotelMedianPeak | null | undefined): SnotelSiteData['medianPeak'] {
-  if (typeof p !== 'object' || p === null) return undefined;
-  const { month, day, value } = p as SnotelMedianPeak;
+/** A date of any year: whole numbers that the calendar has, or undefined. */
+function readMonthDay(month: unknown, day: unknown): { month: number; day: number } | undefined {
   if (
     isFiniteNumber(month) &&
     Number.isInteger(month) &&
@@ -262,14 +263,18 @@ function readMedianPeak(p: SnotelMedianPeak | null | undefined): SnotelSiteData[
     isFiniteNumber(day) &&
     Number.isInteger(day) &&
     day >= 1 &&
-    // A leap-year round trip refuses an impossible peak date such as Feb 31 (Feb 29 stays valid).
-    new Date(Date.UTC(2000, month - 1, day)).getUTCDate() === day &&
-    isFiniteNumber(value) &&
-    value >= 0
+    // A leap-year round trip refuses an impossible date such as Feb 31 (Feb 29 stays valid).
+    new Date(Date.UTC(2000, month - 1, day)).getUTCDate() === day
   ) {
-    return { month, day, value };
+    return { month, day };
   }
   return undefined;
+}
+
+function readMedianPeak(p: SnotelMedianPeak | null | undefined): SnotelSiteData['medianPeak'] {
+  if (typeof p !== 'object' || p === null) return undefined;
+  const date = readMonthDay(p.month, p.day);
+  return date !== undefined && isFiniteNumber(p.value) && p.value >= 0 ? { ...date, value: p.value } : undefined;
 }
 
 /** `undefined` means no data for the triplet (`[]` or an entry that is absent). */
@@ -289,6 +294,7 @@ export function parseSnotelData(body: unknown, triplet: string): SnotelSiteData 
   let swe: SnotelReading | undefined;
   let depth: SnotelSiteData['depth'];
   let medianPeak: SnotelSiteData['medianPeak'];
+  let medianMeltout: SnotelSiteData['medianMeltout'];
   let unknownUnit = false;
 
   for (const el of elements ?? []) {
@@ -304,11 +310,13 @@ export function parseSnotelData(body: unknown, triplet: string): SnotelSiteData 
     if (code === 'WTEQ') {
       if (latest !== undefined) swe = latest;
       medianPeak = readMedianPeak(el.timingCentralTendencies?.medianPeak);
+      const meltout = el.timingCentralTendencies?.medianMeltout;
+      medianMeltout = readMonthDay(meltout?.month, meltout?.day);
     } else if (latest !== undefined) {
       depth = { date: latest.date, value: latest.value };
     }
   }
-  return { swe, depth, medianPeak, unknownUnit };
+  return { swe, depth, medianPeak, medianMeltout, unknownUnit };
 }
 
 /** Reads the raw published values: a summer day with both 0, or a young site at 0 with no median, renders nothing. */
@@ -392,11 +400,17 @@ export function formatSnowpackSection(
     '',
     `**${oneLine(station.name, NAME_MAX_CHARS)} SNOTEL** (${elevationText(station.elevationFt, prefs)}, ${distance} ${compassPoint(bearingDeg)}) — snow water equivalent ${sweShown} on ${monthDay(swe.date)}, ${pct}${depthClause}.`
   ];
+  const season: string[] = [];
   if (data.medianPeak !== undefined) {
     const p = data.medianPeak;
     const peakShown = sweText(p.value, prefs);
-    if (peakShown !== null) lines.push(`Median peak ${peakShown} around ${MONTHS[p.month - 1]} ${p.day}.`);
+    if (peakShown !== null) season.push(`Median peak ${peakShown} around ${MONTHS[p.month - 1]} ${p.day}.`);
   }
+  if (data.medianMeltout !== undefined) {
+    const m = data.medianMeltout;
+    season.push(`Snow usually gone by about ${MONTHS[m.month - 1]} ${m.day}.`);
+  }
+  if (season.length > 0) lines.push(season.join(' '));
   lines.push(
     '*Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*',
     '*Source: USDA NRCS SNOTEL*'
