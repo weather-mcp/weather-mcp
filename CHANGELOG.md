@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.126.0] - 2026-12-27
+
 ### Fixed
 
 - **A summary keeps the warnings when another source hangs.** `get_weather_summary` asked its sources one after another within one time limit. When the forecast source accepted a request and never answered, too little time was left for the sections after it, and official warnings could read "unavailable" although their source was working. This hit places with a slow warning list, such as Germany. The sections now run at the same time. If the warnings, or a part of them, cannot be read at first, they are asked again later in the same call, so many short outages no longer hide them. This costs time when a warning source has a fault: a source that stops answering for only a second or more can make the summary take about 30 seconds, and one that never answers up to 55 seconds. In rare cases a warning is still not read, for example when its source is down at each try. The answer then says that warnings are missing or unavailable. A normal answer has the same text and comes slightly sooner.
@@ -5303,7 +5305,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...HEAD
+[1.126.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...v1.126.0
 [1.125.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...v1.125.0
 [1.124.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...v1.124.0
 [1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
