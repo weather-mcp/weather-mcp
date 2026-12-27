@@ -84,6 +84,7 @@ import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { EcccAqhiService } from '../services/ecccAqhi.js';
 import { PegelonlineService } from '../services/pegelonline.js';
 import { HubeauService } from '../services/hubeau.js';
+import { SmhiHydroService } from '../services/smhiHydro.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -200,6 +201,12 @@ const pegelonlineService = new PegelonlineService();
  * No API key required - Licence Ouverte (Etalab), keyless
  */
 const hubeauService = new HubeauService();
+
+/**
+ * Initialize the SMHI hydrology service for the measured river flow in Sweden in get_river_conditions.
+ * No API key required - CC BY 4.0, keyless
+ */
+const smhiHydroService = new SmhiHydroService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1321,7 +1328,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService, smhiHydroService)
             );
 
           case 'get_wildfire_info':

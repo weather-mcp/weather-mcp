@@ -21,6 +21,7 @@ import { buildSingaporeSection } from '../../src/handlers/singaporeSection.js';
 import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { fetchSmokeForecast } from '../../src/handlers/smokeSection.js';
 import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
+import { buildSwedishFlowSection } from '../../src/handlers/swedishFlowSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
 import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
@@ -62,6 +63,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildGermanGaugeSection({ getStationsNear: read } as never, undefined, 50.94, 6.96, 'de', prefs, 'standard')],
   ['french gauges', 'French river gauge section', 'HubEau', 1, read =>
     buildFrenchGaugeSection({ getStationsNear: read } as never, undefined, 48.85, 2.35, 'fr', prefs, 'standard')],
+  ['swedish river flow', 'Swedish river flow section', 'SmhiHydro', 1, read =>
+    buildSwedishFlowSection({ getLatestFlow: read } as never, undefined, 56.0294, 14.1567, 'se', prefs, 'standard')],
   ['singapore air', 'Singapore air quality section', 'NEA', 2, read =>
     buildSingaporeAirSection({ getPsi: read, getPm25: read }, undefined, 1.35, 103.82, 'sg', prefs)],
   ['singapore', 'Singapore readings section', 'NEA', 4, read =>

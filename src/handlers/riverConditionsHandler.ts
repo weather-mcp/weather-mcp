@@ -92,7 +92,10 @@ import {
 import type { PegelonlineService } from '../services/pegelonline.js';
 import { buildGermanGaugeSection } from './germanGaugeSection.js';
 import type { HubeauService } from '../services/hubeau.js';
+import type { SmhiHydroService } from '../services/smhiHydro.js';
 import { fetchFrenchGaugeSection, frenchGaugeSectionText, type FrenchGaugeParts } from './frenchGaugeSection.js';
+import { fetchSwedishFlowSection, swedishFlowSectionText } from './swedishFlowSection.js';
+import type { SmhiFlowStation } from '../utils/smhiFlow.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -324,12 +327,17 @@ type RenderOutcome = { text: string; failed: boolean };
  * point with no federal waterway near costs no lookup. It never rejects: a failed model
  * still fails the call, and a failed section leaves the model answer unchanged.
  *
- * **The French gauge section is a supplement too,** below the German one, on `auto` only (`hubeauService`, the
- * last parameter; without it nothing changes). Unlike the German one it needs the country before it asks for
+ * **The French gauge section is a supplement too,** below the German one, on `auto` only (`hubeauService`;
+ * without it nothing changes). Unlike the German one it needs the country before it asks for
  * gauges, so a point in a French box with no known country costs one lookup and a point outside France sends
  * nothing to Hub'Eau. The Great Britain box holds Dieppe and Calais: a country that arm resolved is handed on,
  * and after a failed lookup, or one that found no country, the section does not start. Its data are fetched beside
  * the model request and its text is made after the last wait, with one clock (G385).
+ *
+ * **The Swedish flow section is the same kind of supplement,** last, on `auto` only (`smhiHydroService`, the last
+ * parameter; without it nothing changes). It reads one national file, with no coordinate, before it asks for a
+ * country, so a point with no known country and no station in reach costs no lookup. Each section needs its own
+ * country, so no answer has two.
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -341,7 +349,8 @@ export async function handleGetRiverConditions(
   eaService?: EnvironmentAgencyService,
   ecccService?: EcccHydrometricService,
   pegelService?: PegelonlineService,
-  hubeauService?: HubeauService
+  hubeauService?: HubeauService,
+  smhiHydroService?: SmhiHydroService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -445,8 +454,9 @@ export async function handleGetRiverConditions(
     // `requestedSource`, not `route`: a forced `openmeteo` reaches this branch too.
     let germanGauges: Promise<string> | undefined;
     let frenchGauges: Promise<FrenchGaugeParts | null> | undefined;
+    let swedishFlow: Promise<SmhiFlowStation[] | null> | undefined;
     let sectionPrefs: UnitPreferences | undefined;
-    if (requestedSource === 'auto' && openMeteoService && (pegelService || hubeauService)) {
+    if (requestedSource === 'auto' && openMeteoService && (pegelService || hubeauService || smhiHydroService)) {
       // The renderer's own checks, in its order, so a call it is about to refuse
       // starts no gauge request and throws the same error.
       const forecastDays = (args as RiverConditionsArgs)?.forecast_days;
@@ -454,7 +464,7 @@ export async function handleGetRiverConditions(
         validatePositiveInteger(forecastDays, 'forecast_days', 1, 210);
       }
       sectionPrefs = resolveUnitPreferences(args as UnitArgs);
-      // Neither rejects, so both may be left unawaited when the model rejects below.
+      // None rejects, so all may be left unawaited when the model rejects below.
       if (pegelService) {
         germanGauges = buildGermanGaugeSection(
           pegelService, nominatimService, latitude, longitude, resolved.country_code, sectionPrefs, detail
@@ -464,6 +474,11 @@ export async function handleGetRiverConditions(
       if (hubeauService && britainArmCountryCode !== null) {
         frenchGauges = fetchFrenchGaugeSection(
           hubeauService, nominatimService, latitude, longitude, britainArmCountryCode ?? resolved.country_code
+        );
+      }
+      if (smhiHydroService) {
+        swedishFlow = fetchSwedishFlowSection(
+          smhiHydroService, nominatimService, latitude, longitude, resolved.country_code
         );
       }
     }
@@ -480,6 +495,16 @@ export async function handleGetRiverConditions(
       );
       if (frenchSection) {
         output += `\n${frenchSection}\n`;
+      }
+    }
+    const swedishStations = await swedishFlow;
+    if (swedishStations && sectionPrefs) {
+      // After the last wait, as above (G385).
+      const swedishSection = swedishFlowSectionText(
+        swedishStations, latitude, longitude, sectionPrefs, detail, Date.now()
+      );
+      if (swedishSection) {
+        output += `\n${swedishSection}\n`;
       }
     }
   }
