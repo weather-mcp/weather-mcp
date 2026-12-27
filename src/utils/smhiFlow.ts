@@ -168,7 +168,8 @@ function parseStation(raw: unknown): SmhiFlowStation | null {
  * Parse the national file by field name; only stations that SMHI owns are kept. Throws the fixed error on a
  * body with no `station` array, on more than `SMHI_FLOW_MAX_STATIONS` entries, on another parameter or unit,
  * and when no kept station has a plausible value with a readable time, whatever its letter or age (G4). A
- * station that cannot be read is skipped, and the first of a repeated number stays.
+ * station that cannot be read is skipped. Equal copies of one station number are one station; when copies differ,
+ * the number is dropped for the whole file, because the order in the file must not decide which reading is shown.
  */
 export function parseSmhiFlow(body: unknown): SmhiFlowStation[] {
   if (
@@ -182,9 +183,17 @@ export function parseSmhiFlow(body: unknown): SmhiFlowStation[] {
     throw new Error(SMHI_FLOW_UNUSABLE_MESSAGE);
   }
   const stations = new Map<number, SmhiFlowStation>();
+  const inConflict = new Set<number>();
   for (const entry of body.station as unknown[]) {
     const station = parseStation(entry);
-    if (station !== null && !stations.has(station.id)) stations.set(station.id, station);
+    if (station === null || inConflict.has(station.id)) continue;
+    const present = stations.get(station.id);
+    if (present === undefined) {
+      stations.set(station.id, station);
+    } else if (JSON.stringify(present) !== JSON.stringify(station)) {
+      inConflict.add(station.id);
+      stations.delete(station.id);
+    }
   }
   const parsed = [...stations.values()];
   if (!parsed.some(({ rows }) => rows.some(({ value }) => isPlausible(value)))) {
@@ -273,7 +282,7 @@ function footer(detail: string): string {
     'These are measured readings, separate from the modeled answer above, which may be for a different river. ' +
     'SMHI names the station and the main basin, not the river: a station that drains a small area is on a small stream. ' +
     'Dams and power stations can change the flow within minutes. ' +
-    'SMHI has not checked every value, and ice can make a value wrong. ' +
+    'A value can be wrong, for example when there is ice. ' +
     'No flood level is given here, so a reading is not a flood warning or an all-clear.*'
   );
 }
@@ -297,6 +306,12 @@ function flowText(cms: number, prefs: UnitPreferences): string {
   return formatDischarge(cms, prefs);
 }
 
+/** Whether two flows print the same number: `1.00` and `1.0` do, `less than 0.01` and `0.01` do not. */
+function printAlike(a: number, b: number): boolean {
+  const [first, second] = [a, b].map((cms) => flowText(cms, METRIC_PREFERENCES).replaceAll(',', '')) as [string, string];
+  return first === second || parseFloat(first) === parseFloat(second);
+}
+
 /** One decimal below 100, whole numbers from there, chosen by what is printed. */
 function areaNumber(area: number): string {
   const oneDecimal = area.toFixed(1);
@@ -308,8 +323,9 @@ function basinLine({ basin, basinKm2 }: SmhiFlowReading, prefs: UnitPreferences)
   if (basin !== null) parts.push(titleCase(basin));
   // An area that would print as 0.0 says nothing.
   if (basinKm2 !== null && areaNumber(basinKm2) !== '0.0') {
-    const miles = prefs.distance === 'mi' ? ` (${areaNumber(basinKm2 * SQUARE_MILES_PER_KM2)} mi²)` : '';
-    parts.push(`${areaNumber(basinKm2)} km²${miles} drain to this station`);
+    const miles = areaNumber(basinKm2 * SQUARE_MILES_PER_KM2);
+    const second = prefs.distance === 'mi' && miles !== '0.0' ? ` (${miles} mi²)` : '';
+    parts.push(`${areaNumber(basinKm2)} km²${second} drain to this station`);
   }
   return parts.length === 0 ? null : `- **Basin:** ${parts.join('; ')}`;
 }
@@ -326,9 +342,9 @@ function stationBlock(reading: SmhiFlowReading, prefs: UnitPreferences): string 
   if (basin !== null) lines.push(basin);
   lines.push(`- **Discharge:** ${flowText(reading.value, prefs)} (observed ${formatObservationAge(ageMinutes)}${stale})`);
   // "Between", not "from … to": the span has no direction, and a falling flow must not read as a rise.
-  // The m³/s text decides, so the line never says "between 1.8 m³/s (…) and 1.8 m³/s (…)".
+  // The printed m³/s number decides, so the line never says "between 1.8 m³/s (…) and 1.8 m³/s (…)".
   const { lowest, highest } = reading;
-  if (flowText(lowest, METRIC_PREFERENCES) !== flowText(highest, METRIC_PREFERENCES)) {
+  if (!printAlike(lowest, highest)) {
     lines.push(`- **In the hour up to that reading:** between ${flowText(lowest, prefs)} and ${flowText(highest, prefs)}`);
   }
   return lines.join('\n');

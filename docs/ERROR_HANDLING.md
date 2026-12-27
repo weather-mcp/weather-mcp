@@ -2721,8 +2721,8 @@ For a place known to be in another country, no request is made and there is no s
 The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence
 says nothing about the river. It is also absent, with no failure, where no station within 25 km has a reading
 that can be shown. A station is passed over, with no line, when its newest value is over 6 hours old, has no
-number or no readable time, has a quality letter other than `G` or `O`, or is in conflict with another value for
-the same time. No older value is put in its place. When the model request itself fails, the call fails with the
+number or no readable time, is marked by SMHI in another way than the ones known to this server, or is in
+conflict with another value for the same time. So is one that the file lists twice with different content. No older value is put in its place. When the model request itself fails, the call fails with the
 model's error and no stations are shown.
 
 `stale, older than 3 hours` in the section is normal output, not a failure: the reading is shown with its age.

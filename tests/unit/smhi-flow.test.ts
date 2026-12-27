@@ -110,9 +110,25 @@ describe('parseSmhiFlow', () => {
     expect(() => parseSmhiFlow(body())).toThrow(new Error(UNUSABLE));
   });
 
-  it('takes 5,000 stations, and keeps the first of a repeated number', () => {
-    const parsed = parseSmhiFlow(file(...Array.from({ length: 5_000 }, (_unused, i) => s({ name: `ONE\n# ${i}` }))));
-    expect(parsed.map(({ name }) => name)).toEqual(['ONE # 0']);
+  it('takes 5,000 stations, and a name on two lines becomes one line', () => {
+    const parsed = parseSmhiFlow(file(...Array.from({ length: 5_000 }, (_unused, i) => s({ id: i, name: `ONE\n# ${i}` }))));
+    expect(parsed).toHaveLength(5_000);
+    expect(parsed[4_999]?.name).toBe('ONE # 4999');
+  });
+
+  it('equal copies of one station number are one station', () => {
+    expect(parseSmhiFlow(file(s(), s(), s({ id: 2 }), s())).map(({ id }) => id)).toEqual([1, 2]);
+  });
+
+  it.each<[string, Row, Row]>([
+    ['two values at one time', { value: [v()] }, { value: [v({ value: 17.3 })] }],
+    ['an older O and a newer Y', { value: [v({ date: NOW - 25 * MIN })] }, { value: [v({ quality: 'Y' })] }],
+    ['two places', {}, { latitude: 60.01 }]
+  ])('copies of one number with %s: dropped in each order, a third copy does not bring it back, and the next station is shown', (_name, a, b) => {
+    const next = [2, 3, 4].map((id) => s({ id, latitude: 60 + id / 100 }));
+    for (const copies of [[a, b], [b, a], [a, b, a], [b, a, a]]) {
+      expect(ids(file(...copies.map((over) => s(over)), ...next))).toEqual([2, 3, 4]);
+    }
   });
 
   it.each<[string, unknown]>([
@@ -286,7 +302,7 @@ const KRISTIANSTAD_SECTION = `## Measured River Flow (Sweden)
 - **Basin:** Helge Å; 352 km² drain to this station
 - **Discharge:** 1.8 m³/s (observed 45 minutes ago)
 
-*The nearest SMHI stations with a recent reading within 25 km (at most 3; \`detail: "full"\` shows up to 6). These are measured readings, separate from the modeled answer above, which may be for a different river. SMHI names the station and the main basin, not the river: a station that drains a small area is on a small stream. Dams and power stations can change the flow within minutes. SMHI has not checked every value, and ice can make a value wrong. No flood level is given here, so a reading is not a flood warning or an all-clear.*
+*The nearest SMHI stations with a recent reading within 25 km (at most 3; \`detail: "full"\` shows up to 6). These are measured readings, separate from the modeled answer above, which may be for a different river. SMHI names the station and the main basin, not the river: a station that drains a small area is on a small stream. Dams and power stations can change the flow within minutes. A value can be wrong, for example when there is ice. No flood level is given here, so a reading is not a flood warning or an all-clear.*
 
 *Source: SMHI, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and converted the units.*`;
 
@@ -355,6 +371,31 @@ describe('formatSmhiFlowSection', () => {
     const body = file(s({ value: [v({ value: 10.01 }), v({ date: NOW - 25 * MIN, value: 10.04 })] }));
     expect(line(section(body), 'In the hour up to that reading')).toBeUndefined();
     expect(line(section(body, HERE, IMPERIAL_PREFERENCES), 'In the hour up to that reading')).toBeUndefined();
+  });
+
+  it.each<[number, number, string | undefined]>([
+    [0.999, 1.001, undefined], // 1.00 and 1.0
+    [99.96, 100.2, undefined], // 100.0 and 100
+    [0.001, 0.002, undefined],
+    [1.76, 1.77, undefined],
+    [0.99, 1.04, 'between 0.99 m³/s and 1.0 m³/s'],
+    [99.9, 100.2, 'between 99.9 m³/s and 100 m³/s'],
+    [1_234, 1_235, 'between 1,234 m³/s and 1,235 m³/s'],
+    [0, 0.001, 'between 0.00 m³/s and less than 0.01 m³/s'],
+    [0.001, 0.01, 'between less than 0.01 m³/s and 0.01 m³/s']
+  ])('a span of %s and %s compares the printed numbers', (low, high, expected) => {
+    const body = file(s({ value: [v({ value: low }), v({ date: NOW - 25 * MIN, value: high })] }));
+    const label = 'In the hour up to that reading';
+    expect(line(section(body), label)).toBe(expected === undefined ? undefined : `- **${label}:** ${expected}`);
+    if (expected === undefined) expect(line(section(body, HERE, IMPERIAL_PREFERENCES), label)).toBeUndefined();
+  });
+
+  it.each([
+    [0.1, '0.1 km² drain to this station'],
+    [0.12, '0.1 km² drain to this station'],
+    [0.14, '0.1 km² (0.1 mi²) drain to this station']
+  ])('a basin of %s km² has square miles only when they do not print as 0.0', (catchmentSize, expected) => {
+    expect(line(section(file(s({ catchmentName: '', catchmentSize })), HERE, IMPERIAL_PREFERENCES), 'Basin')).toBe(`- **Basin:** ${expected}`);
   });
 
   it.each<[string, Row, string | undefined]>([

@@ -310,7 +310,7 @@ For flood warnings on the main monitored rivers of mainland France, see [Vigicru
 
 The measured river flow for Sweden comes from about 150 stations of SMHI, the Swedish Meteorological and Hydrological Institute, within 25 km of the place. Many places have none: of 24 towns tried on 27 December 2026, 16 had a station in range, and Gothenburg, Umeå, Luleå, Östersund, Karlstad, Sundsvall, Gävle and Falun had none. SMHI names the station and the main basin, not the river. Many stations are on small streams, so read the size of the area that drains to the station. Only discharge is given: no water level and no flood level.
 
-A reading over 6 hours old, or one whose quality letter is not `G` or `O`, is not shown. The section is left out silently when SMHI cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river.
+A reading over 6 hours old, or one that SMHI marks in another way than the ones known to this server, is not shown. The section is left out silently when SMHI cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river.
 
 For flood warnings in Sweden, use [get_alerts](TOOLS.md#3-get_alerts) or [SMHI](https://www.smhi.se/).
 
