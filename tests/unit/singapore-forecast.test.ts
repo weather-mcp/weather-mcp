@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import type { UnitPreferences } from '../../src/config/units.js';
 import {
+  NEA_FORECAST_MAX_TEXT_LENGTH,
+  NEA_FORECAST_RADIUS_KM,
   NEA_FORECAST_UNUSABLE_MESSAGE,
   formatSingaporeForecastSection,
   parseNeaTwoHourForecast,
@@ -65,6 +67,20 @@ function render(body: unknown, prefs = METRIC, point = BEDOK, now = NOW): string
   if (selected === null) throw new Error('nothing to show');
   return plain(formatSingaporeForecastSection(selected, prefs, now));
 }
+
+describe('limits', () => {
+  it('are 6 km and 60 characters', () => {
+    expect([NEA_FORECAST_RADIUS_KM, NEA_FORECAST_MAX_TEXT_LENGTH]).toEqual([6, 60]);
+  });
+
+  it('an area name and a word of 60 characters are shown in full', () => {
+    const name = 'N'.repeat(60);
+    const word = 'W'.repeat(60);
+    const text = render(file([issue({ forecasts: [says(name, word)] })], [area(name, 1.321, 103.924)]));
+    expect(text).toContain(`## NEA two-hour forecast (Singapore): ${name} area\n`);
+    expect(text).toContain(`Singapore time:** ${word}\n`);
+  });
+});
 
 describe('parseNeaTwoHourForecast', () => {
   it('reads the captured file: 47 areas, each with a word', () => {

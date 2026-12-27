@@ -279,4 +279,33 @@ describe('the wait', () => {
       process.off('unhandledRejection', unhandled);
     }
   });
+
+  it('a country lookup that fails after the limit leaves the resolver warning and nothing else', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let fail: (error: Error) => void = () => undefined;
+      const lookup = lookupOf(() => new Promise((_, reject) => { fail = reject; }));
+      vi.useFakeTimers({ now: NOW });
+      const pending = build(reader(), lookup);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await pending).toBe('');
+      expect(info.mock.calls).toEqual([[`${SECTION_LINE}: wait expired`, { service: 'NeaTwoHour' }]]);
+      expect(warn).not.toHaveBeenCalled();
+
+      fail(new Error('Nominatim returned status 503'));
+      await vi.advanceTimersByTimeAsync(0);
+      await realHop();
+      await realHop();
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain('Reverse country lookup failed');
+      expect(sectionLines()).toHaveLength(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
 });
