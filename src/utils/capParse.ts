@@ -1445,7 +1445,8 @@ function parseInfo(node: RawRecord, keepUnusableAreas: boolean): CapAlertInfo {
     severity: asString(node.severity),
     certainty: asString(node.certainty),
     effective: asString(node.effective),
-    onset: asString(node.onset),
+    // Present but unreadable is not absent: the lifecycle filter then takes no other time for the begin.
+    onset: presentText(node.onset),
     expires: presentText(node.expires),
     senderName: asString(node.senderName),
     headline: asString(node.headline),
@@ -2066,8 +2067,8 @@ export function flattenCapAlert(
  *     `unread` list (`judgeActiveCapWarnings`), drop `msgType === 'Cancel'`, drop expired `expires`
  *     (missing, or no certain moment → keep), build the superseded set from every
  *     *surviving* `msgType === 'Update'` — including `AllClear` ones, but not
- *     one whose own `expires` names no certain moment — and drop superseded
- *     and cancelled;
+ *     one whose own `expires` names no certain moment, and not for a message that
+ *     expires at or before the `Update` begins — and drop superseded and cancelled;
  *  6. **last**, drop `responseType` containing `'AllClear'`.
  *
  * Supersession and step 6 must run in this order: dropping AllClear before building the

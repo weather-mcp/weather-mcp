@@ -327,7 +327,8 @@ export function parseReferences(references: string | undefined): string[] {
  *  4. drop the message a *surviving* `Update` names (supersession —
  *     deliberately after expiry, so references held by expired Updates are
  *     inert; an Update whose own `expires` names no certain moment retires
- *     nothing), and drop the cancelled ones.
+ *     nothing, and none retires a message that expires at or before the
+ *     Update's `onset`), and drop the cancelled ones.
  *
  * Pure and exported for tests; `getWarnings` applies the same rules on every
  * return, cached or fresh (`readView`) — a stale cache entry must never serve
@@ -436,7 +437,8 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
  * MeteoAlarm's copy-agreement signature: the shared lifecycle fields
  * (`capLifecycleBaseFields`) plus the warning disposition
  * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`,
- * plus the level (`colour`, `severity`) and the `event`.
+ * plus the level (`colour`, `severity`) and the `event`. A record has no
+ * `effective`; with one, this must compare it, because the filter reads it.
  *
  * The level and the event are compared because the merged record is the first copy
  * with the areas of both: a yellow copy would hide an orange one, or give its own level
