@@ -935,6 +935,11 @@ export class MeteoAlarmService {
     const list = withUnreadableCount(collapseAgreeingCopies(records), unread);
     list.listUpdated = index.updated;
     list.documentOutcomes = outcomes;
+    // A stand-in list (`signal`) is read late, and another try would first wait for the full feed again
+    list.askAgain = {
+      missing: count('unreachable') + count('unsettled'),
+      refused: signal ? 0 : count('refused') + count('unusable')
+    };
     if (CacheConfig.enabled && unread === 0) {
       this.cache.set(cacheKey, list, CacheConfig.ttl.alerts);
     }
@@ -1061,6 +1066,9 @@ export class MeteoAlarmService {
     }
     if (list.documentOutcomes !== undefined) {
       view.documentOutcomes = { ...list.documentOutcomes };
+    }
+    if (list.askAgain !== undefined) {
+      view.askAgain = { ...list.askAgain };
     }
     return view;
   }

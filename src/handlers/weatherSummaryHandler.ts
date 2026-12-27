@@ -46,7 +46,7 @@ import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
-import { alertNoteOf, keepsEarlier, lacksSomething, missingOf, type AlertNote } from '../utils/unreadParts.js';
+import { alertNoteOf, keepsEarlier, lacksMoreThanRefused, lacksSomething, missingOf, type AlertNote } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -251,6 +251,7 @@ const isIncomplete = (tried: AlertsTry): boolean => 'error' in tried || lacksSom
  * - A part that was left at the end of its own wait: its request still runs, and a new try would join it
  *   (`sharedPull`), so the later try waits until that request is over.
  * - Every error counts, a refusal (403) too: in a row, that one request came later.
+ * - Documents that were refused or came empty are asked for once more, never twice (`lacksMoreThanRefused`).
  *
  * An answer after a failed country lookup is incomplete: it can say "not available here" for a place that has
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `keepsEarlier` chooses
@@ -301,10 +302,11 @@ async function askAlertsAgainAfter(
     const busyUntil = 'result' in best ? best.note?.busyUntil : undefined;
     const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
-    if (sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs) {
+    const asksEarly = sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs;
+    if (asksEarly) {
       await askAgainAt(0);
     }
-    if (isIncomplete(best)) {
+    if (asksEarly ? 'error' in best || lacksMoreThanRefused(best) : isIncomplete(best)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }

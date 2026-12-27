@@ -166,7 +166,19 @@ export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
   unreadableCount?: number;
   listUpdated?: string;
   documentOutcomes?: MeteoAlarmDocumentOutcomes;
+  askAgain?: MeteoAlarmAskAgain;
 };
+
+/**
+ * What another try in the same call can still bring, for `get_weather_summary`. Set with `documentOutcomes`,
+ * never printed. An entry over the limit of the list, or one that names no usable document, is in neither count.
+ */
+export interface MeteoAlarmAskAgain {
+  /** Documents that did not answer, or that were not started in time. */
+  missing: number;
+  /** Documents that were refused or gave no record; 0 for a list that stands in for a slow full feed. */
+  refused: number;
+}
 
 /**
  * The outcome of each document of a short list, with the meanings of `NationalCapResult.documentOutcomes`.

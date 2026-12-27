@@ -1075,7 +1075,7 @@ function documentPauseMs(feed: NationalCapFeed): number {
  * Whether the publisher limits how often this feed may be asked: a request rate, or a pause after a
  * refusal. The HTTP seam then never sends a request of the feed twice (`repeatOnReset`).
  */
-function isRationed(feed: NationalCapFeed): boolean {
+export function isRationed(feed: NationalCapFeed): boolean {
   return documentPauseMs(feed) > 0 || (feed.requestsPerMinute ?? 0) > 0;
 }
 /** Whole-refresh budget, measured from refresh start. */
@@ -1846,7 +1846,8 @@ export class NationalCapService {
    * requested here. The next refresh reads the kept index and the kept documents, so only the missing ones are
    * requested, under the feed's own rate and pauses. The new list ends when the forgotten one would have, so
    * the index is never used for longer. A list with no gap, or with only entries that the publisher's request
-   * limit kept back, stays.
+   * limit kept back, stays, and so does one with only refused or unusable documents when the feed is rationed
+   * (`isRationed`).
    */
   askAgainForDocuments(countryCode: string): void {
     const feed = this.feeds[countryCode];
@@ -2289,8 +2290,8 @@ export class NationalCapService {
       );
       if (CacheConfig.enabled && !cutAfterRetryRead && !refused) {
         const usableUntil = keptIndex?.usableUntil ?? now.getTime() + CacheConfig.ttl.alerts;
-        const { unreachable, unsettled } = list.documentOutcomes;
-        if (unreachable + unsettled > list.limitedCount) {
+        const { unreachable, unsettled, refused: refusedDocuments, unusable } = list.documentOutcomes;
+        if (unreachable + unsettled > list.limitedCount || (!isRationed(feed) && refusedDocuments + unusable > 0)) {
           list.keptIndex = { xml: indexXml, usableUntil };
         }
         this.cache.set(listKeyFor(countryCode), list, Math.max(1, usableUntil - now.getTime()));
@@ -2645,7 +2646,7 @@ interface CachedList {
   };
   /** Entries not read because of the publisher's limit (`NationalCapResult.limitedCount`); 0 when none. */
   limitedCount: number;
-  /** Only when a document could not be reached for another reason than that limit (`askAgainForDocuments`). */
+  /** Only when another request can bring a document that is missing (`askAgainForDocuments`). */
   keptIndex?: KeptIndex;
 }
 

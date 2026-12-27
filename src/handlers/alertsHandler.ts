@@ -114,7 +114,8 @@ import {
   NATIONAL_CAP_FEEDS,
   hasIndexWindow,
   indexItemLimit,
-  isNationalCapCountry
+  isNationalCapCountry,
+  isRationed
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapResult, NationalCapWarning } from '../types/cap.js';
@@ -913,14 +914,15 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 interface PartView {
   shown: readonly string[];
   missing?: number;
+  refused?: number;
   whole?: boolean;
 }
 
 /** A source that failed, or was not read for another reason. */
 const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
 
-const readPart = (name: string, { shown, missing = 0, whole = missing === 0 }: PartView): AlertPart => ({
-  name, missing, whole, shown
+const readPart = (name: string, { shown, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown, ...(refused > 0 && { refused })
 });
 
 /**
@@ -1923,9 +1925,7 @@ async function handleMeteoAlarmAlerts(
     [
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),
-        // The documents of a short list that failed. `unsettled` also has the entries over the limit, which no
-        // later try reads.
-        missing: warnings.documentOutcomes?.unreachable ?? 0,
+        ...warnings.askAgain,
         whole: allRead
       }),
       // NVE's flood warnings are in this list too
@@ -2969,9 +2969,10 @@ async function handleNationalCapAlerts(
     output += googleSection(beside.google, countryCode, detail);
   }
 
-  // Only what another try can bring: a document that arrived and was refused stays refused, and one that the
-  // publisher's request limit kept back is not asked for sooner.
+  // Only what another try can bring: a document that the publisher's request limit kept back is not asked for
+  // sooner, and a feed that is rationed is not asked again for one that it refused.
   const notReached = Math.max(0, (documentOutcomes?.unreachable ?? 0) + (documentOutcomes?.unsettled ?? 0) - limitedCount);
+  const refused = feed && !isRationed(feed) ? (documentOutcomes?.refused ?? 0) + (documentOutcomes?.unusable ?? 0) : 0;
   // One part for each language edition, so that a warning of one that was not read again is not taken as over
   const editions = hasEditions ? languages : [undefined];
   return withAlertNote(
@@ -2989,12 +2990,13 @@ async function handleNationalCapAlerts(
                   ({ identifier }) => identifier
                 ),
                 missing: index === 0 ? notReached : 0,
+                refused: index === 0 ? refused : 0,
                 whole: unavailableCount === 0 && !indexTrimmed
               })
         ),
         ...(beside ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
       ],
-      ...(notReached > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
+      ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
     }
   );
 }

@@ -15,6 +15,11 @@ export interface AlertPart {
   name: string;
   /** How much another try could still bring: 1 for a source that failed, or the number of documents not reached. */
   missing: number;
+  /**
+   * The documents that were answered with a refusal or with nothing usable. That can pass, so they are worth one
+   * more try, but not a second one: a document that is refused for good would hold every summary.
+   */
+  refused?: number;
   /** The whole source was read, so a warning that is not in `shown` is over. */
   whole: boolean;
   /** The identifiers of the warnings that the answer shows from this source. */
@@ -61,12 +66,17 @@ export interface NotedAnswer {
 }
 
 export function missingOf({ note }: NotedAnswer): number {
-  return (note?.parts ?? []).reduce((sum, part) => sum + part.missing, 0);
+  return (note?.parts ?? []).reduce((sum, part) => sum + part.missing + (part.refused ?? 0), 0);
 }
 
 /** Whether another try can bring more: a part is missing, or the place was not looked up. */
 export function lacksSomething(answer: NotedAnswer): boolean {
   return answer.lookupFailed || missingOf(answer) > 0;
+}
+
+/** Whether it is worth asking a second time: not for documents that were refused alone. */
+export function lacksMoreThanRefused({ note, lookupFailed }: NotedAnswer): boolean {
+  return lookupFailed || (note?.parts ?? []).some(part => part.missing > 0);
 }
 
 /**

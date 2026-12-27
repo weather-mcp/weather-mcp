@@ -10,6 +10,7 @@ import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
 import { alertNoteOf, keepsEarlier, missingOf, withAlertNote, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
 import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
+import { DOCUMENT_FOLDER, INDEX_PATH, SAVED_AT, documentFolder, exchange, madeReplies, shortList } from '../helpers/meteoAlarmShortList.js';
 
 type Reads = Partial<Record<
   'meteoAlarm' | 'geoMet' | 'marine' | 'google' | 'national' | 'floods' | 'metAlerts' | 'avalanche' | 'landslides' | 'nveFloods',
@@ -96,8 +97,12 @@ describe('how many parts are noted', () => {
       reads: { national: ok(national({ unavailableCount: 3, documentOutcomes: outcomes({ unreachable: 2, unsettled: 1 }) })) }
     },
     {
-      name: 'India, documents refused or kept back by the request limit', at: ['in', 28.6, 77.2], count: 0,
+      name: 'India, documents refused, and others kept back by the request limit', at: ['in', 28.6, 77.2], count: 3,
       reads: { national: ok(national({ unavailableCount: 5, limitedCount: 2, documentOutcomes: outcomes({ unusable: 2, refused: 1, unreachable: 2 }) })) }
+    },
+    {
+      name: 'Indonesia, whose publisher limits the requests: refused documents are left', at: ['id', -6.2, 106.8], count: 1,
+      reads: { national: ok(national({ unavailableCount: 4, documentOutcomes: outcomes({ unusable: 2, refused: 1, unreachable: 1 }) })) }
     },
     { name: 'Dominican Republic, its own list failed', at: ['do', 18.48, -69.93], reads: { national: down, google: ok(GOOGLE_ALERT) }, count: 1 },
     { name: 'Dominican Republic, Google failed', at: ['do', 18.48, -69.93], reads: { national: ok(national()), google: down }, count: 1 },
@@ -153,10 +158,31 @@ describe('which warnings are noted, by source', () => {
     const lacking = await ask('nl', 52.11, 5.18, {
       meteoAlarm: ok(list({
         unreadableCount: 4, listUpdated: new Date().toISOString(),
-        documentOutcomes: { unusable: 1, refused: 0, unreachable: 2, unsettled: 1 }
+        documentOutcomes: { unusable: 1, refused: 0, unreachable: 2, unsettled: 1 },
+        askAgain: { missing: 2, refused: 1 }
       }))
     });
-    expect(partOf(lacking, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: false, missing: 2 });
+    expect(partOf(lacking, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: false, missing: 2, refused: 1 });
+  });
+
+  it('a short list: a refused link is not worth another try, and in a list in place of a full one a refused document is not either', async () => {
+    vi.useFakeTimers({ now: SAVED_AT, toFake: ['Date'] });
+    const refused = { status: 403 };
+    const dutch = madeReplies(['a', 'b', 'c']);
+    dutch[INDEX_PATH] = shortList(['a', 'b', 'c', { name: 'x', link: 'https://example.org/x' }]);
+    const { askAgain } = await exchange({
+      ...dutch, [`${DOCUMENT_FOLDER}a`]: refused, [`${DOCUMENT_FOLDER}b`]: ''
+    }).service.getWarnings('nl');
+    expect(askAgain).toEqual({ missing: 0, refused: 2 });
+    const germany = { slug: 'germany', code: 'DE' };
+    const standIn = await exchange({
+      ...madeReplies(['a', 'b', 'c'], undefined, germany),
+      '/api/v1/warnings/feeds-germany': { code: 'ECONNABORTED' },
+      [`${documentFolder(germany)}a`]: refused,
+      [`${documentFolder(germany)}b`]: { status: 503 }
+    }).service.getWarnings('de');
+    expect(standIn.documentOutcomes).toMatchObject({ loaded: 1, refused: 1, unreachable: 1 });
+    expect(standIn.askAgain).toEqual({ missing: 1, refused: 0 });
   });
 
   it('one language edition failed: the other one keeps its own part', async () => {

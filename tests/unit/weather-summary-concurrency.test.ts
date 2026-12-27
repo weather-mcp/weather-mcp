@@ -329,6 +329,14 @@ describe('when the alerts are asked again', () => {
     expect(asked).toEqual([0, 48_000]);
   });
 
+  it.each([{ missing: 0, asked: [0, 30_000] }, { missing: 1, asked: [0, 30_000, 47_000] }])(
+    'refused documents and $missing others, with a sum past the end of the call: the refused ones alone get one more try',
+    async ({ missing, asked }) => {
+      const note: AlertNote = { parts: [{ name: 'source', missing, refused: 2, whole: false, shown: [] }] };
+      expect((await run(DEFAULT, { current: 30_000, forecast: 30_000 }, () => ({ note }))).asked).toEqual(asked);
+    }
+  );
+
   it('a whole answer, or no section before them: asked once', async () => {
     expect((await run(DEFAULT, { current: 2_000 }, () => ({}))).asked).toEqual([0]);
     vi.useRealTimers();
@@ -950,6 +958,46 @@ describe('the real services over a stubbed transport', () => {
       expect(count(url => url.endsWith('/a'))).toBe(1);
     });
 
+    describe('the Netherlands, other gaps in the short list', () => {
+      const lists = (): number => count(url => url.includes('legacy-atom'));
+      const shown = (names: string[], list: { delay?: number }, answer: (name: string) => Reply | undefined): Promise<string> =>
+        shownFor({
+          at: { latitude: 52.37, longitude: 4.9 },
+          country: 'nl',
+          reads: url => {
+            if (url.includes('legacy-atom')) {
+              return { data: shortList(names, new Date(NOW).toISOString()), ...(lists() === 1 && list) };
+            }
+            const name = /feeds-netherlands\/(\w+)$/.exec(url)?.[1];
+            return name ? answer(name) ?? { data: capDocument(name) } : undefined;
+          }
+        });
+
+      it('a list that came too late to start its documents: they are read at the later try', async () => {
+        const text = await shown(['a', 'b'], { delay: 21_000 }, () => undefined);
+        expect(text).toContain('Wind a');
+        expect(text).toContain('Wind b');
+        expect(lists()).toBe(2);
+      });
+
+      it('a list over its limit, with all the documents of the limit read: not asked again', async () => {
+        await shown(Array.from({ length: 201 }, (_, nth) => `d${nth}`), {}, () => undefined);
+        expect(lists()).toBe(1);
+        expect(count(url => /feeds-netherlands\/d/.test(url))).toBe(200);
+      });
+
+      it.each([{ name: 'refused (403)', reply: { status: 403, data: '' } }, { name: 'empty', reply: { data: '' } }])(
+        'a document that is $name for a moment: the list and that document are requested once more, and its warning is shown',
+        async ({ reply }) => {
+          const text = await shown(['a', 'b'], {}, name => (name === 'b' && early() ? reply : undefined));
+          expect(text).toContain('Wind b');
+          expect(lists()).toBe(2);
+          expect(count(url => url.endsWith('/b'))).toBe(2);
+          expect(count(url => url.endsWith('/a'))).toBe(1);
+        }
+      );
+    });
+
     describe('Jakarta', () => {
       const INDEX = 'alerts/nowcast/en';
       const document = (nth: number): string =>
@@ -978,6 +1026,37 @@ describe('the real services over a stubbed transport', () => {
         expect(count(url => url.endsWith(INDEX))).toBe(1);
         expect(documents(1)).toBe(1);
         expect(documents(0)).toBe(3);
+      });
+
+      it.each([
+        { feed: 'Jakarta, with a request limit', country: 'id', at: JAKARTA.at, asked: 1 },
+        { feed: 'Botswana, with none', country: 'bw', at: { latitude: -24.65, longitude: 25.91 }, asked: 2 }
+      ])('a document refused (403) for a moment, $feed: requested $asked times in all', async ({ country, at, asked }) => {
+        const feedIndex = (url: string): boolean => url.endsWith(INDEX) || url.endsWith('rss.xml');
+        const text = await shownFor({
+          country, at, national: new NationalCapService(),
+          reads: url => {
+            if (url.endsWith('rss.xml')) return { data: index.replace(/www\.bmkg\.go\.id\/alerts\/nowcast\/doc/g, 'cap-sources.s3.amazonaws.com/bw-met-en') };
+            if (/\/d-0\.xml$/.test(url) && early()) return { status: 403, data: '' };
+            const nth = /\/d-(\d)\.xml$/.exec(url)?.[1];
+            return nth ? { data: document(Number(nth)) } : reads(() => false)(url, 1);
+          }
+        });
+        expect(text).toContain('Test headline 1');
+        expect(text.includes('Test headline 0')).toBe(asked === 2);
+        expect([documents(0), documents(1), count(feedIndex)]).toEqual([asked, 1, 1]);
+      });
+
+      it('a refused document of a publisher with a request limit: the kept list stays, also when another try is prepared', async () => {
+        const national = new NationalCapService();
+        route = url => (url.endsWith('d-0.xml') ? { status: 403, data: '' } : reads(() => false)(url, 1));
+        void national.getWarnings('id');
+        await pass(5_000);
+        const before = requests.length;
+        expect(before).toBe(3);
+        national.askAgainForDocuments('id');
+        await national.getWarnings('id');
+        expect(requests).toHaveLength(before);
       });
 
       it('get_alerts alone gives the kept list again, with no request, also after such a summary', async () => {
