@@ -530,6 +530,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   // An hourly check would be load that SLF asks to avoid.
   { file: 'slfBulletin.ts', state: 'none' },
   { file: 'smhi.ts', state: 'none' },
+  { file: 'smhiCurrent.ts', state: 'none' },
   { file: 'smhiHydro.ts', state: 'none' },
   { file: 'smokeForecast.ts', state: 'none' },
   { file: 'snotel.ts', state: 'none' },

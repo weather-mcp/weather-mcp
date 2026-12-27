@@ -1,0 +1,513 @@
+{
+ "updated": 1798390800000,
+ "parameter": {
+  "key": "6",
+  "name": "Relativ Luftfuktighet",
+  "summary": "momentanvärde, 1 gång/tim",
+  "unit": "procent"
+ },
+ "period": {
+  "key": "latest-hour",
+  "from": 1798387201000,
+  "to": 1798390800000,
+  "summary": "Data från senaste timmen",
+  "sampling": "Ej angivet"
+ },
+ "link": [
+  {
+   "href": "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/6/station-set/all/period/latest-hour/data.json",
+   "rel": "data",
+   "type": "application/json"
+  }
+ ],
+ "station": [
+  {
+   "key": "188790",
+   "name": "Abisko Aut",
+   "owner": "Polarforskningssekretariatet",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1538352000000,
+   "to": 1798392022000,
+   "height": 392.235,
+   "latitude": 68.3538,
+   "longitude": 18.8164,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "84",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "9013",
+   "name": "Alskog",
+   "owner": "SMHI",
+   "ownerCategory": "NATIONAL",
+   "measuringStations": "ADDITIONAL",
+   "from": 1751328000000,
+   "to": 1798392031000,
+   "height": 0.0,
+   "latitude": 57.3271,
+   "longitude": 18.6162,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "82",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "98040",
+   "name": "Berga",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1275350400000,
+   "to": 1798392022000,
+   "height": 4.3,
+   "latitude": 59.068,
+   "longitude": 18.115,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "79",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "97370",
+   "name": "Enköping",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1196467200000,
+   "to": 1798392022000,
+   "height": 24.6,
+   "latitude": 59.65,
+   "longitude": 17.12,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "92",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "52240",
+   "name": "Falsterbo A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1246406400000,
+   "to": 1798392022000,
+   "height": 1.575,
+   "latitude": 55.3837,
+   "longitude": 12.8166,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "89",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "107140",
+   "name": "Film A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 959817600000,
+   "to": 1798392022000,
+   "height": 33.381,
+   "latitude": 60.2358,
+   "longitude": 17.9043,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "98",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "71420",
+   "name": "Göteborg A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 920246400000,
+   "to": 1798392022000,
+   "height": 3.038,
+   "latitude": 57.7156,
+   "longitude": 11.9924,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "77",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "72420",
+   "name": "Göteborg-Landvetter Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1201824000000,
+   "to": 1798392022000,
+   "height": 154.0,
+   "latitude": 57.6764,
+   "longitude": 12.2919,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "93",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "62040",
+   "name": "Helsingborg A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 807235200000,
+   "to": 1798392022000,
+   "height": 43.07,
+   "latitude": 56.0304,
+   "longitude": 12.7628,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "84",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "140460",
+   "name": "Holmön A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1114905600000,
+   "to": 1798392022000,
+   "height": 6.535,
+   "latitude": 63.807,
+   "longitude": 20.8645,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "99",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "139260",
+   "name": "Järnäsklubb A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 817776000000,
+   "to": 1798392022000,
+   "height": 5.928,
+   "latitude": 63.4351,
+   "longitude": 19.6731,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "91",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "25080",
+   "name": "Kiruna",
+   "owner": "SMHI",
+   "ownerCategory": "NATIONAL",
+   "measuringStations": "ADDITIONAL",
+   "from": 1764547200000,
+   "to": 1798392031000,
+   "height": 0.0,
+   "latitude": 67.8565,
+   "longitude": 20.2937,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "95",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "180940",
+   "name": "Kiruna Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 820454400000,
+   "to": 1798392022000,
+   "height": 459.0,
+   "latitude": 67.827,
+   "longitude": 20.3387,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "95",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "52350",
+   "name": "Malmö A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 815184000000,
+   "to": 1798392022000,
+   "height": 19.757,
+   "latitude": 55.5715,
+   "longitude": 13.0708,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "88",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "53300",
+   "name": "Malmö-Sturup Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1201824000000,
+   "to": 1798392022000,
+   "height": 72.0,
+   "latitude": 55.5231,
+   "longitude": 13.3787,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "86",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "179960",
+   "name": "Nikkaluokta A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 815184000000,
+   "to": 1798392022000,
+   "height": 466.765,
+   "latitude": 67.8527,
+   "longitude": 19.0212,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "76",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "189720",
+   "name": "Rensjön A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 817776000000,
+   "to": 1798392022000,
+   "height": 493.651,
+   "latitude": 68.073,
+   "longitude": 19.8351,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "94",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97400",
+   "name": "Stockholm-Arlanda Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1204329600000,
+   "to": 1798392022000,
+   "height": 42.0,
+   "latitude": 59.6269,
+   "longitude": 17.9545,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "82",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "97200",
+   "name": "Stockholm-Bromma Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": -599616000000,
+   "to": 1798392022000,
+   "height": 14.0,
+   "latitude": 59.3537,
+   "longitude": 17.9513,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "87",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "98230",
+   "name": "Stockholm-Observatoriekullen A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 844128000000,
+   "to": 1798392022000,
+   "height": 43.133,
+   "latitude": 59.3417,
+   "longitude": 18.0549,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "85",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97100",
+   "name": "Tullinge",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1780272000000,
+   "to": 1798392022000,
+   "height": 45.154,
+   "latitude": 59.1776,
+   "longitude": 17.9067,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "85",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "140480",
+   "name": "Umeå Flygplats",
+   "owner": "Swedavia",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 368150400000,
+   "to": 1798392022000,
+   "height": 7.31,
+   "latitude": 63.7931,
+   "longitude": 20.28,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "100",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "24061",
+   "name": "Umåker",
+   "owner": "SMHI",
+   "ownerCategory": "NATIONAL",
+   "measuringStations": "ADDITIONAL",
+   "from": 1759276800000,
+   "to": 1798392031000,
+   "height": 0.0,
+   "latitude": 63.8262,
+   "longitude": 20.1495,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "99",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "97510",
+   "name": "Uppsala Aut",
+   "owner": "Uppsala universitet",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 883612800000,
+   "to": 1798392022000,
+   "height": 23.535,
+   "latitude": 59.8471,
+   "longitude": 17.632,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "96",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97530",
+   "name": "Uppsala Flygplats",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": -599616000000,
+   "to": 1798392022000,
+   "height": 20.6,
+   "latitude": 59.9,
+   "longitude": 17.593,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "89",
+     "quality": "Y"
+    }
+   ]
+  },
+  {
+   "key": "138240",
+   "name": "Örnsköldsviks Flygplats",
+   "owner": "Örnsköldsvik Airport AB",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1199145600000,
+   "to": 1798392022000,
+   "height": 107.0,
+   "latitude": 63.4119,
+   "longitude": 18.9797,
+   "value": []
+  }
+ ]
+}

@@ -1,0 +1,329 @@
+{
+ "updated": 1798390800000,
+ "parameter": {
+  "key": "7",
+  "name": "Nederbördsmängd",
+  "summary": "summa 1 timme, 1 gång/tim",
+  "unit": "millimeter"
+ },
+ "period": {
+  "key": "latest-hour",
+  "from": 1798387201000,
+  "to": 1798390800000,
+  "summary": "Data från senaste timmen",
+  "sampling": "1 timme"
+ },
+ "link": [
+  {
+   "href": "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/7/station-set/all/period/latest-hour/data.json",
+   "rel": "data",
+   "type": "application/json"
+  }
+ ],
+ "station": [
+  {
+   "key": "188790",
+   "name": "Abisko Aut",
+   "owner": "Polarforskningssekretariatet",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1543622400000,
+   "to": 1798392038000,
+   "height": 392.235,
+   "latitude": 68.3538,
+   "longitude": 18.8164,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "98040",
+   "name": "Berga",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1356998400000,
+   "to": 1798392038000,
+   "height": 4.3,
+   "latitude": 59.068,
+   "longitude": 18.115,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97370",
+   "name": "Enköping",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1356998400000,
+   "to": 1798392038000,
+   "height": 24.6,
+   "latitude": 59.65,
+   "longitude": 17.12,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "52240",
+   "name": "Falsterbo A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1246406400000,
+   "to": 1798392038000,
+   "height": 1.575,
+   "latitude": 55.3837,
+   "longitude": 12.8166,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "107140",
+   "name": "Film A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 996624000000,
+   "to": 1798392038000,
+   "height": 33.381,
+   "latitude": 60.2358,
+   "longitude": 17.9043,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.5",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "71420",
+   "name": "Göteborg A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 920246400000,
+   "to": 1798392038000,
+   "height": 3.038,
+   "latitude": 57.7156,
+   "longitude": 11.9924,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "62040",
+   "name": "Helsingborg A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 807235200000,
+   "to": 1798392038000,
+   "height": 43.07,
+   "latitude": 56.0304,
+   "longitude": 12.7628,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "140460",
+   "name": "Holmön A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1114905600000,
+   "to": 1798392038000,
+   "height": 6.535,
+   "latitude": 63.807,
+   "longitude": 20.8645,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "1.1",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "139260",
+   "name": "Järnäsklubb A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 817776000000,
+   "to": 1798392038000,
+   "height": 5.928,
+   "latitude": 63.4351,
+   "longitude": 19.6731,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.7",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "52350",
+   "name": "Malmö A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 815184000000,
+   "to": 1798392038000,
+   "height": 19.757,
+   "latitude": 55.5715,
+   "longitude": 13.0708,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "179960",
+   "name": "Nikkaluokta A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 815184000000,
+   "to": 1798392038000,
+   "height": 466.765,
+   "latitude": 67.8527,
+   "longitude": 19.0212,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "189720",
+   "name": "Rensjön A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 817776000000,
+   "to": 1798392038000,
+   "height": 493.651,
+   "latitude": 68.073,
+   "longitude": 19.8351,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "98230",
+   "name": "Stockholm-Observatoriekullen A",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 844128000000,
+   "to": 1798392038000,
+   "height": 43.133,
+   "latitude": 59.3417,
+   "longitude": 18.0549,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97100",
+   "name": "Tullinge",
+   "owner": "SMHI",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1780272000000,
+   "to": 1798392038000,
+   "height": 45.154,
+   "latitude": 59.1776,
+   "longitude": 17.9067,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.0",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97510",
+   "name": "Uppsala Aut",
+   "owner": "Uppsala universitet",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 883612800000,
+   "to": 1798392038000,
+   "height": 23.535,
+   "latitude": 59.8471,
+   "longitude": 17.632,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.1",
+     "quality": "G"
+    }
+   ]
+  },
+  {
+   "key": "97530",
+   "name": "Uppsala Flygplats",
+   "owner": "Försvarsmakten",
+   "ownerCategory": "CLIMATE",
+   "measuringStations": "CORE",
+   "from": 1356998400000,
+   "to": 1798392038000,
+   "height": 20.6,
+   "latitude": 59.9,
+   "longitude": 17.593,
+   "value": [
+    {
+     "date": 1798390800000,
+     "value": "0.3",
+     "quality": "G"
+    }
+   ]
+  }
+ ]
+}

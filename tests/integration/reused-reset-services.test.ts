@@ -11,6 +11,7 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { GeoMetService } from '../../src/services/geomet.js';
@@ -131,7 +132,17 @@ const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${na
 /** Name, the subject of its connection text, a usable body, one read. */
 const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => Promise<unknown>]> = [
   ['Swiss station readings', 'the Swiss station readings service', () => fixture('meteoswiss-current/vqha80.csv'),
-    baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()]
+    baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()],
+  ['Swedish station temperatures', 'the Swedish station readings service', () => fixture('smhi-current/1.json'),
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('temperature')],
+  ['Swedish station winds', 'the Swedish station readings service', () => fixture('smhi-current/4.json'),
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('wind')],
+  ['Swedish station wind directions', 'the Swedish station readings service', () => fixture('smhi-current/3.json'),
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('direction')],
+  ['Swedish station humidities', 'the Swedish station readings service', () => fixture('smhi-current/6.json'),
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('humidity')],
+  ['Swedish station precipitation', 'the Swedish station readings service', () => fixture('smhi-current/7.json'),
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {

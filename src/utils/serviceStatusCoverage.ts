@@ -94,7 +94,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
   entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts', 'neaTwoHourForecast.ts'], ['api-open.data.gov.sg', 'api.data.gov.sg']),
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts'], ['api.data.gov.my']),
-  entry('SMHI station history', ['smhi.ts'], ['opendata-download-metobs.smhi.se']),
+  entry('SMHI station history and readings', ['smhi.ts', 'smhiCurrent.ts'], ['opendata-download-metobs.smhi.se']),
   entry('MeteoSwiss station history and readings', ['meteoSwiss.ts', 'meteoSwissCurrent.ts'], ['data.geo.admin.ch']),
   entry('FMI station readings', ['fmiObservations.ts'], ['opendata.fmi.fi']),
   entry('DMI station readings', ['dmiObservations.ts'], ['opendataapi.dmi.dk']),

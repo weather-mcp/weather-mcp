@@ -35,6 +35,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -556,7 +557,12 @@ describe('upstream response bounds on the real transport', () => {
 
   /** The label in the fixed texts, the byte limit as a literal, one read against the local server. */
   const STATION_READS: Array<[string, number, (baseUrl: string) => Promise<unknown>]> = [
-    ['Swiss station readings', 262_144, baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()]
+    ['Swiss station readings', 262_144, baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()],
+    ['Swedish station temperatures', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('temperature')],
+    ['Swedish station winds', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('wind')],
+    ['Swedish station wind directions', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('direction')],
+    ['Swedish station humidities', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('humidity')],
+    ['Swedish station precipitation', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')]
   ];
 
   it.each(STATION_READS)('(measured stations) %s: a body one byte over the cap of %i is refused, once', async (label, cap, read) => {

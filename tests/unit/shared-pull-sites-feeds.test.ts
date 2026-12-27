@@ -35,6 +35,7 @@ import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast
 import { NhcService } from '../../src/services/nhc.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -315,6 +316,41 @@ const SITES: Site[] = [
     make: () => new MeteoSwissService(),
     call: s => (s as MeteoSwissService).getFile('BER', 'recent'),
     body: () => bytes('meteoswiss/ber-recent.csv')
+  },
+  {
+    name: 'smhi-current getValues temperature',
+    message: 'Swedish station temperatures request timed out',
+    make: () => new SmhiCurrentService(),
+    call: s => (s as SmhiCurrentService).getValues('temperature'),
+    body: () => json('smhi-current/1.json')
+  },
+  {
+    name: 'smhi-current getValues wind',
+    message: 'Swedish station winds request timed out',
+    make: () => new SmhiCurrentService(),
+    call: s => (s as SmhiCurrentService).getValues('wind'),
+    body: () => json('smhi-current/4.json')
+  },
+  {
+    name: 'smhi-current getValues direction',
+    message: 'Swedish station wind directions request timed out',
+    make: () => new SmhiCurrentService(),
+    call: s => (s as SmhiCurrentService).getValues('direction'),
+    body: () => json('smhi-current/3.json')
+  },
+  {
+    name: 'smhi-current getValues humidity',
+    message: 'Swedish station humidities request timed out',
+    make: () => new SmhiCurrentService(),
+    call: s => (s as SmhiCurrentService).getValues('humidity'),
+    body: () => json('smhi-current/6.json')
+  },
+  {
+    name: 'smhi-current getValues precipitation',
+    message: 'Swedish station precipitation request timed out',
+    make: () => new SmhiCurrentService(),
+    call: s => (s as SmhiCurrentService).getValues('precipitation'),
+    body: () => json('smhi-current/7.json')
   },
   {
     name: 'meteoswiss-current getRows',
