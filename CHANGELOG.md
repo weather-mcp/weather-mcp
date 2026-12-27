@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.129.0] - 2026-12-27
+
 ### Added
 
 - **Sweden: measured river flow, with no key.** For a place in Sweden, `get_river_conditions` now adds a section `## Measured River Flow (Sweden)` below the modelled answer, which does not change. It shows the nearest 3 stations of the Swedish Meteorological and Hydrological Institute (SMHI) within 25 km (6 with `detail: "full"`), each with its discharge, its age, and the lowest and highest value of the last hour when they differ.
@@ -5334,7 +5336,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...HEAD
+[1.129.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...v1.129.0
 [1.128.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...v1.128.0
 [1.127.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...v1.127.0
 [1.126.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...v1.126.0
