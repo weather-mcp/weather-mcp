@@ -63,6 +63,7 @@ import { openMeteoUnitParams } from '../utils/unitFormat.js';
 import { SEA_LEVEL_PAST_HOURS, SEA_LEVEL_FORECAST_HOURS } from '../utils/modelledTide.js';
 import { COMPARISON_MODELS } from '../utils/modelComparison.js';
 import { ENSEMBLE_MODEL } from '../utils/ensembleSpread.js';
+import { isInCamsEuropeBox } from '../utils/airQuality.js';
 import {
   classifyNowcastResponse,
   msUntilNextQuarter,
@@ -2148,6 +2149,8 @@ export class OpenMeteoService {
 
     // Check cache first
     if (CacheConfig.enabled) {
+      // The names in the request follow from the latitude and longitude alone (`isInCamsEuropeBox`), and both are in
+      // the key at full precision, so one key never stands for two requests.
       const cacheKey = Cache.generateKey('openmeteo-airquality', latitude, longitude, forecast, forecastDays);
       const cached = this.readForecastEntry<OpenMeteoAirQualityResponse>(cacheKey);
       if (cached) {
@@ -2224,7 +2227,10 @@ export class OpenMeteoService {
       'us_aqi_nitrogen_dioxide',
       'us_aqi_ozone',
       'us_aqi_sulphur_dioxide',
-      'us_aqi_carbon_monoxide'
+      'us_aqi_carbon_monoxide',
+      // The wildfire part of PM10: CAMS European model only, null elsewhere. Asked for in its box alone, because a
+      // name that the source does not know fails the whole request.
+      ...(isInCamsEuropeBox(latitude, longitude) ? ['pm10_wildfires'] : [])
     ].join(',');
 
     // Optionally include hourly forecast data. The forecast formatter reads only

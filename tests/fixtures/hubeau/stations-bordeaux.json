@@ -1,0 +1,9 @@
+{"count":7,"first":"http://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?latitude=44.84&longitude=-0.58&distance=26&en_service=true&format=json&fields=code_station,libelle_station,libelle_cours_eau,code_cours_eau,longitude_station,latitude_station,type_station,influence_locale_station,commentaire_station,commentaire_influence_locale_station,altitude_ref_alti_station,code_systeme_alti_site,date_maj_station,qualification_donnees_station&page=1&size=200","last":null,"prev":null,"next":null,"api_version":"2.1.0","data":[
+{"code_station":"O965000101","libelle_station":"Le Gat-Mort à Saint-Selve","libelle_cours_eau":"Le Gat-Mort","longitude_station":-0.482638912,"latitude_station":44.670791138},
+{"code_station":"O972001001","libelle_station":"La Garonne à Bordeaux","libelle_cours_eau":"La Garonne","longitude_station":-0.552717678,"latitude_station":44.859971896},
+{"code_station":"O972001002","libelle_station":"La Garonne à Bordeaux - Station GPMB","libelle_cours_eau":"La Garonne","longitude_station":-0.552561613,"latitude_station":44.859508244},
+{"code_station":"O972001101","libelle_station":"La Garonne à Bassens","libelle_cours_eau":"La Garonne","longitude_station":-0.537295191,"latitude_station":44.904184182},
+{"code_station":"O978531001","libelle_station":"La Jalle de Ludon au Pian-Médoc","libelle_cours_eau":"La Jalle de Ludon","longitude_station":-0.686723334,"latitude_station":44.9569724},
+{"code_station":"O979000101","libelle_station":"La Garonne à Ambès - Le Marquis","libelle_cours_eau":"La Garonne","longitude_station":-0.5596302,"latitude_station":45.0031247},
+{"code_station":"P916000101","libelle_station":"La Dordogne à Bayon-sur-Gironde - Bec d'Ambès","libelle_cours_eau":"La Dordogne","longitude_station":-0.60355366,"latitude_station":45.04050302}
+]}

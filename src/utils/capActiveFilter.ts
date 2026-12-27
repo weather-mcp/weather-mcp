@@ -23,6 +23,11 @@
  * one of its messages gives many entries with different text, and the guard
  * would stop real cancellations.
  *
+ * An `Update` ends the message it names only when the two periods meet. Some
+ * offices send the warning for the next period as an `Update` of the running
+ * one, hours early (Tanzania, Bahrain, Madagascar, Libya); the running one
+ * then stays until it expires (`endsBeforeStartOf`).
+ *
  * Read-time only. Both services cache the **unfiltered** set and apply this
  * on every return, so a warning that expired, or was cancelled, after it was
  * cached is never served (G6).
@@ -64,7 +69,7 @@ export interface CapReference {
    * The time from which an `Update` may retire a message through this entry. The parser never sets
    * it; only a reference that a feed setting adds carries it (`referencesWithSuffix`,
    * `src/utils/capParse.ts`, which checks that it is a full stamp). Absent: from the moment the
-   * `Update` is in the list. Unreadable: never, so the old warning stays until it expires. A `Cancel`
+   * `Update` is in the list, unless it is for a later period (`endsBeforeStartOf`). Unreadable: never, so the old warning stays until it expires. A `Cancel`
    * ends a warning at once and does not read it.
    */
   from?: string;
@@ -119,6 +124,13 @@ export interface CapLifecycleFields {
   status?: string;
   msgType?: string;
   expires?: string;
+  /**
+   * When the warning begins: `onset`, else `effective`. A field that is there and cannot be read must not
+   * come as absent. MeteoAlarm records have no `effective`, and must not get one before
+   * `meteoAlarmCopySignature` compares it.
+   */
+  onset?: string;
+  effective?: string;
   /** Identifiers already parsed out of the CAP `references` triples. */
   references: string[];
   /** CAP message identity, compared with `capIdentityKey` when all three parts are strings. */
@@ -153,6 +165,16 @@ function isExpired(record: CapLifecycleFields, now: Date): boolean {
 export function hasUncertainExpiry(record: CapLifecycleFields): boolean {
   const expires: unknown = record.expires;
   return expires !== undefined && expires !== null && capInstantMs(expires) === undefined;
+}
+
+/**
+ * Whether `old` has ended by the time `update` begins, so that `update` is the next period and not a new
+ * version. `false` when one of the two times names no certain moment.
+ */
+function endsBeforeStartOf(old: CapLifecycleFields, update: CapLifecycleFields): boolean {
+  const starts = capInstantMs(update.onset ?? update.effective);
+  const ends = capInstantMs(old.expires);
+  return starts !== undefined && ends !== undefined && ends <= starts;
 }
 
 /** The two lists of `judgeCapLifecycle`. */
@@ -335,7 +357,10 @@ function canEndByIdentifier<T extends CapLifecycleFields>(holder: T, targets: T[
  *     goes to a second list, `unread`.
  *  3. **Superseded set** from every *surviving* `msgType === 'Update'` of the
  *     current list — after expiry, so the references of an expired `Update`
- *     stay inert. A reference with a `from` time is inert until then. An
+ *     stay inert. A reference with a `from` time is inert until then. A
+ *     message that expires at or before the begin of the `Update` stays
+ *     (`endsBeforeStartOf`, judged for each pair): the `Update` is for the
+ *     next period. An
  *     `Update` in `unread` retires nothing. Neither does one whose own
  *     `expires` is present and names no certain moment: it stays in the list
  *     without end, so it would hide the older warning without end, and an
@@ -397,7 +422,9 @@ export function judgeCapLifecycle<T extends CapLifecycleFields>(
     if (warning.msgType === 'Update' && !hasUncertainExpiry(warning)) {
       for (const reference of referencesOf(warning).filter(r => hasStarted(r, now))) {
         for (const record of retiredBy(warning, reference, warnings, textOf)) {
-          superseded.add(record);
+          if (!endsBeforeStartOf(record, warning)) {
+            superseded.add(record);
+          }
         }
       }
     }
@@ -600,8 +627,8 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
 }
 
 /**
- * The fields `capLifecycleSignature` compares: the lifecycle fields plus
- * `onset` and `responseType`. Every added field is optional, so a MeteoAlarm
+ * The fields `capLifecycleSignature` compares: the lifecycle fields without
+ * `effective`, plus `responseType`. Every added field is optional, so a MeteoAlarm
  * record and a national CAP record both fit by structure. Both carry
  * `responseType` when their feed sends one; a record without it fits too.
  * MeteoAlarm compares its warning disposition in place of the raw array
@@ -609,25 +636,25 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
  * compares the text too (`CapMessageFields`).
  */
 export interface CapCopyFields extends CapLifecycleFields {
-  onset?: string;
   responseType?: string[];
   otherBlocks?: CapOtherBlock[];
 }
 
 /**
  * The fields that decide whether a copy is active, retired, or retires
- * another. It compares every field a lifecycle filter reads, so it is safe
- * with a merge that joins only the area: `filterCapLifecycle` reads `expires`,
+ * another. It compares every field a lifecycle filter reads but `effective`,
+ * so with records that carry none it is safe with a merge that joins only the
+ * area: `filterCapLifecycle` reads `expires`, `onset` (else `effective`),
  * `msgType`, `status`, `references` and `referenceIdentities`; national CAP's
  * `filterActiveCapWarnings` also drops a record whose `responseType` includes
- * `AllClear`. `otherBlocks` decides a count (`countOtherBlocks`). `onset` is kept from MeteoAlarm's original list. Arrays compare
+ * `AllClear`. `otherBlocks` decides a count (`countOtherBlocks`). Arrays compare
  * in order: the same entries in a different order count as a disagreement,
  * which is the conservative direction (the copies stay apart) and needs no
  * normalising.
  *
  * This is the default signature of `collapseAgreeingCapCopies` and
- * `agreeingCapIdentityKeys`. No service uses the default: it does not read the
- * text, so it cannot tell two warnings apart when a publisher gives them one
+ * `agreeingCapIdentityKeys`. No service uses the default: it does not read
+ * `effective` or the text, so it cannot tell two warnings apart when a publisher gives them one
  * triple. National CAP uses `collapseEqualCapCopies` with `capMessageSignature`,
  * and MeteoAlarm passes its own signature.
  */
@@ -705,7 +732,6 @@ export function capTextSignature(record: CapTextFields & Pick<CapCopyFields, 'ot
 
 /** The fields `capMessageSignature` compares. */
 export interface CapMessageFields extends CapCopyFields, CapTextFields {
-  effective?: string;
   polygons: Array<Array<[number, number]>>;
   linkedPolygonUrl?: string;
   polygonUnavailable?: boolean;

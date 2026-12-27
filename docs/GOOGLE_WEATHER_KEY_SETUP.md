@@ -56,7 +56,7 @@ question there still costs one Google lookup.
 
 ## Before you start — the honest caveat
 
-Unlike the [NCEI and FIRMS keys](../README.md#optional-api-keys) (both true
+Unlike the [NCEI and FIRMS keys](./CONFIGURATION.md#optional-api-keys) (both true
 free registrations), the Google Weather API **requires a Google Cloud billing
 account with a credit card on file**, even to use the free tier. That is the
 same caveat as the Pollen key, and the same billing account serves both.

@@ -10,7 +10,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
-import { formatInTimezone, formatObservationAge, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatObservationAge, localDateOf, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -65,6 +65,7 @@ import {
   formatStageLevel,
   hasTidalMeasure,
   hasUnusableFirstReading,
+  highestOnRecordLine,
   isLakeOrReservoir,
   isTidalQualifier,
   bandRiverLevel,
@@ -88,6 +89,8 @@ import {
 } from '../utils/ecccGauges.js';
 import type { PegelonlineService } from '../services/pegelonline.js';
 import { buildGermanGaugeSection } from './germanGaugeSection.js';
+import type { HubeauService } from '../services/hubeau.js';
+import { fetchFrenchGaugeSection, frenchGaugeSectionText, type FrenchGaugeParts } from './frenchGaugeSection.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -318,6 +321,13 @@ type RenderOutcome = { text: string; failed: boolean };
  * nothing. With no known country it asks for the gauges before the lookup, so a
  * point with no federal waterway near costs no lookup. It never rejects: a failed model
  * still fails the call, and a failed section leaves the model answer unchanged.
+ *
+ * **The French gauge section is a supplement too,** below the German one, on `auto` only (`hubeauService`, the
+ * last parameter; without it nothing changes). Unlike the German one it needs the country before it asks for
+ * gauges, so a point in a French box with no known country costs one lookup and a point outside France sends
+ * nothing to Hub'Eau. The Great Britain box holds Dieppe and Calais: a country that arm resolved is handed on,
+ * and after a failed lookup, or one that found no country, the section does not start. Its data are fetched beside
+ * the model request and its text is made after the last wait, with one clock (G385).
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -328,7 +338,8 @@ export async function handleGetRiverConditions(
   nominatimService?: NominatimService,
   eaService?: EnvironmentAgencyService,
   ecccService?: EcccHydrometricService,
-  pegelService?: PegelonlineService
+  pegelService?: PegelonlineService,
+  hubeauService?: HubeauService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -358,6 +369,8 @@ export async function handleGetRiverConditions(
   let canadaArmUnanswered = false;
   // The Great Britain lookup failed, so the model answers for a point that may have gauges.
   let gaugesNotRead = false;
+  // What the Great Britain lookup gave (null: no country), undefined where that lookup did not run.
+  let britainArmCountryCode: string | null | undefined;
   if (requestedSource === 'noaa') {
     route = 'noaa';
   } else if (requestedSource === 'ea') {
@@ -401,6 +414,7 @@ export async function handleGetRiverConditions(
         nominatimService
       );
       gaugesNotRead = lookupFailed;
+      britainArmCountryCode = countryCode;
       route = countryCode === 'gb' ? 'ea' : 'openmeteo';
     } else {
       route = 'openmeteo';
@@ -428,23 +442,43 @@ export async function handleGetRiverConditions(
   } else {
     // `requestedSource`, not `route`: a forced `openmeteo` reaches this branch too.
     let germanGauges: Promise<string> | undefined;
-    if (requestedSource === 'auto' && openMeteoService && pegelService) {
+    let frenchGauges: Promise<FrenchGaugeParts | null> | undefined;
+    let sectionPrefs: UnitPreferences | undefined;
+    if (requestedSource === 'auto' && openMeteoService && (pegelService || hubeauService)) {
       // The renderer's own checks, in its order, so a call it is about to refuse
       // starts no gauge request and throws the same error.
       const forecastDays = (args as RiverConditionsArgs)?.forecast_days;
       if (forecastDays !== undefined) {
         validatePositiveInteger(forecastDays, 'forecast_days', 1, 210);
       }
-      const prefs = resolveUnitPreferences(args as UnitArgs);
-      // Never rejects, so it may be left unawaited when the model rejects below.
-      germanGauges = buildGermanGaugeSection(
-        pegelService, nominatimService, latitude, longitude, resolved.country_code, prefs, detail
-      );
+      sectionPrefs = resolveUnitPreferences(args as UnitArgs);
+      // Neither rejects, so both may be left unawaited when the model rejects below.
+      if (pegelService) {
+        germanGauges = buildGermanGaugeSection(
+          pegelService, nominatimService, latitude, longitude, resolved.country_code, sectionPrefs, detail
+        );
+      }
+      // A null country from the Great Britain arm is a failed lookup or a point in no country: not France.
+      if (hubeauService && britainArmCountryCode !== null) {
+        frenchGauges = fetchFrenchGaugeSection(
+          hubeauService, nominatimService, latitude, longitude, britainArmCountryCode ?? resolved.country_code
+        );
+      }
     }
     output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
     const section = await germanGauges;
     if (section) {
       output += `\n${section}\n`;
+    }
+    const frenchParts = await frenchGauges;
+    if (frenchParts && sectionPrefs) {
+      // After the last wait, so that an age is the age of the answer (G385).
+      const frenchSection = frenchGaugeSectionText(
+        frenchParts, latitude, longitude, sectionPrefs, detail, Date.now()
+      );
+      if (frenchSection) {
+        output += `\n${frenchSection}\n`;
+      }
     }
   }
 
@@ -1525,6 +1559,7 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
+      output += highestOnRecordLine(selected, thresholds, prefs, localDateOf(new Date(), 'Europe/London'));
     } else if (comparable && !thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
       // The lookup failed for a gauge whose level would have been compared
       // (`bandRiverLevel` compares only a `Stage` measure). Say so in the

@@ -195,7 +195,7 @@ export interface NationalCapWarning {
   web?: string;
   /** Polygons as rings of [lat, lon] coordinate pairs. */
   polygons: Array<Array<[number, number]>>;
-  /** True if polygon geometry was expected but could not be fetched/parsed. */
+  /** True if polygon geometry was expected but could not be fetched/parsed, or if a part of the outline cannot be read. */
   polygonUnavailable?: boolean;
   /** URL to the linked polygon (SACHET "Polygon URL" parameter). */
   linkedPolygonUrl?: string;
@@ -203,7 +203,8 @@ export interface NationalCapWarning {
   geometryTrimmed?: boolean;
   /**
    * Count of `<polygon>` elements that were published but could not be
-   * parsed. Any value above zero means the ring set is **incomplete**, so it
+   * parsed. In a linked file (`parsePolygonDocument`) a `<circle>` beside
+   * them adds one. Any value above zero means the ring set is **incomplete**, so it
    * may be used to include a point but never to exclude one — see
    * `polygonUnavailable`, which is always set alongside it.
    */

@@ -198,6 +198,7 @@ describe('parseSnotelData', () => {
       swe: { date: '2026-11-29', value: 1.2, median: 3.4 },
       depth: { date: '2026-11-29', value: 8 },
       medianPeak: { month: 4, day: 26, value: 17.4 },
+      medianMeltout: { month: 6, day: 3 },
       unknownUnit: false
     });
   });
@@ -366,7 +367,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, copper, imperial)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.',
-        'Median peak 17.4 in around Apr 26.'
+        'Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -375,7 +376,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, copper, metric)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (3,200 m, 11 km W) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.',
-        'Median peak 442 mm around Apr 26.'
+        'Median peak 442 mm around Apr 26. Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -388,29 +389,41 @@ describe('formatSnowpackSection', () => {
   it('renders a median of 0 as above a median of 0', () => {
     const d: SnotelSiteData = { ...copper, swe: { date: '2026-11-29', value: 0.7, median: 0 }, medianPeak: undefined };
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
-      whole(['**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, above a median of 0 · snow depth 8 in.'])
+      whole([
+        '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, above a median of 0 · snow depth 8 in.',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
   });
 
   it('renders a missing median with no percentage', () => {
     const d: SnotelSiteData = { ...copper, swe: { date: '2026-11-29', value: 0.7, median: undefined }, medianPeak: undefined };
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
-      whole(['**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, no median is published for this site · snow depth 8 in.'])
+      whole([
+        '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, no median is published for this site · snow depth 8 in.',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
   });
 
   it('names the depth date when it lags the SWE date', () => {
     const d: SnotelSiteData = { ...copper, depth: { date: '2026-11-27', value: 2 }, medianPeak: undefined };
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
-      whole(['**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 2 in on Nov 27.'])
+      whole([
+        '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 2 in on Nov 27.',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
   });
 
-  it('omits the depth clause with no depth, and the peak line with no peak, leaving no blank line', () => {
+  it('omits the depth clause with no depth, and the peak sentence with no peak, leaving no blank line', () => {
     const d: SnotelSiteData = { ...copper, depth: undefined, medianPeak: undefined };
     const out = formatSnowpackSection(COPPER, km, bearing, d, imperial);
     expect(out).toBe(
-      whole(['**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in).'])
+      whole([
+        '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in).',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
     expect(out).not.toContain('\n\n\n');
   });
@@ -419,10 +432,16 @@ describe('formatSnowpackSection', () => {
     const near = station('2:CO:SNTL', 40, -106, { name: 'Low Site', elevationFt: 850 });
     const d: SnotelSiteData = { ...copper, medianPeak: undefined };
     expect(formatSnowpackSection(near, 0.5, 0, d, imperial)).toBe(
-      whole(['**Low Site SNOTEL** (850 ft, less than 1 mi N) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.'])
+      whole([
+        '**Low Site SNOTEL** (850 ft, less than 1 mi N) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
     expect(formatSnowpackSection(near, 0.4, 90, d, metric)).toBe(
-      whole(['**Low Site SNOTEL** (259 m, less than 1 km E) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.'])
+      whole([
+        '**Low Site SNOTEL** (259 m, less than 1 km E) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.',
+        'Median date the snow is gone: around Jun 3.'
+      ])
     );
   });
 

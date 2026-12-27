@@ -110,6 +110,10 @@ weather-mcp/
 ├── docs/                  # User-facing documentation
 │   ├── TOOLS.md           # Per-tool reference
 │   ├── CLIENT_SETUP.md    # Setup for 8 MCP clients
+│   ├── CONFIGURATION.md   # Every setting and optional key
+│   ├── FEATURES.md        # What each feature does
+│   ├── COVERAGE.md        # Limits of the data, by topic and country
+│   ├── DATA_SOURCES.md    # Every source, with licence and credit
 │   └── testing/           # TESTING_GUIDE.md, TEST_SUITE_README.md
 └── dist/                  # Compiled output (generated)
 ```
@@ -494,7 +498,11 @@ Update documentation when you:
 
 ### Which Files to Update
 
-- `README.md` - For user-facing changes
+- `README.md` - Short summaries only: a new tool, a changed install step or a source whose licence asks for a credit. Keep it under 60,000 bytes, because npmjs.com cuts a longer one
+- `docs/FEATURES.md` - What a feature does, in detail
+- `docs/COVERAGE.md` - Limits of the data, by topic and country
+- `docs/DATA_SOURCES.md` - A new or changed data source, with its licence and credit
+- `docs/CONFIGURATION.md` - Settings, optional keys and the size of each tool preset
 - `docs/TOOLS.md` - For any change to a tool's parameters or output
 - `docs/testing/TESTING_GUIDE.md` - For new test scenarios
 - `CHANGELOG.md` - Add an entry under `[Unreleased]`

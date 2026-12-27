@@ -9,8 +9,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A measured reading from a nearby weather station in Finland, Denmark, Greenland, the Faroe Islands and Austria, with no key.** For a place there, `get_current_conditions` gave model values, or one airport's report with `source="metar"`. Below the model values it now adds a `## Measured nearby` section with the latest reading from one station of the national weather service: the Finnish Meteorological Institute, the Danish Meteorological Institute or GeoSphere Austria. For example, `- **Station:** KALS, 15.2 km (9.4 mi) away, elevation 1,352 m (4,436 ft)` and `- **Temperature:** -0.8°C (30.6°F)`. It gives the temperature, and the humidity, wind and precipitation when the station has them, with the time and age of the reading. The station is the nearest one within 25 km that stands within 200 m of your point's elevation, so a village in the Alps does not get the weather of a summit. A reading over 60 minutes old is not shown, and a station whose temperature is more than 25 °C from the model's is passed over, because that is most likely a broken sensor. The values are one station's, and the Danish and Austrian ones are raw and not checked. If no station fits, if the data cannot be fetched in time, or if the server cannot confirm the country, the section is left out, which says nothing about the weather. GeoSphere Austria is slow at times: the report waits at most 6 seconds for the section, and a later answer is kept for the next call. The main report does not change. `get_weather_summary` and `source="metar"` do not include the section. The data is published under CC BY 4.0.
 - **What NOAA expects of the drought at a place in the US, with no key.** With `include_fire_weather`, `get_current_conditions` said how much of the county is in drought, and not what comes next. Below that line it now adds what the two drought outlook maps of NOAA's Climate Prediction Center say at the point, for one month and for about three months, each with its own issue date. For example: `Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).` The words are those of NOAA's map: "improves" means that some drought remains, "removed" that NOAA expects it to end. The line appears on every source, for the 50 states and Puerto Rico, when at least one of the maps has a drought word at the point. A map that has a gap there, cannot be read, is slow or is too old is "not available here", never "No drought". The line is left out without a message after a failure or after 6 seconds, so no line says nothing about drought. The description of `include_fire_weather` now names the drought lines, so that an assistant can find them. `get_weather_summary` does not change.
+
+## [1.124.0] - 2026-12-27
+
+### Added
+
+- **A measured reading from a nearby weather station in Finland, Denmark, Greenland, the Faroe Islands and Austria, with no key.** For a place there, `get_current_conditions` gave values from a weather model, or one airport's report if you asked for it. Below the model values it now adds what a real station measured: the temperature, and the humidity, wind and precipitation when the station has them. For example, `- **Station:** KALS, 15.2 km (9.4 mi) away, elevation 1,352 m (4,436 ft)` and `- **Temperature:** -0.8°C (30.6°F)`. The stations belong to the Finnish Meteorological Institute, the Danish Meteorological Institute and GeoSphere Austria.
+  - **Which station.** The nearest one within 25 km whose height is within 200 m of your place, so a village in the Alps does not get the weather of a summit. The answer names the station, its distance and height, and the age of the reading, which is never over 60 minutes.
+  - **Broken sensors.** The Danish and Austrian values are raw and not checked. A station more than 25 °C away from the model's temperature is not used, because that is most likely a fault.
+  - **When there is none.** If no station fits, or the data does not come in time, the answer is as before. That says nothing about the weather. The Austrian service is sometimes slow; ask again after half a minute.
+  - **Where it is not.** `get_weather_summary` and airport reports (`source="metar"`) do not have it. The data is published under CC BY 4.0.
+- **A setup guide for Home Assistant, n8n and LangChain.** `docs/INTEGRATIONS.md` says for each one what you need, which setting to copy and what does not work.
+
+## [1.123.0] - 2026-12-27
+
+### Added
+
+- **France: measured river levels and flow.** For a place in France, `get_river_conditions` now adds a section `## Measured River Gauges (France)` below the modelled answer, which does not change. It shows the nearest station with a recent reading on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`): the water level and the discharge, each with its age. At Paris it shows the Seine at Austerlitz. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, where a station has a reading from the last 6 hours. The data come from Hub'Eau, the French public water data service, under the Licence Ouverte.
+- **How to read the French levels.** Each level is counted from the station's own zero, which at some stations is sea level, so it is not a water depth. There is no flood level, and a reading is not a flood warning or an all-clear. A reading over 3 hours old is marked as old, and one over 6 hours old is not shown. A reading that the publisher marks as doubtful, estimated or out of the sensor's range is not shown either, and no older one takes its place. The line says so when the station has another value to show; a station with nothing to show is left out without a word. Only the 40 nearest stations are read, so a small river can be missing near Paris.
+- **England: measured rain in the last day.** When the dates you ask for include today or yesterday, `get_historical_weather` now ends with a section `## Measured rain nearby (Environment Agency, England)`. It gives the rain of the 24 hours up to the newest reading of one gauge within 10 km, with its distance and how many of the 96 quarter-hours were read. This is not the total for the dates you asked for, and the section says so. A missing quarter-hour is never counted as dry; the total then says `at least`. The figures above it come from a model and do not change.
+- **England: the highest level on record at a river gauge.** In `get_river_conditions`, a gauge whose level is compared with its typical range now also shows the highest level that the Environment Agency has on record there, with its date and the year the gauge opened. The River Ouse in York reads `5.40 m on 4 November 2000 (gauge opened in 1996)`. It is a past high and not a flood level: flooding can start well below it. The line also says when the level now is at or above the record, and when the Agency has a higher level of the last year that the record does not have yet. It is left out when the Agency's own numbers contradict it, and only the nearest 5 gauges can have it.
+- **When the French rivers or the English rain are missing from an answer.** The section is left out when no station near you can be used, or when the service cannot be reached or is slow. That says nothing about the river, and it does not mean that it was dry. In a slow hour the first call at a place can take 6 seconds and have no section, and a later one has it.
+- **What is sent.** No key is needed. Hub'Eau gets your coordinates, rounded to 2 decimal places, and only when the place is known to be in France. For the rain, the Environment Agency gets no coordinate, only the number of a gauge. For raw coordinates in or near France or England, the server may look up the country first.
+
+## [1.122.0] - 2026-12-27
+
+### Added
+
+- **US forecasts say from what height it snows.** In the daily `get_forecast` for a US place, a period with rain or snow now also has the snow level of the National Weather Service, for example `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. That is the lowest height at which the precipitation is expected to be snow, and the height of your point is beside it. A range shows how the level changes while it is wet. The line is left out when the snow level is more than 1,000 m (3,281 ft) above your point, and where the National Weather Service does not publish it. So a period without the line can still have snow, and the answer says so. Hourly forecasts and `get_weather_summary` do not have it.
+- **Mountain snowpack: the median date on which the snow is gone.** Near a snow measuring site in the western US or Alaska, the snowpack section of `get_current_conditions` now gives the median date on which the snow at that site is gone, for example `Median date the snow is gone: around Jun 3.` In about half of the years it is later.
+
+### Fixed
+
+- **A US forecast no longer starts with hours that are over.** The server keeps a US forecast for up to 2 hours. When you asked again in that time, the hourly list could start one or two hours too early, and in the evening the daily list could still start with `Today`. If you asked for one day, you got the day that was over and not tomorrow. The list now starts with the hour or period that is still running, in `get_forecast` and in `get_weather_summary`. The values themselves were right.
+
+## [1.121.0] - 2026-12-27
+
+### Changed
+
+- **A warning drawn just beside your point is now listed, in eight countries.** In Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand, warnings are matched by the area that the weather service draws. These areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km, and the answer there was a ✅. A warning drawn within 5 km of your point now has a block of its own, marked as beside your point and not over it, and there is no ✅. It takes no place from the warnings over your point. This is for `get_alerts` and the alerts section of `get_weather_summary`.
+
+### Fixed
+
+- **A warning no longer disappears early when the weather service sends the next one ahead of time.** Some services, seen in Tanzania, Bahrain, Madagascar, Libya and Thailand, send the warning for the next period as an update of the present one, hours before that one ends. Both are now listed until the first one ends. An update for the same or an overlapping period still replaces the old warning at once, and a cancellation still ends it.
+- **Damaged entries in the alert lists are counted, and never read as an all-clear.** These are precautions: no such entry was ever seen from these services.
+  - **United States:** one damaged entry no longer hides the other alerts of the National Weather Service. A line gives the number of entries that could not be read, there is no ✅, and the next call asks again. A missing time, severity, urgency or certainty reads `not given`, and a time that cannot be read says so. A missing time was printed as a date in 1969 before.
+  - **Europe:** an entry of MeteoAlarm with no content counts as not read and takes the ✅ away. A damaged language mark no longer makes the whole country fail.
+  - **The eight countries above, and India where its areas are read:** a warning with a part of its area that cannot be read, or drawn as a circle, no longer counts as elsewhere. It is listed for the whole country, a line says that its area could not be read, and there is no ✅ while it is in force. A point inside a part that can be read is still matched. At Tierra del Fuego such a warning keeps the text that names the place.
+  - **Norway:** a landslide or flood warning that NVE lists twice keeps its title when only the second copy has one. Without the title, `get_alerts` could fail when MeteoAlarm's list was down too.
+
+## [1.120.0] - 2026-12-26
+
+### Added
+
+- **Europe: how much of the PM10 is wildfire smoke.** When the European air quality model (CAMS) finds smoke from wildfires in the PM10 at your point, `get_air_quality` now has a line for it directly below the PM10 line, for example `Wildfire smoke in this PM10: 81 μg/m³` of 96. The air quality section of `get_weather_summary` has it too. It is a model value for this hour and not a measurement. No line does not mean that there is no smoke. There is no new request and no key, and nothing changes outside the area of that model, which also covers Turkey and the north of Africa.
+
+### Changed
+
+- **A shorter README.** The npm page cut off the end of the old one. The long parts are now pages of their own: features, coverage, data sources and configuration, all in `docs/`.
 
 ## [1.119.1] - 2026-12-26
 
@@ -5233,7 +5290,12 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...HEAD
+[1.124.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...v1.124.0
+[1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
+[1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
+[1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
+[1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
 [1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
 [1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0
 [1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0

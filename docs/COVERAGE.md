@@ -1,0 +1,313 @@
+# Coverage & Limitations
+
+Being honest about what free public data can and can't do.
+
+**This is not an official warning service.** Do not rely on this server as your sole source for safety-critical decisions. Always consult official warnings and forecasts. A banner, line or section that is missing is never an all-clear.
+
+**On this page:** [At a glance](#at-a-glance) · [Forecasts](#forecasts) · [Current conditions](#current-conditions) · [Weather alerts](#weather-alerts) · [Historical weather](#historical-weather) · [Air quality, smoke and pollen](#air-quality-smoke-and-pollen) · [Marine conditions](#marine-conditions) · [Rivers](#rivers) · [Wildfires](#wildfires) · [Lightning](#lightning) · [Request limits](#request-limits)
+
+## At a glance
+
+| Capability | Global | US-only |
+|-----------|--------|---------|
+| Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden and Switzerland, measured SMHI or MeteoSwiss daily values below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Air quality, marine, radar, lightning | ✅ | — |
+| Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands and Austria, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
+| Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
+| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, below the modeled answer) | Gauge observations + official flood stages via NWPS |
+| Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
+| Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source |
+| Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
+| Pollen | 🇪🇺 Europe keyless (CAMS, grains/m³); elsewhere needs an optional key | Universal Pollen Index with `GOOGLE_POLLEN_API_KEY` |
+
+## Forecasts
+
+### NOAA hourly and daily forecasts (US)
+
+**A US hourly forecast and a US daily forecast come from the same NOAA product, and that product is human-adjusted.** Its precipitation probability is a chance over the whole grid box, republished on the forecaster's cadence rather than a model run's, so at hourly resolution it can legitimately disagree with `source="openmeteo"`'s faster model view — neither is wrong.
+
+`source="auto"` picks NOAA on geography alone and now says so on every hourly response, with the `**Updated:**` header line showing when NOAA last published the grid. Daily forecasts are unaffected.
+
+### MET Malaysia district forecast
+
+The MET Malaysia section on daily forecasts is **one forecast for a whole district, not for the requested point**. The boundaries are simplified, so a point close to a district line can get the neighbour's forecast.
+
+A few districts that MET Malaysia forecasts separately, Bario among them, show the older district with a line that says so. Lojing and some small islands, such as Sipadan, have no section. The source gives no issue time. The wording is translated from Malay by this server.
+
+It is not a warning service. The section is left out silently when the source is slow, limits requests or fails, or when the server cannot confirm that the place is in Malaysia, so its absence says nothing about the weather. `get_weather_summary` does not include it.
+
+### Environment Canada forecast
+
+The Environment Canada section on daily forecasts is **one forecast for a whole region, not for the requested point**. It is for the nearest city or named place within 10 km with a forecast from the last 18 hours, and it names the place, its distance, the region and the issue time. In the mountains that place can be far above or below your point.
+
+The text is Environment Canada's own English, in metric units whatever your unit settings. A period that has already ended can still be listed.
+
+It is not a warning service: use `get_alerts` for warnings. The section is left out silently when no place qualifies, when ECCC is slow or cannot be reached, or when the server cannot confirm that the place is in Canada, so its absence says nothing about the weather. `get_weather_summary` does not include it.
+
+## Current conditions
+
+### Model values and station readings
+
+International current conditions default to **model-interpolated** values at the exact coordinates. `source="metar"` returns a **real instrument reading** instead — but from the nearest airport, which may be tens of km away and up to an hour old. The output always names the station, its distance and bearing, and the observation age, so the tradeoff is visible rather than assumed. METAR coverage follows airports, so remote land and open ocean have real gaps.
+
+In Singapore, and near an Environment and Climate Change Canada station in Canada, a separate section of measured readings follows either answer (see below).
+
+### Measured readings in Canada
+
+The measured Canadian reading on current conditions is **one station, not the requested point**. It is the nearest Environment and Climate Change Canada station within 25 km with a usable temperature, and it can be much higher or lower than your point, so the section gives its elevation. It can also repeat the station that `source="metar"` shows.
+
+Stations report once an hour, so an age of up to about 80 minutes is normal; a report over 90 minutes old is not shown. Precipitation is the hour's total at that station and counts melted snow, so `0.0 mm` does not mean it is dry where you are.
+
+The section is left out silently when no station has a usable report, when ECCC cannot be reached, or when the server cannot confirm that the place is in Canada, so its absence says nothing about the weather. `get_weather_summary` does not include it.
+
+### Measured readings in Finland, Denmark, Greenland, the Faroe Islands and Austria
+
+The measured reading on current conditions in these five places is **one station, not the requested point**. It is the nearest station of the national weather service within 25 km that has a usable temperature at most 60 minutes old and stands within 200 m of the point's elevation; the 200 m are this project's own limit. The values of DMI and GeoSphere Austria are raw and not checked. A station whose temperature is more than 25 °C from the model's is not used, because that is most likely a broken sensor; this limit is the project's own too.
+
+`0.0 mm` does not mean it is dry where you are. The section appears below the default Open-Meteo report only, not with `source="metar"`.
+
+It is left out silently when no station passes these rules, when the service is slow or cannot be reached, or when the server cannot confirm the country, so its absence says nothing about the weather. `get_weather_summary` does not include it.
+
+### Measured readings in Singapore
+
+The measured Singapore readings on current conditions are **single stations, not the requested point**. Each line uses the nearest station within 10 km that has a value, so the lines can name different stations, and NEA may correct a reading later. Rain is one gauge's total for 5 minutes, so `0.0 mm` does not mean it is dry where you are. The level word is NEA's own, and the section is not heat advice.
+
+Readings over 60 minutes old are not shown. A line or the whole section is left out silently when data.gov.sg cannot be reached, so a missing one says nothing about the heat or the rain. Wind is not included, and neither is the section in `get_weather_summary`.
+
+### Mountain snowpack (SNOTEL)
+
+The mountain snowpack section on current conditions is **measured at the SNOTEL site, not at the requested point**, and snowpack changes sharply with elevation and exposure; the section names the site's elevation and its distance and direction from the point, and says so on every answer. It appears only within 25 km of an active SNOTEL site (western US and Alaska) and is left out silently when NRCS cannot be reached, so its absence does not mean there is no snow. `get_weather_summary` does not include it.
+
+### Frostbite and heat-stress lines
+
+Frostbite-risk and heat-stress (WBGT) lines, on current conditions (every source, including `source="metar"`) and on forecast days (both the NOAA and Open-Meteo paths), are **estimated by this server** from temperature, humidity, and wind — not agency-published ratings.
+
+The exception is the NOAA forecast's heat line: where the NWS grid publishes a usable WBGT forecast for the day, the line uses NWS's value, says `(NWS forecast)`, and carries no full-sun caveat; the estimate below applies where it does not. The NWS HeatRisk line on NOAA forecast days (contiguous US) is NWS's own rating, in NWS's words.
+
+The WBGT in the Singapore section on current conditions is also outside this: NEA measured it, the level word is NEA's, and it does not change the estimated line above it.
+
+Where NWS publishes a wind chill (a NOAA station on current conditions, the NWS grid on a NOAA forecast), the frostbite line bands off that published value; elsewhere the wind chill is computed with the standard 2001 North American model; the frostbite time bands are adapted from Environment Canada's published categories and the estimated WBGT is the Australian Bureau of Meteorology's *simplified* estimate, which assumes full sun and light wind and so can overestimate in shade or overcast; the heat line says so when the reading is at night or under an overcast sky.
+
+Exertion thresholds also genuinely shift with acclimatization. Treat both as context, not as an occupational-safety determination.
+
+### Fire weather index
+
+Non-US fire weather on `get_current_conditions` is a **Fosberg Fire Weather Index computed by this server** from current model values — or, with `source="metar"`, from the station's reported values — not an agency-published rating — US locations get NOAA's own Haines/grassland/red-flag indices instead. The output says which it is and defers to national fire authorities; its category bands are a project heuristic.
+
+The fire danger forecast on `get_wildfire_info` is a different index: it uses EFFIS's own Fire Weather Index and EFFIS's own classes, so the two are not comparable.
+
+### US Drought Monitor
+
+The US Drought Monitor line in the fire-weather section is **county level**: its percentages are shares of the county's (or county-equivalent's) area on the latest weekly map, not a reading at the point. It appears only where Census.gov returns a county and USDM publishes a statistic for it, and it is left out silently when either lookup fails, so its absence does not mean there is no drought.
+
+## Weather alerts
+
+### Europe
+
+European alerts are matched at **country level** — most of the keyless MeteoAlarm feeds carry no region polygons, and the server reads them for Norway, Sweden, Switzerland, the United Kingdom, Estonia and Latvia only, so warnings for a large country may not affect the requested point; the output says so.
+
+In mainland Norway, Sweden, Switzerland, the United Kingdom, Estonia and Latvia the warnings for the point come first and the others follow. The drawn areas are rough, so none for the point is not an all-clear, and a warning drawn within 5 km counts as one for the point.
+
+The Netherlands, and any other country whose full list is too slow or too large to load, is read from MeteoAlarm's short list, which leaves out warnings that start after tomorrow and warnings with no end time; the output says so and never gives an all-clear.
+
+The feeds of France, the Netherlands and Norway do not cover their overseas places (Réunion, Bonaire and others): there the answer says that no warnings were checked and that this is not an all-clear, and names the official service where there is one.
+
+### Norway, Svalbard and Jan Mayen
+
+For Svalbard and Jan Mayen the server reads MET Norway's own warnings and matches them to the point; it never gives an all-clear there, because land warnings were seen only for the area around Longyearbyen.
+
+The avalanche danger in Norway and Svalbard is NVE's level for a whole region, not for one slope; the heights and slope directions of each avalanche problem are shown at `standard` and `full`, but other slopes can be dangerous too; 22 of the 46 regions get a warning only at level 4 or 5, and no level does not mean no danger. Read the whole bulletin at varsom.no before you go.
+
+NVE's landslide warnings on the mainland start at yellow level and cover today and the next two days, and a landslide can also happen without a warning.
+
+When MeteoAlarm's list for Norway cannot be read, the answer comes from MET Norway and NVE, flood warnings included, and never has an all-clear.
+
+### Malta
+
+Malta gets no all-clear, because its feed has not been seen to hold a warning.
+
+### Flood warnings in England
+
+The Environment Agency flood warnings added for a point in England are different from the other European warnings: the Environment Agency matches them to flood areas within 1 km of the point.
+
+### Canada
+
+Canadian alerts use a real bbox query with polygon-backed features.
+
+### Warnings matched to the point
+
+**Indonesian, Mexican, Brazilian, Argentine, Thai, Colombian, Saudi Arabian and New Zealand alerts are matched by the alert's own polygon**, and **Japanese alerts by JMA warning area**, so the answer is about the requested point — finer than Europe's country-level matching.
+
+In the eight countries matched by polygon, a warning drawn within 5 km of the point, but not over it, is listed too. It has a block of its own, marked as beside the point, and the answer has no ✅. The drawn areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km. Japan has no such margin.
+
+In Tierra del Fuego, a warning that names the place is shown even when it draws another one. A few remote places, such as Fernando de Noronha, Tierra del Fuego, Isla del Coco and Sable Island, get no ✅ when nothing is listed for them, because this server has not seen that the national source serves them (full list in the [tool reference](./TOOLS.md)).
+
+- Mexican alert text is Spanish, shown as SMN-CONAGUA published it. SMN-CONAGUA draws only parts of the states it names, so a Mexican point outside every drawing gets no ✅ while a warning is in force, and each warning drawn neither over it nor within 5 km is listed in one line with its event, severity and states as published.
+- Brazilian alert text is Portuguese, shown as INMET published it, with no translation.
+- Argentine alert text is Spanish, shown as SMN published it.
+- Thai alerts show TMD's English text.
+- Colombian alerts show IDEAM's English text.
+- A New Zealand polygon that crosses 180° longitude is matched correctly.
+
+### Japan
+
+Japan resolves to one of the 143 areas JMA itself publishes warnings for; a point outside all of them, or one whose area is missing from the office's own bulletin, says so rather than reporting an all-clear.
+
+### India
+
+**Indian alerts are currently country-level**: SACHET publishes each alert's geometry from a separate endpoint that is not reliably reachable from servers, so Indian warnings are listed with an explicit note that they may not affect your exact location, exactly as Europe's are.
+
+### Warnings listed for the whole country
+
+**Warnings for the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic are also listed for the whole country**, with the same note, because the areas their feeds draw can leave out places that the warnings name. The areas drawn for Libya, Tanzania, Cameroon and Egypt were not measured, so they are not trusted either.
+
+In every country in this list except the Philippines and the Solomon Islands, read the description to see which places are meant: the area line can be vague or wrong. In Ecuador, read both: several warnings can carry the same description. A Paraguayan warning may not name its place at all, because the place is only on the publisher's own map.
+
+Warnings are in Spanish for Costa Rica, Ecuador, Panama, Paraguay and the Dominican Republic and in Arabic for Libya, shown as published with no translation.
+
+Six countries send each language through a feed of its own: the Turks and Caicos Islands (English, Haitian Creole and Spanish), Qatar, Bahrain and Egypt (English and Arabic), Tanzania (English and Swahili) and Cameroon (French and English). The server reads every feed, a ✅ needs every feed, and a feed that could not be read is named. In Qatar, Tanzania, Cameroon and Egypt each message is listed on its own, so one warning can appear once in each language.
+
+Cameroon, Egypt and the Dominican Republic never get a ✅: Cameroon ends some warnings hours before their own text does, Egypt sends few warnings through its feeds, and INDOMET's list for the Dominican Republic holds only its 50 newest messages, almost all about floods and heavy rain. When more Dominican warnings are in force than an answer shows, it names the areas of the rest.
+
+### Warnings whose area cannot be loaded
+
+Any alert whose geometry cannot be loaded is always listed rather than dropped — never silently treated as "not near you".
+
+### Google Weather alerts (optional key)
+
+Outside the US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan, alerts need an optional [`GOOGLE_WEATHER_API_KEY`](./CONFIGURATION.md#optional-api-keys); without one `get_alerts` says plainly that the region isn't covered rather than guessing.
+
+With a key, Google aggregates official national feeds for roughly 45 more territories — Australia among them, with [Google's coverage page](https://developers.google.com/maps/documentation/weather/coverage) as the authoritative list.
+
+Matching is by **provider polygon**, so coverage alignment may not be exact and an empty answer means "no alerts found", not a guarantee of coverage; the output says so both ways. Alert text appears in the publisher's source language.
+
+**The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan never contact Google** — those authorities stay first choice, key or no key — unless the country of the point is not known and the point is outside the US and NWS territory boxes; then Google answers with no ✅ and says the national services were not checked.
+
+The overseas places of France, the Netherlands and Norway are another exception, except Svalbard and Jan Mayen: Google is asked there too, with no ✅.
+
+The Dominican Republic is the last exception: INDOMET's warnings need no key, and with a key Google is asked at the same time and its list is shown below INDOMET's, because neither list is complete. Neither gives a ✅.
+
+Near Canadian waters (41–84° N, 141–52° W) Environment Canada's marine warnings are read as well and follow Google's answer, and the note says instead that the country is unknown and Google's list may be incomplete.
+
+A key failure surfaces loudly rather than degrading to a possibly-false all-clear.
+
+## Historical weather
+
+### Reanalysis data
+
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, and the measured daily values of SMHI in Sweden and MeteoSwiss in Switzerland, and the measured rain of the Environment Agency in England (see below).
+
+### Measured values in Sweden
+
+The measured Swedish values on historical weather come from **stations, not the requested point**. The high and low come from one SMHI station within 25 km, and precipitation from its own nearest one.
+
+The days are not local calendar days: the high and low cover the 24 hours to 18:00 UTC, and precipitation covers the 24 hours from 06:00 UTC (07:00 UTC in some old data).
+
+Almost every recent temperature has a dagger (†), SMHI's mark for a value that is suspect or aggregated, such as recent data that is not checked yet. `no value` is a day with no usable value, not zero.
+
+The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station has enough days, when SMHI is slow or cannot be reached, or when the server cannot confirm that the place is in Sweden, so its absence says nothing about the weather.
+
+### Measured values in Switzerland
+
+The measured Swiss values on historical weather also come from **stations, not the requested point**. A MeteoSwiss station is used only within 25 km of the point and within 200 m of its elevation, so a mountain village can have no section. The high and low come from one station, and precipitation from its own nearest one.
+
+The days are not local calendar days: the high and low cover the 24 hours of the date in UTC, and precipitation covers the 24 hours from 06:00 UTC. Values from the last two months may not be checked yet.
+
+**From 1 January until MeteoSwiss rewrites its history files (18 February in 2026), it publishes no daily values for the year before, so a range in that year has no section.** `no value` is a day with no usable value, not zero.
+
+The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station qualifies, when MeteoSwiss is slow or cannot be reached, or when the server cannot confirm that the place is in Switzerland, so its absence says nothing about the weather.
+
+### Measured rain in England
+
+The measured rain in England on historical weather comes from **one rain gauge, not the requested point**. It is there only when the range includes today or yesterday, and only from a gauge within 10 km. It covers the 24 hours up to the gauge's newest reading, not a calendar day. **It is not the total for the dates you asked for**, and it can differ from the model's figures above it.
+
+A blocked or frozen gauge can read too low or zero, and snow is not measured well. The section is left out silently when none of the nearest three gauges has enough readings, when the Environment Agency is slow or cannot be reached, or when the server cannot confirm the country, so its absence does not mean that it was dry. When the Agency is slow, a second call about half a minute later normally has it.
+
+## Air quality, smoke and pollen
+
+### Singapore: PSI and PM2.5
+
+The Singapore air quality section on `get_air_quality` is **measured for five regions, not for the requested point**. The server does not choose a region for you, because the positions NEA publishes are map labels and not boundaries. The PSI covers 24 hours and the PM2.5 covers one hour. The PSI is Singapore's own index, with NEA's own words, and cannot be compared with the US or European AQI in the same answer, which comes from a model.
+
+Readings over 2 hours old are not shown. A column or the whole section is left out silently when data.gov.sg cannot be reached or the server cannot confirm that the place is in Singapore, so its absence says nothing about the air quality. `get_weather_summary` does not include it.
+
+### US smoke forecast
+
+The US smoke forecast on `get_air_quality` is **a model value, not a measurement**. It is smoke from fires only, from one run of NOAA's RAP model, and the amounts can be wrong by a factor of two or more. A fire that started after the run is not in it.
+
+The section appears only from 5 μg/m³, this project's own limit, and is left out silently below that, outside the model's area, when the run is more than 30 hours old and when the source cannot be reached. So **its absence does not mean clean air**. `get_weather_summary` does not include it. For measured smoke see [fire.airnow.gov](https://fire.airnow.gov/).
+
+### Wildfire smoke in Europe
+
+The line for wildfire smoke in the PM10 on `get_air_quality` is **a model value for Europe, not a measurement**. It comes from the CAMS model, which also covers Turkey and the north of Africa, for the current hour and a grid cell of about 11 km. It appears only when the model gives an amount above 0, so **a missing line does not mean that there is no smoke**. `get_weather_summary` shows it too.
+
+### Pollen
+
+Pollen is **Europe-only without a key**: it rides the CAMS European model on the air-quality endpoint, which returns real grains/m³ in Europe and nothing anywhere else. An optional [`GOOGLE_POLLEN_API_KEY`](./CONFIGURATION.md#optional-api-keys) fills the gap for 65+ countries including the US, as a grass/tree/weed Universal Pollen Index (0–5) rather than per-species counts. Europe keeps the richer keyless data and never contacts Google.
+
+## Marine conditions
+
+### Not for navigation
+
+Marine data has limited coastal accuracy and is **not suitable for navigation**.
+
+### Rip current risk (US)
+
+The rip current risk on `get_marine_conditions` is **the National Weather Service's word for a zone, not for one beach**, and **no line is not a low risk**. Low is not safe, and a day not listed is not a low risk. On 2026-12-21 only 13 NWS offices published the word, and none of them in Hawaii, northern and central California or the Pacific Northwest.
+
+A point at the water's edge can show nothing, because the NWS counts some points on the sand as sea: use the name of the town or a point a little inland.
+
+The line is left out silently when there is no current text or the request fails. The sea-state line below it is about waves only. Check the flags and ask the lifeguards, and use `get_alerts` for statements in force.
+
+### Wave buoys (Australia)
+
+The Australian wave buoy on `get_marine_conditions` is **one buoy's reading, not the sea state at the requested point**. It can be up to 50 km away and in different water, for example inside a bay. The data is not quality controlled, and a reading can be up to 6 hours old; its age is always shown.
+
+Many buoys go silent for days: on 2026-12-12 only 21 of about 78 had reported in the last 6 hours, and Melbourne and Perth had none to show. Bureau of Meteorology buoys are left out. When no buoy qualifies, the part is left out, and that says nothing about the sea.
+
+## Rivers
+
+### Modeled rivers
+
+Outside the US, Great Britain and Canada, the main river answer is **modeled** discharge, not observed, and has no official flood-stage thresholds — levels are shown relative to recent history and the forecast ensemble. The ~5km model grid means the reported channel may be a few km from the requested point; the output says so when it is.
+
+### Canada: station readings
+
+Canadian river readings come from ECCC hydrometric stations and are **observed but unbanded**: ECCC publishes no flood thresholds, so the output shows no flood category and points to the provincial river forecast centre. Each level is a height above the station's own datum, not a water depth, and the output says so.
+
+### England: the highest level on record
+
+The highest level on record at an English river gauge is **a past high, not a flood level**: flooding can start well below it. It is shown for the nearest 5 gauges only, beside the typical range, and it is left out when the Agency's own numbers contradict it.
+
+### Germany: measured gauges
+
+The measured river gauges for Germany cover **federal waterways only**, within 25 km, so many rivers and places have none. The readings are raw data that WSV has not checked. A level is a height above the gauge's zero point or above sea level, not a water depth, and no flood level is given. The gauges can be on a different river from the modeled answer above them. The section is left out silently when PEGELONLINE cannot be reached, or when a country lookup is needed and fails, so its absence says nothing about the river.
+
+### France: measured gauges
+
+The measured river gauges for France come from the 40 stations nearest to the place, within 25 km. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, but stations there can be silent for days. The readings are raw data. A level is counted from the station's own zero, which at some stations is sea level; it is not a water depth, and levels at two stations cannot be compared. No flood level is given.
+
+A reading over 6 hours old, or one that the publisher marks as doubtful, is not shown. In a flood a gauge is more often doubtful. The section is left out silently when Hub'Eau cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river. When Hub'Eau is slow, a second call about half a minute later normally has it.
+
+For flood warnings on the main monitored rivers of mainland France, see [Vigicrues](https://www.vigicrues.gouv.fr/); in the overseas departments, ask the local services.
+
+## Wildfires
+
+### Satellite detections outside the US
+
+Non-US wildfire results are **satellite heat detections, not managed incidents** — no fire names, sizes, or containment percentages exist in the data, detections can include industrial heat sources or agricultural burns, and a clear result is not an all-clear (cloud cover hides fires; small or new fires evade detection). The output frames all of this explicitly.
+
+Keyless data covers the last 24 hours; an optional free [`FIRMS_MAP_KEY`](https://firms.modaps.eosdis.nasa.gov/api/map_key/) unlocks targeted queries and up to 5 days of detection history (`day_range`).
+
+### Fire danger forecast (EFFIS)
+
+The EFFIS fire danger section on `get_wildfire_info` is a **forecast of fire weather for a grid cell of about 8 km, not a report of fires**. A Low class does not mean that nothing is burning, and it can appear under a detected fire nearby. EFFIS publishes no value for some cells, and for some cells only at some times of year; the section then says so and gives no class. It is left out silently when EFFIS cannot be reached, so its absence says nothing about the fire danger. `get_weather_summary` does not include it.
+
+## Lightning
+
+Lightning coverage varies by region (community-operated detector network).
+
+## Request limits
+
+Open-Meteo's fair-use limit is 10,000 requests/day; the built-in cache makes this hard to hit in normal use.

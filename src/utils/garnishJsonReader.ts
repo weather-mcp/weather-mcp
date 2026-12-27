@@ -80,8 +80,16 @@ export interface GarnishJsonReader<T> {
   /**
    * One GET of `${baseUrl}${path}` with `{ params }`, then the parse. Logs and marks on failure.
    * Sends nothing and throws while the breaker rests the source.
+   *
+   * `parse` takes the place of the configured parser for this one request, for a product whose check needs to
+   * know what was asked. It runs in the same place, so what it refuses is logged once and never cached.
    */
-  read(operation: string, path: string, params: Record<string, unknown>): Promise<T>;
+  read(
+    operation: string,
+    path: string,
+    params: Record<string, unknown>,
+    parse?: (body: unknown) => T
+  ): Promise<T>;
   /** Cache read, then one shared pull of `fetch` that writes the parsed value. */
   pull(operation: string, cacheKey: string, ttlMs: number, fetch: () => Promise<T>): Promise<T>;
 }
@@ -151,7 +159,12 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     // A failed probe ('reopened') gets no line here: its own failure is logged.
   }
 
-  async function read(operation: string, path: string, params: Record<string, unknown>): Promise<T> {
+  async function read(
+    operation: string,
+    path: string,
+    params: Record<string, unknown>,
+    parse: (body: unknown) => T = config.parse
+  ): Promise<T> {
     // No await between the permit and the GET (G20). Every way out below settles the permit before
     // it throws, because a probe that is never settled would rest the source for good.
     const permit = config.breaker?.acquire();
@@ -168,7 +181,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     // Outside the request's try: a parse failure is never mapped as a transport failure.
     let value: T;
     try {
-      value = config.parse(response.data);
+      value = parse(response.data);
     } catch {
       settle(operation, permit, { kind: 'failure', failure: 'payload' });
       fail(operation, response.status, 'UNUSABLE_BODY', new Error(config.unusableMessage));

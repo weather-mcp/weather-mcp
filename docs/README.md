@@ -15,7 +15,14 @@ Weather MCP Server.
 - **[../README.md](../README.md)** - Main project README with installation and usage instructions
 - **[../examples/](../examples/README.md)** - Realistic sessions: prompt → assistant answer → verbatim server output (regenerable via `npm run examples`)
 - **[CLIENT_SETUP.md](./CLIENT_SETUP.md)** - Setup guides for 8 different MCP clients
+- **[INTEGRATIONS.md](./INTEGRATIONS.md)** - Using the server from Home Assistant, n8n and LangChain
+- **[CONFIGURATION.md](./CONFIGURATION.md)** - Every setting, the tool presets, units and optional keys
 - **[REMOTE_HOSTING.md](./REMOTE_HOSTING.md)** - Running `weather-mcp-http` (Streamable HTTP behind OAuth) for remote clients
+
+### 📁 Features, Coverage and Sources
+- **[FEATURES.md](./FEATURES.md)** - What each feature does, in detail
+- **[COVERAGE.md](./COVERAGE.md)** - Coverage and limitations, by topic and country
+- **[DATA_SOURCES.md](./DATA_SOURCES.md)** - Every data source, with its licence and credit
 
 ### 📁 Tool Reference
 - **[TOOLS.md](./TOOLS.md)** - Complete MCP tool reference: every tool, its parameters, and its output
@@ -56,6 +63,8 @@ extend coverage beyond their keyless path:
 ### For Users
 - [Installation](../README.md#installation)
 - [Setup Guide](./CLIENT_SETUP.md)
+- [Configuration](./CONFIGURATION.md)
+- [Coverage & Limitations](./COVERAGE.md)
 - [Tool Reference](./TOOLS.md)
 - [Error Handling](./ERROR_HANDLING.md)
 
@@ -76,8 +85,8 @@ extend coverage beyond their keyless path:
 
 ## Version Information
 
-- **Current Version:** 1.119.1
-- **Test Coverage:** 33,265 tests, 100% pass rate
+- **Current Version:** 1.124.0
+- **Test Coverage:** 34,625 tests, 100% pass rate
 
 ---
 

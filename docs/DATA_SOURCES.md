@@ -1,0 +1,125 @@
+# Data sources
+
+Every public source that the server reads, what it provides and where. All free, all public, no authentication required. The licence is named where the source sets one that asks for it. [SECURITY.md](../SECURITY.md#what-leaves-your-machine-and-what-stays-on-it) lists what is sent to each source. The credits for data under a licence are also in the [README](../README.md#license), which is part of the npm package.
+
+## Worldwide models and place names
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [Open-Meteo](https://open-meteo.com/) | Global forecasts, historical data (1940+), air quality, marine (waves, currents, modelled sea level and sea surface temperature; includes Copernicus Marine Service information), geocoding, climate normals, fire-weather inputs, seasonal outlooks (ECMWF SEAS5), reference evapotranspiration (ET0), soil temperature and moisture | Global |
+| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA or Open-Meteo has not answered a forecast by the last seconds of the call (about a nine-day horizon, daily only) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Global |
+| [GeoNames](https://www.geonames.org/) cities500 | Time zones of border towns, simplified (a table in the package; no request is made) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Checked against [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) ([ODbL](https://opendatacommons.org/licenses/odbl/)) | Global |
+
+## Forecasts and observations: United States
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [NOAA Weather API](https://www.weather.gov/documentation/services-web-api) | US forecasts, current conditions, alerts, fire weather, and the daily rip current risk from surf zone forecasts (`get_marine_conditions`) | US |
+| [NOAA Storm Prediction Center](https://www.spc.noaa.gov/) | Day 1–3 categorical convective outlooks (the `get_forecast` SPC line) and daily preliminary storm reports (the `get_historical_weather` section) | Contiguous US (reports: all US) |
+| [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/) | ENSO status and synopsis; the 6-10 and 8-14 day temperature and precipitation outlooks (the `get_forecast` CPC section) | ENSO: global context; outlooks: contiguous US, Alaska, Hawaii |
+| [NWS smoke forecast](https://mapservices.weather.noaa.gov/raster/rest/services/air_quality/ndgd_smoke_sfc_1hr_avg_time/ImageServer) | Hourly smoke from fires about 8 m above the ground, from NOAA's RAP model (the `get_air_quality` smoke section) — public domain | Contiguous US, Alaska, Hawaii |
+| [RCC ACIS](https://www.rcc-acis.org/) | NCEI 1991-2020 daily station normals (normal high, low and, where the station publishes it, precipitation), daily record high/low temperatures, and observed daily station data (high, low, precipitation, snowfall, snow depth; the `get_historical_weather` section) | US |
+| [US Drought Monitor](https://droughtmonitor.unl.edu/) (NDMC–UNL, USDA, NOAA) | Weekly county drought categories (the `include_fire_weather` drought line) | US counties and county-equivalents |
+| [USDA NRCS SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) | Measured snow water equivalent, snow depth and the site's median at the nearest automated mountain site (the get_current_conditions snowpack section) | Western US and Alaska |
+
+## Forecasts and observations: other countries
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [ECCC surface weather observations](https://api.weather.gc.ca/collections/swob-realtime) | Hourly measured temperature, humidity, wind and precipitation at the nearest ECCC station (the `get_current_conditions` Canadian station section) — [ECCC Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) | Canada |
+| [ECCC city page weather](https://api.weather.gc.ca/collections/citypageweather-realtime) | Environment Canada's own worded forecast for the nearest city or named place, for up to 7 days (the `get_forecast` Environment Canada section; ECCC marks this collection experimental) — [ECCC Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) | Canada |
+| [ECCC Air Quality Health Index](https://api.weather.gc.ca/collections/aqhi-stations) | Observed AQHI and the public period forecast for the nearest AQHI community (the `get_air_quality` AQHI section) — ECCC Data Server End-use Licence | Canada |
+| [MET Malaysia](https://developer.data.gov.my/realtime-api/weather) via data.gov.my | Official district forecast: morning, afternoon and night, low and high, for up to 7 days (the `get_forecast` Malaysian section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). District boundaries from the Department of Statistics Malaysia (DOSM), simplified — [DOSM Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md) | Malaysia |
+| [NEA](https://www.nea.gov.sg/) via [data.gov.sg](https://data.gov.sg/) | Measured heat stress (WBGT) with NEA's own level, 5-minute rain, air temperature and relative humidity at the nearest stations (the `get_current_conditions` Singapore section); the 24-hour PSI and one-hour PM2.5 for five regions (the `get_air_quality` Singapore section) — [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence) | Singapore |
+| [SMHI](https://www.smhi.se/) open data | Measured daily high, low and precipitation at the nearest SMHI stations (the `get_historical_weather` Swedish station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Sweden |
+| [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) open data | Measured daily high, low and precipitation at nearby MeteoSwiss automatic stations (the `get_historical_weather` Swiss station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Switzerland |
+| [Finnish Meteorological Institute open data](https://en.ilmatieteenlaitos.fi/open-data) | Measured temperature, humidity, wind and hourly precipitation at one station near the point (the `get_current_conditions` measured section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Finland |
+| [Danish Meteorological Institute open data](https://www.dmi.dk/frie-data) | The same section, from DMI's `metObs` observations (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Denmark, Greenland, Faroe Islands |
+| [GeoSphere Austria data hub](https://data.hub.geosphere.at/) | The same section, from the 10-minute station data `tawes-v1-10min` (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Austria |
+
+## Official warnings
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [EUMETNET MeteoAlarm](https://meteoalarm.org/) | Official national weather warnings (38 European countries) | Europe |
+| [MET Norway MetAlerts](https://api.met.no/weatherapi/metalerts/2.0/documentation) | Official weather warnings — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Norway: alone in Svalbard, on Jan Mayen and in the sea around them, beside MeteoAlarm on the mainland |
+| [NVE Varsom](https://api.nve.no/) | Landslide warnings (mainland Norway only), flood warnings (there too, only when MeteoAlarm's list cannot be read) and avalanche danger levels by region — [NLOD, compatible with CC BY 3.0](https://creativecommons.org/licenses/by/3.0/no/deed.no) | Mainland Norway and Svalbard |
+| [MSC GeoMet](https://api.weather.gc.ca/) | Environment and Climate Change Canada weather alerts and marine warnings, and a simplified copy of its public forecast zones | Canada and nearby waters |
+| [JMA](https://www.jma.go.jp/bosai/warning/) | Official Japanese weather warnings from the disaster-prevention XML feed, matched by class10 warning area — Government Standard Terms of Use; attribution `出典：気象庁ホームページ` | Japan |
+| [NDMA SACHET](https://sachet.ndma.gov.in/) | Official Indian warnings (CAP; polygon geometry served from a separate endpoint, so alerts are matched at country level) — public domain | India |
+| [PAGASA](https://publicalert.pagasa.dost.gov.ph/) | Official Philippine warnings (CAP, matched at country level) — CC BY 4.0 | Philippines |
+| [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required: shown as `Sumber: BMKG` with a link to the warning index and the access date | Indonesia |
+| [SMN-CONAGUA](https://smn.conagua.gob.mx/) | Official Mexican warnings (CAP, inline polygons; Spanish text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Mexico |
+| [INMET](https://portal.inmet.gov.br/) | Official Brazilian warnings (CAP, inline polygons; Portuguese text shown as published) — reproduction permitted with the source cited | Brazil |
+| [SMN](https://www.smn.gob.ar/) | Official Argentine warnings (CAP, inline polygons; Spanish text shown as published) — CC BY 4.0 | Argentina |
+| [TMD](https://www.tmd.go.th/en) | Official Thai warnings (CAP, inline polygons; English text shown as published) — public domain | Thailand |
+| [IDEAM](https://www.ideam.gov.co/) | Official Colombian warnings (CAP, inline polygons; English text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Colombia |
+| [NCM](https://www.ncm.gov.sa/) | Official Saudi Arabian warnings (CAP, inline polygons; English text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Saudi Arabia |
+| [MetService](https://www.metservice.com/) | Official New Zealand warnings (CAP, inline polygons) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | New Zealand |
+| Solomon Islands Meteorological Service | Official Solomon Islands warnings (CAP; listed at country level) — public domain | Solomon Islands |
+| TCI Emergency Alerts | Official Turks and Caicos warnings (CAP; listed at country level; its English, Haitian Creole and Spanish feeds, text shown as published) — public domain | Turks and Caicos Islands |
+| Botswana Department of Meteorological Services | Official Botswana warnings (CAP; listed at country level) — public domain | Botswana |
+| National Meteorological Service of Belize | Official Belize warnings (CAP; listed at country level) — public domain | Belize |
+| Météo Madagascar | Official Madagascar warnings (CAP; listed at country level) — public domain | Madagascar |
+| NiMet (Nigerian Meteorological Agency) | Official Nigerian warnings (CAP; listed at country level) — public domain | Nigeria |
+| IMN (Instituto Meteorológico Nacional) | Official Costa Rican warnings (CAP; listed at country level; Spanish text shown as published) — public domain | Costa Rica |
+| INAMHI (Instituto Nacional de Meteorología e Hidrología) | Official Ecuadorian warnings (CAP; listed at country level; Spanish text shown as published) — public domain | Ecuador |
+| IMHPA (Instituto de Meteorología e Hidrología de Panamá) | Official Panamanian warnings (CAP; listed at country level; Spanish text shown as published) — public domain | Panama |
+| DMH-DINAC (Dirección de Meteorología e Hidrología) | Official Paraguayan warnings (CAP; listed at country level; Spanish text shown as published) — public domain | Paraguay |
+| Libyan National Meteorological Center | Official Libyan warnings (CAP; listed at country level; Arabic text shown as published) — public domain | Libya |
+| Qatar Civil Aviation Authority | Official Qatari warnings (CAP; listed at country level; its English and Arabic feeds are both read, shown as published) — public domain | Qatar |
+| Bahrain Meteorological Directorate | Official Bahraini warnings (CAP; listed at country level; its English and Arabic feeds are both read, shown as published) — public domain | Bahrain |
+| Tanzania Meteorological Authority | Official Tanzanian warnings (CAP; listed at country level; its English and Swahili feeds are both read, shown as published) — public domain | Tanzania |
+| Cameroon National Meteorology Department | Official Cameroonian warnings (CAP; listed at country level; its French and English feeds are both read, shown as published; some warnings end there hours before their own text does, so an empty list is never shown as an all-clear) — public domain | Cameroon |
+| Egyptian Meteorological Authority | Official Egyptian warnings (CAP; listed at country level; its English and Arabic feeds are both read, shown as published; the authority sends few warnings through them, so an empty list is never shown as an all-clear) — public domain | Egypt |
+| INDOMET (Instituto Dominicano de Meteorología) | Official warnings of the Dominican Republic (CAP; listed at country level; Spanish, shown as published; the list holds only the 50 newest messages, almost all about floods and heavy rain, so an empty list is never shown as an all-clear) — public domain | Dominican Republic |
+
+## Rivers, coasts and sea
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [NOAA NWPS](https://water.noaa.gov/) | River levels, streamflow, flood stages | US |
+| [Environment Agency](https://environment.data.gov.uk/flood-monitoring/doc/reference) | Observed river levels from the real-time gauge network, with published typical ranges and the highest level on record; measured rain in the last 24 hours at a nearby gauge (the `get_historical_weather` rain section for England); flood warnings and alerts in force at a point (England) — [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) | Great Britain |
+| [ECCC real-time hydrometric data](https://api.weather.gc.ca/collections/hydrometric-realtime) | Observed water level and discharge at ECCC hydrometric stations (river, lake and coastal; readings only, no flood thresholds) — ECCC Data Server End-use Licence | Canada |
+| [PEGELONLINE](https://www.pegelonline.wsv.de/) (WSV) | Measured water level, discharge and water temperature at river and canal gauges (the `get_river_conditions` section for Germany; raw data not checked by WSV, no flood levels) — Data licence Germany Zero 2.0 | Germany (federal waterways) |
+| [Hub'Eau Hydrométrie](https://hubeau.eaufrance.fr/page/api-hydrometrie) (PHyC, Service central Vigicrues and the station operators) | Measured water level and discharge at river stations (the `get_river_conditions` section for France; raw data, no flood levels) — Licence Ouverte (Etalab) | France, with Guadeloupe, Martinique, French Guiana, Réunion and Mayotte |
+| [NOAA CO-OPS Tides & Currents](https://tidesandcurrents.noaa.gov/) | High and low tide predictions, the current observed water level and observed water temperature (the `get_marine_conditions` observed section) | US coasts and Great Lakes |
+| [NOAA NDBC](https://www.ndbc.noaa.gov/) | Latest buoy and coastal-station observations: waves, wind, water and air temperature, pressure (the `get_marine_conditions` observed section) | Mainly US waters |
+| [IMOS / AODN](https://catalogue-imos.aodn.org.au/geonetwork/srv/api/records/b299cdcd-3dee-48aa-abdd-e0fcdbb9cadc) | Measured significant wave height, peak period and direction at Australian wave buoys (the `get_marine_conditions` observed section; near real time, not quality controlled; Bureau of Meteorology buoys left out) — CC BY 4.0 | Australia (coastal buoys) |
+
+## Wildfires
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [NIFC WFIGS](https://data-nifc.opendata.arcgis.com/) | Active wildfire perimeters and incidents | US |
+| [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) | Satellite fire detections (VIIRS, near real-time) | Global |
+| [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/) | Fire Weather Index forecast and danger class for today and the next two days (the `get_wildfire_info` fire danger section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Europe, North Africa and much of the Middle East |
+
+## Imagery and lightning
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
+| [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
+| [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
+
+## Aviation and space weather
+
+| Source | Provides | Coverage |
+|--------|----------|----------|
+| [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) | METAR airport observations, TAFs, SIGMETs, G-AIRMETs and pilot reports | Global (G-AIRMETs: contiguous US) |
+| [NOAA SWPC](https://www.swpc.noaa.gov/) | Planetary Kp, NOAA space weather scales, watches and warnings and the OVATION aurora nowcast (get_space_weather) | Global |
+
+## Fair use
+
+Open-Meteo allows 10,000 requests/day for non-commercial use; caching keeps typical AI usage far below that. Please respect the upstream providers' fair-use terms.
+
+## Credits in the answers
+
+Composited maps (`get_weather_imagery` with `composite: true`) carry the acknowledgment NASA requests for GIBS imagery, alongside the RainViewer radar credit or the satellite credit (NOAA GOES, or Himawari-9 from the Japan Meteorological Agency via NASA GIBS):
+
+> Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+
+The `get_wildfire_info` fire danger section carries the EFFIS credit. The Fire Weather Index values are rounded to one decimal:
+
+> Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0.

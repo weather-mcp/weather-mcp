@@ -10,6 +10,8 @@ import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
 import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
 import { resolveDroughtLine } from '../../src/handlers/droughtMonitorLine.js';
 import { resolveDroughtOutlookLine } from '../../src/handlers/droughtOutlookLine.js';
+import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
+import { buildFrenchGaugeSection } from '../../src/handlers/frenchGaugeSection.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
@@ -57,6 +59,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildAqhiSection({ getStations: read } as never, undefined, 43.65, -79.38, 'ca')],
   ['german gauges', 'German river gauge section', 'PEGELONLINE', 1, read =>
     buildGermanGaugeSection({ getStationsNear: read } as never, undefined, 50.94, 6.96, 'de', prefs, 'standard')],
+  ['french gauges', 'French river gauge section', 'HubEau', 1, read =>
+    buildFrenchGaugeSection({ getStationsNear: read } as never, undefined, 48.85, 2.35, 'fr', prefs, 'standard')],
   ['singapore air', 'Singapore air quality section', 'NEA', 2, read =>
     buildSingaporeAirSection({ getPsi: read, getPm25: read }, undefined, 1.35, 103.82, 'sg', prefs)],
   ['singapore', 'Singapore readings section', 'NEA', 4, read =>
@@ -73,6 +77,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildRipCurrentBlock({ getPointData: read } as never, 26.7153, -80.0364, 'us', 'America/New_York')],
   ['swedish stations', 'Swedish station section', 'SMHI', 2, read =>
     buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)],
+  ['english rain', 'English rain section', 'EnvironmentAgencyRain', 1, read =>
+    buildEaRainSection({ getStations: read } as never, undefined, 54.6013, -3.1347, 'gb', '2026-12-21', '2026-12-21', prefs)],
   // Its wait starts with the elevation, after the read has started, so the fake must fail a turn later.
   ['measured stations', 'Measured station section', 'GeoSphere', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };

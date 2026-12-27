@@ -8,6 +8,8 @@
  *   2. GET /id/stations/{ref}?_view=full                — single station detail
  *   3. GET /data/readings?latest&parameter=level         — national bulk latest readings
  *   4. GET /id/floods?lat&long&dist                     — flood warnings and alerts at a point
+ *   5. GET /id/stations?parameter=rainfall               — national list of rain gauges
+ *   6. GET /id/stations/{ref}/readings?parameter=rainfall&since&_limit — one gauge's rain readings
  */
 
 /**
@@ -197,4 +199,26 @@ export interface EAFloodItem {
   severityLevel?: number | null;
   isTidal?: boolean | null;
   floodArea?: EAFloodArea | null;
+}
+
+/**
+ * One item of the national rain gauge list. `stationReference` is not unique (`E7190` names three stations), so the
+ * gauge is known by `notation` alone. The parser (`src/utils/eaRainfall.ts`) reads the body as `unknown` and narrows
+ * each field; this type documents the shape only.
+ */
+export interface EARainStationItem {
+  '@id'?: string;
+  notation?: string | null;
+  stationReference?: string | null;
+  lat?: number | null;
+  long?: number | null;
+  measures?: EAMeasure | EAMeasure[];
+}
+
+/** One item of a gauge's rain readings: the rain of one quarter-hour, in the unit of its measure. */
+export interface EARainReadingItem {
+  '@id'?: string;
+  dateTime?: string | null; // ISO 8601 with `Z`; the Agency does not say whether it marks the start or the end
+  measure?: string | null;
+  value?: number | string | unknown[] | null;
 }
