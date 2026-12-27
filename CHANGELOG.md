@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.131.1] - 2026-12-27
+
 ### Fixed
 
 - **US rivers:** one unreadable entry in a gauge's list of past crests no longer turns the whole river answer into an error.
@@ -5367,7 +5369,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...HEAD
+[1.131.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...v1.131.1
 [1.131.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...v1.131.0
 [1.130.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...v1.130.0
 [1.129.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...v1.129.0
