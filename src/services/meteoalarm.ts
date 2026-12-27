@@ -213,13 +213,17 @@ export function isMeteoAlarmCountry(countryCode: string): boolean {
  * Select the language variant to render: the first `en`-prefixed `info`
  * entry (`en`, `en-GB`, …), falling back to the first entry. Feeds without
  * an English variant render in their own language, unmodified (a licence
- * term either way).
+ * term either way). The feed is not validated: a `language` that is no text
+ * reads as absent, so it never fails the country, and its block can still be
+ * the first entry.
  */
 export function selectEnglishInfo(info: MeteoAlarmCapInfo[] | undefined): MeteoAlarmCapInfo | undefined {
   if (!info || info.length === 0) {
     return undefined;
   }
-  return info.find(entry => (entry.language ?? '').toLowerCase().startsWith('en')) ?? info[0];
+  const isEnglish = ({ language }: { language?: unknown }): boolean =>
+    typeof language === 'string' && language.toLowerCase().startsWith('en');
+  return info.find(isEnglish) ?? info[0];
 }
 
 /**
