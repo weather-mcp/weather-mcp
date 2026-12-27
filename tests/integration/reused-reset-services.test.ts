@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
+import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { GeoMetService } from '../../src/services/geomet.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -120,6 +121,20 @@ describe.each([
     const { origin, requests } = await primedServer(destroy, destroy);
     await expect(read(origin)).rejects.toThrow('Unable to connect to the Danish station readings service');
     expect(requests).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each([
+  ['readings', (s: GeosphereObservationsService) => s.getRows(['11200'])],
+  ['list', (s: GeosphereObservationsService) => s.getStations()]
+] as const)('Austrian station %s, a source that limits its requests', (_name, call) => {
+  it('sends one request and fails: it is not repeated', async () => {
+    const { origin, requests } = await primedServer(destroy, answer('{}'));
+    await expect(call(new GeosphereObservationsService({ baseUrl: origin }))).rejects.toThrow(
+      'Unable to connect to the Austrian station readings service'
+    );
+    expect(requests).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });

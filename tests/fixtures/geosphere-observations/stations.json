@@ -1,0 +1,68 @@
+{
+ "title": "TAWES",
+ "parameters": [
+  {
+   "name": "DD",
+   "long_name": "Windrichtung",
+   "desc": "Windrichtung der letzten 10 Minuten",
+   "unit": "°"
+  },
+  {
+   "name": "FF",
+   "long_name": "Windgeschwindigkeit",
+   "desc": "Windgeschwindigkeit über 10 Minuten",
+   "unit": "m/s"
+  },
+  {
+   "name": "FFX",
+   "long_name": "Windspitze",
+   "desc": "Windspitze der letzten 10 Minuten",
+   "unit": "m/s"
+  },
+  {
+   "name": "RF",
+   "long_name": "Relative Feuchte",
+   "desc": "Relative Feuchte 10 Minuten",
+   "unit": "%"
+  },
+  {
+   "name": "RR",
+   "long_name": "Niederschlag der letzten 10 Minuten",
+   "desc": "Niederschlag der letzten 10 Minuten",
+   "unit": "mm"
+  },
+  {
+   "name": "TL",
+   "long_name": "Lufttemperatur",
+   "desc": "Lufttemperatur 10 Minuten",
+   "unit": "°C"
+  }
+ ],
+ "frequency": "10min",
+ "type": "station",
+ "mode": "current",
+ "response_formats": [
+  "geojson",
+  "csv"
+ ],
+ "time": "2026-12-27T02:00+00:00",
+ "id_type": "Synop",
+ "stations": [
+{"type": "INDIVIDUAL", "id": "11290", "name": "GRAZ UNIVERSITAET", "state": "Steiermark", "lat": 47.07777777777778, "lon": 15.44888888888889, "altitude": 367.0, "valid_from": "1992-08-29T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11385", "name": "HOHE WAND/HOCHKOGELHAUS", "state": "Niederösterreich", "lat": 47.82222222222222, "lon": 16.035, "altitude": 937.0, "valid_from": "1993-05-14T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11320", "name": "INNSBRUCK/UNIVERSITAET", "state": "Tirol", "lat": 47.26, "lon": 11.384166666666665, "altitude": 578.0, "valid_from": "2009-07-01T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11200", "name": "KALS", "state": "Tirol", "lat": 47.00472222222222, "lon": 12.646388888888888, "altitude": 1352.0, "valid_from": "2007-07-19T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11194", "name": "NEUSIEDL AM SEE", "state": "Burgenland", "lat": 47.950833333333335, "lon": 16.841666666666665, "altitude": 148.0, "valid_from": "1984-12-05T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11072", "name": "NEUSIEDL AM SEE", "state": "Burgenland", "lat": 47.94916666666666, "lon": 16.828888888888887, "altitude": 117.0, "valid_from": "2016-10-14T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11126", "name": "PATSCHERKOFEL", "state": "Tirol", "lat": 47.20888888888889, "lon": 11.462222222222222, "altitude": 2251.0, "valid_from": "1972-01-01T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11343", "name": "SONNBLICK - AUTOM.", "state": "Salzburg", "lat": 47.05416666666667, "lon": 12.9575, "altitude": 3109.0, "valid_from": "1997-08-31T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11363", "name": "STOLZALPE", "state": "Steiermark", "lat": 47.12305555555555, "lon": 14.188333333333334, "altitude": 1291.0, "valid_from": "2007-07-26T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11034", "name": "WIEN-INNERE STADT", "state": "Wien", "lat": 48.19833333333333, "lon": 16.366944444444446, "altitude": 177.0, "valid_from": "1990-03-09T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11035", "name": "WIEN/HOHE WARTE", "state": "Wien", "lat": 48.24861111111111, "lon": 16.35638888888889, "altitude": 198.0, "valid_from": "1972-01-01T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "11384", "name": "HIRSCHENKOGEL", "state": "Niederösterreich", "lat": 47.623333333333335, "lon": 15.833333333333334, "altitude": 1318.0, "valid_from": "1994-06-13T00:00:00", "valid_to": "2025-05-21T00:00:00", "has_sunshine": false, "has_global_radiation": false, "is_active": false},
+{"type": "INDIVIDUAL", "id": "8989035", "name": "INNSBRUCK/HUNGERBURG", "state": "Tirol", "lat": 47.28777777777778, "lon": 11.3975, "altitude": 920.0, "valid_from": "2015-10-16T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "8989036", "name": "INNSBRUCK/ALPENZOO", "state": "Tirol", "lat": 47.28111111111111, "lon": 11.3975, "altitude": 668.0, "valid_from": "2015-10-16T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "8989037", "name": "INNSBRUCK/HAUPTBAHNHOF", "state": "Tirol", "lat": 47.260555555555555, "lon": 11.405, "altitude": 611.0, "valid_from": "2015-10-16T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true},
+{"type": "INDIVIDUAL", "id": "8989034", "name": "INNSBRUCK/RASTLBODEN", "state": "Tirol", "lat": 47.29527777777778, "lon": 11.390277777777778, "altitude": 1204.0, "valid_from": "2015-10-16T00:00:00", "valid_to": "2027-12-27T02:03:15", "has_sunshine": false, "has_global_radiation": false, "is_active": true}
+]
+}

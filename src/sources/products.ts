@@ -495,6 +495,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'fmiObservations.ts', state: 'none' },
   { file: 'geocoding.ts', state: 'none' },
   { file: 'geomet.ts', state: 'none' },
+  { file: 'geosphereObservations.ts', state: 'none' },
   // Builds tile URLs and sends no request itself.
   { file: 'gibs.ts', state: 'no-upstream' },
   { file: 'googlePollen.ts', state: 'none' },

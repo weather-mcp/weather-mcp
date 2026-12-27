@@ -23,6 +23,7 @@ import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -224,6 +225,20 @@ const SITES: Site[] = [
     make: () => new DmiObservationsService(),
     call: s => (s as DmiObservationsService).getStations(),
     body: () => json('dmi-observations/stations.json')
+  },
+  {
+    name: 'geosphere getRows',
+    message: 'Austrian station readings request timed out',
+    make: () => new GeosphereObservationsService(),
+    call: s => (s as GeosphereObservationsService).getRows(['11200', '8989035']),
+    body: () => json('geosphere-observations/readings.json')
+  },
+  {
+    name: 'geosphere getStations',
+    message: 'Austrian station list request timed out',
+    make: () => new GeosphereObservationsService(),
+    call: s => (s as GeosphereObservationsService).getStations(),
+    body: () => json('geosphere-observations/stations.json')
   },
   {
     name: 'metalerts getWarnings',
