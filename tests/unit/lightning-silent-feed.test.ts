@@ -220,9 +220,14 @@ const SILENT_MESSAGE =
 const REFUSED_MESSAGE =
   'Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes, so there ' +
   'is no data to judge by. This is not an all-clear.';
-const WHY =
-  '*Why: the feed sends a message only when a strike is detected, and this server listens only around the places ' +
-  'it was asked about. Without a recent strike from any of them it cannot tell a quiet sky from a silent feed.*';
+const WHY = {
+  silent:
+    '*Why: the feed sends a message only when a strike is detected, and this server listens only around the places ' +
+    'it was asked about or that are saved. Without a recent strike from any of them it cannot tell a quiet sky ' +
+    'from a silent feed.*',
+  refused:
+    '*Why: messages arrived from the feed, but what arrived could not be used, so it says nothing about strikes here.*'
+};
 const ADVICE =
   '- No recent lightning data for this area — consult official weather services (the NWS or your national ' +
   'authority) before making safety decisions.';
@@ -231,12 +236,49 @@ const DISCLAIMER =
   'For life-safety decisions, consult official weather services and local emergency management. When thunder ' +
   'roars, go indoors!';
 
+/**
+ * What v1.127.0 says when only a part of the look-back is covered, for each cause: every one of these
+ * cautions stays beside the text for the silence.
+ */
+type Cause = 'first' | 'reconnect' | 'buffer';
+const NOTHING_SEEN =
+  'No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of ' +
+  'lightning activity.';
+const ABSENCE = 'An absence of strikes in this report does not confirm an absence of lightning. ';
+const REASON: Record<Cause, string> = {
+  first:
+    'lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a ' +
+    'location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are ' +
+    'pre-warmed at startup. Historical strikes cannot be backfilled.',
+  reconnect:
+    'the connection to the live Blitzortung.org lightning feed dropped and was re-established. Strikes during the ' +
+    'gap were not received and cannot be backfilled, so coverage of this area restarts at 2026-06-15T18:40:00.000Z, ' +
+    'when the feed accepted the area again, and builds over the following minutes.',
+  buffer:
+    'the server keeps at most 10,000 strikes for all the areas it watches. That limit was reached, and the oldest ' +
+    'strikes were removed, so coverage of this area starts after the newest strike that was removed.'
+};
+const upperLimit = (cause: Cause): string =>
+  'The nearest-strike distance below is therefore an upper limit — a closer strike ' + (cause === 'buffer'
+    ? 'may be among those that were removed. '
+    : 'could have occurred during the minutes that were not monitored. ');
+const nearestMessage = (cause: Cause | undefined, km: string): string =>
+  cause === undefined ? `The nearest strike in this report is ${km} km away.`
+    : cause === 'buffer'
+    ? `The nearest strike still in the buffer is ${km} km away. A closer strike may have been removed.`
+    : `The nearest strike in this report is ${km} km away. A closer strike may have been missed.`;
+
 /** `covered` is as printed, for example "40.0 of the requested 60". */
-function paragraph(form: 'silent' | 'refused', covered: string, since = '2026-06-15T18:00:00.000Z'): string {
+function paragraph(
+  form: 'silent' | 'refused', covered: string, since = '2026-06-15T18:00:00.000Z', caveat = '', storm = false
+): string {
   return `⚠️ **No recent data:** The server has listened to this area for ${covered} minutes (since ${since}). ` +
+    caveat +
     (form === 'silent'
-      ? 'No strike of the last 30 minutes came in from any area it watches. That is usual when there are no ' +
-        'storms in the region, but a feed that has stopped looks the same. '
+      ? 'No strike of the last 30 minutes, by the times the strikes carry and this computer\'s clock, came in from ' +
+        'any area it watches. ' + (storm
+        ? 'A storm that ended and a feed that stopped look the same. '
+        : 'That is usual when there are no storms in the region, but a feed that has stopped looks the same. ')
       : 'What the feed sent in the last 30 minutes could not be used, so a strike here can be missing. ') +
     'Consult official weather services before making safety decisions.';
 }
@@ -254,7 +296,7 @@ ${form === 'silent' ? SILENT_MESSAGE : REFUSED_MESSAGE}
 
 ${paragraph(form, '60.0 of the requested 60')}
 
-${WHY}
+${WHY[form]}
 
 ### Safety Recommendations
 
@@ -280,15 +322,35 @@ ${DISCLAIMER}
 /** Every line of the new state is there, whole, and nothing in the report calls the sky safe. */
 function expectNoRecentData(
   text: string,
-  { form = 'silent' as 'silent' | 'refused', covered, since, nearest = '' }:
-  { form?: 'silent' | 'refused'; covered: string; since?: string; nearest?: string }
+  { form = 'silent', covered, since, km, cause }: {
+    form?: 'silent' | 'refused'; covered: string; since?: string;
+    /** The nearest strike, as printed. */
+    km?: string;
+    /** Why a part of the look-back is not covered. */
+    cause?: Cause;
+  }
 ): void {
   const lines = text.split('\n');
+  const after = (line: string, steps: number): string => lines[lines.indexOf(line) + steps];
+  const message = form === 'silent' ? SILENT_MESSAGE : REFUSED_MESSAGE;
+  const lead = km !== undefined ? `${nearestMessage(cause, km)} ` : cause !== undefined ? `${NOTHING_SEEN} ` : '';
+  const caveat = cause === undefined ? '' : km === undefined ? ABSENCE : upperLimit(cause);
   expect(lines).toContain(NO_RECENT_DATA);
-  expect(lines).toContain(nearest + (form === 'silent' ? SILENT_MESSAGE : REFUSED_MESSAGE));
-  expect(lines).toContain(paragraph(form, covered, since));
-  expect(lines).toContain(WHY);
-  expect(lines[lines.indexOf('### Safety Recommendations') + 2]).toBe(ADVICE);
+  expect(after(NO_RECENT_DATA, 2)).toBe(lead + message);
+  expect(lines).toContain(paragraph(form, covered, since, caveat, km !== undefined || cause === 'buffer'));
+  expect(lines).toContain(WHY[form]);
+  expect(after('### Safety Recommendations', 2)).toBe(ADVICE);
+  if (cause === undefined) {
+    expect(text).not.toContain('*Why the coverage is limited:');
+    expect(text).not.toContain('- Live monitoring of this area');
+  } else {
+    expect(after(WHY[form], 1)).toBe('');
+    expect(after(WHY[form], 2)).toBe(`*Why the coverage is limited: ${REASON[cause]}*`);
+    expect(after('### Safety Recommendations', 3)).toBe(
+      `- Live monitoring of this area covers only ${covered} minutes — treat this result as inconclusive and ` +
+      (cause === 'buffer' ? 'consult official weather services.' : 're-check shortly.')
+    );
+  }
   expect(text).toMatch(/^\*\*Monitoring Coverage:\*\* .* ⚠️$/m);
   expect(text).not.toContain('no immediate lightning threat');
   expect(text).not.toContain('No significant lightning activity');
@@ -455,20 +517,20 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
 
   it.each([
     { timeWindow: 5, minutes: 40, covered: '30.0 of the last 30' },
-    { timeWindow: 60, minutes: 40, covered: '40.0 of the requested 60' },
-    { timeWindow: 120, minutes: 40, covered: '40.0 of the requested 120' },
+    { timeWindow: 60, minutes: 40, covered: '40.0 of the requested 60', cause: 'first' as const },
+    { timeWindow: 120, minutes: 40, covered: '40.0 of the requested 120', cause: 'first' as const },
     { timeWindow: 5, minutes: 61, covered: '30.0 of the last 30' },
-    { timeWindow: 120, minutes: 61, covered: '61.0 of the requested 120' }
-  ])('does not depend on the window: $timeWindow after $minutes minutes', async ({ timeWindow, minutes, covered }) => {
+    { timeWindow: 120, minutes: 61, covered: '61.0 of the requested 120', cause: 'first' as const }
+  ])('does not depend on the window: $timeWindow after $minutes minutes', async ({ timeWindow, minutes, covered, cause }) => {
     const { report } = await arrange();
-    expectNoRecentData(await report(T0 + minutes * MINUTE, { timeWindow }), { covered });
+    expectNoRecentData(await report(T0 + minutes * MINUTE, { timeWindow }), { covered, cause });
   });
 
   it('starts at 30 watched minutes, and the report before that is the one of v1.127.0', async () => {
     const { report } = await arrange();
     expect(await report(T0 + 29 * MINUTE)).toBe(QUIET_29);
     expect(headingOf(await report(T0 + 30 * MINUTE - 1))).toBe(LIMITED);
-    expectNoRecentData(await report(T0 + 30 * MINUTE), { covered: '30.0 of the requested 60' });
+    expectNoRecentData(await report(T0 + 30 * MINUTE), { covered: '30.0 of the requested 60', cause: 'first' });
   });
 
   it('is the plain SAFE of v1.127.0 with a strike far away 11 minutes ago', async () => {
@@ -549,9 +611,7 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     send({ lat: 48.3257, lon: SEATTLE.longitude, time: Date.now() });
 
     const wide = await report(T0 + 61 * MINUTE, { timeWindow: 60 });
-    expectNoRecentData(wide, {
-      covered: '60.0 of the requested 60', nearest: 'The nearest strike in this report is 80.0 km away. '
-    });
+    expectNoRecentData(wide, { covered: '60.0 of the requested 60', km: '80.0' });
     expect(wide).toContain('**Total Strikes:** 1\n');
     expect(wide).toContain('- **Time:** 2026-06-15T18:20:00.000Z (41.0 minutes ago)');
 
@@ -612,8 +672,44 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     expect(soon).toContain('spans 6.0 of the requested 60 minutes (since 2026-06-15T18:40:00.000Z)');
     expect(soon).toContain('feed dropped and was re-established.');
     const later = await report(T0 + 71 * MINUTE);
-    expectNoRecentData(later, { covered: '31.0 of the requested 60', since: '2026-06-15T18:40:00.000Z' });
-    expect(later).not.toContain('re-established');
+    expectNoRecentData(later, {
+      covered: '31.0 of the requested 60', since: '2026-06-15T18:40:00.000Z', cause: 'reconnect'
+    });
+  });
+
+  it.each(['silent', 'refused'] as const)(
+    'keeps the caution about the gap, after a strike 80 km away and a 5 minute outage: %s', async form => {
+      const { client, report, send } = await arrange();
+      vi.setSystemTime(T0 + 30 * MINUTE);
+      send({ lat: 48.3257, lon: SEATTLE.longitude, time: Date.now() });
+      vi.setSystemTime(T0 + 35 * MINUTE);
+      client.emit('close');
+      vi.setSystemTime(T0 + 40 * MINUTE);
+      client.emit('connect');
+      if (form === 'refused') {
+        vi.setSystemTime(T0 + 60 * MINUTE);
+        send('{');
+      }
+      expectNoRecentData(await report(T0 + 71 * MINUTE), {
+        form, covered: '31.0 of the requested 60', since: '2026-06-15T18:40:00.000Z', km: '80.0', cause: 'reconnect'
+      });
+    }
+  );
+
+  it('keeps the caution about removed strikes, when 10,050 at 80 km pushed one at 5 km out', async () => {
+    const { report, send } = await arrange();
+    const time = T0 + 20 * MINUTE;
+    vi.setSystemTime(time);
+    send({ lat: SEATTLE.latitude + 5 / 111.195, lon: SEATTLE.longitude, time });
+    for (let i = 0; i < 10_050; i++) {
+      send({ lat: 48.3257, lon: SEATTLE.longitude + i * 1e-6, time });
+    }
+    const text = await report(T0 + 51 * MINUTE);
+    expectNoRecentData(text, {
+      covered: '31.0 of the requested 60', since: '2026-06-15T18:20:00.001Z', km: '80.0', cause: 'buffer'
+    });
+    expect(text).toContain('- Active thunderstorm detected in the region. Conditions may change rapidly.');
+    expect(text).toContain('**Active Thunderstorm:** Yes');
   });
 
   it('comes before a full buffer, once 30 minutes are covered', async () => {
@@ -627,8 +723,9 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     expect(headingOf(soon)).toBe(LIMITED);
     expect(soon).toContain('the server keeps at most 10,000 strikes');
     const later = await report(T0 + 55 * MINUTE);
-    expectNoRecentData(later, { covered: '35.0 of the requested 60', since: '2026-06-15T18:20:00.001Z' });
-    expect(later).not.toContain('10,000');
+    expectNoRecentData(later, {
+      covered: '35.0 of the requested 60', since: '2026-06-15T18:20:00.001Z', cause: 'buffer'
+    });
   });
 
   it('takes a strike at one watched place as life for all of them', async () => {

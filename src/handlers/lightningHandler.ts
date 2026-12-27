@@ -443,18 +443,6 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         : 'Buffered strikes from earlier monitoring are shown below, but the live lightning feed ' +
           'could not be reached for this query, so current conditions are unknown. This is not ' +
           'an all-clear.';
-    } else if (noRecentStrike !== undefined) {
-      // Before a reconnect, a full buffer and a first lookup: with 30 minutes watched, a feed with no
-      // sign of life is the stronger reason. A listed strike is over 30 minutes old here, and the
-      // band's "no immediate lightning threat" would rest on it alone.
-      const nearest = safety.nearestStrikeDistance === null
-        ? ''
-        : `The nearest strike in this report is ${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. `;
-      safety.message = nearest + (noRecentStrike === 'refused'
-        ? 'Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes, ' +
-          'so there is no data to judge by. This is not an all-clear.'
-        : 'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area ' +
-          'this server watches, so there is no data to judge by. This is not an all-clear.');
     } else if (safety.nearestStrikeDistance === null) {
       safety.message =
         'No lightning strikes observed during the limited monitoring period. ' +
@@ -474,20 +462,42 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         `${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. ` +
         'A closer strike may have been missed.';
     }
-    safety.recommendations.unshift(
-      coverage.feedUnavailable
-        // No "re-check shortly": during an outage every re-check reads the same zero, so the
-        // remedy that works is a different source, not a second look at this one.
-        ? 'The live lightning feed was unreachable for this query — consult official weather ' +
-          'services (the NWS or your national authority) before making safety decisions.'
-        : noRecentStrike !== undefined
-        ? 'No recent lightning data for this area — consult official weather services (the NWS or your ' +
-          'national authority) before making safety decisions.'
-        : `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the ` +
-          `${coverageSpan(coverage, timeWindow)} minutes — treat this result as inconclusive and ` +
-          // While a storm keeps the buffer full, a second look finds it full again.
-          (coverage.bufferBounded === true ? 'consult official weather services.' : 're-check shortly.')
-    );
+    if (noRecentStrike !== undefined) {
+      // Added to the texts above, never in their place: what was removed or missed before the feed went
+      // quiet is still unknown. With the whole look-back covered those texts claim too much, so only the
+      // distance stays, and the band's "no immediate lightning threat" does not.
+      const lead = coverageMinutes < lookbackMinutes
+        ? `${safety.message} `
+        : safety.nearestStrikeDistance === null
+        ? ''
+        : `The nearest strike in this report is ${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. `;
+      safety.message = lead + (noRecentStrike === 'refused'
+        ? 'Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes, ' +
+          'so there is no data to judge by. This is not an all-clear.'
+        : 'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area ' +
+          'this server watches, so there is no data to judge by. This is not an all-clear.');
+    }
+    if (coverage.feedUnavailable) {
+      // No "re-check shortly": during an outage every re-check reads the same zero, so the
+      // remedy that works is a different source, not a second look at this one.
+      safety.recommendations.unshift(
+        'The live lightning feed was unreachable for this query — consult official weather ' +
+        'services (the NWS or your national authority) before making safety decisions.'
+      );
+    } else if (coverageMinutes < lookbackMinutes) {
+      safety.recommendations.unshift(
+        `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the ` +
+        `${coverageSpan(coverage, timeWindow)} minutes — treat this result as inconclusive and ` +
+        // While a storm keeps the buffer full, a second look finds it full again.
+        (coverage.bufferBounded === true ? 'consult official weather services.' : 're-check shortly.')
+      );
+    }
+    if (noRecentStrike !== undefined) {
+      safety.recommendations.unshift(
+        'No recent lightning data for this area — consult official weather services (the NWS or your ' +
+        'national authority) before making safety decisions.'
+      );
+    }
   }
 
   return {
@@ -581,6 +591,25 @@ export function formatLightningActivityResponse(
         (bufferLimited && !feedDown
           ? `may be among those that were removed. `
           : `could have occurred during the minutes that were not monitored. `);
+    // Explain WHY coverage is limited so a fresh/near-zero reading is not mistaken for
+    // verified calm — this is expected on a first query, not an error. A window shortened by a
+    // feed reconnect is neither a cold start nor an outage: telling someone "first lookup" about
+    // an area watched for hours would be a false explanation, so that case names the reconnect.
+    // A window shortened by the full strike buffer names the limit for the same reason.
+    const coverageReason =
+      reconnected
+        ? 'the connection to the live Blitzortung.org lightning feed dropped and was ' +
+          're-established. Strikes during the gap were not received and cannot be backfilled, ' +
+          `so coverage of this area restarts at ${coverageRestartedAt.toISOString()}, when the feed ` +
+          'accepted the area again, and builds over the following minutes.'
+        : bufferLimited
+        ? `the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
+          'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
+          'so coverage of this area starts after the newest strike that was removed.'
+        : 'lightning is monitored via a live feed that only begins buffering strikes once ' +
+          'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
+          'builds over the following minutes. Saved locations are pre-warmed at startup. Historical ' +
+          'strikes cannot be backfilled.';
     // An outage selector above both existing variants, not a replacement for either: the two
     // states have different causes and different remedies, and telling someone to re-check in a
     // few minutes is advice that cannot work while the feed is down.
@@ -602,21 +631,37 @@ export function formatLightningActivityResponse(
         'succeed. No strike data is fabricated while the feed is down.*'
       );
     } else if (noRecentStrike !== undefined) {
+      const partial = response.coverage.coverageMinutes < (response.coverage.lookbackMinutes ?? response.timeWindow);
+      // "No storms in the region" would contradict a listed strike, an active storm, or strikes that the
+      // full buffer removed.
+      const stormSeen = response.safety.nearestStrikeDistance !== null || response.strikes.length > 0 ||
+        response.safety.isActiveThunderstorm || (partial && bufferLimited);
       lines.push(
         `⚠️ **No recent data:** The server has listened to this area for ` +
         `${response.coverage.coverageMinutes.toFixed(1)} of the ${span} minutes${since}. ` +
+        (partial ? coverageCaveat : '') +
         (noRecentStrike === 'refused'
           ? 'What the feed sent in the last 30 minutes could not be used, so a strike here can be missing. '
-          : 'No strike of the last 30 minutes came in from any area it watches. That is usual when there are ' +
-            'no storms in the region, but a feed that has stopped looks the same. ') +
+          : 'No strike of the last 30 minutes, by the times the strikes carry and this computer\'s clock, came in ' +
+            'from any area it watches. ' +
+            (stormSeen
+              ? 'A storm that ended and a feed that stopped look the same. '
+              : 'That is usual when there are no storms in the region, but a feed that has stopped looks the same. ')) +
         'Consult official weather services before making safety decisions.'
       );
       lines.push('');
       lines.push(
-        '*Why: the feed sends a message only when a strike is detected, and this server listens only around the ' +
-        'places it was asked about. Without a recent strike from any of them it cannot tell a quiet sky from a ' +
-        'silent feed.*'
+        noRecentStrike === 'refused'
+          ? '*Why: messages arrived from the feed, but what arrived could not be used, so it says nothing about ' +
+            'strikes here.*'
+          : '*Why: the feed sends a message only when a strike is detected, and this server listens only around ' +
+            'the places it was asked about or that are saved. Without a recent strike from any of them it cannot ' +
+            'tell a quiet sky from a silent feed.*'
       );
+      if (partial) {
+        lines.push('');
+        lines.push(`*Why the coverage is limited: ${coverageReason}*`);
+      }
     } else {
       lines.push(
         `⚠️ **Limited monitoring coverage:** Live strike collection for this area spans ` +
@@ -626,26 +671,7 @@ export function formatLightningActivityResponse(
         ` official weather services before making safety decisions.`
       );
       lines.push('');
-      // Explain WHY coverage is limited so a fresh/near-zero reading is not mistaken for
-      // verified calm — this is expected on a first query, not an error. A window shortened by a
-      // feed reconnect is neither a cold start nor an outage: telling someone "first lookup" about
-      // an area watched for hours would be a false explanation, so that case names the reconnect.
-      // A window shortened by the full strike buffer names the limit for the same reason.
-      lines.push(
-        reconnected
-          ? '*Why: the connection to the live Blitzortung.org lightning feed dropped and was ' +
-            're-established. Strikes during the gap were not received and cannot be backfilled, ' +
-            `so coverage of this area restarts at ${coverageRestartedAt.toISOString()}, when the feed ` +
-            'accepted the area again, and builds over the following minutes.*'
-          : bufferLimited
-          ? `*Why: the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
-            'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
-            'so coverage of this area starts after the newest strike that was removed.*'
-          : '*Why: lightning is monitored via a live feed that only begins buffering strikes once ' +
-            'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
-            'builds over the following minutes. Saved locations are pre-warmed at startup. Historical ' +
-            'strikes cannot be backfilled.*'
-      );
+      lines.push(`*Why: ${coverageReason}*`);
     }
     lines.push('');
   }
