@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **National warnings that are matched by their drawn areas: one drawn within 5 km of your point is now listed, marked as beside it, and the answer is no longer an all-clear.** This is for Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand, in `get_alerts` and in the alerts section of `get_weather_summary`. The drawn areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km, and the answer there was a ✅. Such warnings have a block of their own with a limit of its own, so they take no place from the warnings over your point.
+
 ### Fixed
 
 - **National warnings matched by their drawn areas: a warning that cannot be read whole no longer counts as elsewhere.** A circle, a damaged polygon or an area with no polygon was left out without a word, so a place in that part could get a ✅ from `get_alerts` and `get_weather_summary`. Such a warning is now listed for the whole country, with the line that its area could not be loaded or parsed, and there is no ✅ while it is in force. A point inside a part that can be read is still matched. A second text of a warning that holds only such a part counts as an alert that could not be loaded. This holds for Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand and the linked areas of India. No warning of these services was ever seen in such a form.
