@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.128.0] - 2026-12-27
+
 ### Added
 
 - **Rain in the next two hours from radar, in Norway, Sweden, Finland and Denmark, with no key.** For most places there, such as Oslo, Stockholm and Helsinki, `get_forecast` with `granularity: "minutely"` could say only that no 15-minute model covers the place. It now gives the rate every 5 minutes for almost two hours, from MET Norway's radar nowcast. For example: `| 20:20 | 0.7 mm/h |`.
@@ -5323,7 +5325,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...HEAD
+[1.128.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...v1.128.0
 [1.127.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...v1.127.0
 [1.126.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...v1.126.0
 [1.125.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...v1.125.0
