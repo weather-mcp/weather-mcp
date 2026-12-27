@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.121.0] - 2026-12-27
+
 ### Changed
 
 - **A warning drawn just beside your point is now listed, in eight countries.** In Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand, warnings are matched by the area that the weather service draws. These areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km, and the answer there was a ✅. A warning drawn within 5 km of your point now has a block of its own, marked as beside your point and not over it, and there is no ✅. It takes no place from the warnings over your point. This is for `get_alerts` and the alerts section of `get_weather_summary`.
@@ -5251,7 +5253,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...HEAD
+[1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
 [1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
 [1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
 [1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0

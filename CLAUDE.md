@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.120.0 (Production Ready)
+- **Version:** 1.121.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -752,15 +752,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.120.0 — Production Ready ✅
-- **Test Coverage:** 33,331 tests, 100% pass rate
+- **Version:** 1.121.0 — Production Ready ✅
+- **Test Coverage:** 33,641 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.121.0:** Warnings drawn within 5 km of your point in eight more countries, warnings that no longer end early, and damaged alert lists that never read as an all-clear
 - **New in v1.120.0:** The wildfire part of PM10 in Europe, and a short README with the details on pages of their own
 - **New in v1.119.1:** US river gauges that send flow first show the right stage, flow and flood marks, and old readings say their age
-- **New in v1.119.0:** NVE's flood and landslide warnings for Norway when MeteoAlarm cannot be read, and safer reading of damaged warning files
 
 ## Useful References
 
@@ -785,7 +785,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-26 (v1.120.0)
+**Last Updated:** 2026-12-27 (v1.121.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
