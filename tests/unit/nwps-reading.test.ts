@@ -160,6 +160,10 @@ describe('deriveFloodLevel on a flow-first reading', () => {
     expect(deriveFloodLevel(flowFirst(-999, 14.2), flood({ stageUnits: 'm' }))).toEqual({ comparedAs: null, level: null });
   });
 
+  it('compares nothing when the first unit cannot be read, although a stage has a name', () => {
+    expect(deriveFloodLevel(readNwps(30, undefined, 30, 'ft'), flood())).toEqual({ comparedAs: null, level: null });
+  });
+
   it('never compares the flow with stages', () => {
     expect(deriveFloodLevel(flowFirst(23), flood({ categories: STAGE_ONLY }))).toEqual({ comparedAs: null, level: null });
     expect(deriveFloodLevel(flowFirst(23), flood({ flowUnits: undefined }))).toEqual({ comparedAs: null, level: null });
