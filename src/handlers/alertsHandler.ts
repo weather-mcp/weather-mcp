@@ -181,6 +181,7 @@ import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
+import { isReadableNwsAlert } from '../utils/nwsAlertList.js';
 import {
   nwsOnlyTestsLine,
   nwsTestCountClause,
@@ -524,6 +525,11 @@ export async function handleGetAlerts(
  * from them. When every message is marked, one line says so and that it is not an all-clear: the ✅
  * belongs to the empty answer alone. An absent or unreadable status changes nothing.
  *
+ * An entry with no readable `properties` (`nwsAlertList.ts`) is not shown: one line at every detail level
+ * says how many there are, and the other alerts stand as always. With no readable entry the answer has a
+ * line of its own in place of every empty answer, so never a ✅, and it is no error. A body that is no
+ * list at all is a failure of the service, which propagates.
+ *
  * The empty answer has no ✅ at Wake Island, for both values of `active_only`: NWS answers its shore from
  * a marine zone only (`unservedAlertPlaces.ts`), so an empty list says nothing about the land.
  *
@@ -625,7 +631,9 @@ async function handleNoaaAlerts(
   const servedMarine = marine ? await readMarine(resolved, marine) : undefined;
   const marineShown = servedMarine !== undefined && hasMarineSection(servedMarine);
   const timezone = earlyTimezone ?? (await resolveTimezone());
-  const alerts = alertsData.features;
+  // An entry that cannot be read is left out and counted; it never fails the others, and never gives a ✅.
+  const alerts = alertsData.features.filter(isReadableNwsAlert);
+  const unreadable = alertsData.features.length - alerts.length;
 
   // Which messages NWS marks as not real (`nwsTestStatus.ts`). A marked message is never left out;
   // every sentence below that speaks for the whole list counts the real alerts apart from it (G309).
@@ -648,6 +656,10 @@ async function handleNoaaAlerts(
     output += `${LOOKUP_FAILED_NOTE}\n\n`;
   }
 
+  if (unreadable > 0) {
+    output += `⚠️ *${unreadable} ${unreadable === 1 ? 'entry' : 'entries'} in the National Weather Service list could not be read and ${unreadable === 1 ? 'is' : 'are'} not shown — this is not an all-clear.*\n\n`;
+  }
+
   // One label per alert, decided by messageType alone (G77).
   const labels = alerts.map(alert => nwsMessageTypeLabel(alert.properties.messageType));
   const cancelledCount = labels.filter((label, index) => label === 'cancel' && testStatuses[index] === undefined).length;
@@ -656,7 +668,12 @@ async function handleNoaaAlerts(
   // No country code arrives here. A point without one comes through `isInUS` or `isInNwsTerritory`, and
   // neither box holds a listed place, so `us` is right for every point that a row can match.
   const unserved = unservedAlertPlace('us', latitude, longitude);
-  if (alerts.length === 0 && marineShown) {
+  if (alerts.length === 0 && unreadable > 0) {
+    // The count line above says why. With a marine section below, the line speaks only for NWS.
+    output += marineShown
+      ? `ℹ️ **No National Weather Service alert could be read.**\n\n`
+      : `ℹ️ **No alert among those that could be read.**\n\n`;
+  } else if (alerts.length === 0 && marineShown) {
     // The NWS empty answer speaks only for NWS: the marine section below may list a warning (R1).
     output += `The National Weather Service returned no alerts for this request.\n\n`;
   } else if (alerts.length === 0 && unserved) {
@@ -673,7 +690,7 @@ async function handleNoaaAlerts(
     const testClause = nwsTestCountClause(markedStatuses);
     if (realCount === 0) {
       // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
-      output += `${nwsOnlyTestsLine(markedStatuses)}\n\n`;
+      output += `${nwsOnlyTestsLine(markedStatuses, unreadable > 0)}\n\n`;
     } else if (active_only) {
       output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${testClause}\n\n`;
     } else {
@@ -681,8 +698,8 @@ async function handleNoaaAlerts(
       output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
       output += `${testClause}\n\n`;
     }
-    if (!active_only && alerts.length >= NWS_MESSAGE_LIMIT) {
-      // The number decides. NWS sends a `next` link with short lists too, so the link proves nothing.
+    if (!active_only && alertsData.features.length >= NWS_MESSAGE_LIMIT) {
+      // The number of entries decides, the unreadable ones too. NWS sends a `next` link with short lists too, so the link proves nothing.
       output += `⚠️ *NWS sends at most ${NWS_MESSAGE_LIMIT} messages in one answer, the newest first. Older ones may be missing here, and one of them can still be in force.*\n\n`;
     }
 
