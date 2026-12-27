@@ -53,7 +53,9 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
+import { SmhiCurrentService } from '../services/smhiCurrent.js';
 import { MeteoSwissService } from '../services/meteoSwiss.js';
+import { MeteoSwissCurrentService } from '../services/meteoSwissCurrent.js';
 import { EaRainfallService } from '../services/eaRainfall.js';
 import { SpcService } from '../services/spc.js';
 import { CpcService } from '../services/cpc.js';
@@ -366,14 +368,6 @@ const neaTwoHourForecastService = new NeaTwoHourForecastService();
 // The request sends a box around the 2 dp point.
 const ecccSwobService = new EcccSwobService();
 
-// Measured station readings of three national services (keyless, CC BY 4.0): passed to
-// get_current_conditions only (the Measured nearby section, on the Open-Meteo path), one provider for
-// each place.
-const measuredSources = {
-  fmi: new FmiObservationsService(),
-  dmi: new DmiObservationsService(),
-  geosphere: new GeosphereObservationsService()
-};
 // NOAA's smoke forecast (NWS image service, keyless, public domain): passed to get_air_quality only,
 // never to the summary. The request sends the 2 dp point.
 const smokeForecastService = new SmokeForecastService();
@@ -386,9 +380,20 @@ const ecccCityForecastService = new EcccCityForecastService();
 // summary, which does not reach that tool. No coordinate is sent, only a station number.
 const smhiService = new SmhiService();
 // MeteoSwiss daily station values for Switzerland (data.geo.admin.ch, keyless, CC BY 4.0):
-// passed to get_historical_weather only (the Measured by MeteoSwiss stations section), never to
-// the summary. No coordinate is sent, only a station code.
+// passed to get_historical_weather (the Measured by MeteoSwiss stations section), never to the
+// summary. Its two station lists also serve the current values below. No coordinate is sent, only
+// a station code.
 const meteoSwissService = new MeteoSwissService();
+// Measured station readings of five national services (keyless, CC BY 4.0): passed to
+// get_current_conditions only (the Measured nearby section, on the Open-Meteo path), one provider for
+// each place. SMHI and MeteoSwiss get no coordinate.
+const measuredSources = {
+  fmi: new FmiObservationsService(),
+  dmi: new DmiObservationsService(),
+  geosphere: new GeosphereObservationsService(),
+  smhi: new SmhiCurrentService(),
+  meteoswiss: new MeteoSwissCurrentService(meteoSwissService)
+};
 // Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
 // get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate
 // is sent, only a gauge number.

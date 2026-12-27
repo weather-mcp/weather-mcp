@@ -3,6 +3,7 @@ import type { UnitPreferences } from '../../src/config/units.js';
 import type { MeasuredProvider, StationInfo, StationReading } from '../../src/types/measuredStation.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import {
+  MEASURED_PROVIDERS,
   MEASURED_SECTION_WAIT_MS,
   MEASURED_SITE_TOLERANCE_KM,
   MEASURED_SLOW_MAX_AGE_MS,
@@ -16,7 +17,7 @@ import {
   measuredBox,
   measuredMaxAgeMs,
   measuredPoint,
-  measuredProviderAt,
+  measuredProvidersAt,
   selectMeasuredReading,
   uniqueStations,
   valueInRange,
@@ -100,38 +101,55 @@ function pick(
   return selectMeasuredReading(readings, point[0], point[1], elevation, now);
 }
 
-describe('measuredProviderAt', () => {
-  it.each([
-    ['Helsinki', 60.17, 24.94, 'fmi'],
-    ['Kilpisjärvi', 69.05, 20.79, 'fmi'],
-    ['Mariehamn', 60.1, 19.94, 'fmi'],
-    ['Copenhagen', 55.68, 12.57, 'dmi'],
-    ['Bornholm', 55.1, 14.9, 'dmi'],
-    ['Nuuk', 64.18, -51.72, 'dmi'],
-    ['Qaanaaq', 77.47, -69.23, 'dmi'],
-    ['Tórshavn', 62.01, -6.77, 'dmi'],
-    ['Vienna', 48.21, 16.37, 'geosphere'],
-    ['Bregenz', 47.5, 9.75, 'geosphere'],
+describe('measuredProvidersAt', () => {
+  // Points in several boxes list all of them; the country decides which one is asked.
+  const POINTS: Array<[string, number, number, MeasuredProvider[]]> = [
+    ['Helsinki', 60.17, 24.94, ['fmi']],
+    ['Kilpisjärvi', 69.05, 20.79, ['fmi', 'smhi']],
+    ['Tornio', 65.85, 24.15, ['fmi', 'smhi']],
+    ['Mariehamn', 60.1, 19.94, ['fmi', 'smhi']],
+    ['Copenhagen', 55.68, 12.57, ['dmi', 'smhi']],
+    ['Malmö', 55.6, 13.0, ['dmi', 'smhi']],
+    ['Bornholm', 55.1, 14.9, ['dmi']],
+    ['Nuuk', 64.18, -51.72, ['dmi']],
+    ['Qaanaaq', 77.47, -69.23, ['dmi']],
+    ['Tórshavn', 62.01, -6.77, ['dmi']],
+    ['Vienna', 48.21, 16.37, ['geosphere']],
+    ['Bregenz', 47.5, 9.75, ['geosphere', 'meteoswiss']],
+    ['Stockholm', 59.33, 18.07, ['smhi']],
+    ['Göteborg', 57.71, 11.97, ['dmi', 'smhi']],
+    ['Zurich', 47.38, 8.54, ['meteoswiss']],
+    ['Geneva', 46.2, 6.14, ['meteoswiss']],
     // Inside a box, in another country: a request and no claim (G53).
-    ['Malmö', 55.6, 13.0, 'dmi'],
-    ['Reykjavik', 64.15, -21.94, 'dmi'],
-    ['Munich', 48.14, 11.58, 'geosphere']
-  ])('%s', (_name, latitude, longitude, expected) => {
-    expect(measuredProviderAt(latitude, longitude)).toBe(expected);
+    ['Reykjavik', 64.15, -21.94, ['dmi']],
+    ['Munich', 48.14, 11.58, ['geosphere']],
+    ['Como', 45.81, 9.08, ['meteoswiss']]
+  ];
+
+  it.each(POINTS)('%s', (_name, latitude, longitude, expected) => {
+    expect(measuredProvidersAt(latitude, longitude)).toEqual(expected);
   });
 
   it.each([
-    ['Stockholm', 59.33, 18.07],
     ['Denver', 39.74, -104.99],
     ['Toronto', 43.65, -79.38],
     ['Singapore', 1.29, 103.85],
     ['Oslo', 59.91, 10.75],
     ['no number', Number.NaN, 16.37]
   ])('no provider at %s', (_name, latitude, longitude) => {
-    expect(measuredProviderAt(latitude, longitude)).toBeUndefined();
+    expect(measuredProvidersAt(latitude, longitude)).toEqual([]);
   });
 
-  it('gives one provider at most: no two boxes overlap', () => {
+  it('a known code gives one provider at most, at every point', () => {
+    for (const [, latitude, longitude] of POINTS) {
+      for (const code of ['fi', 'ax', 'dk', 'gl', 'fo', 'at', 'se', 'ch', 'li', 'de', 'no', 'cz', 'it']) {
+        const own = measuredProvidersAt(latitude, longitude).filter((provider) => isCodeOfProvider(code, provider));
+        expect(own.length).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('holds each box to its edges', () => {
     const corners: Record<MeasuredProvider, number[][]> = {
       fmi: [[59.6, 70.2, 19.0, 31.7]],
       dmi: [
@@ -139,19 +157,22 @@ describe('measuredProviderAt', () => {
         [59.7, 83.8, -73.3, -11.2],
         [61.3, 62.5, -7.8, -6.2]
       ],
-      geosphere: [[46.3, 49.1, 9.4, 17.3]]
+      geosphere: [[46.3, 49.1, 9.4, 17.3]],
+      smhi: [[55.3, 69.1, 10.9, 24.2]],
+      meteoswiss: [[45.8, 47.9, 5.9, 10.6]]
     };
+    expect(Object.keys(corners).sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
       for (const [south, north, west, east] of boxes) {
         for (const latitude of [south, north]) {
           for (const longitude of [west, east]) {
-            expect(measuredProviderAt(latitude, longitude)).toBe(provider);
+            expect(measuredProvidersAt(latitude, longitude)).toContain(provider);
           }
         }
-        expect(measuredProviderAt(south - 0.01, west)).toBeUndefined();
-        expect(measuredProviderAt(north + 0.01, east)).toBeUndefined();
-        expect(measuredProviderAt(south, west - 0.01)).toBeUndefined();
-        expect(measuredProviderAt(north, east + 0.01)).toBeUndefined();
+        expect(measuredProvidersAt(south - 0.01, west)).not.toContain(provider);
+        expect(measuredProvidersAt(north + 0.01, east)).not.toContain(provider);
+        expect(measuredProvidersAt(south, west - 0.01)).not.toContain(provider);
+        expect(measuredProvidersAt(north, east + 0.01)).not.toContain(provider);
       }
     }
   });
@@ -178,6 +199,17 @@ describe('country codes', () => {
   it.each([undefined, null, '', 0, {}])('%s is no code: neither inside nor outside', (code) => {
     expect(isCodeOutside(code, 'dmi')).toBe(false);
     expect(isCodeOfProvider(code, 'dmi')).toBe(false);
+  });
+});
+
+describe('the two new providers', () => {
+  it.each([
+    ['smhi', 'se', ['dk', 'fi', 'no', 'ch']],
+    ['meteoswiss', 'ch', ['li', 'at', 'de', 'it', 'fr', 'se']]
+  ] as const)('%s accepts %s only', (provider, code, others) => {
+    expect(isCodeOfProvider(code, provider)).toBe(true);
+    expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
+    for (const other of others) expect(isCodeOfProvider(other, provider)).toBe(false);
   });
 });
 
@@ -349,8 +381,14 @@ describe('selectMeasuredReading', () => {
     expect(at(90 * MIN + 1, 90 * MIN)).not.toHaveProperty('precipitation');
   });
 
-  it.each(['fmi', 'dmi', 'geosphere'] as const)('%s keeps its 60 minutes', (provider) => {
-    expect(measuredMaxAgeMs(provider)).toBe(3_600_000);
+  it.each([
+    ['fmi', 3_600_000],
+    ['dmi', 3_600_000],
+    ['geosphere', 3_600_000],
+    ['smhi', 5_400_000],
+    ['meteoswiss', 3_600_000]
+  ] as const)('the age limit of %s is %i ms', (provider, expected) => {
+    expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
 
   it('takes the nearest whatever the order, and one that cannot be shown hides none that can', () => {
@@ -488,6 +526,20 @@ describe('formatMeasuredSection', () => {
       '*Source: Danish Meteorological Institute (DMI), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
     );
     expect(dmi).toContain('The values are raw and not checked.');
+  });
+
+  it('names SMHI with no note on the check, and MeteoSwiss with it', () => {
+    const at = (provider: MeasuredProvider): string => {
+      const reading: MeasuredReading = { ...KALS, distanceKm: 1, ageMinutes: 7 };
+      return formatMeasuredSection(provider, reading, METRIC_24H, 'UTC');
+    };
+    const licence = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*';
+    expect(at('smhi')).toMatch(/^## Measured nearby \(SMHI\)\n/);
+    expect(at('smhi')).toContain(`*Source: SMHI, ${licence}`);
+    expect(at('smhi')).not.toContain('checked');
+    expect(at('meteoswiss')).toMatch(/^## Measured nearby \(MeteoSwiss\)\n/);
+    expect(at('meteoswiss')).toContain(`*Source: MeteoSwiss, ${licence}`);
+    expect(at('meteoswiss')).toContain('main report above. The values are raw and not checked. It can differ');
   });
 
   it('names the end of an hourly amount by its own clock, not by the time of the temperature', () => {

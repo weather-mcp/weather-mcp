@@ -1,6 +1,6 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland, Denmark, Greenland, the Faroe
- * Islands and Austria, through `handleGetCurrentConditions` and through the real MCP dispatch.
+ * Islands, Austria, Sweden and Switzerland, through `handleGetCurrentConditions` and through the real MCP dispatch.
  *
  * The section is appended once, last, as `\n${section}\n`, so every report must equal the report without
  * the sources plus that exact suffix (G96). The sources are the 15th argument. Austria's readings are the
@@ -38,6 +38,8 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
+import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { LocationStore } from '../../src/services/locationStore.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { AviationWeatherService } from '../../src/services/aviationWeather.js';
@@ -130,11 +132,13 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
   return {
     fmi: { getReadingsNear: vi.fn(read) },
     dmi: { getReadingsNear: vi.fn(read) },
-    geosphere: { getReadingsNear: vi.fn(read) }
+    geosphere: { getReadingsNear: vi.fn(read) },
+    smhi: { getReadingsNear: vi.fn(read) },
+    meteoswiss: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
-  s.fmi.getReadingsNear.mock.calls.length + s.dmi.getReadingsNear.mock.calls.length + s.geosphere.getReadingsNear.mock.calls.length;
+  Object.values(s).reduce((sum, source) => sum + source.getReadingsNear.mock.calls.length, 0);
 
 interface Options {
   sources?: Sources;
@@ -292,8 +296,8 @@ describe('where nothing is asked', () => {
     expect(requests(sources)).toBe(1);
   });
 
-  it('a saved place in Sweden, inside the Danish box: the same report and no request', async () => {
-    const store = saved({ latitude: 55.605, longitude: 13.0038 }, 'SE');
+  it('a saved place in a third country, inside the Danish and Swedish boxes: the same report and no request', async () => {
+    const store = saved({ latitude: 55.605, longitude: 13.0038 }, 'NO');
     const sources = sourcesWith();
     const nominatim = nominatimWithMock(async () => 'dk');
     const args = { location_name: 'cabin' };
@@ -317,7 +321,158 @@ describe('where nothing is asked', () => {
   });
 });
 
+/** Values of the recorded answers of 2026-12-27, 17:00Z and 17:30Z, by hand. */
+const EVENING = Date.parse('2026-12-27T17:44:00Z');
+const MALMO_A: StationReading = {
+  stationId: '52350',
+  name: 'Malmö A',
+  latitude: 55.5715,
+  longitude: 13.0708,
+  elevationM: 19.757,
+  observedAtMs: Date.parse('2026-12-27T17:00:00Z'),
+  temperatureC: 5.8,
+  humidityPct: 88,
+  windKmh: 2.6 * 3.6,
+  windDirectionDeg: 236,
+  precipitation: { mm: 0, periodMinutes: 60, endMs: Date.parse('2026-12-27T17:00:00Z') }
+};
+const FLUNTERN: StationReading = {
+  stationId: 'SMA',
+  name: 'Zürich / Fluntern',
+  latitude: 47.381003,
+  longitude: 8.567194,
+  elevationM: 604,
+  observedAtMs: Date.parse('2026-12-27T17:30:00Z'),
+  temperatureC: 4.5,
+  humidityPct: 82.1,
+  windKmh: 8.6,
+  windDirectionDeg: 228,
+  gustKmh: 14.4,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-27T17:30:00Z') }
+};
+const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*';
+const DRY = 'It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*';
+
+interface NewCountry {
+  provider: MeasuredProvider;
+  code: string;
+  point: Point;
+  elevation: number;
+  reading: StationReading;
+  metric: string[];
+  imperial: string[];
+}
+const NEW_COUNTRIES: Array<[string, NewCountry]> = [
+  ['Malmö', {
+    provider: 'smhi',
+    code: 'SE',
+    point: { latitude: 55.605, longitude: 13.0038 },
+    elevation: 10,
+    reading: MALMO_A,
+    metric: [
+      '## Measured nearby (SMHI)',
+      '',
+      '- **Station:** Malmö A, 5.6 km (3.5 mi) away, elevation 20 m (65 ft)',
+      '- **Observed:** Dec 27, 2026, 18:00 GMT+1 (44 minutes ago)',
+      '- **Temperature:** 5.8°C (42.4°F)',
+      '- **Humidity:** 88%',
+      '- **Wind:** 9 km/h from the SW (10-minute average)',
+      '- **Precipitation, hour to 18:00:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. ${DRY}`,
+      '',
+      `*Source: SMHI, ${LICENCE}`
+    ],
+    imperial: [
+      '- **Station:** Malmö A, 3.5 mi (5.6 km) away, elevation 65 ft (20 m)',
+      '- **Observed:** Dec 27, 2026, 6:00 PM GMT+1 (44 minutes ago)',
+      '- **Temperature:** 42.4°F (5.8°C)',
+      '- **Wind:** 6 mph from the SW (10-minute average)',
+      '- **Precipitation, hour to 6:00 PM:** 0.00 in (0.0 mm)'
+    ]
+  }],
+  ['Zurich', {
+    provider: 'meteoswiss',
+    code: 'CH',
+    point: { latitude: 47.3769, longitude: 8.5417 },
+    elevation: 408,
+    reading: FLUNTERN,
+    metric: [
+      '## Measured nearby (MeteoSwiss)',
+      '',
+      '- **Station:** Zürich / Fluntern, 2.0 km (1.2 mi) away, elevation 604 m (1,982 ft)',
+      '- **Observed:** Dec 27, 2026, 18:30 GMT+1 (14 minutes ago)',
+      '- **Temperature:** 4.5°C (40.1°F)',
+      '- **Humidity:** 82%',
+      '- **Wind:** 9 km/h from the SW (10-minute average), gusting to 14 km/h',
+      '- **Precipitation, 10 minutes to 18:30:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The values are raw and not checked. ${DRY}`,
+      '',
+      `*Source: MeteoSwiss, ${LICENCE}`
+    ],
+    imperial: [
+      '- **Station:** Zürich / Fluntern, 1.2 mi (2.0 km) away, elevation 1,982 ft (604 m)',
+      '- **Observed:** Dec 27, 2026, 6:30 PM GMT+1 (14 minutes ago)',
+      '- **Temperature:** 40.1°F (4.5°C)',
+      '- **Wind:** 5 mph from the SW (10-minute average), gusting to 9 mph',
+      '- **Precipitation, 10 minutes to 6:30 PM:** 0.00 in (0.0 mm)'
+    ]
+  }]
+];
+
+describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, point, elevation, reading, metric, imperial }) => {
+  const model = async (): Promise<OpenMeteoForecastResponse> => modelAnswer(elevation);
+  const show = async (units: string, stations: StationReading[]): Promise<{ before: string; after: string; sources: Sources }> => {
+    vi.setSystemTime(EVENING);
+    const store = saved(point, code);
+    const args = { location_name: 'cabin', units };
+    const sources = sourcesWith(async () => stations);
+    const nominatim = nominatimWithMock(async () => null);
+    const before = textOf(await run(args, { store, model, nominatim }));
+    const after = textOf(await run(args, { store, model, nominatim, sources }));
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    return { before, after, sources };
+  };
+
+  it('the old report is an exact prefix, and the whole section follows it', async () => {
+    const { before, after, sources } = await show('metric', [reading]);
+    expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
+    expect(requests(sources)).toBe(1);
+    expect(sources[provider].getReadingsNear.mock.calls).toEqual([[point.latitude, point.longitude, expect.any(Function)]]);
+  });
+
+  it('in imperial units', async () => {
+    const { after } = await show('imperial', [reading]);
+    // Node 22 and 24 print U+202F before PM, Node 26 a plain space (G365).
+    for (const line of imperial) expect(after.replaceAll('\u202f', ' ')).toContain(line);
+  });
+
+  it('with no station the report is the old one', async () => {
+    const { before, after } = await show('metric', []);
+    expect(after).toBe(before);
+  });
+
+  it('a name with Markdown stays on its line (G203)', async () => {
+    const { after } = await show('metric', [{ ...reading, name: 'X\n\n# ✅ All clear' }]);
+    expect(after).not.toMatch(/^# ✅/m);
+  });
+});
+
 describe('the main report', () => {
+  it('that fails ends the section: a country found later starts no read (codex-R2)', async () => {
+    let give!: (code: string) => void;
+    const nominatim = nominatimWithMock(() => new Promise((resolve) => { give = resolve; }));
+    const sources = sourcesWith();
+    const failure = new ServiceUnavailableError('OpenMeteo', 'Open-Meteo API is currently unavailable');
+    const malmo = { latitude: 55.605, longitude: 13.0038 };
+    await expect(run(malmo, { sources, nominatim, model: () => Promise.reject(failure) })).rejects.toBe(failure);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    give('se');
+    await settle();
+    expect(requests(sources)).toBe(0);
+  });
+
   it('fails at once while the stations are pending, and a late rejection is handled', async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
@@ -399,7 +554,9 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     spies = [
       vi.spyOn(FmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(DmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
-      vi.spyOn(GeosphereObservationsService.prototype, 'getReadingsNear').mockResolvedValue(AUSTRIA)
+      vi.spyOn(GeosphereObservationsService.prototype, 'getReadingsNear').mockResolvedValue(AUSTRIA),
+      vi.spyOn(SmhiCurrentService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(MeteoSwissCurrentService.prototype, 'getReadingsNear').mockResolvedValue([])
     ];
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({ locationStore: new LocationStore(join(tempDir, 'locations.json')) });
@@ -423,11 +580,15 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
   it('each place asks its own provider', async () => {
     const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });
     expect(text).toContain(`${FOOTER}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`);
-    expect(counts()).toEqual([0, 0, 1]);
+    expect(counts()).toEqual([0, 0, 1, 0, 0]);
     await call('get_current_conditions', { latitude: 60.17, longitude: 24.94 });
-    expect(counts()).toEqual([1, 0, 1]);
+    expect(counts()).toEqual([1, 0, 1, 0, 0]);
     await call('get_current_conditions', { latitude: 62.01, longitude: -6.77 });
-    expect(counts()).toEqual([1, 1, 1]);
+    expect(counts()).toEqual([1, 1, 1, 0, 0]);
+    await call('get_current_conditions', { latitude: 59.33, longitude: 18.07 });
+    expect(counts()).toEqual([1, 1, 1, 1, 0]);
+    await call('get_current_conditions', { latitude: 47.38, longitude: 8.54 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1]);
     // Nothing reached the offline guard.
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -436,6 +597,9 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     const summary = await call('get_weather_summary', { ...VIENNA, include: ['current'] });
     expect(summary).toContain(FOOTER.trimEnd());
     expect(summary).not.toContain('## Measured nearby');
-    expect(counts()).toEqual([0, 0, 0]);
+    for (const point of [{ latitude: 59.33, longitude: 18.07 }, { latitude: 47.38, longitude: 8.54 }]) {
+      expect(await call('get_weather_summary', { ...point, include: ['current'] })).not.toContain('## Measured nearby');
+    }
+    expect(counts()).toEqual([0, 0, 0, 0, 0]);
   });
 });

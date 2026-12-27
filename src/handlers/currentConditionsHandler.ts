@@ -319,7 +319,7 @@ export async function handleGetCurrentConditions(
     ? buildSwobSection(swobService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
 
-  // The measured Nordic and Austrian readings start here on the same terms, but only where
+  // The measured Nordic, Austrian and Swiss readings start here on the same terms, but only where
   // Open-Meteo can answer: the choice of a station needs the elevation in its answer, and
   // compares the station's temperature with the one there. A METAR
   // report has none, and `noaa` has no coverage there, so neither sends a request.
@@ -436,6 +436,8 @@ export async function handleGetCurrentConditions(
       );
     }
   } catch (error) {
+    // No main answer, so no measured section either: a read of it that has not started yet never does.
+    void finishMeasured?.(undefined);
     // The observation failed, but the banner may still have resolved. Carry it
     // on the error so the dispatch's single error-rendering site can show the
     // warning above the failure message, with the place that a name was matched

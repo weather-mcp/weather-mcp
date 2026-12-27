@@ -1,9 +1,11 @@
 /**
- * Live smoke test for the three station services of the measured section: FMI (Finland), DMI (Denmark,
- * Greenland, Faroe Islands) and GeoSphere Austria. Never in `npm test`; run with `npm run test:live`
+ * Live smoke test for the station services of the measured section: FMI (Finland), DMI (Denmark, Greenland,
+ * Faroe Islands), GeoSphere Austria, SMHI (Sweden) and MeteoSwiss. Never in `npm test`; run with `npm run test:live`
  * (read it with `--reporter=verbose --silent=false`, G175).
  *
- * Five requests in all, through the real services: one for FMI, two for DMI, two for GeoSphere. Each test
+ * Requests, through the real services: one for FMI, two for DMI, two for GeoSphere, five for SMHI, three for
+ * MeteoSwiss. The combined read of the last two hides a list that failed, so each list is read by itself first;
+ * the combined read then answers from the cache, which must be on. Each test
  * asserts what production parses and shows: the station that is chosen for a town is current and near the
  * town's height. A GeoSphere request may take 30 s, and its two go one after the other, so that test can
  * take a minute. No test retries. A test skips (reported skipped, with the reason as its note) only on the
@@ -14,7 +16,11 @@ import { skipUnverified } from '../helpers/liveSkip.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
+import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
+import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import type { StationReading } from '../../src/types/measuredStation.js';
+import type { SmhiQuantity, SmhiValue } from '../../src/utils/smhiCurrent.js';
 import { joinStations, selectMeasuredReading } from '../../src/utils/measuredNearby.js';
 
 /** Literals, not the module's constants, so a changed constant cannot move the expectation. */
@@ -22,7 +28,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const TRANSPORT =
-  /^(?:(?:Finnish|Danish|Austrian) station (?:readings|list) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:Finnish|Danish|Austrian) station readings service)$/;
+  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss) station readings|MeteoSwiss) service)$/;
 
 function isTransportFailure(error: unknown): error is Error {
   return error instanceof Error && TRANSPORT.test(error.message);
@@ -45,13 +51,13 @@ interface Town {
   elevationM: number;
 }
 
-function expectShown(readings: StationReading[], town: Town): void {
+function expectShown(readings: StationReading[], town: Town, maxAgeMs = HOUR_MS): void {
   const nowMs = Date.now();
-  const chosen = selectMeasuredReading(readings, town.latitude, town.longitude, town.elevationM, nowMs);
+  const chosen = selectMeasuredReading(readings, town.latitude, town.longitude, town.elevationM, nowMs, undefined, maxAgeMs);
   console.log(`Live ${town.name}: ${readings.length} readings; chosen ${JSON.stringify(chosen)}`);
   expect(chosen, `${town.name}: a station is chosen`).not.toBeNull();
   if (chosen === null) return;
-  expect(nowMs - chosen.observedAtMs).toBeLessThanOrEqual(HOUR_MS);
+  expect(nowMs - chosen.observedAtMs).toBeLessThanOrEqual(maxAgeMs);
   expect(nowMs - chosen.observedAtMs).toBeGreaterThanOrEqual(-FUTURE_SKEW_MS);
   expect(chosen.distanceKm).toBeLessThanOrEqual(25);
   expect(Math.abs((chosen.elevationM ?? NaN) - town.elevationM)).toBeLessThanOrEqual(200);
@@ -83,5 +89,24 @@ describe('Live measured station readings', () => {
     const [readings] = valuesOf<[StationReading[]]>(ctx, settled);
     expect(readings.length).toBeGreaterThan(100);
     expectShown(readings, town);
+  });
+
+  it('SMHI: Stockholm has a current station, and each of the five lists is readable', { retry: 0, timeout: 60_000 }, async (ctx) => {
+    const town = { name: 'Stockholm', latitude: 59.33, longitude: 18.07, elevationM: 17 };
+    const service = new SmhiCurrentService();
+    const quantities: SmhiQuantity[] = ['temperature', 'wind', 'direction', 'humidity', 'precipitation'];
+    const settled = await Promise.allSettled(quantities.map((quantity) => service.getValues(quantity)));
+    for (const values of valuesOf<SmhiValue[][]>(ctx, settled)) expect(values.length).toBeGreaterThan(50);
+    expectShown(await service.getReadingsNear(town.latitude, town.longitude), town, 90 * 60 * 1000);
+  });
+
+  it('MeteoSwiss: Zurich has a current station in the national file', { retry: 0, timeout: 60_000 }, async (ctx) => {
+    const town = { name: 'Zurich', latitude: 47.38, longitude: 8.54, elevationM: 408 };
+    const lists = new MeteoSwissService();
+    const service = new MeteoSwissCurrentService(lists);
+    const settled = await Promise.allSettled([service.getRows(), lists.getStations(), lists.getInventory()]);
+    const [rows] = valuesOf<[unknown[], unknown[], unknown]>(ctx, settled as never);
+    expect(rows.length).toBeGreaterThan(100);
+    expectShown(await service.getReadingsNear(), town);
   });
 });

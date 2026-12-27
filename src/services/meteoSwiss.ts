@@ -1,6 +1,7 @@
 /**
  * Service for the keyless MeteoSwiss open data (OGD, automatic stations): the station list, the
- * data inventory and one station's daily file for one period. Everything is semicolon CSV in
+ * data inventory and one station's daily file for one period. The two lists have a second user, the
+ * current values of `meteoSwissCurrent.ts`, on the same instance and cache. Everything is semicolon CSV in
  * Windows-1252 bytes; one daily file holds the high, the low and the precipitation.
  *
  * **Garnish, not contract.** The measured days are an addition to the primary answer, so a failure

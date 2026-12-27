@@ -1,15 +1,16 @@
 /**
- * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands and Austria:
- * pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
+ * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden and
+ * Switzerland: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
  *
- * Three small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`) turn their
- * provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
+ * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
+ * `meteoSwissCurrent.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
  *
  * Posture (G53, G99, G203, G233, G261, G262, G281, G283, G284):
  * - A box is a request filter and never a rendered claim. The section confirms the country with a
- *   positive test in the provider's own set of codes.
+ *   positive test in the provider's own set of codes. Boxes overlap; no country code belongs to two providers,
+ *   so the country picks the one that is asked.
  * - Every test (age, clock skew, temperature range, height, radius) runs before the nearest station is
  *   taken, so a station that cannot be shown never hides one that can.
  * - A station counts only within 200 m of the point's elevation: in the Alps the nearest one can be a
@@ -39,6 +40,7 @@ import {
 } from './stationReadingText.js';
 import { SWOB_ELEVATION_RANGE_M, SWOB_RANGES } from './swobReadings.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
+import { METEOSWISS_BOX } from './meteoSwissObserved.js';
 import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
@@ -90,7 +92,7 @@ interface RequestBox {
 }
 
 interface ProviderFacts {
-  /** Where the provider is asked at all. Routing only (G53). The boxes of two providers never overlap. */
+  /** Where the provider is asked at all. Routing only (G53). Boxes of two providers can overlap. */
   readonly boxes: readonly RequestBox[];
   /** The country codes the section accepts, lower case. */
   readonly countryCodes: ReadonlySet<string>;
@@ -136,18 +138,41 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     credit: 'GeoSphere Austria',
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
+  },
+  smhi: {
+    // Without Oslo. Narrower than the box of the Swedish station history.
+    boxes: [{ minLat: 55.3, maxLat: 69.1, minLon: 10.9, maxLon: 24.2 }],
+    countryCodes: new Set(['se']),
+    name: 'SMHI',
+    credit: 'SMHI',
+    maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
+    // Only values that SMHI marks as good are read.
+    checkNote: ''
+  },
+  meteoswiss: {
+    boxes: [METEOSWISS_BOX],
+    // Liechtenstein is another country, and no station was checked there.
+    countryCodes: new Set(['ch']),
+    name: 'MeteoSwiss',
+    credit: 'MeteoSwiss',
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: RAW_VALUES
   }
 };
 
-const PROVIDER_IDS: readonly MeasuredProvider[] = ['fmi', 'dmi', 'geosphere'];
+/** Every provider, so that a new one cannot be left out of the routing. */
+export const MEASURED_PROVIDERS = Object.keys(PROVIDERS) as readonly MeasuredProvider[];
 
 // ---------------------------------------------------------------------------
 // Routing
 // ---------------------------------------------------------------------------
 
-/** The provider to ask for a point, or `undefined` outside every box. */
-export function measuredProviderAt(latitude: number, longitude: number): MeasuredProvider | undefined {
-  return PROVIDER_IDS.find((id) =>
+/**
+ * The providers whose box holds the point: none, one, or several where boxes overlap. The country decides
+ * between several, and at most one of them is ever asked.
+ */
+export function measuredProvidersAt(latitude: number, longitude: number): MeasuredProvider[] {
+  return MEASURED_PROVIDERS.filter((id) =>
     PROVIDERS[id].boxes.some(
       (box) =>
         latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon
@@ -208,7 +233,7 @@ export function measuredBox(latitude: number, longitude: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// What the three parsers share
+// What the parsers share
 // ---------------------------------------------------------------------------
 
 export interface ValueRange {

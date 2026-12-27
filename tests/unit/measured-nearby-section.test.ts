@@ -1,7 +1,7 @@
 /**
  * The measured station section (`src/handlers/measuredNearbySection.ts`): routing, the wait that starts with
  * the elevation, the country test, the second choice at the append site and the failure posture. Plain fakes
- * stand in for the three services and for `NominatimService`; no axios. The readings are made by hand, with
+ * stand in for the services and for `NominatimService`; no axios. The readings are made by hand, with
  * the values of the recorded answers of 2026-12-27.
  */
 
@@ -65,13 +65,13 @@ type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
 
 function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
   const one = (): { getReadingsNear: Read } => ({ getReadingsNear: vi.fn(read) });
-  return { fmi: one(), dmi: one(), geosphere: one() };
+  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one() };
 }
-const calls = (sources: Fakes): Record<MeasuredProvider, number> => ({
-  fmi: sources.fmi.getReadingsNear.mock.calls.length,
-  dmi: sources.dmi.getReadingsNear.mock.calls.length,
-  geosphere: sources.geosphere.getReadingsNear.mock.calls.length
-});
+/** The calls of the first three, and of every other provider that was called at all. */
+const calls = (sources: Fakes): Partial<Record<MeasuredProvider, number>> => {
+  const counts = Object.entries(sources).map(([id, source]) => [id, source.getReadingsNear.mock.calls.length] as const);
+  return Object.fromEntries(counts.filter(([id, count]) => count > 0 || ['fmi', 'dmi', 'geosphere'].includes(id)));
+};
 
 let warn: MockInstance;
 let info: MockInstance;
@@ -144,8 +144,9 @@ describe('routing', () => {
   });
 
   it.each([
-    ['Stockholm, outside every box', 59.3293, 18.0686, undefined],
-    ['Malmö with its own country', 55.605, 13.0038, 'SE'],
+    ['Oslo, outside every box', 59.9139, 10.7522, undefined],
+    ['Malmö with a third country', 55.605, 13.0038, 'NO'],
+    ['Vaduz, in two boxes, with its own country', 47.141, 9.5215, 'LI'],
     ['Munich with its own country', 48.137, 11.575, 'de']
   ])('%s: no request, no lookup, no timer and no line', (_name, latitude, longitude, code) => {
     const timer = vi.spyOn(globalThis, 'setTimeout');
@@ -158,13 +159,118 @@ describe('routing', () => {
     expect(info).not.toHaveBeenCalled();
   });
 
-  it.each(['se', 'us', null])('Malmö as a bare point: one request, one lookup of %s, no section', async (code) => {
-    const reading = { ...NUUK, latitude: 55.614, longitude: 12.6455, elevationM: 5 };
-    const sources = sourcesWith(async () => [reading]);
-    const nominatim = country(code);
-    expect(await build(sources, nominatim, { latitude: 55.605, longitude: 13.0038, elevationM: 10 })).toBeNull();
-    expect(calls(sources).dmi).toBe(1);
+  describe('Malmö, in two boxes', () => {
+    const MALMO: Place = { latitude: 55.605, longitude: 13.0038, elevationM: 10 };
+    const reading = { ...NUUK, name: 'NEAR', latitude: 55.614, longitude: 12.9, elevationM: 5 };
+
+    it.each([
+      ['se', { fmi: 0, dmi: 0, geosphere: 0, smhi: 1 }, '(SMHI)'],
+      ['dk', { fmi: 0, dmi: 1, geosphere: 0 }, '(Danish Meteorological Institute)']
+    ])('as a bare point in %s: one lookup, and only that provider is asked', async (code, expected, heading) => {
+      const sources = sourcesWith(async () => [reading]);
+      const nominatim = country(code);
+      expect(text(await build(sources, nominatim, MALMO))).toContain(heading);
+      expect(calls(sources)).toEqual(expected);
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['us', 'no', 'fi', null])('as a bare point in %s: one lookup and no request', async (code) => {
+      const sources = sourcesWith(async () => [reading]);
+      const nominatim = country(code);
+      expect(await build(sources, nominatim, MALMO)).toBeNull();
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0 });
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('a failed lookup asks nobody and leaves the line of the resolver alone', async () => {
+      const sources = sourcesWith(async () => [reading]);
+      const nominatim = nominatimWithMock(async () => {
+        throw new Error('down');
+      });
+      expect(await build(sources, nominatim, MALMO)).toBeNull();
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(own(warn)).toHaveLength(0);
+    });
+
+    it.each(['SE', 'se'])('with the code %s SMHI is asked in the same turn, with no lookup', async (code) => {
+      const sources = sourcesWith(async () => [reading]);
+      const nominatim = country('dk');
+      const finish = startMeasuredNearby(sources, nominatim.service, MALMO.latitude, MALMO.longitude, code);
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, smhi: 1 });
+      expect(text(await finish?.(10))).toContain('(SMHI)');
+      expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    });
+
+    it('a lookup that is still open when the main request fails starts no read (codex-R2)', async () => {
+      let give!: (code: string) => void;
+      const nominatim = nominatimWithMock(() => new Promise((resolve) => { give = resolve; }));
+      const sources = sourcesWith(async () => [reading]);
+      const finish = startMeasuredNearby(sources, nominatim.service, MALMO.latitude, MALMO.longitude, undefined);
+      expect(await finish?.(undefined)).toBeNull();
+      give('se');
+      for (let i = 0; i < 5; i++) await realHop();
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0 });
+    });
+
+    it('a lookup that is still open when the wait ends starts no read, and its line names no provider', async () => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ now: NOW });
+      let give!: (code: string) => void;
+      const nominatim = nominatimWithMock(() => new Promise((resolve) => { give = resolve; }));
+      const sources = sourcesWith(async () => [reading]);
+      const pending = startMeasuredNearby(sources, nominatim.service, MALMO.latitude, MALMO.longitude, undefined)?.(10);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await pending).toBeNull();
+      expect(info.mock.calls).toEqual([['Measured station section omitted: wait expired', { service: 'MeasuredNearby' }]]);
+      give('se');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0 });
+    });
+  });
+
+  it('Zurich, in one box: MeteoSwiss is asked at once, and the country after a station qualifies', async () => {
+    const station = { ...KALS, name: 'Zürich / Fluntern', latitude: 47.381, longitude: 8.5672, elevationM: 604 };
+    const zurich = { latitude: 47.3769, longitude: 8.5417, elevationM: 408 };
+    const nominatim = country('ch');
+    const sources = sourcesWith(async () => [station]);
+    const finish = startMeasuredNearby(sources, nominatim.service, zurich.latitude, zurich.longitude, undefined);
+    expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, meteoswiss: 1 });
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(text(await finish?.(408))).toContain('(MeteoSwiss)');
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(await build(sourcesWith(async () => [station]), country('fr'), zurich)).toBeNull();
+    const none = country('ch');
+    expect(await build(sourcesWith(async () => []), none, zurich)).toBeNull();
+    expect(none.reverseCountry).not.toHaveBeenCalled();
+  });
+
+  it('Muonionalusta has the clock of Sweden, not that of Finland beside it', async () => {
+    // The lookup by coordinates puts this Swedish village in Finland.
+    const village = { latitude: 67.96, longitude: 23.66, elevationM: 240 };
+    const inHand = await build(sourcesWith(async () => [{ ...KALS, ...village }]), country('se'), village, 'se');
+    expect(text(inHand)).toContain('**Observed:** Dec 27, 2026, 03:00 GMT+1 (7 minutes ago)');
+  });
+
+  it('a 75-minute reading is shown in Sweden, and not in Austria or Switzerland', async () => {
+    vi.setSystemTime(TWO + 75 * MINUTE);
+    const shown = async (place: Place, code: string): Promise<boolean> => {
+      const reading = { ...KALS, ...place };
+      const inHand = await build(sourcesWith(async () => [reading]), country(code), place, code);
+      return text(inHand, TWO + 75 * MINUTE) !== '';
+    };
+    expect(await shown({ latitude: 59.33, longitude: 18.07, elevationM: 20 }, 'se')).toBe(true);
+    expect(await shown(HEILIGENBLUT, 'at')).toBe(false);
+    expect(await shown({ latitude: 47.38, longitude: 8.54, elevationM: 408 }, 'ch')).toBe(false);
+  });
+
+  it('a Swedish reading passes its limit at the append site (G385)', async () => {
+    vi.setSystemTime(TWO + 80 * MINUTE);
+    const stockholm = { latitude: 59.33, longitude: 18.07, elevationM: 20 };
+    const inHand = await build(sourcesWith(async () => [{ ...KALS, ...stockholm }]), country('se'), stockholm, 'se');
+    expect(text(inHand, TWO + 90 * MINUTE)).toContain('(1.5 hours ago)');
+    expect(text(inHand, TWO + 90 * MINUTE + 1)).toBe('');
   });
 
   it.each([undefined, null, NaN, '1288', Infinity])('an elevation of %s: no section, no lookup, no wait', async (elevation) => {
