@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Rain in the next two hours from radar, in Norway, Sweden, Finland and Denmark, with no key.** For most places there, such as Oslo, Stockholm and Helsinki, `get_forecast` with `granularity: "minutely"` could say only that no 15-minute model covers the place. It now gives the rate every 5 minutes for almost two hours, from MET Norway's radar nowcast. For example: `| 20:20 | 0.7 mm/h |`.
+  - **What it can and cannot see.** The radar picture is moved forward in time. Rain or snow that forms later is not in it, and the answer says so. When no rain or snow is on its way, one line says that, and that it is no promise of dry weather.
+  - **Where the radar does not reach,** as in Jutland and in some mountain areas of Norway, the weather model answers as before. Where no model covers the place either, the answer says so. A missing rate is never shown as dry.
+  - **When the radar is out or cannot be read,** a line above the model's answer says that it is not from radar. With no model for the place, a failed request is an error.
+  - **What changes for you.** In eastern Denmark and southern Sweden the radar takes the place of the weather model, so the hourly chance of precipitation is not shown there. `source: "openmeteo"` still gives the model.
+
 ## [1.127.0] - 2026-12-27
 
 ### Added

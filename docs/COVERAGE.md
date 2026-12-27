@@ -10,7 +10,7 @@ Being honest about what free public data can and can't do.
 
 | Capability | Global | US-only |
 |-----------|--------|---------|
-| Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
+| Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
 | Historical weather (1940+) | ✅ (>7 days old; in Sweden and Switzerland, measured SMHI or MeteoSwiss daily values below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands and Austria, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
@@ -50,6 +50,12 @@ It is not a warning service: use `get_alerts` for warnings. The section is left 
 The NEA section on daily, hourly and minutely forecasts is **one word for a named area, not for the requested point**. NEA publishes a reference point for each of its 47 areas and no borders, so the server takes the area with the nearest reference point, within 6 km, and gives the distance.
 
 It shows NEA's newest forecast only until its two-hour period ends, with the issue time. It is not a warning service. The section is left out silently when no period is running, when NEA gives no word for that area, when the source is slow or fails, or when the server cannot confirm that the place is in Singapore. So its absence says nothing about the weather, and it never means dry weather. `get_weather_summary` does not include it.
+
+### Radar nowcast in the Nordic countries
+
+With `granularity: "minutely"` on `source: "auto"`, MET Norway's radar nowcast answers in Norway, Sweden, Finland and Denmark. It moves the present radar picture forward for a little under two hours, so **rain or snow that forms later is not in it**.
+
+The radar has gaps. In Jutland it gave no rates when this was tested, and mountains block it in parts of Norway, such as Jotunheimen. There the 15-minute model (ICON-D2, up to about 58° N) answers, and further north neither source does: the answer says so, and never that it will be dry. Svalbard, Jan Mayen, Iceland, the Faroe Islands and Greenland are not covered. `get_weather_summary` does not include it.
 
 ## Current conditions
 

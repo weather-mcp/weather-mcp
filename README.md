@@ -72,7 +72,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 
 | Tool | What it does | Coverage |
 |------|-------------|----------|
-| `get_forecast` | Daily and hourly forecasts up to 16 days, a 15-minute rain nowcast (North America, Central Europe) and seasonal outlooks; optional climate normals, moon and twilight, solar, NWS discussion and model comparison | 🌍 Global |
+| `get_forecast` | Daily and hourly forecasts up to 16 days, a two-hour rain nowcast (North America, Central Europe, Nordic countries) and seasonal outlooks; optional climate normals, moon and twilight, solar, NWS discussion and model comparison | 🌍 Global |
 | `get_current_conditions` | Temperature, wind, humidity and pressure now: NOAA stations in the US, model data elsewhere, or any airport's METAR worldwide; adds heat, cold, drought, snowpack and local station readings where they apply | 🌍 Global |
 | `get_alerts` | Official warnings from the national service: US, Canada (marine warnings too), 38 European countries, Japan and 27 more countries and territories, plus flood warnings in England | [List of countries](./docs/COVERAGE.md#at-a-glance); more with an optional key |
 | `get_historical_weather` | Hourly and daily weather from 1940 to now, with the snow on the ground from 1950; in the US, also official station records and storm reports; in Sweden and Switzerland, also measured station values; in England, measured rain in the last 24 hours | 🌍 Global |
@@ -112,7 +112,7 @@ Three MCP prompts give a client ready-made workflows. A prompt is listed only wh
 
 ## Feature highlights
 
-- **[Best source for the place](./docs/FEATURES.md#smart-source-selection)** — NOAA in the US, Open-Meteo elsewhere, and MET Norway when one of them fails or is slow.
+- **[Best source for the place](./docs/FEATURES.md#smart-source-selection)** — NOAA in the US, Open-Meteo elsewhere, and MET Norway when one of them fails or is slow. On auto, Nordic minutely forecasts try MET Norway's radar first.
 - **[Official warnings by country](./docs/FEATURES.md#international-weather-alerts)** — shown as the national service published them, with the service credited.
 - **[Real station readings](./docs/FEATURES.md#real-observations-worldwide)** — NOAA stations in the US, and the nearest airport's report anywhere with `source="metar"`.
 - **[How sure is the forecast?](./docs/FEATURES.md#model-agreement)** — compare five global models, or see the [spread inside one ensemble](./docs/FEATURES.md#ensemble-spread). A tight spread can still be wrong.

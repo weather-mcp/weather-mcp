@@ -6,7 +6,7 @@ This is not an official warning service. A missing banner, line or section is ne
 
 ## Smart source selection
 
-US queries use NOAA (detailed, includes forecaster narratives); everywhere else uses Open-Meteo. You never have to pick — and on a US *hourly* forecast the answer tells you which product you got and when NOAA last published it, so reaching for `source="openmeteo"` is a choice you can make rather than one made silently for you. If Open-Meteo is having an outage, or a NOAA or Open-Meteo forecast is still loading in the last seconds of the call, MET Norway answers instead, and the forecast says so.
+US queries use NOAA (detailed, includes forecaster narratives); everywhere else uses Open-Meteo. You never have to pick — and on a US *hourly* forecast the answer tells you which product you got and when NOAA last published it, so reaching for `source="openmeteo"` is a choice you can make rather than one made silently for you. If Open-Meteo is having an outage, or a NOAA or Open-Meteo forecast is still loading in the last seconds of the call, MET Norway answers instead, and the forecast says so. On auto, Nordic minutely forecasts (Norway, Sweden, Finland and Denmark) try MET Norway's radar first, which gives the rain rate every 5 minutes for almost two hours.
 
 ## International weather alerts
 

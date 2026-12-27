@@ -755,9 +755,10 @@ below are what you see when that fallback does not apply or does not help:
   was.
 - **MET Norway also failed.** The **original Open-Meteo error** is what
   propagates — MET Norway's own message never surfaces.
-- **You asked for the 15-minute nowcast (`granularity: "minutely"`).** MET
-  Norway publishes no 15-minute product, so falling back would answer a
-  different question. The Open-Meteo error propagates.
+- **You asked for the 15-minute nowcast (`granularity: "minutely"`).** The
+  fallback is MET Norway's hourly forecast, which answers a different question.
+  The Open-Meteo error propagates. (MET Norway's radar nowcast, in the Nordic
+  countries, is asked before Open-Meteo and not after it; see below.)
 - **You asked for the seasonal outlook (`granularity: "seasonal"`).** MET
   Norway publishes no seasonal product, so the Open-Meteo error propagates
   here too.
@@ -766,7 +767,22 @@ below are what you see when that fallback does not apply or does not help:
 15-minute model covers, `granularity: "minutely"` returns a short
 disclosure: no 15-minute model covers the location, and this is not a forecast
 of dry weather. Use `granularity: "hourly"` there. It is a successful answer,
-not a failure, and it is never rendered as an empty or dry table.
+not a failure, and it is never rendered as an empty or dry table. In Norway,
+Sweden, Finland and Denmark the text says instead that MET Norway's radar
+nowcast does not cover the place, or that the radar is temporarily unavailable,
+and that no 15-minute model covers it either.
+
+**`MET Norway's radar nowcast could not be used just now, and no 15-minute precipitation model covers this place. This is not a forecast of dry weather. Try again in a few minutes, or use granularity "hourly".`**
+is an error result of `granularity: "minutely"` in the Nordic countries. The
+request to MET Norway failed or took over 8 seconds, its answer could not be
+read, or its series was over 30 minutes old or had no rate left. It is not
+retried. The log has one line, `MET Norway radar nowcast request failed`, with
+the status or code, or `Radar nowcast not used: too old, or no rate left`. Where
+a 15-minute model covers the place, you get the model's answer instead, with
+one of these notes under its heading:
+
+- `MET Norway's radar nowcast could not be used just now, so this answer is from a weather model, not from radar.`
+- `MET Norway's radar is temporarily unavailable here, so this answer is from a weather model, not from radar.`
 
 **`granularity "minutely" uses Open-Meteo 15-minute model data; use source "auto" or "openmeteo"`**
 is a validation error, thrown before any request when `source: "noaa"` is

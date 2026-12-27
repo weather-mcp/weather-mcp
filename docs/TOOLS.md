@@ -84,8 +84,8 @@ Get weather forecast for any location worldwide.
 - `location_name` (optional): Name of a saved location (e.g., "home") — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode (e.g., "Paris, France", "Bend, Oregon") — use instead of coordinates when you only have a place name
 - `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published that is not over yet, plus a line disclosing the shortfall; Open-Meteo (`source: "openmeteo"`, and every point outside the US) accepts requests for up to 16 days, worldwide. The list can end earlier when the model runs out of values: it ends at the last hour or day with a value that this list shows, and a line below it says how many were left out. `**Forecast Days:**` stays the range you asked for
-- `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
-- `include_precipitation_probability` (optional): Include rain chances (default: true)
+- `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe; in Norway, Sweden, Finland and Denmark it gives 5-minute rates from MET Norway's radar where the radar reaches — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
+- `include_precipitation_probability` (optional): Include rain chances when the source has them (default: true). The radar nowcast has none
 - `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with the official NWS forecast; any other answer, `compare_models` and `minutely` included, says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. Every wind chance above 0 has its own line, strongest wind first, so a small chance of a rare wind does not hide a likely weaker one. When a chance of 20% or less for gusts of 30+ mph would be the only line, the note that there is nothing to show names it instead. NWS sets the limits in mph. With another wind unit, the limit is also given in that unit, such as "60+ mph, 97+ km/h". A value outside 0 to 100, or one whose time cannot be read, is not used, and of a list longer than 500 entries only the first 500 are read: the highest readable chance then shows as a lower bound, such as "at least 90% chance", and with no readable chance above 0 the answer names it as unknown. A chance in a unit other than percent is unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The Open-Meteo normals count days in the standard time of the place. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`. A US forecast is compared only with the periods that start on its first date. In the evening the NWS list starts with "Tonight", so the answer shows the low departure and no high departure
 - `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`) except `granularity: "seasonal"`, where it is a validation error. Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
@@ -93,14 +93,14 @@ Get weather forecast for any location worldwide.
 - `include_astronomy` (optional): Include a per-day astronomy block — moon phase name, illumination %, moonrise/moonset, and civil/nautical/astronomical twilight times — plus one next-full-moon / next-new-moon line per response (default: false, daily forecasts only; computed locally, no API calls). The times cover the whole local day, also on a day when the clocks change and the day has 23 or 25 hours. Polar days render explicit "none (polar day)" / "none (polar night)" wording; when only the dawn or only the dusk is missing, that half reads "none"
 - `compare_models` (optional): Compare five global weather models and summarize their agreement instead of returning a single forecast (default: false) — see **Model comparison** below
 - `ensemble_spread` (optional): Summarize one model's ensemble members instead of returning a single forecast (default: false) — see **Ensemble spread** below. Mutually exclusive with `compare_models`
-- `source` (optional): "auto" (default), "noaa" (US only), or "openmeteo" (global). **There is no `"metno"` value** — MET Norway answers only as an outage fallback, never as a source you can ask for (see the Description below). A forced `source: "openmeteo"` therefore does **not** fall back: you named that authority and you get its error. **At `granularity: "hourly"` the choice is worth knowing about**, and `auto` now says which product answered. NOAA's hourly precipitation probability is a *human-adjusted* chance over the whole grid box, republished on the forecaster's cadence rather than a model run's — the `**Updated:**` line in the response header is that cadence's last tick. `source: "openmeteo"` gives a model view on a faster cadence. The two can legitimately disagree at hourly resolution and neither is wrong, so the tool discloses the choice rather than making it silently. Daily forecasts are unaffected: the NOAA daily product is the forecaster's own on a cadence that suits a day-ahead question. **At sea and on the Great Lakes** the National Weather Service has no daily or hourly point forecast: `source: "noaa"` is then an error that says so, and `"auto"` answers from Open-Meteo with a note. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
+- `source` (optional): "auto" (default), "noaa" (US only), or "openmeteo" (global). **There is no `"metno"` value** — MET Norway answers on `auto` only, as an outage fallback (see the Description below) and with its radar nowcast at `granularity: "minutely"` in the Nordic countries; it is never a source you can ask for. A forced `source: "openmeteo"` therefore does **not** fall back: you named that authority and you get its error. **At `granularity: "hourly"` the choice is worth knowing about**, and `auto` now says which product answered. NOAA's hourly precipitation probability is a *human-adjusted* chance over the whole grid box, republished on the forecaster's cadence rather than a model run's — the `**Updated:**` line in the response header is that cadence's last tick. `source: "openmeteo"` gives a model view on a faster cadence. The two can legitimately disagree at hourly resolution and neither is wrong, so the tool discloses the choice rather than making it silently. Daily forecasts are unaffected: the NOAA daily product is the forecaster's own on a cadence that suits a day-ahead question. **At sea and on the Great Lakes** the National Weather Service has no daily or hourly point forecast: `source: "noaa"` is then an error that says so, and `"auto"` answers from Open-Meteo with a note. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
 - `units` (optional): "imperial" (default) or "metric" — see [Units & Localization](#units--localization)
 - Unit overrides (optional): `temperature_unit`, `wind_speed_unit`, `precipitation_unit`, `pressure_unit`, `distance_unit`, `time_format`
 
 *Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
 
 **Description:**
-Automatically selects the best data source: NOAA for US locations (more detailed) or Open-Meteo for international locations, with **MET Norway as an outage fallback behind the standard daily or hourly Open-Meteo forecast on `auto`**, including the one that answers after a NOAA rejection (not the seasonal, minutely, `compare_models` or `ensemble_spread` paths) — and on a US **hourly** request it names the product it picked, because NOAA's human-adjusted grid and Open-Meteo's model output can disagree at that resolution, with `source: "openmeteo"` one parameter away. Supports extended forecasts up to 16 days on the Open-Meteo path — NOAA publishes 7 days daily and about 6.5 days hourly, and a request beyond that renders what NOAA has plus a disclosure line naming the delivered and requested counts. Includes sunrise/sunset times, daylight duration, temperature, precipitation, wind, and UV index. When a location is resolved from `location_name` or `city_name`, the matched place is shown in a `**Location:**` header so ambiguous names are transparent.
+Automatically selects the best data source: NOAA for US locations (more detailed) or Open-Meteo for international locations, with **MET Norway as an outage fallback behind the standard daily or hourly Open-Meteo forecast on `auto`**, including the one that answers after a NOAA rejection (not the seasonal, minutely, `compare_models` or `ensemble_spread` paths) — and on a US **hourly** request it names the product it picked, because NOAA's human-adjusted grid and Open-Meteo's model output can disagree at that resolution, with `source: "openmeteo"` one parameter away. At `granularity: "minutely"` in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast is asked first on `auto`. Supports extended forecasts up to 16 days on the Open-Meteo path — NOAA publishes 7 days daily and about 6.5 days hourly, and a request beyond that renders what NOAA has plus a disclosure line naming the delivered and requested counts. Includes sunrise/sunset times, daylight duration, temperature, precipitation, wind, and UV index. When a location is resolved from `location_name` or `city_name`, the matched place is shown in a `**Location:**` header so ambiguous names are transparent.
 
 **Routing, including the fallback branch.** `auto` sends US points to NOAA and
 everything else to Open-Meteo. Three branches then catch a failure rather than
@@ -201,16 +201,64 @@ as `local time (MST, then MDT)`.
   it once per hour, labelled as an hourly figure (`include_precipitation_probability`
   turns it off).
 - **Contract.** A failed fetch is an error. Unlike the hourly and daily
-  forecasts, the nowcast has **no MET Norway fallback**, because MET Norway
-  publishes no 15-minute product. `source: "noaa"` is a validation error
+  forecasts, the nowcast has **no fallback to MET Norway's hourly forecast**,
+  because that answers a different question. `source: "noaa"` is a validation error
   (NOAA has no 15-minute product); `"auto"` and `"openmeteo"` both reach the
   nowcast, US points included. `compare_models` and `ensemble_spread` are
   validation errors with it, and so is `include_solar`. `days`, `detail`, `include_normals`
   and `include_astronomy` are ignored. `include_severe_weather` adds only the line
-  that says no severe weather chances are shown. The output is
-  the same in imperial and metric apart from the clock format.
+  that says no severe weather chances are shown. The model output is
+  the same in imperial and metric apart from the clock format; the radar output
+  below has rates in your precipitation unit.
 - The life-threatening NWS alert banner appears above the nowcast exactly as it
   does above any other `get_forecast` answer.
+
+**Radar nowcast in Norway, Sweden, Finland and Denmark (`granularity: "minutely"`, `source: "auto"`).**
+In these countries (Åland and Bornholm included; not Svalbard, the Faroe
+Islands or Greenland) the server first asks MET Norway's radar nowcast. Where
+it works, it is the whole answer, and Open-Meteo is not asked:
+
+```
+# Radar Precipitation Nowcast
+
+**Source:** MET Norway radar nowcast, updated 20:17 (GMT+2)
+
+*Every 5 minutes from 20:20 to 22:10, local time (GMT+2). The radar picture is moved forward in time: rain or snow that forms later is not in it.*
+
+| Time | Precipitation rate |
+|------|--------------------|
+| 20:20 | 0.7 mm/h |
+| 20:25 | 0.4 mm/h |
+| 20:30 | 0.3 mm/h |
+```
+
+- **What it is.** The rate every 5 minutes for a little under two hours. MET
+  Norway moves the last radar pictures forward, so it can only move rain or
+  snow that already exists. A shower that forms later is not in it.
+- **Rates are numbers,** in mm/h or in/h, without a band word. A small rate
+  reads `under 0.1 mm/h` or `under 0.01 in/h`, never `none`. A missing rate
+  reads `no data`.
+- **When every step is 0,** one line replaces the table: `No rain or snow is
+  expected by radar at this place from 19:20 to 21:10.` It adds that this is
+  not a promise of dry weather.
+- **No chance of precipitation** is shown, because the radar product has none.
+- **Where the radar does not reach,** as in Jutland and in some mountain areas
+  of Norway, the 15-minute model answers as described above, with no
+  note. If no model covers the place either, the answer says so, and that this
+  is not a forecast of dry weather.
+- **When the radar is out or the request fails,** the model answers with a note
+  under the heading that it is not from radar. With no model for the place, a
+  radar that is out gives a text that says so, and a failed request, or a series
+  over 30 minutes old, is an error.
+- **`source: "openmeteo"`** gives the model instead, with its hourly chance of
+  precipitation, in eastern Denmark and southern Sweden, where both exist. It
+  never asks the radar.
+- **Which country.** A place with a known country needs no lookup. For plain
+  coordinates between 54 and 71.5° N and 4 and 32° E, the server looks the
+  country up first, for 4 seconds at most. If that fails, the model answers as
+  if there were no radar.
+- An answer is reused until the expiry time that MET Norway sends, about 3
+  minutes.
 
 **Seasonal outlook (`granularity: "seasonal"`).**
 Answers "will this winter be warmer or wetter than usual here?" — a question
