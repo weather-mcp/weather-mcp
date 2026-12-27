@@ -15,6 +15,7 @@
  * SPC line, the forecast discussion, the forecast thermal-stress lines, the
  * historical storm-report section, the historical observed station-days section,
  * the historical Swedish station section, the historical Swiss station section,
+ * the historical English rain section,
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the forecast MET Malaysia district section,
  * the forecast Environment Canada city section,

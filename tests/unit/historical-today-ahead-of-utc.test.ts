@@ -24,8 +24,13 @@ vi.mock('../../src/handlers/meteoSwissSection.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/handlers/meteoSwissSection.js')>();
   return { ...actual, startMeteoSwissSection: vi.fn(actual.startMeteoSwissSection) };
 });
+vi.mock('../../src/handlers/eaRainSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/eaRainSection.js')>();
+  return { ...actual, buildEaRainSection: vi.fn(actual.buildEaRainSection) };
+});
 
 import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.js';
+import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js';
 import { resolveObservedDaysSection } from '../../src/handlers/observedDaysSection.js';
@@ -47,7 +52,7 @@ const KATHMANDU = { latitude: 27.7172, longitude: 85.324 };
 const CHATHAM = { latitude: -43.95, longitude: -176.56 };
 const HONOLULU = { latitude: 21.3069, longitude: -157.8583 };
 
-const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection];
+const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection, buildEaRainSection];
 
 /** Spaces normalised: ICU can put U+202F before AM and PM (G75). */
 const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
@@ -359,6 +364,7 @@ describe('a date that has not begun', () => {
     { getStations: vi.fn(), getFile: vi.fn() },
     { reverseCountry: vi.fn() },
     { getStations: vi.fn(), getInventory: vi.fn(), getFile: vi.fn() },
+    { getStations: vi.fn(), getReadings: vi.fn() },
   ];
 
   it('Honolulu: an end that has begun neither there nor in UTC is refused before anything starts', async () => {
@@ -376,11 +382,14 @@ describe('a date that has not begun', () => {
     expect(asked(archive.zoneRequest)).toEqual([]);
   });
 
-  it('control: an end that has begun in UTC only is accepted and starts NOAA and all four sections', async () => {
+  it('control: an end that has begun in UTC only is accepted and starts NOAA and all five sections', async () => {
     const noaa = { getHistoricalObservations: vi.fn().mockResolvedValue({ features: [] }) };
-    await ask(guardedArchive(-36000), '2026-12-24T05:00:00Z', { ...HONOLULU, ...on('2026-12-20', '2026-12-24') }, { noaa, sections: sectionServices() });
+    const sections = sectionServices();
+    await ask(guardedArchive(-36000), '2026-12-24T05:00:00Z', { ...HONOLULU, ...on('2026-12-20', '2026-12-24') }, { noaa, sections });
     expect(noaa.getHistoricalObservations).toHaveBeenCalledTimes(1);
     for (const entry of SECTION_ENTRIES) expect(entry).toHaveBeenCalledTimes(1);
+    // Outside the box around England the rain section ends before any request.
+    for (const method of Object.values(sections[5])) expect(method).not.toHaveBeenCalled();
   });
 
   it('two days ahead of UTC is refused with no lookup of the place', async () => {

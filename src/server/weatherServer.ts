@@ -54,6 +54,7 @@ import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
 import { MeteoSwissService } from '../services/meteoSwiss.js';
+import { EaRainfallService } from '../services/eaRainfall.js';
 import { SpcService } from '../services/spc.js';
 import { CpcService } from '../services/cpc.js';
 import { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -349,6 +350,10 @@ const smhiService = new SmhiService();
 // passed to get_historical_weather only (the Measured by MeteoSwiss stations section), never to
 // the summary. No coordinate is sent, only a station code.
 const meteoSwissService = new MeteoSwissService();
+// Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
+// get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate
+// is sent, only a gauge number.
+const eaRainfallService = new EaRainfallService();
 // NOAA SWPC (OVATION aurora grid, planetary Kp, NOAA scales): passed to get_space_weather
 // only, never to the summary or a prompt. Keyless; no coordinate is sent.
 const swpcService = new SwpcService();
@@ -1241,7 +1246,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService)
             );
 
           case 'get_weather_summary':

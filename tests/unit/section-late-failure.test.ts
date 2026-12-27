@@ -9,6 +9,7 @@ import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
 import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
 import { resolveDroughtLine } from '../../src/handlers/droughtMonitorLine.js';
+import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
 import { buildFrenchGaugeSection } from '../../src/handlers/frenchGaugeSection.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
@@ -73,7 +74,9 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
   ['rip current', 'Rip current section', 'NOAA', 1, read =>
     buildRipCurrentBlock({ getPointData: read } as never, 26.7153, -80.0364, 'us', 'America/New_York')],
   ['swedish stations', 'Swedish station section', 'SMHI', 2, read =>
-    buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)]
+    buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)],
+  ['english rain', 'English rain section', 'EnvironmentAgencyRain', 1, read =>
+    buildEaRainSection({ getStations: read } as never, undefined, 54.6013, -3.1347, 'gb', '2026-12-21', '2026-12-21', prefs)]
 ];
 
 describe.each(SECTIONS)('%s', (_name, label, service, files, build) => {
