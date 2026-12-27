@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Broken sensors.** The Danish and Austrian values are raw and not checked. A station more than 25 °C away from the model's temperature is not used, because that is most likely a fault.
   - **When there is none.** If no station fits, or the data does not come in time, the answer is as before. That says nothing about the weather. The Austrian service is sometimes slow; ask again after half a minute.
   - **Where it is not.** `get_weather_summary` and airport reports (`source="metar"`) do not have it. The data is published under CC BY 4.0.
+- **A setup guide for Home Assistant, n8n and LangChain.** `docs/INTEGRATIONS.md` says for each one what you need, which setting to copy and what does not work.
 
 ## [1.123.0] - 2026-12-27
 
