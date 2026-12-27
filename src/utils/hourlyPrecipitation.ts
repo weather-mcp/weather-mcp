@@ -22,7 +22,8 @@ export const HOURLY_PRECIPITATION_ROWS = 20;
 export const HOURLY_PRECIPITATION_BUDGET_MS = 2_000;
 /**
  * What must be left of the tool call after that time, or no request is made: the usual timeout of one whole
- * request (30 s), so that a slow list never costs the next section of a summary its answer.
+ * request (30 s), so that a slow list never costs a later step of the same answer its time. The sections of
+ * a summary run beside each other and do not take time from one another.
  */
 export const HOURLY_PRECIPITATION_RESERVE_MS = 30_000;
 

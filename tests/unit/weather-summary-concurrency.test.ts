@@ -1,0 +1,618 @@
+/**
+ * The sections of `get_weather_summary` run at the same time (plan-summary-speed).
+ *
+ * Two harnesses. The first puts a gate or a failure in place of a sub-handler, for the order and the
+ * failures of the sections. The second runs the real services over a stubbed transport on one fake
+ * clock, inside a tool budget, for what a hanging source costs and for the shared NWS lookups; requests
+ * are counted at the transport by URL (G213). Both compare the piece of a section, not a word anywhere
+ * in the text (G96).
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+
+vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.WEATHER_DEFAULT_LOCATION = '';
+  process.env.WEATHER_LIGHTNING_PREWARM = 'false';
+  process.env.API_TIMEOUT_MS = '30000';
+});
+
+type Result = { content: Array<{ type: string; text: string }> };
+type Section = 'current' | 'forecast' | 'alerts' | 'air_quality';
+
+/** A sub-handler that a test puts in place of the real one; empty: all four are the real ones. */
+const fake = vi.hoisted(() => ({ handlers: {} as Partial<Record<string, (...args: unknown[]) => Promise<unknown>>> }));
+
+vi.mock('../../src/handlers/currentConditionsHandler.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/handlers/currentConditionsHandler.js')>();
+  type Real = typeof real.handleGetCurrentConditions;
+  return {
+    ...real,
+    handleGetCurrentConditions: (...args: Parameters<Real>) =>
+      fake.handlers.current ? fake.handlers.current(...args) : real.handleGetCurrentConditions(...args)
+  };
+});
+vi.mock('../../src/handlers/forecastHandler.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/handlers/forecastHandler.js')>();
+  type Real = typeof real.handleGetForecast;
+  return {
+    ...real,
+    handleGetForecast: (...args: Parameters<Real>) =>
+      fake.handlers.forecast ? fake.handlers.forecast(...args) : real.handleGetForecast(...args)
+  };
+});
+vi.mock('../../src/handlers/alertsHandler.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/handlers/alertsHandler.js')>();
+  type Real = typeof real.handleGetAlerts;
+  return {
+    ...real,
+    handleGetAlerts: (...args: Parameters<Real>) =>
+      fake.handlers.alerts ? fake.handlers.alerts(...args) : real.handleGetAlerts(...args)
+  };
+});
+vi.mock('../../src/handlers/airQualityHandler.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/handlers/airQualityHandler.js')>();
+  type Real = typeof real.handleGetAirQuality;
+  return {
+    ...real,
+    handleGetAirQuality: (...args: Parameters<Real>) =>
+      fake.handlers.air_quality ? fake.handlers.air_quality(...args) : real.handleGetAirQuality(...args)
+  };
+});
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import axios, { AxiosError } from 'axios';
+import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CacheConfig } from '../../src/config/cache.js';
+import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { createWeatherServer } from '../../src/server/weatherServer.js';
+import { LocationStore } from '../../src/services/locationStore.js';
+import { MetnoService } from '../../src/services/metno.js';
+import { NOAAService } from '../../src/services/noaa.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import { carryCriticalAlertBannerOnError } from '../../src/handlers/criticalAlertBanner.js';
+import { logger } from '../../src/utils/logger.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+
+const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
+const DEFAULT: Section[] = ['current', 'forecast', 'alerts'];
+
+/** The pieces of the sections: the footer inside a section has no empty line after its `---`. */
+function piecesOf(text: string): string[] {
+  return text.split('\n\n---\n\n').slice(1, -1);
+}
+
+const textOf = (result: Result): string => result.content.map(block => block.text).join('\n');
+
+afterEach(() => {
+  fake.handlers = {};
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------------------
+// The sections themselves
+// ---------------------------------------------------------------------------
+
+describe('the sections behind gates', () => {
+  const FOUR: Section[] = ['current', 'forecast', 'alerts', 'air_quality'];
+
+  function gates(sections: Section[]) {
+    const started: string[] = [];
+    const open: Record<string, { resolve: () => void; reject: (error: unknown) => void }> = {};
+    for (const section of sections) {
+      fake.handlers[section] = () => {
+        started.push(section);
+        return new Promise((resolve, reject) => {
+          open[section] = {
+            resolve: () => resolve({ content: [{ type: 'text', text: `# piece of ${section}` }] }),
+            reject
+          };
+        });
+      };
+    }
+    return { started, open };
+  }
+
+  const call = (include: Section[]): Promise<Result> =>
+    handleGetWeatherSummary(
+      { ...SEATTLE, include },
+      {} as NOAAService,
+      {} as OpenMeteoService,
+      {} as NCEIService,
+      {} as LocationStore,
+      {} as GeocodingService
+    );
+  const settle = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+  it('all four start before one ends', async () => {
+    const { started, open } = gates(FOUR);
+    const answer = call(FOUR);
+    await settle();
+    expect(started).toEqual(FOUR);
+    FOUR.forEach(section => open[section].resolve());
+    await answer;
+  });
+
+  it.each<{ include: Section[] }>([{ include: FOUR }, { include: ['alerts', 'current'] }])(
+    'the text is in the order of include, whatever ends first: $include',
+    async ({ include }) => {
+      const { open } = gates(include);
+      const answer = call(include);
+      await settle();
+      for (const section of [...include].reverse()) {
+        open[section].resolve();
+        await settle();
+      }
+      const text = textOf(await answer);
+      expect(piecesOf(text)).toEqual(include.map(section => `# piece of ${section}`));
+      expect(text).toContain(`**Includes:** ${include.join(', ')}`);
+    }
+  );
+
+  it('one section rejects and one throws at once: each has its own piece in its place, and the others are whole', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      const { open } = gates(FOUR);
+      fake.handlers.forecast = () => {
+        throw new Error('thrown at once');
+      };
+      const answer = call(FOUR);
+      await settle();
+      open.alerts.reject(carryCriticalAlertBannerOnError(new ServiceUnavailableError('NOAA', 'down'), 'CARRIED LINE\n\n'));
+      await settle();
+      open.current.resolve();
+      open.air_quality.resolve();
+      const pieces = piecesOf(textOf(await answer));
+      expect(pieces).toHaveLength(4);
+      expect(pieces[0]).toBe('# piece of current');
+      expect(pieces[1]).toBe(
+        '## forecast (unavailable)\n\n⚠️ Could not retrieve forecast data for this location: thrown at once'
+      );
+      expect(pieces[2]).toMatch(/^## alerts \(unavailable\)\n\nCARRIED LINE\n\n⚠️ Could not retrieve alerts data for this location: down$/);
+      expect(pieces[3]).toBe('# piece of air_quality');
+      await settle();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The real services over a stubbed transport
+// ---------------------------------------------------------------------------
+
+const NOW = Date.parse('2026-12-02T18:00:00Z');
+const BUDGET = 55_000;
+/** Four attempts and the largest waits between them. */
+const LADDER_MS = 10_000;
+
+interface Reply {
+  status?: number;
+  data?: unknown;
+  /** A failure of the transport, with no answer. */
+  code?: string;
+  delay?: number;
+}
+type Route = (url: string, nth: number) => Reply | 'hang' | undefined;
+
+const POINTS = {
+  properties: { gridId: 'SEW', gridX: 124, gridY: 67, cwa: 'SEW', timeZone: 'America/Los_Angeles' }
+};
+const STATION_LIST = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      geometry: { type: 'Point', coordinates: [-122.31, 47.45] },
+      properties: { stationIdentifier: 'KSEA', name: 'Seattle-Tacoma', timeZone: 'America/Los_Angeles' }
+    }
+  ]
+};
+const OBSERVATION = {
+  properties: {
+    station: 'https://api.weather.gov/stations/KSEA',
+    timestamp: new Date(NOW - 20 * 60_000).toISOString(),
+    textDescription: 'Cloudy',
+    temperature: { unitCode: 'wmoUnit:degC', value: 9 },
+    dewpoint: { unitCode: 'wmoUnit:degC', value: 6 },
+    windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 9 },
+    barometricPressure: { unitCode: 'wmoUnit:Pa', value: 101000 }
+  }
+};
+const NWS_FORECAST = {
+  properties: {
+    generatedAt: '2026-12-02T12:00:00+00:00',
+    updateTime: '2026-12-02T12:00:00+00:00',
+    elevation: { unitCode: 'wmoUnit:m', value: 50 },
+    periods: [
+      {
+        number: 1,
+        name: 'Today',
+        startTime: '2026-12-02T06:00:00-08:00',
+        endTime: '2026-12-02T18:00:00-08:00',
+        isDaytime: true,
+        temperature: 45,
+        temperatureUnit: 'F',
+        windSpeed: '5 mph',
+        windDirection: 'N',
+        shortForecast: 'SENTINEL-NWS-FORECAST',
+        detailedForecast: 'Cloudy.'
+      }
+    ]
+  }
+};
+const MODEL_CURRENT = {
+  latitude: 47.6,
+  longitude: -122.3,
+  timezone: 'America/Los_Angeles',
+  utc_offset_seconds: -28800,
+  elevation: 50,
+  current_units: { temperature_2m: '°F' },
+  current: { time: '2026-12-02T10:00', interval: 900, temperature_2m: 48, relative_humidity_2m: 70, weather_code: 3 }
+};
+const metnoBody = () => ({
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: [0, 0] },
+  properties: {
+    meta: { updated_at: '2026-12-02T18:00:00Z' },
+    timeseries: Array.from({ length: 73 }, (_, h) => ({
+      time: new Date(NOW + h * 3_600_000).toISOString().replace('.000Z', 'Z'),
+      data: {
+        instant: { details: { air_temperature: 5, wind_speed: 3, wind_from_direction: 200 } },
+        next_1_hours: { summary: { symbol_code: 'cloudy' }, details: { precipitation_amount: 0 } }
+      }
+    }))
+  }
+});
+
+const isPoint = (url: string): boolean => url.includes('api.weather.gov/points/');
+const isStationList = (url: string): boolean => /gridpoints\/.*\/stations$/.test(url);
+const METNO = 'api.met.no/weatherapi/locationforecast';
+
+/** Every NWS and MET Norway request of these rows, answered at once. */
+const healthy: Route = url => {
+  if (isPoint(url)) return { data: POINTS };
+  if (isStationList(url)) return { data: STATION_LIST };
+  if (url.includes('/observations/latest')) return { data: OBSERVATION };
+  if (/\/forecast(\?|$)/.test(url) && url.includes('api.weather.gov')) return { data: NWS_FORECAST };
+  if (url.includes('/alerts/active')) return { data: { type: 'FeatureCollection', features: [] } };
+  if (url.includes(METNO)) return { data: metnoBody() };
+  return undefined;
+};
+
+describe('the real services over a stubbed transport', () => {
+  let requests: string[];
+  let route: Route;
+  let originalAdapter: typeof axios.defaults.adapter;
+  let warn: MockInstance<typeof logger.warn>;
+  const cacheOn = CacheConfig.enabled;
+
+  /** Answers after `delay`, hangs, or, for a URL that no row names, says 404. */
+  const transport: AxiosAdapter = config => {
+    const url = axios.getUri(config).startsWith('http') ? axios.getUri(config) : `${config.baseURL ?? ''}${config.url ?? ''}`;
+    const nth = requests.filter(earlier => earlier === url).length + 1;
+    requests.push(url);
+    const reply = route(url, nth) ?? healthy(url, nth) ?? { status: 404, data: {} };
+    if (reply === 'hang') return new Promise<AxiosResponse>(() => undefined);
+    return new Promise<AxiosResponse>((resolve, reject) => {
+      const end = (): void => {
+        if (reply.code) {
+          reject(new AxiosError('no connection', reply.code, config));
+          return;
+        }
+        const status = reply.status ?? 200;
+        const response = { data: reply.data, status, statusText: '', headers: {}, config } as AxiosResponse;
+        if (status < 400) resolve(response);
+        else reject(new AxiosError(`status ${status}`, 'ERR_BAD_RESPONSE', config as InternalAxiosRequestConfig, undefined, response));
+      };
+      if (reply.delay) setTimeout(end, reply.delay);
+      else end();
+    });
+  };
+
+  const count = (test: (url: string) => boolean): number => requests.filter(test).length;
+
+  interface Started {
+    text?: string;
+    error?: unknown;
+    /** When the call settled, in ms after its start. */
+    at?: number;
+  }
+
+  /** One summary in a tool budget. Nothing is awaited, so the test moves the clock next. */
+  function summary(include: Section[], noaa = new NOAAService()): Started {
+    const state: Started = {};
+    const from = performance.now();
+    void runWithToolBudget(BUDGET, () =>
+      handleGetWeatherSummary(
+        { location_name: 'home', include },
+        noaa,
+        new OpenMeteoService(),
+        { isAvailable: () => false } as unknown as NCEIService,
+        { get: () => ({ name: 'Seattle', ...SEATTLE, country_code: 'US' }), getAll: () => ({}) } as unknown as LocationStore,
+        {} as GeocodingService,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        new MetnoService()
+      )
+    ).then(
+      result => Object.assign(state, { text: textOf(result), at: performance.now() - from }),
+      (error: unknown) => Object.assign(state, { error, at: performance.now() - from })
+    );
+    return state;
+  }
+
+  async function pass(ms: number): Promise<void> {
+    for (let done = 0; done < ms; done += 250) {
+      await vi.advanceTimersByTimeAsync(Math.min(250, ms - done));
+    }
+  }
+
+  const failedSections = (text: string | undefined): string[] =>
+    [...(text ?? '').matchAll(/^## (\w+) \(unavailable\)$/gm)].map(match => match[1]);
+
+  beforeEach(() => {
+    // One clock for the budget, the caches and the limits (G271)
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'], now: NOW });
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    requests = [];
+    route = () => undefined;
+    originalAdapter = axios.defaults.adapter;
+    axios.defaults.adapter = transport;
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    axios.defaults.adapter = originalAdapter;
+    (CacheConfig as { enabled: boolean }).enabled = cacheOn;
+  });
+
+  it.each([{ cache: true }, { cache: false }])(
+    'one request for the point and one for the station list, cache $cache',
+    async ({ cache }) => {
+      (CacheConfig as { enabled: boolean }).enabled = cache;
+      // A slow answer, so that all sections are waiting while the lookup runs
+      route = url => (isPoint(url) ? { data: POINTS, delay: 500 } : isStationList(url) ? { data: STATION_LIST, delay: 500 } : undefined);
+      const state = summary(DEFAULT);
+      await pass(5_000);
+      expect(failedSections(state.text)).toEqual([]);
+      expect(state.text).toContain('SENTINEL-NWS-FORECAST');
+      expect(count(isPoint)).toBe(1);
+      expect(count(isStationList)).toBe(1);
+    }
+  );
+
+  it('a lookup that failed is not shared: the waiting section asks again, with its own ladder', async () => {
+    route = (url, nth) => (isPoint(url) && nth <= 4 ? { status: 503, data: {} } : undefined);
+    const state = summary(['current', 'forecast']);
+    await pass(3 * LADDER_MS);
+    // The section that started the lookup had its whole ladder; the other one renders
+    expect(failedSections(state.text)).toHaveLength(1);
+    expect(count(isPoint)).toBe(5);
+  });
+
+  it('the one request of the alerts section fails: the sections that waited for it make their own ladders', async () => {
+    route = (url, nth) => (isPoint(url) && nth <= 2 ? { status: 503, data: {}, delay: 100 } : undefined);
+    const state = summary(['alerts', 'current']);
+    await pass(3 * LADDER_MS);
+    expect(failedSections(state.text)).toEqual([]);
+    expect(piecesOf(state.text ?? '')[1]).toContain('# Current Weather Conditions');
+    expect(count(isPoint)).toBe(3);
+  });
+
+  it('keeps no answer: with the cache off, a lookup after the first has ended is a new request', async () => {
+    (CacheConfig as { enabled: boolean }).enabled = false;
+    fake.handlers.current = async (_args, client) => {
+      const noaa = client as NOAAService;
+      await noaa.getPointData(SEATTLE.latitude, SEATTLE.longitude);
+      await noaa.getPointData(SEATTLE.latitude, SEATTLE.longitude);
+      return { content: [{ type: 'text', text: '# read twice' }] };
+    };
+    const state = summary(['current']);
+    await pass(1_000);
+    expect(state.text).toContain('# read twice');
+    expect(count(isPoint)).toBe(2);
+  });
+
+  it('a server error is not a timeout: the forecast section shows the NOAA error, and MET Norway is not asked', async () => {
+    route = url => (isPoint(url) ? { status: 503, data: {} } : undefined);
+    const state = summary(['current', 'forecast']);
+    await pass(3 * LADDER_MS);
+    expect(failedSections(state.text)).toEqual(['current', 'forecast']);
+    expect(count(url => url.includes(METNO))).toBe(0);
+  });
+
+  describe('the point lookup never answers', () => {
+    it('one request, and every section leaves it at 30 s; MET Norway gives the forecast', async () => {
+      route = url => (isPoint(url) ? 'hang' : undefined);
+      const state = summary(DEFAULT);
+      await pass(29_999);
+      expect(state.at).toBeUndefined();
+      await pass(251);
+      expect(state.at).toBeGreaterThanOrEqual(30_000);
+      expect(state.at).toBeLessThan(30_250);
+      expect(count(isPoint)).toBe(1);
+      const [current, forecast, alerts] = piecesOf(state.text ?? '');
+      expect(current).toMatch(/^## current \(unavailable\)/);
+      expect(forecast).toContain('*NOAA did not answer in time; showing MET Norway model data instead.*');
+      expect(forecast).toContain('MET Norway (CC BY 4.0)');
+      expect(alerts).toContain('✅ **No active weather alerts');
+      expect(count(url => url.includes(METNO))).toBe(1);
+      expect(warn.mock.calls.filter(([line]) => line === 'NOAA did not answer in time; fell back to MET Norway')).toHaveLength(1);
+    });
+
+    it('get_forecast on its own keeps its contract: the NOAA error at 30 s, and MET Norway is not asked', async () => {
+      route = url => (isPoint(url) ? 'hang' : undefined);
+      const failed = vi.fn();
+      void runWithToolBudget(BUDGET, () =>
+        handleGetForecast(
+          { ...SEATTLE },
+          new NOAAService(),
+          new OpenMeteoService(),
+          {} as LocationStore,
+          {} as GeocodingService,
+          { isAvailable: () => false } as unknown as NCEIService,
+          undefined,
+          undefined,
+          new MetnoService()
+        )
+      ).catch(failed);
+      await pass(30_250);
+      expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(ServiceUnavailableError));
+      expect(count(url => url.includes(METNO))).toBe(0);
+    });
+
+    it('and MET Norway fails too: the NOAA error is shown', async () => {
+      route = url => (isPoint(url) ? 'hang' : url.includes(METNO) ? { status: 503, data: {} } : undefined);
+      const state = summary(DEFAULT);
+      await pass(30_250);
+      expect(failedSections(state.text)).toEqual(['current', 'forecast']);
+      expect(piecesOf(state.text ?? '')[1]).toContain('The NOAA weather service is temporarily unavailable.');
+    });
+  });
+
+  it('the forecast request never answers: MET Norway gives the forecast at 30 s', async () => {
+    route = url => (/\/forecast(\?|$)/.test(url) && url.includes('api.weather.gov') ? 'hang' : undefined);
+    const state = summary(DEFAULT);
+    await pass(30_250);
+    expect(failedSections(state.text)).toEqual([]);
+    expect(piecesOf(state.text ?? '')[1]).toContain('*NOAA did not answer in time; showing MET Norway model data instead.*');
+  });
+
+  it.each<{ include: Section[] }>([{ include: DEFAULT }, { include: ['alerts', 'forecast'] }, { include: ['forecast', 'current'] }])(
+    'the connection to NWS never opens: the summary still has a forecast, $include',
+    async ({ include }) => {
+      route = url => (url.includes('api.weather.gov') ? { code: 'ETIMEDOUT', delay: 5_000 } : undefined);
+      const state = summary(include);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).not.toContain('forecast');
+      expect(state.text).toContain('MET Norway (CC BY 4.0)');
+    }
+  );
+
+  it('the office step of an empty station list does not wait for the lookup of another section', async () => {
+    const noaa = new NOAAService();
+    route = url => (isStationList(url) ? { data: { type: 'FeatureCollection', features: [] } } : undefined);
+    await noaa.getStations(SEATTLE.latitude, SEATTLE.longitude);
+    // The empty list stays; the point is gone
+    const cache = (noaa as unknown as { cache: { delete(key: string): boolean; keys?(): string[] } }).cache;
+    expect(cache.delete('points:47.6062:-122.3321')).toBe(true);
+    requests = [];
+    route = url => {
+      if (isPoint(url)) return 'hang';
+      if (url.includes('api.open-meteo.com')) return { data: MODEL_CURRENT, delay: 28_000 };
+      return undefined;
+    };
+    const state = summary(['forecast', 'current'], noaa);
+    await pass(BUDGET);
+    expect(failedSections(state.text)).toEqual([]);
+    expect(count(isPoint)).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The fault itself, through the dispatch
+// ---------------------------------------------------------------------------
+
+describe('Open-Meteo never answers, for a place in Germany', () => {
+  const HALLE = { latitude: 51.4828, longitude: 11.9697 };
+  const FEED = {
+    warnings: [
+      {
+        alert: {
+          identifier: 'DE.CONCURRENCY.1',
+          sender: 'x@example.org',
+          sent: '2026-12-02T08:00:00+00:00',
+          status: 'Actual',
+          msgType: 'Alert',
+          info: [
+            {
+              language: 'en',
+              event: 'Sentinel storm',
+              severity: 'Severe',
+              onset: '2026-12-02T10:00:00+00:00',
+              expires: '2026-12-04T08:00:00+00:00',
+              area: [{ areaDesc: 'Halle' }]
+            }
+          ]
+        }
+      }
+    ]
+  };
+
+  it('the warning is shown, and the call ends at 30 s', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      now: NOW + 3_600_000
+    });
+    const originalAdapter = axios.defaults.adapter;
+    axios.defaults.adapter = config => {
+      const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
+      const ok = (data: unknown): Promise<AxiosResponse> =>
+        Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config });
+      if (url.includes('/reverse')) return ok({ address: { country_code: 'de' } });
+      if (url.includes('meteoalarm')) return ok(FEED);
+      if (url.includes(METNO)) return ok(metnoBody());
+      return new Promise<AxiosResponse>(() => undefined);
+    };
+    const folder = mkdtempSync(join(tmpdir(), 'weather-mcp-concurrency-'));
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    const server = createWeatherServer({ locationStore: new LocationStore(join(folder, 'locations.json')) });
+    const client = new Client({ name: 'summary-concurrency-test', version: '0.0.0' });
+    const drain = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    };
+    const pass = async (ms: number): Promise<void> => {
+      for (let done = 0; done < ms; done += 250) {
+        await vi.advanceTimersByTimeAsync(Math.min(250, ms - done));
+        await drain();
+      }
+    };
+    try {
+      await server.connect(serverSide);
+      await client.connect(clientSide);
+      await drain();
+      let answer: Result | undefined;
+      void client
+        .callTool({
+          name: 'get_weather_summary',
+          arguments: { ...HALLE, include: ['current', 'forecast', 'alerts', 'air_quality'], detail: 'standard' }
+        })
+        .then(result => {
+          answer = result as Result;
+        });
+      await pass(29_999);
+      expect(answer).toBeUndefined();
+      await pass(1);
+      expect(answer).toBeDefined();
+      const text = textOf(answer as Result);
+      expect(text).toContain('Sentinel storm');
+      expect(text).not.toContain('## alerts (unavailable)');
+      expect(text).toContain('## current (unavailable)');
+      expect(text).toContain('*Open-Meteo is not responding; showing MET Norway model data instead.*');
+    } finally {
+      await client.close();
+      axios.defaults.adapter = originalAdapter;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});

@@ -21,9 +21,9 @@
  *   before the tool budget ends if NOAA or Open-Meteo has not produced its core
  *   forecast, and runs beside it. `getForecast` is a shared pull on its own
  *   fresh budget, so a losing pull can outlive the call: only the caller's wait
- *   is bounded. The handoff does not allocate time across `get_weather_summary`
- *   sections: an earlier section can spend the budget first. The budget is one
- *   request. A 403 in particular is never retried: met.no's ToS warns
+ *   is bounded. The sections of `get_weather_summary` run beside each other, so
+ *   none spends the time of another; the steps before them (the place, the
+ *   banner) do. The budget is one request. A 403 in particular is never retried: met.no's ToS warns
  *   that sites exceeding its limit are throttled, and retrying a throttle is
  *   how a throttle becomes a block.
  * - **No met.no error text ever reaches the user.** Every message below is

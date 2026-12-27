@@ -17,8 +17,8 @@
  * alerts contract — answer at the 55 000 ms budget instead of one deadline per request; no request
  * starts after the budget is spent; the summary names every section it could not fetch and never
  * renders an alerts all-clear; the client's own 60 s timer never fires; a single-request tool keeps
- * its own 30 000 ms timeout; a lightning section reached with the budget spent starts no broker
- * work; and an Indonesian alerts call whose refresh starts 29 s in, held open only by BMKG's 1 s
+ * its own 30 000 ms timeout; a lightning section starts beside the others and does not hold the call past
+ * the budget; and an Indonesian alerts call whose refresh starts 29 s in, held open only by BMKG's 1 s
  * limiter, answers at the budget, not at its own 40 s refresh deadline (diff review codex-D1).
  */
 
@@ -45,6 +45,7 @@ import { LocationStore } from '../../src/services/locationStore.js';
 import { toolBudgetMs } from '../../src/utils/toolBudget.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const US = { latitude: 42.9634, longitude: -85.6681 };
 const TOKYO = { latitude: 35.6762, longitude: 139.6503 };
@@ -312,8 +313,10 @@ describe('the tool budget through the dispatch', () => {
     console.info(`[tool-budget-dispatch (d)] pending timers at the budget: ${vi.getTimerCount()}`);
   });
 
-  it('(e) a lightning section reached with the budget spent starts no broker work', async () => {
-    const connect = vi.fn();
+  it('(e) a lightning section starts beside the others, and the call still answers at the budget', async () => {
+    // A broker that never answers
+    const broker = createFakeMqttClient({ connect: 'never' });
+    const connect = vi.fn(() => broker);
     vi.doMock('mqtt', () => ({ default: { connect } }));
 
     const state = track(
@@ -329,7 +332,7 @@ describe('the tool budget through the dispatch', () => {
     expect(state.settled).toBe(true);
     expect(state.error).toBeUndefined();
     expect((state.value as ToolResult).isError).not.toBe(true);
-    expect(connect).toHaveBeenCalledTimes(0);
+    expect(connect).toHaveBeenCalledTimes(1);
 
     const lightning = blockAfter(textOf(state.value), '# ⚡ Lightning Activity Report');
     expect(lightning).toContain('**Live feed unavailable:**');

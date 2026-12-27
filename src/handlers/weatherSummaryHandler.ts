@@ -29,7 +29,7 @@ import {
 } from '../utils/validation.js';
 import { resolveUnitPreferences, type UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { ApiError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
+import { ApiError, ServiceUnavailableError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
@@ -173,6 +173,52 @@ function sectionFailureText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : errorTextForCaller(error);
 }
 
+/**
+ * The NOAA client of one summary call: a stand-in that shares the two lookups the sections have in
+ * common. Started together on a cold cache, `current`, `forecast` and `alerts` would each ask NWS for
+ * the point, and two of them for the station list (G185).
+ *
+ * A section that asks while the same lookup is running waits for that one. A success is shared. After
+ * a failure the waiting section asks for itself, with its own retry count, as it did when the sections
+ * ran in a row (G216). A timeout is the exception: it is shared, because a second wait would spend the
+ * budget again, and NOAA's own ladder does not repeat a timeout either. An entry goes when its lookup
+ * settles; keeping an answer is the cache's work.
+ *
+ * Not `sharedPull`: that is for pulls shared by different calls, each with a budget of its own (G195).
+ * Here all sections belong to one call and one budget. Not in `NOAAService`: other callers have other
+ * retry contracts.
+ */
+function shareNoaaLookups(noaaService: NOAAService): NOAAService {
+  const shared = Object.create(noaaService) as NOAAService;
+  const running = new Map<string, Promise<unknown>>();
+  // No `await` between the read and the write of `running` (G20)
+  const join = async <T>(key: string, start: () => Promise<T>): Promise<T> => {
+    const present = running.get(key) as Promise<T> | undefined;
+    if (present) {
+      try {
+        return await present;
+      } catch (error) {
+        if (error instanceof ServiceUnavailableError && error.causeCode === 'ECONNABORTED') {
+          throw error;
+        }
+        return start();
+      }
+    }
+    const started = start().finally(() => running.delete(key));
+    running.set(key, started);
+    return started;
+  };
+  // Called with the stand-in as `this`, so that `getStations` finds the shared `getPointData`
+  shared.getPointData = (...args) =>
+    join(`points:${args[0]}:${args[1]}`, () => noaaService.getPointData.apply(shared, args));
+  shared.getStations = (...args) =>
+    join(`stations:${args[0]}:${args[1]}`, () => noaaService.getStations.apply(shared, args));
+  // On the client itself: this step has a budget of its own (6 s), and a lookup shared with another
+  // section would run under the budget of whoever started it (G195)
+  shared.getOfficeStations = (...args) => noaaService.getOfficeStations(...args);
+  return shared;
+}
+
 export async function handleGetWeatherSummary(
   args: unknown,
   noaaService: NOAAService,
@@ -290,7 +336,7 @@ export async function handleGetWeatherSummary(
   // **Two looks.** The first is here, with one request and no retry. The second
   // is at the end, only when this one gave no real banner: it reads the list that
   // the alerts section got, with no request (`secondLookBanner`). The section
-  // reads the list later and with retries, so with the cache off, or after a
+  // reads the list beside the other sections, and with retries, so with the cache off, or after a
   // failure here, it can show a tornado warning that this look did not see. The
   // two reads are not made one: the banner must not wait for retries, and the
   // section must not lose them (G216).
@@ -364,11 +410,13 @@ export async function handleGetWeatherSummary(
 
   // The alerts section's NOAA client: a stand-in that passes every call on and
   // keeps the last list that `getAlerts` gave, for the second look. It inherits
-  // everything else. With no banner or no alerts section, the client itself.
+  // everything else from `sectionNoaa`, the client of the sections. With no banner or no
+  // alerts section, it is `sectionNoaa` itself.
+  const sectionNoaa = shareNoaaLookups(noaaService);
   let sectionAlerts: Awaited<ReturnType<NOAAService['getAlerts']>> | undefined;
-  let alertsNoaa = noaaService;
+  let alertsNoaa = sectionNoaa;
   if (criticalAlertBanner && include.includes('alerts')) {
-    alertsNoaa = Object.create(noaaService) as NOAAService;
+    alertsNoaa = Object.create(sectionNoaa) as NOAAService;
     alertsNoaa.getAlerts = async (...args) => {
       const alerts = await noaaService.getAlerts(...args);
       sectionAlerts = alerts;
@@ -404,31 +452,38 @@ export async function handleGetWeatherSummary(
   body += `**Includes:** ${include.join(', ')}\n\n`;
   body += `---\n\n`;
 
-  // Run each requested section. A section failure (e.g. an upstream error)
+  // Run the requested sections at the same time, and join their pieces in the order
+  // of `include`. In a row, a source that never answered spent the time of every
+  // section after it, and official warnings read "unavailable" although their source
+  // answered. The `try` is inside each section, so none can reject the others (G261).
+  // A section failure (e.g. an upstream error)
   // degrades to a note instead of failing the whole summary. Alerts are no
   // longer US-only here — handleGetAlerts routes by country itself and
   // produces its own graceful "not covered" message where needed.
-  for (const section of include) {
+  const parts = await Promise.all(include.map(async (section): Promise<string> => {
     try {
       let sectionResult: { content: Array<{ type: string; text: string }> };
       switch (section) {
         case 'current':
           sectionResult = await handleGetCurrentConditions(
-            subArgs, noaaService, openMeteoService, nceiService, locationStore, geocodingService
+            subArgs, sectionNoaa, openMeteoService, nceiService, locationStore, geocodingService
           );
           break;
         case 'forecast':
-          // **The two `undefined`s are load-bearing and are not padding.**
+          // **The `undefined`s are load-bearing and are not padding.**
           // This call deliberately drops `acisService` (7th) and
           // `criticalAlertBanner` (8th) — the banner because the summary
           // renders it once itself, above its own header. `metnoService` is
           // the 9th parameter, so appending it here would bind it to
           // `acisService` instead: a strict-type failure at best, and a
           // service handed to the wrong slot at worst. Count the omitted
-          // parameters rather than trusting the tail.
+          // parameters rather than trusting the tail. The seven after `metnoService`
+          // (10th to 16th) are sections and lines that the summary does not show; the
+          // 17th hands a NOAA timeout to MET Norway at once.
           sectionResult = await handleGetForecast(
-            { ...subArgs, days }, noaaService, openMeteoService, locationStore, geocodingService,
-            nceiService, undefined, undefined, metnoService
+            { ...subArgs, days }, sectionNoaa, openMeteoService, locationStore, geocodingService,
+            nceiService, undefined, undefined, metnoService,
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, true
           );
           break;
         case 'alerts':
@@ -459,7 +514,7 @@ export async function handleGetWeatherSummary(
           sectionResult = await handleGetLightningActivity(subArgs, locationStore, geocodingService);
           break;
         default:
-          continue;
+          return '';
       }
       let sectionText = textOf(sectionResult).trim();
       if (section === 'alerts' && sectionAlerts?.features?.length === 0 && isCriticalAlertBanner(firstBanner)) {
@@ -470,18 +525,20 @@ export async function handleGetWeatherSummary(
           () => `${LOOKS_DISAGREE_LINE}${NOAA_NO_ACTIVE_ALERTS_LINE}`
         );
       }
-      body += sectionText;
-      body += `\n\n---\n\n`;
+      return `${sectionText}\n\n---\n\n`;
     } catch (error) {
       const message = sectionFailureText(error);
       logger.warn('Weather summary section failed', { section, ...describeErrorForLogging(error) });
-      body += `## ${section} (unavailable)\n\n`;
-      // What the section kept for its error; never the banner, which stands above the summary.
-      body += criticalAlertBannerFromError(error);
-      body += `⚠️ Could not retrieve ${section} data for this location: ${message}\n\n`;
-      body += `---\n\n`;
+      return (
+        `## ${section} (unavailable)\n\n` +
+        // What the section kept for its error; never the banner, which stands above the summary.
+        criticalAlertBannerFromError(error) +
+        `⚠️ Could not retrieve ${section} data for this location: ${message}\n\n` +
+        `---\n\n`
+      );
     }
-  }
+  }));
+  body += parts.join('');
 
   const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
   body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;

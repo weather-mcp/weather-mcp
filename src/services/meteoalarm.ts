@@ -519,8 +519,7 @@ const DOCUMENT_START_LIMIT_MS = 20_000;
 export const LIST_START_AFTER_MS = 20_000;
 /**
  * The longest that a call waits for the short list, counted from the moment it asks. Together 40 s, so that the
- * later sections of `get_weather_summary` keep some of the 55 s tool budget. Like each limit of `sharedPull`, it
- * holds inside a tool call.
+ * answer comes well inside the 55 s tool budget. Like each limit of `sharedPull`, it holds inside a tool call.
  */
 export const LIST_WAIT_LIMIT_MS = 20_000;
 /**

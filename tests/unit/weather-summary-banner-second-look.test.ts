@@ -193,14 +193,15 @@ describe('the first text of the summary after two looks', () => {
 });
 
 describe('the NOAA client of the alerts section', () => {
-  it('is a stand-in only with the banner on; the answer of the section does not change', async () => {
+  it('has its own getAlerts only with the banner on; the answer of the section does not change', async () => {
     const on = await summary({ first: [], section: [TORNADO], flag: true });
     const off = await summary({ first: [], section: [TORNADO], flag: false });
     const unset = await summary({ first: [], section: [TORNADO], flag: undefined });
-    expect(alertsHandlerSpy.clients[0]).not.toBe(on.noaa);
-    expect(alertsHandlerSpy.clients.slice(1)).toEqual([off.noaa, unset.noaa]);
-    expect(alertsHandlerSpy.clients[1]).toBe(off.noaa);
-    expect(alertsHandlerSpy.clients[2]).toBe(unset.noaa);
+    const clients = alertsHandlerSpy.clients as NOAAService[];
+    expect(clients).toHaveLength(3);
+    expect(clients[0].getAlerts).not.toBe(on.noaa.getAlerts);
+    expect(clients[1].getAlerts).toBe(off.noaa.getAlerts);
+    expect(clients[2].getAlerts).toBe(unset.noaa.getAlerts);
     expect(off.text.startsWith(HEADING)).toBe(true);
     expect(on.text).toBe(BANNER + off.text);
     expect(unset.text).toBe(off.text);

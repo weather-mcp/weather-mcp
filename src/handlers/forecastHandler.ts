@@ -115,7 +115,8 @@ import type {
 import {
   DataNotFoundError,
   InvalidLocationError,
-  isRetryableError
+  isRetryableError,
+  ServiceUnavailableError
 } from '../errors/ApiError.js';
 import { remainingToolBudgetMs, skippedBackoffMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
@@ -606,14 +607,13 @@ export async function handleGetForecast(
   // somewhere more natural would break every one of them.
   //
   // **A caller that forwards a shortened argument list does not get this for
-  // free.** `handleGetWeatherSummary` calls this function with six positional
-  // arguments, dropping `acisService` and `criticalAlertBanner`, so it has to
+  // free.** `handleGetWeatherSummary` calls this function without
+  // `acisService` and `criticalAlertBanner`, so it has to
   // pass `undefined, undefined, metnoService` to reach this slot — appending
   // one argument there would bind the service to `acisService`.
   metnoService?: MetnoService,
   // Tenth and trailing. Only the `get_forecast` dispatch passes it; the summary
-  // passes nine positionals, so the slot is `undefined` there by construction and
-  // the SPC line never reaches the summary (G93).
+  // passes `undefined`, so the SPC line never reaches it (G93).
   spcService?: SpcService,
   // Eleventh and trailing, for the same reason: only the `get_forecast` dispatch
   // passes `true`, so the summary never renders the per-day thermal-stress lines.
@@ -622,17 +622,21 @@ export async function handleGetForecast(
   // summary never fetches the CPC page. Without it the seasonal section has no ENSO line.
   cpcService?: CpcService,
   // Thirteenth and trailing (G93): only the `get_forecast` dispatch passes `true`; the
-  // summary passes nine positionals, so the per-period amount line never reaches it.
+  // summary passes `undefined`, so the per-period amount line never reaches it.
   periodPrecipitation?: boolean,
   // Fourteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
-  // summary passes nine positionals, so the CPC 6-10 / 8-14 day outlook never reaches it.
+  // summary passes `undefined`, so the CPC 6-10 / 8-14 day outlook never reaches it.
   cpcOutlookService?: CpcOutlookService,
   // Fifteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
-  // summary passes nine positionals, so the MET Malaysia district forecast never reaches it.
+  // summary passes `undefined`, so the MET Malaysia district forecast never reaches it.
   malaysiaForecast?: MalaysiaForecastDeps,
   // Sixteenth and trailing (G93): only the `get_forecast` dispatch passes it; the summary
-  // passes nine positionals, so the Environment Canada city forecast never reaches it.
-  cityForecast?: CityForecastDeps
+  // passes `undefined`, so the Environment Canada city forecast never reaches it.
+  cityForecast?: CityForecastDeps,
+  // Seventeenth and trailing (G93): only the summary passes `true`. Its forecast starts beside the other
+  // sections, so a NOAA timeout (at 30 s, or a connection that never opens) comes before the handoff point.
+  // In a row, the forecast was still waiting there, and the handoff timer started MET Norway (G202).
+  noaaTimeoutHandsOff?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -945,7 +949,8 @@ export async function handleGetForecast(
         days,
         granularity,
         include_precipitation_probability,
-        prefs
+        prefs,
+        noaaTimeoutHandsOff
       }, 'noaa', async handoff => {
         try {
           return await formatNOAAForecast(
@@ -2029,7 +2034,10 @@ const HANDOFF_STAGE_NOTES: Record<HandoffStage, string> = {
  *    as the timer would have. So does a rejection whose retry ladder ended
  *    early on a backoff the budget could not fit (`skippedBackoffMs`), when
  *    that backoff would have reached the handoff instant. Before that instant
- *    the chain's error propagates at once (the contract before the handoff point).
+ *    the chain's error propagates at once (the contract before the handoff point),
+ *    with one exception: with `noaaTimeoutHandsOff` (the summary), a NOAA request
+ *    that reached its deadline, or whose connection never opened in any attempt,
+ *    before the core forecast starts met.no at once.
  * 4. A timer-started met.no fails: the chain's outcome is final.
  * 5. The core resolved before met.no answered: the chain is served.
  *
@@ -2043,7 +2051,8 @@ async function runWithMetnoHandoff(
   initialStage: HandoffStage,
   remainingMs: number,
   startMetno: () => Promise<ForecastResult>,
-  chain: (handoff: MetnoHandoff) => Promise<ForecastResult>
+  chain: (handoff: MetnoHandoff) => Promise<ForecastResult>,
+  noaaTimeoutHandsOff = false
 ): Promise<HandoffOutcome> {
   let metnoPromise: Promise<ForecastResult> | undefined;
   let startedByTimer = false;
@@ -2125,7 +2134,13 @@ async function runWithMetnoHandoff(
           if (!startedByTimer && !metnoPromise) {
             const remaining = remainingToolBudgetMs();
             const skipped = skippedBackoffMs(error) ?? 0;
-            if (remaining !== undefined && remaining - skipped <= METNO_BUDGET_RESERVE_MS) {
+            const noaaTimedOut =
+              noaaTimeoutHandsOff &&
+              !coreResolved &&
+              handoff.stage === 'noaa' &&
+              error instanceof ServiceUnavailableError &&
+              (error.causeCode === 'ECONNABORTED' || error.causeCode === 'ETIMEDOUT');
+            if (noaaTimedOut || (remaining !== undefined && remaining - skipped <= METNO_BUDGET_RESERVE_MS)) {
               clearTimer();
               startedByTimer = true;
               // Rule 3 below awaits it; `start()` carries its own rejection handler.
@@ -2166,6 +2181,8 @@ interface AutoForecastChainContext {
   granularity: 'daily' | 'hourly';
   include_precipitation_probability: boolean;
   prefs: UnitPreferences;
+  /** Set by the summary only; see the last parameter of `runWithMetnoHandoff`. */
+  noaaTimeoutHandsOff?: boolean;
 }
 
 /**
@@ -2199,7 +2216,8 @@ async function runAutoForecastChain(
         ctx.include_precipitation_probability,
         ctx.prefs
       ),
-    chain
+    chain,
+    ctx.noaaTimeoutHandsOff
   );
   if (outcome.metnoStage === undefined) {
     return outcome;

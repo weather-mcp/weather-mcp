@@ -882,8 +882,8 @@ async function formatNOAACurrentConditions(
     return { observation: obs, unreadable, latestUndated };
   };
 
-  // Office stations share one time limit over all their reads, fixed here: 6 s, so that later sections
-  // of a summary keep their time when the fallback is slow too, and never the reserve of the fallback.
+  // Office stations share one time limit over all their reads, fixed here: 6 s, so that the answer
+  // is not held long when the fallback is slow too, and never the reserve of the fallback.
   // A nested budget replaces the outer one, so each read takes the smaller of the two.
   const officeReadsEndAt = fromOffice
     ? performance.now() +

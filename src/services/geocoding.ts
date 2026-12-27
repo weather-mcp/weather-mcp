@@ -67,8 +67,9 @@ const GEOCODING_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const OTHER_PLACES_TIMEOUT_MS = 1_500;
 
 /**
- * The least tool budget with which that request is sent: its own limit, and a useful attempt for each
- * of the five sections that `get_weather_summary` can run after it, one after another (G220).
+ * The least tool budget with which that request is sent: its own limit, and five useful attempts for
+ * what the tool does after it (G220). It was set when the five sections of `get_weather_summary` ran in a
+ * row; now that they run beside each other it is more than enough, and it stays.
  */
 const OTHER_PLACES_MIN_BUDGET_MS = OTHER_PLACES_TIMEOUT_MS + 5 * MIN_RETRY_ATTEMPT_MS;
 
