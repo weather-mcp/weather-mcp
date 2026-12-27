@@ -191,7 +191,8 @@ archive, and the warning feeds of Indonesia and Argentina.
 error, `<text>` is the text the tool itself shows for that error, without the
 `<Service> API Error:` prefix and without the help links. For example, a NOAA rate limit
 reads `Rate limit exceeded. Please retry in a few seconds.` Any other error's text
-is unchanged, and a remote caller (`weather-mcp-http`) still gets text with no host path. A lightning section started with the budget spent
+is unchanged, and a remote caller (`weather-mcp-http`) still gets text with no host path. The sections run at the same time, so a
+source that does not answer does not take the time of the others. A lightning section whose time runs out
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
 alerts: the alerts section or tool shows the failure, never
 `No active weather alerts`. An alert feed whose retry was skipped late in the call is no
@@ -411,7 +412,9 @@ starts beside it. NOAA is not cut: the first forecast wins, and a MET Norway ans
 note `NOAA did not answer in time; showing MET Norway model data instead.` and the line on missing NWS snow and
 ice amounts (see [Empty Forecast](#empty-forecast-no-periods)). A NOAA failure after
 that point waits on MET Norway rather than showing this message at once. A NOAA timeout earlier
-in the call still shows this message, and so does a NOAA failure when MET Norway fails too.
+in the call still shows this message, except in `get_weather_summary`, where a NOAA timeout or a NOAA
+connection that never opens starts MET Norway at once. A NOAA failure when MET Norway fails too shows
+this message everywhere.
 Possible causes are a problem with your own internet connection or DNS, or an outage at
 NOAA. Check your connection, then the planned-outages page: https://weather-gov.github.io/api/planned-outages
 
@@ -715,8 +718,8 @@ connection that times out while it opens is retried first. A daily or hourly Ope
 goes to MET Norway at once, with no retries first. On `auto`, if Open-Meteo has not
 produced its forecast 8 seconds before the tool's time budget ends, MET Norway starts beside it
 and the first forecast wins; Open-Meteo is not cut, so a late Open-Meteo forecast is still served
-when MET Norway fails. In `get_weather_summary`, an earlier section can
-spend the budget first; the handoff does not share time out across sections. The messages
+when MET Norway fails. In `get_weather_summary` the sections run at
+the same time, so only the steps before them can spend time that the forecast needs. The messages
 below are what you see when that fallback does not apply or does not help:
 
 - **Another tool asked.** Only `get_forecast` (and the forecast section of
