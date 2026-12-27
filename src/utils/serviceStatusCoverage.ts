@@ -67,7 +67,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   ),
   entry('Google Weather', ['googleWeather.ts'], ['weather.googleapis.com']),
   entry('Google Pollen', ['googlePollen.ts'], ['pollen.googleapis.com']),
-  entry('Environment Agency', ['environmentAgency.ts'], ['environment.data.gov.uk']),
+  entry('Environment Agency', ['environmentAgency.ts', 'eaRainfall.ts'], ['environment.data.gov.uk']),
   entry('NIFC', ['nifc.ts'], ['services3.arcgis.com']),
   entry('NASA FIRMS', ['firms.ts'], ['firms.modaps.eosdis.nasa.gov']),
   entry('NASA GIBS', ['basemap.ts'], ['gibs.earthdata.nasa.gov']),
