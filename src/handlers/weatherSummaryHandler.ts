@@ -46,7 +46,9 @@ import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
-import { alertNoteOf, keepsEarlier, lacksMoreThanRefused, lacksSomething, missingOf, type AlertNote } from '../utils/unreadParts.js';
+import {
+  alertNoteOf, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, type AlertNote, type AlertsChoice
+} from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -254,7 +256,7 @@ const isIncomplete = (tried: AlertsTry): boolean => 'error' in tried || lacksSom
  * - Documents that were refused or came empty are asked for once more, never twice (`lacksMoreThanRefused`).
  *
  * An answer after a failed country lookup is incomplete: it can say "not available here" for a place that has
- * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `keepsEarlier` chooses
+ * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
  * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
@@ -272,8 +274,8 @@ async function askAlertsAgainAfter(
     times.reduce((sum, time) => sum + time, 0)
   );
 
-  let best = await ask();
-  let last = best;
+  let last = await ask();
+  let choice: AlertsChoice<AlertsTry> = { asBefore: last, shown: last };
   const askAgainAt = async (atMs: number): Promise<void> => {
     const waitMs = atMs - elapsed();
     if (waitMs > 0) {
@@ -284,41 +286,37 @@ async function askAlertsAgainAfter(
     }
     logger.info(
       'Weather summary asks for the alerts again',
-      'error' in best
-        ? describeErrorForLogging(best.error)
-        : { missingParts: missingOf(best), countryLookupFailed: best.lookupFailed }
+      'error' in choice.asBefore
+        ? describeErrorForLogging(choice.asBefore.error)
+        : { missingParts: missingOf(choice.asBefore), countryLookupFailed: choice.asBefore.lookupFailed }
     );
     if ('result' in last) {
       last.note?.prepareAgain?.();
     }
     last = await ask();
-    const keepsBest = 'result' in best && ('error' in last || keepsEarlier(best, last, Date.now()));
-    if (!keepsBest) {
-      best = last;
-    }
+    choice = nextChoice(choice, last, Date.now());
   };
 
-  if (earlier.length > 0 && isIncomplete(best)) {
+  if (earlier.length > 0 && isIncomplete(last)) {
     const sumMs = await inARow;
-    const busyUntil = 'result' in best ? best.note?.busyUntil : undefined;
+    const busyUntil = 'result' in last ? last.note?.busyUntil : undefined;
     const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
     const asksEarly = sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs;
-    const first = best;
     if (asksEarly) {
       await askAgainAt(0);
     }
     // Whether to ask once more does not depend on a warning that ended meanwhile
-    const judged = asksEarly && 'result' in first && ('error' in last || keepsEarlier(first, last)) ? first : last;
-    if (asksEarly ? 'error' in judged || lacksMoreThanRefused(judged) : isIncomplete(judged)) {
+    const { asBefore } = choice;
+    if (asksEarly ? 'error' in asBefore || lacksMoreThanRefused(asBefore) : isIncomplete(asBefore)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }
 
-  if ('error' in best) {
-    throw best.error;
+  if ('error' in choice.shown) {
+    throw choice.shown.error;
   }
-  return best.result;
+  return choice.shown.result;
 }
 
 export async function handleGetWeatherSummary(

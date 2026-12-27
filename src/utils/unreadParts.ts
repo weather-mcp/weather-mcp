@@ -20,11 +20,8 @@ export interface WarningContent {
   areas: readonly string[];
   /** When it ends (ms). Absent when it has no end, or one that names no certain moment. */
   endsMs?: number;
-  /**
-   * The source that this warning is compared under, when that is not the name of its part: a message in the Arabic
-   * feed that states English is compared with the English ones, although it is gone when the Arabic feed is.
-   */
-  comparedAs?: string;
+  /** What is known of its drawn area. It decides whether the answer lists the warning for the point. */
+  outline?: unknown;
 }
 
 export interface AlertPart {
@@ -43,6 +40,11 @@ export interface AlertPart {
   shown: readonly string[];
   /** The content of the same warnings, in the same order. */
   contents?: readonly WarningContent[];
+  /**
+   * The same two lists by the language that each document states, for a source with one feed per language. `shown` goes
+   * by the feed that a warning was read from. A warning whose stated language has no part that was read is in none.
+   */
+  asStated?: Pick<AlertPart, 'shown' | 'contents'>;
 }
 
 export interface AlertNote {
@@ -98,98 +100,85 @@ export function lacksMoreThanRefused({ note, lookupFailed }: NotedAnswer): boole
   return lookupFailed || (note?.parts ?? []).some(part => part.missing > 0);
 }
 
-const comparedName = (part: AlertPart, content?: WarningContent): string => content?.comparedAs ?? part.name;
-
-/** Whether a warning states another edition than the one it came with. Its identifier then proves nothing in another part. */
-const isStray = (part: AlertPart, content?: WarningContent): boolean => comparedName(part, content) !== part.name;
-
 /**
- * A test for the warnings compared under `name`: whether `parts` have the warning too. Two warnings of one source are one
- * only when their contents agree too, where the source gives them: `same`. Between two sources the identifier decides,
- * because each words a warning in its own way: `identifier`.
+ * A test for the warnings of the source `name`: whether `parts` have the warning too. Two warnings of one source are one
+ * only when their contents agree too, where the source gives them. Between two sources the identifier decides, because
+ * each words a warning in its own way.
  */
-function heldBy(parts: readonly AlertPart[], name: string): (id: string, content?: WarningContent) => 'same' | 'identifier' | undefined {
-  const idsElsewhere = new Set<string>();
+function heldBy(parts: readonly AlertPart[], name: string): (id: string, content?: WarningContent) => boolean {
   const ids = new Set<string>();
   const idsBesideContents = new Set<string>();
   const areasByText = new Map<string, Set<string>>();
   for (const part of parts) {
-    part.shown.forEach((id, index) => {
-      const content = part.contents?.[index];
-      if (comparedName(part, content) !== name) {
-        if (!isStray(part, content)) {
-          idsElsewhere.add(id);
-        }
-      } else if (!content) {
-        ids.add(id);
-      } else {
-        idsBesideContents.add(id);
-        areasByText.set(content.text, new Set([...(areasByText.get(content.text) ?? []), ...content.areas]));
-      }
-    });
+    const compared = part.name === name ? part.contents : undefined;
+    part.shown.forEach(id => (compared ? idsBesideContents : ids).add(id));
+    for (const { text, areas } of compared ?? []) {
+      areasByText.set(text, new Set([...(areasByText.get(text) ?? []), ...areas]));
+    }
   }
   return (id, content) => {
-    const areas = content && areasByText.get(content.text);
-    if (ids.has(id) || (content ? areas && content.areas.every(area => areas.has(area)) : idsBesideContents.has(id))) {
-      return 'same';
+    if (ids.has(id)) {
+      return true;
     }
-    return idsElsewhere.has(id) ? 'identifier' : undefined;
+    if (!content) {
+      return idsBesideContents.has(id);
+    }
+    const areas = areasByText.get(content.text);
+    return areas !== undefined && content.areas.every(area => areas.has(area));
   };
 }
+
+const hasEndedAt = (nowMs: number, content?: WarningContent): boolean => content?.endsMs !== undefined && content.endsMs <= nowMs;
 
 /**
  * What `answer` shows and `other` does not: `open`, a warning that can still be in force; `over`, one that has
  * ended, because `other` read the whole source that had it, or because its end is not after `nowMs`. Each warning
- * is judged alone, so one that has ended never speaks for another one of its source. With `nowMs`, a warning in force
- * that `other` has by its identifier only is open too: that is no proof when an answer is let go for an end.
+ * is judged alone, so one that has ended never speaks for another one of its source.
  */
 function onlyIn(answer: NotedAnswer, other: NotedAnswer, nowMs?: number): { open: boolean; over: boolean } {
   const otherParts = other.note?.parts ?? [];
   const wholeSources = new Set(otherParts.filter(part => part.whole).map(part => part.name));
   const found = { open: false, over: false };
-  const tests = new Map<string, ReturnType<typeof heldBy>>();
   for (const part of answer.note?.parts ?? []) {
+    const isHeld = heldBy(otherParts, part.name);
     part.shown.forEach((id, index) => {
       const content = part.contents?.[index];
-      const name = comparedName(part, content);
-      const test = tests.get(name) ?? heldBy(otherParts, name);
-      tests.set(name, test);
-      const match = test(id, content);
-      const held = isStray(part, content) && match === 'identifier' ? undefined : match;
-      const hasEnded = nowMs !== undefined && content?.endsMs !== undefined && content.endsMs <= nowMs;
-      const isOver = hasEnded || wholeSources.has(part.name);
-      if (held === undefined && isOver) {
-        found.over = true;
-      } else if (held === undefined || (held === 'identifier' && nowMs !== undefined && !isOver)) {
-        found.open = true;
+      if (isHeld(id, content)) {
+        return;
       }
+      const hasEnded = nowMs !== undefined && hasEndedAt(nowMs, content);
+      found[hasEnded || wholeSources.has(part.name) ? 'over' : 'open'] = true;
     });
   }
   return found;
 }
 
+/** The parts of `answer` with their warnings by stated language. */
+function asStated({ note, lookupFailed }: NotedAnswer): NotedAnswer {
+  return { note: { parts: (note?.parts ?? []).map(part => ({ ...part, ...part.asStated })) }, lookupFailed };
+}
+
 /**
- * Whether the earlier of two answers is the one to show. Never a mix: the reader gets one of them as it is.
+ * Whether the earlier of two answers is the better one. Never a mix: the reader gets one of them as it is.
  *
  * 1. A later answer that lacks nothing is shown. What it leaves out is over.
  * 2. A warning that is in one of the two only decides, not a count of parts: counts of different routes, or of
  *    different sources, say nothing about warnings. A warning of the earlier answer that is over does not count:
- *    the later try read its whole source, or its end has passed at `nowMs`. Without `nowMs` no end is looked at.
- *    An end can only let the earlier answer go, and only when the later one has every other warning of it that is not over.
+ *    the later try read its whole source, or its end has passed at `nowMs`.
  * 3. When each has a warning that the other lacks, or neither has: the answer whose country is known.
  * 4. Then the earlier one only when it lacks less, and has neither a warning that is over nor lacks one that the
  *    later one has. Else the later one, which is what a summary in a row shows.
+ *
+ * Without `nowMs` it is the rule of v1.127.0: no end is looked at, and a warning belongs to the language it states. With
+ * it, a warning belongs to the feed it was read from. `nextChoice` says which of the two results counts.
  */
 export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number): boolean {
-  return prefersEarlier(earlier, later) && (nowMs === undefined || prefersEarlier(earlier, later, nowMs));
-}
-
-function prefersEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number): boolean {
   if (!lacksSomething(later)) {
     return false;
   }
-  const onlyEarlier = onlyIn(earlier, later, nowMs);
-  const onlyLater = onlyIn(later, earlier);
+  const [first, second] = nowMs === undefined ? [asStated(earlier), asStated(later)] : [earlier, later];
+  const onlyEarlier = onlyIn(first, second, nowMs);
+  const onlyLater = onlyIn(second, first);
   // The later try is newer, so what the earlier one did not have there has begun, and is not over
   const laterHasMore = onlyLater.open || onlyLater.over;
   if (onlyEarlier.open !== laterHasMore) {
@@ -199,4 +188,45 @@ function prefersEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number
     return later.lookupFailed;
   }
   return !laterHasMore && !onlyEarlier.over && missingOf(later) > missingOf(earlier);
+}
+
+/**
+ * Whether `answer` shows every warning of `other` that has no certain end, or one after `nowMs`, in the same words
+ * and with the same outline. A source that gives no contents is compared by its identifiers.
+ */
+function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
+  if (answer === other) {
+    return true;
+  }
+  const held = new Set<string>();
+  const keysOf = (part: AlertPart, id: string, content?: WarningContent): string[] =>
+    content ? [JSON.stringify([content.text, content.outline]), ...content.areas.map(area => JSON.stringify([content.text, area]))] : [JSON.stringify([part.name, id])];
+  const each = (parts: readonly AlertPart[], see: (keys: string[], content?: WarningContent) => void): void =>
+    parts.forEach(part => part.shown.forEach((id, index) => see(keysOf(part, id, part.contents?.[index]), part.contents?.[index])));
+  each(answer.note?.parts ?? [], keys => keys.forEach(key => held.add(key)));
+  let holdsAll = true;
+  each(other.note?.parts ?? [], (keys, content) => {
+    holdsAll &&= hasEndedAt(nowMs, content) || keys.every(key => held.has(key));
+  });
+  return holdsAll;
+}
+
+/** The better of the tries so far, by two rules. A try is an answer, or an error (it has `error`). */
+export interface AlertsChoice<T> {
+  /** What v1.127.0 would show. It alone decides whether to ask again. */
+  asBefore: T;
+  /** What is shown. */
+  shown: T;
+}
+
+/**
+ * The choice after one more try. An answer goes before an error. `shown` differs from `asBefore` only when it has every
+ * warning of it that has not certainly ended. So a new reason to let an answer go can remove ended warnings alone.
+ */
+export function nextChoice<T extends NotedAnswer>({ asBefore, shown }: AlertsChoice<T>, last: T, nowMs: number): AlertsChoice<T> {
+  const better = (earlier: T, endsAt?: number): T =>
+    !('error' in earlier) && ('error' in last || keepsEarlier(earlier, last, endsAt)) ? earlier : last;
+  const before = better(asBefore);
+  const candidate = better(shown, nowMs);
+  return { asBefore: before, shown: holdsAllInForce(candidate, before, nowMs) ? candidate : before };
 }

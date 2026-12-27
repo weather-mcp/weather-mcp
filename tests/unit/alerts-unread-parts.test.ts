@@ -8,7 +8,7 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
-import { alertNoteOf, keepsEarlier, missingOf, withAlertNote, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
+import { alertNoteOf, keepsEarlier, missingOf, nextChoice, withAlertNote, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
 import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
 import { DOCUMENT_FOLDER, INDEX_PATH, SAVED_AT, documentFolder, exchange, madeReplies, shortList } from '../helpers/meteoAlarmShortList.js';
 
@@ -154,7 +154,7 @@ describe('which warnings are noted, by source', () => {
   it('MeteoAlarm: the identifier, not whole with an unread entry, and a document not reached can be asked for', async () => {
     const list = (more: object): unknown => Object.assign(warningList([madeWarning({ identifier: 'w1' })]), more);
     const whole = await ask('ch', 47.37, 8.54, { meteoAlarm: ok(list({})) });
-    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[], endsMs: expect.any(Number) as number }];
+    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[], endsMs: expect.any(Number) as number, outline: expect.any(Array) as unknown[] }];
     expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], contents, whole: true, missing: 0 });
     const lacking = await ask('nl', 52.11, 5.18, {
       meteoAlarm: ok(list({
@@ -207,28 +207,21 @@ describe('which warnings are noted, by source', () => {
       expect(note?.parts.map(({ name, shown }) => [name, shown])).toEqual([['bh English', []], ['bh Arabic', ['w']]]);
     });
 
-    const gaps = (unreachable: number) => ({ unavailableCount: unreachable, documentOutcomes: outcomes({ unreachable }) });
-    const wind = cap('w', 'Wind', 'English');
-
-    it('it has the identifier of another warning in that language: they stay two', async () => {
-      const earlier = await bahrain({ warnings: [wind, cap('w', 'Flood', 'Arabic', 'English')], ...gaps(2) });
-      const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) });
-      expect(keepsEarlier(earlier, later)).toBe(true);
-    });
-
-    it('its identifier proves nothing for the other edition, in both directions', async () => {
-      const flood = cap('w', 'Flood', 'Arabic', 'fa');
-      const both = await bahrain({ warnings: [wind, flood], ...gaps(2) });
-      expect(keepsEarlier(both, await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) }))).toBe(true);
-      expect(keepsEarlier(both, await bahrain({ warnings: [flood], unreadLanguages: ['English'], ...gaps(1) }))).toBe(true);
-    });
-
-    it('a warning that has ended does not take one in force away that shares an identifier with the other language', async () => {
+    it('a warning in force goes with no other one, whatever identifier and language it has', async () => {
+      const gaps = { unavailableCount: 1, documentOutcomes: outcomes({ unreachable: 1 }) };
+      const wind = cap('w', 'Wind', 'English');
       const ended = cap('v', 'Rain', 'English', 'English', '2026-12-01T11:00:00Z');
-      const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) });
-      const flood = cap('w', 'Flood', 'Arabic');
-      expect(keepsEarlier(await bahrain({ warnings: [wind, ended, flood], ...gaps(1) }), later, Date.UTC(2026, 11, 2))).toBe(true);
-      expect(keepsEarlier(await bahrain({ warnings: [wind, ended], ...gaps(1) }), later, Date.UTC(2026, 11, 2))).toBe(false);
+      const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps });
+      const shown = (earlier: NotedAnswer, last = later): NotedAnswer =>
+        nextChoice({ asBefore: earlier, shown: earlier }, last, Date.UTC(2026, 11, 2)).shown;
+      expect(shown(await bahrain({ warnings: [wind, ended], ...gaps }))).toBe(later);
+      for (const stated of ['Arabic', 'English', 'fa']) {
+        expect(shown(await bahrain({ warnings: [wind, ended, cap('w', 'Flood', 'Arabic', stated)], ...gaps })), stated).not.toBe(later);
+      }
+      // The same warning, but the later try could not read where it is drawn
+      const drawn = { ...wind, polygons: [[[26, 50], [27, 50], [27, 51], [26, 50]]] };
+      const unread = await bahrain({ warnings: [{ ...wind, polygonUnavailable: true }], unreadLanguages: ['Arabic'], ...gaps });
+      expect(shown(await bahrain({ warnings: [drawn, ended], ...gaps }), unread)).not.toBe(unread);
     });
   });
 
@@ -321,5 +314,56 @@ describe('which of two answers is shown', () => {
     it('without a moment, no warning counts as ended', () => {
       expect(keepsEarlier(answer([ending(1, ['w', 'wind', 400])]), answer([failed('a')]))).toBe(true);
     });
+  });
+
+  it('random tries that collide on purpose: next to the rule of v1.127.0, only ended warnings go', () => {
+    const NOW = 1_000;
+    let seed = 7;
+    const random = (): number => (seed = (seed * 1_664_525 + 1_013_904_223) % 2 ** 32) / 2 ** 32;
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+    const EDITIONS = ['x English', 'x Arabic'];
+    type Warning = { id: string; text: string; areas: string[]; endsMs?: number; feed: string; stated: string };
+    type Try = NotedAnswer & { error?: unknown; warnings: Warning[] };
+    const listsOf = (warnings: Warning[]): Pick<AlertPart, 'shown' | 'contents'> => ({
+      shown: warnings.map(({ id }) => id), contents: warnings.map(({ text, areas, endsMs }) => ({ text, areas, endsMs }))
+    });
+    /** One try: each feed can fail, and each warning can be missing. */
+    const tryOf = (pool: Warning[]): Try => {
+      if (random() < 0.05) return { lookupFailed: false, error: new Error('down'), warnings: [] };
+      const unread = pick([...EDITIONS, undefined, undefined]);
+      const missing = pick([0, 0, 1, 2]);
+      const warnings = pool.filter(({ feed }) => feed !== unread && (random() < 0.6 || (missing === 0 && unread === undefined)));
+      const parts = EDITIONS.map((name, nth): AlertPart => name === unread ? { name, missing: 1, whole: false, shown: [] } : {
+        name, missing: nth === 0 ? missing : 0, whole: missing === 0,
+        ...listsOf(warnings.filter(({ feed }) => feed === name)), asStated: listsOf(warnings.filter(({ stated }) => stated === name))
+      });
+      return { note: { parts }, lookupFailed: random() < 0.1, warnings };
+    };
+    const inForce = ({ warnings }: Try): Set<string> => new Set(
+      warnings.filter(({ endsMs = Infinity }) => endsMs > NOW).flatMap(({ text, areas }) => areas.map(area => `${text} ${area}`))
+    );
+    let differs = 0;
+    let gained = 0;
+    for (let run = 0; run < 5_000; run++) {
+      const pool = Array.from({ length: 1 + Math.floor(random() * 4) }, (): Warning => {
+        const id = pick(['v', 'w']);
+        const endsMs = pick([400, 1_000, 1_001, 9_000, undefined]);
+        const feed = pick(EDITIONS);
+        const stated = pick([feed, feed, ...EDITIONS, 'x fa']);
+        return { id, text: [id, pick(['rain', 'wind']), endsMs, stated].join(), areas: pick([['n'], ['s'], ['n', 's']]), endsMs, feed, stated };
+      });
+      const first = tryOf(pool);
+      let choice = { asBefore: first, shown: first };
+      for (let nth = 0; nth < 2; nth++) {
+        choice = nextChoice(choice, tryOf(pool), NOW);
+        const shown = inForce(choice.shown);
+        const before = inForce(choice.asBefore);
+        expect([...before].filter(warning => !shown.has(warning))).toEqual([]);
+        differs += choice.shown === choice.asBefore ? 0 : 1;
+        gained += shown.size > before.size ? 1 : 0;
+      }
+    }
+    expect(differs).toBeGreaterThan(500);
+    expect(gained).toBeGreaterThan(50);
   });
 });

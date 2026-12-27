@@ -916,6 +916,7 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 interface PartView {
   shown: readonly string[];
   contents?: readonly WarningContent[];
+  asStated?: AlertPart['asStated'];
   missing?: number;
   refused?: number;
   whole?: boolean;
@@ -928,20 +929,20 @@ interface PartView {
 const contentsOf = <T extends { identifier: string; sender?: string; sent?: string; expires?: string; areaDesc: readonly string[] }>(
   warnings: readonly T[],
   signature: (warning: T) => string,
-  comparedAs?: (warning: T) => string
+  outline: (warning: T) => unknown
 ): WarningContent[] =>
   warnings.map(warning => ({
     text: JSON.stringify([warning.identifier, warning.sender, warning.sent, signature(warning)]),
     areas: warning.areaDesc,
     endsMs: capInstantMs(warning.expires),
-    ...(comparedAs && { comparedAs: comparedAs(warning) })
+    outline: outline(warning)
   }));
 
 /** A source that failed, or was not read for another reason. */
 const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
 
-const readPart = (name: string, { shown, contents, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
-  name, missing, whole, shown, ...(contents && { contents }), ...(refused > 0 && { refused })
+const readPart = (name: string, { shown, contents, asStated, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(refused > 0 && { refused })
 });
 
 /**
@@ -1945,7 +1946,8 @@ async function handleMeteoAlarmAlerts(
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),
         contents: contentsOf(listed, warning =>
-          JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description])
+          JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description]),
+          ({ rings, outlineComplete }) => [rings, outlineComplete]
         ),
         ...warnings.askAgain,
         whole: allRead
@@ -2998,8 +3000,10 @@ async function handleNationalCapAlerts(
   // One part for each language edition, so that a warning of one that was not read again is not taken as over.
   // By the feed it was read from: a document that states another language came with that feed, and is gone with it
   const editions = hasEditions ? languages : [undefined];
-  const ofEdition = (language: string | undefined): NationalCapWarning[] =>
-    warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language);
+  const noted = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
+    shown: warningIds(list, ({ identifier }) => identifier),
+    contents: contentsOf(list, capMessageSignature, ({ polygons, polygonUnavailable }) => [polygons, polygonUnavailable])
+  });
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3010,11 +3014,10 @@ async function handleNationalCapAlerts(
           language !== undefined && unreadLanguages.includes(language)
             ? unreadPart(`${countryCode} ${language}`)
             : readPart(`${countryCode} ${language ?? ''}`, {
-                shown: warningIds(ofEdition(language), ({ identifier }) => identifier),
-                contents: contentsOf(
-                  ofEdition(language), capMessageSignature,
-                  hasEditions ? ({ editionLanguage }) => `${countryCode} ${editionLanguage}` : undefined
-                ),
+                ...noted(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language)),
+                ...(language !== undefined && {
+                  asStated: noted(warnings.filter(({ editionLanguage }) => editionLanguage === language))
+                }),
                 missing: index === 0 ? notReached : 0,
                 refused: index === 0 ? refused : 0,
                 whole: unavailableCount === 0 && !indexTrimmed
