@@ -1402,7 +1402,7 @@ async function landslideOutcome(
  * `AllClear` with proof in the entry that it is over; `isMeteoAlarmNonWarning`)
  * are never listed or counted; one line under the verdict states how many there were.
  *
- * Entries that hold a warning but could not be read (`unreadableCount`) are in
+ * Entries that hold a warning, or may hold one, but could not be read (`unreadableCount`) are in
  * neither count. One line above the verdict states how many there were, at
  * every detail level, and an answer that lists nothing then has ℹ️ and never
  * ✅. It is a disclosure on an answer, so there is no `isError`.

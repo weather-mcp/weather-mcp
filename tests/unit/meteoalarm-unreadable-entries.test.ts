@@ -96,6 +96,8 @@ describe('MeteoAlarm entries with a warning and no identifier', () => {
         })]
       })
     ], 1],
+    ['no info', [without('info')], 1],
+    ['an empty info', [unnamed({ info: [] })], 1],
     ['two equal entries', [unnamed(), unnamed()], 2]
   ])('counts %s, and does not list it', async (_label, alerts, count) => {
     serve(...alerts);
@@ -119,8 +121,6 @@ describe('MeteoAlarm entries with a warning and no identifier', () => {
   });
 
   it.each<[string, MeteoAlarmCapAlert]>([
-    ['no info', without('info')],
-    ['an empty info', unnamed({ info: [] })],
     ['a Cancel', unnamed({ msgType: 'Cancel' })],
     ['a Test', unnamed({ status: 'Test' })],
     ['an Exercise', unnamed({ status: 'Exercise' })]
@@ -131,11 +131,11 @@ describe('MeteoAlarm entries with a warning and no identifier', () => {
     expect(result).not.toHaveProperty('unreadableCount');
   });
 
-  it('does not count an entry with no alert', async () => {
+  it('counts an entry with no alert', async () => {
     serveEntries({ uuid: 'u-0' });
     const result = await new MeteoAlarmService().getWarnings('de');
-    expect(result).toEqual([]);
-    expect(result).not.toHaveProperty('unreadableCount');
+    expect(result).toHaveLength(0);
+    expect(result.unreadableCount).toBe(1);
   });
 
   it('a feed of readable warnings has no count', async () => {
