@@ -15,7 +15,7 @@ Being honest about what free public data can and can't do.
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands and Austria, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
-| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, below the modeled answer) | Gauge observations + official flood stages via NWPS |
+| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, and measured flow at SMHI stations in Sweden, below the modeled answer) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
 | Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source; NOAA's drought outlook at the point, for one month and about three months |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
@@ -305,6 +305,14 @@ The measured river gauges for France come from the 40 stations nearest to the pl
 A reading over 6 hours old, or one that the publisher marks as doubtful, is not shown. In a flood a gauge is more often doubtful. The section is left out silently when Hub'Eau cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river. When Hub'Eau is slow, a second call about half a minute later normally has it.
 
 For flood warnings on the main monitored rivers of mainland France, see [Vigicrues](https://www.vigicrues.gouv.fr/); in the overseas departments, ask the local services.
+
+### Sweden: measured flow
+
+The measured river flow for Sweden comes from about 150 stations of SMHI, the Swedish Meteorological and Hydrological Institute, within 25 km of the place. Many places have none: of 24 towns tried on 27 December 2026, 16 had a station in range, and Gothenburg, Umeå, Luleå, Östersund, Karlstad, Sundsvall, Gävle and Falun had none. SMHI names the station and the main basin, not the river. Many stations are on small streams, so read the size of the area that drains to the station. Only discharge is given: no water level and no flood level.
+
+A reading over 6 hours old, or one whose quality letter is not `G` or `O`, is not shown. The section is left out silently when SMHI cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river.
+
+For flood warnings in Sweden, use [get_alerts](TOOLS.md#3-get_alerts) or [SMHI](https://www.smhi.se/).
 
 ## Wildfires
 

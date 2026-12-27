@@ -79,7 +79,7 @@ Or per call — the AI can honor "in Celsius" on the fly:
 
 Supported on `get_forecast`, `get_current_conditions`, and `get_historical_weather`. Wind accepts `mph`/`kmh`/`ms`/`kn`; pressure `inHg`/`hPa`.
 
-Domain-specialized readings (fire-weather heights, NWPS river gauge stage, and the marine tool's dual-unit wave output) keep their conventional units — NWPS stage is always feet. The Environment Agency river level in Great Britain and the ECCC station level in Canada are the exceptions: both are published in metres and follow the distance preference, so they render in metres under `km` and feet under `mi`. The level at the French gauges follows the distance preference too. The measured German gauges also follow your settings: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference.
+Domain-specialized readings (fire-weather heights, NWPS river gauge stage, and the marine tool's dual-unit wave output) keep their conventional units — NWPS stage is always feet. The Environment Agency river level in Great Britain and the ECCC station level in Canada are the exceptions: both are published in metres and follow the distance preference, so they render in metres under `km` and feet under `mi`. The level at the French gauges follows the distance preference too. The measured Swedish flow is in m³/s and the drained area in km²; under `mi` the answer adds ft³/s and mi². The measured German gauges also follow your settings: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference.
 
 ## Other settings
 

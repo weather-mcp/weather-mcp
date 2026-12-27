@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sweden: measured river flow, with no key.** For a place in Sweden, `get_river_conditions` now adds a section `## Measured River Flow (Sweden)` below the modelled answer, which does not change. It shows the nearest 3 stations of the Swedish Meteorological and Hydrological Institute (SMHI) within 25 km (6 with `detail: "full"`), each with its discharge, its age, and the lowest and highest value of the last hour when they differ.
+  - **Which river.** SMHI names the station and the main basin, not the river. So the answer gives the size of the area that drains to the station: a small area means a small stream, not the main river.
+  - **How to read it.** There is no flood level and no water level. A reading is not a flood warning or an all-clear. Dams and power stations can change a flow within minutes, and SMHI has not checked every value.
+  - **Old or doubtful values.** A reading over 3 hours old is marked as old, and one over 6 hours old is not shown. When the newest value of a station cannot be used, the station is left out, and no older value takes its place.
+  - **When it is missing.** Many places have no station within 25 km, for example Gothenburg, Umeå and Gävle. The section is also left out when SMHI cannot be reached or is slow. That says nothing about the river.
+  - **What is sent.** SMHI gets no coordinate: the server reads one file for the whole country. For raw coordinates in or near Sweden, the server may look up the country with Nominatim, as it does for other places.
+
 ## [1.128.0] - 2026-12-27
 
 ### Added

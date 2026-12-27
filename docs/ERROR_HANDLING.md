@@ -1612,7 +1612,9 @@ limit and treats an oversize answer as a failed day
 section also has its own limit and is left out on an oversize answer
 (see [German River Gauge Section Failures](#german-river-gauge-section-failures)). The French one has a
 limit for each of its two requests, and an oversize answer to either leaves the section out
-(see [French River Gauge Section Failures](#french-river-gauge-section-failures)). Each NEA Singapore
+(see [French River Gauge Section Failures](#french-river-gauge-section-failures)). The Swedish flow section
+has its own limit, with the same result
+(see [Swedish River Flow Section Failures](#swedish-river-flow-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
@@ -2698,6 +2700,39 @@ answer is not cached, so the next call asks again, unless Hub'Eau is resting: th
 `Optional source resting after repeated failures`. A request still running when the wait expires can finish,
 and a successful answer is cached for the next call. After the wait the server starts one new request at most:
 the readings of the stations it has asked for. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
+
+### Swedish River Flow Section Failures
+
+`get_river_conditions`'s `## Measured River Flow (Sweden)` section (SMHI, below the modeled answer) is garnish. It
+never fails the call and never makes it an error result, and the request is not retried. It needs one request,
+for a file that holds the whole country. **The section is omitted silently** when:
+
+- the request fails, takes longer than its limit of 6 seconds (`API_TIMEOUT_MS` when that is lower), or returns
+  a file that is too large or is not usable. A file with no station that has a value is not usable;
+- the country lookup fails. Raw coordinates need this lookup, but only when a station with a reading to show is
+  within 25 km; a saved place or a `city_name` normally carries its country already;
+- the section is not ready within 6 seconds, the country lookup included. It runs beside the model request;
+- SMHI is resting. After three failed requests in a row the server sends this service nothing for a minute or
+  more, and then tries one request.
+
+For a place known to be in another country, no request is made and there is no section.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence
+says nothing about the river. It is also absent, with no failure, where no station within 25 km has a reading
+that can be shown. A station is passed over, with no line, when its newest value is over 6 hours old, has no
+number or no readable time, has a quality letter other than `G` or `O`, or is in conflict with another value for
+the same time. No older value is put in its place. When the model request itself fails, the call fails with the
+model's error and no stations are shown.
+
+`stale, older than 3 hours` in the section is normal output, not a failure: the reading is shown with its age.
+
+A failed request is logged once to stderr as `SMHI river flow request failed`, with the status and error code
+only. A failure the client did not log is logged once as `Swedish river flow section omitted`, with the error
+class and code. An expired 6-second wait is logged as one info line, `Swedish river flow section omitted: wait
+expired`. None of these lines carries a coordinate, a station or a basin. A failed answer is not cached, so the
+next call asks again, unless SMHI is resting: that is one more line, `Optional source resting after repeated
+failures`. A good file is kept for 10 minutes for every place, also when it arrives after the wait. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

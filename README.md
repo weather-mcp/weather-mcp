@@ -82,7 +82,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_marine_conditions` | Waves, swell, currents, tides and sea surface temperature, up to 16 days; measured tides, water levels and buoys on US coasts and the Great Lakes, and wave buoys in parts of Australia; the daily rip current risk where the National Weather Service publishes it. Not for navigation | 🌍 Global |
 | `get_weather_imagery` | Radar (static or a 2-hour loop) and GOES / Himawari-9 satellite imagery; `composite: true` returns a finished map image | 🌍 Global |
 | `get_lightning_activity` | Real-time strikes near a point, with a 4-level safety assessment | 🌍 Global |
-| `get_river_conditions` | River levels and flow: gauges in the US (with flood stages and forecasts), Great Britain, Canada, Germany and France; modelled discharge elsewhere | 🌍 Global |
+| `get_river_conditions` | River levels and flow: gauges in the US (with flood stages and forecasts), Great Britain, Canada, Germany, France and Sweden; modelled discharge elsewhere | 🌍 Global |
 | `get_wildfire_info` | Named fires with size and containment in the US; NASA satellite heat detections elsewhere, with a fire danger forecast for Europe, North Africa and much of the Middle East | 🌍 Global |
 | `get_aviation_weather` | TAF, METAR, SIGMETs, G-AIRMETs and pilot reports for an airport or a point. Not an official flight briefing | 🌍 Global (G-AIRMETs: contiguous US) |
 | `get_space_weather` | Kp index, NOAA storm scales, watches and warnings, and the chance of aurora overhead. Cloud cover is not included | 🌍 Global |
@@ -133,7 +133,7 @@ All free, all public, no authentication required.
 | [Forecasts and history](./docs/DATA_SOURCES.md#worldwide-models-and-place-names) | NOAA, Open-Meteo, MET Norway |
 | [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss, the Finnish and Danish Meteorological Institutes, GeoSphere Austria |
 | [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 27 more national feeds |
-| [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, IMOS/AODN, Open-Meteo |
+| [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, SMHI, IMOS/AODN, Open-Meteo |
 | [Wildfires](./docs/DATA_SOURCES.md#wildfires) | NIFC, NASA FIRMS, Copernicus EFFIS |
 | [Imagery and lightning](./docs/DATA_SOURCES.md#imagery-and-lightning) | RainViewer, NASA GIBS, Blitzortung.org |
 
@@ -265,7 +265,7 @@ Free public data has limits. The most important ones:
 - **Missing sections:** many extra sections, such as station readings, smoke, rip current risk and snowpack, are left out without a message when their source fails or has nothing near. Their absence says nothing about the weather or the risk.
 - **Model or measurement:** outside the US, current conditions are model values unless you ask for `source="metar"`. Historical data older than 7 days is reanalysis on a 9–25 km grid, not a station record; in the US, Sweden and Switzerland, station values follow it where a suitable station is near. [Current conditions](./docs/COVERAGE.md#current-conditions) · [Historical weather](./docs/COVERAGE.md#historical-weather)
 - **Wildfires outside the US** are satellite heat detections, not managed incidents, and a clear result is not an all-clear. [Wildfires](./docs/COVERAGE.md#wildfires)
-- **Rivers:** outside the US, Great Britain and Canada, the main answer is modeled flow with no official flood levels. Canadian readings, and the measured gauges in Germany and France, have no flood levels either. [Rivers](./docs/COVERAGE.md#rivers)
+- **Rivers:** outside the US, Great Britain and Canada, the main answer is modeled flow with no official flood levels. Canadian readings, and the measured gauges in Germany, France and Sweden, have no flood levels either. [Rivers](./docs/COVERAGE.md#rivers)
 - **Heat, frostbite and fire weather lines** are mostly this server's own estimates, not official ratings. [Details](./docs/COVERAGE.md#frostbite-and-heat-stress-lines)
 - **Marine data** has limited coastal accuracy and is **not suitable for navigation**. A missing rip current line is not a low risk. [Marine conditions](./docs/COVERAGE.md#marine-conditions)
 - **Lightning** coverage varies by region, because volunteers run the detectors.
@@ -334,7 +334,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 *Singapore readings: contains information from the National Environment Agency's WBGT, rainfall, air temperature, relative humidity, 24-hour PSI and one-hour PM2.5 readings and its two-hour weather forecast, accessed from data.gov.sg on the date shown in each answer, which is made available under the terms of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).*
 
-*Swedish station values: SMHI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
+*Swedish station values and river flow: SMHI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
 
 *Swiss station values: Source: MeteoSwiss, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
 
