@@ -14,6 +14,7 @@ import { formatInTimezone, formatObservationAge, zoneAtInstant, zoneNameFromCoor
 import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
+import { hasPlausibleValidTime, isRealValue, pickTrendWindow } from '../utils/nwpsReading.js';
 import { EA_ATTRIBUTION } from '../utils/eaFloodWarnings.js';
 import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -131,31 +132,7 @@ export const CANADA_ARM_LOOKUP_DEADLINE_MS = 3_000;
  */
 export const CANADA_ARM_LOOKUP_DEADLINE_CAP_MS = 15_000;
 
-/**
- * NWPS emits large negative sentinels (e.g. -999, -999999) for missing stage/flow
- * values. Any real river stage or flow is well above this threshold, so treat values
- * at or below it as "no data".
- */
-const NWPS_SENTINEL_THRESHOLD = -900;
-
-/**
- * True only for a real, present numeric reading (not null, not a missing-data sentinel).
- */
-export function isRealValue(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > NWPS_SENTINEL_THRESHOLD;
-}
-
-/**
- * True when a gauge's validTime is a real, plausible timestamp. NWPS uses a year-0001
- * placeholder (renders as "Dec 31, 1") for stale/absent forecasts, so reject anything
- * that fails to parse or predates 2000.
- */
-function hasPlausibleValidTime(validTime: string | undefined): boolean {
-  if (!validTime) return false;
-  const parsed = Date.parse(validTime);
-  if (Number.isNaN(parsed)) return false;
-  return new Date(parsed).getUTCFullYear() >= 2000;
-}
+export { isRealValue };
 
 /**
  * A status block (observed or forecast) is worth displaying only if it carries at
@@ -222,30 +199,21 @@ export function computeStageTrend(
     return undefined;
   }
 
-  const usable = points
-    .filter(p => isRealValue(p.primary) && hasPlausibleValidTime(p.validTime))
-    .map(p => ({ time: Date.parse(p.validTime), stage: p.primary as number }))
-    .sort((a, b) => a.time - b.time);
-
-  if (usable.length < 2) {
+  const window = pickTrendWindow(
+    points
+      .filter(p => isRealValue(p.primary) && hasPlausibleValidTime(p.validTime))
+      .map(p => ({ time: Date.parse(p.validTime), value: p.primary as number })),
+    windowHours
+  );
+  if (!window) {
     return undefined;
   }
 
-  const latest = usable[usable.length - 1];
-  const cutoff = latest.time - windowHours * 3600_000;
-  const inWindow = usable.filter(p => p.time >= cutoff && p.time < latest.time);
-  const baseline = inWindow.length > 0 ? inWindow[0] : usable[usable.length - 2];
-
-  if (baseline.time >= latest.time) {
-    return undefined;
-  }
-
-  const delta = latest.stage - baseline.stage;
-  const actualHours = Math.max(1, Math.round((latest.time - baseline.time) / 3600_000));
+  const delta = window.latest.value - window.baseline.value;
   const direction: StageTrend['direction'] =
     Math.abs(delta) < TREND_STEADY_THRESHOLD_FT ? 'steady' : delta > 0 ? 'rising' : 'falling';
 
-  return { direction, delta, windowHours: actualHours };
+  return { direction, delta, windowHours: window.hours };
 }
 
 /**
