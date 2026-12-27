@@ -21,9 +21,12 @@
  *    failed lookup itself.
  * 4. The stations near the 2 dp point, then the readings of the nearest ones.
  *
- * **The wait.** Steps 3 and 4 run under `runBoundedSection` with `HUBEAU_SECTION_WAIT_MS`. The clock is
- * tested before each Hub'Eau request and before the work ends: after the limit no new request starts and
- * nothing is shown (G293). A request that already runs still fills its cache for the next call.
+ * **The wait.** Steps 3 and 4 run under `runBoundedSection` with `HUBEAU_SECTION_WAIT_MS`. After the limit
+ * nothing is shown (G293) and no work begins: a country answer that comes later asks Hub'Eau for nothing.
+ * **One exception, on purpose:** work that has asked for its stations goes on to the one readings request,
+ * also after the limit. Hub'Eau can need 5 to 20 s for each request, and the two follow each other, so without
+ * this a place would need three calls before a section shows. Both answers go into the cache, and the next call has
+ * the section. Its ages are computed then. Failed or empty stations end the work.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for
  * a failure nobody logged, with class and code only. No coordinate, station code or name in any log line.
@@ -82,10 +85,14 @@ async function frenchGaugeWork(
   // 4. The stations, then the readings of the nearest ones, both by the 2 dp point (G284).
   if (state.isOver()) return null;
   const stations = await service.getStationsNear(latitude, longitude);
-  if (stations.length === 0 || state.isOver()) return null;
+  // No clock test here: the readings request fills the cache for the next call, also after the wait.
+  if (stations.length === 0) return null;
   const codes = nearestStationCodes(stations, hubeauPoint(latitude, longitude));
   const readings = await service.getLatestReadings(latitude, longitude, codes);
-  return state.isOver() ? null : { stations, readings };
+  if (state.isOver()) return null;
+  // Only what was asked for: a row of another station would make the footer's "nearest stations" untrue (G208).
+  const asked = new Set(codes);
+  return { stations: stations.filter(({ code }) => asked.has(code)), readings };
 }
 
 /**

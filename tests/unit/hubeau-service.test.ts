@@ -79,13 +79,13 @@ describe('HubeauService', () => {
     vi.restoreAllMocks();
   });
 
-  it('builds two clients: one limit each, 6 s, no redirect', () => {
+  it('builds two clients: one limit each, 30 s, no redirect', () => {
     mockCreate.mockClear();
     new HubeauService();
     const configs = mockCreate.mock.calls.map(call => call[0] as Record<string, unknown>);
     expect(configs.map(c => [c.maxContentLength, c.maxBodyLength, c.maxRedirects, c.timeout])).toEqual([
-      [1_048_576, 1_048_576, 0, 6000],
-      [4_194_304, 4_194_304, 0, 6000]
+      [1_048_576, 1_048_576, 0, 30_000],
+      [4_194_304, 4_194_304, 0, 30_000]
     ]);
   });
 
@@ -213,6 +213,62 @@ describe('HubeauService', () => {
       expect(warn.mock.calls).toEqual([
         ["Hub'Eau request failed", { service: 'HubEau', operation, status: undefined, code: 'ECONNABORTED' }]
       ]);
+    });
+  });
+
+  describe('one breaker for both kinds of request', () => {
+    const down = () => Promise.reject(axiosErr({ code: 'ECONNABORTED' }));
+    const SKIPPED = "Hub'Eau request skipped: the source is resting";
+    const text = (call: Promise<unknown>): Promise<string> => call.then(() => 'an answer', (e: Error) => e.message);
+    let clock: number;
+    beforeEach(() => {
+      clock = 1_000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+    });
+
+    it('three failures in a row, of either kind, rest both; after 60 s one request asks again', async () => {
+      mockGet.mockImplementation(down);
+      const service = new HubeauService();
+      for (const call of [stations, readings, stations]) expect(await text(call(service))).toBe("Hub'Eau request timed out");
+      const skipped = await readings(service).catch((e: unknown) => e);
+      expect((skipped as Error).message).toBe(SKIPPED);
+      expect(wasLogged(skipped)).toBe(true);
+      expect(await text(stations(service))).toBe(SKIPPED);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+      // Three failures and the one line about the rest.
+      expect(warn).toHaveBeenCalledTimes(4);
+
+      mockGet.mockImplementation((url: string) => ok(url.endsWith('/stations') ? STATIONS : READINGS));
+      clock += 59_999;
+      expect(await text(stations(service))).toBe(SKIPPED);
+      clock += 1;
+      expect(await text(stations(service))).toBe('an answer');
+      expect(await text(readings(service))).toBe('an answer');
+      expect(mockGet).toHaveBeenCalledTimes(5);
+    });
+
+    it('an answer after 15 s is a success: it ends the row of failures', async () => {
+      mockGet.mockImplementation(down);
+      const service = new HubeauService();
+      await text(stations(service));
+      await text(stations(service));
+      mockGet.mockImplementationOnce(() => { clock += 15_000; return ok(STATIONS); });
+      expect(await text(stations(service))).toBe('an answer');
+      expect(await text(readings(service))).toBe("Hub'Eau request timed out");
+      expect(await text(readings(service))).toBe("Hub'Eau request timed out");
+      expect(mockGet).toHaveBeenCalledTimes(5);
+    });
+
+    it('answers that are kept are given while the source rests', async () => {
+      mockGet.mockImplementation(() => ok(STATIONS));
+      const service = new HubeauService();
+      await stations(service);
+      mockGet.mockImplementation(down);
+      for (let i = 0; i < 3; i++) await text(readings(service));
+      expect(await text(readings(service))).toBe(SKIPPED);
+      expect(await text(stations(service))).toBe('an answer');
     });
   });
 

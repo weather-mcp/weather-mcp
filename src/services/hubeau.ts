@@ -7,6 +7,11 @@
  * reader's (`src/utils/garnishJsonReader.ts`): it throws a fixed message and logs once; the section decides
  * to omit itself. No retry. There are two readers, because each kind of answer has its own size limit.
  *
+ * **A slow source.** On 2026-12-27 Hub'Eau took 5 to 20 s for a request that took under 3 s two hours before. So a
+ * request may run for 30 s, far longer than the section waits (`HUBEAU_SECTION_WAIT_MS`), and fills its cache
+ * for the next call at the place. The two readers share one circuit breaker, because they are one product:
+ * three failures in a row, of either kind, rest both. A slow good answer is a success, not a failure.
+ *
  * **Three-layer split.** This module names the source: the base URL, the paths, the timeout, the fixed
  * messages, the caches and their keys. `src/utils/hubeauGauges.ts` builds the request parameters, parses
  * the bodies and owns the constants. The parse runs before the cache write, so an unusable answer is never
@@ -22,6 +27,8 @@
 
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
+import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import { createCircuitBreaker } from '../utils/circuitBreaker.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import {
   HUBEAU_READINGS_MAX_RESPONSE_BYTES,
@@ -42,8 +49,8 @@ const HUBEAU_BASE_URL = 'https://hubeau.eaufrance.fr';
 const STATIONS_PATH = '/api/v2/hydrometrie/referentiel/stations';
 const READINGS_PATH = '/api/v2/hydrometrie/observations_tr';
 
-/** Per-request cap. A stated failure; applied as the smaller of this and the client timeout. */
-export const HUBEAU_REQUEST_TIMEOUT_MS = 6_000;
+/** Per-request cap, applied as the smaller of this and the client timeout. Not the section's wait. */
+export const HUBEAU_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface HubeauServiceConfig {
   timeout?: number;
@@ -87,7 +94,18 @@ export class HubeauService {
         connect: "Unable to connect to the Hub'Eau service",
         unexpected: "Unknown error occurred while contacting the Hub'Eau service"
       },
-      unusableMessage: HUBEAU_UNUSABLE_MESSAGE
+      unusableMessage: HUBEAU_UNUSABLE_MESSAGE,
+      // One object in both readers: one product, one breaker.
+      ...(CIRCUIT_BREAKER.enabled
+        ? {
+            breaker: createCircuitBreaker({
+              failureThreshold: CIRCUIT_BREAKER.failureThreshold,
+              restMs: CIRCUIT_BREAKER.restMs,
+              maxRestMs: CIRCUIT_BREAKER.maxRestMs
+            }),
+            skippedMessage: "Hub'Eau request skipped: the source is resting"
+          }
+        : {})
     };
     this.stationReader = createGarnishJsonReader<HubeauStation[]>({
       ...shared,

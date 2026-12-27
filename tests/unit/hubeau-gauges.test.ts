@@ -71,7 +71,7 @@ describe('limits, as numbers', () => {
   it('pins the byte limits and the wait', () => {
     expect(HUBEAU_STATIONS_MAX_RESPONSE_BYTES).toBe(1_048_576);
     expect(HUBEAU_READINGS_MAX_RESPONSE_BYTES).toBe(4_194_304);
-    expect(HUBEAU_SECTION_WAIT_MS).toBe(8_000);
+    expect(HUBEAU_SECTION_WAIT_MS).toBe(6_000);
   });
 });
 
@@ -312,6 +312,14 @@ describe('classifyHubeauReading', () => {
   ])('%s, in both orders', (_name, rows, expected) => {
     expect(classify(rows)).toEqual(expected);
     expect(classify([...rows].reverse())).toEqual(expected);
+  });
+
+  it('a disagreement ages like any reading: at 6 hours none, 1 ms later no line', () => {
+    // The time is read to the millisecond, so the clock moves and not the row.
+    const pair = parseHubeauReadings(envelope([row(), row({ resultat_obs: 1001 })])).get('F700000103')?.H;
+    const observed = NOW - 10 * MIN;
+    expect(classifyHubeauReading(pair, 'H', observed + 6 * HOUR)).toEqual({ state: 'none' });
+    expect(classifyHubeauReading(pair, 'H', observed + 6 * HOUR + 1)).toBeUndefined();
   });
 
   it('a disagreement stays when a third row agrees with one of the two', () => {

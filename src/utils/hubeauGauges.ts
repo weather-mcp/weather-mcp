@@ -88,11 +88,14 @@ export const HUBEAU_REQUEST_RADIUS_KM = 26;
 export const HUBEAU_STATIONS_ASKED = 40;
 /** Page size of the station request, and most stations one answer may hold (57 is the most seen). */
 export const HUBEAU_MAX_STATIONS = 500;
-/** Page size of the reading request (1,193 rows is the most seen). More rows than asked for throws. */
+/**
+ * Page size of the reading request. More rows than asked for throws. A full page is normal, not rare: up to
+ * 2,696 rows were seen for one point, and the cut (HTTP 206) loses the oldest ones.
+ */
 export const HUBEAU_MAX_READINGS = 2_000;
 /** Largest station body the service accepts (27 times the largest measured). */
 export const HUBEAU_STATIONS_MAX_RESPONSE_BYTES = 1024 * 1024;
-/** Largest reading body the service accepts (22 times the largest measured). */
+/** Largest reading body the service accepts (about 13 times a full page). */
 export const HUBEAU_READINGS_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** The span of readings asked for, and the oldest one shown: exactly 6 h is shown, 1 ms more is not. */
 export const HUBEAU_MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -108,8 +111,8 @@ export const HUBEAU_DISCHARGE_RANGE_CMS = { min: 0, max: 50_000 } as const;
 export const HUBEAU_RIVERS_SHOWN = 3;
 /** Rivers shown at `detail: "full"`. */
 export const HUBEAU_RIVERS_SHOWN_FULL = 6;
-/** The one wait for the whole section, in milliseconds. */
-export const HUBEAU_SECTION_WAIT_MS = 8_000;
+/** The one wait for the whole section, both requests included, in milliseconds. The requests may run longer. */
+export const HUBEAU_SECTION_WAIT_MS = 6_000;
 
 /** Fixed message: the answer was not a usable station list or reading list. */
 export const HUBEAU_UNUSABLE_MESSAGE = "Hub'Eau returned an unusable response";
@@ -386,7 +389,8 @@ function isPlausible(quantity: HubeauQuantity, value: number): boolean {
 /**
  * Classify the newest row of one station and quantity at `nowMs`, in this order: no certain newest row, or
  * one more than `HUBEAU_FUTURE_SKEW_MS` ahead of the clock → `none`; older than `HUBEAU_MAX_AGE_MS` →
- * undefined, as if there were no row; no quality or method code → `none`; a quality or method that is not
+ * undefined, as if there were no row; two rows at the newest time that do not agree, or no quality or
+ * method code → `none`; a quality or method that is not
  * an accepted one (doubtful, estimated, beyond the sensor, unknown) → `withheld`; no number, or one outside
  * its limits → `none`; else `shown`, stale when older than `HUBEAU_STALE_MS`. A `withheld` or `none` newest
  * row is never replaced by an older good one.
@@ -398,13 +402,13 @@ export function classifyHubeauReading(
 ): HubeauReading | undefined {
   if (row === undefined) return undefined;
   const { observedAtMs, value, quality, method } = row;
-  if (row.timeUnreadable || row.conflicting || observedAtMs === undefined || !Number.isFinite(nowMs)) {
+  if (row.timeUnreadable || observedAtMs === undefined || !Number.isFinite(nowMs)) {
     return { state: 'none' };
   }
   const elapsedMs = nowMs - observedAtMs;
   if (-elapsedMs > HUBEAU_FUTURE_SKEW_MS) return { state: 'none' };
   if (elapsedMs > HUBEAU_MAX_AGE_MS) return undefined;
-  if (quality === undefined || method === undefined) return { state: 'none' };
+  if (row.conflicting || quality === undefined || method === undefined) return { state: 'none' };
   if (!SHOWN_QUALITY.has(quality) || !SHOWN_METHOD.has(method)) return { state: 'withheld' };
   if (value === undefined || !isPlausible(quantity, value)) return { state: 'none' };
   return {
