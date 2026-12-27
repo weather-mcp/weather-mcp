@@ -2090,7 +2090,8 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   - **High** (>8–16 km): Seek shelter immediately
   - **Elevated** (>16–50 km): Monitor conditions, plan indoor access. A strike shown as 50.0 km is Elevated at
     every `radius`. With `radius: 50` the list can then be empty, and the line under the level names the strike
-  - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed
+  - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed.
+    When 30 watched minutes brought no recent strike from anywhere, the report reads UNKNOWN in place of Safe (see *Coverage states*)
 - With a `timeWindow` under 30 minutes or a `radius` under 50 km, one line under the level that names what the
   level adds to your request, and only that: `The safety level looks at the last 30 minutes, not only 5.` or
   `The safety level looks at everything within 50 km, not only 10.` When the nearest strike is outside your
@@ -2128,8 +2129,10 @@ overlaps the search circle, so a strike anywhere inside the radius can be receiv
 or less it listens to the circle of just over 50 km that the safety level looks at.
 
 **Coverage states.** Coverage is counted over the time that the safety level looks at: your `timeWindow`, or
-the last 30 minutes when you ask for less. A plain SAFE needs all of it. Strikes are collected into a live buffer that only fills while an area is
-subscribed, so a report can carry one of two coverage disclosures in place of a plain verdict:
+the last 30 minutes when you ask for less. A plain SAFE needs all of it, and also a usable strike of the last 30 minutes
+from some area that the server watches, near or far: only a strike shows that the feed works. Strikes are collected into
+a live buffer that only fills while an area is subscribed, so a report can carry one of three coverage disclosures in
+place of a plain verdict:
 
 - **`🟢 SAFE (LIMITED DATA)`** — a first query for this area. The feed begins buffering strikes only
   once an area is queried, so coverage starts near zero
@@ -2149,8 +2152,17 @@ subscribed, so a report can carry one of two coverage disclosures in place of a 
   listed, it says that a closer one may have been removed. It sends you to official weather services and
   does not say to re-check shortly, because the buffer can stay full while a storm lasts. Coverage
   is full again once the newest removed strike is older than the time window, and at least 30 minutes old.
+  After a dropped connection or a full buffer alike, once 30 minutes are covered with no usable strike of the last
+  30 minutes from any watched area, the report reads `UNKNOWN (NO RECENT DATA)`, below, and names no other cause.
   Whatever the cause, a nearest distance under limited coverage is an upper limit: a closer strike may have
   been missed or removed. The report says so, and gives no "no immediate threat" line.
+- **`⚪ UNKNOWN (NO RECENT DATA)`** — the area was watched for 30 minutes or more, and no usable strike of the
+  last 30 minutes came in from any area the server watches. **This is not an all-clear.** It is usual in quiet
+  weather, and in a quiet region it can be the answer for days. But a feed that has stopped, a feed whose
+  messages cannot be used, and a wrong clock on the server's computer look the same. When messages came and none
+  could be used, the report says so. The `timeWindow` does not change this. One recent strike in any watched area
+  ends it, so a saved place in a stormier region helps all the others. ELEVATED, HIGH and EXTREME keep their
+  verdict. Consult official weather services.
 - **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not get live data from the Blitzortung feed
   for the whole area. There are three causes: the connection never succeeded, it dropped partway through
   collection, or the feed refused a part of the area or did not answer for it. **This is not an

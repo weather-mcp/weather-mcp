@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Lightning: no SAFE from a feed that shows no sign of life.** After 30 minutes of watching, `get_lightning_activity` and the lightning section of `get_weather_summary` could read a plain `🟢 SAFE` although the live feed had sent nothing at all, or only messages that could not be used. A computer clock that was more than 30 minutes fast had the same effect. When no usable strike of the last 30 minutes has come in from any area the server watches, the answer now reads `⚪ UNKNOWN (NO RECENT DATA)`. It says why, says that it is not an all-clear, and points to official weather services.
+  - **The price.** In quiet places the answer will often read `⚪ UNKNOWN (NO RECENT DATA)` where it read SAFE, for days in winter, although nothing is wrong. The feed sends a message only when a strike is detected, so the server cannot tell a quiet sky from a silent feed.
+  - **What ends it.** One recent strike in any watched area, also far away, brings SAFE back for every place whose time window was watched in full. With a part of it watched, the answer is `SAFE (LIMITED DATA)`, as before.
+  - **What is as before.** ELEVATED, HIGH and EXTREME, the first 30 minutes of a new area, and the answer when the feed cannot be reached.
+
 ## [1.131.1] - 2026-12-27
 
 ### Fixed

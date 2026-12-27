@@ -1819,6 +1819,27 @@ tile again. Other areas are not affected by a tile that fails. There are two cas
 No action is usually needed. If every lightning query reports an outage, check outbound access to
 the broker on port 1883, or set `BLITZORTUNG_MQTT_URL` to a reachable one.
 
+#### No recent lightning data
+
+The report reads `⚪ Safety Status: UNKNOWN (NO RECENT DATA)`. The server has watched the area for 30 minutes
+or more, and no usable strike of the last 30 minutes came in from **any** area it watches. The feed sends a
+message only when a strike is detected, so the server cannot tell a quiet sky from a feed that has stopped.
+**This is not an all-clear, and it is not a tool error** (`isError` is not set). There are two forms:
+
+- **"… it has sent no strike of the last 30 minutes from any area this server watches"**: nothing recent came.
+  This is usual in quiet weather, and in a quiet region it can last for days.
+- **"Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes"**: see
+  *Lightning feed message rejected* below.
+
+What to do:
+
+- Consult official weather services (the NWS or your national authority).
+- If it stays while there are storms near a watched place, check the clock of the server's computer (NTP), and
+  `BLITZORTUNG_MQTT_URL` if you set it.
+- One recent strike in any watched area ends it, for all of them. A saved place in a stormier region is watched too.
+
+An ELEVATED, HIGH or EXTREME verdict keeps its heading, and an outage is reported as an outage.
+
 #### Lightning strike buffer full
 
 The server keeps at most 10,000 strikes, for all the areas it watches together. When the limit is
@@ -1835,16 +1856,20 @@ newest strike removed. When that falls inside the time that the safety level loo
 all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading. The report sends you to official
 weather services and does not say to re-check shortly, because the buffer can stay full while a storm lasts.
 
-The report returns to full coverage when the newest removed strike is older than that time. If the
+The report returns to full coverage when the newest removed strike is older than that time. SAFE also needs
+a usable strike of the last 30 minutes from some watched area: with 30 minutes covered and none, the report
+reads `UNKNOWN (NO RECENT DATA)` and no longer names the limit. If the
 warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer. A
 radius under 50 km does not help more, because the server watches out to about 50 km for the safety level.
 
 #### Lightning feed message rejected
 
-**Nothing appears in the report.** A message from the broker that is malformed, larger than 4 KB,
+**Nothing appears in the report while other strikes are usable.** A message from the broker that is malformed, larger than 4 KB,
 not a JSON object, has a wrong-typed or out-of-range coordinate, a missing or non-positive time, or
 a time more than 5 minutes ahead of the server's clock is dropped before it is buffered. The report
-carries no per-message note, so a dropped strike is indistinguishable there from a quiet sky. A
+carries no per-message note, so one dropped strike is not named there. When no strike of the last 30 minutes
+was usable, a report that would read SAFE after 30 watched minutes reads `UNKNOWN (NO RECENT DATA)` instead, and
+says that messages arrived that could not be used. A
 wrong-typed polarity, amplitude or station count does not drop the strike; that field reads as absent.
 
 The stderr log carries at most one warning a minute:
@@ -1858,10 +1883,15 @@ once; later ones are counted and reported with the next reject after the minute 
 left when rejects stop are never printed.
 
 - **Repeated `future` counts** mean the server's clock is behind. A clock more than 5 minutes slow
-  rejects every real strike, and the report then reads as a quiet sky. Fix the host clock (NTP).
+  rejects every real strike, and after 30 watched minutes the report then reads `UNKNOWN (NO RECENT DATA)`.
+  Fix the host clock (NTP).
+- **A clock more than 30 minutes fast gives no warning in the log.** Every strike is accepted, but looks old. The
+  report then reads `UNKNOWN (NO RECENT DATA)` too, with the text for a feed that sent nothing recent. Fix the
+  host clock (NTP).
 - **Other reasons** point at the broker. Every message seen from the default public broker passes these checks. If you set
   `BLITZORTUNG_MQTT_URL`, check that broker's message format.
-- **When reject counts make a report inconclusive**, consult official weather services — the NWS or
+- **When reject counts rise and the report still gives a level**, some strikes were usable and others were
+  not, so a strike can be missing. Consult official weather services — the NWS or
   your national authority — rather than reading the report as an all-clear.
 
 ### Life-Threatening Alert Banner Failures

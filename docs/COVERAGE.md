@@ -328,7 +328,7 @@ The EFFIS fire danger section on `get_wildfire_info` is a **forecast of fire wea
 
 ## Lightning
 
-Lightning coverage varies by region (community-operated detector network).
+Lightning coverage varies by region (community-operated detector network). In a quiet region the answer often reads `⚪ UNKNOWN (NO RECENT DATA)`, sometimes for days, because the server cannot tell a quiet sky from a silent feed until a strike comes in from some area it watches.
 
 ## Request limits
 
