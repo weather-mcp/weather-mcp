@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.130.0] - 2026-12-27
+
 ### Added
 
 - **The avalanche danger level for places in Switzerland, with no key.** `get_alerts` and `get_weather_summary` showed only weather warnings there. They now also show what the Swiss avalanche service SLF says for the region of your place. For example: `**Avalanche danger (SLF), Davos:** 2 Moderate (2+) all day, valid until 2026-12-28 17:00 Swiss time.`
@@ -5350,7 +5352,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...HEAD
+[1.130.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.129.0...v1.130.0
 [1.129.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.128.0...v1.129.0
 [1.128.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...v1.128.0
 [1.127.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...v1.127.0
