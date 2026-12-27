@@ -49,6 +49,12 @@ export function crestText(crest: HistoricCrest, stageUnits: string, flowUnits: s
   return flowText === null ? stageText : `${stageText} (${flowText})`;
 }
 
+/** A flood stage as NOAA publishes it: one decimal, or two where one is not NOAA's number (7.45, never 7.5). */
+export function thresholdStageText(stage: number): string {
+  const short = stage.toFixed(1);
+  return Number(short) === stage ? short : stage.toFixed(2);
+}
+
 /**
  * True when a gauge's validTime names one moment, and a plausible one. NWPS uses a year-0001 placeholder (renders as
  * "Dec 31, 1") for stale/absent forecasts, so reject anything that predates 2000. A date that is not in the calendar

@@ -32,6 +32,7 @@ import {
   readSeriesPoint,
   seriesPoints,
   stageThresholdsInFeet,
+  thresholdStageText,
   type FloodLevel,
   type NwpsQuantity,
   type NwpsReading
@@ -2309,14 +2310,15 @@ function formatGaugeDetails(
     const showFlowLevels = isFlowFirst || !hasRealThreshold(cat, 'stage');
 
     // One row per level NOAA actually publishes, in ascending severity. Thresholds
-    // print unrounded — they are NOAA's published gauge metadata at NOAA's own
-    // precision (the v1.25.6 contract rounds the *reading*, never the threshold).
+    // print unrounded, a stage with one decimal or with two where NOAA gives two: they are
+    // NOAA's published gauge metadata, and the flood marks compare with these numbers
+    // (the v1.25.6 contract rounds the *reading*, never the threshold).
     const publishedLevels: string[] = [];
     for (const [key, label] of FLOOD_LEVEL_LABELS) {
       const levelStage = publishedThreshold(cat, key, 'stage');
       const levelFlow = showFlowLevels ? publishedThreshold(cat, key, 'flow') : undefined;
       const values = [
-        ...(levelStage === undefined ? [] : [`${levelStage.toFixed(1)} ${stageUnits}`]),
+        ...(levelStage === undefined ? [] : [`${thresholdStageText(levelStage)} ${stageUnits}`]),
         ...(levelFlow === undefined ? [] : [`${levelFlow} ${thresholdUnitText(gauge.flood.flowUnits)}`])
       ];
       if (values.length > 0) {

@@ -1,8 +1,9 @@
 /**
- * US river crests whose height or flow was not recorded, through `handleGetRiverConditions`.
+ * US river crests whose height or flow was not recorded, and flood stages with two decimals, through
+ * `handleGetRiverConditions`.
  *
  * NWPS writes -1 and -0.999 for a crest height that is not on record, and -1 for a flow. The answer showed them as
- * `-1.00 ft` and `(-1 cfs)`. The rows are copied from NOAA's own bodies of December 2026 (G48), except where a test
+ * `-1.00 ft` and `(-1 cfs)`. A flood stage of 7.45 ft was printed as 7.5 ft. The rows are copied from NOAA's own bodies of December 2026 (G48), except where a test
  * says that they are made up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,5 +128,51 @@ describe('a height of 0 or below that is a height (made up, no crest on record h
   it('a current reading of -1 ft is a reading, as at the tide gauge CCHF1', async () => {
     const text = await answer(gaugeWith({ categories: { action: none } }, { primary: -1, secondary: -999 }));
     expect(section(text, 'Current Conditions')).toContain('**River Stage:** -1.00 ft');
+  });
+});
+
+describe("a flood stage with NOAA's own decimals", () => {
+  const VALID = '2026-12-27T06:00:00Z';
+  /** A forecast series of one made-up point. */
+  const forecastOf = (primary: number, primaryUnits: string, secondary: number, secondaryUnits: string): NWPSStageFlowResponse => ({
+    forecast: {
+      primaryUnits,
+      secondaryUnits,
+      data: [{ validTime: VALID, generatedTime: '2026-12-27T00:00:00Z', primary, secondary }]
+    }
+  }) as NWPSStageFlowResponse;
+
+  it('SSWU1, which sends flow first: all three levels, and the mark of a point that has a stage only', async () => {
+    const gauge = gaugeWith(
+      {
+        categories: {
+          major: { stage: 7.45, flow: 2786 },
+          moderate: { stage: 7.15, flow: 2596 },
+          minor: { stage: 6.84, flow: 2404 },
+          action: { stage: -9999, flow: 2000 }
+        }
+      },
+      { primary: 0.076, primaryUnit: 'kcfs', secondary: 1.2, secondaryUnit: 'ft' }
+    );
+    const text = await answer(gauge, 'full', forecastOf(-999, 'kcfs', 7.46, 'ft'));
+    expect(section(text, 'Flood Stages')).toContain(
+      '**Action Stage:** 2000 cfs\n**Minor Flood:** 6.84 ft / 2404 cfs\n' +
+        '**Moderate Flood:** 7.15 ft / 2596 cfs\n**Major Flood:** 7.45 ft / 2786 cfs\n'
+    );
+    expect(text).toContain(':** 7.46 ft 🔴🔴 MAJOR\n');
+  });
+
+  it('BMTW1, a tide gauge: 2.37 ft is over the minor level that is printed', async () => {
+    const gauge = gaugeWith({
+      categories: { major: { stage: 3.7, flow: -9999 }, moderate: { stage: 3, flow: -9999 }, minor: { stage: 2.36, flow: -9999 }, action: none }
+    });
+    const text = await answer(gauge, 'full', forecastOf(2.37, 'ft', -999, 'kcfs'));
+    expect(section(text, 'Flood Stages')).toBe('**Minor Flood:** 2.36 ft\n**Moderate Flood:** 3.0 ft\n**Major Flood:** 3.7 ft');
+    expect(text).toContain(':** 2.37 ft 🟠 MINOR\n');
+  });
+
+  it('keeps one decimal where that is the number', async () => {
+    const text = await answer(gaugeWith({ categories: { action: { stage: 9.1, flow: -9999 }, minor: { stage: 17, flow: -9999 } } }));
+    expect(section(text, 'Flood Stages')).toContain('**Action Stage:** 9.1 ft\n**Minor Flood:** 17.0 ft\n');
   });
 });
