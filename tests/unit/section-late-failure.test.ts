@@ -18,6 +18,7 @@ import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { fetchSmokeForecast } from '../../src/handlers/smokeSection.js';
 import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
+import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
 import { logger } from '../../src/utils/logger.js';
@@ -70,7 +71,13 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
   ['rip current', 'Rip current section', 'NOAA', 1, read =>
     buildRipCurrentBlock({ getPointData: read } as never, 26.7153, -80.0364, 'us', 'America/New_York')],
   ['swedish stations', 'Swedish station section', 'SMHI', 2, read =>
-    buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)]
+    buildSmhiSection({ getStations: read } as never, undefined, 59.3293, 18.0686, '2026-12-01', '2026-12-10', 'se', prefs)],
+  // Its wait starts with the elevation, after the read has started, so the fake must fail a turn later.
+  ['measured stations', 'Measured station section', 'GeoSphere', 1, async read => {
+    const source = { getReadingsNear: () => Promise.resolve().then(read) };
+    const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source }, undefined, 48.21, 16.37, 'at');
+    return (await finish?.(171)) === null ? '' : 'in hand';
+  }]
 ];
 
 describe.each(SECTIONS)('%s', (_name, label, service, files, build) => {

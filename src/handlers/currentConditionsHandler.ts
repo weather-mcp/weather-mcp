@@ -17,6 +17,7 @@ import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
 import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
 import { buildSwobSection, type SwobReadingsSource } from './swobSection.js';
+import { measuredNearbyText, startMeasuredNearby, type MeasuredSources } from './measuredNearbySection.js';
 import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -216,7 +217,8 @@ export async function handleGetCurrentConditions(
   snotelService?: SnowpackSource,
   neaService?: SingaporeReadingsSource,
   nominatimService?: NominatimService,
-  swobService?: SwobReadingsSource
+  swobService?: SwobReadingsSource,
+  measuredSources?: MeasuredSources
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -294,6 +296,17 @@ export async function handleGetCurrentConditions(
   const swobPromise = swobService
     ? buildSwobSection(swobService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
+
+  // The measured Nordic and Austrian readings start here on the same terms, but only where
+  // Open-Meteo can answer: the choice of a station needs the elevation in its answer. A METAR
+  // report has none, and `noaa` has no coverage there, so neither sends a request.
+  const finishMeasured = measuredSources && requestedSource !== 'metar' && requestedSource !== 'noaa'
+    ? startMeasuredNearby(measuredSources, nominatimService, latitude, longitude, resolved.country_code)
+    : undefined;
+  let elevationM: unknown;
+  const onElevation = (value: unknown): void => {
+    elevationM = value;
+  };
 
   let output: string;
   try {
@@ -376,7 +389,8 @@ export async function handleGetCurrentConditions(
             prefs,
             acisService,
             droughtPromise,
-            resolved.country_code
+            resolved.country_code,
+            onElevation
           ),
           productFailure ? NOAA_CURRENT_FAILURE_NOTE : NOAA_FALLBACK_NOTE
         );
@@ -392,7 +406,8 @@ export async function handleGetCurrentConditions(
         prefs,
         acisService,
         droughtPromise,
-        resolved.country_code
+        resolved.country_code,
+        onElevation
       );
     }
   } catch (error) {
@@ -404,6 +419,10 @@ export async function handleGetCurrentConditions(
     const errorBanner = bannerPromise ? await bannerPromise : '';
     throw carryCriticalAlertBannerOnError(error, errorBanner ? errorBanner + formatLocationLine(resolved) : '');
   }
+
+  // The wait for the measured reading starts with the main answer, and not after the
+  // sections below, which have waits of their own. It never rejects.
+  const measuredPromise = finishMeasured?.(elevationM);
 
   // The flag check gated the fetch at the start (before any await), so an
   // absent flag adds no latency to the no-op path. The banner is prepended
@@ -429,6 +448,13 @@ export async function handleGetCurrentConditions(
   const swob = swobPromise ? await swobPromise : '';
   if (swob) {
     output += `\n${swob}\n`;
+  }
+
+  // Last, so that the age is tested against the clock after every wait (G385).
+  const measuredInHand = measuredPromise ? await measuredPromise : null;
+  const measured = measuredNearbyText(measuredInHand, prefs, Date.now());
+  if (measured) {
+    output += `\n${measured}\n`;
   }
 
   return prependCriticalAlertBanner(prependLocationLine({
@@ -1724,7 +1750,9 @@ async function formatOpenMeteoCurrentConditions(
   prefs: UnitPreferences,
   acisService?: AcisService,
   droughtLine?: Promise<string>,
-  countryCode?: string
+  countryCode?: string,
+  /** Called once with the elevation of the answer, unchecked. */
+  onElevation?: (elevationM: unknown) => void
 ): Promise<string> {
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -1736,6 +1764,7 @@ async function formatOpenMeteoCurrentConditions(
     prefs,
     includeFireWeather
   );
+  onElevation?.(response.elevation);
   // getCurrentConditions rejects responses without a `current` block.
   const current = response.current!;
   // The clock of the place, also when this Node does not know the zone name.

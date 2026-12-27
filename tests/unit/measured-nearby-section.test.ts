@@ -1,0 +1,319 @@
+/**
+ * The measured station section (`src/handlers/measuredNearbySection.ts`): routing, the wait that starts with
+ * the elevation, the country test, the second choice at the append site and the failure posture. Plain fakes
+ * stand in for the three services and for `NominatimService`; no axios. The readings are made by hand, with
+ * the values of the recorded answers of 2026-12-27.
+ */
+
+import { setImmediate as realHop } from 'node:timers/promises';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest';
+import {
+  measuredNearbyText,
+  startMeasuredNearby,
+  type MeasuredInHand
+} from '../../src/handlers/measuredNearbySection.js';
+import { METRIC_PREFERENCES } from '../../src/config/units.js';
+import type { MeasuredProvider, StationReading } from '../../src/types/measuredStation.js';
+import { logger } from '../../src/utils/logger.js';
+import { markLogged } from '../../src/utils/loggedFailure.js';
+import { nominatimWithMock } from '../helpers/nominatimFakes.js';
+
+const NOW = Date.parse('2026-12-27T02:07:00Z');
+const TWO = Date.parse('2026-12-27T02:00:00Z');
+const MINUTE = 60_000;
+
+const KALS: StationReading = {
+  stationId: '11200',
+  name: 'KALS',
+  latitude: 47.0047,
+  longitude: 12.6464,
+  elevationM: 1352,
+  observedAtMs: TWO,
+  temperatureC: -1.6,
+  humidityPct: 74
+};
+const SONNBLICK: StationReading = {
+  stationId: '11343',
+  name: 'SONNBLICK - AUTOM.',
+  latitude: 47.0542,
+  longitude: 12.9575,
+  elevationM: 3109,
+  observedAtMs: TWO,
+  temperatureC: -2.4
+};
+const NUUK: StationReading = {
+  stationId: '04250',
+  name: 'Nuuk',
+  latitude: 64.1833,
+  longitude: -51.7308,
+  elevationM: 79.65,
+  observedAtMs: TWO,
+  temperatureC: -6.48,
+  precipitation: { mm: 0, periodMinutes: 60, endMs: TWO }
+};
+
+interface Place {
+  latitude: number;
+  longitude: number;
+  elevationM: number;
+}
+const HEILIGENBLUT: Place = { latitude: 47.04, longitude: 12.84, elevationM: 1288 };
+const NUUK_PLACE: Place = { latitude: 64.18, longitude: -51.69, elevationM: 20 };
+
+type Read = Mock<(latitude: number, longitude: number) => Promise<StationReading[]>>;
+type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
+
+function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
+  const one = (): { getReadingsNear: Read } => ({ getReadingsNear: vi.fn(read) });
+  return { fmi: one(), dmi: one(), geosphere: one() };
+}
+const calls = (sources: Fakes): Record<MeasuredProvider, number> => ({
+  fmi: sources.fmi.getReadingsNear.mock.calls.length,
+  dmi: sources.dmi.getReadingsNear.mock.calls.length,
+  geosphere: sources.geosphere.getReadingsNear.mock.calls.length
+});
+
+let warn: MockInstance;
+let info: MockInstance;
+const own = (spy: MockInstance): unknown[][] => spy.mock.calls.filter((call) => String(call[0]).startsWith('Measured'));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+  vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const country = (code: string | null): ReturnType<typeof nominatimWithMock> => nominatimWithMock(async () => code);
+
+/** Start and finish in a row; the place's elevation unless another is given. */
+async function build(
+  sources: Fakes,
+  nominatim: ReturnType<typeof nominatimWithMock>,
+  place: Place,
+  code?: string,
+  elevation: unknown = place.elevationM
+): Promise<MeasuredInHand | null | undefined> {
+  return startMeasuredNearby(sources, nominatim.service, place.latitude, place.longitude, code)?.(elevation);
+}
+const text = (inHand: MeasuredInHand | null | undefined, nowMs = NOW): string =>
+  measuredNearbyText(inHand ?? null, METRIC_PREFERENCES, nowMs);
+
+describe('routing', () => {
+  it('Heiligenblut shows Kals and not the summit, after one lookup', async () => {
+    const sources = sourcesWith(async () => [SONNBLICK, KALS]);
+    const nominatim = country('at');
+    const section = text(await build(sources, nominatim, HEILIGENBLUT));
+    expect(section).toMatch(/^## Measured nearby \(GeoSphere Austria\)\n\n- \*\*Station:\*\* KALS, 15\.\d km/);
+    expect(section).not.toMatch(/\n$/);
+    expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 1 });
+    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[47.04, 12.84]]);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['gl', undefined],
+    ['dk', undefined],
+    [null, 'GL'],
+    [null, 'dk']
+  ])('Nuuk: a lookup of %s or a supplied %s shows it', async (looked, supplied) => {
+    const nominatim = country(looked);
+    const sources = sourcesWith(async () => [NUUK]);
+    expect(text(await build(sources, nominatim, NUUK_PLACE, supplied))).toContain('**Station:** Nuuk');
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(supplied === undefined ? 1 : 0);
+    expect(calls(sources)).toEqual({ fmi: 0, dmi: 1, geosphere: 0 });
+  });
+
+  it.each(['fi', 'ax'])('Mariehamn shows the station with the country %s', async (code) => {
+    const reading = { ...KALS, name: 'Maarianhamina', latitude: 60.1, longitude: 19.94, elevationM: 5 };
+    const sources = sourcesWith(async () => [reading]);
+    const place = { latitude: 60.0973, longitude: 19.9348, elevationM: 10 };
+    expect(text(await build(sources, country(code), place))).toContain('(Finnish Meteorological Institute)');
+    expect(calls(sources)).toEqual({ fmi: 1, dmi: 0, geosphere: 0 });
+  });
+
+  it('Kilpisjärvi has the clock of Finland, not that of Norway beside it', async () => {
+    const village = { ...KALS, name: 'Kilpisjärvi kyläkeskus', latitude: 69.05, longitude: 20.79, elevationM: 480 };
+    const inHand = await build(sourcesWith(async () => [village]), country('fi'), { latitude: 69.045, longitude: 20.79, elevationM: 480 });
+    expect(text(inHand)).toContain('**Observed:** Dec 27, 2026, 04:00 GMT+2 (7 minutes ago)');
+  });
+
+  it.each([
+    ['Stockholm, outside every box', 59.3293, 18.0686, undefined],
+    ['Malmö with its own country', 55.605, 13.0038, 'SE'],
+    ['Munich with its own country', 48.137, 11.575, 'de']
+  ])('%s: no request, no lookup, no timer and no line', (_name, latitude, longitude, code) => {
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const sources = sourcesWith(async () => [KALS]);
+    const nominatim = country('at');
+    expect(startMeasuredNearby(sources, nominatim.service, latitude, longitude, code)).toBeUndefined();
+    expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0 });
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(timer).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it.each(['se', 'us', null])('Malmö as a bare point: one request, one lookup of %s, no section', async (code) => {
+    const reading = { ...NUUK, latitude: 55.614, longitude: 12.6455, elevationM: 5 };
+    const sources = sourcesWith(async () => [reading]);
+    const nominatim = country(code);
+    expect(await build(sources, nominatim, { latitude: 55.605, longitude: 13.0038, elevationM: 10 })).toBeNull();
+    expect(calls(sources).dmi).toBe(1);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, null, NaN, '1288', Infinity])('an elevation of %s: no section, no lookup, no wait', async (elevation) => {
+    const nominatim = country('at');
+    const finish = startMeasuredNearby(sourcesWith(() => new Promise(() => undefined)), nominatim.service, 47.04, 12.84, undefined);
+    expect(await finish?.(elevation)).toBeNull();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('the Grossglockner: no station at its height, so no lookup', async () => {
+    const nominatim = country('at');
+    const place = { latitude: 47.0742, longitude: 12.6939, elevationM: 3700 };
+    expect(await build(sourcesWith(async () => [KALS, SONNBLICK]), nominatim, place)).toBeNull();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+});
+
+describe('the clock at the append site (G385)', () => {
+  it('a reading that passes 60 minutes during the lookup is not printed', async () => {
+    const nominatim = nominatimWithMock(async () => {
+      vi.setSystemTime(TWO + 60 * MINUTE + 1);
+      return 'at';
+    });
+    const inHand = await build(sourcesWith(async () => [KALS]), nominatim, HEILIGENBLUT);
+    expect(inHand).not.toBeNull();
+    expect(text(inHand, TWO + 60 * MINUTE)).toContain('KALS');
+    expect(text(inHand, Date.now())).toBe('');
+  });
+
+  it('a fresher station takes its place, from the same readings', async () => {
+    const lienz = { ...KALS, stationId: '11204', name: 'LIENZ', latitude: 46.9, observedAtMs: TWO + 10 * MINUTE };
+    const sources = sourcesWith(async () => [KALS, lienz]);
+    vi.setSystemTime(TWO + 15 * MINUTE);
+    const inHand = await build(sources, country('at'), HEILIGENBLUT);
+    expect(text(inHand, TWO + 60 * MINUTE)).toContain('KALS');
+    expect(text(inHand, TWO + 61 * MINUTE)).toContain('LIENZ');
+    expect(calls(sources).geosphere).toBe(1);
+  });
+
+  it('an hourly amount that expires alone takes only its own line', async () => {
+    const reading: StationReading = { ...NUUK, precipitation: { mm: 0, periodMinutes: 60, endMs: TWO - 50 * MINUTE } };
+    const inHand = await build(sourcesWith(async () => [reading]), country('gl'), NUUK_PLACE);
+    expect(text(inHand, TWO + 10 * MINUTE)).toContain('Precipitation, hour to');
+    const later = text(inHand, TWO + 11 * MINUTE);
+    expect(later).toContain('**Temperature:** -6.5°C');
+    expect(later).not.toContain('Precipitation');
+  });
+});
+
+describe('failure', () => {
+  it('a failure nobody logged gives one warn with the class only', async () => {
+    const sources = sourcesWith(async () => {
+      throw new TypeError('https://example.invalid/?bbox=47.04');
+    });
+    expect(await build(sources, country('at'), HEILIGENBLUT)).toBeNull();
+    expect(warn.mock.calls).toEqual([
+      ['Measured station section omitted', { service: 'GeoSphere', reason: 'section', errorClass: 'TypeError' }]
+    ]);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a synchronous throw of the service does not leave the start', async () => {
+    const sources = sourcesWith(() => {
+      throw new Error('at once');
+    });
+    expect(await build(sources, country('at'), HEILIGENBLUT)).toBeNull();
+    expect(own(warn)).toHaveLength(1);
+  });
+
+  it('a failure that the service logged gives no second line', async () => {
+    const error = new Error('logged');
+    markLogged(error);
+    expect(await build(sourcesWith(() => Promise.reject(error)), country('at'), HEILIGENBLUT)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('a failed lookup ends it with the line of the resolver alone', async () => {
+    const nominatim = nominatimWithMock(async () => {
+      throw new Error('down');
+    });
+    expect(await build(sourcesWith(async () => [KALS]), nominatim, HEILIGENBLUT)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(own(warn)).toHaveLength(0);
+  });
+
+  it('a read that is started and never finished leaves no unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      startMeasuredNearby(sourcesWith(() => Promise.reject(new Error('late'))), undefined, 47.04, 12.84, 'at');
+      for (let i = 0; i < 5; i++) await realHop();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('a text that cannot be made is left out with one warn', () => {
+    const inHand = { ...HEILIGENBLUT, provider: 'geosphere', readings: null } as unknown as MeasuredInHand;
+    expect(text(inHand)).toBe('');
+    expect(own(warn)).toHaveLength(1);
+  });
+});
+
+describe('the wait', () => {
+  it('starts with the elevation, ends after 6 s, and an answer after it starts no lookup', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    let give!: (readings: StationReading[]) => void;
+    const nominatim = country('at');
+    const sources = sourcesWith(() => new Promise((resolve) => { give = resolve; }));
+    const finish = startMeasuredNearby(sources, nominatim.service, 47.04, 12.84, undefined);
+    // A slow main answer does not use the wait up.
+    await vi.advanceTimersByTimeAsync(20_000);
+    let done: MeasuredInHand | null | undefined;
+    const pending = finish?.(1288).then((value) => { done = value; });
+    await vi.advanceTimersByTimeAsync(5_999);
+    expect(done).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(done).toBeNull();
+    expect(info.mock.calls).toEqual([['Measured station section omitted: wait expired', { service: 'GeoSphere' }]]);
+    give([KALS]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('an answer that lands past the end, before the timer ran, starts no lookup (G293)', async () => {
+    let clock = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const nominatim = country('at');
+    const sources = sourcesWith(() => Promise.resolve().then(() => {
+      clock += 6_000;
+      return [KALS];
+    }));
+    expect(await build(sources, nominatim, HEILIGENBLUT)).toBeNull();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(own(info)).toHaveLength(1);
+  });
+});
+
+it('no log line holds a coordinate, a station or a URL', async () => {
+  const fail = sourcesWith(() => Promise.reject(new Error('47.04 KALS https://example.invalid')));
+  await build(fail, country('at'), HEILIGENBLUT);
+  await build(sourcesWith(async () => [KALS]), country('at'), HEILIGENBLUT);
+  const lines = JSON.stringify([...warn.mock.calls, ...info.mock.calls]);
+  expect(lines).toContain('Measured station section omitted');
+  expect(lines).not.toMatch(/47\.0|12\.8|KALS|11200|https?:/);
+});

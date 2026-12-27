@@ -64,6 +64,9 @@ import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
+import { FmiObservationsService } from '../services/fmiObservations.js';
+import { DmiObservationsService } from '../services/dmiObservations.js';
+import { GeosphereObservationsService } from '../services/geosphereObservations.js';
 import { SmokeForecastService } from '../services/smokeForecast.js';
 import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
@@ -327,6 +330,15 @@ const neaSingaporeService = new NeaSingaporeService();
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
 // The request sends a box around the 2 dp point.
 const ecccSwobService = new EcccSwobService();
+
+// Measured station readings of three national services (keyless, CC BY 4.0): passed to
+// get_current_conditions only (the Measured nearby section, on the Open-Meteo path), one provider for
+// each place.
+const measuredSources = {
+  fmi: new FmiObservationsService(),
+  dmi: new DmiObservationsService(),
+  geosphere: new GeosphereObservationsService()
+};
 // NOAA's smoke forecast (NWS image service, keyless, public domain): passed to get_air_quality only,
 // never to the summary. The request sends the 2 dp point.
 const smokeForecastService = new SmokeForecastService();
@@ -1224,7 +1236,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources)
             );
 
           case 'get_alerts':

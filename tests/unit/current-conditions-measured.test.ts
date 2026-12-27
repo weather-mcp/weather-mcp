@@ -1,0 +1,389 @@
+/**
+ * The `## Measured nearby (…)` section of `get_current_conditions` for Finland, Denmark, Greenland, the Faroe
+ * Islands and Austria, through `handleGetCurrentConditions` and through the real MCP dispatch.
+ *
+ * The section is appended once, last, as `\n${section}\n`, so every report must equal the report without
+ * the sources plus that exact suffix (G96). The sources are the 15th argument. Austria's readings are the
+ * recorded ones, read by the real parsers, so the clock is pinned to their moment (G67). Each call carries
+ * a `reverseCountry` fake: without one both sides would print nothing and match (G257).
+ */
+
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setImmediate as realHop } from 'node:timers/promises';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest';
+
+const geography = vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.WEATHER_DEFAULT_LOCATION = '';
+  process.env.CACHE_ENABLED = 'false';
+  return { everywhereIsUS: false };
+});
+// No box of the section meets the US boxes, so the NOAA fallback needs a made-up one.
+vi.mock('../../src/utils/geography.js', async (original) => {
+  const real = await original<typeof import('../../src/utils/geography.js')>();
+  return { ...real, isInUS: (lat: number, lon: number): boolean => geography.everywhereIsUS || real.isInUS(lat, lon) };
+});
+
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { createWeatherServer, clearServiceCaches } from '../../src/server/weatherServer.js';
+import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import type { SwobReadingsSource } from '../../src/handlers/swobSection.js';
+import { NOAAService } from '../../src/services/noaa.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { NominatimService } from '../../src/services/nominatim.js';
+import { FmiObservationsService } from '../../src/services/fmiObservations.js';
+import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { LocationStore } from '../../src/services/locationStore.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { MeasuredProvider, StationReading } from '../../src/types/measuredStation.js';
+import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { logger } from '../../src/utils/logger.js';
+import { joinStations } from '../../src/utils/measuredNearby.js';
+import { parseGeosphereRows, parseGeosphereStations } from '../../src/utils/geosphereObservations.js';
+import { nominatimWithMock } from '../helpers/nominatimFakes.js';
+
+const NOW = Date.parse('2026-12-27T02:07:00Z');
+const TWO = Date.parse('2026-12-27T02:00:00Z');
+
+const load = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../fixtures/geosphere-observations/${name}.json`, import.meta.url), 'utf8'));
+const AUSTRIA = joinStations(parseGeosphereRows(load('readings')), parseGeosphereStations(load('stations')), NOW);
+
+interface Point {
+  latitude: number;
+  longitude: number;
+}
+const VIENNA: Point = { latitude: 48.2085, longitude: 16.3721 };
+const HEILIGENBLUT: Point = { latitude: 47.04, longitude: 12.84 };
+/** In the Greenland box and in the Canadian one. */
+const QAANAAQ: Point = { latitude: 77.47, longitude: -69.23 };
+const QAANAAQ_READING: StationReading = {
+  stationId: '04205',
+  name: 'Mittarfik Qaanaaq',
+  latitude: 77.4867,
+  longitude: -69.3733,
+  elevationM: 16,
+  observedAtMs: TWO,
+  temperatureC: -20.4
+};
+
+const HEADING = '## Measured nearby (GeoSphere Austria)';
+const FOOTER = '*Data source: Open-Meteo (Global) — model-interpolated values, not station observations*\n';
+/** Kals as recorded: the whole text, once. */
+const KALS_METRIC = [
+  HEADING,
+  '',
+  '- **Station:** KALS, 15.2 km (9.4 mi) away, elevation 1,352 m (4,436 ft)',
+  '- **Observed:** Dec 27, 2026, 03:00 GMT+1 (7 minutes ago)',
+  '- **Temperature:** -1.6°C (29.1°F)',
+  '- **Humidity:** 74%',
+  '- **Wind:** 2 km/h from the ENE (10-minute average), gusting to 12 km/h',
+  '- **Precipitation, last 10 minutes:** 0.0 mm',
+  '',
+  "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+  '',
+  '*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+].join('\n');
+
+/** A mild model answer with an elevation. */
+function modelAnswer(elevation: unknown = 171): OpenMeteoForecastResponse {
+  return {
+    latitude: 48.2,
+    longitude: 16.4,
+    generationtime_ms: 0.1,
+    utc_offset_seconds: 3600,
+    timezone: 'Europe/Vienna',
+    timezone_abbreviation: 'GMT+1',
+    elevation,
+    current_units: { time: 'iso8601', interval: 'seconds', temperature_2m: '°C' },
+    current: {
+      time: '2026-12-27T03:00',
+      interval: 900,
+      temperature_2m: 3,
+      relative_humidity_2m: 80,
+      apparent_temperature: 1,
+      dew_point_2m: 0,
+      is_day: 0,
+      precipitation: 0,
+      weather_code: 3,
+      cloud_cover: 90,
+      pressure_msl: 1010,
+      wind_speed_10m: 5,
+      wind_direction_10m: 240,
+      wind_gusts_10m: 8
+    }
+  } as unknown as OpenMeteoForecastResponse;
+}
+
+type Read = Mock<(latitude: number, longitude: number) => Promise<StationReading[]>>;
+type Sources = Record<MeasuredProvider, { getReadingsNear: Read }>;
+function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA): Sources {
+  return {
+    fmi: { getReadingsNear: vi.fn(read) },
+    dmi: { getReadingsNear: vi.fn(read) },
+    geosphere: { getReadingsNear: vi.fn(read) }
+  };
+}
+const requests = (s: Sources): number =>
+  s.fmi.getReadingsNear.mock.calls.length + s.dmi.getReadingsNear.mock.calls.length + s.geosphere.getReadingsNear.mock.calls.length;
+
+interface Options {
+  sources?: Sources;
+  swob?: SwobReadingsSource;
+  model?: () => Promise<OpenMeteoForecastResponse>;
+  store?: LocationStore;
+  nominatim?: ReturnType<typeof nominatimWithMock>;
+}
+type Result = Awaited<ReturnType<typeof handleGetCurrentConditions>>;
+
+function run(args: object, options: Options = {}): Promise<Result> {
+  const refusal = async (): Promise<never> => {
+    throw new DataNotFoundError('NOAA', 'Unable to provide data for requested point');
+  };
+  return handleGetCurrentConditions(
+    { units: 'metric', ...args },
+    { getStations: refusal } as unknown as NOAAService,
+    {
+      getCurrentConditions: options.model ?? (async () => modelAnswer()),
+      getWeatherDescription: () => 'TESTWX'
+    } as unknown as OpenMeteoService,
+    { isAvailable: () => false } as unknown as NCEIService,
+    options.store ?? ({} as unknown as LocationStore),
+    {} as unknown as GeocodingService,
+    undefined,
+    { getMetarsInBoundingBox: async () => [] } as unknown as AviationWeatherService,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (options.nominatim ?? nominatimWithMock(async () => 'at')).service,
+    options.swob,
+    options.sources
+  );
+}
+const textOf = (result: Result): string => result.content.map((block) => block.text).join('\n');
+
+function saved(point: Point, countryCode: string): LocationStore {
+  const stamp = '2026-01-01T00:00:00.000Z';
+  const place = { name: 'Cabin', ...point, country_code: countryCode, saved_at: stamp, updated_at: stamp } as SavedLocation;
+  return { get: (alias: string) => (alias === 'cabin' ? place : undefined) } as unknown as LocationStore;
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i++) await realHop();
+}
+
+beforeEach(() => {
+  geography.everywhereIsUS = false;
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  for (const level of ['warn', 'info', 'debug', 'error'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => undefined);
+  }
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('where Open-Meteo answers', () => {
+  it.each(['auto', 'openmeteo', undefined])('Heiligenblut, source %s: the report, then the section', async (source) => {
+    const args = { ...HEILIGENBLUT, ...(source === undefined ? {} : { source }) };
+    const model = async (): Promise<OpenMeteoForecastResponse> => modelAnswer(1288);
+    const nominatim = nominatimWithMock(async () => 'at');
+    const without = textOf(await run(args, { model, nominatim }));
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    const sources = sourcesWith();
+    const result = await run(args, { model, sources, nominatim });
+    expect(without.endsWith(FOOTER)).toBe(true);
+    expect(textOf(result)).toBe(`${without}\n${KALS_METRIC}\n`);
+    expect(result).not.toHaveProperty('isError');
+    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[HEILIGENBLUT.latitude, HEILIGENBLUT.longitude]]);
+    expect(requests(sources)).toBe(1);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it('the fallback after a refusal of NOAA gives the elevation too', async () => {
+    geography.everywhereIsUS = true;
+    const without = textOf(await run(VIENNA));
+    const text = textOf(await run(VIENNA, { sources: sourcesWith() }));
+    expect(without).toContain('*NOAA does not cover this location; showing Open-Meteo model data instead.*');
+    expect(text.startsWith(`${without}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`)).toBe(true);
+  });
+
+  it.each([undefined, null, '171'])('an answer with the elevation %s: the same report and no lookup', async (elevation) => {
+    const model = async (): Promise<OpenMeteoForecastResponse> => ({ ...modelAnswer(), elevation }) as never;
+    const nominatim = nominatimWithMock(async () => 'at');
+    const sources = sourcesWith();
+    expect(await run(VIENNA, { model, sources, nominatim })).toEqual(await run(VIENNA, { model }));
+    expect(requests(sources)).toBe(1);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+});
+
+describe('where nothing is asked', () => {
+  it('metar and noaa make no request, and auto at the same point makes one', async () => {
+    const sources = sourcesWith();
+    const metar = await run({ ...VIENNA, source: 'metar' }, { sources });
+    expect(metar).toEqual(await run({ ...VIENNA, source: 'metar' }));
+    await expect(run({ ...VIENNA, source: 'noaa' }, { sources })).rejects.toBeInstanceOf(DataNotFoundError);
+    expect(requests(sources)).toBe(0);
+    await run({ ...VIENNA, source: 'auto' }, { sources });
+    expect(requests(sources)).toBe(1);
+  });
+
+  it('a saved place in Sweden, inside the Danish box: the same report and no request', async () => {
+    const store = saved({ latitude: 55.605, longitude: 13.0038 }, 'SE');
+    const sources = sourcesWith();
+    const nominatim = nominatimWithMock(async () => 'dk');
+    const args = { location_name: 'cabin' };
+    expect(await run(args, { store, sources, nominatim })).toEqual(await run(args, { store }));
+    expect(requests(sources)).toBe(0);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+
+  it('a saved place in Austria needs no lookup', async () => {
+    const nominatim = nominatimWithMock(async () => null);
+    const text = textOf(await run({ location_name: 'cabin' }, { store: saved(VIENNA, 'AT'), sources: sourcesWith(), nominatim }));
+    expect(text.startsWith('**Location:** cabin')).toBe(true);
+    expect(text).toContain(HEADING);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+
+  it('an unknown source is refused before any request', async () => {
+    const sources = sourcesWith();
+    await expect(run({ ...VIENNA, source: 'fmi' }, { sources })).rejects.toThrow('Invalid source');
+    expect(requests(sources)).toBe(0);
+  });
+});
+
+describe('the main report', () => {
+  it('fails at once while the stations are pending, and a late rejection is handled', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let fail!: (error: unknown) => void;
+      const sources = sourcesWith(() => new Promise((_resolve, reject) => { fail = reject; }));
+      const failure = new ServiceUnavailableError('OpenMeteo', 'Open-Meteo API is currently unavailable');
+      let seen: unknown;
+      void run(VIENNA, { sources, model: () => Promise.reject(failure) }).catch((error: unknown) => { seen = error; });
+      await settle();
+      expect(requests(sources)).toBe(1);
+      expect(seen).toBe(failure);
+      fail(new Error('late'));
+      await settle();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('is not held up: the station request starts beside it', async () => {
+    let answer!: (value: OpenMeteoForecastResponse) => void;
+    const sources = sourcesWith();
+    const pending = run(VIENNA, { sources, model: () => new Promise((resolve) => { answer = resolve; }) });
+    await settle();
+    expect(requests(sources)).toBe(1);
+    answer(modelAnswer());
+    expect(textOf(await pending)).toContain(HEADING);
+  });
+});
+
+describe('Qaanaaq, in two boxes', () => {
+  const pendingSwob: SwobReadingsSource = { getReadingsNear: () => new Promise(() => undefined) };
+  const model = async (): Promise<OpenMeteoForecastResponse> => modelAnswer(10);
+
+  it('both waits start with the main answer and end together (C7)', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    const sources = sourcesWith(() => new Promise(() => undefined));
+    let done = false;
+    const pending = run(QAANAAQ, { sources, swob: pendingSwob, model }).then(() => { done = true; });
+    await settle();
+    await vi.advanceTimersByTimeAsync(6_001);
+    await settle();
+    expect(done).toBe(true);
+    await pending;
+    const lines = vi.mocked(logger.info).mock.calls.map((call) => call[0]);
+    expect(lines).toContain('Canadian station section omitted: wait expired');
+    expect(lines).toContain('Measured station section omitted: wait expired');
+  });
+
+  it.each([
+    ['at 60 minutes', TWO + 3_600_000, true],
+    ['one millisecond later', TWO + 3_600_001, false]
+  ])('the age counts when the Canadian section has ended: %s', async (_name, clock, shown) => {
+    let release!: (rows: never[]) => void;
+    const swob: SwobReadingsSource = { getReadingsNear: () => new Promise((resolve) => { release = resolve; }) };
+    const nominatim = nominatimWithMock(async () => 'gl');
+    const pending = run(QAANAAQ, { sources: sourcesWith(async () => [QAANAAQ_READING]), swob, model, nominatim });
+    await settle();
+    // The station is in hand; only the Canadian section is still open.
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(clock);
+    release([]);
+    expect(textOf(await pending).includes('Mittarfik Qaanaaq')).toBe(shown);
+  });
+});
+
+describe('dispatch: get_current_conditions passes the sources, the summary never does', () => {
+  let tempDir: string;
+  let client: Client;
+  let spies: MockInstance[];
+
+  beforeEach(async () => {
+    clearServiceCaches();
+    tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-measured-'));
+    vi.spyOn(OpenMeteoService.prototype, 'getCurrentConditions').mockImplementation(async () => modelAnswer());
+    vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('at');
+    spies = [
+      vi.spyOn(FmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(DmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(GeosphereObservationsService.prototype, 'getReadingsNear').mockResolvedValue(AUSTRIA)
+    ];
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createWeatherServer({ locationStore: new LocationStore(join(tempDir, 'locations.json')) });
+    await server.connect(serverTransport);
+    client = new Client({ name: 'measured-dispatch-test', version: '0.0.0' });
+    await client.connect(clientTransport);
+  });
+  afterEach(async () => {
+    await client.close();
+    clearServiceCaches();
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  async function call(name: string, args: Record<string, unknown>): Promise<string> {
+    const result = await client.callTool({ name, arguments: args });
+    expect(result).not.toHaveProperty('isError');
+    return (result.content as Array<{ text: string }>).map((block) => block.text).join('\n');
+  }
+  const counts = (): number[] => spies.map((spy) => spy.mock.calls.length);
+
+  it('each place asks its own provider', async () => {
+    const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });
+    expect(text).toContain(`${FOOTER}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`);
+    expect(counts()).toEqual([0, 0, 1]);
+    await call('get_current_conditions', { latitude: 60.17, longitude: 24.94 });
+    expect(counts()).toEqual([1, 0, 1]);
+    await call('get_current_conditions', { latitude: 62.01, longitude: -6.77 });
+    expect(counts()).toEqual([1, 1, 1]);
+    // Nothing reached the offline guard.
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('get_weather_summary shows Vienna without the section and asks nobody', async () => {
+    const summary = await call('get_weather_summary', { ...VIENNA, include: ['current'] });
+    expect(summary).toContain(FOOTER.trimEnd());
+    expect(summary).not.toContain('## Measured nearby');
+    expect(counts()).toEqual([0, 0, 0]);
+  });
+});
