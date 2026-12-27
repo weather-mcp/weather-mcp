@@ -39,6 +39,7 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { firstHourNotOver, hoursOnPlaceClock, type PlaceHours } from '../utils/answerClock.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
+import { singleLineText } from '../utils/upstreamText.js';
 import { clockZoneOfAnswer, formatWallClockDateTime } from '../utils/timezone.js';
 import { isReadable } from '../utils/unfinishedDay.js';
 import { resolveUnitPreferences } from '../utils/unitPreferences.js';
@@ -197,6 +198,23 @@ function finiteCamsPollen(
     (species): species is { label: string; value: number } =>
       typeof species.value === 'number' && Number.isFinite(species.value)
   );
+}
+
+/**
+ * The line for the part of PM10 that comes from wildfires, or '' when the CAMS model for Europe gives none to show:
+ * no value, no unit, more than the PM10 above it, or an amount that prints as 0. No line says nothing about smoke,
+ * and no text may say that this tool checks for it.
+ */
+function wildfireSmokeLine(data: OpenMeteoAirQualityResponse): string {
+  // Read as unknown: the wire type is a declaration, not a check.
+  const smoke: unknown = data.current?.pm10_wildfires;
+  const pm10: unknown = data.current?.pm10;
+  const units = singleLineText(data.current_units?.pm10_wildfires);
+  if (typeof smoke !== 'number' || !Number.isFinite(smoke) || typeof pm10 !== 'number' || !Number.isFinite(pm10)) return '';
+  if (units === undefined || smoke > pm10) return '';
+  // The printed number decides, so that the line can never read 0.00.
+  if (!(parseFloat(formatPollutantConcentration(smoke, undefined)) > 0)) return '';
+  return `**Wildfire smoke in this PM10:** ${formatPollutantConcentration(smoke, units)} (CAMS model for Europe, not a measurement)\n`;
 }
 
 /**
@@ -542,6 +560,9 @@ function formatAirQuality(
       const concentration = formatPollutantConcentration(pollutant.value, pollutant.units);
 
       output += `**${info.name}:** ${concentration}\n`;
+      if (pollutant.key === 'pm10') {
+        output += wildfireSmokeLine(data);
+      }
     }
   }
 

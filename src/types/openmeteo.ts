@@ -368,6 +368,8 @@ export interface OpenMeteoAirQualityCurrentData {
   ozone?: number | null;
   aerosol_optical_depth?: number | null;
   dust?: number | null;
+  /** The part of PM10 that comes from wildfires. CAMS model for Europe, asked for in its box only. */
+  pm10_wildfires?: number | null;
   uv_index?: number | null;
   uv_index_clear_sky?: number | null;
   ammonia?: number | null;
@@ -443,6 +445,7 @@ export interface OpenMeteoAirQualityCurrentUnits {
   ozone?: string;
   aerosol_optical_depth?: string;
   dust?: string;
+  pm10_wildfires?: string;
   uv_index?: string;
   uv_index_clear_sky?: string;
   ammonia?: string;
