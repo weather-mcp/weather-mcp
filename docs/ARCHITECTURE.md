@@ -320,6 +320,7 @@ src/
 │   ├── composite.ts         # PNG stitch/blend/marker/encode; satellite coverage test by alpha around the marker; outline visibility past the marker's clear zone (ΔRGB) (pure)
 │   ├── webMercator.ts       # Web-Mercator tile index + clamp latitude, shared by RainViewer and GIBS tile URLs (pure)
 │   ├── airQuality.ts / marine.ts / snow.ts / distance.ts
+│   ├── pollenForecast.ts    # The pollen peak of one forecast day from the hourly CAMS series (Europe, six species) and the one note below the forecast: a day has a peak only when all six have a value at every row up to 11 PM, never from a part of a day; rows are read by index (G215); unwired (pure)
 │   ├── geohash.ts           # Lightning subscription tiles: every tile that overlaps the search circle (never chosen by tile centre), the finest precision within 16 tiles, and never a cut set, because coverage wins over the budget; the 10,000-tile safety limit of `computeGeohashTiles` warns (securityEvent)
 │   ├── tides.ts             # CO-OPS index parse, the shared station-index refusal (error key, empty list, count mismatch;
 │   │                        #   applied by the service before cache), skipped index rows counted (`dropped`), an incomplete

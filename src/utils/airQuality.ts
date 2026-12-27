@@ -314,3 +314,12 @@ export function aqiScaleNeedsCountry(latitude: number, longitude: number): boole
 export function primaryAqiIsUsForCountry(countryCode: string | null | undefined): boolean {
   return countryCode?.toLowerCase() !== 'ca';
 }
+
+/**
+ * True for a point where Open-Meteo may have values of the CAMS model for Europe: the model's grid (30.05 to
+ * 71.95° N, 24.95° W to 44.95° E) plus half a degree, because the nearest cell can answer for a point just outside.
+ * Edges are inclusive. A request filter only, never a claim in a text (G53): a point inside can have no value.
+ */
+export function isInCamsEuropeBox(latitude: number, longitude: number): boolean {
+  return latitude >= 29.5 && latitude <= 72.5 && longitude >= -25.5 && longitude <= 45.5;
+}
