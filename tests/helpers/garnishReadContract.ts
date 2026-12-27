@@ -26,6 +26,8 @@ export interface GarnishRead<S> {
   /** Which client of the service this read uses, in the order that the service builds them. */
   client: number;
   maxBytes: number;
+  /** The request cap in milliseconds. Default 5 seconds. */
+  timeoutMs?: number;
   accept: string;
   /** Bodies that must be refused, by name. The empty body is always among them. */
   unusable: Array<[string, () => unknown]>;
@@ -70,13 +72,13 @@ export function describeGarnishRead<S>(mockGet: Mock, mockCreate: Mock, read: Ga
       vi.restoreAllMocks();
     });
 
-    it('bounds its client: the byte limit both ways, no redirect, 5 seconds', () => {
+    it('bounds its client: the byte limit both ways, no redirect, the request cap', () => {
       read.make();
       const config = mockCreate.mock.calls[read.client]?.[0] as Record<string, unknown>;
       expect(config.maxContentLength).toBe(read.maxBytes);
       expect(config.maxBodyLength).toBe(read.maxBytes);
       expect(config.maxRedirects).toBe(0);
-      expect(config.timeout).toBe(5_000);
+      expect(config.timeout).toBe(read.timeoutMs ?? 5_000);
       expect((config.headers as Record<string, string>).Accept).toBe(read.accept);
     });
 

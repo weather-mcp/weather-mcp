@@ -206,7 +206,7 @@ describe('where Open-Meteo answers', () => {
     expect(without.endsWith(FOOTER)).toBe(true);
     expect(textOf(result)).toBe(`${without}\n${KALS_METRIC}\n`);
     expect(result).not.toHaveProperty('isError');
-    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[HEILIGENBLUT.latitude, HEILIGENBLUT.longitude]]);
+    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[HEILIGENBLUT.latitude, HEILIGENBLUT.longitude, expect.any(Function)]]);
     expect(requests(sources)).toBe(1);
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
   });

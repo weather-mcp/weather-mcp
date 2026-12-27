@@ -5,7 +5,8 @@
  *
  * Five requests in all, through the real services: one for FMI, two for DMI, two for GeoSphere. Each test
  * asserts what production parses and shows: the station that is chosen for a town is current and near the
- * town's height. No test retries. A test skips (reported skipped, with the reason as its note) only on the
+ * town's height. A GeoSphere request may take 30 s, and its two go one after the other, so that test can
+ * take a minute. No test retries. A test skips (reported skipped, with the reason as its note) only on the
  * service's own fixed transport messages. An unusable body and a 4xx other than 429 are rethrown (G9).
  */
 import { describe, it, expect, type TestContext } from 'vitest';
@@ -76,7 +77,7 @@ describe('Live measured station readings', () => {
     expectShown(joinStations(rows, stations, Date.now()), town);
   });
 
-  it('GeoSphere: Vienna has a current station in the national answer', { retry: 0 }, async (ctx) => {
+  it('GeoSphere: Vienna has a current station in the national answer', { retry: 0, timeout: 90_000 }, async (ctx) => {
     const town = { name: 'Vienna', latitude: 48.21, longitude: 16.37, elevationM: 171 };
     const settled = await Promise.allSettled([new GeosphereObservationsService().getReadingsNear()]);
     const [readings] = valuesOf<[StationReading[]]>(ctx, settled);

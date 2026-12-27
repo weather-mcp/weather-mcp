@@ -27,8 +27,9 @@
  *    short-circuits the lookup and step 1 already passed, so the code always carries the geography (G99). The
  *    resolver logs a failed lookup itself (G244). No lookup starts once the wait is over (G293).
  *
- * **The wait.** Steps 4 and 5 run under `runBoundedSection` with `MEASURED_SECTION_WAIT_MS`. A late answer is
- * still cached for the next call.
+ * **The wait.** Steps 4 and 5 run under `runBoundedSection` with `MEASURED_SECTION_WAIT_MS`. A request
+ * that is on its way then goes on, and its answer is cached for the next call. The reader gets `isOver`, so a
+ * late answer starts no further request; without an elevation nobody waits, so it is over at once.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a
  * failure nobody logged, with class and code only. No coordinate, station or URL in any log line.
@@ -105,20 +106,26 @@ export function startMeasuredNearby(
   // 2. A known country outside the provider's set sends nothing.
   if (provider === undefined || isCodeOutside(resolvedCountryCode, provider)) return undefined;
 
+  // Not over before the wait has started: a slow main answer does not stop the read.
+  let isOver = (): boolean => false;
   // The async frame turns a synchronous throw into a rejection.
-  const pending = (async () => sources[provider].getReadingsNear(latitude, longitude))();
+  const pending = (async () => sources[provider].getReadingsNear(latitude, longitude, () => isOver()))();
   // A main request that fails abandons this one, so its rejection is handled from the start.
   pending.catch(() => undefined);
 
   return async (elevationM) => {
     // 3. No elevation, no choice.
-    if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) return null;
+    if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
+      isOver = () => true;
+      return null;
+    }
 
     let inHand: MeasuredInHand | null = null;
     // The helper races texts, so readings in hand are a word that is never shown.
     const outcome = await runBoundedSection(
       MEASURED_SECTION_WAIT_MS,
       async (state) => {
+        isOver = () => state.isOver();
         const readings = await pending;
         // 4. Against the clock as it is now, after the answer. None: no country lookup.
         if (selectMeasuredReading(readings, latitude, longitude, elevationM, Date.now()) === null) return '';

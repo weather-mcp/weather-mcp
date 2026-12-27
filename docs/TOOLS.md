@@ -3490,8 +3490,10 @@ section and no request. For example, for Heiligenblut in Austria with
 - **When it is absent.** The section is left out with no message when no station
   passes the rules above, when the main report has no elevation, when a request or
   the country lookup fails, or when the section is not ready 6 seconds after the main
-  report. There is no retry. Its absence says nothing about the weather. When the
-  main report itself fails, the error answer carries no section. See
+  report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
+  later, up to 30 seconds after its request, is kept for the next call, so ask again
+  after half a minute. A missing section says nothing about the weather. When the main
+  report itself fails, the error answer carries no section. See
   [Error handling](ERROR_HANDLING.md).
 - **Not in `get_weather_summary`.** The summary's current-conditions section does
   not include it.

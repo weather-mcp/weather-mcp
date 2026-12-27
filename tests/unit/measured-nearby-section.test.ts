@@ -60,7 +60,7 @@ interface Place {
 const HEILIGENBLUT: Place = { latitude: 47.04, longitude: 12.84, elevationM: 1288 };
 const NUUK_PLACE: Place = { latitude: 64.18, longitude: -51.69, elevationM: 20 };
 
-type Read = Mock<(latitude: number, longitude: number) => Promise<StationReading[]>>;
+type Read = Mock<(latitude: number, longitude: number, isOver?: () => boolean) => Promise<StationReading[]>>;
 type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
 
 function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
@@ -111,7 +111,7 @@ describe('routing', () => {
     expect(section).toMatch(/^## Measured nearby \(GeoSphere Austria\)\n\n- \*\*Station:\*\* KALS, 15\.\d km/);
     expect(section).not.toMatch(/\n$/);
     expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 1 });
-    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[47.04, 12.84]]);
+    expect(sources.geosphere.getReadingsNear.mock.calls).toEqual([[47.04, 12.84, expect.any(Function)]]);
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -169,8 +169,12 @@ describe('routing', () => {
 
   it.each([undefined, null, NaN, '1288', Infinity])('an elevation of %s: no section, no lookup, no wait', async (elevation) => {
     const nominatim = country('at');
-    const finish = startMeasuredNearby(sourcesWith(() => new Promise(() => undefined)), nominatim.service, 47.04, 12.84, undefined);
+    const sources = sourcesWith(() => new Promise(() => undefined));
+    const finish = startMeasuredNearby(sources, nominatim.service, 47.04, 12.84, undefined);
+    const isOver = sources.geosphere.getReadingsNear.mock.calls[0]?.[2];
+    expect(isOver?.()).toBe(false);
     expect(await finish?.(elevation)).toBeNull();
+    expect(isOver?.()).toBe(true);
     expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
   });
@@ -281,13 +285,17 @@ describe('the wait', () => {
     const finish = startMeasuredNearby(sources, nominatim.service, 47.04, 12.84, undefined);
     // A slow main answer does not use the wait up.
     await vi.advanceTimersByTimeAsync(20_000);
+    const isOver = sources.geosphere.getReadingsNear.mock.calls[0]?.[2];
+    expect(isOver?.()).toBe(false);
     let done: MeasuredInHand | null | undefined;
     const pending = finish?.(1288).then((value) => { done = value; });
     await vi.advanceTimersByTimeAsync(5_999);
     expect(done).toBeUndefined();
+    expect(isOver?.()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await pending;
     expect(done).toBeNull();
+    expect(isOver?.()).toBe(true);
     expect(info.mock.calls).toEqual([['Measured station section omitted: wait expired', { service: 'GeoSphere' }]]);
     give([KALS]);
     await vi.advanceTimersByTimeAsync(0);

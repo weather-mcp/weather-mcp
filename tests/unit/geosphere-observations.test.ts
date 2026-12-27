@@ -13,6 +13,8 @@ const { mockGet, mockCreate } = vi.hoisted(() => {
 });
 vi.mock('axios', () => ({ default: { create: mockCreate } }));
 
+import { measuredNearbyText, startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
+import { METRIC_PREFERENCES } from '../../src/config/units.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import type { StationReading } from '../../src/types/measuredStation.js';
 import {
@@ -24,6 +26,7 @@ import {
 } from '../../src/utils/geosphereObservations.js';
 import { joinStations, selectMeasuredReading } from '../../src/utils/measuredNearby.js';
 import { logger } from '../../src/utils/logger.js';
+import { nominatimWithMock } from '../helpers/nominatimFakes.js';
 import { describeGarnishRead } from '../helpers/garnishReadContract.js';
 
 const NOW = Date.parse('2026-12-27T02:07:00Z');
@@ -301,6 +304,7 @@ describeGarnishRead(mockGet, mockCreate, {
   body: readingsBody,
   client: 0,
   maxBytes: 2_097_152,
+  timeoutMs: 30_000,
   accept: 'application/json',
   unusable: [['an answer with no station', () => ({ ...readingsBody(), features: [] })]],
   secrets: SECRETS
@@ -316,6 +320,7 @@ describeGarnishRead(mockGet, mockCreate, {
   body: listBody,
   client: 1,
   maxBytes: 1_048_576,
+  timeoutMs: 30_000,
   accept: 'application/json',
   unusable: [['a list with no station', () => ({ stations: [] })]],
   secrets: SECRETS
@@ -380,5 +385,107 @@ describe('GeosphereObservationsService', () => {
     for (let i = 0; i < 4; i++) await expect(service.getReadingsNear()).rejects.toThrow('Austrian station readings');
     expect(mockGet).toHaveBeenCalledTimes(4);
     expect(await service.getStations()).toHaveLength(15);
+  });
+});
+
+describe('a slow answer, through the section', () => {
+  const LIST = '/metadata';
+  let listMs: number;
+  let rowsMs: number;
+  /** Both paths in the order in which they were asked for. */
+  const asked = (): string[] => mockGet.mock.calls.map(([url]) => (String(url).endsWith(LIST) ? 'list' : 'rows'));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    listMs = 0;
+    rowsMs = 0;
+    mockCreate.mockClear();
+    mockGet.mockReset();
+    // The answer after its delay, or the seam's timeout at the cap that the client was built with.
+    mockGet.mockImplementation((url: string) => {
+      const isList = url.endsWith(LIST);
+      const { timeout } = mockCreate.mock.calls[isList ? 1 : 0]?.[0] as { timeout: number };
+      const delay = isList ? listMs : rowsMs;
+      return new Promise((resolve, reject) => {
+        if (delay > timeout) setTimeout(() => reject(Object.assign(new Error('late'), { code: 'ECONNABORTED' })), timeout);
+        else setTimeout(() => resolve({ status: 200, data: isList ? listBody() : readingsBody() }), delay);
+      });
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** One call at Heiligenblut: its text, the time it took and the lookups of the country. */
+  function caller(service: GeosphereObservationsService): () => Promise<{ text: string; tookMs: number; lookups: number }> {
+    return async () => {
+      const nominatim = nominatimWithMock(async () => 'at');
+      const startedAt = Date.now();
+      const sources = { fmi: service, dmi: service, geosphere: service };
+      const inHand = await startMeasuredNearby(sources, nominatim.service, 47.04, 12.84, undefined)?.(1_288);
+      const tookMs = Date.now() - startedAt;
+      const text = measuredNearbyText(inHand ?? null, METRIC_PREFERENCES, Date.now());
+      return { text, tookMs, lookups: nominatim.reverseCountry.mock.calls.length };
+    };
+  }
+
+  it('readings after 22 s: the first call ends at 6 s without them, the second has them and sends nothing', async () => {
+    rowsMs = 22_000;
+    const call = caller(new GeosphereObservationsService());
+    const first = call();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await first).toEqual({ text: '', tookMs: 6_000, lookups: 0 });
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(asked()).toEqual(['list', 'rows']);
+
+    const second = call();
+    await vi.advanceTimersByTimeAsync(0);
+    const { text, tookMs, lookups } = await second;
+    expect(text).toContain('**Station:** KALS');
+    // The age is that of the second call.
+    expect(text).toContain('(7 minutes ago)');
+    expect({ tookMs, lookups }).toEqual({ tookMs: 0, lookups: 1 });
+    expect(asked()).toEqual(['list', 'rows']);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('a call that comes while the request is on its way joins it', async () => {
+    rowsMs = 10_000;
+    const call = caller(new GeosphereObservationsService());
+    const calls = Promise.all([call(), call()]);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect((await calls).map(({ text }) => text)).toEqual(['', '']);
+    const third = call();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await third).toMatchObject({ tookMs: 4_000, lookups: 1, text: expect.stringContaining('KALS') as string });
+    expect(asked()).toEqual(['list', 'rows']);
+  });
+
+  it('a station list after the wait starts no request for readings; the next call does', async () => {
+    listMs = 8_000;
+    const call = caller(new GeosphereObservationsService());
+    const first = call();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect((await first).text).toBe('');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(asked()).toEqual(['list']);
+    const second = call();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await second).text).toContain('KALS');
+    expect(asked()).toEqual(['list', 'rows']);
+  });
+
+  it('a request ends at 30 s, with one warn', async () => {
+    rowsMs = 31_000;
+    const first = caller(new GeosphereObservationsService())();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect((await first).text).toBe('');
+    expect(logger.warn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });

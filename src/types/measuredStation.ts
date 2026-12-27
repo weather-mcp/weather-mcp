@@ -51,5 +51,9 @@ export interface StationInfo {
 
 /** What the section asks of a reader. */
 export interface MeasuredReadingsSource {
-  getReadingsNear(latitude: number, longitude: number): Promise<StationReading[]>;
+  /**
+   * @param isOver True once the section has stopped waiting. A reader that sends one request after another
+   *   asks it before each later one, sends nothing more when it is true, and answers with `[]`.
+   */
+  getReadingsNear(latitude: number, longitude: number, isOver?: () => boolean): Promise<StationReading[]>;
 }

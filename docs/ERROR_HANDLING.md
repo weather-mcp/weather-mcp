@@ -499,14 +499,18 @@ The `## Measured nearby (…)` section on `get_current_conditions` for Finland (
 Denmark, Greenland and the Faroe Islands (DMI) and Austria (GeoSphere Austria) comes
 from one request to FMI, or from two requests to one of the others: the readings and
 the station list. The whole section is left out with no message when a request fails,
-takes longer than 5 seconds, or returns an answer that is too large or not usable.
+takes too long, or returns an answer that is too large or not usable. A request to FMI
+or DMI ends after 5 seconds, and one to GeoSphere Austria, which is slow at times, after
+30 seconds.
 The same happens when the country lookup fails, or when the section is not ready 6
-seconds after the main report. The first request starts beside the main report. None of
-these is an error result, and the main report is unaffected. The section is also absent,
-with no failure, when no station within 25 km has a temperature at most 60 minutes old,
-when none of them stands within 200 m of the point's elevation, or when the main report
-has no elevation. A missing section says nothing about the weather. When the main report
-itself fails, the error is the same as before and no reading is shown.
+seconds after the main report. The first request starts beside the main report. A
+request to GeoSphere Austria that is still on its way when the section is left out goes
+on, and its answer serves the next call. None of these is an error result, and the main
+report is unaffected. The section is also absent, with no failure, when no station
+within 25 km has a temperature at most 60 minutes old, when none of them stands within
+200 m of the point's elevation, or when the main report has no elevation. A missing
+section says nothing about the weather. When the main report itself fails, the error is
+the same as before and no reading is shown.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours; a failed answer is not cached, so the next call requests it again, until three
