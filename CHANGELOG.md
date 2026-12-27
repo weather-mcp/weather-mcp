@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.123.0] - 2026-12-27
+
 ### Added
 
 - **France: measured river levels and flow.** For a place in France, `get_river_conditions` now adds a section `## Measured River Gauges (France)` below the modelled answer, which does not change. It shows the nearest station with a recent reading on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`): the water level and the discharge, each with its age. At Paris it shows the Seine at Austerlitz. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, where a station has a reading from the last 6 hours. The data come from Hub'Eau, the French public water data service, under the Licence Ouverte.
@@ -5273,7 +5275,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...HEAD
+[1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
 [1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
 [1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
 [1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
