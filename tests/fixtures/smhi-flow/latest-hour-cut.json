@@ -1,0 +1,524 @@
+{
+ "updated": 1798390800000,
+ "parameter": {
+  "key": "2",
+  "name": "Vattenföring (15 min)",
+  "unit": "m³/s"
+ },
+ "period": {
+  "key": "latest-hour",
+  "from": 1798387201000,
+  "to": 1798390800000,
+  "summary": "Data från senaste timmen"
+ },
+ "link": [
+  {
+   "href": "https://opendata-download-hydroobs.smhi.se/api/version/1.0/parameter/2/station-set/all/period/latest-hour/data.json",
+   "rel": "data",
+   "type": "application/json"
+  },
+  {
+   "href": "https://opendata-download-hydroobs.smhi.se/api/version/1.0/parameter/2/station-set/all/period/latest-hour/data.xml",
+   "rel": "data",
+   "type": "application/xml"
+  },
+  {
+   "href": "https://opendata-download-hydroobs.smhi.se/api/version/1.0/parameter/2/station-set/all/period/latest-hour/data.csv",
+   "rel": "data",
+   "type": "text/plain"
+  },
+  {
+   "href": "https://opendata-download-hydroobs.smhi.se/api/version/1.0/parameter/2/station-set/all/period/latest-hour.atom",
+   "rel": "period",
+   "type": "application/atom+xml"
+  },
+  {
+   "href": "https://opendata-catalog.smhi.se/md/ae7f2051-7693-4cc6-8528-de1b6a592cef",
+   "rel": "iso19139",
+   "type": "application/vnd.iso.19139+xml"
+  },
+  {
+   "href": "https://opendata-catalog.smhi.se/md/545f7280-7d15-11ed-a51b-432755aaeed3",
+   "rel": "iso19139",
+   "type": "application/vnd.iso.19139+xml"
+  }
+ ],
+ "station": [
+  {
+   "id": 1697,
+   "key": "1697",
+   "name": "KÖPINGE",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 88,
+   "catchmentName": "HELGE Å",
+   "catchmentNumber": 88000,
+   "catchmentSize": 1.8,
+   "from": 94716900000,
+   "to": 1798391700000,
+   "latitude": 55.9454,
+   "longitude": 14.136,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 0.001,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 0.001,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 0.001,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 0.001,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2444,
+   "key": "2444",
+   "name": "COLLINS MÖLLA 2",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 87,
+   "catchmentName": "SKRÄBEÅN",
+   "catchmentNumber": 87000,
+   "catchmentSize": 1020.0,
+   "from": 682074900000,
+   "to": 1798391700000,
+   "latitude": 56.063,
+   "longitude": 14.4748,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 2.21,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 2.21,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 2.21,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 2.21,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2119,
+   "key": "2119",
+   "name": "KROKBRÄCKE",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 110111,
+   "catchmentName": "",
+   "catchmentNumber": 110111,
+   "catchmentSize": 8.4,
+   "from": 77631300000,
+   "to": 1798391700000,
+   "latitude": 58.6259,
+   "longitude": 11.3573,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 0.675,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 0.664,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 0.654,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 0.645,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2127,
+   "key": "2127",
+   "name": "BRÖDDEBACKEN",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 94,
+   "catchmentName": "RÅÅN",
+   "catchmentNumber": 94000,
+   "catchmentSize": 155.5,
+   "from": 106488900000,
+   "to": 1798391700000,
+   "latitude": 55.9954,
+   "longitude": 12.7983,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 2.59,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 2.59,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 2.58,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 2.58,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2365,
+   "key": "2365",
+   "name": "HÖRSNE",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 117,
+   "catchmentName": "GOTHEMSÅN",
+   "catchmentNumber": 117000,
+   "catchmentSize": 349.0,
+   "from": 455882400000,
+   "to": 1798391700000,
+   "latitude": 57.5586,
+   "longitude": 18.5991,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 4.33,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 4.33,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 4.33,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 4.33,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2143,
+   "key": "2143",
+   "name": "SPÅNGA NEDRE",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 88,
+   "catchmentName": "HELGE Å",
+   "catchmentNumber": 88000,
+   "catchmentSize": 852.66,
+   "from": 143806500000,
+   "to": 1798391700000,
+   "latitude": 56.1706,
+   "longitude": 14.0506,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 4.15,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 4.15,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 4.18,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 4.17,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2139,
+   "key": "2139",
+   "name": "KARLSLUND 2",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 61,
+   "catchmentName": "NORRSTRÖM",
+   "catchmentNumber": 61000,
+   "catchmentSize": 1293.2,
+   "from": 144940500000,
+   "to": 1798391700000,
+   "latitude": 59.2686,
+   "longitude": 15.1509,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 10.4,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 10.3,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 10.1,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 10.1,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2256,
+   "key": "2256",
+   "name": "NYMÖLLA",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 88,
+   "catchmentName": "HELGE Å",
+   "catchmentNumber": 88000,
+   "catchmentSize": 351.6,
+   "from": 302879700000,
+   "to": 1798391700000,
+   "latitude": 55.9422,
+   "longitude": 14.0926,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 1.76,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 1.76,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 1.77,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 1.77,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2292,
+   "key": "2292",
+   "name": "STRÖMSBORG",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 75,
+   "catchmentName": "ALSTERÅN",
+   "catchmentNumber": 75000,
+   "catchmentSize": 247.2,
+   "from": 341237700000,
+   "to": 1798391700000,
+   "latitude": 57.098,
+   "longitude": 15.6607,
+   "value": []
+  },
+  {
+   "id": 2291,
+   "key": "2291",
+   "name": "SOLNEN",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 73,
+   "catchmentName": "VIRÅN",
+   "catchmentNumber": 73000,
+   "catchmentSize": 8.1,
+   "from": 339372000000,
+   "to": 1798391700000,
+   "latitude": 57.5757,
+   "longitude": 15.9215,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 0.0,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 0.0,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 0.0,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 0.0,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2614,
+   "key": "2614",
+   "name": "HEBYLUND KVARNSJÖN",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": -9999,
+   "catchmentName": "NYKÖPINGSÅN",
+   "catchmentNumber": 65000,
+   "catchmentSize": 57.83215279,
+   "from": 1510146000000,
+   "to": 1798391700000,
+   "latitude": 58.9787,
+   "longitude": 16.3831,
+   "value": []
+  },
+  {
+   "id": 2506,
+   "key": "2506",
+   "name": "TORRBÖLE 2",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 3,
+   "catchmentName": "ÖREÄLVEN",
+   "catchmentNumber": 30000,
+   "catchmentSize": 2859.0,
+   "from": 1072820700000,
+   "to": 1798391700000,
+   "latitude": 63.7017,
+   "longitude": 19.6037,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 24.5,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 24.6,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 24.7,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 24.8,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2770,
+   "key": "2770",
+   "name": "KLINGGÅRDEN",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": -9999,
+   "catchmentName": "NORRSTRÖM",
+   "catchmentNumber": 61000,
+   "catchmentSize": 446.549,
+   "from": 1616930100000,
+   "to": 1798391700000,
+   "latitude": 59.1992,
+   "longitude": 15.2284,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 3.62,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 3.63,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 3.65,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 3.64,
+     "quality": "O"
+    }
+   ]
+  },
+  {
+   "id": 2525,
+   "key": "2525",
+   "name": "TORSEBRO ÖVRE",
+   "owner": "SMHI",
+   "measuringStations": "CORE",
+   "region": 88,
+   "catchmentName": "HELGE Å",
+   "catchmentNumber": 88000,
+   "catchmentSize": 3668.003465,
+   "from": 1262297700000,
+   "to": 1798390800000,
+   "latitude": 56.1109,
+   "longitude": 14.1323,
+   "value": [
+    {
+     "date": 1798388100000,
+     "value": 17.3,
+     "quality": "O"
+    },
+    {
+     "date": 1798389000000,
+     "value": 6.19,
+     "quality": "O"
+    },
+    {
+     "date": 1798389900000,
+     "value": 0.563,
+     "quality": "O"
+    },
+    {
+     "date": 1798390800000,
+     "value": 0.003,
+     "quality": "O"
+    }
+   ]
+  }
+ ]
+}
