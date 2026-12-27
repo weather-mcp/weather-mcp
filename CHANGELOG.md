@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.119.1] - 2026-12-26
+
 ### Fixed
 
 - **US river gauges that publish the flow first: stage and flow are no longer mixed up.** At about 1 % of the US gauges (122 of 13,049), NOAA sends the flow before the stage. `get_river_conditions` showed the flow of these gauges as a stage in feet, and the stage as a flow. The Green River near Auburn read `1.30 ft` and `58.60 kcfs`, and is at 58.6 ft with 1,300 cfs. Each number is now named by the unit that NOAA sends with it. A number whose unit cannot be read is shown without a name.
@@ -5226,7 +5228,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...HEAD
+[1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
 [1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0
 [1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0
 [1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0

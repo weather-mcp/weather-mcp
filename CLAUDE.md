@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.119.0 (Production Ready)
+- **Version:** 1.119.1 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -752,15 +752,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.119.0 — Production Ready ✅
-- **Test Coverage:** 33,093 tests, 100% pass rate
+- **Version:** 1.119.1 — Production Ready ✅
+- **Test Coverage:** 33,265 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.119.1:** US river gauges that send flow first show the right stage, flow and flood marks, and old readings say their age
 - **New in v1.119.0:** NVE's flood and landslide warnings for Norway when MeteoAlarm cannot be read, and safer reading of damaged warning files
 - **New in v1.118.0:** England's tidal levels, coastal gauges and lakes in get_river_conditions, and sunsets after midnight marked as next day
-- **New in v1.117.0:** Official landslide warnings for Norway from NVE, with no key, and a repaired area name in Greek warnings
 
 ## Useful References
 
@@ -784,7 +784,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-26 (v1.119.0)
+**Last Updated:** 2026-12-26 (v1.119.1)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
