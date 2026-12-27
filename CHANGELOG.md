@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.124.0] - 2026-12-27
+
 ### Added
 
 - **A measured reading from a nearby weather station in Finland, Denmark, Greenland, the Faroe Islands and Austria, with no key.** For a place there, `get_current_conditions` gave values from a weather model, or one airport's report if you asked for it. Below the model values it now adds what a real station measured: the temperature, and the humidity, wind and precipitation when the station has them. For example, `- **Station:** KALS, 15.2 km (9.4 mi) away, elevation 1,352 m (4,436 ft)` and `- **Temperature:** -0.8°C (30.6°F)`. The stations belong to the Finnish Meteorological Institute, the Danish Meteorological Institute and GeoSphere Austria.
@@ -5284,7 +5286,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...HEAD
+[1.124.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...v1.124.0
 [1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
 [1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
 [1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0

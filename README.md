@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-34%2C250%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-34%2C625%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -60,7 +60,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 34,250 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 34,625 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in. A bare place name (`London`) goes to Open-Meteo's geocoder as well as to the others, so that the answer can name other towns of that name; [SECURITY.md](SECURITY.md) lists what is sent where.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -131,7 +131,7 @@ All free, all public, no authentication required.
 | Topic | Main sources |
 |-------|--------------|
 | [Forecasts and history](./docs/DATA_SOURCES.md#worldwide-models-and-place-names) | NOAA, Open-Meteo, MET Norway |
-| [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss |
+| [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss, the Finnish and Danish Meteorological Institutes, GeoSphere Austria |
 | [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 27 more national feeds |
 | [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, IMOS/AODN, Open-Meteo |
 | [Wildfires](./docs/DATA_SOURCES.md#wildfires) | NIFC, NASA FIRMS, Copernicus EFFIS |
@@ -141,7 +141,7 @@ Every source, with its licence and the credit it asks for: **[docs/DATA_SOURCES.
 
 **Licences that ask for a credit:**
 
-- **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):** MET Norway (forecasts and warnings), MET Malaysia, SMHI, MeteoSwiss, IMOS / AODN, Copernicus EFFIS, GeoNames cities500 (time zones of border towns, simplified), and the warnings of PAGASA (Philippines), SMN-CONAGUA (Mexico), SMN (Argentina), IDEAM (Colombia), NCM (Saudi Arabia) and MetService (New Zealand).
+- **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):** MET Norway (forecasts and warnings), MET Malaysia, SMHI, MeteoSwiss, the Finnish Meteorological Institute, the Danish Meteorological Institute, GeoSphere Austria, IMOS / AODN, Copernicus EFFIS, GeoNames cities500 (time zones of border towns, simplified), and the warnings of PAGASA (Philippines), SMN-CONAGUA (Mexico), SMN (Argentina), IDEAM (Colombia), NCM (Saudi Arabia) and MetService (New Zealand).
 - **Environment and Climate Change Canada:** contains information licenced under the [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) of Environment and Climate Change Canada.
 - **Environment Agency (England):** [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - **Hub'Eau (France):** Licence Ouverte (Etalab).
@@ -280,7 +280,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 34,250 tests
+npm test && npm run test:live   # Run all 34,625 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
