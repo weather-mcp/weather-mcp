@@ -23,6 +23,7 @@ import {
   hasPlausibleValidTime,
   hasRealThreshold,
   isRealValue,
+  isUnreadableValidTime,
   pickTrendWindow,
   publishedThreshold,
   readingAge,
@@ -2099,6 +2100,21 @@ function readUsableStatus(status: GaugeStatus | undefined): NwpsReading | undefi
     : undefined;
 }
 
+/**
+ * True for a status with a real value and a time that names no moment. Its values are not shown, because nobody can
+ * say when they hold, but NOAA's flood category is.
+ */
+function hasUnreadableTime(status: GaugeStatus | undefined): status is GaugeStatus {
+  return status !== undefined && status !== null &&
+    (isRealValue(status.primary) || isRealValue(status.secondary)) && isUnreadableValidTime(status.validTime);
+}
+
+/** A category with no known time: its words and its mark stay, but it is not called current and never has a ✅. */
+function formatUndatedCategory(category: FloodCategoryDisplay): string {
+  const marker = category.marker === '✅' ? '⚪' : category.marker;
+  return `${marker} ${category.text}${category.published ? ' (it is not known for what time)' : ''}`;
+}
+
 /** One line per real value that has no name, because NOAA's unit for it cannot be read. */
 function formatUnnamedValues(label: string, reading: NwpsReading): string {
   return reading.unnamed
@@ -2187,6 +2203,15 @@ function formatGaugeDetails(
     const marker = oldAge !== null && observedCategory.marker === '✅' ? '⚪' : observedCategory.marker;
     const scope = oldAge !== null && observedCategory.published ? OLD_CATEGORY_SCOPE : '';
     output += `**Flood Category:** ${marker} ${observedCategory.text}${scope}\n\n`;
+  } else if (hasUnreadableTime(gauge.status.observed)) {
+    const observedCategory = describeFloodCategory(gauge.status.observed.floodCategory);
+    observedCategoryPublished = observedCategory.published;
+    output += `### Current Conditions\n`;
+    output += `*NOAA sent a reading with a time that this server cannot read, so its values are not shown.*\n`;
+    if (trend) {
+      output += `**Trend:** ${trend.text}\n`;
+    }
+    output += `**Flood Category:** ${formatUndatedCategory(observedCategory)}\n\n`;
   } else {
     output += `### Current Conditions\n`;
     output += `*No current observations available*\n`;
@@ -2279,6 +2304,12 @@ function formatGaugeDetails(
     const forecastCategory = describeFloodCategory(forecast.floodCategory);
     forecastCategoryPublished = forecastCategory.published;
     output += `**Forecasted Category:** ${forecastCategory.marker} ${forecastCategory.text}\n\n`;
+  } else if (hasUnreadableTime(gauge.status.forecast)) {
+    const forecastCategory = describeFloodCategory(gauge.status.forecast.floodCategory);
+    forecastCategoryPublished = forecastCategory.published;
+    output += `### Forecast\n`;
+    output += `*NOAA sent a forecast with a time that this server cannot read, so its values are not shown.*\n`;
+    output += `**Forecasted Category:** ${formatUndatedCategory(forecastCategory)}\n\n`;
   }
 
   // Multi-point NWPS forecast series (detail="full" only — see D4). Most gauges have
@@ -2333,7 +2364,8 @@ function formatGaugeDetails(
 /** One point of a forecast series, ready to print. */
 interface SeriesPoint {
   validTime: string;
-  time: number;
+  /** `null` when a time was sent that names no moment: the point is counted, never placed. */
+  time: number | null;
   /** The value or values, with the flood mark where there is one. */
   text: string;
   hasFlow: boolean;
@@ -2342,8 +2374,8 @@ interface SeriesPoint {
 }
 
 /**
- * Read one series point by the units of its series, with its flood level. `undefined` when it has no readable time,
- * or no value of the kind that the series sends. A flow-first point with no flow stays when it has a stage, because
+ * Read one series point by the units of its series, with its flood level. `undefined` when it has no time at all
+ * (absent, or the year-0001 placeholder) or no value of the kind that the series sends. A flow-first point with no flow stays when it has a stage, because
  * its flood mark comes from that stage.
  */
 function readForecastPoint(
@@ -2351,7 +2383,8 @@ function readForecastPoint(
   series: StageFlowSeries,
   flood: NWPSGauge['flood']
 ): SeriesPoint | undefined {
-  if (!hasPlausibleValidTime(point.validTime)) return undefined;
+  const isDated = hasPlausibleValidTime(point.validTime);
+  if (!isDated && !isUnreadableValidTime(point.validTime)) return undefined;
   const reading = readSeriesPoint(point, series);
   const { comparedAs, level } = deriveFloodLevel(reading, flood);
   const stageText = reading.stageFt === undefined ? undefined : `${reading.stageFt.toFixed(2)} ft`;
@@ -2368,7 +2401,7 @@ function readForecastPoint(
   if (value === undefined) return undefined;
 
   const mark = level === null ? '' : ` ${describeFloodCategory(level).marker} ${level.toUpperCase()}`;
-  return { validTime: point.validTime, time: Date.parse(point.validTime), text: `${value}${mark}`, hasFlow: flowText !== undefined, comparedAs, level };
+  return { validTime: point.validTime, time: isDated ? Date.parse(point.validTime) : null, text: `${value}${mark}`, hasFlow: flowText !== undefined, comparedAs, level };
 }
 
 /**
@@ -2389,17 +2422,37 @@ function formatNoMarksNote(points: SeriesPoint[], flood: NWPSGauge['flood'], cat
 /** How high a level is, for the choice of the highest one. */
 const FLOOD_LEVEL_RANK: Readonly<Record<FloodLevel, number>> = { action: 1, minor: 2, moderate: 3, major: 4 };
 
+const levelRank = (point: SeriesPoint): number => (point.level === null ? 0 : FLOOD_LEVEL_RANK[point.level]);
+
+/** A series point that can be placed in time. */
+type DatedPoint = SeriesPoint & { time: number };
+
+/**
+ * The line that stands for the points whose time cannot be read. They can lie ahead, so the highest flood level
+ * among them is named, with no value and no time.
+ */
+function formatUndatedPointsNote(undated: SeriesPoint[]): string {
+  if (undated.length === 0) return '';
+  const one = undated.length === 1;
+  const count = one
+    ? '1 forecast point has a time that this server cannot read and is not listed.'
+    : `${undated.length} forecast points have a time that this server cannot read and are not listed.`;
+  const { level } = undated.reduce((highest, point) => (levelRank(point) > levelRank(highest) ? point : highest));
+  const mark = level === null ? '' : ` ${one ? 'Its level' : 'The highest level among them'}: ${describeFloodCategory(level).marker} ${level.toUpperCase()}.`;
+  return `*${count}${mark}*\n`;
+}
+
 /**
  * The line that stands for the points whose time has passed. They are not listed, because they are no forecast any
  * more, but none goes without a word: they are counted, and the highest flood level among them is named, the latest
  * one where two points share it.
  */
-function formatPassedPointsNote(passed: SeriesPoint[], timezone: string): string {
+function formatPassedPointsNote(passed: DatedPoint[], timezone: string): string {
   if (passed.length === 0) return '';
-  let highest: SeriesPoint | undefined;
+  let highest: DatedPoint | undefined;
   let highestRank = 0;
   for (const point of passed) {
-    const rank = point.level === null ? 0 : FLOOD_LEVEL_RANK[point.level];
+    const rank = levelRank(point);
     if (rank > highestRank || (rank > 0 && rank === highestRank && highest && point.time > highest.time)) {
       highest = point;
       highestRank = rank;
@@ -2430,14 +2483,16 @@ function formatForecastSeries(
   if (firstQuantity(series?.primaryUnits) === 'flow') {
     output += formatNoMarksNote(points, flood, categoryPrinted);
   }
-  const ahead = points.filter(point => point.time >= now);
+  const dated = points.filter((point): point is DatedPoint => point.time !== null);
+  const ahead = dated.filter(point => point.time >= now);
   for (const point of ahead.slice(0, FORECAST_SERIES_CAP)) {
     output += `- **${formatStamp(point.validTime, timezone)}:** ${point.text}\n`;
   }
   if (ahead.length > FORECAST_SERIES_CAP) {
     output += `*…${ahead.length - FORECAST_SERIES_CAP} more forecast points*\n`;
   }
-  output += formatPassedPointsNote(points.filter(point => point.time < now), timezone);
+  output += formatPassedPointsNote(dated.filter(point => point.time < now), timezone);
+  output += formatUndatedPointsNote(points.filter(point => point.time === null));
   return `${output}\n`;
 }
 

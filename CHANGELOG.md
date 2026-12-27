@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Flood levels that NOAA publishes as a flow are shown.** For such gauges the answer said that NOAA publishes no thresholds. The action, minor, moderate and major levels now have their flow, for example `**Action Stage:** 6000 cfs`, also at other gauges where NOAA publishes no level in feet.
 - **US river forecasts no longer list times that have passed.** The forecast series with `detail: "full"` could start with hours that were over. These points are now counted in one line, which also names the highest flood level among them. A single forecast whose time has passed says so.
 - **An old US gauge reading says how old it is.** A reading over 6 hours old now has its age and the words "This reading is old and does not show the river now". Its flood category stays, with the words "at the time of the reading; the state now is not known", and an old "no flooding" no longer has a ✅. One gauge showed a reading of 22 days ago under "Current Conditions".
+- **A US gauge reading or forecast whose time cannot be read is no longer shown as dated.** A date such as 30 February was printed as another day. The answer now says that the time cannot be read and leaves the values out. NOAA's flood category stays, with the words "it is not known for what time" and never with a ✅. Such points of a forecast series are counted, with the highest flood level among them. No such time was ever seen.
 
 ## [1.119.0] - 2026-12-26
 

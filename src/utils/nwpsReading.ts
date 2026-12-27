@@ -34,6 +34,18 @@ export function hasPlausibleValidTime(validTime: string | undefined): boolean {
   return parsed !== undefined && new Date(parsed).getUTCFullYear() >= 2000;
 }
 
+/**
+ * True when a time was sent and names no moment: a date that is not in the calendar, no zone, or other text. What
+ * carries it cannot be placed in time, but its flood level may not be dropped without a word. An absent time and a
+ * year before 2000 (the year-0001 placeholder) are NOAA's "nothing here" and give `false`.
+ */
+export function isUnreadableValidTime(validTime: unknown): boolean {
+  if (typeof validTime !== 'string') return validTime !== undefined && validTime !== null;
+  if (validTime.trim() === '' || capInstantMs(validTime) !== undefined) return false;
+  const year = /^\s*(\d{4})-/.exec(validTime);
+  return year === null || Number(year[1]) >= 2000;
+}
+
 /** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */
 const OLD_READING_MS = 6 * 3600_000;
 

@@ -363,7 +363,7 @@ describe('the trend stands on the line of its own quantity', () => {
 });
 
 describe('a reading whose time names no moment', () => {
-  it.each([['30 February', '2026-02-30T01:30:00Z'], ['the year-1 placeholder', '0001-01-01T00:00:00Z'], ['no zone', '2026-12-27T01:30:00']])(
+  it.each([['the year-1 placeholder', '0001-01-01T00:00:00Z'], ['an empty text', '']])(
     '%s: no reading, and no percentage of it',
     async (_label, validTime) => {
       const block = await gaugeBlock(made(status(4.5, 'ft', 2.35, 'kcfs', { validTime }), undefined, { categories: STAGES }, {
@@ -374,6 +374,41 @@ describe('a reading whose time names no moment', () => {
       expect(block).not.toContain('### Forecast Series');
     }
   );
+});
+
+describe('a time that was sent and cannot be read', () => {
+  const TIMES: Array<[string, string]> = [['30 February', '2026-02-30T01:30:00Z'], ['no zone', '2026-12-27T01:30:00'], ['a word', 'soon']];
+  const CATEGORIES: Array<[string, string]> = [
+    ['no_flooding', '⚪ NO FLOODING'], ['action', '🟡 ACTION'], ['minor', '🟠 MINOR'], ['moderate', '🔴 MODERATE'], ['major', '🔴🔴 MAJOR']
+  ];
+  const undated = CATEGORIES.map(([category, text]) => [category, `${text} (it is not known for what time)`] as const);
+  const cases = TIMES.flatMap(([label, time]) => [...undated, ['not_defined', '⚪ no category published'] as const].map(c => [label, c[0], time, c[1]] as const));
+
+  it.each(cases)('%s, %s: the category stays, and no value', async (_label, floodCategory, validTime, text) => {
+    const over = { validTime, floodCategory };
+    const block = await gaugeBlock(made(status(15.5, 'ft', 2.35, 'kcfs', over), status(26, 'ft', 9, 'kcfs', over), { categories: STAGES }));
+    expect(section(block, 'Current Conditions')).toBe(
+      `*NOAA sent a reading with a time that this server cannot read, so its values are not shown.*\n**Flood Category:** ${text}`
+    );
+    expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9.0 ft\n**Minor Flood:** 14.0 ft\n**Moderate Flood:** 20.0 ft\n**Major Flood:** 25.0 ft');
+    expect(section(block, 'Forecast')).toBe(
+      `*NOAA sent a forecast with a time that this server cannot read, so its values are not shown.*\n**Forecasted Category:** ${text}`
+    );
+  });
+
+  it('stays silent when the status has no value', async () => {
+    const empty = { validTime: '2026-02-30T01:30:00Z', floodCategory: 'obs_not_current' };
+    const block = await gaugeBlock(made(status(-999, '', -999, '', empty), status(-999, '', -999, '', empty), undefined));
+    expect(section(block, 'Current Conditions')).toBe('*No current observations available*');
+    expect(block).not.toContain('### Forecast');
+  });
+
+  it('keeps the trend of the series, which has times of its own', async () => {
+    const block = await gaugeBlock(made(status(4.5, 'ft', 2, 'kcfs', { validTime: 'soon' }), undefined, undefined, {
+      observed: series('ft', 'kcfs', ['2026-12-26T19:30:00Z', 4.1, 2], ['2026-12-27T01:30:00Z', 4.5, 2])
+    }));
+    expect(section(block, 'Current Conditions')).toContain('not shown.*\n**Trend:** ↗ rising (+0.4 ft / 6h)\n**Flood Category:** ⚪ NO FLOODING (');
+  });
 });
 
 describe('a stage-first gauge', () => {

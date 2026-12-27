@@ -12,6 +12,7 @@ import {
   hasPlausibleValidTime,
   hasRealThreshold,
   isRealValue,
+  isUnreadableValidTime,
   readingAge,
   readNwps,
   readSeriesPoint,
@@ -255,5 +256,17 @@ describe('readingAge', () => {
     [undefined, null]
   ])('of %s is %s', (validTime, age) => {
     expect(readingAge(validTime, now)).toBe(age);
+  });
+});
+
+describe('isUnreadableValidTime', () => {
+  it('is true for a time that was sent and names no moment', () => {
+    expect(['2026-02-30T01:30:00Z', '2026-12-27T01:30:00', '2026-12-27', 'soon', 2026].map(isUnreadableValidTime)).toEqual([true, true, true, true, true]);
+  });
+
+  it('is false for a moment, an absent time and the year-0001 placeholder', () => {
+    expect(['2026-12-27T01:30:00Z', '', undefined, null, '0001-01-01T00:00:00Z', '0001-01-01T00:00:00'].map(isUnreadableValidTime)).toEqual([
+      false, false, false, false, false, false
+    ]);
   });
 });

@@ -93,8 +93,8 @@ describe('points of the series that have passed', () => {
     expect(await rows('ft', [['2026-12-27T02:09:59Z', 5, 2]])).toBe('*1 forecast point whose time has passed is not listed.*');
   });
 
-  it('are not counted when they have no value or no readable time', async () => {
-    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, 2], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', 26, 2], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
+  it('are not counted when they have no value or no time at all', async () => {
+    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, 2], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', -999, 2], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
       '- **Dec 27, 2026, 1:00 AM:** 7.00 ft'
     );
   });
@@ -114,6 +114,24 @@ describe('points of the series that have passed', () => {
       onSeriesCall: () => vi.setSystemTime(new Date('2026-12-27T02:31:00Z'))
     });
     expect(text).toBe('- **Dec 27, 2026, 1:00 AM:** 7.00 ft\n*1 forecast point whose time has passed is not listed. Its level: Dec 26, 2026, 9:30 PM, 15.00 ft 🟠 MINOR.*');
+  });
+});
+
+describe('points whose time cannot be read', () => {
+  it('are counted, with the highest level among them and no value', async () => {
+    expect(await rows('ft', [
+      ['2026-02-30T00:00:00Z', 15, 2], ['soon', 26, 2], ['2026-12-28T00:00:00', 9.5, 2], ['2026-12-27T00:00:00Z', 6, 2], ['2026-12-27T06:00:00Z', 7, 2]
+    ])).toBe(
+      '- **Dec 27, 2026, 1:00 AM:** 7.00 ft\n*1 forecast point whose time has passed is not listed.*\n' +
+        '*3 forecast points have a time that this server cannot read and are not listed. The highest level among them: 🔴🔴 MAJOR.*'
+    );
+  });
+
+  it('have a section of their own when no other point is there', async () => {
+    expect(await rows('kcfs', [['2026-02-30T00:00:00Z', 15.4, 8]])).toBe(
+      '*1 forecast point has a time that this server cannot read and is not listed. Its level: 🟠 MINOR.*'
+    );
+    expect(await rows('ft', [['2026-12-28T00:00:00', 5, 2]])).toBe('*1 forecast point has a time that this server cannot read and is not listed.*');
   });
 });
 
