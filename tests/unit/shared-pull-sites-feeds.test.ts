@@ -35,6 +35,7 @@ import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast
 import { NhcService } from '../../src/services/nhc.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -316,6 +317,34 @@ const SITES: Site[] = [
     make: () => new MeteoSwissService(),
     call: s => (s as MeteoSwissService).getFile('BER', 'recent'),
     body: () => bytes('meteoswiss/ber-recent.csv')
+  },
+  {
+    name: 'dwd getStations',
+    message: 'German station list request timed out',
+    make: () => new DwdObservationsService(),
+    call: s => (s as DwdObservationsService).getStations(),
+    body: () => bytes('dwd-observations/stations.txt')
+  },
+  {
+    name: 'dwd getFile temperature',
+    message: 'German station temperatures request timed out',
+    make: () => new DwdObservationsService(),
+    call: s => (s as DwdObservationsService).getFile('temperature', '00433'),
+    body: () => bytes('dwd-observations/tu_00433.zip')
+  },
+  {
+    name: 'dwd getFile wind',
+    message: 'German station winds request timed out',
+    make: () => new DwdObservationsService(),
+    call: s => (s as DwdObservationsService).getFile('wind', '00433'),
+    body: () => bytes('dwd-observations/ff_00433.zip')
+  },
+  {
+    name: 'dwd getFile precipitation',
+    message: 'German station precipitation request timed out',
+    make: () => new DwdObservationsService(),
+    call: s => (s as DwdObservationsService).getFile('precipitation', '00433'),
+    body: () => bytes('dwd-observations/rr_00433.zip')
   },
   {
     name: 'smhi-current getValues temperature',

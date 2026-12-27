@@ -35,6 +35,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -562,7 +563,11 @@ describe('upstream response bounds on the real transport', () => {
     ['Swedish station winds', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('wind')],
     ['Swedish station wind directions', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('direction')],
     ['Swedish station humidities', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('humidity')],
-    ['Swedish station precipitation', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')]
+    ['Swedish station precipitation', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')],
+    ['German station list', 4_194_304, baseUrl => new DwdObservationsService({ baseUrl }).getStations()],
+    ['German station temperatures', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('temperature', '00433')],
+    ['German station winds', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
+    ['German station precipitation', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')]
   ];
 
   it.each(STATION_READS)('(measured stations) %s: a body one byte over the cap of %i is refused, once', async (label, cap, read) => {

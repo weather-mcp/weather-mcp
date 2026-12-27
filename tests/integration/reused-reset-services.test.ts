@@ -11,6 +11,7 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -142,7 +143,13 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['Swedish station humidities', 'the Swedish station readings service', () => fixture('smhi-current/6.json'),
     baseUrl => new SmhiCurrentService({ baseUrl }).getValues('humidity')],
   ['Swedish station precipitation', 'the Swedish station readings service', () => fixture('smhi-current/7.json'),
-    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')]
+    baseUrl => new SmhiCurrentService({ baseUrl }).getValues('precipitation')],
+  ['German station temperatures', 'the German station readings service', () => fixture('dwd-observations/tu_00433.zip'),
+    baseUrl => new DwdObservationsService({ baseUrl }).getFile('temperature', '00433')],
+  ['German station winds', 'the German station readings service', () => fixture('dwd-observations/ff_00433.zip'),
+    baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
+  ['German station precipitation', 'the German station readings service', () => fixture('dwd-observations/rr_00433.zip'),
+    baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {

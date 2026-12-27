@@ -1,7 +1,8 @@
 /**
- * A bounded reader for the one thing this server needs from a KMZ archive:
- * the text of its first KML entry. Built for NHC's forecast-cone KMZs, which
- * are one-entry zips (Deflate) of plain KML, 8–19 KB on the wire.
+ * A bounded reader for the one thing this server needs from a zip archive:
+ * the text of its first entry with a given suffix. Built for NHC's
+ * forecast-cone KMZs, which are one-entry zips (Deflate) of plain KML,
+ * 8–19 KB on the wire; DWD's station files (`.txt`, about 1 KB) use it too.
  *
  * Zero I/O, zero logging, no dependency: bytes in, a string (or a thrown,
  * fixed message) out. The only import is Node's built-in `zlib`; nothing is
@@ -22,7 +23,7 @@
  * - A header, a name, an extra field or a data block that runs past the end
  *   of the buffer is malformed.
  * - At most `KMZ_MAX_ENTRIES` headers are scanned; the first entry whose name
- *   ends `.kml` (any case) is read and every other entry is skipped by its
+ *   ends with the suffix (`.kml`, any case) is read and every other entry is skipped by its
  *   declared compressed size.
  * - The input is capped at `KMZ_MAX_COMPRESSED_BYTES` (the service's axios
  *   cap) and the inflated entry at `KMZ_MAX_INFLATED_BYTES`. The declared
@@ -73,6 +74,18 @@ const ZIP64_SENTINEL = 0xffffffff;
  *   `KMZ archive has no KML entry`.
  */
 export function readFirstKmlEntry(buf: Uint8Array): string {
+  return readFirstZipEntry(buf, '.kml');
+}
+
+/**
+ * Return the text of the first entry whose name ends with `suffix`, under the
+ * same rules and with the same four fixed messages, which name a KMZ whatever
+ * the archive is. A caller with another kind of archive catches them and
+ * throws its own text.
+ *
+ * @param suffix ASCII, lower case, with its dot, such as `.txt`.
+ */
+export function readFirstZipEntry(buf: Uint8Array, suffix: string): string {
   if (buf.length > KMZ_MAX_COMPRESSED_BYTES) {
     throw new Error(TOO_LARGE);
   }
@@ -123,7 +136,7 @@ export function readFirstKmlEntry(buf: Uint8Array): string {
       throw new Error(MALFORMED);
     }
 
-    if (isKmlName(buf.subarray(nameStart, nameStart + nameLength))) {
+    if (nameEndsWith(buf.subarray(nameStart, nameStart + nameLength), suffix)) {
       return readEntry(buf.subarray(dataStart, dataEnd), method, uncompressedSize);
     }
     offset = dataEnd;
@@ -132,18 +145,18 @@ export function readFirstKmlEntry(buf: Uint8Array): string {
   throw new Error(NO_KML);
 }
 
-/** True when the raw entry name ends `.kml`, compared case-insensitively. */
-function isKmlName(name: Uint8Array): boolean {
-  if (name.length < 4) {
+/** True when the raw entry name ends with `suffix`, compared case-insensitively. */
+function nameEndsWith(name: Uint8Array, suffix: string): boolean {
+  if (name.length < suffix.length) {
     return false;
   }
   // Only the ASCII suffix matters, so the name's own encoding (CP437 or
   // UTF-8, per bit 11) never needs decoding.
-  let suffix = '';
-  for (let i = name.length - 4; i < name.length; i++) {
-    suffix += String.fromCharCode(name[i] ?? 0);
+  let ending = '';
+  for (let i = name.length - suffix.length; i < name.length; i++) {
+    ending += String.fromCharCode(name[i] ?? 0);
   }
-  return suffix.toLowerCase() === '.kml';
+  return ending.toLowerCase() === suffix;
 }
 
 /** Decode one entry's data to text, enforcing the size rules. */

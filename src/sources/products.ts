@@ -487,6 +487,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'cpcDroughtOutlook.ts', state: 'none' },
   { file: 'cpcOutlook.ts', state: 'none' },
   { file: 'dmiObservations.ts', state: 'none' },
+  { file: 'dwdObservations.ts', state: 'none' },
   { file: 'eaRainfall.ts', state: 'none' },
   { file: 'ecccAqhi.ts', state: 'none' },
   { file: 'ecccCityForecast.ts', state: 'none' },

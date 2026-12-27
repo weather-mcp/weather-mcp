@@ -1,0 +1,34 @@
+Stations_id von_datum bis_datum Stationshoehe geoBreite geoLaenge Stationsname Bundesland Abgabe
+----------- --------- --------- ------------- --------- --------- ----------------------------------------- ---------- ------
+00091 20020820 20261223            304     50.7446    9.3450 Alsfeld-Eifa                             Hessen                                
+00102 20250409 20261227              0     53.8633    8.1275 Leuchtturm Alte Weser                    Niedersachsen                         
+00400 20030610 20261227             60     52.6310   13.5021 Berlin-Buch                              Berlin                                
+00420 20070628 20261227             61     52.5447   13.5598 Berlin-Marzahn                           Berlin                                
+00427 19911031 20261227             46     52.3805   13.5304 Berlin Brandenburg                       Brandenburg                           
+00433 19950531 20261227             48     52.4676   13.4020 Berlin-Tempelhof                         Berlin                                
+00445 20030528 20261226             85     51.8218   11.7110 Bernburg/Saale (Nord)                    Sachsen-Anhalt                        
+00850 20080813 20150630             39     52.5959   10.0296 Celle                                    Niedersachsen                         
+01103 20060823 20261227            592     48.1003   11.9872 Ebersberg-Halbing                        Bayern                                
+01255 20020626 20261226            226     49.1661    8.8483 Eppingen-Elsenz                          Baden-Württemberg                     
+01262 19920519 20261227            446     48.3477   11.8134 München-Flughafen                        Bayern                                
+01550 19910101 20261227            719     47.4830   11.0621 Garmisch-Partenkirchen                   Bayern                                
+02319 20050429 20261227            685     47.8823   11.6961 Holzkirchen                              Bayern                                
+02708 20060607 20261227            742     47.6652   11.0805 Kohlgrub, Bad (Rosshof)                  Bayern                                
+02907 19990201 20261227              7     54.7903    8.9514 Leck                                     Schleswig-Holstein                    
+02961 20180808 20260801              0     54.4996   10.2737 Leuchtturm Kiel                          Schleswig-Holstein                    
+03086 19960701 20261224             15     53.8025   10.6989 Lübeck-Blankensee                        Schleswig-Holstein                    
+03307 20080127 20261227            983     47.4814   11.2649 Mittenwald-Buckelwiesen                  Bayern                                
+03379 19970710 20261227            515     48.1632   11.5429 München-Stadt                            Bayern                                
+03591 20030605 20261226            350     50.6743    6.4240 Nideggen-Schmidt                         Nordrhein-Westfalen                   
+03987 19920816 20261227             81     52.3812   13.0622 Potsdam                                  Brandenburg                           
+04466 19910417 20261227             43     54.5275    9.5487 Schleswig                                Schleswig-Holstein                    
+04841 20040512 20261227             -0     53.6946    8.8735 Steinau, Kr. Cuxhaven                    Niedersachsen                         
+05347 20060927 20261213            236     51.5039    9.1118 Warburg                                  Nordrhein-Westfalen                   
+05404 19970101 20261227            477     48.4024   11.6946 Weihenstephan-Dürnast                    Bayern                                
+05792 19940731 20261227           2956     47.4210   10.9848 Zugspitze                                Bayern                                
+05839 19970709 20261227             -0     53.3881    7.2287 Emden                                    Niedersachsen                         
+06337 20040621 20261226             58     51.7663    7.5194 Lüdinghausen-Brochtrup                   Nordrhein-Westfalen                   
+06346 20041126 20261227            531     48.2070   11.2035 Maisach-Galgen                           Bayern                                
+07431 20070911 20261227            604     48.0130   11.5524 Oberhaching-Laufzorn                     Bayern                                
+19171 20200820 20261226             13     54.0039    9.8555 Hasenkrug-Hardebek                       Schleswig-Holstein                    
+20098 20250325 20261226           1019     48.5651    8.2284 Seebach (Nationalpark Schwarzwald)       Baden-Württemberg                     

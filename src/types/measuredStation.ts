@@ -54,6 +54,13 @@ export interface MeasuredReadingsSource {
   /**
    * @param isOver True once the section has stopped waiting. A reader that sends one request after another
    *   asks it before each later one, sends nothing more when it is true, and answers with `[]`.
+   * @param elevation The elevation of the main answer once that is there, unchecked, for a reader that must
+   *   choose a station before it asks for readings. A reader must not depend on it settling.
    */
-  getReadingsNear(latitude: number, longitude: number, isOver?: () => boolean): Promise<StationReading[]>;
+  getReadingsNear(
+    latitude: number,
+    longitude: number,
+    isOver?: () => boolean,
+    elevation?: Promise<unknown>
+  ): Promise<StationReading[]>;
 }
