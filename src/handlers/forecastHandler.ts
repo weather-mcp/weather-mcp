@@ -1400,13 +1400,13 @@ async function formatNOAAForecast(
   // disclosure line below reports that from the response rather than from a
   // constant. Only `isDaytime: true` counts as a day, so the line needs a day.
   // An entry that is no object is no period.
-  // The days are counted before the ended periods were left out: a day that is over was published
-  // too, and without it the line would say in the evening that NOAA publishes one day less.
-  const publishedPeriods = entries.filter(isPeriodObject);
+  // Days and hours are counted before the ended periods were left out: a day or hour that is over was
+  // published too, and without it the line would say that NOAA publishes less than it does.
+  const aheadPeriods = entries.filter(isPeriodObject);
   const countDays = (list: readonly unknown[]): number =>
     list.filter(entry => isPeriodObject(entry) && entry.isDaytime === true).length;
   const deliveredDays = countDays(published);
-  const deliveredHours = publishedPeriods.length;
+  const deliveredHours = published.filter(isPeriodObject).length;
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
   // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
@@ -1420,7 +1420,7 @@ async function formatNOAAForecast(
         latitude,
         longitude,
         timezone,
-        granularity === 'hourly' ? publishedPeriods.slice(0, days * 24) : periods,
+        granularity === 'hourly' ? aheadPeriods.slice(0, days * 24) : periods,
         prefs
       )
     : new Map<string, string>();
@@ -1528,9 +1528,11 @@ async function formatNOAAForecast(
     : 0;
   if (fullHours > periods.length) {
     // When the horizon line rendered, the cap note must not promise a full
-    // `days`-day hourly forecast NOAA never published.
-    const remedy = hourlyHorizonShort
-      ? `Use detail="full" for ${fullHours < deliveredHours ? `${fullHours} of the` : 'all'} ${deliveredHours} hours NOAA published.`
+    // `days`-day hourly forecast NOAA never published. After an hour turn `full` has
+    // fewer hours than NOAA published, so the note counts those still ahead.
+    const aheadHours = aheadPeriods.length;
+    const remedy = aheadHours < days * 24
+      ? `Use detail="full" for ${fullHours < aheadHours ? `${fullHours} of the` : 'all'} ${aheadHours} hours ${aheadHours < deliveredHours ? 'still ahead' : 'NOAA published'}.`
       : `Use detail="full" for the full ${days}-day hourly forecast.`;
     output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }
@@ -1551,11 +1553,11 @@ async function formatNOAAForecast(
 
   // An absent wind line writes nothing. When every period lacks one, NWS has most likely
   // changed the field, so say it once in the log, with no upstream text.
-  if (publishedPeriods.length > 0 && !publishedPeriods.some(period => hasText(period.windSpeed))) {
+  if (aheadPeriods.length > 0 && !aheadPeriods.some(period => hasText(period.windSpeed))) {
     logger.warn('NOAA forecast has no readable wind in any period', {
       service: 'NOAA',
       product: granularity,
-      periods: publishedPeriods.length,
+      periods: aheadPeriods.length,
       securityEvent: true
     });
   }

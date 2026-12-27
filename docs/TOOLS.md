@@ -155,7 +155,8 @@ says how many. When no day is left (`days: 1`), Open-Meteo is asked again.
 A NOAA forecast that is reused, for up to 2 hours, leaves out the hours or periods at its
 start that have ended. The one that is still running stays, and `days` and the row limits
 count from there. So a list of everything NOAA published can be up to 2 hours, or one
-period, shorter than NOAA sent it. When every period has ended, which points to a wrong
+period, shorter than NOAA sent it. The line on NOAA's own horizon gives what NOAA published, the ended
+hours included. When every period has ended, which points to a wrong
 clock on the server's computer, all of them are shown.
 
 **15-minute nowcast (`granularity: "minutely"`).**

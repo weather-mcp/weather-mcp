@@ -164,15 +164,36 @@ describe('a stored NOAA forecast starts at the running period', () => {
     expect(headings(text)[0]).toMatch(/^Dec 26, 2026, 10:00[\s\u202f]PM$/);
   });
 
-  it('2. hourly, seven days: the horizon and the cap note count what is still to come', async () => {
+  it('2. hourly, seven days: the horizon counts what NOAA published, the cap note what is still ahead', async () => {
     serve(hours(156));
     const noaa = service();
     at('2026-12-27T04:03:00Z');
     const full = await ask(noaa, { granularity: 'hourly', days: 7, detail: 'full' });
     expect(headings(full)).toHaveLength(154);
-    expect(full).toContain('*NOAA publishes 154 hours (about 6.4 days) of hourly forecast; showing 154 of the 168 hours requested.');
+    expect(full).toContain('*NOAA publishes 156 hours (about 6.5 days) of hourly forecast; showing 154 of the 168 hours requested.');
     const standard = await ask(noaa, { granularity: 'hourly', days: 7 });
-    expect(standard).toContain(`Use detail="full" for all ${headings(full).length} hours NOAA published.`);
+    expect(standard).toContain('*NOAA publishes 156 hours (about 6.5 days) of hourly forecast; showing 48 of the 168 hours requested.');
+    expect(standard).toContain('Use detail="full" for all 154 hours still ahead.*');
+    at('2026-12-27T02:08:00Z'); // no hour has ended
+    expect(await ask(noaa, { granularity: 'hourly', days: 7 })).toContain('Use detail="full" for all 156 hours NOAA published.*');
+  });
+
+  it('2c. an entry that `full` leaves out is named in the cap note after an hour turn too', async () => {
+    const list = hours(100);
+    list[60] = { number: 61 };
+    serve(list);
+    at('2026-12-27T04:03:00Z');
+    const noaa = service();
+    expect(headings(await ask(noaa, { granularity: 'hourly', days: 7, detail: 'full' }))).toHaveLength(97);
+    expect(await ask(noaa, { granularity: 'hourly', days: 7 })).toContain('Use detail="full" for 97 of the 98 hours still ahead.*');
+  });
+
+  it('2d. an hour that ended is not promised when NOAA published as many hours as were asked for', async () => {
+    serve(hours(72));
+    at('2026-12-27T04:03:00Z');
+    const text = await ask(service(), { granularity: 'hourly', days: 3 });
+    expect(text).not.toContain('NOAA publishes');
+    expect(text).toContain('Use detail="full" for all 70 hours still ahead.*');
   });
 
   it('2b. no cap note when `full` would list no more hours', async () => {
