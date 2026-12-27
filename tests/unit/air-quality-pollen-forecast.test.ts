@@ -68,7 +68,8 @@ describe('pollenDayPeak', () => {
     ['one species missing', { olive_pollen: undefined }],
     ['a series shorter than the times', { ragweed_pollen: withPeak(23, 5, 9) }],
     ['a negative value', { birch_pollen: withPeak(24, 5, -1, 3) }],
-    ['NaN', { birch_pollen: withPeak(24, 5, NaN, 3) }]
+    ['NaN', { birch_pollen: withPeak(24, 5, NaN, 3) }],
+    ['an amount too large to round', { birch_pollen: withPeak(24, 5, 1e308, 3) }]
   ])('not complete: %s', (_name, series) => {
     expect(pollenDayPeak({ ...day({ grass_pollen: withPeak(24, 5, 9) }), ...series }, range(24))).toBeNull();
   });

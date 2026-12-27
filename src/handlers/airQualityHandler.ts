@@ -202,7 +202,7 @@ function finiteCamsPollen(
 
 /**
  * The line for the part of PM10 that comes from wildfires, or '' when the CAMS model for Europe gives none to show:
- * no value, no unit, more than the PM10 above it, or an amount that prints as 0. No line says nothing about smoke,
+ * no value, no unit or another one than the PM10 above it, more than that PM10, or an amount that prints as 0. No line says nothing about smoke,
  * and no text may say that this tool checks for it.
  */
 function wildfireSmokeLine(data: OpenMeteoAirQualityResponse): string {
@@ -211,7 +211,8 @@ function wildfireSmokeLine(data: OpenMeteoAirQualityResponse): string {
   const pm10: unknown = data.current?.pm10;
   const units = singleLineText(data.current_units?.pm10_wildfires);
   if (typeof smoke !== 'number' || !Number.isFinite(smoke) || typeof pm10 !== 'number' || !Number.isFinite(pm10)) return '';
-  if (units === undefined || smoke > pm10) return '';
+  // Two amounts can be compared only in one unit.
+  if (units === undefined || units !== singleLineText(data.current_units?.pm10) || smoke > pm10) return '';
   // The printed number decides, so that the line can never read 0.00.
   if (!(parseFloat(formatPollutantConcentration(smoke, undefined)) > 0)) return '';
   return `**Wildfire smoke in this PM10:** ${formatPollutantConcentration(smoke, units)} (CAMS model for Europe, not a measurement)\n`;

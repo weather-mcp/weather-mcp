@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Europe: how much of the PM10 is wildfire smoke.** When the European air quality model (CAMS) finds smoke from wildfires in the PM10 at your point, `get_air_quality` now has a line for it directly below the PM10 line, for example `Wildfire smoke in this PM10: 81 μg/m³` of 96. The air quality section of `get_weather_summary` has it too. It is a model value for this hour and not a measurement. No line does not mean that there is no smoke. There is no new request and no key, and nothing changes outside Europe.
+- **Europe: how much of the PM10 is wildfire smoke.** When the European air quality model (CAMS) finds smoke from wildfires in the PM10 at your point, `get_air_quality` now has a line for it directly below the PM10 line, for example `Wildfire smoke in this PM10: 81 μg/m³` of 96. The air quality section of `get_weather_summary` has it too. It is a model value for this hour and not a measurement. No line does not mean that there is no smoke. There is no new request and no key, and nothing changes outside the area of that model, which also covers Turkey and the north of Africa.
 
 ## [1.119.0] - 2026-12-26
 

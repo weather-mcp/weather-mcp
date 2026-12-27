@@ -11,10 +11,10 @@ const NONE = {} as never;
 const OURENSE = { latitude: 42.34, longitude: -7.86 };
 const UNIT = 'μg/m³';
 
-function body(current: Record<string, unknown>, unit: unknown = UNIT) {
+function body(current: Record<string, unknown>, unit: unknown = UNIT, pm10Unit: unknown = UNIT) {
   return {
     ...OURENSE, elevation: 162, timezone: 'Europe/Madrid', utc_offset_seconds: 7200,
-    current_units: { pm10: UNIT, pm2_5: UNIT, ozone: UNIT, pm10_wildfires: unit },
+    current_units: { pm10: pm10Unit, pm2_5: UNIT, ozone: UNIT, pm10_wildfires: unit },
     current: { time: '2025-08-15T09:00', interval: 3600, european_aqi: 90, pm2_5: 74.5, pm10: 95.8, ozone: 60, ...current }
   };
 }
@@ -51,7 +51,7 @@ describe('the wildfire part of PM10', () => {
     expect(text).not.toMatch(/smoke|wildfire/i);
   });
 
-  it.each<[string, unknown]>([['null', null], ['absent', undefined], ['a string', '95.8']])('has no line when PM10 is %s', async (_name, pm10) => {
+  it.each<[string, unknown]>([['null', null], ['absent', undefined], ['a string', '95.8'], ['NaN', NaN], ['infinite', Infinity]])('has no line when PM10 is %s', async (_name, pm10) => {
     expect(await render(body({ pm10_wildfires: 0.7, pm10 }))).not.toMatch(/smoke|wildfire/i);
   });
 
@@ -61,8 +61,16 @@ describe('the wildfire part of PM10', () => {
     expect(await render(answer)).not.toMatch(/smoke|wildfire/i);
   });
 
+  it.each<[string, unknown, unknown, string]>([
+    ['smoke in another unit than PM10', 'mg/m³', UNIT, '96 μg/m³'], ['PM10 with no unit', UNIT, null, '96']
+  ])('has no line, and PM10 stays: %s', async (_name, unit, pm10Unit, amount) => {
+    const text = await render(body({ pm10_wildfires: 80.6 }, unit, pm10Unit));
+    expect(text).toContain(`**PM10 (Coarse Particulate Matter):** ${amount}\n`);
+    expect(text).not.toMatch(/smoke|wildfire/i);
+  });
+
   it('keeps a unit with a line break on one line', async () => {
-    expect(await render(body({ pm10_wildfires: 80.6 }, 'μg/m³\n# No smoke')))
+    expect(await render(body({ pm10_wildfires: 80.6 }, 'μg/m³\n# No smoke', 'μg/m³\n# No smoke')))
       .toContain('**Wildfire smoke in this PM10:** 81 μg/m³ # No smoke (CAMS model for Europe, not a measurement)\n');
   });
 

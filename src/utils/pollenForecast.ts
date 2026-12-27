@@ -7,7 +7,7 @@
  */
 
 import type { OpenMeteoAirQualityHourlyData } from '../types/openmeteo.js';
-import { finiteSampleAt } from './finiteSample.js';
+import { finiteOrNull, finiteSampleAt } from './finiteSample.js';
 
 /** The six species of the CAMS European model, in the order in which the current block shows them. */
 export const CAMS_POLLEN_SPECIES = [
@@ -49,7 +49,9 @@ export function pollenDayPeak(hourly: OpenMeteoAirQualityHourlyData, entries: re
       if (value === undefined || value < 0) return null;
       highest = Math.max(highest, value);
     }
-    const shown = Math.round(highest * 10) / 10;
+    // A huge but finite sample overflows here.
+    const shown = finiteOrNull(Math.round(highest * 10) / 10);
+    if (shown === null) return null;
     if (shown > 0) peaks.push({ label, shown });
   }
   // By the rounded value: two that print alike are a tie, and a tie keeps the order of the list.

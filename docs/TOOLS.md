@@ -1425,7 +1425,7 @@ Best for broad questions like "What's the weather like in Seattle?" or "Is it sa
 
 **Returns:**
 - A `# Weather Summary` header with the resolved location and the included sections
-- Each requested section's full output (current conditions, forecast, alerts, air quality, lightning), separated by rules. In Europe the air-quality section can have the line for wildfire smoke in the PM10 (see [get_air_quality](#8-get_air_quality))
+- Each requested section's full output (current conditions, forecast, alerts, air quality, lightning), separated by rules. In the area of the European air quality model, the air-quality section can have the line for wildfire smoke in the PM10 (see [get_air_quality](#8-get_air_quality))
 - A life-threatening alert banner above the `# Weather Summary` header, rendered once for the whole response rather than once per section, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 ### 6. search_location
@@ -1533,7 +1533,7 @@ The Google fallback fires only when *every* CAMS species comes back empty, so pa
 - **Wildfire smoke in this PM10:** 81 μg/m³ (CAMS model for Europe, not a measurement)
 ```
 
-It is the part of the PM10 above it that comes from wildfires, for the same hour. It is modelled for a grid cell of about 11 km, not measured, and it has no category and no advice. There is no parameter, no key and no extra request: the value comes with the main air-quality answer, and is asked for only for points in and around the model's area (about 30°N to 72°N, 25°W to 45°E). There is no smoke forecast for the next days.
+It is the part of the PM10 above it that comes from wildfires, for the same hour. It is modelled for a grid cell of about 11 km, not measured, and it has no category and no advice. There is no parameter, no key and no extra request: the value comes with the main air-quality answer, and is asked for only for points in and around the model's area (about 30°N to 72°N, 25°W to 45°E). That area is wider than Europe: it also covers Turkey, the north of Africa and part of the Middle East. There is no smoke forecast for the next days.
 
 The line appears only when the amount is above 0 as displayed and not more than the PM10. **A missing line does not mean that there is no smoke.** The model can miss a fire, and the line is also missing when the model has no value for the point. `get_weather_summary` shows the line in its air-quality section.
 
@@ -1630,7 +1630,7 @@ The section is garnish. **Its absence says nothing about the air, and it does no
 - Air Quality Index (AQI) with appropriate scale (US or European)
 - Health risk category and recommendations
 - Pollutant concentrations (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃)
-- In Europe: the part of the PM10 that comes from wildfire smoke, when the model gives an amount (no line does not mean no smoke)
+- In the area of the European model: the part of the PM10 that comes from wildfire smoke, when the model gives an amount (no line does not mean no smoke)
 - UV Index with sun protection guidance
 - Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
 - Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
