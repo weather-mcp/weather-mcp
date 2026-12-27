@@ -64,9 +64,9 @@ describe('snowLevelLine', () => {
     );
   });
 
-  it('is empty in warm rain: the lowest level more than 3,000 m above the point', () => {
-    expect(snowLevelLine({ lowM: 3100, highM: 4000 }, 100, METRIC)).toContain('3,100 to 4,000 m');
-    expect(snowLevelLine({ lowM: 3101, highM: 4000 }, 100, METRIC)).toBe('');
+  it('is empty in plain rain: the lowest level more than 1,000 m above the point', () => {
+    expect(snowLevelLine({ lowM: 1100, highM: 4000 }, 100, METRIC)).toContain('1,100 to 4,000 m');
+    expect(snowLevelLine({ lowM: 1101, highM: 4000 }, 100, METRIC)).toBe('');
   });
 
   it('is empty without a range or without the height of the point', () => {
@@ -79,7 +79,7 @@ describe('snowLevelLine', () => {
 
   it('has the note letter by letter', () => {
     expect(SNOW_LEVEL_NOTE).toBe(
-      '*Snow level is the lowest height at which NWS expects the precipitation to be snow; rain and snow can mix near it. A period with no snow level line can still have snow.*'
+      '*Snow level is the lowest height at which NWS expects the precipitation to be snow; rain and snow can mix near it. A range is how the level changes while it is wet, not a band where it snows. The forecast text of each period says what to expect at this point. A period with no snow level line can still have snow.*'
     );
   });
 });

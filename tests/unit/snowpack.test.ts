@@ -367,7 +367,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, copper, imperial)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.',
-        'Median peak 17.4 in around Apr 26. Snow usually gone by about Jun 3.'
+        'Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -376,7 +376,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, copper, metric)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (3,200 m, 11 km W) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.',
-        'Median peak 442 mm around Apr 26. Snow usually gone by about Jun 3.'
+        'Median peak 442 mm around Apr 26. Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -391,7 +391,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, above a median of 0 · snow depth 8 in.',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -401,7 +401,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 0.7 in on Nov 29, no median is published for this site · snow depth 8 in.',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -411,7 +411,7 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(COPPER, km, bearing, d, imperial)).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 2 in on Nov 27.',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
   });
@@ -422,7 +422,7 @@ describe('formatSnowpackSection', () => {
     expect(out).toBe(
       whole([
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in).',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
     expect(out).not.toContain('\n\n\n');
@@ -434,13 +434,13 @@ describe('formatSnowpackSection', () => {
     expect(formatSnowpackSection(near, 0.5, 0, d, imperial)).toBe(
       whole([
         '**Low Site SNOTEL** (850 ft, less than 1 mi N) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
     expect(formatSnowpackSection(near, 0.4, 90, d, metric)).toBe(
       whole([
         '**Low Site SNOTEL** (259 m, less than 1 km E) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.',
-        'Snow usually gone by about Jun 3.'
+        'Median date the snow is gone: around Jun 3.'
       ])
     );
   });

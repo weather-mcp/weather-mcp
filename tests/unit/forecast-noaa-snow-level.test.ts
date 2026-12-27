@@ -29,7 +29,7 @@ const LINE = '**Snow Level:**';
 const AMOUNT = '**Precipitation:**';
 const SOURCE = '*Data source: NOAA National Weather Service (US)*';
 const NOTE =
-  '*Snow level is the lowest height at which NWS expects the precipitation to be snow; rain and snow can mix near it. A period with no snow level line can still have snow.*';
+  '*Snow level is the lowest height at which NWS expects the precipitation to be snow; rain and snow can mix near it. A range is how the level changes while it is wet, not a band where it snows. The forecast text of each period says what to expect at this point. A period with no snow level line can still have snow.*';
 
 const zulu = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}+00:00`;
 const local = (ms: number): string => `${new Date(ms - 8 * HOUR).toISOString().slice(0, 19)}-08:00`;
@@ -179,7 +179,7 @@ describe('snow level in the NOAA daily forecast', () => {
   it.each<[string, Record<string, unknown>, ReturnType<typeof mm>]>([
     ['a dry forecast', { snowLevel: TAHOE_LEVELS }, mm([0, 24, 0])],
     ['an empty series', { snowLevel: { values: [] } }, WET_FIRST],
-    ['a level more than 3,000 m above the point', { snowLevel: metres([0, 12, 4899], [12, 12, 2400]) }, WET_FIRST],
+    ['a level more than 1,000 m above the point', { snowLevel: metres([0, 12, 2899], [12, 12, 2400]) }, WET_FIRST],
     ['a gap in the wet part', { snowLevel: metres([0, 5, 1463], [6, 6, 1463], [12, 12, 2400]) }, WET_FIRST],
     ['a series of zeros', { snowLevel: metres([0, 12, 0], [12, 12, 0]) }, WET_FIRST],
   ])('2. %s: the answer is the one without the series', async (_name, extra, quantitativePrecipitation) => {

@@ -408,7 +408,7 @@ export function formatSnowpackSection(
   }
   if (data.medianMeltout !== undefined) {
     const m = data.medianMeltout;
-    season.push(`Snow usually gone by about ${MONTHS[m.month - 1]} ${m.day}.`);
+    season.push(`Median date the snow is gone: around ${MONTHS[m.month - 1]} ${m.day}.`);
   }
   if (season.length > 0) lines.push(season.join(' '));
   lines.push(

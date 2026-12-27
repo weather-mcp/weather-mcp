@@ -9,13 +9,20 @@ import type { UnitPreferences } from '../config/units.js';
 import { GRIDPOINT_MAX_ENTRIES, isAllZero, parseValidTime } from './gridpointSeries.js';
 import { logger } from './logger.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
-import { FREEZING_LEVEL_MAX_ABOVE_GROUND_M } from './snowAndFreezingLevel.js';
 import { metersToFeet } from './units.js';
 
 /** Printed once under the data source line when at least one period has a snow level line. */
 export const SNOW_LEVEL_NOTE =
   '*Snow level is the lowest height at which NWS expects the precipitation to be snow; rain and snow can mix near it. ' +
+  'A range is how the level changes while it is wet, not a band where it snows. ' +
+  'The forecast text of each period says what to expect at this point. ' +
   'A period with no snow level line can still have snow.*';
+
+/**
+ * No line when the lowest level is higher than this above the point. Our limit: San Francisco had a line in
+ * 11 of 14 periods for plain rain.
+ */
+export const SNOW_LEVEL_MAX_ABOVE_POINT_M = 1000;
 
 // A height outside these limits is no snow level on this planet's surface.
 const LOWEST_LEVEL_M = -100;
@@ -156,7 +163,7 @@ export function wetSnowLevelRangesM(
 
 /**
  * `**Snow Level:** 4,800 to 6,100 ft above sea level (this point: 6,227 ft)`, with no line break, or ''
- * without a range, without the height of the point, or when the level stays far above the point (warm
+ * without a range, without the height of the point, or when the level stays far above the point (plain
  * rain). Levels are in steps of 100 ft or 50 m; the point's height is the one of the elevation line.
  */
 export function snowLevelLine(
@@ -167,7 +174,7 @@ export function snowLevelLine(
   if (!range || typeof pointM !== 'number' || !Number.isFinite(pointM)) {
     return '';
   }
-  if (Math.round(range.lowM - pointM) > FREEZING_LEVEL_MAX_ABOVE_GROUND_M) {
+  if (Math.round(range.lowM - pointM) > SNOW_LEVEL_MAX_ABOVE_POINT_M) {
     return '';
   }
   const metric = prefs.distance === 'km';

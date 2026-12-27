@@ -448,7 +448,7 @@ left out when the two requests together take more than 20 seconds: the answer
 waits no longer for it, the server logs one `info` line (and the usual warning if a
 request fails later), and an answer that still arrives is kept for the next call. A snow depth in an
 unknown unit drops only the depth, with its own warning. A missing or impossible
-date for when the snow is usually gone drops only that sentence, with no log line. The rest of the
+median date for the end of the snow drops only that sentence, with no log line. The rest of the
 response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.
 See [Mountain snowpack section](TOOLS.md#mountain-snowpack-section).
