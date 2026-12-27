@@ -2440,8 +2440,10 @@ async function handleNationalCapAlerts(
   const namesThisPlace = (warning: NationalCapWarning): boolean => namedAs !== undefined && warningNames(warning, namedAs);
   const nearBackToNaming = detail === 'summary' ? [] : nearOverLimit.filter(namesThisPlace);
   const nearRemainder = nearOverLimit.filter(warning => !nearBackToNaming.includes(warning));
+  // In the order of the feed before the sort, so that at a tie each keeps the place that it had without the margin.
+  const namingCandidates = new Set([...undrawn.filter(namesThisPlace), ...nearBackToNaming]);
   const joinedNaming = joinEqualWarnings(
-    [...undrawn.filter(namesThisPlace), ...nearBackToNaming].sort(compareBySeverityThenExpiry)
+    warnings.filter(warning => namingCandidates.has(warning)).sort(compareBySeverityThenExpiry)
   );
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
@@ -2705,11 +2707,13 @@ async function handleNationalCapAlerts(
           : undefined;
       // Counted over the blocks printed below, never over the remainder, whose times are not shown.
       const shown = [...shownMatched, ...shownCountryLevel, ...shownNaming, ...shownNear];
-      // A warning that names the place in its description keeps it at standard, whichever block it stands in.
+      // A warning that names the place in its description keeps it at standard in every block but the matched one,
+      // where it is over the point whatever its text says.
       const describes = (warning: NationalCapWarning): boolean =>
         showDescription ||
         shownNaming.includes(warning) ||
-        ((warning.polygonUnavailable === true || shownNear.includes(warning)) && namesThisPlace(warning));
+        (((warning.polygonUnavailable === true && !shownMatched.includes(warning)) || shownNear.includes(warning)) &&
+          namesThisPlace(warning));
       const corrected = shown.filter(warning => warning.issued !== undefined).length;
       if (corrected > 0) {
         output += correctedTimesLine(corrected, shown.length);

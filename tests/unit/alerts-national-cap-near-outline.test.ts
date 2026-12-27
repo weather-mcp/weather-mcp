@@ -322,6 +322,14 @@ describe('beside the other blocks', () => {
     expect(full).not.toContain('more warning');
   });
 
+  it('twenty-six: 25 blocks at full and a note on the last, all counted at summary', async () => {
+    const full = await ask('nz', POINT, near(26), 'full');
+    expect(full).toContain(manyNear(26));
+    expect(occurrences(full, NOTE)).toBe(25);
+    expect(full).toContain('*…and 1 more warning, mostly Severe.*\n\n---\n');
+    expect(await ask('nz', POINT, near(26), 'summary')).toContain('**Drawn within 5 km, not over your point:** Severe: 26\n');
+  });
+
   it('the most severe first', async () => {
     const text = await ask('nz', POINT, [
       { event: 'Rain', severity: 'Moderate', rings: [southOf(POINT, 1)] },
@@ -517,6 +525,47 @@ describe('Argentina', () => {
     expect(occurrences(lower, NOTE)).toBe(10);
     expect(lower).not.toContain('Viento');
     expect(text).not.toContain('more warning');
+  });
+
+  it.each([
+    ['standard', 10],
+    ['full', 25]
+  ] as const)('at %s, one over the limit keeps its place in the feed before equal ones that are far away', async (detail, limit) => {
+    const text = await ask(
+      'ar',
+      USHUAIA,
+      [
+        ...times(limit, i => names({ event: `Cerca ${i}`, description: 'Lluvia.' })),
+        names({ event: 'Limite', instruction: 'No salgas.' }),
+        ...times(limit, i => names({ event: `Lejos ${i}`, rings: [southOf(USHUAIA, 300)] }))
+      ],
+      detail
+    );
+    const [upper, lower] = text.split(HEADING);
+    expect(upper).toContain(`${NAMING}🟠 **Limite**`);
+    expect(upper).toContain('\n**Instructions:**\n```\nNo salgas.\n```\n');
+    // The last of the far ones had no block before the margin either.
+    expect(occurrences(upper, '🟠 **Lejos')).toBe(limit - 1);
+    expect(upper).toContain('*…and 1 more warning, mostly Severe.');
+    expect(occurrences(lower, NOTE)).toBe(limit);
+  });
+
+  it('and it does not take the block of an equal one that stands before it in the feed', async () => {
+    const text = await ask('ar', USHUAIA, [
+      ...times(10, i => names({ event: `Lejos ${i}`, rings: [southOf(USHUAIA, 300)] })),
+      ...times(10, i => names({ event: `Cerca ${i}`, description: 'Lluvia.' })),
+      names({ event: 'Limite' })
+    ]);
+    expect(occurrences(text, '🟠 **Lejos')).toBe(10);
+    expect(text).not.toContain('Limite');
+    expect(text).toContain('*…and 1 more warning, mostly Severe.');
+  });
+
+  it('a partly readable outline over the point has no description at standard, and the hint offers it', async () => {
+    const text = await ask('ar', USHUAIA, [names({ rings: [around(USHUAIA)], extraPolygon: '-54.0,x -55.0,y' })]);
+    expect(text).toContain('⚠️ **1 active warning matched to your location**\n\n🟠 **Viento**');
+    expect(text).not.toContain('**Description:**');
+    expect(text).toContain(HINT_FEED);
   });
 
   it('one over the limit that does not name it is counted under the near block', async () => {
