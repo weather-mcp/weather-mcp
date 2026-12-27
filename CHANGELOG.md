@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **National warnings matched by their drawn areas: a warning that cannot be read whole no longer counts as elsewhere.** A circle, a damaged polygon or an area with no polygon was left out without a word, so a place in that part could get a ✅ from `get_alerts` and `get_weather_summary`. Such a warning is now listed for the whole country, with the line that its area could not be loaded or parsed, and there is no ✅ while it is in force. A point inside a part that can be read is still matched. This holds for Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand and the linked areas of India. No warning of these services was ever seen in such a form.
+- **Tierra del Fuego: the text that names the place stays.** A warning of SMN Argentina that names Tierra del Fuego, and whose area cannot be read whole, now shows its description also at `detail: "standard"`.
+- **Norway: a landslide or flood warning that NVE lists twice keeps its title when only the second copy has one.** The title is the only name of a warning whose document cannot be read. Without it, `get_alerts` could fail when MeteoAlarm's list was down too. No such list was ever seen.
+
 ## [1.119.0] - 2026-12-26
 
 ### Changed
