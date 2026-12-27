@@ -42,7 +42,7 @@ In Singapore, the answer also ends with measured readings from National Environm
 
 In Canada, it ends with the latest hourly reading from a nearby Environment and Climate Change Canada station, where there is one within 25 km.
 
-In Finland, Denmark, Greenland, the Faroe Islands and Austria, the default answer ends with the latest reading of one national weather station within 25 km and near the elevation of your point.
+In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden and Switzerland, the default answer ends with the latest reading of one national weather station within 25 km and near the elevation of your point.
 
 ## Aviation weather
 

@@ -556,34 +556,42 @@ URL. See
 [Canadian station readings section](TOOLS.md#canadian-station-readings-section).
 
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
-Denmark, Greenland and the Faroe Islands (DMI) and Austria (GeoSphere Austria) comes
-from one request to FMI, or from two requests to one of the others: the readings and
-the station list. The whole section is left out with no message when a request fails,
-takes too long, or returns an answer that is too large or not usable. A request to FMI
-or DMI ends after 5 seconds, and one to GeoSphere Austria, which is slow at times, after
-30 seconds.
+Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
+(SMHI) and Switzerland (MeteoSwiss) comes from one request to FMI, or from two to DMI or
+GeoSphere Austria: the readings and the station list. SMHI gets one request for the
+temperatures of all its stations and, when a station is near, one each for wind speed,
+wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
+of all its stations and one each for the station list and the data inventory, which
+`get_historical_weather` uses too. The whole section is left out with no message when a
+request fails, takes too long, or returns an answer that is too large or not usable. One
+exception: when SMHI's wind, direction, humidity or precipitation fails, only that value
+is missing. A request ends after 5 seconds, one for the two MeteoSwiss lists after 6, and
+one to GeoSphere Austria, which is slow at times, after 30.
 The same happens when the country lookup fails, or when the section is not ready 6
 seconds after the main report. The first request starts beside the main report. A
 request to GeoSphere Austria that is still on its way when the section is left out goes
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
-within 25 km has a temperature at most 60 minutes old, when none of them stands within
+within 25 km has a temperature at most 60 minutes old (90 in Sweden), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
 error is the same as before and no reading is shown.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
-hours; a failed answer is not cached, so the next call requests it again, until three
+hours, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
 requests of the same kind in a row have failed (see below). A failed request, or an
 answer that is not usable, is logged once to stderr with the status and the error code:
 `Finnish station readings request failed`, `Danish station readings request failed`,
-`Danish station list request failed`, `Austrian station readings request failed` or
-`Austrian station list request failed`. Any other failure in the section is logged once
+`Danish station list request failed`, `Austrian station readings request failed`,
+`Austrian station list request failed`, `Swiss station readings request failed`,
+`MeteoSwiss request failed` (the two lists), or `Swedish station temperatures request
+failed` and the same line for `winds`, `wind directions`, `humidities` and
+`precipitation`. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
 omitted: wait expired`. None of these lines carries a coordinate, station name or URL.
-See [Measured station readings in Finland, Denmark, Greenland, the Faroe Islands and Austria](TOOLS.md#measured-station-readings-in-finland-denmark-greenland-the-faroe-islands-and-austria).
+See [Measured station readings in Europe and Greenland](TOOLS.md#measured-station-readings-in-europe-and-greenland).
 
 After three failed requests in a row, the server stops asking ECCC for station
 readings for 60 seconds, so a source that hangs does not slow every Canadian
@@ -1652,8 +1660,9 @@ has its own limit, with the same result
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
-answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands and Austria
-has a limit as well, with the same result. The
+answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
+Sweden and Switzerland has a limit as well, with the same result, except that an oversize SMHI answer
+for wind, direction, humidity or precipitation leaves out only that value. The
 MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)), and so does
 the Environment Canada city forecast section
