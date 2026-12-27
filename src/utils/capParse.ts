@@ -1697,7 +1697,9 @@ function buildRings(
 /**
  * Parse SACHET's separate linked-polygon document: `<alert><identifier/>
  * <polygon>…</polygon><polygon>…</polygon></alert>` siblings. Each ring
- * through `parseCapPolygon`; invalid rings are dropped silently — this may
+ * through `parseCapPolygon`. `failed` counts the parts that cannot be used: a
+ * polygon that is no ring or has no plain text, and `circle`, which is not
+ * matched, once for a file that has a polygon beside it. This may
  * legitimately return `rings: []` (the *service* decides what that means:
  * geometry unavailable). More than `MAX_RINGS_PER_WARNING` valid rings
  * keeps none and reports `trimmed: true`.
@@ -1711,7 +1713,11 @@ export function parsePolygonDocument(
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
-  return buildRings(parseStringArray(parsed.alert.polygon), maxPointsPerRing);
+  const { polygon, circle } = parsed.alert;
+  // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
+  const polygonTexts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
+  const outline = buildRings(polygonTexts, maxPointsPerRing);
+  return polygonTexts.length > 0 && circle !== undefined ? { ...outline, failed: outline.failed + 1 } : outline;
 }
 
 /**
