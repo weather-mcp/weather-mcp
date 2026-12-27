@@ -68,7 +68,12 @@ const metres = (...entries: Entry[]) => series('wmoUnit:m', entries);
 const gridpoint = (properties: Record<string, unknown>): GridpointResponse =>
   ({ properties: { gridId: 'REV', gridX: 33, gridY: 87, ...properties } }) as unknown as GridpointResponse;
 
-function fakeNoaa(periodList: ForecastPeriod[], grid: () => Promise<GridpointResponse>, elevation: number | null) {
+function fakeNoaa(
+  periodList: ForecastPeriod[],
+  grid: () => Promise<GridpointResponse>,
+  elevation: number | null,
+  elevationUnit: string | undefined = 'wmoUnit:m'
+) {
   const response = {
     properties: {
       units: 'us',
@@ -76,7 +81,7 @@ function fakeNoaa(periodList: ForecastPeriod[], grid: () => Promise<GridpointRes
       generatedAt: zulu(START),
       updateTime: zulu(START),
       validTimes: `${zulu(START)}/P7D`,
-      elevation: { unitCode: 'wmoUnit:m', value: elevation },
+      elevation: { unitCode: elevationUnit === 'none' ? undefined : elevationUnit, value: elevation },
       periods: periodList,
     },
   };
@@ -95,15 +100,17 @@ interface Scene {
   grid: Record<string, unknown> | (() => Promise<GridpointResponse>);
   list?: ForecastPeriod[];
   elevation?: number | null;
+  /** The unit of the point's height; `none` leaves it out. */
+  elevationUnit?: string;
   args?: Record<string, unknown>;
   om?: ReturnType<typeof fakeOpenMeteo>;
 }
 
-async function render({ grid, list = periods(2), elevation = TAHOE_M, args = {}, om = fakeOpenMeteo() }: Scene): Promise<string> {
+async function render({ grid, list = periods(2), elevation = TAHOE_M, elevationUnit, args = {}, om = fakeOpenMeteo() }: Scene): Promise<string> {
   const read = typeof grid === 'function' ? grid : () => Promise.resolve(gridpoint(grid));
   const result = await handleGetForecast(
     { ...TAHOE, source: 'noaa', days: 2, ...args },
-    fakeNoaa(list, read, elevation) as unknown as NOAAService,
+    fakeNoaa(list, read, elevation, elevationUnit) as unknown as NOAAService,
     om as unknown as OpenMeteoService,
     {} as LocationStore,
     {} as GeocodingService,
@@ -158,6 +165,15 @@ describe('snow level in the NOAA daily forecast', () => {
     expect(levelsOf(text)).toEqual([line]);
     expect(count(text, NOTE)).toBe(1);
     expect(text).toContain(`${SOURCE}\n${NOTE}\n`);
+  });
+
+  it.each(['wmoUnit:ft', 'none'])('1a. a point height in the unit %s: the answer without the series', async elevationUnit => {
+    const withLevels = { quantitativePrecipitation: WET_FIRST, snowLevel: TAHOE_LEVELS };
+    expect(levelsOf(await render({ grid: withLevels }))).toHaveLength(1);
+    const text = await render({ grid: withLevels, elevationUnit });
+    expect(text).toBe(await render({ grid: { quantitativePrecipitation: WET_FIRST }, elevationUnit }));
+    expect(text).toContain('**Elevation:** 6227ft');
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('1b. the note stands before the severe and winter parts', async () => {

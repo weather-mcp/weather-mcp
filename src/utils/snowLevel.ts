@@ -6,7 +6,7 @@
  */
 
 import type { UnitPreferences } from '../config/units.js';
-import { GRIDPOINT_MAX_ENTRIES, isAllZero, parseValidTime } from './gridpointSeries.js';
+import { GRIDPOINT_MAX_ENTRIES, parseValidTime } from './gridpointSeries.js';
 import { logger } from './logger.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
 import { metersToFeet } from './units.js';
@@ -70,6 +70,10 @@ function timedValues(values: unknown): TimedValue[] {
 const overlaps = (interval: TimedValue, fromMs: number, toMs: number): boolean =>
   interval.endMs > fromMs && interval.startMs < toMs;
 
+/** Written so that NaN fails too. */
+const isUsableLevel = (value: unknown): value is number =>
+  typeof value === 'number' && value >= LOWEST_LEVEL_M && value <= HIGHEST_LEVEL_M;
+
 /** The levels over one wet piece, or null when they do not cover it end to end with usable values. */
 function levelsOver(levels: readonly TimedValue[], fromMs: number, toMs: number): number[] | null {
   const over = levels.filter(level => overlaps(level, fromMs, toMs)).sort((a, b) => a.startMs - b.startMs);
@@ -81,8 +85,7 @@ function levelsOver(levels: readonly TimedValue[], fromMs: number, toMs: number)
   const heights: number[] = [];
   let previousEndMs = first.startMs;
   for (const { startMs, endMs, value } of over) {
-    // Written so that NaN fails too
-    if (startMs !== previousEndMs || typeof value !== 'number' || !(value >= LOWEST_LEVEL_M && value <= HIGHEST_LEVEL_M)) {
+    if (startMs !== previousEndMs || !isUsableLevel(value)) {
       return null;
     }
     heights.push(value);
@@ -129,11 +132,12 @@ export function wetSnowLevelRangesM(
     });
     return none;
   }
-  // An office fills a grid that it does not forecast with 0; a 0 in a series that varies is a height.
-  if (isAllZero({ values })) {
+  const levels = timedValues(values).filter(level => level.realDate);
+  // An office fills a grid that it does not forecast with 0; a 0 in a series that varies is a height. Only
+  // an entry that is usable itself shows that the series varies.
+  if (!levels.some(({ value }) => isUsableLevel(value) && value !== 0)) {
     return none;
   }
-  const levels = timedValues(values).filter(level => level.realDate);
   const precipitation = timedValues(precipSeries?.values);
 
   return windows.map(window => {

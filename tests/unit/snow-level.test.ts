@@ -231,6 +231,19 @@ describe('wetSnowLevelRangesM: the whole series', () => {
     expect(wetSnowLevelRangesM(levels(...zeros, entry(18, 6, null)), precip, three)).toEqual([null, null, null]);
   });
 
+  it('takes a fill for a fill beside a damaged entry, and a 0 for a height beside a good one', () => {
+    const wet = rain(entry(0, 6, 2));
+    const beside = (other: unknown) => wetSnowLevelRangesM(levels(entry(0, 6, 0), other), wet, [span(0, 6)]);
+    expect(beside({ validTime: 'soon/PT6H', value: 900 })).toEqual([null]);
+    expect(beside({ validTime: '2026-11-31T00:00:00+00:00/PT6H', value: 900 })).toEqual([null]);
+    expect(beside(entry(6, 6, 9001))).toEqual([null]);
+    expect(beside(entry(6, 6, -101))).toEqual([null]);
+    expect(beside(entry(6, 6, 900))).toEqual([{ lowM: 0, highM: 0 }]);
+    // The limits themselves are good
+    expect(beside(entry(6, 6, 9000))).toEqual([{ lowM: 0, highM: 0 }]);
+    expect(beside(entry(6, 6, -100))).toEqual([{ lowM: 0, highM: 0 }]);
+  });
+
   it('is silent for an absent, empty or damaged series', () => {
     for (const series of [undefined, null, {}, { values: [] }, { uom: 'wmoUnit:ft', values: [] }, { values: {} }]) {
       expect(wetSnowLevelRangesM(series, precip, three)).toEqual([null, null, null]);

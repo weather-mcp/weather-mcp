@@ -1440,7 +1440,9 @@ async function formatNOAAForecast(
       return [];
     }
     try {
-      const pointM = forecast.properties.elevation?.value;
+      // The level is compared with the height of the point, so that height must be in metres too
+      const { value: height, unitCode } = forecast.properties.elevation ?? {};
+      const pointM = unitCode === 'wmoUnit:m' ? height : undefined;
       const now = Date.now();
       const windows = periods.map((period, index) => {
         const namedByNws = showsProse && hasText(period.detailedForecast) && /\bsnow levels?\b/i.test(period.detailedForecast);
