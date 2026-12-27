@@ -10121,6 +10121,10 @@ twice) hold 43 pairs, 35 Danish and 8 Austrian, and give the same result before 
 names no certain moment, the `Update` ends the message at once. Replay of 7,609 national records: 0 lost, 19 kept longer. `CapReference.from` is still needed for a
 reference that a feed setting adds, where the periods overlap. Verify: `tests/unit/cap-early-update.test.ts`, `tests/unit/national-cap-tanzania-early-update.test.ts`.
 
+**Two answers of one call are compared by content, not by identifier alone** (2026-12-27, summary-speed, `3e5fad10`; `src/utils/unreadParts.ts`). Within one source, two
+warnings are one only when the identifier and the content agree; between two sources the identifier decides. With the identifier alone, a Dutch flood warning that
+shared one with a wind warning was read and not shown. Verify: `tests/unit/alerts-unread-parts.test.ts`.
+
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
 
@@ -10340,6 +10344,9 @@ same 10 seconds can still lose lines. The cache does not help: the burst is the 
 
 **Evidence:** 2026-12-12, singapore-station-weather design, from the published limit. No 429 was
 seen in 20 cold starts about 15 s or more apart, and the limit itself was not tested; `1d5c902b`.
+
+**Another address can have an allowance of its own** (2026-12-27, singapore-two-hours): the older `api.data.gov.sg/v1` was asked together with the six v2 files, twice, and
+all 14 requests got a 200. The two-hour forecast is read there, so it takes no place from the six files. There is no fallback to v2: it would bring the fault back.
 
 **Status:** active. Related: [G20], [G194]. Not lintable.
 
@@ -12257,6 +12264,9 @@ worked before. Test with a fallback that answers just inside its own timeout. Ju
 
 **Why:** the entry that was skipped can be the near one. Two answers of NWS are joined here (codes, then positions), so a code with no station in the second answer counts as damage too.
 
+**A chosen "nearest" or "newest" makes the same claim** (2026-12-27, singapore-two-hours): when the answer names one entry as the nearest or the newest, a skipped damaged
+row can make that false. Refuse the file (`parseNeaTwoHourForecast`). The issue time is not the start of the period either: NEA issues again within one period.
+
 **Status:** active. **Verify:** `npx vitest run tests/unit/noaa-office-stations.test.ts`. Related: [G197].
 
 ---
@@ -13112,6 +13122,22 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-27, drought-outlook: point answers for Kailua-Kona and the national maps, compared with NOAA's published map images.
 
 **Status:** active. Related: [G4], [G117].
+
+---
+
+## G403 — Parts of a call that start together lose the second chance that a later start gave
+
+**Trigger:** making steps of one tool call run at the same time that ran one after another.
+
+**Rule:** replay short outages, not only sources that never answer: one source, two at once, everything at once, and a source that fails twice. Compare what each answer lacks with the old order. Ask again for what failed, at the time the old order would have asked, and only when enough of the call's budget is left. Do not add the times of steps that shared one wait. A second try above a cache must first make sure that the cache did not keep the partial answer.
+
+**Why:** in a row, the alerts were asked seconds after the start, when a short outage was already over. Started at once they met it. The first version passed 591 replays of a single outage and then lost 174 of 394 lists when two sources failed together. When two answers are incomplete in different parts, compare the warnings they show; the number of missing parts says nothing.
+
+**Verify:** `npx vitest run tests/unit/weather-summary-concurrency.test.ts tests/unit/alerts-unread-parts.test.ts`.
+
+**Evidence:** 2026-12-27, summary-speed (v1.126.0): three independent test drives and three reviews. Rare losses remain when a source fails more than once in one call; the answer says so.
+
+**Status:** active. Related: [G202], [G216], [G239]. Not lintable.
 
 ---
 
