@@ -90,6 +90,8 @@ interface Site {
   make: () => unknown;
   call: (service: unknown) => Promise<unknown>;
   body: () => unknown;
+  /** The clock at receipt, for a body that is usable only near its own date. */
+  receivedAt?: number;
 }
 
 const SITES: Site[] = [
@@ -323,7 +325,9 @@ const SITES: Site[] = [
     message: 'German station list request timed out',
     make: () => new DwdObservationsService(),
     call: s => (s as DwdObservationsService).getStations(),
-    body: () => bytes('dwd-observations/stations.txt')
+    body: () => bytes('dwd-observations/stations.txt'),
+    // The list keeps stations by their end date, and the fixture was recorded at this instant.
+    receivedAt: Date.UTC(2026, 11, 27, 17, 44)
   },
   {
     name: 'dwd getFile temperature',
@@ -549,13 +553,15 @@ describe.each(SITES)('$name', site => {
 
     mockGet.mockReset();
     mockGet.mockResolvedValue({ data: site.body() });
+    if (site.receivedAt !== undefined) vi.spyOn(Date, 'now').mockReturnValue(site.receivedAt);
     const expected = await site.call(site.make());
+    if (site.receivedAt !== undefined) vi.mocked(Date.now).mockRestore();
 
     mockGet.mockReset();
     const upstream = deferred<{ data: unknown }>();
     mockGet.mockReturnValue(upstream.promise);
     const service = site.make(); // before fake timers (G133)
-    vi.useFakeTimers();
+    vi.useFakeTimers(site.receivedAt === undefined ? {} : { now: site.receivedAt });
 
     const first = runWithToolBudget(1_000, () => site.call(service), clock).then(
       v => ({ v }),
