@@ -12,6 +12,7 @@ import {
   hasPlausibleValidTime,
   hasRealThreshold,
   isRealValue,
+  readingAge,
   readNwps,
   readSeriesPoint,
   type TimedValue
@@ -236,5 +237,23 @@ describe('flowTrend', () => {
 describe('flowCfs', () => {
   it('is the whole number that a line prints', () => {
     expect([15.4, 12.9996, 0.0504].map(flowCfs)).toEqual([15400, 13000, 50]);
+  });
+});
+
+describe('readingAge', () => {
+  const now = Date.parse('2026-12-27T12:00:00Z');
+  it.each([
+    ['2026-12-27T06:00:00Z', null],
+    ['2026-12-27T05:59:59Z', '6 hours'],
+    ['2026-12-27T05:00:01Z', '6 hours'],
+    ['2026-12-25T13:00:00Z', '47 hours'],
+    ['2026-12-25T12:00:00Z', '2 days'],
+    ['2026-12-05T11:00:00Z', '22 days'],
+    ['2026-12-28T12:00:00Z', null],
+    ['0001-02-30T00:00:00Z', null],
+    ['soon', null],
+    [undefined, null]
+  ])('of %s is %s', (validTime, age) => {
+    expect(readingAge(validTime, now)).toBe(age);
   });
 });

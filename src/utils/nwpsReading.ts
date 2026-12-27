@@ -34,6 +34,20 @@ export function hasPlausibleValidTime(validTime: string | undefined): boolean {
   return parsed !== undefined && new Date(parsed).getUTCFullYear() >= 2000;
 }
 
+/** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */
+const OLD_READING_MS = 6 * 3600_000;
+
+/**
+ * The age of an old reading as text ("44 hours", "22 days"), in whole hours under 48 and then in whole days, both
+ * rounded down. `null` when the reading is not old: 6 hours or less, a time ahead of the clock, or no readable time.
+ */
+export function readingAge(validTime: string | undefined, now: number): string | null {
+  const time = capInstantMs(validTime);
+  if (time === undefined || now - time <= OLD_READING_MS) return null;
+  const hours = Math.floor((now - time) / 3600_000);
+  return hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
+}
+
 /** What a number of a gauge measures. */
 export type NwpsQuantity = 'stage' | 'flow';
 

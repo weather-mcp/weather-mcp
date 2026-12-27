@@ -25,6 +25,7 @@ import {
   isRealValue,
   pickTrendWindow,
   publishedThreshold,
+  readingAge,
   readNwps,
   readSeriesPoint,
   stageThresholdsInFeet,
@@ -2058,6 +2059,12 @@ function formatStamp(validTime: string, timezone: string): string {
   return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)));
 }
 
+/**
+ * What follows the category of an old reading. It must not say that the category is over: an old MINOR may still be
+ * true, and nobody has measured since.
+ */
+const OLD_CATEGORY_SCOPE = ' (at the time of the reading; the state now is not known)';
+
 /** A trend, and the quantity whose line it stands on. */
 interface GaugeTrend {
   quantity: NwpsQuantity;
@@ -2152,10 +2159,14 @@ function formatGaugeDetails(
   // validTime, no real values, "obs_not_current" category) — treat it exactly
   // like an absent observation instead of rendering the raw sentinel row.
   const observed = readUsableStatus(gauge.status.observed);
+  const oldAge = observed ? readingAge(gauge.status.observed?.validTime, now) : null;
   if (gauge.status.observed && observed) {
     const obs = gauge.status.observed;
     output += `### Current Conditions\n`;
     output += `**Observed:** ${formatStamp(obs.validTime, timezone)}\n`;
+    if (oldAge !== null) {
+      output += `**Age:** ${oldAge}. This reading is old and does not show the river now.\n`;
+    }
 
     if (observed.stageFt !== undefined) {
       output += `**River Stage:** ${observed.stageFt.toFixed(2)} ft${stageTrend ? `  ${stageTrend}` : ''}\n`;
@@ -2172,7 +2183,10 @@ function formatGaugeDetails(
 
     const observedCategory = describeFloodCategory(obs.floodCategory);
     observedCategoryPublished = observedCategory.published;
-    output += `**Flood Category:** ${observedCategory.marker} ${observedCategory.text}\n\n`;
+    // An old "no flooding" is no all-clear, so it loses its check. Every category word and every other marker stays.
+    const marker = oldAge !== null && observedCategory.marker === '✅' ? '⚪' : observedCategory.marker;
+    const scope = oldAge !== null && observedCategory.published ? OLD_CATEGORY_SCOPE : '';
+    output += `**Flood Category:** ${marker} ${observedCategory.text}${scope}\n\n`;
   } else {
     output += `### Current Conditions\n`;
     output += `*No current observations available*\n`;
@@ -2221,14 +2235,14 @@ function formatGaugeDetails(
         const actionFlow = flowThresholdCfs(gauge.flood, 'action');
         if (observed.flowKcfs !== undefined && actionFlow !== undefined) {
           const pctToAction = (((observed.flowKcfs * 1000) / actionFlow) * 100).toFixed(0);
-          output += `**Current flow is ${pctToAction}% of action flow**\n\n`;
+          output += `**${oldAge === null ? 'Current flow is' : 'This old flow was'} ${pctToAction}% of action flow**\n\n`;
         }
       } else if (observed?.first === 'stage') {
         const actionStage = publishedThreshold(cat, 'action', 'stage');
         const unitKnown = !isFlowFirst || stageThresholdsInFeet(gauge.flood);
         if (observed.stageFt !== undefined && actionStage !== undefined && actionStage > 0 && unitKnown) {
           const pctToAction = ((observed.stageFt / actionStage) * 100).toFixed(0);
-          output += `**Current stage is ${pctToAction}% of action stage**\n\n`;
+          output += `**${oldAge === null ? 'Current stage is' : 'This old stage was'} ${pctToAction}% of action stage**\n\n`;
         }
       }
     } else {
