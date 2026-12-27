@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **When the French rivers or the English rain are missing from an answer.** The section is left out when no station near you can be used, or when the service cannot be reached or is slow. That says nothing about the river, and it does not mean that it was dry. In a slow hour the first call at a place can take 6 seconds and have no section, and a later one has it.
 - **What is sent.** No key is needed. Hub'Eau gets your coordinates, rounded to 2 decimal places, and only when the place is known to be in France. For the rain, the Environment Agency gets no coordinate, only the number of a gauge. For raw coordinates in or near France or England, the server may look up the country first.
 
+## [1.122.0] - 2026-12-27
+
+### Added
+
+- **US forecasts say from what height it snows.** In the daily `get_forecast` for a US place, a period with rain or snow now also has the snow level of the National Weather Service, for example `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. That is the lowest height at which the precipitation is expected to be snow, and the height of your point is beside it. A range shows how the level changes while it is wet. The line is left out when the snow level is more than 1,000 m (3,281 ft) above your point, and where the National Weather Service does not publish it. So a period without the line can still have snow, and the answer says so. Hourly forecasts and `get_weather_summary` do not have it.
+- **Mountain snowpack: the median date on which the snow is gone.** Near a snow measuring site in the western US or Alaska, the snowpack section of `get_current_conditions` now gives the median date on which the snow at that site is gone, for example `Median date the snow is gone: around Jun 3.` In about half of the years it is later.
+
+### Fixed
+
+- **A US forecast no longer starts with hours that are over.** The server keeps a US forecast for up to 2 hours. When you asked again in that time, the hourly list could start one or two hours too early, and in the evening the daily list could still start with `Today`. If you asked for one day, you got the day that was over and not tomorrow. The list now starts with the hour or period that is still running, in `get_forecast` and in `get_weather_summary`. The values themselves were right.
+
 ## [1.121.0] - 2026-12-27
 
 ### Changed
@@ -5262,7 +5273,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...HEAD
+[1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
 [1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
 [1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
 [1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1

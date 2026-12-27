@@ -32,7 +32,7 @@ Border cities like Toronto get the right country's alerts, not the nearest bound
 
 ## Hourly forecasts that start now
 
-Outside the US, an hourly forecast begins at the place's current hour, says whether the sea-level pressure rises or falls over the next 24 hours, names the hours with visibility below 5 km (3.1 mi), and gives the snow on the ground and the freezing level for each day.
+An hourly forecast begins at the place's current hour, and a US daily forecast begins at the period that is still running. Outside the US, an hourly forecast also says whether the sea-level pressure rises or falls over the next 24 hours, names the hours with visibility below 5 km (3.1 mi), and gives the snow on the ground and the freezing level for each day.
 
 ## Real observations worldwide
 
@@ -95,6 +95,10 @@ Lightning, wildfire, and flood tools include graded safety assessments and plain
 ## Winter weather
 
 Snow depth, snowfall accumulation, and ice accumulation forecasts with sensible trace-amount filtering.
+
+US daily forecasts also give the NWS snow level in wet periods, where NWS publishes it: the lowest height at which the precipitation is expected to be snow, beside the height of your point. It is shown up to 1,000 m (3,281 ft) above the point. A period without the line can still have snow.
+
+Near a SNOTEL site in the western US or Alaska, current conditions also give the median date on which the snow at that site is gone.
 
 ## Timezone-aware
 

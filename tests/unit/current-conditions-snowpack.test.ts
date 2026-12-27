@@ -80,7 +80,7 @@ const SECTION_IMPERIAL = [
   '## Mountain Snowpack (SNOTEL)',
   '',
   '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.',
-  'Median peak 17.4 in around Apr 26.',
+  'Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.',
   ...FOOT,
 ].join('\n');
 
@@ -89,7 +89,7 @@ const SECTION_METRIC = [
   '## Mountain Snowpack (SNOTEL)',
   '',
   '**Copper Mountain SNOTEL** (3,200 m, 11 km W) — snow water equivalent 30 mm on Nov 29, 35% of median (86 mm) · snow depth 20 cm.',
-  'Median peak 442 mm around Apr 26.',
+  'Median peak 442 mm around Apr 26. Median date the snow is gone: around Jun 3.',
   ...FOOT,
 ].join('\n');
 
@@ -498,7 +498,7 @@ describe('gate contract', () => {
         '## Mountain Snowpack (SNOTEL)',
         '',
         '**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in).',
-        'Median peak 17.4 in around Apr 26.',
+        'Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.',
         ...FOOT,
       ].join('\n')}\n`
     );

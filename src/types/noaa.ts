@@ -372,7 +372,7 @@ export interface GridpointProperties extends GridpointFireWeather, GridpointSeve
   // Winter weather fields
   snowfallAmount?: GridpointDataSeries; // Quantitative snowfall forecast (mm)
   iceAccumulation?: GridpointDataSeries; // Ice accumulation forecast (mm)
-  snowLevel?: GridpointDataSeries; // Elevation where snow begins (meters)
+  snowLevel?: GridpointDataSeries; // Lowest height above sea level where precipitation is expected as snow, `wmoUnit:m`; all zeros = not forecast
   quantitativePrecipitation?: GridpointDataSeries; // NWS liquid QPF, `wmoUnit:mm`; mostly PT6H intervals on synoptic hours
   weather?: {
     values: Array<{

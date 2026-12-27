@@ -81,7 +81,7 @@ Get weather forecast for any location worldwide.
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location (e.g., "home") — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode (e.g., "Paris, France", "Bend, Oregon") — use instead of coordinates when you only have a place name
-- `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published plus a line disclosing the shortfall; Open-Meteo (`source: "openmeteo"`, and every point outside the US) accepts requests for up to 16 days, worldwide. The list can end earlier when the model runs out of values: it ends at the last hour or day with a value that this list shows, and a line below it says how many were left out. `**Forecast Days:**` stays the range you asked for
+- `days` (optional): Number of days in forecast (1-16, default: 7). **NOAA's own horizon is shorter than the maximum:** in the US it publishes a 7-day daily forecast and about 6.5 days (156 hours) of hourly forecast. A larger `days` on the NOAA path renders everything NOAA published that is not over yet, plus a line disclosing the shortfall; Open-Meteo (`source: "openmeteo"`, and every point outside the US) accepts requests for up to 16 days, worldwide. The list can end earlier when the model runs out of values: it ends at the last hour or day with a value that this list shows, and a line below it says how many were left out. `**Forecast Days:**` stays the range you asked for
 - `granularity` (optional): "daily", "hourly", "minutely" or "seasonal" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe — see **15-minute nowcast** below. `"seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, global) with the current ENSO status (NOAA CPC) — see **Seasonal outlook** below
 - `include_precipitation_probability` (optional): Include rain chances (default: true)
 - `include_severe_weather` (optional): Add NWS chances for the next 48 hours (default: false). They come only with the official NWS forecast; any other answer, `compare_models` and `minutely` included, says in one line that none are shown, and that this is not an all-clear. NWS often sends no wind gust or tropical storm values; the answer then names them as unknown, which is not a low risk. Every wind chance above 0 has its own line, strongest wind first, so a small chance of a rare wind does not hide a likely weaker one. When a chance of 20% or less for gusts of 30+ mph would be the only line, the note that there is nothing to show names it instead. NWS sets the limits in mph. With another wind unit, the limit is also given in that unit, such as "60+ mph, 97+ km/h". A value outside 0 to 100, or one whose time cannot be read, is not used, and of a list longer than 500 entries only the first 500 are read: the highest readable chance then shows as a lower bound, such as "at least 90% chance", and with no readable chance above 0 the answer names it as unknown. A chance in a unit other than percent is unknown too. Lightning activity is in the words of NWS for levels 2 to 5. Level 1 means no thunderstorms and prints no line, and level 6 is dry lightning, on a line of its own. If a level could not be read, a sentence says so.
@@ -151,6 +151,13 @@ Every request Open-Meteo answers normally is byte-for-byte unchanged.
 An Open-Meteo or MET Norway forecast that is reused after local midnight leaves out
 the day that has ended. If it then covers fewer days than requested, the answer
 says how many. When no day is left (`days: 1`), Open-Meteo is asked again.
+
+A NOAA forecast that is reused, for up to 2 hours, leaves out the hours or periods at its
+start that have ended. The one that is still running stays, and `days` and the row limits
+count from there. So a list of everything NOAA published can be up to 2 hours, or one
+period, shorter than NOAA sent it. The line on NOAA's own horizon gives what NOAA published, the ended
+hours included. When every period has ended, which points to a wrong
+clock on the server's computer, all of them are shown.
 
 **15-minute nowcast (`granularity: "minutely"`).**
 Answers "will it rain in the next half hour?" — the question an hourly bucket
@@ -396,6 +403,7 @@ reason it strips `compare_models`.
 - The sea-level pressure trend over 24 hours and a visibility line for each hour below 5 km (3.1 mi), automatically, on Open-Meteo hourly forecasts, which start at the current local hour (see [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility))
 - Snow on the ground and the freezing level, one line for each day, automatically, on Open-Meteo hourly forecasts (see [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level))
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
+- A snow level line, automatically, directly under that amount: `**Snow Level:** 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. The snow level is the lowest height at which NWS expects the precipitation to be snow, from the same forecast grid. It shows only in a period with a printed amount, and it counts only the hours that are wet and still ahead, from the lowest to the highest value. The level is in steps of 100 ft or 50 m, by your distance unit, beside the point's own elevation. There is no line when the lowest level is more than 1,000 m (3,281 ft) above the point (a limit of this server: higher up it is plain rain at the point), when NWS's printed text names a snow level itself, or when the grid does not give a usable level for all of the wet part. Many offices publish none. When at least one line is shown, a note under the data source says that rain and snow can mix near the level, that a range is the change of the level while it is wet and not a band where it snows, and that the forecast text of the period says what to expect at the point. No line does not mean no snow. Not on hourly NOAA output, not on the Open-Meteo path (which has its own [freezing level line](#hourly-forecast-snow-on-the-ground-and-freezing-level)), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
 - The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
@@ -3026,6 +3034,7 @@ For CPC's own maps see [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
 
 This applies to `get_forecast` with `granularity: "hourly"` when Open-Meteo answers: outside the US, and
 anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily forecast do not have these lines.
+Only the start hour and the row limits hold for the NOAA hourly forecast too.
 
 ```
 **Sea-Level Pressure:** 29.73 inHg at the start, 30.12 inHg after 24 hours (rising)
@@ -3048,7 +3057,8 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
 
 - **Start hour.** The first row is the current hour at the place, and the row limits (24 at
   `detail: "summary"`, 48 at `"standard"`) count from there. `days` still counts local calendar days from
-  today, so with `days: 1` the list ends at midnight and is short late in the day.
+  today, so with `days: 1` the list ends at midnight and is short late in the day. The NOAA list does not end at
+  midnight: it has up to 24 rows for each day that you ask for, from the current hour on.
 - **The clock.** Each row is on the clock of the place at that hour. Open-Meteo gives a whole forecast in one UTC
   offset, and the server corrects its labels. Where the offset has a part hour, as in India, Nepal, Adelaide or
   Newfoundland, the rows read `5:30 PM`, not `5:00 PM`. Over a clock change the hour that comes twice names its zone
@@ -3332,7 +3342,7 @@ Open-Meteo and METAR, including the METAR no-station answer. For example:
 
 **Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.
 
-Median peak 17.4 in around Apr 26.
+Median peak 17.4 in around Apr 26. Median date the snow is gone: around Jun 3.
 
 *Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*
 
@@ -3356,8 +3366,11 @@ Median peak 17.4 in around Apr 26.
   median it says `no median is published for this site`. There are no category
   words.
 - **Snow depth** follows when the site reports it, with its own date when that
-  differs. The **median peak** line (the site's median seasonal maximum and its
+  differs. The **median peak** sentence (the site's median seasonal maximum and its
   usual date) appears when the site publishes one.
+- **Median date the snow is gone** is the median date on which the snow water at the
+  site reaches its end, so in about half of the years it is later. It holds for the site, not for your point, and says nothing
+  about this year. A site that publishes no such date has no sentence.
 - **Units.** Snow water equivalent and the median peak follow the precipitation
   unit (inches to 1 decimal, or whole millimetres). Snow depth is in whole inches
   or whole centimetres on the same setting. Elevation and distance follow the

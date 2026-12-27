@@ -7985,6 +7985,11 @@ series (`accumulationInWindow`), not from the requested days.
 **A level is not a chance.** A level series has its own scale: NWS lightning activity level 1 means no
 thunderstorms, and six Alaskan grids held only a 1 (2026-12-23, severe-weather-words).
 
+**A level belongs to the wet hours only.** 2026-12-27, us-snow-level: `snowLevel` is read only while the precipitation
+series is above 0. The level of a dry hour says nothing about the snow that falls in another. When you judge whether an
+all-zero series is a fill, a nonzero entry proves that the series varies only when it is itself usable: one damaged
+entry made a fill look like a reading, and the answer said "0 m above sea level" (diff review `codex-B1`, `3fa57e85`).
+
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
 above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
@@ -8430,6 +8435,9 @@ reorder.
 **Verify:** in `tests/unit/ncei-error-text.test.ts`, move NCEI's 3xx branch below the
 `const message = …` line in a scratch copy of `src/services/ncei.ts`: the row "decides a 302 before any
 read of response.data" fails `expected 1 to be +0`.
+
+**An object spread fires a getter.** 2026-12-27, us-snow-level: a test for a series that throws puts the getter on after
+the fixture is built (`Object.defineProperty`), because a helper that spreads its argument reads the field first.
 
 **Evidence:** 2026-11-28, diff review codex MAJOR-1 on `feat/ncei-oversize-text`; fixed in `a08a314`.
 
@@ -13018,6 +13026,22 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-27, alert-damaged-input: review.
 
 **Status:** active. Related: [G4].
+
+---
+
+## G398 — A count of what a source published comes from the list before the cut
+
+**Trigger:** leaving entries out of a stored answer at read (ended hours, ended periods), where a line of the answer says how much the source publishes.
+
+**Rule:** keep three counts apart. What the source published comes from the list before the cut. What is still ahead comes from the list after it. What is shown comes after the display limit. Name each in its own words.
+
+**Why:** the ended periods of a stored NWS forecast are left out at read. Counted after that cut, a 7-day forecast read as 6 days each evening, and 156 published hours read as "NOAA publishes 154 hours". No row was wrong, only the sentence about the source.
+
+**Verify:** `npx vitest run tests/unit/forecast-noaa-ended-periods.test.ts` (tests 2 and 4).
+
+**Evidence:** 2026-12-27, noaa-forecast-ended-periods: plan triage R1 (days); test drive and diff review `codex-DR-1` (hours), fixed in `1188311e`.
+
+**Status:** active. Related: [G163].
 
 ---
 
