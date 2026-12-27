@@ -14,9 +14,9 @@
  * none is tested here: an old map is returned as it was read, and the line judges it on each call. A
  * failure is never cached. Reads and writes follow `CacheConfig.enabled` (in the reader).
  *
- * **Two readers, one circuit breaker.** Both maps come from one service, so they are one product: three
- * failures in a row rest both (two that overlap count as one). An answer of either map clears the failures
- * of both, and the one probe after a rest goes to one map while the other is skipped.
+ * **Two readers, each with its own circuit breaker.** Three failures in a row rest that map alone. With a
+ * shared one, the one probe after a rest always went to the monthly map, which is asked first: while that
+ * map stayed broken, the seasonal one was not asked at any point outside the cache.
  * `CIRCUIT_BREAKER.enabled` is read at construction; off, no breaker is built.
  *
  * No message or log argument carries a URL, a coordinate or a word of an answer.
@@ -25,7 +25,7 @@
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
-import { createCircuitBreaker, type CircuitBreaker } from '../utils/circuitBreaker.js';
+import { createCircuitBreaker } from '../utils/circuitBreaker.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import { roundCpcCoordinate } from '../utils/cpcOutlook.js';
 import {
@@ -62,15 +62,8 @@ export class CpcDroughtOutlookService implements DroughtOutlookSource {
   private seasonal: GarnishJsonReader<SeasonalDroughtOutlook>;
 
   constructor(config: CpcDroughtOutlookServiceConfig = {}) {
-    const breaker = CIRCUIT_BREAKER.enabled
-      ? createCircuitBreaker({
-          failureThreshold: CIRCUIT_BREAKER.failureThreshold,
-          restMs: CIRCUIT_BREAKER.restMs,
-          maxRestMs: CIRCUIT_BREAKER.maxRestMs
-        })
-      : undefined;
-    this.monthly = createMapReader('monthly', MONTHLY_DROUGHT_UNUSABLE_MESSAGE, parseMonthlyDroughtOutlook, breaker, config);
-    this.seasonal = createMapReader('seasonal', SEASONAL_DROUGHT_UNUSABLE_MESSAGE, parseSeasonalDroughtOutlook, breaker, config);
+    this.monthly = createMapReader('monthly', MONTHLY_DROUGHT_UNUSABLE_MESSAGE, parseMonthlyDroughtOutlook, config);
+    this.seasonal = createMapReader('seasonal', SEASONAL_DROUGHT_UNUSABLE_MESSAGE, parseSeasonalDroughtOutlook, config);
   }
 
   /** The monthly map at the point (2 dp), or a gap. */
@@ -103,10 +96,16 @@ function createMapReader<T>(
   map: DroughtOutlookMap,
   unusableMessage: string,
   parse: (body: unknown) => T,
-  breaker: CircuitBreaker | undefined,
   config: CpcDroughtOutlookServiceConfig
 ): GarnishJsonReader<T> {
   const label = `NOAA ${map} drought outlook`;
+  const breaker = CIRCUIT_BREAKER.enabled
+    ? createCircuitBreaker({
+        failureThreshold: CIRCUIT_BREAKER.failureThreshold,
+        restMs: CIRCUIT_BREAKER.restMs,
+        maxRestMs: CIRCUIT_BREAKER.maxRestMs
+      })
+    : undefined;
   return createGarnishJsonReader<T>({
     service: 'CpcDroughtOutlook',
     failureMessage: `${label} request failed`,

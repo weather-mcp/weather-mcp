@@ -1,5 +1,5 @@
 /**
- * `CpcDroughtOutlookService`: the two reads, their caches and the one breaker they share. `axios` is
+ * `CpcDroughtOutlookService`: the two reads, their caches and a breaker for each. `axios` is
  * mocked at `create`, so no socket is opened.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -126,11 +126,10 @@ describe('CpcDroughtOutlookService', () => {
     await step(2_000, 4);
   });
 
-  it('both maps share one breaker: when both fail in each call, the fourth call sends nothing', async () => {
+  it('when both maps fail in each call, the fourth call sends nothing', async () => {
     mockGet.mockImplementation(reset);
     const service = new CpcDroughtOutlookService();
     const both = () => Promise.allSettled([service.getMonthly(39.74, -104.99), service.getSeasonal(39.74, -104.99)]);
-    // The two failures of one call are one failure for the breaker, because they overlap.
     for (let i = 0; i < 3; i++) await both();
     expect(mockGet).toHaveBeenCalledTimes(6);
     const fourth = await both();
@@ -141,7 +140,7 @@ describe('CpcDroughtOutlookService', () => {
     ]);
   });
 
-  it('a map that fails while the other one answers does not rest the product', async () => {
+  it('a map that fails rests alone: the other one is asked in each call', async () => {
     mockGet.mockImplementation((url: unknown) => (isMonthly(url) ? reset() : answer(url)));
     (CacheConfig as { enabled: boolean }).enabled = false;
     try {
@@ -149,10 +148,32 @@ describe('CpcDroughtOutlookService', () => {
       for (let i = 0; i < 5; i++) {
         await Promise.allSettled([service.getMonthly(39.74, -104.99), service.getSeasonal(39.74, -104.99)]);
       }
-      expect(mockGet).toHaveBeenCalledTimes(10);
+      expect(mockGet.mock.calls.filter(([url]) => isMonthly(url))).toHaveLength(3);
+      expect(mockGet.mock.calls.filter(([url]) => !isMonthly(url))).toHaveLength(5);
     } finally {
       (CacheConfig as { enabled: boolean }).enabled = true;
     }
+  });
+
+  it('a seasonal answer from the cache does not let monthly failures hide the seasonal map elsewhere', async () => {
+    mockGet.mockImplementation((url: unknown) => (isMonthly(url) ? reset() : answer(url)));
+    const service = new CpcDroughtOutlookService();
+    for (let i = 0; i < 3; i++) {
+      await Promise.allSettled([service.getMonthly(39.74, -104.99), service.getSeasonal(39.74, -104.99)]);
+    }
+    const [monthly, seasonal] = await Promise.allSettled([service.getMonthly(41.88, -87.63), service.getSeasonal(41.88, -87.63)]);
+    expect(monthly).toMatchObject({ reason: { message: 'NOAA monthly drought outlook request skipped: the source is resting' } });
+    expect(seasonal).toMatchObject({ value: { word: 'Worsens' } });
+  });
+
+  it.each([['seasonal', false], ['monthly', true]] as const)('after a rest, a recovered %s map answers while the other one still fails', async (_name, monthlyWorks) => {
+    mockGet.mockImplementation(reset);
+    const service = new CpcDroughtOutlookService();
+    const both = () => Promise.allSettled([service.getMonthly(39.74, -104.99), service.getSeasonal(39.74, -104.99)]);
+    for (let i = 0; i < 3; i++) await both();
+    mockGet.mockImplementation((url: unknown) => (isMonthly(url) === monthlyWorks ? answer(url) : reset()));
+    clock += 60_001;
+    expect((await both()).map((r) => r.status)).toEqual(monthlyWorks ? ['fulfilled', 'rejected'] : ['rejected', 'fulfilled']);
   });
 
   it('with the breaker switch off, every call asks for both', async () => {
