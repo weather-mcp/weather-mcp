@@ -16,6 +16,7 @@ import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.j
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
 import { buildSingaporeAirSection } from '../../src/handlers/singaporeAirSection.js';
+import { buildSingaporeForecastSection } from '../../src/handlers/singaporeForecastSection.js';
 import { buildSingaporeSection } from '../../src/handlers/singaporeSection.js';
 import { buildSmhiSection } from '../../src/handlers/smhiSection.js';
 import { fetchSmokeForecast } from '../../src/handlers/smokeSection.js';
@@ -73,6 +74,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildMalaysiaForecastSection({ service: { getDistrictForecasts: read } } as never, 1.553, 110.359, 'my', 7, prefs)],
   ['city forecast', 'Canadian city forecast section', 'EcccCityForecast', 1, read =>
     buildCityForecastSection({ service: { getForecastsNear: read } } as never, 45.4215, -75.6972, 'ca', 7, prefs)],
+  ['singapore two-hour forecast', 'Singapore two-hour forecast section', 'NeaTwoHour', 1, read =>
+    buildSingaporeForecastSection({ service: { getForecast: read } } as never, 1.325, 103.9289, 'sg', prefs)],
   ['rip current', 'Rip current section', 'NOAA', 1, read =>
     buildRipCurrentBlock({ getPointData: read } as never, 26.7153, -80.0364, 'us', 'America/New_York')],
   ['swedish stations', 'Swedish station section', 'SMHI', 2, read =>
