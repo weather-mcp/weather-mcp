@@ -727,6 +727,8 @@ async function formatNOAARiverConditions(
         }
       }
 
+      // One clock for the whole report, read after the last wait: a time can pass while the requests run (G385).
+      const now = Date.now();
       for (const { gauge, distance } of gaugesToShow) {
         const stageflow = stageflowByLid.get(gauge.lid);
         // G7 — spread the BBOX gauge and take ONLY `flood` from the detail response.
@@ -736,7 +738,7 @@ async function formatNOAARiverConditions(
         // the detail response carries the same keys but is cached 24h for its
         // thresholds. Importing its status would freeze a reading for a day.
         const enriched: NWPSGauge = { ...gauge, flood: floodByLid.get(gauge.lid) };
-        output += formatGaugeDetails(enriched, distance, timezone, crestCap, stageflow, detail === 'full');
+        output += formatGaugeDetails(enriched, distance, timezone, crestCap, stageflow, detail === 'full', now);
       }
 
       if (gaugesWithDistance.length > maxGaugesToShow) {
@@ -2114,7 +2116,8 @@ function formatGaugeDetails(
   timezone: string,
   crestCap: number,
   stageflow: NWPSStageFlowResponse | undefined,
-  showForecastSeries: boolean
+  showForecastSeries: boolean,
+  now: number
 ): string {
   const trend = gaugeTrend(stageflow?.observed);
   const stageTrend = trend?.quantity === 'stage' ? trend.text : undefined;
@@ -2247,7 +2250,8 @@ function formatGaugeDetails(
   if (gauge.status.forecast && forecastReading) {
     const forecast = gauge.status.forecast;
     output += `### Forecast\n`;
-    output += `**Valid Time:** ${formatStamp(forecast.validTime, timezone)}\n`;
+    const passed = Date.parse(forecast.validTime) < now ? ' (this time has passed)' : '';
+    output += `**Valid Time:** ${formatStamp(forecast.validTime, timezone)}${passed}\n`;
 
     if (forecastReading.stageFt !== undefined) {
       output += `**Forecasted Stage:** ${forecastReading.stageFt.toFixed(2)} ft\n`;
@@ -2268,7 +2272,7 @@ function formatGaugeDetails(
   // nothing — no header, no empty section — so the vast majority of gauges are
   // visually unchanged even at full detail.
   if (showForecastSeries) {
-    output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished);
+    output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished, now);
   }
 
   // Historic crests (if available and significant). A crest with no real stage, or
@@ -2315,6 +2319,7 @@ function formatGaugeDetails(
 /** One point of a forecast series, ready to print. */
 interface SeriesPoint {
   validTime: string;
+  time: number;
   /** The value or values, with the flood mark where there is one. */
   text: string;
   hasFlow: boolean;
@@ -2349,7 +2354,7 @@ function readForecastPoint(
   if (value === undefined) return undefined;
 
   const mark = level === null ? '' : ` ${describeFloodCategory(level).marker} ${level.toUpperCase()}`;
-  return { validTime: point.validTime, text: `${value}${mark}`, hasFlow: flowText !== undefined, comparedAs, level };
+  return { validTime: point.validTime, time: Date.parse(point.validTime), text: `${value}${mark}`, hasFlow: flowText !== undefined, comparedAs, level };
 }
 
 /**
@@ -2367,12 +2372,40 @@ function formatNoMarksNote(points: SeriesPoint[], flood: NWPSGauge['flood'], cat
   return `*${reason}, so no flood level is marked here. That is not an all-clear${seeCategory}.*\n`;
 }
 
+/** How high a level is, for the choice of the highest one. */
+const FLOOD_LEVEL_RANK: Readonly<Record<FloodLevel, number>> = { action: 1, minor: 2, moderate: 3, major: 4 };
+
+/**
+ * The line that stands for the points whose time has passed. They are not listed, because they are no forecast any
+ * more, but none goes without a word: they are counted, and the highest flood level among them is named, the latest
+ * one where two points share it.
+ */
+function formatPassedPointsNote(passed: SeriesPoint[], timezone: string): string {
+  if (passed.length === 0) return '';
+  let highest: SeriesPoint | undefined;
+  let highestRank = 0;
+  for (const point of passed) {
+    const rank = point.level === null ? 0 : FLOOD_LEVEL_RANK[point.level];
+    if (rank > highestRank || (rank > 0 && rank === highestRank && highest && point.time > highest.time)) {
+      highest = point;
+      highestRank = rank;
+    }
+  }
+  const one = passed.length === 1;
+  const count = one ? '1 forecast point whose time has passed is not listed.' : `${passed.length} forecast points whose time has passed are not listed.`;
+  const level = highest
+    ? ` ${one ? 'Its level' : 'The highest level among them'}: ${formatStamp(highest.validTime, timezone)}, ${highest.text}.`
+    : '';
+  return `*${count}${level}*\n`;
+}
+
 /** The `### Forecast Series` section, or nothing when no point of the series can be read. */
 function formatForecastSeries(
   series: StageFlowSeries | undefined,
   flood: NWPSGauge['flood'],
   timezone: string,
-  categoryPrinted: boolean
+  categoryPrinted: boolean,
+  now: number
 ): string {
   const points = series
     ? (series.data ?? []).flatMap(point => readForecastPoint(point, series, flood) ?? [])
@@ -2383,12 +2416,14 @@ function formatForecastSeries(
   if (firstQuantity(series?.primaryUnits) === 'flow') {
     output += formatNoMarksNote(points, flood, categoryPrinted);
   }
-  for (const point of points.slice(0, FORECAST_SERIES_CAP)) {
+  const ahead = points.filter(point => point.time >= now);
+  for (const point of ahead.slice(0, FORECAST_SERIES_CAP)) {
     output += `- **${formatStamp(point.validTime, timezone)}:** ${point.text}\n`;
   }
-  if (points.length > FORECAST_SERIES_CAP) {
-    output += `*…${points.length - FORECAST_SERIES_CAP} more forecast points*\n`;
+  if (ahead.length > FORECAST_SERIES_CAP) {
+    output += `*…${ahead.length - FORECAST_SERIES_CAP} more forecast points*\n`;
   }
+  output += formatPassedPointsNote(points.filter(point => point.time < now), timezone);
   return `${output}\n`;
 }
 
