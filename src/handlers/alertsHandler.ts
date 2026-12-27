@@ -18,7 +18,8 @@
  *     list, MetAlerts (`metAlertsPlace`), matched to the point by the areas it draws and never with a ✅,
  *   Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand / Brazil /
  *     Argentina / Thailand → their national CAP feeds (BMKG, SMN-CONAGUA, IDEAM,
- *     NCM, MetService, INMET, SMN, TMD), matched to the requested point by the alert's own polygon;
+ *     NCM, MetService, INMET, SMN, TMD), matched to the requested point by the alert's own polygon, with a
+ *     warning drawn within 5 km of the point shown as beside it;
  *     India → NDMA SACHET,
  *     listed at country level, because SACHET serves geometry from a separate
  *     endpoint that returns 403 to server-side clients
@@ -100,7 +101,8 @@ import {
   COUNTRY_FEEDS,
   isMeteoAlarmCountry,
   isMeteoAlarmNonWarning,
-  MeteoAlarmRequestError
+  MeteoAlarmRequestError,
+  NEAR_OUTLINE_KM
 } from '../services/meteoalarm.js';
 import type { MeteoAlarmCountryFeed, MeteoAlarmWarning, MeteoAlarmWarningList } from '../types/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
@@ -2211,6 +2213,25 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
 }
 
 /**
+ * Whether a whole outline that does not hold the point has an edge at most `NEAR_OUTLINE_KM` from it. A ring that
+ * crosses the 180° line is left out: its longitudes jump from one sign to the other, so an edge would be measured
+ * right around the world. At 180° itself the point is asked under both signs, because a ring can end on either.
+ */
+function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number, longitude: number): boolean {
+  const rings = polygons.filter(ring => {
+    let west = Infinity;
+    let east = -Infinity;
+    for (const [, lon] of ring) {
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
+    }
+    return east - west <= 180;
+  });
+  const longitudes = Math.abs(longitude) === 180 ? [180, -180] : [longitude];
+  return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
+}
+
+/**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
  * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
  * the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica,
@@ -2220,9 +2241,12 @@ function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean)
  * Google ones rather than forking them.
  *
  * What is different here: many of these feeds publish **polygon geometry**, so
- * warnings are split into those whose rings contain the requested point and
- * those with no usable geometry at all. A warning whose rings exclude the
- * point is for somewhere else and is not shown; a warning with no rings is
+ * warnings are split into those whose rings contain the requested point,
+ * those with no usable geometry at all, and those drawn beside the point. A
+ * warning whose whole outline excludes the point is for somewhere else and is
+ * not shown, except within `NEAR_OUTLINE_KM` of it: drawn edges are rough, so
+ * such a warning has a block of its own, with a display limit of its own and an
+ * area note, and there is no ✅. A warning with no rings is
  * never dropped — it falls back to a country-level block carrying the same
  * caveat Europe gets, because dropping it would be a fabricated all-clear.
  * The Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana,
@@ -2338,7 +2362,9 @@ async function handleNationalCapAlerts(
   // Split by geometry, in the one order that is safe on safety data:
   //   1. inside a published ring        -> matched, however partial the set;
   //   2. no usable/complete geometry    -> country-level, with the caveat;
-  //   3. outside a *complete* ring set  -> elsewhere; listed in one line when the feed sets
+  //   3. outside a *complete* ring set, at most `NEAR_OUTLINE_KM` from an edge
+  //                                     -> near: "beside, not over it" is proved only here;
+  //   4. farther from a complete set    -> elsewhere; listed in one line when the feed sets
   //                                        `listUndrawnWarnings`.
   //
   // Only a ring set that parsed in full may answer "this does not cover you".
@@ -2348,6 +2374,7 @@ async function handleNationalCapAlerts(
   // fabricated all-clear for a point the publisher may well have drawn inside.
   const matchedMessages: NationalCapWarning[] = [];
   const countryLevelMessages: NationalCapWarning[] = [];
+  const nearMessages: NationalCapWarning[] = [];
   const undrawnMessages: NationalCapWarning[] = [];
   for (const warning of warnings) {
     if (
@@ -2357,6 +2384,8 @@ async function handleNationalCapAlerts(
       matchedMessages.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
       countryLevelMessages.push(warning);
+    } else if (isDrawnNear(warning.polygons, resolved.latitude, resolved.longitude)) {
+      nearMessages.push(warning);
     } else {
       undrawnMessages.push(warning);
     }
@@ -2364,10 +2393,19 @@ async function handleNationalCapAlerts(
   // Grouped after the split, so a translation never moves its original to the other list.
   const matched = toOriginals(matchedMessages);
   const countryLevel = toOriginals(countryLevelMessages);
+  const near = toOriginals(nearMessages);
   const undrawn = toOriginals(undrawnMessages);
 
   matched.sort(compareBySeverityThenExpiry);
   countryLevel.sort(compareBySeverityThenExpiry);
+  near.sort(compareBySeverityThenExpiry);
+  // The near block has a display limit of its own, so it takes no place from the other blocks. What is over
+  // it goes back to the list where the warning would stand without the margin (Mexico's list of lines here,
+  // the naming block below), and only the rest is counted under the near block. "summary" counts all of `near`.
+  const { shown: shownNear, remainder: nearOverLimit } = splitAtLimits(near, detail);
+  if (listUndrawn && detail !== 'summary') {
+    undrawn.push(...nearOverLimit.splice(0));
+  }
   undrawn.sort(compareBySeverityThenExpiry);
   // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
   const showUndrawn = listUndrawn && undrawn.length > 0;
@@ -2394,7 +2432,12 @@ async function handleNationalCapAlerts(
   // Warnings that name this place in their text and draw another one. They may apply here, so they
   // are shown. Empty everywhere but at a place with `namedAs`, and then every text is the usual one.
   const namedAs = unserved?.namedAs;
-  const joinedNaming = namedAs === undefined ? [] : joinEqualWarnings(undrawn.filter(warning => warningNames(warning, namedAs)));
+  const namesThisPlace = (warning: NationalCapWarning): boolean => namedAs !== undefined && warningNames(warning, namedAs);
+  const nearBackToNaming = detail === 'summary' ? [] : nearOverLimit.filter(namesThisPlace);
+  const nearRemainder = nearOverLimit.filter(warning => !nearBackToNaming.includes(warning));
+  const joinedNaming = joinEqualWarnings(
+    [...undrawn.filter(namesThisPlace), ...nearBackToNaming].sort(compareBySeverityThenExpiry)
+  );
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
@@ -2404,6 +2447,7 @@ async function handleNationalCapAlerts(
   const emptyAndFullyRead =
     matched.length === 0 &&
     countryLevel.length === 0 &&
+    near.length === 0 &&
     naming.length === 0 &&
     !showUndrawn &&
     !indexTrimmed &&
@@ -2511,6 +2555,7 @@ async function handleNationalCapAlerts(
   } else if (
     matched.length === 0 &&
     countryLevel.length === 0 &&
+    near.length === 0 &&
     (unavailableCount > 0 || unreadLanguages.length > 0 || uncertainEndCount > 0)
   ) {
     // A *partial* load with nothing covering this point. The alerts that
@@ -2536,7 +2581,7 @@ async function handleNationalCapAlerts(
       output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages, uncertainEndCount)}${placeHint}*\n\n`;
       appendNamingOnly();
     }
-  } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
+  } else if (matched.length === 0 && countryLevel.length === 0 && near.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
     // cut were never read, and unlike JMA's one-bulletin-per-office index a
     // CAP index item is an independent alert — item 201 can be a live warning
@@ -2558,7 +2603,7 @@ async function handleNationalCapAlerts(
             : `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts; the rest of the feed was not checked.${placeHint}*\n\n`;
       appendNamingOnly();
     }
-  } else if (matched.length === 0 && countryLevel.length === 0) {
+  } else if (matched.length === 0 && countryLevel.length === 0 && near.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
     // every language edition, no uncertain end), nothing covers this point. The
     // scope line says what was actually checked. The ✅ still goes at a
@@ -2597,6 +2642,10 @@ async function handleNationalCapAlerts(
   } else {
     if (matched.length > 0) {
       output += `⚠️ **${matched.length} active warning${matched.length > 1 ? 's' : ''} matched to your location**\n\n`;
+    } else if (countryLevel.length === 0) {
+      output += near.length > 1
+        ? `⚠️ **${near.length} active warnings drawn within ${NEAR_OUTLINE_KM} km of your location, none over it**\n\n`
+        : `⚠️ **1 active warning drawn within ${NEAR_OUTLINE_KM} km of your location, not over it**\n\n`;
     }
 
     if (detail === 'summary') {
@@ -2609,6 +2658,11 @@ async function handleNationalCapAlerts(
       }
       if (showUndrawn) {
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
+      }
+      if (near.length > 0) {
+        // Its own paragraph, like the groups above; directly under the headline there is an empty line already.
+        output += output.endsWith('\n\n') ? '' : '\n';
+        output += `${renderNationalCapCounts(`Drawn within ${NEAR_OUTLINE_KM} km, not over your point`, near)}`;
       }
       if (hasEditions) {
         output += joinsTranslations
@@ -2623,7 +2677,7 @@ async function handleNationalCapAlerts(
     } else {
       // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
-      // The naming block takes what the other two leave.
+      // The naming block takes what the other two leave. The near block has a limit of its own.
       const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
       const shownMatched = matched.slice(0, cap);
       const countryLevelBudget = Math.max(0, cap - shownMatched.length);
@@ -2645,7 +2699,12 @@ async function handleNationalCapAlerts(
             }
           : undefined;
       // Counted over the blocks printed below, never over the remainder, whose times are not shown.
-      const shown = [...shownMatched, ...shownCountryLevel, ...shownNaming];
+      const shown = [...shownMatched, ...shownCountryLevel, ...shownNaming, ...shownNear];
+      // A warning that names the place in its description keeps it at standard, whichever block it stands in.
+      const describes = (warning: NationalCapWarning): boolean =>
+        showDescription ||
+        shownNaming.includes(warning) ||
+        ((warning.polygonUnavailable === true || shownNear.includes(warning)) && namesThisPlace(warning));
       const corrected = shown.filter(warning => warning.issued !== undefined).length;
       if (corrected > 0) {
         output += correctedTimesLine(corrected, shown.length);
@@ -2675,9 +2734,7 @@ async function handleNationalCapAlerts(
         }
         output += `**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
-          // A warning that names the place in its description keeps it here too, as in the naming block below.
-          const namesPlace = warning.polygonUnavailable === true && namedAs !== undefined && warningNames(warning, namedAs);
-          output += renderNationalCapWarning(warning, detail, showDescription || namesPlace, editionOf(warning));
+          output += renderNationalCapWarning(warning, detail, describes(warning), editionOf(warning));
         }
       } else if (countryLevel.length > 0) {
         // The matched block consumed the whole display cap, so the
@@ -2710,6 +2767,16 @@ async function handleNationalCapAlerts(
           output += `The area can differ from the place in a warning's headline.*\n\n`;
         }
       }
+      if (shownNear.length > 0) {
+        // Below the note on the remainder: two sentences above point down to that note.
+        output += `**Drawn beside your point, within ${NEAR_OUTLINE_KM} km, not over it:**\n\n`;
+        for (const warning of shownNear) {
+          output += renderNationalCapWarning(warning, detail, describes(warning), editionOf(warning), nearAreaNote(NEAR_OUTLINE_KM));
+        }
+        if (nearRemainder.length > 0) {
+          output += remainderNote(nearRemainder, 'warning', detail, capSeverityRank);
+        }
+      }
       if (showUndrawn) {
         // Outside the display cap above: the matched and country-level blocks render as without the flag.
         output += undrawnBlock('Also in force in');
@@ -2720,7 +2787,7 @@ async function handleNationalCapAlerts(
         const hasTranslation = shown.some(
           warning => (translationsOf.get(warning)?.length ?? 0) > 0
         );
-        output += standardDetailHint(showDescription, hasTranslation);
+        output += standardDetailHint(shown.every(describes), hasTranslation);
       }
     }
   }
@@ -3214,12 +3281,14 @@ interface WarningEdition {
  * the caller's decision, because it depends on the feed as well as on `detail`. `edition` is passed
  * for a feed with `languageFeeds` only. Each translation then ends the block with a paragraph of its
  * own: the language and its headline at `standard`, and at `full` its description and instruction too.
+ * `areaNote` is for a warning that is drawn beside the point.
  */
 function renderNationalCapWarning(
   warning: NationalCapWarning,
   detail: Detail,
   showDescription: boolean,
-  edition?: WarningEdition
+  edition?: WarningEdition,
+  areaNote?: string
 ): string {
   const event = singleLineText(warning.event);
   const headline = singleLineText(warning.headline);
@@ -3243,6 +3312,9 @@ function renderNationalCapWarning(
   const areas = singleLineList(warning.areaDesc);
   if (areas.length > 0) {
     output += `**Area:** ${areas.join('; ')}\n`;
+  }
+  if (areaNote !== undefined) {
+    output += `**Area note:** ${areaNote}\n`;
   }
   // `issued` is there only when the times were corrected; `sent` then still holds the published text.
   output += `**Issued:** ${formatPublishedTime(warning.issued ?? warning.sent) ?? 'not stated'}\n`;
