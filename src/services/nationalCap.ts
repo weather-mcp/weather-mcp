@@ -1844,14 +1844,15 @@ export class NationalCapService {
    * Make the next `getWarnings` of this country ask for the documents that could not be reached, in place of
    * giving the kept list with the same gap. For `get_weather_summary`, which asks twice in one call. Nothing is
    * requested here. The next refresh reads the kept index and the kept documents, so only the missing ones are
-   * requested, under the feed's own rate and pauses. The new list ends when the forgotten one would have, so
+   * requested, under the feed's own rate and pauses, and of a rationed feed (`isRationed`) no document that was refused
+   * or unusable. The new list ends when the forgotten one would have, so
    * the index is never used for longer. A list with no gap, or with only entries that the publisher's request
-   * limit kept back, stays, and so does one with only refused or unusable documents when the feed is rationed
-   * (`isRationed`).
+   * limit kept back, stays, and so does one with only refused or unusable documents when the feed is rationed.
+   * With the cache off there is no kept list, and the next read asks for everything again.
    */
   askAgainForDocuments(countryCode: string): void {
     const feed = this.feeds[countryCode];
-    if (!feed) {
+    if (!feed || !CacheConfig.enabled) {
       return;
     }
     for (const { key } of feedEditions(countryCode, feed)) {
@@ -2142,6 +2143,7 @@ export class NationalCapService {
       // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
       const fanOut = fetchConcurrency(feed);
       let pausedCount = 0;
+      const notAgain = new Map<string, 'refused' | 'unusable'>();
 
       // Computed on the normalised entries: a position is the key of `settled` and `assembled`. The
       // worker takes the position itself; the second argument of `runBounded`'s worker is only the rank
@@ -2155,7 +2157,10 @@ export class NationalCapService {
         readingOrder,
         async position => {
           const entry = entries[position];
-          const outcome = await this.loadDocument(entry, countryCode, feed, controller.signal);
+          const before = keptIndex?.notAgain.get(entry.identifier);
+          const outcome: DocumentOutcome = before
+            ? { kind: before }
+            : await this.loadDocument(entry, countryCode, feed, controller.signal);
           // A result that arrives after the deadline is discarded for this
           // refresh's assembled set; the document cache entry it may have
           // written still helps the next one, for the same link.
@@ -2175,10 +2180,12 @@ export class NationalCapService {
               progress.documentsLoaded += 1;
               break;
             case 'unusable':
+              notAgain.set(entry.identifier, outcome.kind);
               progress.documentsUnusable += 1;
               progress.unavailableCount += 1;
               break;
             case 'refused':
+              notAgain.set(entry.identifier, outcome.kind);
               progress.documentsRefused += 1;
               progress.unavailableCount += 1;
               break;
@@ -2292,7 +2299,10 @@ export class NationalCapService {
         const usableUntil = keptIndex?.usableUntil ?? now.getTime() + CacheConfig.ttl.alerts;
         const { unreachable, unsettled, refused: refusedDocuments, unusable } = list.documentOutcomes;
         if (unreachable + unsettled > list.limitedCount || (!isRationed(feed) && refusedDocuments + unusable > 0)) {
-          list.keptIndex = { xml: indexXml, usableUntil };
+          if (!isRationed(feed)) {
+            notAgain.clear();
+          }
+          list.keptIndex = { xml: indexXml, usableUntil, notAgain };
         }
         this.cache.set(listKeyFor(countryCode), list, Math.max(1, usableUntil - now.getTime()));
       }
@@ -2622,6 +2632,11 @@ interface KeptIndex {
   xml: string;
   /** In ms, by the clock of the service. */
   usableUntil: number;
+  /**
+   * Of a rationed feed (`isRationed`): the index entries whose document was refused or gave no record. The next
+   * refresh counts them as before and does not request them. By identifier, because an index window moves the positions.
+   */
+  notAgain: ReadonlyMap<string, 'refused' | 'unusable'>;
 }
 
 /** The complete, unfiltered assembly cached per country, or per language edition. */

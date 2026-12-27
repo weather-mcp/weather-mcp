@@ -101,6 +101,7 @@ import {
   COUNTRY_FEEDS,
   isMeteoAlarmCountry,
   isMeteoAlarmNonWarning,
+  meteoAlarmCopySignature,
   MeteoAlarmRequestError,
   NEAR_OUTLINE_KM
 } from '../services/meteoalarm.js';
@@ -175,7 +176,8 @@ import type { LandslideList } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { warningIds, withAlertNote, type AlertPart } from '../utils/unreadParts.js';
+import { capMessageSignature } from '../utils/capActiveFilter.js';
+import { warningIds, withAlertNote, type AlertPart, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -913,16 +915,30 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 /** What an alerts answer shows of one source; `missing` and `whole` only when a source that was read has a gap. */
 interface PartView {
   shown: readonly string[];
+  contents?: readonly WarningContent[];
   missing?: number;
   refused?: number;
   whole?: boolean;
 }
 
+/**
+ * The content of each CAP warning. `signature` is the one that decides which copies the service joins; a joined copy
+ * gives only its areas to the first one.
+ */
+const contentsOf = <T extends { identifier: string; sender?: string; sent?: string; areaDesc: readonly string[] }>(
+  warnings: readonly T[],
+  signature: (warning: T) => string
+): WarningContent[] =>
+  warnings.map(warning => ({
+    text: JSON.stringify([warning.identifier, warning.sender, warning.sent, signature(warning)]),
+    areas: warning.areaDesc
+  }));
+
 /** A source that failed, or was not read for another reason. */
 const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
 
-const readPart = (name: string, { shown, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
-  name, missing, whole, shown, ...(refused > 0 && { refused })
+const readPart = (name: string, { shown, contents, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown, ...(contents && { contents }), ...(refused > 0 && { refused })
 });
 
 /**
@@ -1925,6 +1941,9 @@ async function handleMeteoAlarmAlerts(
     [
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),
+        contents: contentsOf(listed, warning =>
+          JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description])
+        ),
         ...warnings.askAgain,
         whole: allRead
       }),
@@ -2975,6 +2994,8 @@ async function handleNationalCapAlerts(
   const refused = feed && !isRationed(feed) ? (documentOutcomes?.refused ?? 0) + (documentOutcomes?.unusable ?? 0) : 0;
   // One part for each language edition, so that a warning of one that was not read again is not taken as over
   const editions = hasEditions ? languages : [undefined];
+  const ofEdition = (language: string | undefined): NationalCapWarning[] =>
+    warnings.filter(({ editionLanguage }) => language === undefined || editionLanguage === language);
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -2985,10 +3006,8 @@ async function handleNationalCapAlerts(
           language !== undefined && unreadLanguages.includes(language)
             ? unreadPart(`${countryCode} ${language}`)
             : readPart(`${countryCode} ${language ?? ''}`, {
-                shown: warningIds(
-                  warnings.filter(({ editionLanguage }) => language === undefined || editionLanguage === language),
-                  ({ identifier }) => identifier
-                ),
+                shown: warningIds(ofEdition(language), ({ identifier }) => identifier),
+                contents: contentsOf(ofEdition(language), capMessageSignature),
                 missing: index === 0 ? notReached : 0,
                 refused: index === 0 ? refused : 0,
                 whole: unavailableCount === 0 && !indexTrimmed

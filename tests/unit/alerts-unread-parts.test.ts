@@ -154,7 +154,8 @@ describe('which warnings are noted, by source', () => {
   it('MeteoAlarm: the identifier, not whole with an unread entry, and a document not reached can be asked for', async () => {
     const list = (more: object): unknown => Object.assign(warningList([madeWarning({ identifier: 'w1' })]), more);
     const whole = await ask('ch', 47.37, 8.54, { meteoAlarm: ok(list({})) });
-    expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: true, missing: 0 });
+    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[] }];
+    expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], contents, whole: true, missing: 0 });
     const lacking = await ask('nl', 52.11, 5.18, {
       meteoAlarm: ok(list({
         unreadableCount: 4, listUpdated: new Date().toISOString(),
@@ -162,7 +163,19 @@ describe('which warnings are noted, by source', () => {
         askAgain: { missing: 2, refused: 1 }
       }))
     });
-    expect(partOf(lacking, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: false, missing: 2, refused: 1 });
+    expect(partOf(lacking, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], contents, whole: false, missing: 2, refused: 1 });
+  });
+
+  it('a national feed: two warnings with one identifier have two contents, and the areas stand apart', async () => {
+    const warning = (event: string) => ({
+      identifier: 'w1', sender: 's', sent: '2026-12-27T10:00:00+05:30', status: 'Actual', msgType: 'Alert', references: [],
+      event, areaDesc: ['North', 'South'], polygons: [], polygonUnavailable: true
+    });
+    const answer = await ask('in', 28.6, 77.2, { national: ok(national({ warnings: [warning('Rain'), warning('Wind')] })) });
+    const { shown, contents = [] } = partOf(answer, 'in ') ?? {};
+    expect(shown).toEqual(['w1', 'w1']);
+    expect(contents.map(({ areas }) => areas)).toEqual([['North', 'South'], ['North', 'South']]);
+    expect(new Set(contents.map(({ text }) => text)).size).toBe(2);
   });
 
   it('a short list: a refused link is not worth another try, and in a list in place of a full one a refused document is not either', async () => {
@@ -199,6 +212,10 @@ describe('which of two answers is shown', () => {
     lookupFailed
   });
   const failed = (name: string): Part => ({ name, missing: 1 });
+  /** Warnings that all have the identifier `w`. */
+  const sameId = (...warnings: Array<[text: string, ...areas: string[]]>): Part => ({
+    shown: warnings.map(() => 'w'), contents: warnings.map(([text, ...areas]) => ({ text, areas })), missing: 1
+  });
 
   it.each<{ name: string; earlier: NotedAnswer; later: NotedAnswer; keeps: boolean }>([
     { name: 'the later one lacks nothing: the warning is over', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([{}, { name: 'b' }]) },
@@ -213,6 +230,11 @@ describe('which of two answers is shown', () => {
     { name: 'a country and gaps, then no country', keeps: true, earlier: answer([failed('b'), failed('c')]), later: answer([], true) },
     { name: 'each has a warning that the other lacks', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([failed('a'), { name: 'b', shown: ['v'] }, failed('c')]) },
     { name: 'no warning, and the later one lacks more', keeps: true, earlier: answer([failed('a')]), later: answer([failed('a'), failed('b')]) },
+    { name: 'one identifier, and the later one has a second warning with it', keeps: false, earlier: answer([sameId(['rain', 'x'])]), later: answer([sameId(['rain', 'x'], ['wind', 'x']), failed('b')]) },
+    { name: 'one identifier, and the earlier one has a second warning with it', keeps: true, earlier: answer([sameId(['rain', 'x'], ['wind', 'x'])]), later: answer([sameId(['rain', 'x'])]) },
+    { name: 'one identifier, and one content', keeps: true, earlier: answer([sameId(['rain', 'x'])]), later: answer([sameId(['rain', 'x']), failed('b')]) },
+    { name: 'the later one lacks an area of the warning', keeps: true, earlier: answer([sameId(['rain', 'x', 'y'])]), later: answer([sameId(['rain', 'y'])]) },
+    { name: 'the identifier in another source, in other words', keeps: true, earlier: answer([sameId(['rain', 'x'])]), later: answer([failed('a'), { name: 'b', ...sameId(['regn', 'z']) }]) },
     { name: 'no warning, and they lack the same', keeps: false, earlier: answer([failed('a')]), later: answer([failed('b')]) }
   ])('$name: the earlier one is kept: $keeps', ({ earlier, later, keeps }) => {
     expect(keepsEarlier(earlier, later)).toBe(keeps);

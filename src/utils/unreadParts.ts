@@ -10,6 +10,16 @@
  * Pure and I/O-free.
  */
 
+/**
+ * What one warning says, for a source that can give one identifier to different warnings (G239). `text` is all of it
+ * but the areas. Those stay apart, because the copies of one message are one warning with the areas of all, so a
+ * copy that was not read takes only its area away.
+ */
+export interface WarningContent {
+  text: string;
+  areas: readonly string[];
+}
+
 export interface AlertPart {
   /** The source, the same word in every answer that reads it. */
   name: string;
@@ -24,6 +34,8 @@ export interface AlertPart {
   whole: boolean;
   /** The identifiers of the warnings that the answer shows from this source. */
   shown: readonly string[];
+  /** The content of the same warnings, in the same order. */
+  contents?: readonly WarningContent[];
 }
 
 export interface AlertNote {
@@ -80,14 +92,44 @@ export function lacksMoreThanRefused({ note, lookupFailed }: NotedAnswer): boole
 }
 
 /**
+ * A test for the warnings of the source `name`: whether `parts` have the warning too. Two warnings of one source are one
+ * only when their contents agree too, where the source gives them. Between two sources the identifier decides, because
+ * each words a warning in its own way.
+ */
+function heldBy(parts: readonly AlertPart[], name: string): (id: string, content?: WarningContent) => boolean {
+  const ids = new Set<string>();
+  const idsBesideContents = new Set<string>();
+  const areasByText = new Map<string, Set<string>>();
+  for (const part of parts) {
+    const compared = part.name === name ? part.contents : undefined;
+    part.shown.forEach(id => (compared ? idsBesideContents : ids).add(id));
+    for (const { text, areas } of compared ?? []) {
+      areasByText.set(text, new Set([...(areasByText.get(text) ?? []), ...areas]));
+    }
+  }
+  return (id, content) => {
+    if (ids.has(id)) {
+      return true;
+    }
+    if (!content) {
+      return idsBesideContents.has(id);
+    }
+    const areas = areasByText.get(content.text);
+    return areas !== undefined && content.areas.every(area => areas.has(area));
+  };
+}
+
+/**
  * What `answer` shows and `other` does not: `open`, a warning that can still be in force; `over`, one that has
  * ended, because `other` read the whole source that had it.
  */
 function onlyIn(answer: NotedAnswer, other: NotedAnswer): { open: boolean; over: boolean } {
   const otherParts = other.note?.parts ?? [];
-  const known = new Set(otherParts.flatMap(part => part.shown));
   const wholeSources = new Set(otherParts.filter(part => part.whole).map(part => part.name));
-  const holders = (answer.note?.parts ?? []).filter(part => part.shown.some(id => !known.has(id)));
+  const holders = (answer.note?.parts ?? []).filter(part => {
+    const isHeld = heldBy(otherParts, part.name);
+    return part.shown.some((id, index) => !isHeld(id, part.contents?.[index]));
+  });
   return {
     open: holders.some(part => !wholeSources.has(part.name)),
     over: holders.some(part => wholeSources.has(part.name))
