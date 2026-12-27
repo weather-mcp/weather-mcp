@@ -495,6 +495,31 @@ section omitted: wait expired`. The ECCC lines carry no coordinate, station name
 URL. See
 [Canadian station readings section](TOOLS.md#canadian-station-readings-section).
 
+The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
+Denmark, Greenland and the Faroe Islands (DMI) and Austria (GeoSphere Austria) comes
+from one request to FMI, or from two requests to one of the others: the readings and
+the station list. The whole section is left out with no message when a request fails,
+takes longer than 5 seconds, or returns an answer that is too large or not usable.
+The same happens when the country lookup fails, or when the section is not ready 6
+seconds after the main report. The first request starts beside the main report. None of
+these is an error result, and the main report is unaffected. The section is also absent,
+with no failure, when no station within 25 km has a temperature at most 60 minutes old,
+when none of them stands within 200 m of the point's elevation, or when the main report
+has no elevation. A missing section says nothing about the weather. When the main report
+itself fails, the error is the same as before and no reading is shown.
+
+There is no retry. Good readings are cached for 10 minutes and a station list for 12
+hours; a failed answer is not cached, so the next call requests it again, until three
+requests of the same kind in a row have failed (see below). A failed request, or an
+answer that is not usable, is logged once to stderr with the status and the error code:
+`Finnish station readings request failed`, `Danish station readings request failed`,
+`Danish station list request failed`, `Austrian station readings request failed` or
+`Austrian station list request failed`. Any other failure in the section is logged once
+as `Measured station section omitted`, with the error class and code. A failed country
+lookup logs its own warning. An expired wait is one info line, `Measured station section
+omitted: wait expired`. None of these lines carries a coordinate, station name or URL.
+See [Measured station readings in Finland, Denmark, Greenland, the Faroe Islands and Austria](TOOLS.md#measured-station-readings-in-finland-denmark-greenland-the-faroe-islands-and-austria).
+
 After three failed requests in a row, the server stops asking ECCC for station
 readings for 60 seconds, so a source that hangs does not slow every Canadian
 answer. When ECCC names a longer wait (`Retry-After`), the server keeps to it, up
@@ -1505,7 +1530,9 @@ section also has its own limit and is left out on an oversize answer
 (see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
-Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
+Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
+answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands and Austria
+has a limit as well, with the same result. The
 MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)), and so does
 the Environment Canada city forecast section
