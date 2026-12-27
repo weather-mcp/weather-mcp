@@ -762,6 +762,8 @@ async function handleNoaaAlerts(
                             props.severity === 'Minor' ? '🔵' : '⚪';
 
       const eventText = singleLineText(props.event) ?? '';
+      // For the title of a real alert only. The hazard line below reads what NWS sent, never this text.
+      const titleText = eventText || 'Weather alert (type not given)';
       if (testStatus !== undefined) {
         // No severity marker, and not the cancellation note: that note must speak only of real alerts.
         output += `ℹ️ **${nwsTestStatusLabel(testStatus)}, not a real alert${eventText ? `: ${eventText}` : ''}**`;
@@ -769,12 +771,12 @@ async function handleNoaaAlerts(
         output += `\n\n*NWS sent this message with the status ${testStatus}. It is not a real alert.*\n`;
       } else if (label === 'cancel') {
         // Not the severity marker: a cancellation's CAP severity is the cancelled alert's (G77).
-        output += `✖️ **${eventText}** — cancelled\n\n`;
+        output += `✖️ **${titleText}** — cancelled\n\n`;
         output += `*This NWS message cancels the alert. It is no longer in effect.*\n`;
       } else if (label === 'update') {
-        output += `${severityEmoji} **${eventText}** (update)\n`;
+        output += `${severityEmoji} **${titleText}** (update)\n`;
       } else {
-        output += `${severityEmoji} **${eventText}**\n`;
+        output += `${severityEmoji} **${titleText}**\n`;
       }
       output += `\n---\n`;
 
@@ -2782,7 +2784,8 @@ async function handleNationalCapAlerts(
       }
       if (shownNear.length > 0) {
         // Below the note on the remainder: two sentences above point down to that note.
-        output += `**Drawn beside your point, within ${NEAR_OUTLINE_KM} km, not over it:**\n\n`;
+        // The 5 km stand above the blocks and in the area note of each warning, so not a third time here.
+        output += `**Drawn beside your point:**\n\n`;
         for (const warning of shownNear) {
           output += renderNationalCapWarning(warning, detail, describes(warning), editionOf(warning), nearAreaNote(NEAR_OUTLINE_KM));
         }

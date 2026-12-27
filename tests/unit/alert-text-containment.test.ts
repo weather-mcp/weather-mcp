@@ -1362,7 +1362,7 @@ describe.each(BLANKS)('a blank field ($name) omits its line', ({ value, prose })
     expect(walk.fences).toEqual([]);
     absent(walk, ['**Description:**', '**Instructions:**']);
     // The guarded headline line is gone: the severity line follows the event's rule directly.
-    const event = walk.outside.indexOf('🟠 ****');
+    const event = walk.outside.indexOf('🟠 **Weather alert (type not given)**');
     expect(event).toBeGreaterThanOrEqual(0);
     expect(walk.outside.slice(event + 1, event + 4)).toEqual([
       '',

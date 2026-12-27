@@ -50,7 +50,7 @@ const USHUAIA: Point = { latitude: -54.8, longitude: -68.3 };
 const BANGKOK: Point = { latitude: 13.75, longitude: 100.5 };
 
 const NOTE = '**Area note:** drawn beside your point, within 5 km, not over it\n';
-const HEADING = '**Drawn beside your point, within 5 km, not over it:**\n\n';
+const HEADING = '**Drawn beside your point:**\n\n';
 const ONE_NEAR = '⚠️ **1 active warning drawn within 5 km of your location, not over it**\n\n';
 const manyNear = (count: number): string =>
   `⚠️ **${count} active warnings drawn within 5 km of your location, none over it**\n\n`;
@@ -408,6 +408,25 @@ describe('beside the other blocks', () => {
       serving('nz', near(1))
     );
     expect(out.content[0].text).toContain(ONE_NEAR + '**Drawn within 5 km, not over your point:** Severe: 1\n');
+    expect(out.content[0].text).not.toContain('✅');
+  });
+
+  it('get_weather_summary at standard has the block with its heading and note', async () => {
+    const out = await handleGetWeatherSummary(
+      { ...POINT, include: ['alerts'], detail: 'standard' },
+      noaa,
+      {} as unknown as OpenMeteoService,
+      {} as unknown as NCEIService,
+      noStore,
+      noGeocoding,
+      undefined,
+      undefined,
+      nominatimAnswering('nz'),
+      undefined,
+      serving('nz', near(1))
+    );
+    expect(out.content[0].text).toContain(ONE_NEAR + HEADING + '🟠 **');
+    expect(out.content[0].text).toContain(NOTE);
     expect(out.content[0].text).not.toContain('✅');
   });
 

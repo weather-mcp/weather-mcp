@@ -147,8 +147,20 @@ describe('get_alerts with a damaged entry beside a warning', () => {
 
   it('an alert with empty properties is shown, with no such line', async () => {
     const text = await ask([{ properties: {} }]);
-    expect(text).toContain('⚠️ **1 active alert found**\n\n⚪ ****\n');
+    expect(text).toContain('⚠️ **1 active alert found**\n\n⚪ **Weather alert (type not given)**\n');
     expect(text).not.toContain('could not be read and');
+  });
+
+  it.each([
+    ['Alert', '⚠️ **1 active alert found**\n\n🟠 **Weather alert (type not given)**\n\n---\n'],
+    ['Update', '⚠️ **1 active alert found**\n\n🟠 **Weather alert (type not given)** (update)\n\n---\n'],
+    [
+      'Cancel',
+      '⚠️ **1 active alert found**\n\n✖️ **Weather alert (type not given)** — cancelled\n\n' +
+        '*This NWS message cancels the alert. It is no longer in effect.*\n\n---\n'
+    ]
+  ])('a message of type %s with no event has a title', async (messageType, expected) => {
+    expect(await ask([{ properties: { ...TORNADO.properties, event: undefined, severity: 'Severe', messageType } }])).toContain(expected);
   });
 
   it('beside a test message: the line on tests speaks only for what could be read', async () => {
@@ -248,10 +260,11 @@ describe('the banner', () => {
 });
 
 describe('get_weather_summary', () => {
-  const summary = async (...bodies: unknown[]): Promise<{ text: string; alertUrls: string[] }> => {
+  const summary = async (...bodies: unknown[]): Promise<{ text: string; alertUrls: string[] }> => summaryAt(undefined, ...bodies);
+  const summaryAt = async (detail: string | undefined, ...bodies: unknown[]): Promise<{ text: string; alertUrls: string[] }> => {
     const { noaa, alertUrls } = noaaWith(...bodies);
     const out = await handleGetWeatherSummary(
-      { ...KANSAS_CITY, include: ['alerts'] },
+      { ...KANSAS_CITY, include: ['alerts'], detail },
       noaa,
       {} as never,
       {} as never,
@@ -273,6 +286,12 @@ describe('get_weather_summary', () => {
     expect(alertUrls).toHaveLength(2);
     expect(text).toContain('LIFE-THREATENING');
     expect(text).toContain('🔴 **Tornado Warning**\n');
+  });
+
+  it.each([undefined, 'standard'])('an alert with empty properties has its title at detail %s', async detail => {
+    const { text } = await summaryAt(detail, { features: [{ properties: {} }] });
+    expect(text).toContain('⚠️ **1 active alert found**\n\n⚪ **Weather alert (type not given)**\n');
+    expect(text).not.toContain('✅');
   });
 
   it('two bodies with no list: the section says so, and there is no all-clear', async () => {
