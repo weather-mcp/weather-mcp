@@ -239,4 +239,33 @@ describe('which of two answers is shown', () => {
   ])('$name: the earlier one is kept: $keeps', ({ earlier, later, keeps }) => {
     expect(keepsEarlier(earlier, later)).toBe(keeps);
   });
+
+  describe('at the moment 1,000, and the later one still lacks a part of the source', () => {
+    /** Warnings of one source that lacks `missing` parts: the identifier, the text and the end. */
+    const ending = (missing: number, ...warnings: Array<[id: string, text: string, endsMs?: number]>): Part => ({
+      shown: warnings.map(([id]) => id),
+      contents: warnings.map(([, text, endsMs]) => ({ text, areas: ['x'], ...(endsMs !== undefined && { endsMs }) })),
+      missing
+    });
+
+    it.each<{ name: string; earlier: NotedAnswer; later: NotedAnswer; keeps: boolean }>([
+      { name: 'only the earlier one has the warning, and it has ended', keeps: false, earlier: answer([ending(1, ['w', 'wind', 400])]), later: answer([failed('a')]) },
+      { name: 'it ends in 1 ms', keeps: true, earlier: answer([ending(1, ['w', 'wind', 1_001])]), later: answer([failed('a')]) },
+      { name: 'it ends now', keeps: false, earlier: answer([ending(1, ['w', 'wind', 1_000])]), later: answer([failed('a')]) },
+      { name: 'one that has ended, then one in force', keeps: true, earlier: answer([ending(1, ['w', 'wind', 400], ['v', 'rain', 9_000])]), later: answer([failed('a')]) },
+      { name: 'one in force, then one that has ended', keeps: true, earlier: answer([ending(1, ['v', 'rain', 9_000], ['w', 'wind', 400])]), later: answer([failed('a')]) },
+      { name: 'no certain end', keeps: true, earlier: answer([ending(1, ['w', 'wind'])]), later: answer([failed('a')]) },
+      { name: 'it has ended, and the later one has no country', keeps: true, earlier: answer([ending(1, ['w', 'wind', 400])]), later: answer([], true) },
+      {
+        name: 'one identifier, the ended warning is gone, the other is in both, and the later one lacks more', keeps: false,
+        earlier: answer([ending(1, ['w', 'wind', 400], ['w', 'rain', 9_000])]), later: answer([ending(2, ['w', 'rain', 9_000])])
+      }
+    ])('$name: the earlier one is kept: $keeps', ({ earlier, later, keeps }) => {
+      expect(keepsEarlier(earlier, later, 1_000)).toBe(keeps);
+    });
+
+    it('without a moment, no warning counts as ended', () => {
+      expect(keepsEarlier(answer([ending(1, ['w', 'wind', 400])]), answer([failed('a')]))).toBe(true);
+    });
+  });
 });

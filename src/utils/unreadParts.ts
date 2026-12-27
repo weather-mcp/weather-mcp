@@ -18,6 +18,8 @@
 export interface WarningContent {
   text: string;
   areas: readonly string[];
+  /** When it ends (ms). Absent when it has no end, or one that names no certain moment. */
+  endsMs?: number;
 }
 
 export interface AlertPart {
@@ -121,19 +123,25 @@ function heldBy(parts: readonly AlertPart[], name: string): (id: string, content
 
 /**
  * What `answer` shows and `other` does not: `open`, a warning that can still be in force; `over`, one that has
- * ended, because `other` read the whole source that had it.
+ * ended, because `other` read the whole source that had it, or because its end is not after `nowMs`. Each warning
+ * is judged alone, so one that has ended never speaks for another one of its source.
  */
-function onlyIn(answer: NotedAnswer, other: NotedAnswer): { open: boolean; over: boolean } {
+function onlyIn(answer: NotedAnswer, other: NotedAnswer, nowMs?: number): { open: boolean; over: boolean } {
   const otherParts = other.note?.parts ?? [];
   const wholeSources = new Set(otherParts.filter(part => part.whole).map(part => part.name));
-  const holders = (answer.note?.parts ?? []).filter(part => {
+  const found = { open: false, over: false };
+  for (const part of answer.note?.parts ?? []) {
     const isHeld = heldBy(otherParts, part.name);
-    return part.shown.some((id, index) => !isHeld(id, part.contents?.[index]));
-  });
-  return {
-    open: holders.some(part => !wholeSources.has(part.name)),
-    over: holders.some(part => wholeSources.has(part.name))
-  };
+    part.shown.forEach((id, index) => {
+      const content = part.contents?.[index];
+      if (isHeld(id, content)) {
+        return;
+      }
+      const hasEnded = nowMs !== undefined && content?.endsMs !== undefined && content.endsMs <= nowMs;
+      found[hasEnded || wholeSources.has(part.name) ? 'over' : 'open'] = true;
+    });
+  }
+  return found;
 }
 
 /**
@@ -141,16 +149,17 @@ function onlyIn(answer: NotedAnswer, other: NotedAnswer): { open: boolean; over:
  *
  * 1. A later answer that lacks nothing is shown. What it leaves out is over.
  * 2. A warning that is in one of the two only decides, not a count of parts: counts of different routes, or of
- *    different sources, say nothing about warnings. A warning of the earlier answer that is over does not count.
+ *    different sources, say nothing about warnings. A warning of the earlier answer that is over does not count:
+ *    the later try read its whole source, or its end has passed at `nowMs`. Without `nowMs` no end is looked at.
  * 3. When each has a warning that the other lacks, or neither has: the answer whose country is known.
  * 4. Then the earlier one only when it lacks less, and has neither a warning that is over nor lacks one that the
  *    later one has. Else the later one, which is what a summary in a row shows.
  */
-export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer): boolean {
+export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number): boolean {
   if (!lacksSomething(later)) {
     return false;
   }
-  const onlyEarlier = onlyIn(earlier, later);
+  const onlyEarlier = onlyIn(earlier, later, nowMs);
   const onlyLater = onlyIn(later, earlier);
   // The later try is newer, so what the earlier one did not have there has begun, and is not over
   const laterHasMore = onlyLater.open || onlyLater.over;
