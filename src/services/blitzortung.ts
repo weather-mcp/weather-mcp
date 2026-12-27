@@ -68,6 +68,12 @@ export interface PrewarmOutcome {
  */
 export interface CoverageStartBound {
   boundedBy?: 'subscription' | 'connection' | 'buffer';
+  /**
+   * Set when no usable strike of the last 30 minutes (`FEED_SILENCE_MS`) has come in from any watched
+   * area, not only from the one asked for: `refused` when a message of the last 30 minutes could not be
+   * used, else `silent`. An open connection proves the broker, not the detection behind it; only a strike does.
+   */
+  noRecentStrike?: 'silent' | 'refused';
 }
 
 /**
@@ -175,6 +181,12 @@ async function loadMqtt(): Promise<MqttModule> {
  */
 const REJECT_WARN_INTERVAL_MS = 60_000;
 
+/**
+ * With no usable strike this young, the feed shows no sign of life. The same 30 minutes as the safety
+ * level's look-back (`SAFETY_LOOKBACK_MINUTES` in `src/handlers/lightningHandler.ts`).
+ */
+export const FEED_SILENCE_MS = 30 * 60 * 1000;
+
 /** Failed tiles remembered on one connection, so many refused places cannot grow the set without end. */
 const MAX_FAILED_GEOHASHES = 1_000;
 
@@ -251,6 +263,13 @@ export class BlitzortungService {
   // Rejected feed messages, counted per reason since the last bounded warn.
   private rejectCounts: Partial<Record<StrikeRejectReason, number>> = {};
   private lastRejectWarnAt: number | null = null;
+
+  // Signs of life of the feed, from any watched tile. `close` and `disconnect()` leave both as they are:
+  // a strike of the last 30 minutes stays one, and an area's coverage starts again there anyway.
+  // The newest strike that came in, by its own time and never later than the clock of its arrival.
+  private newestStrikeAt: number | null = null;
+  // When the last message that could not be used came in. Apart from the counts, which each warn clears.
+  private lastRejectAt: number | null = null;
 
   // Subscription management with LRU tracking
   private subscribedGeohashes: Map<string, number> = new Map(); // geohash -> last access timestamp
@@ -531,10 +550,18 @@ export class BlitzortungService {
    * broker): `parseStrike` validates it, and a reject is counted, never logged per message.
    */
   private handleMessage(topic: string, payload: Buffer): void {
-    const parsed = parseStrike(payload, Date.now());
+    const now = Date.now();
+    const parsed = parseStrike(payload, now);
     if (!parsed.ok) {
       this.recordReject(parsed.reason);
       return;
+    }
+
+    // The strike's own time, not its arrival: a feed far behind, or a fast computer clock, is no sign
+    // of life. A mark ahead of the clock is from before the clock was set back, so it is replaced.
+    const struckAt = Math.min(parsed.strike.timestamp.getTime(), now);
+    if (this.newestStrikeAt === null || this.newestStrikeAt > now || struckAt > this.newestStrikeAt) {
+      this.newestStrikeAt = struckAt;
     }
 
     const before = this.strikeBuffer.size;
@@ -570,6 +597,7 @@ export class BlitzortungService {
   private recordReject(reason: StrikeRejectReason): void {
     this.rejectCounts[reason] = (this.rejectCounts[reason] ?? 0) + 1;
     const now = Date.now();
+    this.lastRejectAt = now;
     if (this.lastRejectWarnAt === null || now - this.lastRejectWarnAt >= REJECT_WARN_INTERVAL_MS) {
       logger.warn('Lightning feed messages rejected', {
         rejected: { ...this.rejectCounts },
@@ -1326,8 +1354,9 @@ export class BlitzortungService {
    * strike the full buffer dropped (never later than now). No strike was received while the link
    * was down, so after a reconnect the watched time restarts when the broker accepts the tiles
    * again. A dropped strike is gone, so the buffer cannot back a claim for its time or earlier.
-   * `bound`, when given, receives what decided the start; it is written only when the result is
-   * non-null.
+   * `bound`, when given, receives what decided the start, and `noRecentStrike` when the feed shows no
+   * sign of life; it is written only when the result is non-null. The start itself does not depend on
+   * that: the minutes were watched.
    */
   getCoverageStart(
     latitude: number,
@@ -1372,6 +1401,11 @@ export class BlitzortungService {
       } else {
         // A tie between a first and a repeated acceptance reads as a first one.
         bound.boundedBy = everyLatestRepeated ? 'connection' : 'subscription';
+      }
+      const now = Date.now();
+      const isRecent = (at: number | null): boolean => at !== null && at <= now && now - at <= FEED_SILENCE_MS;
+      if (!isRecent(this.newestStrikeAt)) {
+        bound.noRecentStrike = isRecent(this.lastRejectAt) ? 'refused' : 'silent';
       }
     }
     return new Date(start);

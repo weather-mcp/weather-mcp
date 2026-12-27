@@ -83,11 +83,14 @@ export interface LightningSafetyAssessment {
 export interface LightningMonitoringCoverage {
   monitoringSince: Date | null; // When live coverage of the queried area began (null = unknown/none)
   coverageMinutes: number;      // Minutes of the look-back actually monitored
-  isComplete: boolean;          // True when coverage spans the full look-back and the feed did not fail
+  isComplete: boolean;          // True when coverage spans the full look-back, the feed did not fail and noRecentStrike is not set
   feedUnavailable: boolean;     // True when THIS query's transport to the live feed failed - never set by pre-warm
   lookbackMinutes?: number;     // The look-back, set only when it is more than the requested window
   reconnectBounded?: boolean;   // True when coverage restarts at a feed reconnect inside the look-back
   bufferBounded?: boolean;      // True when coverage starts after a strike the full buffer removed
+  // Set only at the level `safe`, after 30 watched minutes with no usable strike of the last 30 minutes
+  // from any watched area. `refused`: messages came, and none could be used.
+  noRecentStrike?: 'silent' | 'refused';
 }
 
 /**
