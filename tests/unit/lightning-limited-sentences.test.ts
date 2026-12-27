@@ -124,7 +124,8 @@ async function completeText(path: Path, place: Place): Promise<string> {
   // A query on the way keeps the area from being pruned as idle
   await textOf(a.start('tool'));
   await vi.advanceTimersByTimeAsync(50 * MINUTE);
-  if (place) strike(a.client, place);
+  // With no strike in the circle, one in New York shows that the feed lives
+  strike(a.client, place ?? { lat: 40.7128, lon: -74.006 });
   await vi.advanceTimersByTimeAsync(5 * MINUTE);
   return textOf(a.start(path));
 }

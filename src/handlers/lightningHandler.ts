@@ -174,6 +174,11 @@ const SAFETY_EDGE_KM = 50;
  * as 50.0 km is inside it, and the band is taken from the printed number.
  */
 const SAFETY_RADIUS_KM = 50.05;
+/**
+ * The heading, after `Safety Status: `, when 30 watched minutes brought no recent strike from anywhere.
+ * The only place that sets it: the text below it does not depend on the choice.
+ */
+const NO_RECENT_DATA_HEADING = { icon: '⚪', status: 'UNKNOWN (NO RECENT DATA)' };
 
 /**
  * An active storm: a strike in the last 10 minutes, or a high strike rate. It runs on the level's
@@ -391,6 +396,12 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // here. `!= null` rather than `!== null`: a bare `vi.fn()` stub returns `undefined`, and treating
   // that as an outage would flip every existing fixture onto the outage path.
   const feedUnavailable = blitzortungService.getFeedFailure(safetyStrikes) != null;
+  // A connection that brings no usable strike from anywhere cannot tell a quiet sky from a silent feed.
+  // Judged only after the look-back of the level was watched, and it takes nothing from a level above
+  // `safe`. The constant, never `lookbackMinutes`: a longer window must not put it off.
+  const noRecentStrike = !feedUnavailable && safety.level === 'safe' && coverageMinutes >= SAFETY_LOOKBACK_MINUTES
+    ? coverageBound.noRecentStrike
+    : undefined;
   const coverage: LightningMonitoringCoverage = {
     monitoringSince: coverageStart,
     coverageMinutes,
@@ -399,12 +410,13 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     // one query, so an outage can coexist with a non-null start - and every caveat below is gated
     // on `!isComplete`, so a window that looked complete would skip the outage text entirely.
     // `coverageMinutes` stays honest about the time that was watched.
-    isComplete: coverageMinutes >= lookbackMinutes && !feedUnavailable,
+    isComplete: coverageMinutes >= lookbackMinutes && !feedUnavailable && noRecentStrike === undefined,
     feedUnavailable,
     // Added only when they apply, so every existing state keeps its exact object shape.
     ...(lookbackMinutes > timeWindow ? { lookbackMinutes } : {}),
     ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
-    ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {})
+    ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {}),
+    ...(noRecentStrike !== undefined ? { noRecentStrike } : {})
   };
 
   if (!coverage.isComplete && safety.level === 'safe') {
@@ -417,7 +429,7 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     // gate, because "treat this as inconclusive" above an EXTREME DANGER warning would degrade a
     // life-safety message.
     if (coverage.feedUnavailable) {
-      // First of the four, because an outage can also be buffer-bounded. With no distance there is
+      // First of the five, because an outage can also be buffer-bounded. With no distance there is
       // nothing to report at all; with one, the strikes listed below need their own explanation
       // under an UNKNOWN heading. `elevated`/`high`/`extreme` never reach this gate, so a buffered
       // urgent verdict is never weakened.
@@ -431,6 +443,18 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         : 'Buffered strikes from earlier monitoring are shown below, but the live lightning feed ' +
           'could not be reached for this query, so current conditions are unknown. This is not ' +
           'an all-clear.';
+    } else if (noRecentStrike !== undefined) {
+      // Before a reconnect, a full buffer and a first lookup: with 30 minutes watched, a feed with no
+      // sign of life is the stronger reason. A listed strike is over 30 minutes old here, and the
+      // band's "no immediate lightning threat" would rest on it alone.
+      const nearest = safety.nearestStrikeDistance === null
+        ? ''
+        : `The nearest strike in this report is ${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. `;
+      safety.message = nearest + (noRecentStrike === 'refused'
+        ? 'Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes, ' +
+          'so there is no data to judge by. This is not an all-clear.'
+        : 'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area ' +
+          'this server watches, so there is no data to judge by. This is not an all-clear.');
     } else if (safety.nearestStrikeDistance === null) {
       safety.message =
         'No lightning strikes observed during the limited monitoring period. ' +
@@ -456,6 +480,9 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
         // remedy that works is a different source, not a second look at this one.
         ? 'The live lightning feed was unreachable for this query — consult official weather ' +
           'services (the NWS or your national authority) before making safety decisions.'
+        : noRecentStrike !== undefined
+        ? 'No recent lightning data for this area — consult official weather services (the NWS or your ' +
+          'national authority) before making safety decisions.'
         : `Live monitoring of this area covers only ${coverageMinutes.toFixed(1)} of the ` +
           `${coverageSpan(coverage, timeWindow)} minutes — treat this result as inconclusive and ` +
           // While a storm keeps the buffer full, a second look finds it full again.
@@ -514,9 +541,13 @@ export function formatLightningActivityResponse(
   const coverageRestartedAt = response.coverage.monitoringSince;
   const reconnected = response.coverage.reconnectBounded === true && coverageRestartedAt !== null;
   const bufferLimited = response.coverage.bufferBounded === true;
+  // The level is tested here too: only `safe` gives way, whatever the field says.
+  const noRecentStrike = response.safety.level === 'safe' ? response.coverage.noRecentStrike : undefined;
   const statusSuffix = limitedData && response.safety.level === 'safe' ? ' (LIMITED DATA)' : '';
   if (feedDown && response.safety.level === 'safe') {
     lines.push('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
+  } else if (noRecentStrike !== undefined) {
+    lines.push(`## ${NO_RECENT_DATA_HEADING.icon} Safety Status: ${NO_RECENT_DATA_HEADING.status}`);
   } else {
     lines.push(`## ${safetyIcon} Safety Status: ${response.safety.level.toUpperCase()}${statusSuffix}`);
   }
@@ -569,6 +600,22 @@ export function formatLightningActivityResponse(
         '*Why: strikes come from a live Blitzortung.org feed, and the server could not reach it ' +
         'for this query. It reconnects automatically in the background; a later query may ' +
         'succeed. No strike data is fabricated while the feed is down.*'
+      );
+    } else if (noRecentStrike !== undefined) {
+      lines.push(
+        `⚠️ **No recent data:** The server has listened to this area for ` +
+        `${response.coverage.coverageMinutes.toFixed(1)} of the ${span} minutes${since}. ` +
+        (noRecentStrike === 'refused'
+          ? 'What the feed sent in the last 30 minutes could not be used, so a strike here can be missing. '
+          : 'No strike of the last 30 minutes came in from any area it watches. That is usual when there are ' +
+            'no storms in the region, but a feed that has stopped looks the same. ') +
+        'Consult official weather services before making safety decisions.'
+      );
+      lines.push('');
+      lines.push(
+        '*Why: the feed sends a message only when a strike is detected, and this server listens only around the ' +
+        'places it was asked about. Without a recent strike from any of them it cannot tell a quiet sky from a ' +
+        'silent feed.*'
       );
     } else {
       lines.push(

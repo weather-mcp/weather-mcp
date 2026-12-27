@@ -181,6 +181,8 @@ describe('Lightning coverage claim: a full buffer shortens the watched time', ()
 
     // The handler reads the clock after the 10 s collection wait
     vi.setSystemTime(droppedAt + after - 10_000);
+    // A strike far away shows that the feed lives, so only the buffer decides
+    client.emit('message', 'topic', Buffer.from(JSON.stringify({ ...NEW_YORK, time: Date.now() })));
     const report = startReport(handleGetLightningActivity, SEATTLE, 50);
     await vi.advanceTimersByTimeAsync(10_000);
     const text = (await report).content.map(c => c.text).join('\n');

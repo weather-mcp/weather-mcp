@@ -119,13 +119,15 @@ describe('a 2 km lightning request, through the real service', () => {
   });
 
   it('is a plain SAFE once 30 minutes have been watched, and not before', async () => {
-    const { report } = await arrange();
+    const { client, report } = await arrange();
     expect(heading(await report(SEATTLE, { radius: 2, timeWindow: 5 }))).toBe(LIMITED);
     await vi.advanceTimersByTimeAsync(29 * MINUTE);
     const before = await report(SEATTLE, { radius: 2, timeWindow: 5 });
     expect(heading(before)).toBe(LIMITED);
     expect(before).toContain('spans 29.3 of the last 30 minutes (since 2026-06-15T18:00:00.000Z)');
     await vi.advanceTimersByTimeAsync(MINUTE);
+    // A strike far away: without a sign of life from the feed the answer is not SAFE
+    client.emit('message', 'topic', Buffer.from(JSON.stringify({ lat: 40.7128, lon: -74.006, time: Date.now() })));
     expect(heading(await report(SEATTLE, { radius: 2, timeWindow: 5 }))).toBe(SAFE);
   });
 

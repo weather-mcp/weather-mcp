@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
@@ -191,5 +192,429 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     expect(elsewhere).toEqual({});
     client.emit('close');
     expect(bound()).toEqual({ start: undefined, bound: {} });
+  });
+});
+
+// ---- The reports ----
+
+/** The heading that waits for a decision: the one place in this file that names it. */
+const NO_RECENT_DATA = '## ⚪ Safety Status: UNKNOWN (NO RECENT DATA)';
+const LIMITED = '## 🟢 Safety Status: SAFE (LIMITED DATA)';
+const SAFE = '## 🟢 Safety Status: SAFE';
+
+const SILENT_MESSAGE =
+  'The live lightning feed is connected, but it has sent no strike of the last 30 minutes from any area this ' +
+  'server watches, so there is no data to judge by. This is not an all-clear.';
+const REFUSED_MESSAGE =
+  'Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes, so there ' +
+  'is no data to judge by. This is not an all-clear.';
+const WHY =
+  '*Why: the feed sends a message only when a strike is detected, and this server listens only around the places ' +
+  'it was asked about. Without a recent strike from any of them it cannot tell a quiet sky from a silent feed.*';
+const ADVICE =
+  '- No recent lightning data for this area — consult official weather services (the NWS or your national ' +
+  'authority) before making safety decisions.';
+const DISCLAIMER =
+  '⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. ' +
+  'For life-safety decisions, consult official weather services and local emergency management. When thunder ' +
+  'roars, go indoors!';
+
+/** `covered` is as printed, for example "40.0 of the requested 60". */
+function paragraph(form: 'silent' | 'refused', covered: string, since = '2026-06-15T18:00:00.000Z'): string {
+  return `⚠️ **No recent data:** The server has listened to this area for ${covered} minutes (since ${since}). ` +
+    (form === 'silent'
+      ? 'No strike of the last 30 minutes came in from any area it watches. That is usual when there are no ' +
+        'storms in the region, but a feed that has stopped looks the same. '
+      : 'What the feed sent in the last 30 minutes could not be used, so a strike here can be missing. ') +
+    'Consult official weather services before making safety decisions.';
+}
+
+/** The whole report for Seattle at 19:01 with an empty list. */
+const wholeReport = (form: 'silent' | 'refused'): string => `# ⚡ Lightning Activity Report
+
+**Location:** 47.6062, -122.3321
+**Search Radius:** 100 km
+**Time Window:** 60 minutes (2026-06-15T18:01:00.000Z to 2026-06-15T19:01:00.000Z)
+
+${NO_RECENT_DATA}
+
+${form === 'silent' ? SILENT_MESSAGE : REFUSED_MESSAGE}
+
+${paragraph(form, '60.0 of the requested 60')}
+
+${WHY}
+
+### Safety Recommendations
+
+${ADVICE}
+- Continue to monitor weather conditions.
+- Lightning can strike from distant storms, so stay alert to changing conditions.
+
+## 📊 Lightning Statistics
+
+**Total Strikes:** 0
+**Monitoring Coverage:** 60.0 of 60 minutes ⚠️
+
+No lightning strikes detected in the search area during the time window.
+
+---
+
+${DISCLAIMER}
+
+---
+*Generated: 2026-06-15T19:01:00.000Z*
+*Data source: Blitzortung.org*`;
+
+/** Every line of the new state is there, whole, and nothing in the report calls the sky safe. */
+function expectNoRecentData(
+  text: string,
+  { form = 'silent' as 'silent' | 'refused', covered, since, nearest = '' }:
+  { form?: 'silent' | 'refused'; covered: string; since?: string; nearest?: string }
+): void {
+  const lines = text.split('\n');
+  expect(lines).toContain(NO_RECENT_DATA);
+  expect(lines).toContain(nearest + (form === 'silent' ? SILENT_MESSAGE : REFUSED_MESSAGE));
+  expect(lines).toContain(paragraph(form, covered, since));
+  expect(lines).toContain(WHY);
+  expect(lines[lines.indexOf('### Safety Recommendations') + 2]).toBe(ADVICE);
+  expect(text).toMatch(/^\*\*Monitoring Coverage:\*\* .* ⚠️$/m);
+  expect(text).not.toContain('no immediate lightning threat');
+  expect(text).not.toContain('No significant lightning activity');
+  expect(text).not.toContain('**Limited monitoring coverage:**');
+}
+
+const headingOf = (text: string): string | undefined => text.split('\n').find(line => line.includes('Safety Status:'));
+
+// Recorded from v1.127.0, before the change
+const QUIET_29 = `# ⚡ Lightning Activity Report
+
+**Location:** 47.6062, -122.3321
+**Search Radius:** 100 km
+**Time Window:** 60 minutes (2026-06-15T17:29:00.000Z to 2026-06-15T18:29:00.000Z)
+
+## 🟢 Safety Status: SAFE (LIMITED DATA)
+
+No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of lightning activity.
+
+⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 29.0 of the requested 60 minutes (since 2026-06-15T18:00:00.000Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
+
+*Why: lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are pre-warmed at startup. Historical strikes cannot be backfilled.*
+
+### Safety Recommendations
+
+- Live monitoring of this area covers only 29.0 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
+- Continue to monitor weather conditions.
+- Lightning can strike from distant storms, so stay alert to changing conditions.
+
+## 📊 Lightning Statistics
+
+**Total Strikes:** 0
+**Monitoring Coverage:** 29.0 of 60 minutes ⚠️
+
+No lightning strikes detected in the search area during the time window.
+
+---
+
+⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
+
+---
+*Generated: 2026-06-15T18:29:00.000Z*
+*Data source: Blitzortung.org*`;
+const ELEVATED_61 = `# ⚡ Lightning Activity Report
+
+**Location:** 47.6062, -122.3321
+**Search Radius:** 100 km
+**Time Window:** 60 minutes (2026-06-15T18:01:00.000Z to 2026-06-15T19:01:00.000Z)
+
+## 🟡 Safety Status: ELEVATED
+
+Lightning detected 20.0 km away. Thunderstorm in the vicinity.
+
+### Safety Recommendations
+
+- Move activities indoors if possible.
+- Avoid open areas, tall objects, and bodies of water.
+- If outdoors, seek shelter in a substantial building or hard-topped vehicle.
+- Monitor conditions closely - storms can move quickly.
+
+## 📊 Lightning Statistics
+
+**Total Strikes:** 1
+**Monitoring Coverage:** 60.0 of 60 minutes
+**Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
+**Nearest Strike:** 20.0 km away
+**Average Distance:** 20.0 km
+**Strike Rate:** 0.02 strikes/minute
+**Density:** 0.0000 strikes/km²
+**Active Thunderstorm:** No
+
+## 🌩️ Recent Strikes
+
+### Strike 1
+- **Distance:** 20.0 km
+- **Time:** 2026-06-15T18:20:00.000Z (41.0 minutes ago)
+- **Location:** 47.7860, -122.3321
+
+---
+
+⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
+
+---
+*Generated: 2026-06-15T19:01:00.000Z*
+*Data source: Blitzortung.org*`;
+const OUTAGE_61 = `# ⚡ Lightning Activity Report
+
+**Location:** 47.6062, -122.3321
+**Search Radius:** 100 km
+**Time Window:** 60 minutes (2026-06-15T18:01:00.000Z to 2026-06-15T19:01:00.000Z)
+
+## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)
+
+The live lightning feed could not be reached, so no strikes could be observed for this area. This is not an all-clear.
+
+⚠️ **Live feed unavailable:** The connection to the lightning detection feed failed for this query, so live strike collection for this area spans 60.0 of the requested 60 minutes (since 2026-06-15T18:00:00.000Z) — from earlier monitoring only, if any. No strikes could be observed; this is not an all-clear. Consult official weather services before making safety decisions.
+
+*Why: strikes come from a live Blitzortung.org feed, and the server could not reach it for this query. It reconnects automatically in the background; a later query may succeed. No strike data is fabricated while the feed is down.*
+
+### Safety Recommendations
+
+- The live lightning feed was unreachable for this query — consult official weather services (the NWS or your national authority) before making safety decisions.
+- Continue to monitor weather conditions.
+- Lightning can strike from distant storms, so stay alert to changing conditions.
+
+## 📊 Lightning Statistics
+
+**Total Strikes:** 0
+**Monitoring Coverage:** 60.0 of 60 minutes ⚠️
+
+No lightning strikes detected in the search area during the time window.
+
+---
+
+⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
+
+---
+*Generated: 2026-06-15T19:01:00.000Z*
+*Data source: Blitzortung.org*`;
+const FAR_STRIKE_61 = `# ⚡ Lightning Activity Report
+
+**Location:** 47.6062, -122.3321
+**Search Radius:** 100 km
+**Time Window:** 60 minutes (2026-06-15T18:01:00.000Z to 2026-06-15T19:01:00.000Z)
+
+## 🟢 Safety Status: SAFE
+
+No significant lightning activity detected in the area.
+
+### Safety Recommendations
+
+- Continue to monitor weather conditions.
+- Lightning can strike from distant storms, so stay alert to changing conditions.
+
+## 📊 Lightning Statistics
+
+**Total Strikes:** 0
+**Monitoring Coverage:** 60.0 of 60 minutes
+
+No lightning strikes detected in the search area during the time window.
+
+---
+
+⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
+
+---
+*Generated: 2026-06-15T19:01:00.000Z*
+*Data source: Blitzortung.org*`;
+
+describe('get_lightning_activity with no sign of life from the feed', () => {
+  it('is not SAFE after 61 minutes of silence', async () => {
+    const { report } = await arrange();
+    expect(await report(T0 + 61 * MINUTE)).toBe(wholeReport('silent'));
+  });
+
+  it('says that messages came when none could be used', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 50 * MINUTE);
+    send({ latitude: 47, longitude: -122, time: Date.now() });
+    expect(await report(T0 + 61 * MINUTE)).toBe(wholeReport('refused'));
+    // The refusal is over 30 minutes old
+    expectNoRecentData(await report(T0 + 81 * MINUTE), { covered: '60.0 of the requested 60' });
+  });
+
+  it.each([
+    { timeWindow: 5, minutes: 40, covered: '30.0 of the last 30' },
+    { timeWindow: 60, minutes: 40, covered: '40.0 of the requested 60' },
+    { timeWindow: 120, minutes: 40, covered: '40.0 of the requested 120' },
+    { timeWindow: 5, minutes: 61, covered: '30.0 of the last 30' },
+    { timeWindow: 120, minutes: 61, covered: '61.0 of the requested 120' }
+  ])('does not depend on the window: $timeWindow after $minutes minutes', async ({ timeWindow, minutes, covered }) => {
+    const { report } = await arrange();
+    expectNoRecentData(await report(T0 + minutes * MINUTE, { timeWindow }), { covered });
+  });
+
+  it('starts at 30 watched minutes, and the report before that is the one of v1.127.0', async () => {
+    const { report } = await arrange();
+    expect(await report(T0 + 29 * MINUTE)).toBe(QUIET_29);
+    expect(headingOf(await report(T0 + 30 * MINUTE - 1))).toBe(LIMITED);
+    expectNoRecentData(await report(T0 + 30 * MINUTE), { covered: '30.0 of the requested 60' });
+  });
+
+  it('is the plain SAFE of v1.127.0 with a strike far away 11 minutes ago', async () => {
+    const { report, send, lightning, answerAt } = await arrange();
+    vi.setSystemTime(T0 + 50 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(await report(T0 + 61 * MINUTE)).toBe(FAR_STRIKE_61);
+    const { coverage } = await answerAt(T0 + 61 * MINUTE, () => lightning.getLightningActivity(SEATTLE));
+    expect(coverage).toEqual({
+      monitoringSince: new Date(T0), coverageMinutes: 60, isComplete: true, feedUnavailable: false
+    });
+    expect('noRecentStrike' in coverage).toBe(false);
+  });
+
+  it('is SAFE at exactly 30 minutes after that strike, and not a minute later', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 60 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(headingOf(await report(T0 + 90 * MINUTE))).toBe(SAFE);
+    expectNoRecentData(await report(T0 + 91 * MINUTE), { covered: '60.0 of the requested 60' });
+  });
+
+  it('is not SAFE when every strike reads 40 minutes old, as with a fast clock', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 60 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() - 40 * MINUTE });
+    expectNoRecentData(await report(T0 + 61 * MINUTE), { covered: '60.0 of the requested 60' });
+  });
+
+  it('is not SAFE 31 minutes after a strike dated 4 minutes ahead', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 30 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() + 4 * MINUTE });
+    expectNoRecentData(await report(T0 + 61 * MINUTE), { covered: '60.0 of the requested 60' });
+  });
+
+  it('is not SAFE after the clock was set back, until the next strike', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 180 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() });
+    expectNoRecentData(await report(T0 + 60 * MINUTE), { covered: '60.0 of the requested 60' });
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(SAFE);
+  });
+
+  it('names a strike 80 km away and 41 minutes ago, and calls nothing safe', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 20 * MINUTE);
+    send({ lat: 48.3257, lon: SEATTLE.longitude, time: Date.now() });
+
+    const wide = await report(T0 + 61 * MINUTE, { timeWindow: 60 });
+    expectNoRecentData(wide, {
+      covered: '60.0 of the requested 60', nearest: 'The nearest strike in this report is 80.0 km away. '
+    });
+    expect(wide).toContain('**Total Strikes:** 1\n');
+    expect(wide).toContain('- **Time:** 2026-06-15T18:20:00.000Z (41.0 minutes ago)');
+
+    const short = await report(T0 + 61 * MINUTE, { timeWindow: 5 });
+    expectNoRecentData(short, { covered: '30.0 of the last 30' });
+    expect(short).toContain('**Total Strikes:** 0\n');
+    expect(short).toContain('*The safety level looks at the last 30 minutes, not only 5. The strike count');
+    expect(short).not.toContain('80.0 km');
+  });
+
+  it('leaves an ELEVATED report as it was, 41 minutes after a strike 20 km away', async () => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 20 * MINUTE);
+    send({ lat: 47.786, lon: SEATTLE.longitude, time: Date.now() });
+    expect(await report(T0 + 61 * MINUTE)).toBe(ELEVATED_61);
+  });
+
+  it.each([
+    { km: 12, icon: '🟠', level: 'HIGH' },
+    { km: 3, icon: '🔴', level: 'EXTREME' }
+  ])('leaves $level as it was', async ({ km, icon, level }) => {
+    const { report, send } = await arrange();
+    vi.setSystemTime(T0 + 20 * MINUTE);
+    send({ lat: SEATTLE.latitude + km / 111.195, lon: SEATTLE.longitude, time: Date.now() });
+    const text = await report(T0 + 61 * MINUTE);
+    expect(headingOf(text)).toBe(`## ${icon} Safety Status: ${level}`);
+    expect(text).toContain('**Monitoring Coverage:** 60.0 of 60 minutes\n');
+    expect(text).not.toContain('No recent');
+  });
+
+  it('prints an ELEVATED heading even when the field is set', async () => {
+    const { lightning, answerAt, send } = await arrange();
+    vi.setSystemTime(T0 + 20 * MINUTE);
+    send({ lat: 47.786, lon: SEATTLE.longitude, time: Date.now() });
+    const response = await answerAt(T0 + 61 * MINUTE, () => lightning.getLightningActivity(SEATTLE));
+    const limited = { ...response, coverage: { ...response.coverage, isComplete: false } };
+    const marked = { ...limited, coverage: { ...limited.coverage, noRecentStrike: 'silent' as const } };
+    const text = lightning.formatLightningActivityResponse(marked);
+    expect(headingOf(text)).toBe('## 🟡 Safety Status: ELEVATED');
+    expect(text).toBe(lightning.formatLightningActivityResponse(limited));
+  });
+
+  it('puts an outage first', async () => {
+    const { report, service, lightning, answerAt } = await arrange();
+    vi.spyOn(service, 'getFeedFailure').mockReturnValue({ at: new Date(T0), reason: 'connection_error' });
+    expect(await report(T0 + 61 * MINUTE)).toBe(OUTAGE_61);
+    const { coverage } = await answerAt(T0 + 61 * MINUTE, () => lightning.getLightningActivity(SEATTLE));
+    expect('noRecentStrike' in coverage).toBe(false);
+  });
+
+  it('comes before a reconnect, once the area was watched for 30 minutes again', async () => {
+    const { client, report } = await arrange();
+    vi.setSystemTime(T0 + 40 * MINUTE);
+    client.emit('close');
+    client.emit('connect');
+    const soon = await report(T0 + 46 * MINUTE);
+    expect(headingOf(soon)).toBe(LIMITED);
+    expect(soon).toContain('spans 6.0 of the requested 60 minutes (since 2026-06-15T18:40:00.000Z)');
+    expect(soon).toContain('feed dropped and was re-established.');
+    const later = await report(T0 + 71 * MINUTE);
+    expectNoRecentData(later, { covered: '31.0 of the requested 60', since: '2026-06-15T18:40:00.000Z' });
+    expect(later).not.toContain('re-established');
+  });
+
+  it('comes before a full buffer, once 30 minutes are covered', async () => {
+    const { report, send } = await arrange();
+    const time = T0 + 20 * MINUTE;
+    vi.setSystemTime(time);
+    for (let i = 0; i <= 10_000; i++) {
+      send({ lat: NEW_YORK.lat, lon: NEW_YORK.lon + i * 1e-6, time });
+    }
+    const soon = await report(T0 + 45 * MINUTE);
+    expect(headingOf(soon)).toBe(LIMITED);
+    expect(soon).toContain('the server keeps at most 10,000 strikes');
+    const later = await report(T0 + 55 * MINUTE);
+    expectNoRecentData(later, { covered: '35.0 of the requested 60', since: '2026-06-15T18:20:00.001Z' });
+    expect(later).not.toContain('10,000');
+  });
+
+  it('takes a strike at one watched place as life for all of them', async () => {
+    const { client, report, send } = await arrange();
+    const berlin = { latitude: 52.52, longitude: 13.405 };
+    const strike = { lat: 53.2394, lon: 13.405 }; // 80 km north of Berlin, outside its 50 km
+    await report(T0 + MINUTE, { radius: 50 }, berlin);
+    const topic = `blitzortung/1.1/${encode(strike.lat, strike.lon, 12).split('').join('/')}`;
+    const [seattleTopics, berlinTopics] = client.subscribe.mock.calls.map(call => call[0]);
+    const matches = (topics: string[]) => topics.some(filter => topic.startsWith(filter.slice(0, -1)));
+    expect([matches(seattleTopics), matches(berlinTopics)]).toEqual([false, true]);
+
+    expect(headingOf(await report(T0 + 62 * MINUTE))).toBe(NO_RECENT_DATA);
+    expect(headingOf(await report(T0 + 62 * MINUTE, { radius: 50 }, berlin))).toBe(NO_RECENT_DATA);
+    send({ ...strike, time: Date.now() });
+    expect(headingOf(await report(T0 + 63 * MINUTE))).toBe(SAFE);
+    expect(headingOf(await report(T0 + 63 * MINUTE, { radius: 50 }, berlin))).toBe(SAFE);
+  });
+
+  it.each(['silent', 'refused'] as const)('get_weather_summary has the same section: %s', async form => {
+    const { send, summary } = await arrange();
+    if (form === 'refused') {
+      vi.setSystemTime(T0 + 50 * MINUTE);
+      send('{');
+    }
+    const result = await summary(T0 + 61 * MINUTE);
+    expect(result.content[0].text).toContain(`\n${wholeReport(form)}\n`);
+    expect('isError' in result).toBe(false);
   });
 });
