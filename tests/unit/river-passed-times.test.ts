@@ -160,14 +160,70 @@ describe('passed points of a flow-first series', () => {
         "That is not an all-clear: see NOAA's category above.*\n*1 forecast point whose time has passed is not listed.*"
     );
   });
+
+  describe('do not hide that a listed point was not compared', () => {
+    const categories: FloodCategories = { minor: { stage: 14, flow: -9999 } };
+    const note = (count: string, them = 'it') =>
+      `*This server could not compare ${count} forecast points with NOAA's thresholds for this gauge, so no flood level is given for ${them}. ` +
+      "That is not an all-clear: see NOAA's category above.*\n";
+    const listed: Point = ['2026-12-27T06:00:00Z', 30, -999];
+    const row = '- **Dec 27, 2026, 1:00 AM:** 30000 cfs';
+
+    it('alone, all of it is without a level', async () => {
+      expect(await rows('kcfs', [listed], { categories })).toBe(
+        "*This forecast is a flow and NOAA's thresholds for this gauge are stages, so no flood level is marked here. " +
+          `That is not an all-clear: see NOAA's category above.*\n${row}`
+      );
+    });
+
+    it('beside a passed point with a stage', async () => {
+      expect(await rows('kcfs', [['2026-12-27T00:00:00Z', 6, 5], listed], { categories })).toBe(
+        `${note('1 of these 2')}${row} (not compared)\n*1 forecast point whose time has passed is not listed.*`
+      );
+    });
+
+    it('beside a point with a stage and no readable time', async () => {
+      expect(await rows('kcfs', [['soon', 6, 15], listed], { categories })).toBe(
+        `${note('1 of these 2')}${row} (not compared)\n*1 forecast point has a time that this server cannot read and is not listed. Its level: 🟠 MINOR.*`
+      );
+    });
+
+    it('beside listed points that were compared, with and without a level', async () => {
+      expect(await rows('kcfs', [listed, ['2026-12-27T12:00:00Z', 31, 15], ['2026-12-27T18:00:00Z', 6, 5], ['2026-12-28T00:00:00Z', 32, -999]], { categories })).toBe(
+        `${note('2 of these 4', 'them')}${row} (not compared)\n- **Dec 27, 2026, 7:00 AM:** 31000 cfs, 15.00 ft 🟠 MINOR\n` +
+          '- **Dec 27, 2026, 1:00 PM:** 6000 cfs\n- **Dec 27, 2026, 7:00 PM:** 32000 cfs (not compared)'
+      );
+    });
+
+    it('and says it too for a point that is only counted', async () => {
+      expect(await rows('kcfs', [['soon', 30, -999], ['2026-12-27T06:00:00Z', 6, 5]], { categories })).toBe(
+        `${note('1 of these 2')}- **Dec 27, 2026, 1:00 AM:** 6000 cfs\n*1 forecast point has a time that this server cannot read and is not listed.*`
+      );
+    });
+
+    it('but not where NOAA publishes no level', async () => {
+      expect(await rows('kcfs', [listed], { categories: {} })).toBe(row);
+    });
+  });
 });
 
 describe('a single forecast whose time has passed', () => {
   const forecast = (validTime: string): GaugeStatus => ({ primary: 15, primaryUnit: 'ft', secondary: 20, secondaryUnit: 'kcfs', floodCategory: 'minor', validTime });
   const rest = '**Forecasted Stage:** 15.00 ft\n**Forecasted Flow:** 20.00 kcfs\n**Forecasted Category:** 🟠 MINOR';
+  const PASSED = '**Valid Time:** Dec 26, 2026, 9:00 PM (this time has passed)\n**Forecasted Stage:** 15.00 ft\n**Forecasted Flow:** 20.00 kcfs\n**Forecasted Category:** ';
 
-  it('says so, and keeps its values and its category', async () => {
-    expect(await sectionOf('Forecast', { forecast: forecast('2026-12-27T02:00:00Z') })).toBe(`**Valid Time:** Dec 26, 2026, 9:00 PM (this time has passed)\n${rest}`);
+  it('says so, and keeps its values and its category, which it calls passed', async () => {
+    expect(await sectionOf('Forecast', { forecast: forecast('2026-12-27T02:00:00Z') })).toBe(`${PASSED}🟠 MINOR (for a time that has passed)`);
+  });
+
+  it.each([
+    ['no_flooding', '⚪ NO FLOODING (for a time that has passed)', '✅ NO FLOODING'],
+    ['major', '🔴🔴 MAJOR (for a time that has passed)', '🔴🔴 MAJOR'],
+    ['not_defined', '⚪ no category published', '⚪ no category published']
+  ])('has no ✅ any more (%s)', async (floodCategory, passed, ahead) => {
+    expect(await sectionOf('Forecast', { forecast: { ...forecast('2026-12-27T02:00:00Z'), floodCategory } })).toBe(PASSED + passed);
+    const text = await sectionOf('Forecast', { forecast: { ...forecast('2026-12-27T02:10:00Z'), floodCategory } });
+    expect(text!.split('**Forecasted Category:** ')[1]).toBe(ahead);
   });
 
   it('is unchanged at exactly now and after it', async () => {

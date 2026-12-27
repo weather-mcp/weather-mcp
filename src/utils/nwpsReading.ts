@@ -117,6 +117,45 @@ export function readSeriesPoint(point: StageFlowDataPoint, series: StageFlowSeri
   return readNwps(point.primary, series.primaryUnits, point.secondary, series.secondaryUnits);
 }
 
+/** The points of a series that can be read, and what of it cannot. */
+export interface NwpsSeriesPoints {
+  points: StageFlowDataPoint[];
+  /** True when a series was sent and has no list of points: nothing of it can be read. */
+  unreadable: boolean;
+  /** How many entries of the list are no point, or have text or an object where the number belongs. */
+  damagedPoints: number;
+}
+
+/**
+ * The points of a series: the one place that looks at its shape. A damaged series may not cost the gauge its report,
+ * and may not go without a word either, so the caller gets what is damaged beside the points. A series or a list that
+ * is absent, `null` or empty is NOAA's "nothing here" and is not damaged.
+ */
+export function seriesPoints(series: StageFlowSeries | null | undefined): NwpsSeriesPoints {
+  if (series === undefined || series === null) return { points: [], unreadable: false, damagedPoints: 0 };
+  if (!isRecord(series)) return { points: [], unreadable: true, damagedPoints: 0 };
+  const data: unknown = series.data;
+  if (data === undefined || data === null) return { points: [], unreadable: false, damagedPoints: 0 };
+  if (!Array.isArray(data)) return { points: [], unreadable: true, damagedPoints: 0 };
+
+  const points = (data as unknown[]).filter(isRecord) as unknown as StageFlowDataPoint[];
+  const badNumbers = points.filter(point => hasLostNumber(point, series)).length;
+  return { points, unreadable: false, damagedPoints: data.length - points.length + badNumbers };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** True for a point with a time that has nothing to show, because a value of it was sent and is no number. */
+function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): boolean {
+  const values: unknown[] = [point.primary, point.secondary];
+  if (values.every(value => value === undefined || value === null || typeof value === 'number')) return false;
+  if (!hasPlausibleValidTime(point.validTime) && !isUnreadableValidTime(point.validTime)) return false;
+  const { first, stageFt, flowKcfs } = readSeriesPoint(point, series);
+  return (first === 'flow' ? flowKcfs ?? stageFt : stageFt) === undefined;
+}
+
 /** A flow in whole cfs: the one number that every line prints and every flood mark compares. */
 export function flowCfs(kcfs: number): number {
   return displayValue(kcfs * 1000, 0);

@@ -223,6 +223,16 @@ describe('one gauge can mix the orders', () => {
     expect(section(block, 'Forecast Series')).toBe('- **Dec 27, 2026, 1:00 AM:** 9.10 ft 🟡 ACTION');
   });
 
+  it.each([
+    ['observed', { observed: series('kcfs', 'ft', ['2026-12-27T01:30:00Z', 2.35, 4.5]) }],
+    ['forecast', { forecast: series('kcfs', 'ft', ['2026-12-27T06:00:00Z', 2.35, 4.5]) }]
+  ])('one flow-first series, the %s one, is enough for the levels in flow', async (_label, stageflow) => {
+    const flood = { categories: { action: { stage: 9, flow: 30000 } } };
+    const first = '**Action Stage:** 9.0 ft / 30000 cfs\n';
+    expect(section(await gaugeBlock(made(status(4.5, 'ft', 2.35, 'kcfs'), undefined, flood, stageflow), 'standard'), 'Flood Stages')).toContain(first);
+    expect(section(await gaugeBlock(made(status(4.5, 'ft', 2.35, 'kcfs'), undefined, flood), 'standard'), 'Flood Stages')).not.toContain('cfs');
+  });
+
   it('a stage percentage on such a gauge needs a readable stage unit', async () => {
     const block = await gaugeBlock(made(status(4.5, 'ft', 2.35, 'kcfs'), status(13.5, 'kcfs', 9.1, 'ft', later), { ...both, stageUnits: undefined }));
     expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9.0 (no unit given) / 9000 cfs\n**Minor Flood:** 14.0 (no unit given) / 13000 cfs');
@@ -230,20 +240,53 @@ describe('one gauge can mix the orders', () => {
 });
 
 describe('a value whose unit cannot be read has no name', () => {
+  const observedNote = '*NOAA sent 2 observed points with a unit that this server cannot read. They are not listed, and no trend is given. That is not an all-clear.*';
   const note = '(NOAA gives no unit that this server can read, so it is not named as a stage or a flow)';
 
   it.each([['an empty text', ''], ['absent', undefined], ['null', null], ['a number', 7], ['metres', 'm']])('unit %s', async (_label, unit) => {
     const block = await gaugeBlock(made(status(23.2, unit, 7.5, unit), status(26, unit, -999, unit, later), { categories: STAGES }, {
       observed: series(unit, unit, ['2026-12-26T19:30:00Z', 21, 7], ['2026-12-27T01:30:00Z', 23.2, 7.5]),
-      forecast: series(unit, unit, ['2026-12-27T06:00:00Z', 26, -999])
+      forecast: series(unit, unit, ['2026-12-27T06:00:00Z', 26, -999], ['2026-12-27T12:00:00Z', -999, -999], ['0001-01-01T00:00:00Z', 26, 9], ['2026-02-30T00:00:00Z', 26, 9])
     }));
     expect(section(block, 'Current Conditions')).toBe(
-      `**Observed:** Dec 26, 2026, 8:30 PM\n**Reading:** 23.20 ${note}\n**Reading:** 7.50 ${note}\n**Flood Category:** ✅ NO FLOODING`
+      `**Observed:** Dec 26, 2026, 8:30 PM\n**Reading:** 23.20 ${note}\n**Reading:** 7.50 ${note}\n${observedNote}\n**Flood Category:** ✅ NO FLOODING`
     );
     expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9.0 ft\n**Minor Flood:** 14.0 ft\n**Moderate Flood:** 20.0 ft\n**Major Flood:** 25.0 ft');
     expect(section(block, 'Forecast')).toBe(
       `**Valid Time:** Dec 27, 2026, 1:00 AM\n**Forecasted Reading:** 26.00 ${note}\n**Forecasted Category:** ✅ NO FLOODING`
     );
+    expect(section(block, 'Forecast Series')).toBe(
+      "*NOAA sent 2 forecast points with a unit that this server cannot read. They are not listed, and no flood level is marked. That is not an all-clear: see NOAA's category above.*"
+    );
+  });
+
+  it('counts the points of a series with one point, with no category and no reading', async () => {
+    const placeholder = status(-999, '', -999, '', { validTime: '0001-01-01T00:00:00Z' });
+    const block = await gaugeBlock(made(placeholder, undefined, undefined, {
+      observed: series('', 'ft', ['2026-12-27T01:30:00Z', -999, 7.5]),
+      forecast: series('', '', ['2026-12-27T06:00:00Z', 26, -999])
+    }));
+    expect(section(block, 'Current Conditions')).toBe(
+      '*No current observations available*\n' +
+        '*NOAA sent 1 observed point with a unit that this server cannot read. It is not listed, and no trend is given. That is not an all-clear.*'
+    );
+    expect(section(block, 'Forecast Series')).toBe(
+      '*NOAA sent 1 forecast point with a unit that this server cannot read. It is not listed, and no flood level is marked. That is not an all-clear.*'
+    );
+  });
+
+  it('says it beside a reading whose time cannot be read', async () => {
+    const block = await gaugeBlock(made(status(4.5, 'ft', 2, 'kcfs', { validTime: 'soon' }), undefined, undefined, {
+      observed: series('', '', ['2026-12-26T19:30:00Z', 4, 2], ['2026-12-27T01:30:00Z', 4.5, 2])
+    }));
+    expect(section(block, 'Current Conditions')).toContain(`not shown.*\n${observedNote}\n**Flood Category:** ⚪ NO FLOODING (`);
+  });
+
+  it('stays silent on a series with no value, as NOAA sends it for a gauge with no forecast', async () => {
+    const block = await gaugeBlock(made(status(4.5, 'ft', 2, 'kcfs'), undefined, undefined, {
+      observed: series('', '', ['2026-12-27T01:30:00Z', -999, -999]), forecast: series('', '')
+    }));
+    expect(block).not.toContain('NOAA sent');
     expect(block).not.toContain('### Forecast Series');
   });
 
@@ -376,6 +419,93 @@ describe('a reading whose time names no moment', () => {
   );
 });
 
+describe('a damaged series', () => {
+  const observed = status(4.5, 'ft', 2.35, 'kcfs');
+  const see = "That is not an all-clear: see NOAA's category above.*";
+  const sent = (data: unknown): StageFlowSeries => ({ primaryUnits: 'ft', secondaryUnits: 'kcfs', data }) as StageFlowSeries;
+  const run = async (stageflow: unknown) => gaugeBlock(made(observed, undefined, { categories: STAGES }, stageflow as NWPSStageFlowResponse));
+  const at = (validTime: unknown, primary: unknown, secondary: unknown = 2) => ({ validTime, primary, secondary });
+
+  it.each([['an object', sent({})], ['a text', sent('none')], ['a number', sent(0)], ['a series that is a text', 'none'], ['a series that is a list', []]])(
+    'with no list of points (%s) says so', async (_label, bad) => {
+      const block = await run({ observed: bad, forecast: bad });
+      expect(section(block, 'Current Conditions')).toBe(
+        '**Observed:** Dec 26, 2026, 8:30 PM\n**River Stage:** 4.50 ft\n**Flow Rate:** 2.35 kcfs (2350 cfs)\n' +
+          '*NOAA sent an observed series that this server cannot read, so no trend is given. That is not an all-clear.*\n**Flood Category:** ✅ NO FLOODING'
+      );
+      expect(section(block, 'Forecast Series')).toBe(
+        `*NOAA sent a forecast series that this server cannot read, so none of it is listed and no flood level is marked. ${see}`
+      );
+    }
+  );
+
+  it('keeps the points that can be read and counts the others', async () => {
+    const block = await run({
+      observed: sent([null, at('2026-12-26T19:30:00Z', 4.1), 'x', at('2026-12-27T01:30:00Z', 4.5)]),
+      forecast: sent([null, at('2026-12-27T06:00:00Z', 15), 7, [], at('2026-12-27T12:00:00Z', '26'), at('2026-12-27T18:00:00Z', 5, 'x')])
+    });
+    expect(section(block, 'Current Conditions')).toContain(
+      '**River Stage:** 4.50 ft  ↗ rising (+0.4 ft / 6h)\n**Flow Rate:** 2.35 kcfs (2350 cfs)\n' +
+        '*NOAA sent 2 observed points that this server cannot read. They are left out. That is not an all-clear.*\n'
+    );
+    expect(section(block, 'Forecast Series')).toBe(
+      '- **Dec 27, 2026, 1:00 AM:** 15.00 ft 🟠 MINOR\n- **Dec 27, 2026, 1:00 PM:** 5.00 ft\n' +
+        `*NOAA sent 4 forecast points that this server cannot read. They are not listed. ${see}`
+    );
+  });
+
+  it('has a section when it holds one damaged point alone', async () => {
+    const block = await run({ observed: sent([null]), forecast: sent([null]) });
+    expect(section(block, 'Current Conditions')).toContain('*NOAA sent 1 observed point that this server cannot read. It is left out. That is not an all-clear.*\n');
+    expect(section(block, 'Forecast Series')).toBe(`*NOAA sent 1 forecast point that this server cannot read. It is not listed. ${see}`);
+  });
+
+  it('says both when the unit cannot be read either', async () => {
+    const bad = { data: [null, at('2026-12-27T06:00:00Z', 26)] };
+    const block = await run({ observed: bad, forecast: bad });
+    expect(section(block, 'Current Conditions')).toContain(
+      '*NOAA sent 1 observed point that this server cannot read. It is left out. That is not an all-clear.*\n' +
+        '*NOAA sent 1 observed point with a unit that this server cannot read. It is not listed, and no trend is given. That is not an all-clear.*\n'
+    );
+    expect(section(block, 'Forecast Series')).toBe(
+      `*NOAA sent 1 forecast point with a unit that this server cannot read. It is not listed, and no flood level is marked. ${see}\n` +
+        `*NOAA sent 1 forecast point that this server cannot read. It is not listed. ${see}`
+    );
+  });
+
+  it.each([['null', null], ['no list', {}], ['a list that is null', sent(null)], ['an empty list', sent([])], ['a point with no time', sent([at('0001-01-01T00:00:00Z', 'x')])]])(
+    'is not one that is absent or empty (%s)', async (_label, empty) => {
+      const block = await run({ observed: empty, forecast: empty });
+      expect(block).not.toContain('NOAA sent');
+      expect(block).not.toContain('### Forecast Series');
+    }
+  );
+
+  it.each([
+    ['a forecast with no list', { forecast: sent({}) }, { flood: { stageUnits: 'ft', categories: STAGES } }],
+    ['a point that is null', { observed: sent([null]), forecast: sent([null]) }, {}],
+    ['answers that are null', null, null]
+  ])('does not cost the other gauge its report: %s', async (_label, stageflow, detail) => {
+    const gauges = [made(observed, undefined, undefined).list, { ...made(observed, undefined, undefined).list, lid: 'GOOD1', name: 'Good River' }];
+    const good = { categories: STAGES, stageUnits: 'ft', flowUnits: 'cfs' };
+    const result = await handleGetRiverConditions(
+      { ...KENNEBEC, radius: 1, source: 'noaa', detail: 'full' },
+      {
+        getNWPSGaugesInBoundingBox: async () => gauges,
+        getNWPSGauge: async (lid: string) => (lid === 'GOOD1' ? { ...gauges[1], flood: good } : detail),
+        getNWPSStageFlow: async (lid: string) => (lid === 'GOOD1' ? { forecast: series('ft', 'kcfs', ['2026-12-27T06:00:00Z', 15, 2]) } : stageflow)
+      } as never,
+      {} as never,
+      {} as never
+    );
+    expect(result.isError).toBeUndefined();
+    const text = norm(result.content[0].text);
+    expect(text).toContain('## Made River\n');
+    expect(text.split('## Good River\n')[1]).toContain('**Major Flood:** 25.0 ft');
+    expect(text.split('## Good River\n')[1]).toContain('- **Dec 27, 2026, 1:00 AM:** 15.00 ft 🟠 MINOR\n');
+  });
+});
+
 describe('a time that was sent and cannot be read', () => {
   const TIMES: Array<[string, string]> = [['30 February', '2026-02-30T01:30:00Z'], ['no zone', '2026-12-27T01:30:00'], ['a word', 'soon']];
   const CATEGORIES: Array<[string, string]> = [
@@ -422,10 +552,16 @@ describe('a stage-first gauge', () => {
     expect(block).toBe(V1_119_0);
   });
 
-  it('shows flow levels only when NOAA publishes no other, and marks nothing from them', async () => {
-    const block = await gaugeBlock(made(status(4.5, 'ft', 99, 'kcfs'), undefined, { categories: MCXI3_FLOWS }, { forecast: forecastSeries }));
-    expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9000 cfs\n**Minor Flood:** 13000 cfs\n**Moderate Flood:** 18000 cfs\n**Major Flood:** 22000 cfs');
-    expect(section(block, 'Forecast Series')).toBe('- **Dec 27, 2026, 1:00 AM:** 8.99 ft\n- **Dec 27, 2026, 7:00 AM:** 14.20 ft');
+  it.each([
+    ['no_flooding', "That is not an absence of flood risk — the **Flood Category:** line above comes from NOAA's own status.*", ": see NOAA's category above"],
+    ['not_defined', 'It publishes no flood category for it either. That is not an all-clear: nothing here says whether this river is in flood.*', '']
+  ])('shows flow levels only when NOAA publishes no other, and says that nothing is compared (%s)', async (floodCategory, caution, see) => {
+    const block = await gaugeBlock(made(status(4.5, 'ft', 99, 'kcfs', { floodCategory }), undefined, { categories: MCXI3_FLOWS }, { forecast: forecastSeries }));
+    expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9000 cfs\n**Minor Flood:** 13000 cfs\n**Moderate Flood:** 18000 cfs\n**Major Flood:** 22000 cfs' +
+      `\n\n*NOAA publishes these levels as flows only, so the stage of this gauge is not compared with them. ${caution}`);
+    expect(section(block, 'Forecast Series')).toBe(
+      `*This forecast is a stage and NOAA's thresholds for this gauge are flows, so no flood level is marked here. That is not an all-clear${see}.*\n` +
+        '- **Dec 27, 2026, 1:00 AM:** 8.99 ft\n- **Dec 27, 2026, 7:00 AM:** 14.20 ft');
   });
 });
 
