@@ -48,7 +48,8 @@ import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import {
-  alertNoteOf, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, type AlertNote, type AlertsChoice
+  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, withoutAdditions, type AlertNote,
+  type AlertsChoice
 } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
@@ -234,8 +235,8 @@ const LAST_ALERTS_TRY_MS = 8_000;
 /** Added to the instant at which an abandoned request is over, so that the next try does not join it. */
 const REQUEST_OVER_MARGIN_MS = 500;
 
-/** Whether to ask again after `tried`: it failed, or it lacks a part. */
-const isIncomplete = (tried: AlertsTry): boolean => 'error' in tried || lacksSomething(tried);
+/** Whether v1.127.0 would ask again after `tried`: it failed, or `lacks` finds a gap that is not in an addition. */
+const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean => 'error' in tried || lacks(withoutAdditions(tried));
 
 /**
  * Ask for the alerts. When they fail, or a part of them does, ask again at the moment they would have been
@@ -260,6 +261,9 @@ const isIncomplete = (tried: AlertsTry): boolean => 'error' in tried || lacksSom
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
+ * SLF's bulletin alone (an addition, `unreadParts.ts`) is a reason to ask again too, but not a reason to let a
+ * warning go: that try is shown only when it has every warning of the answer before it.
+ *
  * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
  * or when less than `MIN_RETRY_ATTEMPT_MS` of the budget is left.
  */
@@ -276,7 +280,7 @@ async function askAlertsAgainAfter(
   );
 
   let last = await ask();
-  let choice: AlertsChoice<AlertsTry> = { asBefore: last, shown: last };
+  let choice: AlertsChoice<AlertsTry> = { asBefore: last, shown: last, isFinal: !wouldAskAgain(last, lacksSomething) };
   const askAgainAt = async (atMs: number): Promise<void> => {
     const waitMs = atMs - elapsed();
     if (waitMs > 0) {
@@ -289,7 +293,7 @@ async function askAlertsAgainAfter(
       'Weather summary asks for the alerts again',
       'error' in choice.asBefore
         ? describeErrorForLogging(choice.asBefore.error)
-        : { missingParts: missingOf(choice.asBefore), countryLookupFailed: choice.asBefore.lookupFailed }
+        : { missingParts: missingOf(choice.isFinal ? choice.shown : choice.asBefore), countryLookupFailed: choice.asBefore.lookupFailed }
     );
     if ('result' in last) {
       last.note?.prepareAgain?.();
@@ -298,18 +302,20 @@ async function askAlertsAgainAfter(
     choice = nextChoice(choice, last, Date.now());
   };
 
-  if (earlier.length > 0 && isIncomplete(last)) {
+  if (earlier.length > 0 && (!choice.isFinal || lacksAddition(last))) {
     const sumMs = await inARow;
-    const busyUntil = 'result' in last ? last.note?.busyUntil : undefined;
+    const note = 'result' in last ? last.note : undefined;
+    // An addition does not move a try that v1.127.0 made too
+    const busyUntil = choice.isFinal ? note?.additionBusyUntil : note?.busyUntil;
     const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
     const asksEarly = sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs;
     if (asksEarly) {
       await askAgainAt(0);
+      // Whether to ask once more does not depend on a warning that ended meanwhile
+      choice.isFinal ||= !wouldAskAgain(choice.asBefore, lacksMoreThanRefused);
     }
-    // Whether to ask once more does not depend on a warning that ended meanwhile
-    const { asBefore } = choice;
-    if (asksEarly ? 'error' in asBefore || lacksMoreThanRefused(asBefore) : isIncomplete(asBefore)) {
+    if (!choice.isFinal || lacksAddition(choice.shown)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }

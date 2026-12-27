@@ -1237,14 +1237,16 @@ The words in brackets are one of these:
 | `unreadable answer` | The answer was not a bulletin, or the level or the region of the point could not be read from it. When the outline of any region is broken, this is the answer for every place without a level, because the place could be in that region |
 
 Each of these cases takes the ✅ away. There is no retry, a failed request is not cached, and an older bulletin is
-never shown in its place. In the weather summary the server can ask once more while other sections still run.
+never shown in its place. In the weather summary the server can ask again while other sections still run. When SLF
+was the only reason to ask, the later answer is shown only when it still has every weather warning in force of the one
+before it. Otherwise that one stays, with the warnings and the line above, also when SLF has answered meanwhile.
 
 A file that arrived with an entry that could not be read is kept for 5 minutes, but never past the end of the bulletin
 or the time of the next one, also with `CACHE_ENABLED=false`. Without this, each question about a Swiss place would load
 the whole file again. So for up to 5 minutes the answer stays the same, in the second try of the summary too.
 
 When only one of several levels could not be read, the others are shown with the line `Another level for this region
-could not be read, so the danger may be higher.` When MeteoAlarm fails, the call fails with MeteoAlarm's message, also
+could not be read, so the danger may be higher.` The line at the top of the answer says it too. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also
 when SLF has published a level.
 
 ### NVE Landslide Warning Errors

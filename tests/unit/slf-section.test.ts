@@ -102,6 +102,14 @@ describe('a region with a level', () => {
     }
   });
 
+  it('says so in the line at the top too, and only then', () => {
+    const twoLevels = { dangerRatings: [{ mainValue: 'low', validTimePeriod: 'all_day' }, { mainValue: 'extreme' }] };
+    for (const detail of DETAILS) {
+      expect(davos(twoLevels, detail).topLine).toContain(' 1 Low all day (another level could not be read, so the danger may be higher), valid until ');
+      expect(davos({}, detail).topLine).not.toContain('may be higher');
+    }
+  });
+
   it('keeps "no rating" beside it', () => {
     expect(davos({ dangerRatings: [{ mainValue: 'no_rating', validTimePeriod: 'all_day' }, { mainValue: 'high', validTimePeriod: 'later' }] }).section).toContain(
       '**Danger level: 4 High**, as the day progresses\n**SLF\'s entry also says "no rating"**, all day\n**Valid:**'

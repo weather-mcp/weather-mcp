@@ -133,7 +133,8 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
 function topLine(answer: SlfRated, nowMs: number): string {
   const levels = answer.levels.map(level => `${levelText(level)} ${PERIOD_TEXT[level.period]}`).join(', ');
   const note = clockLine([answer], nowMs) === '' ? '' : ' (see the note below)';
-  return `**Avalanche danger (SLF), ${answer.region}:** ${levels}, valid until ${swissTime(answer.endMs)} Swiss time${note}. Details below.\n\n`;
+  const higher = answer.mayBeHigher ? ' (another level could not be read, so the danger may be higher)' : '';
+  return `**Avalanche danger (SLF), ${answer.region}:** ${levels}${higher}, valid until ${swissTime(answer.endMs)} Swiss time${note}. Details below.\n\n`;
 }
 
 /** Never from the text of the error. */

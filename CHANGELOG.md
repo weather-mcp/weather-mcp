@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **What it says.** The level, or both levels when SLF gives two for one day, with the higher one first. Then the time for which the bulletin is valid, the avalanche problems with SLF's own sentence on slopes and heights, and its description of the danger.
   - **When there is no level.** The answer says why: SLF has none for this region, no bulletin is in force (as in most of the summer), the place is outside all regions, or SLF writes "no snow" or "no rating". None of these is an all-clear, and the answer says so.
   - **Fewer green checks in winter.** Any published level takes the ✅ away, level 1 too, because level 1 does not mean "no danger". So does a bulletin that could not be read. Nothing here adds a ✅.
-  - **When SLF cannot be read,** one line says so, and the weather warnings stand as before.
+  - **When SLF cannot be read,** one line says so, and the weather warnings stand as before. A summary asks SLF again, but never drops a weather warning to show the avalanche level.
   - **SLF does not learn your place.** The server loads one file for the whole country and finds the region on your computer. It keeps the file for up to 15 minutes, also with `CACHE_ENABLED=false`, because SLF asks for little load.
 
 ### Fixed

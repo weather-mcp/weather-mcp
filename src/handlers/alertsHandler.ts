@@ -972,7 +972,8 @@ async function noteParts(
   const parts = (await Promise.all(beside)).filter(part => part !== undefined);
   return withAlertNote(answer, {
     parts: [...main, ...parts.map(({ part }) => part)],
-    ...(parts.some(({ busy }) => busy) ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
+    ...(parts.some(({ part, busy }) => busy && !part.isAddition) ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {}),
+    ...(parts.some(({ part, busy }) => busy && part.isAddition) ? { additionBusyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
   });
 }
 
@@ -1028,11 +1029,16 @@ const avalanchePart = (read: Promise<Settled<AvalancheForecast>> | undefined): P
     };
   });
 
-/** SLF's avalanche danger. An answer that cannot be known for the place is a failed read. */
-const slfPart = (read: Promise<Settled<SlfAnswer>> | undefined): Promise<BesidePart | undefined> =>
-  besidePart('slf-avalanche', read, answer => ({
+/**
+ * SLF's avalanche danger. An answer that cannot be known for the place is a failed read. An addition: a level that only
+ * a later try has must not cost a MeteoAlarm warning that only an earlier one has.
+ */
+async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<BesidePart | undefined> {
+  const beside = await besidePart('slf-avalanche', read, answer => ({
     shown: answer.state === 'rated' ? answer.levels.map(({ level }) => `slf ${answer.startMs} ${level}`) : []
   }));
+  return beside && { ...beside, part: { ...beside.part, isAddition: true } };
+}
 
 /** NVE's landslide or flood warnings. A message that could not be read is one more to ask for. */
 const nvePart = (

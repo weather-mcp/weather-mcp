@@ -48,6 +48,11 @@ export interface AlertPart {
    * by the feed that a warning was read from. A warning whose stated language has no part that was read is in none.
    */
   asStated?: Pick<AlertPart, 'shown' | 'contents'>;
+  /**
+   * A source that v1.127.0 did not read. It has no say in `AlertsChoice.asBefore`, so neither its failure nor what it
+   * shows can take a warning of another source away.
+   */
+  isAddition?: true;
 }
 
 export interface AlertNote {
@@ -57,6 +62,8 @@ export interface AlertNote {
    * behind it is over. Until then another try joins that same request, so it can only fail again.
    */
   busyUntil?: number;
+  /** The same for an addition. It counts only when nothing else is a reason to ask again. */
+  additionBusyUntil?: number;
   /** To call just before another try: without it, a cache would give the same answer with the same gap. */
   prepareAgain?: () => void;
 }
@@ -101,6 +108,16 @@ export function lacksSomething(answer: NotedAnswer): boolean {
 /** Whether it is worth asking a second time: not for documents that were refused alone. */
 export function lacksMoreThanRefused({ note, lookupFailed }: NotedAnswer): boolean {
   return lookupFailed || (note?.parts ?? []).some(part => part.missing > 0);
+}
+
+/** `answer` as v1.127.0 noted it. */
+export function withoutAdditions({ note, lookupFailed }: NotedAnswer): NotedAnswer {
+  return { note: note && { ...note, parts: note.parts.filter(part => !part.isAddition) }, lookupFailed };
+}
+
+/** Whether an addition of `answer` could not be read. */
+export function lacksAddition({ note }: NotedAnswer): boolean {
+  return (note?.parts ?? []).some(part => part.isAddition && part.missing > 0);
 }
 
 /**
@@ -195,7 +212,8 @@ export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: n
 
 /**
  * Whether `answer` shows every warning of `other` that has no certain end, or one after `nowMs`, in the same words
- * and with the same `alsoShown`. A source that gives no contents is compared by its identifiers.
+ * and with the same `alsoShown`. A source that gives no contents is compared by its identifiers. What an addition
+ * shows is not asked for: a warning goes before it.
  */
 function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
   if (answer === other) {
@@ -212,7 +230,7 @@ function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number)
       held.set(key, new Set([...(held.get(key) ?? []), ...(content?.areas ?? [])]));
     });
   }
-  return (other.note?.parts ?? []).every(part =>
+  return (withoutAdditions(other).note?.parts ?? []).every(part =>
     part.shown.every((id, index) => {
       const content = part.contents?.[index];
       if (hasEndedAt(nowMs, content)) {
@@ -226,20 +244,26 @@ function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number)
 
 /** The better of the tries so far, by two rules. A try is an answer, or an error (it has `error`). */
 export interface AlertsChoice<T> {
-  /** What v1.127.0 would show. It alone decides whether to ask again. */
+  /** What v1.127.0 would show. */
   asBefore: T;
   /** What is shown. */
   shown: T;
+  /** v1.127.0 would not ask again: a further try is for an addition alone (`lacksAddition`). */
+  isFinal: boolean;
 }
 
 /**
  * The choice after one more try. An answer goes before an error. `shown` differs from `asBefore` only when it has every
  * warning of it that has not certainly ended. So a new reason to let an answer go can remove ended warnings alone.
+ *
+ * Once `isFinal`, `asBefore` stays, also against a later answer that lacks nothing: v1.127.0 never saw that one. It is
+ * shown only when it has every such warning of `shown`, which has those of `asBefore`.
  */
-export function nextChoice<T extends NotedAnswer>({ asBefore, shown }: AlertsChoice<T>, last: T, nowMs: number): AlertsChoice<T> {
-  const better = (earlier: T, endsAt?: number): T =>
-    !('error' in earlier) && ('error' in last || keepsEarlier(earlier, last, endsAt)) ? earlier : last;
-  const before = better(asBefore);
-  const candidate = better(shown, nowMs);
-  return { asBefore: before, shown: holdsAllInForce(candidate, before, nowMs) ? candidate : before };
+export function nextChoice<T extends NotedAnswer>({ asBefore, shown, isFinal }: AlertsChoice<T>, last: T, nowMs: number): AlertsChoice<T> {
+  const isBetter = (earlier: T, keeps: () => boolean): boolean => !('error' in earlier) && ('error' in last || keeps());
+  const before =
+    isFinal || isBetter(asBefore, () => keepsEarlier(withoutAdditions(asBefore), withoutAdditions(last))) ? asBefore : last;
+  const candidate = isBetter(shown, () => keepsEarlier(shown, last, nowMs)) ? shown : last;
+  const atLeast = isFinal ? shown : before;
+  return { asBefore: before, shown: holdsAllInForce(candidate, atLeast, nowMs) ? candidate : atLeast, isFinal };
 }

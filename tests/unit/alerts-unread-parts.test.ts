@@ -8,7 +8,9 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
-import { alertNoteOf, keepsEarlier, missingOf, nextChoice, withAlertNote, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
+import {
+  alertNoteOf, keepsEarlier, lacksSomething, missingOf, nextChoice, withAlertNote, withoutAdditions, type AlertPart, type NotedAnswer
+} from '../../src/utils/unreadParts.js';
 import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
 import { DOCUMENT_FOLDER, INDEX_PATH, SAVED_AT, documentFolder, exchange, madeReplies, shortList } from '../helpers/meteoAlarmShortList.js';
 
@@ -213,7 +215,7 @@ describe('which warnings are noted, by source', () => {
       const ended = cap('v', 'Rain', 'English', 'English', '2026-12-01T11:00:00Z');
       const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps });
       const shown = (earlier: NotedAnswer, last = later): NotedAnswer =>
-        nextChoice({ asBefore: earlier, shown: earlier }, last, Date.UTC(2026, 11, 2)).shown;
+        nextChoice({ asBefore: earlier, shown: earlier, isFinal: false }, last, Date.UTC(2026, 11, 2)).shown;
       expect(shown(await bahrain({ warnings: [wind, ended], ...gaps }))).toBe(later);
       for (const stated of ['Arabic', 'English', 'fa']) {
         expect(shown(await bahrain({ warnings: [wind, ended, cap('w', 'Flood', 'Arabic', stated)], ...gaps })), stated).not.toBe(later);
@@ -324,6 +326,50 @@ describe('which of two answers is shown', () => {
     });
   });
 
+  describe('beside an addition that failed or was read (SLF)', () => {
+    const slf = (...shown: string[]): AlertPart =>
+      ({ name: 'slf', missing: shown.length > 0 ? 0 : 1, whole: shown.length > 0, shown, isAddition: true });
+    const list = (whole: boolean, missing: number, ...shown: string[]): AlertPart => ({
+      name: 'a', missing, whole, shown, contents: shown.map(text => ({ text, areas: ['n'] }))
+    });
+    const shownOf = (first: NotedAnswer, ...later: NotedAnswer[]): NotedAnswer => {
+      const start = { asBefore: first, shown: first, isFinal: !lacksSomething(withoutAdditions(first)) };
+      return later.reduce((choice, last) => nextChoice(choice, last, 1_000), start).shown;
+    };
+    const first = answer([list(true, 0, 'A'), slf()]);
+
+    it('a later try with the level is shown only when it has the warning too', () => {
+      const withLevel = answer([list(true, 0, 'A'), slf('level 2')]);
+      expect(shownOf(first, withLevel)).toBe(withLevel);
+      // Unreadable, not reached, or gone: v1.127.0 did not ask again, so it shows the warning
+      for (const without of [list(false, 0), list(false, 1), list(true, 0), list(false, 0, 'B')]) {
+        expect(shownOf(first, answer([without, slf('level 2')]))).toBe(first);
+      }
+    });
+
+    it('a third try for the level alone does not cost a warning that the second one brought', () => {
+      const second = answer([list(true, 0, 'A', 'B'), slf()]);
+      expect(shownOf(first, second, answer([list(false, 0, 'A'), slf('level 2')]))).toBe(second);
+      const third = answer([list(true, 0, 'A', 'B'), slf('level 2')]);
+      expect(shownOf(first, second, third)).toBe(third);
+    });
+
+    it('a warning that only the second try has goes before the level that only the first one has', () => {
+      const level = answer([list(false, 1, 'A'), slf('level 2')]);
+      for (const missing of [0, 1, 2]) {
+        const second = answer([list(missing === 0, missing, 'A', 'B'), slf()]);
+        expect(shownOf(level, second), String(missing)).toBe(second);
+      }
+      // With nothing new in the second one, the level stays
+      const same = answer([list(false, 1, 'A'), slf()]);
+      expect(shownOf(level, same)).toBe(level);
+      // And it has no say in what v1.127.0 would show
+      expect(nextChoice({ asBefore: level, shown: level, isFinal: false }, same, 1_000).asBefore).toBe(same);
+      const more = answer([list(false, 1, 'A', 'B'), slf()]);
+      expect(nextChoice({ asBefore: level, shown: level, isFinal: true }, more, 1_000).shown).toBe(more);
+    });
+  });
+
   it('random tries that collide on purpose: next to the rule of v1.127.0, only ended warnings go', () => {
     const NOW = 1_000;
     let seed = 7;
@@ -345,13 +391,17 @@ describe('which of two answers is shown', () => {
         name, missing: nth === 0 ? missing : 0, whole: missing === 0,
         ...listsOf(warnings.filter(({ feed }) => feed === name)), asStated: listsOf(warnings.filter(({ stated }) => stated === name))
       });
-      return { note: { parts }, lookupFailed: random() < 0.1, warnings };
+      const addition: AlertPart = random() < 0.5
+        ? { name: 'slf', missing: 1, whole: false, shown: [], isAddition: true }
+        : { name: 'slf', missing: 0, whole: true, shown: [pick(['level 1', 'level 2'])], isAddition: true };
+      return { note: { parts: random() < 0.7 ? [...parts, addition] : parts }, lookupFailed: random() < 0.1, warnings };
     };
     const inForce = ({ warnings }: Try): Set<string> => new Set(
       warnings.filter(({ endsMs = Infinity }) => endsMs > NOW).flatMap(({ text, areas }) => areas.map(area => `${text} ${area}`))
     );
     let differs = 0;
     let gained = 0;
+    let final = 0;
     for (let run = 0; run < 5_000; run++) {
       const pool = Array.from({ length: 1 + Math.floor(random() * 4) }, (): Warning => {
         const id = pick(['v', 'w']);
@@ -361,10 +411,18 @@ describe('which of two answers is shown', () => {
         return { id, text: [id, pick(['rain', 'wind']), endsMs, stated].join(), areas: pick([['n'], ['s'], ['n', 's']]), endsMs, feed, stated };
       });
       const first = tryOf(pool);
-      let choice = { asBefore: first, shown: first };
+      // With no gap outside the addition, v1.127.0 asked no more: `first` is what it shows, whatever comes later
+      const isFinal = !('error' in first) && !lacksSomething(withoutAdditions(first));
+      let choice = { asBefore: first, shown: first, isFinal };
+      final += isFinal ? 1 : 0;
       for (let nth = 0; nth < 2; nth++) {
+        const shownBefore = inForce(choice.shown);
         choice = nextChoice(choice, tryOf(pool), NOW);
         const shown = inForce(choice.shown);
+        if (isFinal) {
+          expect(choice.asBefore).toBe(first);
+          expect([...shownBefore].filter(warning => !shown.has(warning))).toEqual([]);
+        }
         const before = inForce(choice.asBefore);
         expect([...before].filter(warning => !shown.has(warning))).toEqual([]);
         differs += choice.shown === choice.asBefore ? 0 : 1;
@@ -373,5 +431,6 @@ describe('which of two answers is shown', () => {
     }
     expect(differs).toBeGreaterThan(500);
     expect(gained).toBeGreaterThan(50);
+    expect(final).toBeGreaterThan(500);
   });
 });

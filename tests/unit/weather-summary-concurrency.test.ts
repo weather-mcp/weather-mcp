@@ -87,6 +87,8 @@ import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
 import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
+import { DAVOS, recordedSlf } from '../helpers/slfFixture.js';
+import { bulletinAt, readBulletin } from '../../src/utils/slfBulletin.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const DEFAULT: Section[] = ['current', 'forecast', 'alerts'];
@@ -354,6 +356,18 @@ describe('when the alerts are asked again', () => {
       ][nth - 1]);
       expect(result.asked).toEqual(asked);
       expect(result.text.match(/WARNING .|SECOND/g)).toEqual([shown]);
+    });
+  });
+
+  describe('an addition that could not be read (SLF)', () => {
+    const gap = { name: 'slf', missing: 1, whole: false, shown: [], isAddition: true as const };
+    const noted = (missing: number, more: Partial<AlertNote> = {}): AlertNote => ({ parts: [...lacking(missing).parts, gap], ...more });
+    it.each<{ name: string; slow: Partial<Record<Section, number>>; note: AlertNote; asked: number[] }>([
+      { name: 'alone: asked again when its own request is over', slow: { current: 1_000 }, note: noted(0, { additionBusyUntil: 30_000 }), asked: [0, 30_500] },
+      { name: 'beside another gap: it does not move the try for that one', slow: { current: 1_000 }, note: noted(1, { additionBusyUntil: 30_000 }), asked: [0, 1_000] },
+      { name: 'alone, with a sum past the end of the call', slow: { current: 30_000, forecast: 30_000 }, note: noted(0), asked: [0, 30_000, 47_000] }
+    ])('$name', async ({ slow, note, asked }) => {
+      expect((await run(DEFAULT, slow, () => ({ note }))).asked).toEqual(asked);
     });
   });
 
@@ -960,6 +974,88 @@ describe('the real services over a stubbed transport', () => {
       });
       expect(text).toContain('Sentinel storm');
       expect(text).not.toContain('No public weather warnings were checked');
+    });
+
+    describe('Davos, beside the avalanche danger of SLF', () => {
+      const LEVEL = '**Danger level: ';
+      const UNREAD = "SLF's avalanche bulletin could not be read";
+      const level = bulletinAt(readBulletin(recordedSlf())!, DAVOS.latitude, DAVOS.longitude)!;
+      const SWISS = { slug: 'switzerland', code: 'CH' };
+      const listOf = (...events: string[]): Reply => ({
+        data: {
+          warnings: events.map(event => {
+            const { alert } = FEED.warnings[0];
+            return event === 'unreadable'
+              ? { uuid: 'x' }
+              : { alert: { ...alert, identifier: `CH.${event}`, info: [{ ...alert.info[0], event }] } };
+          })
+        }
+      });
+      /** `slf`: whether it answers at each try. `feed`: the full list at each try. */
+      const davos = (slf: boolean[], feed: Array<Reply | 'hang'>, rest: Route = () => undefined, onFirst = (): void => undefined): Promise<string> => {
+        let tries = 0;
+        const getBulletinAt = async (): Promise<unknown> => {
+          const nth = tries++;
+          await new Promise(resolve => setTimeout(resolve, 500));
+          if (nth === 0) onFirst();
+          if (!slf[nth]) throw new Error('down');
+          return level;
+        };
+        return shownFor({
+          at: DAVOS,
+          country: 'ch',
+          reads: (url, nth) => (url.endsWith('/feeds-switzerland') ? feed[Math.min(nth, feed.length) - 1] : rest(url, nth)),
+          beside: [undefined, undefined, undefined, undefined, { getBulletinAt }]
+        });
+      };
+      const feeds = (): number => count(url => url.endsWith('/feeds-switzerland'));
+
+      it.each([true, false])('SLF comes back and the list is the same: the warning and the level (cache: %s)', async cache => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await davos([false, true], [listOf('Wind A')]);
+        expect(text).toContain('Wind A');
+        expect(text).toContain(LEVEL);
+        expect(text).not.toContain(UNREAD);
+      });
+
+      it.each([
+        { name: 'cache off', cache: false, jumpMs: 0 },
+        { name: 'cache on, and the 5 minutes of the list end between the tries', cache: true, jumpMs: 301_000 }
+      ])('SLF comes back and the warning is unreadable then: the warning stays ($name)', async ({ cache, jumpMs }) => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await davos([false, true], [listOf('Wind A'), listOf('unreadable')], undefined, () => void vi.setSystemTime(Date.now() + jumpMs));
+        expect(feeds()).toBe(2);
+        expect(text).toContain('Wind A');
+        expect(text).toContain(UNREAD);
+        expect(text).not.toContain('✅');
+      });
+
+      it('SLF comes back, and the short list stands in without the document of one warning: both warnings stay', async () => {
+        (CacheConfig as { enabled: boolean }).enabled = false;
+        const text = await davos([false, true], [listOf('Wind A', 'Wind B'), 'hang'], url => {
+          if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), SWISS) };
+          return url.endsWith('/A') ? { status: 503, data: '' } : url.endsWith('/B') ? { data: capDocument('B') } : undefined;
+        });
+        expect(count(url => url.includes('legacy-atom'))).toBeGreaterThan(0);
+        expect(text).toContain('Wind A');
+        expect(text).toContain('Wind B');
+        expect(text).toContain(UNREAD);
+      });
+
+      it.each([true, false])('SLF fails at the second try, which has one more warning: the warning, and SLF as not read (cache: %s)', async cache => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await davos([true, false], [{ code: 'ECONNABORTED' }], url => {
+          if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), SWISS) };
+          if (url.endsWith('/B') && early()) return { status: 503, data: '' };
+          const name = /feeds-switzerland\/(\w)$/.exec(url)?.[1];
+          return name ? { data: capDocument(name) } : undefined;
+        });
+        expect(text).toContain('Wind A');
+        expect(text).toContain('Wind B');
+        expect(text).toContain(UNREAD);
+        expect(text).not.toContain(LEVEL);
+        expect(text).not.toContain('✅');
+      });
     });
 
     it('the Netherlands: one document of the short list: only the list and that document are asked for again', async () => {
