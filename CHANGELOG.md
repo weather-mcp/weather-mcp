@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A warning that has ended does not come back in a summary.** In `get_weather_summary`, a warning that ends while the summary is being made is no longer shown as active because another warning document could not be read.
+- **A summary no longer leaves out a warning that came through the feed of another language.** Some countries publish one warning feed for each language. When a feed failed during a summary, a warning in force could be left out if its document named another language than the feed it came with.
+
 ## [1.129.0] - 2026-12-27
 
 ### Added

@@ -201,8 +201,8 @@ the warnings of a second agency for the same place; a failed lookup of the count
 part is a document of a warning list that could not be reached, or that a Dutch list left unread because its time was over: only the
 documents that are missing are asked for again, and for the Netherlands the short list too. A document that was refused or came empty is asked for
 once more, so one that stays refused costs one more request in each summary; the feeds of Indonesia and Argentina are not asked again for it.
-One answer is shown, never a mix. When only one of them has a warning, that one is shown, unless the later one read the
-whole source and the warning is over; else the one that lacks less, or the later one. A short list of MeteoAlarm in place
+One answer is shown, never a mix. When only one of them has a warning, that one is shown, unless that warning is over: the later one
+read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. A short list of MeteoAlarm in place
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait
