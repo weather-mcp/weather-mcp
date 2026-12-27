@@ -374,6 +374,19 @@ it never reads as an all-clear. The same fixed text answers every other 4xx from
 except a rate limit (429) and a not-found (404). The National Weather Service's own
 detail is not shown. It is written to the log only when `LOG_PII=true`.
 
+#### Damaged Alert List
+
+If NWS answers an alerts request with a body that is not an alert list, `get_alerts` is an error result:
+
+```
+NOAA API Error: NWS answered, but its alert list could not be read. This is not an all-clear.
+```
+
+The request is not repeated in the same call. The answer is not kept, so the next call asks again.
+`get_weather_summary` shows the alerts section as unavailable with the same sentence. A list in which only some
+entries cannot be read is no error: the other alerts are shown, one line gives the number of damaged entries, and
+there is no ✅. That list is not kept either.
+
 #### Redirects
 
 The server never follows a redirect. If NOAA answers a request with a 3xx, you see
@@ -963,7 +976,7 @@ of that budget a retry can be skipped (see the budget paragraph under
 whose body is not the warnings feed (a maintenance page, a gateway's error object, an empty body,
 or a warning entry whose `alert`, `identifier` or `info` has the wrong type) is an error, never an empty answer, and it is not
 retried. Every message is fixed text written by this server. Text from the feed, or from a gateway
-in front of it, is never shown. An entry that holds a warning but has no `identifier` does not fail the
+in front of it, is never shown. An entry with no `alert`, no `identifier` or no `info` (but a cancellation or a test) does not fail the
 feed: the other warnings are listed, one line says how many entries could not be read, and an answer that
 lists nothing gives no ✅.
 
@@ -1021,7 +1034,7 @@ or unrecognised fetch is always an error and never an empty "no alerts" answer (
 where MET Norway's own warnings and NVE's flood and landslide warnings can take its place, see the next section;
 that answer is never "no alerts" either).
 
-An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
+An entry with no content or no identifier, or a warning with a status that cannot be read, does not fail the
 call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
 MeteoAlarm.
 

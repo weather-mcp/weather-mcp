@@ -87,8 +87,8 @@ export const EA_UNIT_PREFERENCE_ORDER: readonly string[] = ['m', 'mAOD', 'mASD',
 /**
  * Decimal places for a displayed EA stage/level value, and the precision
  * `bandRiverLevel` rounds to before comparing against the published typical
- * range. Matches `deriveFloodCategory`'s precision for the NOAA gauge path
- * (`riverConditionsHandler.ts`), scaled down from feet to metres/feet: an EA
+ * range. Matches `deriveFloodLevel`'s stage precision for the NOAA gauge path
+ * (`nwpsReading.ts`), scaled down from feet to metres/feet: an EA
  * stage can be well under a metre, where whole-unit rounding (as
  * `formatElevationFromM` uses for elevation) would erase the entire signal.
  */

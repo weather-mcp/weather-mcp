@@ -443,8 +443,11 @@ export interface HistoricCrest {
  * Current status for a river gauge (observed or forecast)
  */
 export interface GaugeStatus {
-  primary: number | null; // Stage in feet
-  secondary: number | null; // Flow in kcfs (thousand cubic feet per second)
+  // The unit decides what each number is, never its position: `primary` is the stage in feet at most gauges, and the
+  // flow in kcfs (thousand cubic feet per second) at about 1 % of them. The observation and the forecast of one gauge
+  // can differ in this. Read both through `readNwps` (`src/utils/nwpsReading.ts`).
+  primary: number | null;
+  secondary: number | null;
   // NWPS returns underscore-delimited categories. Live values (2026-11-11, all
   // 12,970 gauges): no_flooding, not_defined, obs_not_current, out_of_service,
   // low_threshold, action, minor, moderate, major; forecasts also carry
@@ -452,8 +455,8 @@ export interface GaugeStatus {
   // not_defined (or absent/null/empty) means NOAA published no category.
   floodCategory?: string | null;
   validTime: string; // ISO 8601 datetime
-  primaryUnit?: string; // e.g. "ft"
-  secondaryUnit?: string; // e.g. "kcfs"
+  primaryUnit?: string; // "ft" or "kcfs"; "" on a placeholder
+  secondaryUnit?: string; // "kcfs" or "ft"; "" on a placeholder
 }
 
 /**
@@ -517,8 +520,8 @@ export interface NWPSGaugesResponse {
 export interface StageFlowDataPoint {
   validTime: string; // ISO 8601 datetime
   generatedTime: string; // ISO 8601 datetime
-  primary: number | null; // Stage in feet
-  secondary: number | null; // Flow in kcfs
+  primary: number | null; // In the `primaryUnits` of the series: a stage, or at about 1 % of the gauges a flow
+  secondary: number | null; // In the `secondaryUnits` of the series
 }
 
 /**
@@ -531,9 +534,9 @@ export interface StageFlowSeries {
   wfo?: string;
   timeZone?: string;
   primaryName?: string; // e.g. "Stage", "Tide Height"
-  primaryUnits?: string; // "ft"
-  secondaryName?: string; // "Flow"
-  secondaryUnits?: string; // "kcfs"
+  primaryUnits?: string; // "ft" or "kcfs". It decides what `primary` is in every point (`readSeriesPoint`)
+  secondaryName?: string; // e.g. "Flow", "Stage"
+  secondaryUnits?: string; // "kcfs" or "ft"
   data?: StageFlowDataPoint[];
 }
 

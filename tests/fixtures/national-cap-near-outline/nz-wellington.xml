@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>2.49.0.0.554.0.tswarning.wn.20260418235241671.0</identifier><sender>https://www.metservice.com</sender><sent>2026-04-19T11:52:41+12:00</sent><status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><category>Met</category><event>Thunderstorm</event><responseType>Prepare</responseType><urgency>Immediate</urgency><severity>Severe</severity><certainty>Observed</certainty><onset>2026-04-19T11:45:00+12:00</onset><expires>2026-04-19T12:45:00+12:00</expires><senderName>Meteorological Service of New Zealand Limited</senderName><headline>Severe Thunderstorm Warning</headline><description>At 11:45 am, MetService weather radar detected severe thunderstorms near WELLINGTON, LOWER HUTT and PORIRUA.
+
+These severe thunderstorms are moving towards the eastsoutheast, and are expected to lie near WELLINGTON, LOWER HUTT and WAINUIOMATA at 12:15 pm and near LOWER HUTT, UPPER HUTT, WAINUIOMATA and THE SOUTHERN REMUTAKA RANGE at 12:45 pm.
+
+These thunderstorms are expected to be accompanied by very heavy rain.
+
+Impact:
+
+Very heavy rain can cause surface and/or flash flooding about streams, gullies and urban areas, and make driving conditions extremely hazardous.</description><instruction>The National Emergency Management Agency advises that as storms approach you should:
+    - Take shelter, preferably indoors away from windows;
+    - Avoid sheltering under trees, if outside;
+    - Get back to land, if outdoors on the water;
+    - Move cars under cover or away from trees;
+    - Secure any loose objects around your property;
+    - Check that drains and gutters are clear;
+    - Be ready to slow down or stop, if driving.
+During and after the storm, you should also:
+    - Beware of fallen trees and power lines;
+    - Avoid streams and drains as you may be swept away in flash flooding.</instruction><web>https://www.metservice.com/warnings/home</web><parameter><valueName>ColourCode</valueName><value>Red</value></parameter><parameter><valueName>ColourCodeHex</valueName><value>#FF181E</value></parameter><area><areaDesc>Upper Hutt City,Hutt City,Porirua City,Wellington City,South Wairarapa</areaDesc><polygon>-41.199,174.777 -41.227,174.780 -41.242,174.781 -41.254,174.782 -41.266,174.786 -41.282,174.801 -41.291,174.819 -41.305,174.844 -41.317,174.861 -41.331,174.884 -41.344,174.909 -41.352,174.926 -41.364,174.956 -41.374,174.983 -41.382,175.000 -41.387,175.012 -41.391,175.026 -41.391,175.041 -41.388,175.055 -41.381,175.065 -41.373,175.072 -41.345,175.088 -41.326,175.090 -41.300,175.090 -41.283,175.088 -41.258,175.083 -41.240,175.079 -41.223,175.074 -41.199,175.066 -41.177,175.055 -41.161,175.038 -41.149,175.016 -41.136,174.986 -41.124,174.951 -41.114,174.923 -41.105,174.885 -41.098,174.859 -41.094,174.839 -41.093,174.825 -41.094,174.811 -41.098,174.800 -41.105,174.792 -41.112,174.788 -41.120,174.785 -41.140,174.778 -41.154,174.777 -41.178,174.777 -41.199,174.777</polygon></area></info><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments"/><SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><Reference URI=""><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>nkg0ATn35Y8WK+iD1BRG1XFTsrrz40oB0IuiVjENs7w=</DigestValue></Reference></SignedInfo><SignatureValue>MjqHYnFygz5B99X+7BzZFOthmswyRr5k8diMXDiHp7wx7E7rFJfA9rdiZNNBZrOTGhGSwOVbX6tx&#13;
+6hFrGIbEdkyhLmuf/yuTBEDjKbyW2AGzPjVhKJOXFR5PsEQkgGmad62gNvAacCHEX7heawRG76LY&#13;
+kBU5SSjPBwk5Qbb7L4p/mD0q1icW45jW9/vn+DEfrtgy6XTizLVnITa3+FaGfMOvIVWt1jD8bj5O&#13;
+q83HKzzLmNX2m7Yq0YoMMLfvD0JBxOxQvs64U+owT3eAPHdvgGs1dKwCVYu40G32NcUUom8uErwq&#13;
+TmyvroFN4bLkqJvGswYQrsGjI+PrSOBW9IPc2A==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIID+zCCAuOgAwIBAgIEQXDSuTANBgkqhkiG9w0BAQsFADCBrTELMAkGA1UEBhMCTloxEzARBgNV&#13;
+BAgTCldlbGxpbmd0b24xEzARBgNVBAcTCldlbGxpbmd0b24xNjA0BgNVBAoTLU1FVEVPUk9MT0dJ&#13;
+Q0FMIFNFUlZJQ0UgT0YgTkVXIFpFQUxBTkQgTElNSVRFRDEfMB0GA1UECxMWSW5mb3JtYXRpb24g&#13;
+VGVjaG5vbG9neTEbMBkGA1UEAxMSY2FwLm1ldHNlcnZpY2UuY29tMB4XDTI1MTAyMDIyNDU1NloX&#13;
+DTI2MTAyMDIyNDU1Nlowga0xCzAJBgNVBAYTAk5aMRMwEQYDVQQIEwpXZWxsaW5ndG9uMRMwEQYD&#13;
+VQQHEwpXZWxsaW5ndG9uMTYwNAYDVQQKEy1NRVRFT1JPTE9HSUNBTCBTRVJWSUNFIE9GIE5FVyBa&#13;
+RUFMQU5EIExJTUlURUQxHzAdBgNVBAsTFkluZm9ybWF0aW9uIFRlY2hub2xvZ3kxGzAZBgNVBAMT&#13;
+EmNhcC5tZXRzZXJ2aWNlLmNvbTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAOtYoScZ&#13;
+w+ucewOrHmJLm0jtfWRqYQzN22od96kr1ruHroKyUWfP9ckX0qaewA51m8gZEC+cms3+U9tFELWL&#13;
+xvMfCw1vqexbyQbudu6jf9BIBx9FpZtxIjVuJL/6bLlqyDJhBH8Dq9A5Z5aK0Wc6GHoBijDH9O1H&#13;
+Z/vZsPVqVoBKVby3vvMeMdDPPomVpYZdRpQy4ApLUsmiYoqiQeEDIb5EQ/HrX2WjK9iuwfp+eOn7&#13;
+Mz5v4b0Kl7PuSzqAzIdyJePiibmhEu+o6MWQOl34qXH4cPo/SJD9lHM0j3ZoAQoIVqEXY2Jg2QJc&#13;
+/zd96n1qXPm+Gp0zeed5G0HCU4epXX0CAwEAAaMhMB8wHQYDVR0OBBYEFKxsISH42wf950TylFDE&#13;
+xkSCqq52MA0GCSqGSIb3DQEBCwUAA4IBAQAjS+EC5034C1JjYxFeej/9E4/0F1lrshbX5dEkKUNy&#13;
+fbSxv6+UeES51P01lUp4qBRMZGLOQJtla1b9haumYxzOg83vw4HIFP1dK71P5bh5RapKBxnGLo7z&#13;
+Xstq1dyBgAC9F6ztgSEMAeLEKImQOmV0Rfzsu9PdiUv7YMU6MIkCMr7Nqz5kqN49Lb1RrneHw2be&#13;
+UyQUUh6GL0SOx19p1NpzDr2uFlEI7UXR6RzrI1fOaceR3q6EhoPy7YGil3VRe/e6OhnHbpOfxUeE&#13;
+xqYPOKJ8bXTA8aBVGIpRz4RAqr8e1KqtrQeMpy8fPkmtJefUeiltRfUdUDOHvCqbgtItoPpQ</X509Certificate></X509Data></KeyInfo></Signature></alert>

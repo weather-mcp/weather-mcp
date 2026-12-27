@@ -20,7 +20,7 @@
  * tests/unit/riverConditions.test.ts:443-521 (handler-driven mock shape).
  */
 
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import type { NWPSGauge, StageFlowDataPoint, FloodCategories } from '../../src/types/noaa.js';
 
@@ -56,6 +56,15 @@ const noaaService = {
   getNWPSGauge: getNWPSGaugeMock
 } as never;
 
+// The clock stands at the first forecast point (index 0 of `forecastPoint`), which is also the
+// time of the observed reading. It is set in `beforeAll` because the sweep below runs there.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-07-17T14:00:00Z'));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -71,6 +80,8 @@ function buildGauge(categories: FloodCategories): NWPSGauge {
       observed: {
         primary: 4.2,
         secondary: 0.05,
+        primaryUnit: 'ft',
+        secondaryUnit: 'kcfs',
         floodCategory: null,
         validTime: '2026-07-17T14:00:00Z'
       }
@@ -128,7 +139,7 @@ async function runSeries(categories: FloodCategories, stages: number[]): Promise
     const batch = stages.slice(offset, offset + FORECAST_SERIES_CAP);
     getNWPSGaugesInBoundingBoxMock.mockResolvedValueOnce([buildGauge(categories)]);
     getNWPSStageFlowMock.mockResolvedValueOnce({
-      forecast: { data: batch.map((s, i) => forecastPoint(offset + i, s)) }
+      forecast: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: batch.map((s, i) => forecastPoint(offset + i, s)) }
     });
     calls++;
     const result = await callHandler();

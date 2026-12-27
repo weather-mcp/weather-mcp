@@ -21,7 +21,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import type { NWPSGauge, FloodCategories, HistoricCrest } from '../../src/types/noaa.js';
 
@@ -31,6 +31,14 @@ function loadGauge(lid: string): NWPSGauge {
   expect(parsed.lid).toBe(lid);
   return parsed;
 }
+
+// Just after the newest reading of the three captures (KCMO3, 2026-08-29T22:15Z).
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-08-29T22:30:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const PRTO3 = loadGauge('PRTO3');
 const DURO3 = loadGauge('DURO3');

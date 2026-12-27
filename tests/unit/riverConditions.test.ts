@@ -18,6 +18,14 @@ import {
 import { RateLimitError } from '../../src/errors/ApiError.js';
 import type { GaugeStatus, NWPSGauge, HistoricCrest, StageFlowDataPoint, FloodCategories } from '../../src/types/noaa.js';
 
+// The clock stands at the observed reading of the handler blocks below, before every forecast point.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-07-17T14:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 /**
  * `flood` now reaches the renderer ONLY from the per-gauge detail endpoint
  * (`getNWPSGauge`); the bounding-box response has never carried it. These builders
@@ -41,6 +49,8 @@ function status(overrides: Partial<GaugeStatus> = {}): GaugeStatus {
   return {
     primary: 4.2,
     secondary: 0.05,
+    primaryUnit: 'ft',
+    secondaryUnit: 'kcfs',
     floodCategory: 'no_flooding',
     validTime: '2026-07-13T14:15:00Z',
     ...overrides,
@@ -115,6 +125,8 @@ describe('handleGetRiverConditions', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // The readings of this block are one day older than those of the others.
+    vi.setSystemTime(new Date('2026-07-16T14:00:00Z'));
   });
 
   /**
@@ -134,6 +146,8 @@ describe('handleGetRiverConditions', () => {
           observed: {
             primary: 4.2,
             secondary: 0.05,
+            primaryUnit: 'ft',
+            secondaryUnit: 'kcfs',
             floodCategory: null,
             validTime: '2026-07-16T14:00:00Z'
           }
@@ -239,6 +253,8 @@ describe('handleGetRiverConditions', () => {
     gauge.status.observed = {
       primary: -999,
       secondary: -999,
+      primaryUnit: 'ft',
+      secondaryUnit: 'kcfs',
       floodCategory: 'obs_not_current',
       validTime: '0001-12-31T19:03:00Z'
     };
@@ -392,6 +408,8 @@ describe('handleGetRiverConditions observed trend', () => {
         observed: {
           primary: 4.2,
           secondary: 0.05,
+          primaryUnit: 'ft',
+          secondaryUnit: 'kcfs',
           floodCategory: null,
           validTime: '2026-07-17T14:00:00Z'
         }
@@ -411,7 +429,7 @@ describe('handleGetRiverConditions observed trend', () => {
 
   it('appends the observed trend to the stage line for gauges with a series', async () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGauge(0)]);
-    getNWPSStageFlowMock.mockResolvedValue({ observed: { data: buildSeries(6, 3.7, 4.2) } });
+    getNWPSStageFlowMock.mockResolvedValue({ observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: buildSeries(6, 3.7, 4.2) } });
 
     const result = await callHandler();
     const text = result.content[0].text;
@@ -436,7 +454,7 @@ describe('handleGetRiverConditions observed trend', () => {
   it('omits the trend when the observed series is all sentinels', async () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGauge(0)]);
     getNWPSStageFlowMock.mockResolvedValue({
-      observed: { data: buildSeries(6, 3.7, 4.2).map(p => ({ ...p, primary: -999 })) }
+      observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: buildSeries(6, 3.7, 4.2).map(p => ({ ...p, primary: -999 })) }
     });
 
     const result = await callHandler();
@@ -495,6 +513,8 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
         observed: {
           primary: 4.2,
           secondary: 0.05,
+          primaryUnit: 'ft',
+          secondaryUnit: 'kcfs',
           floodCategory: null,
           validTime: '2026-07-17T14:00:00Z'
         }
@@ -523,6 +543,8 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGaugeWithFlood(0)]);
     getNWPSStageFlowMock.mockResolvedValue({
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: [
           forecastPoint('2026-07-17T18:00:00Z', 6.0), // below action -> no category clause
           forecastPoint('2026-07-18T00:00:00Z', 9.0), // action
@@ -551,7 +573,7 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGaugeWithFlood(0), buildGaugeWithFlood(1)]);
     getNWPSStageFlowMock.mockImplementation((lid: string) => {
       if (lid === 'LID0') return Promise.resolve({}); // no forecast key at all
-      return Promise.resolve({ forecast: { data: [] } }); // present but empty
+      return Promise.resolve({ forecast: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [] } }); // present but empty
     });
 
     const result = await callHandler({ detail: 'full' });
@@ -562,6 +584,8 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGaugeWithFlood(0)]);
     getNWPSStageFlowMock.mockResolvedValue({
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: [
           forecastPoint('2026-07-17T18:00:00Z', -999),
           forecastPoint('0001-12-31T18:27:00Z', 12.0),
@@ -583,6 +607,8 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGaugeWithFlood(0)]);
     getNWPSStageFlowMock.mockResolvedValue({
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: [
           forecastPoint('2026-07-17T18:00:00Z', -999),
           forecastPoint('0001-12-31T18:27:00Z', -999999)
@@ -598,6 +624,8 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([buildGaugeWithFlood(0)]);
     getNWPSStageFlowMock.mockResolvedValue({
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: [
           forecastPoint('2026-07-17T18:00:00Z', 9.0),
           forecastPoint('2026-07-18T00:00:00Z', 12.0)
@@ -617,12 +645,16 @@ describe('handleGetRiverConditions forecast series (detail="full")', () => {
     gauge.status.forecast = {
       primary: 5.1,
       secondary: 0.02,
+      primaryUnit: 'ft',
+      secondaryUnit: 'kcfs',
       floodCategory: 'no_flooding',
       validTime: '2026-07-17T20:00:00Z'
     };
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([gauge]);
     getNWPSStageFlowMock.mockResolvedValue({
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: [forecastPoint('2026-07-18T00:00:00Z', 9.0)]
       }
     });
@@ -672,6 +704,8 @@ describe('handleGetRiverConditions flood stages and crests (T2)', () => {
         observed: {
           primary: 4.2,
           secondary: 0.05,
+          primaryUnit: 'ft',
+          secondaryUnit: 'kcfs',
           floodCategory: null,
           validTime: '2026-07-17T14:00:00Z'
         }
@@ -756,7 +790,7 @@ describe('handleGetRiverConditions flood stages and crests (T2)', () => {
       buildGauge({ flood: { stageUnits: 'ft', categories } })
     ]);
     const getNWPSStageFlowMock = vi.fn().mockResolvedValue({
-      forecast: { data: [forecastPoint('2026-07-18T00:00:00Z', 12.0)] }
+      forecast: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [forecastPoint('2026-07-18T00:00:00Z', 12.0)] }
     });
     const noaaServiceWithStageFlow = {
       getNWPSGaugesInBoundingBox: getNWPSGaugesInBoundingBoxMock,
@@ -822,7 +856,7 @@ describe('handleGetRiverConditions flood stages and crests (T2)', () => {
       buildGauge({ flood: { stageUnits: 'ft', categories } })
     ]);
     const getNWPSStageFlowMock = vi.fn().mockResolvedValue({
-      forecast: { data: [forecastPoint('2026-07-18T00:00:00Z', 12.0)] }
+      forecast: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [forecastPoint('2026-07-18T00:00:00Z', 12.0)] }
     });
     const noaaServiceWithStageFlow = {
       getNWPSGaugesInBoundingBox: getNWPSGaugesInBoundingBoxMock,
@@ -985,6 +1019,8 @@ describe('handleGetRiverConditions per-gauge detail enrichment (T4)', () => {
         observed: {
           primary: 4.2,
           secondary: 0.05,
+          primaryUnit: 'ft',
+          secondaryUnit: 'kcfs',
           floodCategory: 'minor',
           validTime: '2026-07-17T14:00:00Z'
         }
@@ -1063,7 +1099,7 @@ describe('handleGetRiverConditions per-gauge detail enrichment (T4)', () => {
     const gauge = buildGauge(0);
     getNWPSGaugesInBoundingBoxMock.mockResolvedValue([gauge]);
     getNWPSGaugeMock.mockRejectedValue(new Error('503 detail unavailable'));
-    getNWPSStageFlowMock.mockResolvedValue({ observed: { data: buildSeries(6, 3.7, 4.2) } });
+    getNWPSStageFlowMock.mockResolvedValue({ observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: buildSeries(6, 3.7, 4.2) } });
 
     const result = await callHandler({});
     const text = result.content[0].text;
@@ -1079,7 +1115,7 @@ describe('handleGetRiverConditions per-gauge detail enrichment (T4)', () => {
       Array.from({ length: 12 }, (_, i) => buildGauge(i))
     );
     getNWPSGaugeMock.mockRejectedValue(new RateLimitError('NOAA'));
-    getNWPSStageFlowMock.mockResolvedValue({ observed: { data: buildSeries(6, 3.7, 4.2) } });
+    getNWPSStageFlowMock.mockResolvedValue({ observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: buildSeries(6, 3.7, 4.2) } });
 
     const result = await callHandler({ detail: 'full' });
     const text = result.content[0].text;
@@ -1170,7 +1206,7 @@ describe('flood crest year and action stage', () => {
       longitude: at.longitude,
       state: { abbreviation: 'MO', name: 'Missouri' },
       status: {
-        observed: { primary: stage, secondary: 0.05, floodCategory: null, validTime: '2026-07-17T14:00:00Z' }
+        observed: { primary: stage, secondary: 0.05, primaryUnit: 'ft', secondaryUnit: 'kcfs', floodCategory: null, validTime: '2026-07-17T14:00:00Z' }
       },
       flood
     };

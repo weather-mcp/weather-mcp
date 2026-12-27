@@ -1,0 +1,378 @@
+{
+ "list": {
+  "lid": "SKOM1",
+  "name": "Kennebec River at Skowhegan",
+  "rfc": {
+   "abbreviation": "NERFC",
+   "name": "Northeast River Forecast Center"
+  },
+  "wfo": {
+   "abbreviation": "GYX",
+   "name": "Gray"
+  },
+  "state": {
+   "abbreviation": "ME",
+   "name": "Maine"
+  },
+  "latitude": 44.763527,
+  "longitude": -69.7182959,
+  "pedts": {
+   "observed": "QTIRZ",
+   "forecast": "QTIFF"
+  },
+  "status": {
+   "observed": {
+    "primary": 7.487,
+    "primaryUnit": "kcfs",
+    "secondary": -999,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T01:30:00Z"
+   },
+   "forecast": {
+    "primary": 26.7,
+    "primaryUnit": "kcfs",
+    "secondary": 7.7,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T06:00:00Z"
+   }
+  }
+ },
+ "detail": {
+  "lid": "SKOM1",
+  "usgsId": "",
+  "name": "Kennebec River at Skowhegan",
+  "state": {
+   "abbreviation": "ME",
+   "name": "Maine"
+  },
+  "county": "Somerset",
+  "timeZone": "EST5EDT",
+  "latitude": 44.763527,
+  "longitude": -69.7182959,
+  "status": {
+   "observed": {
+    "primary": 7.487,
+    "primaryUnit": "kcfs",
+    "secondary": -999,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T01:30:00Z"
+   },
+   "forecast": {
+    "primary": 26.7,
+    "primaryUnit": "kcfs",
+    "secondary": 7.7,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T06:00:00Z"
+   }
+  },
+  "flood": {
+   "stageUnits": "ft",
+   "flowUnits": "cfs",
+   "categories": {
+    "major": {
+     "stage": 25,
+     "flow": 125000
+    },
+    "moderate": {
+     "stage": 20,
+     "flow": 100000
+    },
+    "minor": {
+     "stage": 15,
+     "flow": 60000
+    },
+    "action": {
+     "stage": 9,
+     "flow": 30000
+    }
+   },
+   "crests": {
+    "recent": [
+     {
+      "occurredTime": "2023-12-19T00:00:00Z",
+      "stage": 31,
+      "flow": 160000,
+      "preliminary": "P",
+      "olddatum": false
+     }
+    ]
+   }
+  }
+ },
+ "stageflow": {
+  "observed": {
+   "pedts": "QTIRZ",
+   "issuedTime": "2026-12-27T02:00:00Z",
+   "wfo": "GYX",
+   "timeZone": "EST5EDT",
+   "primaryName": "Total Discharge",
+   "primaryUnits": "kcfs",
+   "secondaryName": "Stage",
+   "secondaryUnits": "ft",
+   "data": [
+    {
+     "validTime": "2026-12-26T19:00:00Z",
+     "generatedTime": "2026-12-26T19:09:56Z",
+     "primary": 11.051,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T19:15:00Z",
+     "generatedTime": "2026-12-26T19:39:58Z",
+     "primary": 10.991,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T19:30:00Z",
+     "generatedTime": "2026-12-26T20:09:59Z",
+     "primary": 10.934,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T19:45:00Z",
+     "generatedTime": "2026-12-26T20:09:59Z",
+     "primary": 10.791,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T20:00:00Z",
+     "generatedTime": "2026-12-26T20:09:59Z",
+     "primary": 10.63,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T20:15:00Z",
+     "generatedTime": "2026-12-26T20:39:54Z",
+     "primary": 10.524,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T20:30:00Z",
+     "generatedTime": "2026-12-26T21:09:57Z",
+     "primary": 10.364,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T20:45:00Z",
+     "generatedTime": "2026-12-26T21:09:57Z",
+     "primary": 10.183,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T21:00:00Z",
+     "generatedTime": "2026-12-26T21:09:57Z",
+     "primary": 10.037,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T21:15:00Z",
+     "generatedTime": "2026-12-26T21:39:58Z",
+     "primary": 9.903,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T21:30:00Z",
+     "generatedTime": "2026-12-26T21:39:58Z",
+     "primary": 9.727,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T21:45:00Z",
+     "generatedTime": "2026-12-26T22:09:59Z",
+     "primary": 9.542,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T22:00:00Z",
+     "generatedTime": "2026-12-26T22:09:59Z",
+     "primary": 9.372,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T22:15:00Z",
+     "generatedTime": "2026-12-26T22:39:59Z",
+     "primary": 9.226,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T22:30:00Z",
+     "generatedTime": "2026-12-26T22:39:59Z",
+     "primary": 9.084,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T22:45:00Z",
+     "generatedTime": "2026-12-26T23:09:54Z",
+     "primary": 9.023,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T23:00:00Z",
+     "generatedTime": "2026-12-26T23:09:54Z",
+     "primary": 8.889,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T23:15:00Z",
+     "generatedTime": "2026-12-26T23:54:59Z",
+     "primary": 8.661,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T23:30:00Z",
+     "generatedTime": "2026-12-27T00:24:54Z",
+     "primary": 8.499,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-26T23:45:00Z",
+     "generatedTime": "2026-12-27T00:24:54Z",
+     "primary": 8.316,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T00:00:00Z",
+     "generatedTime": "2026-12-27T00:24:54Z",
+     "primary": 8.184,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T00:15:00Z",
+     "generatedTime": "2026-12-27T00:54:57Z",
+     "primary": 8.039,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T00:30:00Z",
+     "generatedTime": "2026-12-27T01:09:58Z",
+     "primary": 7.941,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T00:45:00Z",
+     "generatedTime": "2026-12-27T01:09:58Z",
+     "primary": 7.825,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T01:00:00Z",
+     "generatedTime": "2026-12-27T01:09:58Z",
+     "primary": 7.758,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T01:15:00Z",
+     "generatedTime": "2026-12-27T01:40:03Z",
+     "primary": 7.722,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T01:30:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 7.488,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T01:45:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 7.371,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T02:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 7.286,
+     "secondary": -999
+    }
+   ]
+  },
+  "forecast": {
+   "pedts": "QTIFF",
+   "issuedTime": "2026-12-27T02:03:00Z",
+   "wfo": "GYX",
+   "timeZone": "EST5EDT",
+   "primaryName": "Total Discharge",
+   "primaryUnits": "kcfs",
+   "secondaryName": "Stage",
+   "secondaryUnits": "ft",
+   "data": [
+    {
+     "validTime": "2026-12-27T06:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 6,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T12:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5.5,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-27T18:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 4.9,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-28T00:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-28T06:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5.1,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-28T12:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5.2,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-28T18:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5.5,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-29T00:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 5.8,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-29T06:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 6,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-29T12:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 6.3,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-29T18:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 9.4,
+     "secondary": -999
+    },
+    {
+     "validTime": "2026-12-30T00:00:00Z",
+     "generatedTime": "2026-12-27T02:09:57Z",
+     "primary": 15.4,
+     "secondary": -999
+    }
+   ]
+  }
+ }
+}

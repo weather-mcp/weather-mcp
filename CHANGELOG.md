@@ -9,12 +9,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **US forecasts say from what height it snows.** In the daily `get_forecast` from NOAA, a period with a precipitation amount now also has the NWS snow level, such as `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. It is the lowest height at which NWS expects the precipitation to be snow, from the lowest to the highest value while it is wet and still ahead. It is shown up to 1,000 m (3,281 ft) above the height of your point, a limit of this server. Not every NWS office publishes it. A period without the line can still have snow, and the answer says so. The line is not on hourly forecasts and not in `get_weather_summary`. No new request is made.
-- **Mountain snowpack: the median date the snow is gone.** The SNOTEL section of `get_current_conditions` now ends its line on the median peak with the median date the snow at that site is gone, such as `Median date the snow is gone: around Jun 3.` In about half of the years it is later. A site with no such date has no sentence.
+- **US forecasts say from what height it snows.** In the daily `get_forecast` for a US place, a period with rain or snow now also has the snow level of the National Weather Service, for example `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. That is the lowest height at which the precipitation is expected to be snow, and the height of your point is beside it. A range shows how the level changes while it is wet. The line is left out when the snow level is more than 1,000 m (3,281 ft) above your point, and where the National Weather Service does not publish it. So a period without the line can still have snow, and the answer says so. Hourly forecasts and `get_weather_summary` do not have it.
+- **Mountain snowpack: when the snow is usually gone.** Near a snow measuring site in the western US or Alaska, the snowpack section of `get_current_conditions` now gives the median date on which the snow at that site is gone, for example `Median date the snow is gone: around Jun 3.` In about half of the years it is later.
 
 ### Fixed
 
-- **A US forecast no longer starts with hours that are over.** The server keeps a NOAA forecast for up to 2 hours. When it was used again, the hourly list of `get_forecast` could start one or two hours too early, and in the evening the daily list could start with `Today` or `This Afternoon`. With `days: 1`, the period that was over took the place of tomorrow. The list now starts with the hour or period that is still running. The same holds in `get_weather_summary`. No value was wrong, and no new request is made.
+- **A US forecast no longer starts with hours that are over.** The server keeps a US forecast for up to 2 hours. When you asked again in that time, the hourly list could start one or two hours too early, and in the evening the daily list could still start with `Today`. If you asked for one day, you got the day that was over and not tomorrow. The list now starts with the hour or period that is still running, in `get_forecast` and in `get_weather_summary`. The values themselves were right.
+
+## [1.121.0] - 2026-12-27
+
+### Changed
+
+- **A warning drawn just beside your point is now listed, in eight countries.** In Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand, warnings are matched by the area that the weather service draws. These areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km, and the answer there was a ✅. A warning drawn within 5 km of your point now has a block of its own, marked as beside your point and not over it, and there is no ✅. It takes no place from the warnings over your point. This is for `get_alerts` and the alerts section of `get_weather_summary`.
+
+### Fixed
+
+- **A warning no longer disappears early when the weather service sends the next one ahead of time.** Some services, seen in Tanzania, Bahrain, Madagascar, Libya and Thailand, send the warning for the next period as an update of the present one, hours before that one ends. Both are now listed until the first one ends. An update for the same or an overlapping period still replaces the old warning at once, and a cancellation still ends it.
+- **Damaged entries in the alert lists are counted, and never read as an all-clear.** These are precautions: no such entry was ever seen from these services.
+  - **United States:** one damaged entry no longer hides the other alerts of the National Weather Service. A line gives the number of entries that could not be read, there is no ✅, and the next call asks again. A missing time, severity, urgency or certainty reads `not given`, and a time that cannot be read says so. A missing time was printed as a date in 1969 before.
+  - **Europe:** an entry of MeteoAlarm with no content counts as not read and takes the ✅ away. A damaged language mark no longer makes the whole country fail.
+  - **The eight countries above, and India where its areas are read:** a warning with a part of its area that cannot be read, or drawn as a circle, no longer counts as elsewhere. It is listed for the whole country, a line says that its area could not be read, and there is no ✅ while it is in force. A point inside a part that can be read is still matched. At Tierra del Fuego such a warning keeps the text that names the place.
+  - **Norway:** a landslide or flood warning that NVE lists twice keeps its title when only the second copy has one. Without the title, `get_alerts` could fail when MeteoAlarm's list was down too.
+
+## [1.120.0] - 2026-12-26
+
+### Added
+
+- **Europe: how much of the PM10 is wildfire smoke.** When the European air quality model (CAMS) finds smoke from wildfires in the PM10 at your point, `get_air_quality` now has a line for it directly below the PM10 line, for example `Wildfire smoke in this PM10: 81 μg/m³` of 96. The air quality section of `get_weather_summary` has it too. It is a model value for this hour and not a measurement. No line does not mean that there is no smoke. There is no new request and no key, and nothing changes outside the area of that model, which also covers Turkey and the north of Africa.
+
+### Changed
+
+- **A shorter README.** The npm page cut off the end of the old one. The long parts are now pages of their own: features, coverage, data sources and configuration, all in `docs/`.
+
+## [1.119.1] - 2026-12-26
+
+### Fixed
+
+- **US river gauges that publish the flow first: stage and flow are no longer mixed up.** At about 1 % of the US gauges (122 of 13,049), NOAA sends the flow before the stage. `get_river_conditions` showed the flow of these gauges as a stage in feet, and the stage as a flow. The Green River near Auburn read `1.30 ft` and `58.60 kcfs`, and is at 58.6 ft with 1,300 cfs. Each number is now named by the unit that NOAA sends with it. A number whose unit cannot be read is shown without a name.
+- **False and missing flood marks at these gauges.** A flow was compared with flood levels in feet. The forecast for the Kennebec River at Skowhegan was marked `MINOR`, although the flow was a quarter of the one where minor flooding starts. At other gauges a forecast above a flood level had no mark. A stage is now compared with stages and a flow with flows. Some marks go away because of this. NOAA's own flood category stays in the answer as before. When a forecast, or a part of it, cannot be compared with NOAA's levels, or its unit cannot be read, a line says so, and that this is not an all-clear.
+- **Flood levels that NOAA publishes as a flow are shown.** For such gauges the answer said that NOAA publishes no thresholds. The action, minor, moderate and major levels now have their flow, for example `**Action Stage:** 6000 cfs`, also at other gauges where NOAA publishes no level in feet. There the answer says that the stage is not compared with them, and that this is not an absence of flood risk.
+- **US river forecasts no longer list times that have passed.** The forecast series with `detail: "full"` could start with hours that were over. These points are now counted in one line, which also names the highest flood level among them. A single forecast whose time has passed says so. Its flood category stays, with the words "for a time that has passed", and a passed "no flooding" no longer has a ✅.
+- **An old US gauge reading says how old it is.** A reading over 6 hours old now has its age and the words "This reading is old and does not show the river now". Its flood category stays, with the words "at the time of the reading; the state now is not known", and an old "no flooding" no longer has a ✅. One gauge showed a reading of 22 days ago under "Current Conditions".
+- **A US gauge reading or forecast whose time cannot be read is no longer shown as dated.** A date such as 30 February was printed as another day. The answer now says that the time cannot be read and leaves the values out. NOAA's flood category stays, with the words "it is not known for what time" and never with a ✅. Such points of a forecast series are counted, with the highest flood level among them. No such time was ever seen.
+- **A damaged series from one US gauge no longer costs the whole gauge list.** When NOAA sends something that is not a list of readings, `get_river_conditions` could answer with an error for every gauge. The other gauges are now shown, and a line at the damaged one says what could not be read, and that this is not an all-clear. No such answer was ever seen.
 
 ## [1.119.0] - 2026-12-26
 
@@ -5225,7 +5262,10 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...HEAD
+[1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
+[1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0
+[1.119.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.0...v1.119.1
 [1.119.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.118.0...v1.119.0
 [1.118.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.117.0...v1.118.0
 [1.117.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.116.0...v1.117.0

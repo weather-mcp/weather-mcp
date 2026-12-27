@@ -84,11 +84,14 @@ export function nwsTestCountClause(statuses: readonly NwsTestStatus[]): string {
     : `, and ${statuses.length} messages marked ${marked} that are not real alerts`;
 }
 
-/** The line in place of the count when no message is real. It is never an all-clear. */
-export function nwsOnlyTestsLine(statuses: readonly NwsTestStatus[]): string {
+/**
+ * The line in place of the count when no message is real. It is never an all-clear. With `someUnread` the list
+ * also held entries that could not be read, so the line speaks only for the others.
+ */
+export function nwsOnlyTestsLine(statuses: readonly NwsTestStatus[], someUnread = false): string {
   const one = statuses.length === 1;
   return (
-    `ℹ️ **Every message that NWS sent for this location is marked ${joinStatuses(statuses)} ` +
+    `ℹ️ **Every message that ${someUnread ? 'could be read' : 'NWS sent'} for this location is marked ${joinStatuses(statuses)} ` +
     `(${statuses.length} ${one ? 'message' : 'messages'}).** ` +
     `*${one ? 'It is' : 'They are'} listed below. This is not an all-clear.*`
   );

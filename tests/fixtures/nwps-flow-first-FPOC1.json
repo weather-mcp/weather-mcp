@@ -1,0 +1,98 @@
+{
+ "list": {
+  "lid": "FPOC1",
+  "name": "Sacramento River at Freeport",
+  "rfc": {
+   "abbreviation": "CNRFC",
+   "name": "California Nevada River Forecast Center"
+  },
+  "wfo": {
+   "abbreviation": "STO",
+   "name": "Sacramento"
+  },
+  "state": {
+   "abbreviation": "CA",
+   "name": "California"
+  },
+  "latitude": 38.46,
+  "longitude": -121.5,
+  "pedts": {
+   "observed": "QRIRG",
+   "forecast": "QRIFZ"
+  },
+  "status": {
+   "observed": {
+    "primary": 3.9,
+    "primaryUnit": "kcfs",
+    "secondary": 101.8,
+    "secondaryUnit": "ft",
+    "floodCategory": "not_defined",
+    "validTime": "2026-12-27T00:15:00Z"
+   },
+   "forecast": {
+    "primary": 43.53,
+    "primaryUnit": "kcfs",
+    "secondary": 109.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "not_defined",
+    "validTime": "2026-12-31T12:00:00Z"
+   }
+  }
+ },
+ "detail": {
+  "lid": "FPOC1",
+  "usgsId": "",
+  "name": "Sacramento River at Freeport",
+  "state": {
+   "abbreviation": "CA",
+   "name": "California"
+  },
+  "county": "Sacramento",
+  "timeZone": "PST8PDT",
+  "latitude": 38.46,
+  "longitude": -121.5,
+  "status": {
+   "observed": {
+    "primary": 3.9,
+    "primaryUnit": "kcfs",
+    "secondary": 101.8,
+    "secondaryUnit": "ft",
+    "floodCategory": "not_defined",
+    "validTime": "2026-12-27T00:15:00Z"
+   },
+   "forecast": {
+    "primary": 43.53,
+    "primaryUnit": "kcfs",
+    "secondary": 109.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "not_defined",
+    "validTime": "2026-12-31T12:00:00Z"
+   }
+  },
+  "flood": {
+   "stageUnits": "ft",
+   "flowUnits": "cfs",
+   "categories": {
+    "major": {
+     "stage": -9999,
+     "flow": -9999
+    },
+    "moderate": {
+     "stage": -9999,
+     "flow": -9999
+    },
+    "minor": {
+     "stage": -9999,
+     "flow": -9999
+    },
+    "action": {
+     "stage": -9999,
+     "flow": -9999
+    }
+   },
+   "crests": {
+    "recent": []
+   }
+  }
+ }
+}

@@ -133,6 +133,9 @@ Weather, the `wrong-shaped 200 body` block in `tests/unit/google-weather-service
 `wrong-shaped 200 body` block in `tests/unit/environment-agency-service.test.ts` and
 `tests/unit/river-ea-bad-body-dispatch.test.ts`.
 
+**A list can be sound and one entry not** (2026-12-27): count the entry, show the rest, give no ✅, and do not cache the list. Verify:
+`tests/unit/noaa-alerts-damaged-list.test.ts`, `tests/unit/alerts-nws-damaged-entry.test.ts`, `tests/unit/meteoalarm-empty-entries.test.ts`.
+
 **A dropped entry can make a later filter's empty result false.** `[null, a tidal station]` is not an
 empty list, but the river-name filter leaves none, and the answer then says that no river gauges exist.
 When entries were dropped and the filter that the reader's sentence rests on keeps none, refuse the
@@ -5629,7 +5632,7 @@ one.
 **Rule:** a fallback changes two pages that its own changelog bullet will not
 send you to. Walk `docs/ERROR_HANDLING.md` and narrow every error the fallback
 now prevents, naming the cases where the message still applies. Then walk the
-`README.md` **Data sources** table and the attribution footer, because the
+tables in `docs/DATA_SOURCES.md` and the attribution footer of `README.md`, because the
 fallback's upstream is a new public data source even though nothing in the
 feature list changed.
 
@@ -5643,8 +5646,9 @@ as behaviour never points at an inventory.
 
 **Verify:** for the upstream now behind a fallback, read every error block on
 `docs/ERROR_HANDLING.md` and ask whether a user would still see it. Then
-`grep -n '<new upstream>' README.md` and confirm a hit in the sources table and
-in the attribution footer, not only in the intro sentence.
+`grep -n '<new upstream>' README.md docs/DATA_SOURCES.md` and confirm a hit in a
+sources table and in the README's attribution footer. (The table was in the README
+until 2026-12-26.)
 
 **Evidence:** 2026-09-11, v1.30.0 release, step 4b. The met.no fallback's docs
 task (`817d7f3`) covered `docs/TOOLS.md` thoroughly — a routing table, the
@@ -7981,6 +7985,11 @@ series (`accumulationInWindow`), not from the requested days.
 **A level is not a chance.** A level series has its own scale: NWS lightning activity level 1 means no
 thunderstorms, and six Alaskan grids held only a 1 (2026-12-23, severe-weather-words).
 
+**A level belongs to the wet hours only.** 2026-12-27, us-snow-level: `snowLevel` is read only while the precipitation
+series is above 0. The level of a dry hour says nothing about the snow that falls in another. When you judge whether an
+all-zero series is a fill, a nonzero entry proves that the series varies only when it is itself usable: one damaged
+entry made a fill look like a reading, and the answer said "0 m above sea level" (diff review `codex-B1`, `3fa57e85`).
+
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
 above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
@@ -8427,6 +8436,9 @@ reorder.
 `const message = …` line in a scratch copy of `src/services/ncei.ts`: the row "decides a 302 before any
 read of response.data" fails `expected 1 to be +0`.
 
+**An object spread fires a getter.** 2026-12-27, us-snow-level: a test for a series that throws puts the getter on after
+the fixture is built (`Object.defineProperty`), because a helper that spreads its argument reads the field first.
+
 **Evidence:** 2026-11-28, diff review codex MAJOR-1 on `feat/ncei-oversize-text`; fixed in `a08a314`.
 
 **Status:** active.
@@ -8479,14 +8491,15 @@ prints `CST CDT`.
 **Status:** active. Unverified residue: whether `utc_offset_seconds` is the request-time offset or the
 `current.time` bucket's.
 
-## G183 — README's `tools/list` context-cost figures drift with no check behind them
+## G183 — The `tools/list` context-cost figures drift with no check behind them
 
 **Trigger:** any change to the `tools/list` payload: a `description:` string, a schema parameter, a
 `TOOL_METADATA` field in `src/config/tools.ts`, or a preset's membership.
 
 **Rule:** re-measure the payload on the built `dist/` (the budget test's ruler: `Buffer.byteLength` of
 `JSON.stringify(PRESETS[p].map(n => TOOL_DEFINITIONS[n]))`, with `WEATHER_DEFAULT_LOCATION=''`) and
-rewrite the three figures in README's "Context cost" paragraph in the same change.
+rewrite the three figures in the "Context cost" paragraph of `docs/CONFIGURATION.md` (in the README
+until 2026-12-26) in the same change.
 
 **Why:** `TOOLS_LIST_BYTE_BUDGET` is a ceiling rounded up to the next 1,000, so a payload can grow by
 hundreds of bytes and stay green. Nothing reads the README figures. They read 13,249 / 21,223 /
@@ -8494,14 +8507,14 @@ hundreds of bytes and stay green. Nothing reads the README figures. They read 13
 stale number unnoticed.
 
 **Verify:** `npx vitest run tests/unit/tools-list-budget.test.ts` logs the `standard` payload
-(`standard tools/list payload: N bytes`). It must equal README's `standard` figure; `basic` and
+(`standard tools/list payload: N bytes`). It must equal the documented `standard` figure; `basic` and
 `full` print only on failure, so measure those with the ruler above.
 
 **Evidence:** 2026-11-28, `tool-annotations` design survey; corrected in `b6e2c1c`.
 
 **Status:** active; for `basic` the ruler above no longer gives what the server sends (14,974 against 14,704 bytes): measure through `withoutToolsThatAreOff` ([G360]).
 Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
-three figures and compare them with README, as it already does for the test count.
+three figures and compare them with `docs/CONFIGURATION.md`, as it already does for the test count.
 
 ## G184 — The Aviation Weather Center refuses a `bbox` value with more than six decimal places, and a test with round-number boxes cannot see it
 
@@ -9084,6 +9097,9 @@ the point probed at `lon` and `lon + 360`; a point exactly on ±180 also tries `
 (`src/utils/pointInPolygon.ts`) does this for the national CAP match; `aviationHazards.ts` (GD3) has the same rule for
 SIGMETs. Prove a non-crossing ring is unchanged with a seeded differential test against `pointInRing`, and put both
 spellings of a boundary point in the tests. Related: [G13] (a uniform fixture cannot test the edge), [G8].
+
+**A test of the distance to a ring across 180° must stand on the latitude of one of its edges** (2026-12-27). Elsewhere the raw longitudes give a large
+distance too, and the test passes without the guard. Verify: `tests/unit/alerts-national-cap-near-outline.test.ts`.
 
 **Verify:** `grep -n "pointInAnyRingAcrossAntimeridian" src/handlers/alertsHandler.ts` names the national CAP match
 site. **Status:** active.
@@ -10093,6 +10109,11 @@ twice) hold 43 pairs, 35 Danish and 8 Austrian, and give the same result before 
 **A bare or partial reference never ends a message sent later than its own** (2026-12-24, alert-safety-leftovers-2): it does not say which version it means. Two
 `Update`s that name each other with equal or unreadable times end neither. A full triple keeps its rule. (`canEndByIdentifier`, `src/utils/capActiveFilter.ts`;
 `npx vitest run tests/unit/cap-lifecycle-partial-reference.test.ts`.)
+
+**An `Update` does not end a message that expires at or before the `Update` begins** (2026-12-27; `onset`, else `effective`; `endsBeforeStartOf`,
+`src/utils/capActiveFilter.ts`). Tanzania, Bahrain, Madagascar, Libya and Thailand send the next period's warning as an `Update`, hours early. When one of the two times
+names no certain moment, the `Update` ends the message at once. Replay of 7,609 national records: 0 lost, 19 kept longer. `CapReference.from` is still needed for a
+reference that a feed setting adds, where the periods overlap. Verify: `tests/unit/cap-early-update.test.ts`, `tests/unit/national-cap-tanzania-early-update.test.ts`.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
@@ -12170,6 +12191,9 @@ the text of the second reading, without its outer space, where the two differ by
 proves a match and never a miss: an empty polygon stands beside it. A split `awareness_level` leaves an entry of the joined name with no value, or a later green level
 takes the place of an orange one.
 
+**Two gaps are open on purpose** (2026-12-27, no recorded case): an `onset` or `effective` that CDATA splits with a space is still read as a valid time, and India's
+linked polygon file does not get the second reading.
+
 **Why:** `Can <![CDATA[cel]]>` reads `Cancel` although its text is `Can cel`. The text inside CDATA is not trimmed, so `Can<![CDATA[ cel]]>` keeps its space. A comment
 does not split a value; a processing instruction does.
 
@@ -12706,7 +12730,9 @@ Dominican Republic was not.
 
 **Why:** filtering out a bad polygon or area leaves a smaller outline that looks complete. A circle beside a polygon was ignored, so a warning whose circle held the point was listed as elsewhere.
 
-**Open on the national feeds matched by outline:** an attributed polygon, a circle or an area with no polygon is still dropped without a trace. 0 cases in the recordings of the eight such feeds (2026-12-26). Check a feed's circles before you set `polygonSource: 'inline'`.
+**The national feeds with `polygonSource: 'inline'` and India's linked file keep the evidence too** (2026-12-27). An area with no polygon, or a circle, beside a polygon makes the outline partial. A ring that encloses no area does **not** on the national feeds: 11 of 104 recorded Indonesian documents have such a sliver, and each would be listed for the whole country. Two blocks in one language that differ only in an unreadable part are no longer copies, so the second counts as not loaded. Check a feed's circles before you set `polygonSource: 'inline'`.
+
+**A test for "has content" is not a test for "can be ignored":** a block with only a circle or an unreadable polygon says nothing to show, but it can be over the point (`holdsUnreadShape`).
 
 **Verify:** `tests/unit/meteoalarm-outlines.test.ts`.
 
@@ -12749,11 +12775,12 @@ Dominican Republic was not.
 **Rule:** require a complete outline and a margin (`nearKm`), and test uncertain before near.
 
 **Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km. In Norway Kristiansand lies 0.2 km outside a gale, Oslo 0.3 km outside a rain warning and Haugesund 4.1 km outside a coastal gale;
-Bergen, 7.9 km away, is not reached.
+Bergen, 7.9 km away, is not reached. The national feeds had the same gap: Wellington (2.03 km), Medan (1.33 km), Nelson (1.23 km) and Riohacha (0.97 km) lay just outside the area
+of a recorded warning, and that warning alone gave a ✅ there (2026-12-27).
 
 **A new kind in the first group needs a display limit of its own.** With one shared limit, near warnings pushed a red one drawn over the point into the count (2026-12-26, diff review `codex-B1`).
 
-**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`.
+**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`, `tests/unit/alerts-national-cap-near-outline.test.ts`.
 
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
@@ -12919,6 +12946,70 @@ area. NVE deletes old versions of its service without notice.
 **Why:** the list ends at the last day with a value, and sun times do not count as one. A "no label" row can then pass because its day is missing.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts`.
+
+---
+
+## G393 — NWPS `primary` is not always the stage
+
+**Trigger:** reading an NWPS status, series point or flood level.
+
+**Rule:** name each number by its own unit (`readNwps`, `readSeriesPoint`), for the observation, the forecast and each series apart. Compare stage with stages and flow with flows. -9999 in `stage` says nothing about `flow`, and a flow level of 0 is none. "Could not be compared" is not "below action": say it at the row.
+
+**Why:** 122 of 13,049 gauges send flow first and nine mix the orders. A flow in kcfs read as feet gave a false MINOR at SKOM1 and hid the levels of AUBW1.
+
+**Verify:** `npx vitest run tests/unit/river-flow-first.test.ts tests/unit/nwps-reading.test.ts`.
+
+**Evidence:** 2026-12-26, nwps-flow-first-gauges.
+
+**Status:** active. Related: [G56], [G242], [G355].
+
+---
+
+## G396 — An invisible title is still a string
+
+**Trigger:** choosing between two copies of one feed entry by whether a text is there.
+
+**Rule:** use the test of the renderer (`singleLineText`), not "is a string".
+
+**Why:** a first copy whose title held only invisible characters won over the second copy with the real title. The title is the only name of a warning whose document cannot be read.
+
+**Verify:** `npx vitest run tests/unit/landslide-repeated-number.test.ts`.
+
+**Evidence:** 2026-12-27, small-faults-1229: plan review `codex-R1`.
+
+**Status:** active. Related: [G203].
+
+---
+
+## G397 — A cache write that is left out can let an older negative verdict win
+
+**Trigger:** deciding not to cache a damaged answer, where another entry for the same key can say "nothing here".
+
+**Rule:** drop the older negative entry when the damaged answer arrives, and do not let an overlapping request write one after it (`damagedAlertLists`, `src/services/noaa.ts`).
+
+**Why:** a damaged NWS list is never cached. A cached out-of-bounds refusal for the same point would then answer the next call, although NWS has just sent alerts for it.
+
+**Verify:** `npx vitest run tests/unit/noaa-alerts-damaged-list.test.ts`.
+
+**Evidence:** 2026-12-27, alert-damaged-input: review.
+
+**Status:** active. Related: [G4].
+
+---
+
+## G398 — A count of what a source published comes from the list before the cut
+
+**Trigger:** leaving entries out of a stored answer at read (ended hours, ended periods), where a line of the answer says how much the source publishes.
+
+**Rule:** keep three counts apart. What the source published comes from the list before the cut. What is still ahead comes from the list after it. What is shown comes after the display limit. Name each in its own words.
+
+**Why:** the ended periods of a stored NWS forecast are left out at read. Counted after that cut, a 7-day forecast read as 6 days each evening, and 156 published hours read as "NOAA publishes 154 hours". No row was wrong, only the sentence about the source.
+
+**Verify:** `npx vitest run tests/unit/forecast-noaa-ended-periods.test.ts` (tests 2 and 4).
+
+**Evidence:** 2026-12-27, noaa-forecast-ended-periods: plan triage R1 (days); test drive and diff review `codex-DR-1` (hours), fixed in `1188311e`.
+
+**Status:** active. Related: [G163].
 
 ---
 

@@ -20,6 +20,7 @@ import { capInstantMs } from './capTime.js';
 import { isWithinKm, placeOf } from './metAlertsMatch.js';
 import { addCalendarDays } from './pastDays.js';
 import { localDateOf } from './timezone.js';
+import { singleLineText } from './upstreamText.js';
 
 /** The two kinds of warnings that NVE publishes in the same form. */
 export type NveHazard = 'landslide' | 'flood';
@@ -77,7 +78,8 @@ function readItem(value: unknown): LandslideFeedItem {
 
 /**
  * The items of NVE's feed for `hazard`, or `undefined` when the body is not that feed. An item with no usable identifier stays,
- * because it can be a warning for the point. The item's own `link` is never read.
+ * because it can be a warning for the point. The item's own `link` is never read. A second item with the same number
+ * is left out, and only gives its title to a first one that has none to show.
  */
 export function readLandslideFeed(
   xml: unknown,
@@ -109,15 +111,22 @@ export function readLandslideFeed(
     return undefined;
   }
 
-  const seen = new Set<string>();
-  const items = (Array.isArray(item) ? item : []).map(readItem).filter(({ identifier }) => {
-    if (identifier === undefined) {
-      return true;
+  const byNumber = new Map<string, LandslideFeedItem>();
+  const items: LandslideFeedItem[] = [];
+  for (const read of (Array.isArray(item) ? item : []).map(readItem)) {
+    const first = read.identifier === undefined ? undefined : byNumber.get(read.identifier);
+    if (first) {
+      // The same test as at the render: an answer with no document needs a title that can be shown.
+      if (singleLineText(first.title) === undefined && singleLineText(read.title) !== undefined) {
+        first.title = read.title;
+      }
+      continue;
     }
-    const isNew = !seen.has(identifier);
-    seen.add(identifier);
-    return isNew;
-  });
+    if (read.identifier !== undefined) {
+      byNumber.set(read.identifier, read);
+    }
+    items.push(read);
+  }
   return { items: items.slice(0, LANDSLIDE_MAX_ITEMS), overLimit: items.slice(LANDSLIDE_MAX_ITEMS) };
 }
 
