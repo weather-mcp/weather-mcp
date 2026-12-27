@@ -49,6 +49,12 @@ export function crestText(crest: HistoricCrest, stageUnits: string, flowUnits: s
   return flowText === null ? stageText : `${stageText} (${flowText})`;
 }
 
+/** The recent crests that can be read. An entry that is no object is left out: a crest is history and has no flood level. */
+export function recentCrests(flood: NWPSGauge['flood']): HistoricCrest[] {
+  const recent: unknown = flood?.crests?.recent;
+  return Array.isArray(recent) ? (recent as unknown[]).filter(isRecord) as unknown as HistoricCrest[] : [];
+}
+
 /** A flood stage as NOAA publishes it: one decimal, or two where one is not NOAA's number (7.45, never 7.5). */
 export function thresholdStageText(stage: number): string {
   const short = stage.toFixed(1);

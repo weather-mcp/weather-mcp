@@ -30,6 +30,7 @@ import {
   readingAge,
   readNwps,
   readSeriesPoint,
+  recentCrests,
   seriesPoints,
   stageThresholdsInFeet,
   thresholdStageText,
@@ -2437,12 +2438,14 @@ function formatGaugeDetails(
   // Historic crests (if available and significant). A crest with nothing to print, or
   // with an unparseable date, is skipped rather than rendered as a row with a missing
   // number — the cap counts rows actually printed. `crestText` knows NOAA's marks for
-  // a height and a flow that were not recorded.
-  if (gauge.flood?.crests?.recent && gauge.flood.crests.recent.length > 0) {
+  // a height and a flow that were not recorded. An entry that is no object is left out by
+  // `recentCrests`, and nothing is said about it, because a crest carries no flood level.
+  const crests = recentCrests(gauge.flood);
+  if (gauge.flood && crests.length > 0) {
     const stageUnits = gauge.flood.stageUnits ?? 'ft';
     const flowUnits = gauge.flood.flowUnits ?? 'cfs';
     const crestRows: string[] = [];
-    for (const crest of gauge.flood.crests.recent) {
+    for (const crest of crests) {
       if (crestRows.length >= crestCap) break;
       const text = crestText(crest, stageUnits, flowUnits);
       if (text === null) continue;
