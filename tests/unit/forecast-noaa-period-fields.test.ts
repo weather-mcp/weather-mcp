@@ -645,6 +645,7 @@ describe('include_normals compares only a temperature in the unit of the normals
     });
 
     it('a night after midnight and the day after it have one date: both departures, the low of that night', async () => {
+      vi.setSystemTime(new Date('2026-07-15T10:00:00Z')); // 03:00 in Phoenix, inside that night
       const overnight = { ...NIGHT_US, name: 'Overnight', startTime: '2026-07-15T02:00:00-07:00', endTime: '2026-07-15T06:00:00-07:00', temperature: 61 };
       const text = await render([overnight, DAY_US, NIGHT_US], TWO_DAYS);
       expect(text).toContain('**High Departure:** +6°F');

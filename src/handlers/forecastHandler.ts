@@ -128,6 +128,7 @@ import {
   isPeriodObject,
   selectPeriods,
   withReadableTimes,
+  withoutEndedPeriods,
   type PeriodView
 } from '../utils/noaaForecastPeriod.js';
 import { alertsToolPointer } from '../utils/alertsToolPointer.js';
@@ -1340,10 +1341,12 @@ async function formatNOAAForecast(
   // full, daily shows up to days * 2 (day/night periods). When not one of them holds a value
   // that this call prints, the forecast is empty for this request, whatever comes after it:
   // refused before `onCore`, so another source can still answer. The NWS prose under a period
-  // is printed for daily only, and not at `summary`.
+  // is printed for daily only, and not at `summary`. The service keeps the answer whole for 2 hours,
+  // so the periods at its start that have ended since are left out here, at read, before the limit.
   const showsProse = granularity === 'daily' && detail !== 'summary';
   const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
-  const entries = forecast.properties.periods.map(withReadableTimes);
+  const published = forecast.properties.periods.map(withReadableTimes);
+  const entries = withoutEndedPeriods(published, Date.now());
   const entryLimit = granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2;
   const { shown: periods, leftOut, notPrinted } = selectPeriods(entries, entryLimit, view);
   // One gridpoint read for the period amounts, the severe section and the winter
@@ -1397,8 +1400,12 @@ async function formatNOAAForecast(
   // disclosure line below reports that from the response rather than from a
   // constant. Only `isDaytime: true` counts as a day, so the line needs a day.
   // An entry that is no object is no period.
+  // The days are counted before the ended periods were left out: a day that is over was published
+  // too, and without it the line would say in the evening that NOAA publishes one day less.
   const publishedPeriods = entries.filter(isPeriodObject);
-  const deliveredDays = publishedPeriods.filter(p => p.isDaytime === true).length;
+  const countDays = (list: readonly unknown[]): number =>
+    list.filter(entry => isPeriodObject(entry) && entry.isDaytime === true).length;
+  const deliveredDays = countDays(published);
   const deliveredHours = publishedPeriods.length;
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
@@ -1508,7 +1515,8 @@ async function formatNOAAForecast(
   // number with no code change. With no day flag at all there is no number to give.
   const hourlyHorizonShort = granularity === 'hourly' && deliveredHours < days * 24;
   if (granularity !== 'hourly' && deliveredDays > 0 && deliveredDays < days) {
-    output += `*NOAA publishes a ${deliveredDays}-day forecast; showing all ${deliveredDays} of the ${days} days requested. For a longer horizon use source: "openmeteo".*\n\n`;
+    const shown = countDays(entries) < deliveredDays ? `${countDays(periods)}` : `all ${deliveredDays}`;
+    output += `*NOAA publishes a ${deliveredDays}-day forecast; showing ${shown} of the ${days} days requested. For a longer horizon use source: "openmeteo".*\n\n`;
   } else if (hourlyHorizonShort) {
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
