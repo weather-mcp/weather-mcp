@@ -1554,7 +1554,9 @@ themselves out, exactly as they do on any other failure. The EFFIS fire danger s
 limit and treats an oversize answer as a failed day
 (see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
 section also has its own limit and is left out on an oversize answer
-(see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
+(see [German River Gauge Section Failures](#german-river-gauge-section-failures)). The French one has a
+limit for each of its two requests, and an oversize answer to either leaves the section out
+(see [French River Gauge Section Failures](#french-river-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
@@ -1568,7 +1570,10 @@ station list and file has a limit too, and an oversize one drops only its own co
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
 section out, and an oversize file drops only the columns that needed it
-(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The US smoke
+(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The Environment
+Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
+rain section out, and oversize readings only make the server try the next gauge
+(see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
 forecast section has its own limit, and an oversize answer leaves the section out
 (see [Smoke Forecast Section Failures](#smoke-forecast-section-failures)).
 
@@ -1897,6 +1902,48 @@ section is logged once as `Swiss station section omitted`, with the error class 
 lookup logs its own warning. An expired wait is one info line,
 `Swiss station section omitted: wait expired`. The MeteoSwiss lines carry no coordinate, station name,
 station code or URL. See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
+
+### English Rain Section Failures
+
+`get_historical_weather`'s `## Measured rain nearby (Environment Agency, England)` section is an addition
+to the main answer. A failure in it is never an error result, and the main answer is unaffected. Nothing
+in the answer says that the section is missing:
+
+- **The national list of rain gauges fails** (timeout, outage, error answer, rate limit, or an answer
+  that is too large or not usable). The section is left out.
+- **The country lookup fails or does not give Great Britain.** The section is left out.
+- **The readings of a gauge fail** in one of the same ways, or are cut at 500 rows, or belong to another
+  measure. The server tries the next nearest gauge, three at most.
+- **The section is not ready within 6 seconds**, all its requests included. It is left out. The wait runs
+  beside the main answer.
+- **The rain source is resting.** After three failed rain requests in a row, for any place, the server sends no
+  rain request for a minute or more, and then tries one. The river levels and the flood warnings of the
+  Agency are not affected.
+
+The section is also absent, with no failure, when the range ends before yesterday at the place, when no rain
+gauge is within 10 km, or when none of the nearest three can be used: a gauge that sent nothing, whose newest reading is
+over 6 hours old, with fewer than 87 of its 96 quarter-hours, or with an impossible value. **A missing
+section does not mean that it was dry.** When the main answer itself fails, the error is the same as
+before and no section is shown.
+
+Each request is capped at 30 seconds (`API_TIMEOUT_MS` when that is lower), because the Agency can need 16
+seconds for the readings of one gauge. Nothing is retried within the call, and that includes a rate limit
+(HTTP 429). A failure is not cached, so the next call asks again, unless the source is resting.
+
+**When a call waits.** When the Agency is fast, or its answers are cached, the section adds little or nothing to
+a call. In a slow hour a call can take 6 seconds and have no section. A request already running then
+goes on and is cached. When only the list was late and the place is known to be in Great Britain, the server also
+asks for the readings of the nearest gauge. Nothing else starts after the wait. So a call at the same place about
+half a minute later normally has the section. When the nearest gauge sends nothing, the next one is asked
+only then, so it can take one more call.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`Environment Agency rainfall request failed`, with the operation, the status and the error code. Any
+other failure in the section is logged once as `English rain section omitted`, with the error class and
+code. A failed country lookup logs its own warning. An expired wait is one info line,
+`English rain section omitted: wait expired`. A rest is one warning, `Optional source resting after repeated
+failures`. None of the rain lines carries a coordinate, gauge number or URL.
+See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
 
 ### Forecast Thermal-Stress Line Failures
 
@@ -2448,6 +2495,8 @@ A gauge that publishes no typical range shows no comparison and no such line. Th
 that could be compared: a gauge that also measures the tide has no range, no comparison and no such line.
 A gauge that the Environment Agency classes as coastal has no range and no comparison either. The class comes with
 the same request, so when that request fails the class is not known and the line is stated.
+The highest level on record comes with that request too. When the request fails, the `Highest on record` line is
+absent, and no line says so. It is also absent when the Agency's own numbers contradict it, or when its date has not come yet.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a
@@ -2505,6 +2554,58 @@ error code only. A failure the client did not log is logged once as
 as one info line, `German river gauge section omitted: wait expired`. None of these lines carries a
 coordinate or a gauge name. A failed answer is not cached, so the next call asks again. A request still
 running when the wait expires can finish, and a successful answer is cached for the next call. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
+
+### French River Gauge Section Failures
+
+`get_river_conditions`'s `## Measured River Gauges (France)` section (Hub'Eau, below the modeled
+answer) is garnish. It never fails the call and never makes it an error result, and no Hub'Eau request is
+retried. It needs two requests, one after the other: the stations near the place, then their readings.
+**The section is omitted silently** when:
+
+- either request fails, takes longer than its limit of 30 seconds (`API_TIMEOUT_MS` when that is lower), or
+  returns an answer that is too large or is not usable. A list of stations that is not complete is not usable, because it cannot show
+  which station is the nearest. A part of the readings is usable, because the newest come first;
+- the country lookup fails. Raw coordinates need this lookup, before anything is sent to Hub'Eau; a saved
+  place or a `city_name` normally carries its country already;
+- the section is not ready within 6 seconds, both requests and the country lookup included. It runs beside
+  the model request;
+- Hub'Eau is resting. After three failed requests in a row, of either kind and for any place, the server sends
+  Hub'Eau nothing for a minute or more, and then tries one request.
+
+**When a call waits.** When Hub'Eau is fast, or both answers are cached, the section adds little or nothing to a
+call. Hub'Eau can also need 5 to 20 seconds for one request, as in the night of 27 December 2026. In such an hour
+the first call at a place can take 6 seconds and have no section. The requests go on after the answer: the
+stations, and then the readings. A call at the same place about half a minute later normally has the section, and
+does not wait. The stations are kept for 24 hours and the readings for 10 minutes, so after 10 minutes a call can wait
+again. While Hub'Eau is resting, a call does not wait for it.
+
+For a place in another country, no request to Hub'Eau is made and there is no section.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence
+says nothing about the river. It is also absent, with no failure, where no station within 25 km has a
+reading that can be shown. When the model request itself fails, the call fails with the model's error and no
+gauges are shown.
+
+These lines in the section are normal output, not failures:
+
+- `no current reading` — the station sent this quantity in the last 6 hours, but its newest value cannot be
+  used: there is no number, its time cannot be read or is in the future, or two values have the same time.
+- `not shown, because the publisher marks this reading as doubtful, estimated or out of the sensor's range` —
+  the newest value is withheld, and no older value is put in its place. A station with no other value to show is
+  passed over, with no line.
+- `stale, older than 3 hours` — the reading is shown with its age.
+
+A quantity that the station did not send in the last 6 hours has no line.
+
+Each failed request is logged once to stderr as `Hub'Eau request failed`, with the status and error code
+only. A failure the client did not log is logged once as `French river gauge section omitted`, with the
+error class and code. An expired 6-second wait is logged as one info line, `French river gauge section
+omitted: wait expired`. None of these lines carries a coordinate, a station name or a station code. A failed
+answer is not cached, so the next call asks again, unless Hub'Eau is resting: that is one more line,
+`Optional source resting after repeated failures`. A request still running when the wait expires can finish,
+and a successful answer is cached for the next call. After the wait the server starts one new request at most:
+the readings of the stations it has asked for. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

@@ -19,6 +19,7 @@ vi.mock('axios', () => ({
 }));
 
 import { AvalancheForecastService } from '../../src/services/avalancheForecast.js';
+import { EaRainfallService } from '../../src/services/eaRainfall.js';
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
@@ -324,6 +325,24 @@ const SITES: Site[] = [
     make: () => new LandslideWarningsService(),
     call: s => (s as LandslideWarningsService).getDocument({ identifier: ID.orange }),
     body: () => landslideXml('584701')
+  },
+  {
+    name: 'ea-rain getStations',
+    message: 'Environment Agency rainfall request timed out',
+    make: () => new EaRainfallService(),
+    call: s => (s as EaRainfallService).getStations(),
+    body: () => json('ea-rainfall/stations.json')
+  },
+  {
+    name: 'ea-rain getReadings',
+    message: 'Environment Agency rainfall request timed out',
+    make: () => new EaRainfallService(),
+    call: s =>
+      (s as EaRainfallService).getReadings({
+        ref: '592860',
+        measureId: 'http://environment.data.gov.uk/flood-monitoring/id/measures/592860-rainfall-tipping_bucket_raingauge-t-15_min-mm'
+      }),
+    body: () => json('ea-rainfall/readings-592860.json')
   }
 ];
 

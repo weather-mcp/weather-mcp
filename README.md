@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-33%2C755%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-34%2C250%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -60,7 +60,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 33,755 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 34,250 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in. A bare place name (`London`) goes to Open-Meteo's geocoder as well as to the others, so that the answer can name other towns of that name; [SECURITY.md](SECURITY.md) lists what is sent where.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -75,14 +75,14 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_forecast` | Daily and hourly forecasts up to 16 days, a 15-minute rain nowcast (North America, Central Europe) and seasonal outlooks; optional climate normals, moon and twilight, solar, NWS discussion and model comparison | 🌍 Global |
 | `get_current_conditions` | Temperature, wind, humidity and pressure now: NOAA stations in the US, model data elsewhere, or any airport's METAR worldwide; adds heat, cold, drought, snowpack and local station readings where they apply | 🌍 Global |
 | `get_alerts` | Official warnings from the national service: US, Canada (marine warnings too), 38 European countries, Japan and 27 more countries and territories, plus flood warnings in England | [List of countries](./docs/COVERAGE.md#at-a-glance); more with an optional key |
-| `get_historical_weather` | Hourly and daily weather from 1940 to now, with the snow on the ground from 1950; in the US, also official station records and storm reports; in Sweden and Switzerland, also measured station values | 🌍 Global |
+| `get_historical_weather` | Hourly and daily weather from 1940 to now, with the snow on the ground from 1950; in the US, also official station records and storm reports; in Sweden and Switzerland, also measured station values; in England, measured rain in the last 24 hours | 🌍 Global |
 | `get_weather_summary` | Current conditions, forecast and alerts in one call (optionally air quality and lightning) | 🌍 Global |
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
 | `get_air_quality` | AQI, pollutants, UV and health guidance, with a forecast up to 7 days; pollen in Europe (worldwide with an optional key); Canada's official AQHI; Singapore's official PSI and measured PM2.5; in the US, NOAA's model forecast of smoke near the ground; in Europe, the wildfire smoke part of the modelled PM10 | 🌍 Global |
 | `get_marine_conditions` | Waves, swell, currents, tides and sea surface temperature, up to 16 days; measured tides, water levels and buoys on US coasts and the Great Lakes, and wave buoys in parts of Australia; the daily rip current risk where the National Weather Service publishes it. Not for navigation | 🌍 Global |
 | `get_weather_imagery` | Radar (static or a 2-hour loop) and GOES / Himawari-9 satellite imagery; `composite: true` returns a finished map image | 🌍 Global |
 | `get_lightning_activity` | Real-time strikes near a point, with a 4-level safety assessment | 🌍 Global |
-| `get_river_conditions` | River levels and flow: gauges in the US (with flood stages and forecasts), Great Britain, Canada and Germany; modelled discharge elsewhere | 🌍 Global |
+| `get_river_conditions` | River levels and flow: gauges in the US (with flood stages and forecasts), Great Britain, Canada, Germany and France; modelled discharge elsewhere | 🌍 Global |
 | `get_wildfire_info` | Named fires with size and containment in the US; NASA satellite heat detections elsewhere, with a fire danger forecast for Europe, North Africa and much of the Middle East | 🌍 Global |
 | `get_aviation_weather` | TAF, METAR, SIGMETs, G-AIRMETs and pilot reports for an airport or a point. Not an official flight briefing | 🌍 Global (G-AIRMETs: contiguous US) |
 | `get_space_weather` | Kp index, NOAA storm scales, watches and warnings, and the chance of aurora overhead. Cloud cover is not included | 🌍 Global |
@@ -133,7 +133,7 @@ All free, all public, no authentication required.
 | [Forecasts and history](./docs/DATA_SOURCES.md#worldwide-models-and-place-names) | NOAA, Open-Meteo, MET Norway |
 | [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss |
 | [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 27 more national feeds |
-| [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, IMOS/AODN, Open-Meteo |
+| [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, IMOS/AODN, Open-Meteo |
 | [Wildfires](./docs/DATA_SOURCES.md#wildfires) | NIFC, NASA FIRMS, Copernicus EFFIS |
 | [Imagery and lightning](./docs/DATA_SOURCES.md#imagery-and-lightning) | RainViewer, NASA GIBS, Blitzortung.org |
 
@@ -143,7 +143,8 @@ Every source, with its licence and the credit it asks for: **[docs/DATA_SOURCES.
 
 - **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):** MET Norway (forecasts and warnings), MET Malaysia, SMHI, MeteoSwiss, IMOS / AODN, Copernicus EFFIS, GeoNames cities500 (time zones of border towns, simplified), and the warnings of PAGASA (Philippines), SMN-CONAGUA (Mexico), SMN (Argentina), IDEAM (Colombia), NCM (Saudi Arabia) and MetService (New Zealand).
 - **Environment and Climate Change Canada:** contains information licenced under the [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) of Environment and Climate Change Canada.
-- **Environment Agency (England):** Open Government Licence v3.
+- **Environment Agency (England):** [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **Hub'Eau (France):** Licence Ouverte (Etalab).
 - **NVE Varsom (Norway):** [NLOD, compatible with CC BY 3.0](https://creativecommons.org/licenses/by/3.0/no/deed.no).
 - **Japan Meteorological Agency:** Government Standard Terms of Use; `出典：気象庁ホームページ`.
 - **BMKG (Indonesia):** `Sumber: BMKG`. **INMET (Brazil):** reproduction permitted with the source cited.
@@ -264,7 +265,7 @@ Free public data has limits. The most important ones:
 - **Missing sections:** many extra sections, such as station readings, smoke, rip current risk and snowpack, are left out without a message when their source fails or has nothing near. Their absence says nothing about the weather or the risk.
 - **Model or measurement:** outside the US, current conditions are model values unless you ask for `source="metar"`. Historical data older than 7 days is reanalysis on a 9–25 km grid, not a station record; in the US, Sweden and Switzerland, station values follow it where a suitable station is near. [Current conditions](./docs/COVERAGE.md#current-conditions) · [Historical weather](./docs/COVERAGE.md#historical-weather)
 - **Wildfires outside the US** are satellite heat detections, not managed incidents, and a clear result is not an all-clear. [Wildfires](./docs/COVERAGE.md#wildfires)
-- **Rivers:** outside the US, Great Britain and Canada, the main answer is modeled flow with no official flood levels. Canadian readings are measured, but have no flood levels either. [Rivers](./docs/COVERAGE.md#rivers)
+- **Rivers:** outside the US, Great Britain and Canada, the main answer is modeled flow with no official flood levels. Canadian readings, and the measured gauges in Germany and France, have no flood levels either. [Rivers](./docs/COVERAGE.md#rivers)
 - **Heat, frostbite and fire weather lines** are mostly this server's own estimates, not official ratings. [Details](./docs/COVERAGE.md#frostbite-and-heat-stress-lines)
 - **Marine data** has limited coastal accuracy and is **not suitable for navigation**. A missing rip current line is not a low risk. [Marine conditions](./docs/COVERAGE.md#marine-conditions)
 - **Lightning** coverage varies by region, because volunteers run the detectors.
@@ -279,7 +280,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 33,755 tests
+npm test && npm run test:live   # Run all 34,250 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
@@ -326,7 +327,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 ---
 
-*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, the Norwegian Water Resources and Energy Directorate (NVE, www.varsom.no), USGS, NIFC, Copernicus EFFIS, the German Federal Waterways and Shipping Administration (WSV PEGELONLINE), Australia's Integrated Marine Observing System (IMOS) and the Australian Ocean Data Network (AODN), Singapore's National Environment Agency (NEA), MET Malaysia, Environment and Climate Change Canada, the Swedish Meteorological and Hydrological Institute (SMHI), the Swiss Federal Office of Meteorology and Climatology (MeteoSwiss), the Finnish Meteorological Institute, the Danish Meteorological Institute (DMI), GeoSphere Austria, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
+*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, the Norwegian Water Resources and Energy Directorate (NVE, www.varsom.no), USGS, NIFC, Copernicus EFFIS, the German Federal Waterways and Shipping Administration (WSV PEGELONLINE), the Environment Agency (England), Hub'Eau (hubeau.eaufrance.fr: PHyC, Service central Vigicrues and the station operators, Licence Ouverte), Australia's Integrated Marine Observing System (IMOS) and the Australian Ocean Data Network (AODN), Singapore's National Environment Agency (NEA), MET Malaysia, Environment and Climate Change Canada, the Swedish Meteorological and Hydrological Institute (SMHI), the Swiss Federal Office of Meteorology and Climatology (MeteoSwiss), the Finnish Meteorological Institute, the Danish Meteorological Institute (DMI), GeoSphere Austria, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
 
 *Australian wave buoy data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National Collaborative Research Infrastructure strategy (NCRIS). AODN, CC BY 4.0. The buoys belong to several operators, among them the University of Western Australia, Deakin University (with the Victorian Coastal Monitoring Program), the NSW Nearshore Wave Data Program, and Flinders University with the South Australian Research and Development Institute (SARDI). The [AODN metadata record](https://catalogue-imos.aodn.org.au/geonetwork/srv/api/records/b299cdcd-3dee-48aa-abdd-e0fcdbb9cadc) lists every contributor and the credit each one asks for.*
 
@@ -337,5 +338,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 *Swiss station values: Source: MeteoSwiss, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
 
 *Finnish, Danish, Greenlandic, Faroese and Austrian station readings: Finnish Meteorological Institute, Danish Meteorological Institute (DMI) and GeoSphere Austria, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the station and converts the units.*
+
+*Rain in England: this uses Environment Agency rainfall data from the real-time data API (Beta), [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). This server chooses the gauge, adds up the readings and converts the units.*
 
 *Malaysian district forecasts: MET Malaysia via data.gov.my, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), translated from Malay by this project. District boundaries: Department of Statistics Malaysia (DOSM), used under the [DOSM Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md). This project simplified the boundaries and matched them to MET Malaysia's districts. They are not official, and DOSM does not endorse this use.*

@@ -391,7 +391,7 @@ describe('EnvironmentAgencyService', () => {
       expect(serializedCached).not.toContain('0.562');
       expect(serializedCached).not.toContain('2.438');
       // And the exact fields a raw response/measure would carry are absent.
-      expect(Object.keys(cached).sort()).toEqual(['datum', 'scaleMax', 'typicalRangeHigh', 'typicalRangeLow']);
+      expect(Object.keys(cached).sort()).toEqual(['datum', 'highestOnRecord', 'scaleMax', 'typicalRangeHigh', 'typicalRangeLow']);
     });
 
     it('a second call within TTL is served from cache — no new request, still no reading field', async () => {
@@ -664,7 +664,8 @@ describe('EnvironmentAgencyService', () => {
           datum: 4.621,
           typicalRangeHigh: 2.247,
           typicalRangeLow: 0.417,
-          scaleMax: 4.5
+          scaleMax: 4.5,
+          highestOnRecord: { value: 4.197, date: '2012-09-27', openedYear: 1991 }
         })
     };
     const REQUESTS = [STATIONS, READINGS, DETAIL];

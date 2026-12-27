@@ -11,11 +11,11 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden and Switzerland, measured SMHI or MeteoSwiss daily values below the model data, where a suitable station is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden and Switzerland, measured SMHI or MeteoSwiss daily values below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands and Austria, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
-| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany, below the modeled answer) | Gauge observations + official flood stages via NWPS |
+| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, below the modeled answer) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
 | Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
@@ -196,7 +196,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, and the measured daily values of SMHI in Sweden and MeteoSwiss in Switzerland (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, and the measured daily values of SMHI in Sweden and MeteoSwiss in Switzerland, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -217,6 +217,12 @@ The days are not local calendar days: the high and low cover the 24 hours of the
 **From 1 January until MeteoSwiss rewrites its history files (18 February in 2026), it publishes no daily values for the year before, so a range in that year has no section.** `no value` is a day with no usable value, not zero.
 
 The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station qualifies, when MeteoSwiss is slow or cannot be reached, or when the server cannot confirm that the place is in Switzerland, so its absence says nothing about the weather.
+
+### Measured rain in England
+
+The measured rain in England on historical weather comes from **one rain gauge, not the requested point**. It is there only when the range includes today or yesterday, and only from a gauge within 10 km. It covers the 24 hours up to the gauge's newest reading, not a calendar day. **It is not the total for the dates you asked for**, and it can differ from the model's figures above it.
+
+A blocked or frozen gauge can read too low or zero, and snow is not measured well. The section is left out silently when none of the nearest three gauges has enough readings, when the Environment Agency is slow or cannot be reached, or when the server cannot confirm the country, so its absence does not mean that it was dry. When the Agency is slow, a second call about half a minute later normally has it.
 
 ## Air quality, smoke and pollen
 
@@ -270,9 +276,21 @@ Outside the US, Great Britain and Canada, the main river answer is **modeled** d
 
 Canadian river readings come from ECCC hydrometric stations and are **observed but unbanded**: ECCC publishes no flood thresholds, so the output shows no flood category and points to the provincial river forecast centre. Each level is a height above the station's own datum, not a water depth, and the output says so.
 
+### England: the highest level on record
+
+The highest level on record at an English river gauge is **a past high, not a flood level**: flooding can start well below it. It is shown for the nearest 5 gauges only, beside the typical range, and it is left out when the Agency's own numbers contradict it.
+
 ### Germany: measured gauges
 
 The measured river gauges for Germany cover **federal waterways only**, within 25 km, so many rivers and places have none. The readings are raw data that WSV has not checked. A level is a height above the gauge's zero point or above sea level, not a water depth, and no flood level is given. The gauges can be on a different river from the modeled answer above them. The section is left out silently when PEGELONLINE cannot be reached, or when a country lookup is needed and fails, so its absence says nothing about the river.
+
+### France: measured gauges
+
+The measured river gauges for France come from the 40 stations nearest to the place, within 25 km. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, but stations there can be silent for days. The readings are raw data. A level is counted from the station's own zero, which at some stations is sea level; it is not a water depth, and levels at two stations cannot be compared. No flood level is given.
+
+A reading over 6 hours old, or one that the publisher marks as doubtful, is not shown. In a flood a gauge is more often doubtful. The section is left out silently when Hub'Eau cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river. When Hub'Eau is slow, a second call about half a minute later normally has it.
+
+For flood warnings on the main monitored rivers of mainland France, see [Vigicrues](https://www.vigicrues.gouv.fr/); in the overseas departments, ask the local services.
 
 ## Wildfires
 

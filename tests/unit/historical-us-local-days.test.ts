@@ -26,10 +26,15 @@ vi.mock('../../src/handlers/meteoSwissSection.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/handlers/meteoSwissSection.js')>();
   return { ...actual, startMeteoSwissSection: vi.fn(actual.startMeteoSwissSection) };
 });
+vi.mock('../../src/handlers/eaRainSection.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/handlers/eaRainSection.js')>();
+  return { ...actual, buildEaRainSection: vi.fn(actual.buildEaRainSection) };
+});
 
 import { ApiConstants } from '../../src/config/displayThresholds.js';
 import { guessTimezoneFromCoords } from '../../src/utils/timezone.js';
 import { CallerInputError, DataNotFoundError } from '../../src/errors/ApiError.js';
+import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { startMeteoSwissSection } from '../../src/handlers/meteoSwissSection.js';
 import { resolveObservedDaysSection } from '../../src/handlers/observedDaysSection.js';
@@ -44,7 +49,7 @@ const HONOLULU = { latitude: 21.3069, longitude: -157.8583 };
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
 const MEXICO_CITY = { latitude: 19.4326, longitude: -99.1332 };
 
-const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection];
+const SECTION_ENTRIES = [resolveStormReportsSection, resolveObservedDaysSection, buildSmhiSection, startMeteoSwissSection, buildEaRainSection];
 
 const REFUSED_24_DECEMBER =
   'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).';
@@ -68,6 +73,7 @@ function makeSpies(features: unknown[] = []) {
     smhi: { getStations: vi.fn(), getFile: vi.fn() },
     nominatim: { reverseCountry: vi.fn() },
     swiss: { getStations: vi.fn(), getInventory: vi.fn(), getFile: vi.fn() },
+    rain: { getStations: vi.fn(), getReadings: vi.fn() },
   };
 }
 type Spies = ReturnType<typeof makeSpies>;
@@ -88,7 +94,8 @@ async function ask(spies: Spies, clock: string, args: Record<string, unknown>): 
     spies.acis as never,
     spies.smhi as never,
     spies.nominatim as never,
-    spies.swiss as never
+    spies.swiss as never,
+    spies.rain as never
   );
   return norm(result.content.map(block => block.text).join('\n'));
 }
@@ -104,7 +111,7 @@ function noaaWindow(spies: Spies): [string, string] {
 }
 
 function expectNoWeatherCall(spies: Spies): void {
-  for (const service of [spies.noaa, spies.openMeteo, spies.spc, spies.acis, spies.smhi, spies.nominatim, spies.swiss]) {
+  for (const service of [spies.noaa, spies.openMeteo, spies.spc, spies.acis, spies.smhi, spies.nominatim, spies.swiss, spies.rain]) {
     for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
   }
 }
@@ -241,6 +248,8 @@ describe('D3: a start date that has not begun at the place', () => {
     // Their own date rules: the SPC day starts at 12:00 UTC, and the station record ends yesterday UTC.
     expect(spies.spc.getStormReports).not.toHaveBeenCalled();
     expect(spies.acis.findObservedStations).not.toHaveBeenCalled();
+    // Outside the box around England the rain section ends before any request.
+    expect(spies.rain.getStations).not.toHaveBeenCalled();
   });
 
   it('control: the day before reaches the storm and station services, by calendar date', async () => {

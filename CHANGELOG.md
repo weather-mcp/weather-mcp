@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **When there is none.** If no station fits, or the data does not come in time, the answer is as before. That says nothing about the weather. The Austrian service is sometimes slow; ask again after half a minute.
   - **Where it is not.** `get_weather_summary` and airport reports (`source="metar"`) do not have it. The data is published under CC BY 4.0.
 
+## [1.123.0] - 2026-12-27
+
+### Added
+
+- **France: measured river levels and flow.** For a place in France, `get_river_conditions` now adds a section `## Measured River Gauges (France)` below the modelled answer, which does not change. It shows the nearest station with a recent reading on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`): the water level and the discharge, each with its age. At Paris it shows the Seine at Austerlitz. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, where a station has a reading from the last 6 hours. The data come from Hub'Eau, the French public water data service, under the Licence Ouverte.
+- **How to read the French levels.** Each level is counted from the station's own zero, which at some stations is sea level, so it is not a water depth. There is no flood level, and a reading is not a flood warning or an all-clear. A reading over 3 hours old is marked as old, and one over 6 hours old is not shown. A reading that the publisher marks as doubtful, estimated or out of the sensor's range is not shown either, and no older one takes its place. The line says so when the station has another value to show; a station with nothing to show is left out without a word. Only the 40 nearest stations are read, so a small river can be missing near Paris.
+- **England: measured rain in the last day.** When the dates you ask for include today or yesterday, `get_historical_weather` now ends with a section `## Measured rain nearby (Environment Agency, England)`. It gives the rain of the 24 hours up to the newest reading of one gauge within 10 km, with its distance and how many of the 96 quarter-hours were read. This is not the total for the dates you asked for, and the section says so. A missing quarter-hour is never counted as dry; the total then says `at least`. The figures above it come from a model and do not change.
+- **England: the highest level on record at a river gauge.** In `get_river_conditions`, a gauge whose level is compared with its typical range now also shows the highest level that the Environment Agency has on record there, with its date and the year the gauge opened. The River Ouse in York reads `5.40 m on 4 November 2000 (gauge opened in 1996)`. It is a past high and not a flood level: flooding can start well below it. The line also says when the level now is at or above the record, and when the Agency has a higher level of the last year that the record does not have yet. It is left out when the Agency's own numbers contradict it, and only the nearest 5 gauges can have it.
+- **When the French rivers or the English rain are missing from an answer.** The section is left out when no station near you can be used, or when the service cannot be reached or is slow. That says nothing about the river, and it does not mean that it was dry. In a slow hour the first call at a place can take 6 seconds and have no section, and a later one has it.
+- **What is sent.** No key is needed. Hub'Eau gets your coordinates, rounded to 2 decimal places, and only when the place is known to be in France. For the rain, the Environment Agency gets no coordinate, only the number of a gauge. For raw coordinates in or near France or England, the server may look up the country first.
+
 ## [1.122.0] - 2026-12-27
 
 ### Added
@@ -5272,7 +5283,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...HEAD
+[1.123.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.122.0...v1.123.0
 [1.122.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.121.0...v1.122.0
 [1.121.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.120.0...v1.121.0
 [1.120.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.119.1...v1.120.0

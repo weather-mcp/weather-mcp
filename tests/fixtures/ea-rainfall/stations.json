@@ -1,0 +1,575 @@
+{
+ "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+ "meta": {
+  "publisher": "Environment Agency",
+  "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+  "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+  "version": "0.9",
+  "comment": "Status: Beta service",
+  "hasFormat": [
+   "http://environment.data.gov.uk/flood-monitoring/id/stations.csv?parameter=rainfall",
+   "http://environment.data.gov.uk/flood-monitoring/id/stations.rdf?parameter=rainfall",
+   "http://environment.data.gov.uk/flood-monitoring/id/stations.ttl?parameter=rainfall",
+   "http://environment.data.gov.uk/flood-monitoring/id/stations.html?parameter=rainfall"
+  ]
+ },
+ "items": [
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/Not_Specified",
+   "easting": 340250,
+   "gridReference": "SY402979",
+   "label": "Rainfall station",
+   "lat": 50.778033,
+   "long": -2.848812,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/Not_Specified-rainfall-1-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "1",
+     "unitName": "mm"
+    },
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/Not_Specified-rainfall-2-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "2",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 97950,
+   "notation": "Not_Specified",
+   "stationReference": "Not_Specified"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/000900",
+   "easting": 409250,
+   "gridReference": "NU092331",
+   "label": "Rainfall station",
+   "lat": 55.591879,
+   "long": -1.854785,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/000900-rainfall-tipping_bucket_raingauge-i-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 633150,
+   "notation": "000900",
+   "stationReference": "000900"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E15720",
+   "easting": 553150,
+   "gridReference": "TQ531570",
+   "label": "Rainfall station",
+   "lat": 51.291987,
+   "long": 0.195058,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E15720-rainfall-water-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Water",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 157050,
+   "notation": "E15720",
+   "stationReference": "E15720"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E7295",
+   "easting": 566250,
+   "gridReference": "TQ662043",
+   "label": "Rainfall station",
+   "lat": 50.814838,
+   "long": 0.358583,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E7295-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 104350,
+   "notation": "E7295",
+   "stationReference": "E7295"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/559100R",
+   "easting": 404450,
+   "gridReference": "SK044958",
+   "label": "Rainfall station",
+   "lat": 53.45937,
+   "long": -1.93444,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/559100R-rainfall-tipping_bucket_raingauge-t-15_min----",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "---"
+    },
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/559100R-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 395850,
+   "notation": "559100R",
+   "stationReference": "559100R"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/592860",
+   "easting": 331350,
+   "gridReference": "NY313195",
+   "label": "Rainfall station",
+   "lat": 54.56648,
+   "long": -3.063261,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/592860-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 519550,
+   "notation": "592860",
+   "stationReference": "592860"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/256230TP",
+   "easting": 450350,
+   "gridReference": "SP503058",
+   "label": "Rainfall station",
+   "lat": 51.749085,
+   "long": -1.272057,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/256230TP-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 205850,
+   "notation": "256230TP",
+   "stationReference": "256230TP"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E5727",
+   "easting": 544050,
+   "gridReference": "TF440327",
+   "label": "Rainfall station",
+   "lat": 52.872934,
+   "long": 0.138821,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E5727-rainfall-tipping_bucket_raingauge-t-1_h-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 3600,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 332750,
+   "notation": "E5727",
+   "stationReference": "E5727"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/592848",
+   "easting": 331350,
+   "gridReference": "NY313157",
+   "label": "Rainfall station",
+   "lat": 54.532336,
+   "long": -3.062374,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/592848-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 515750,
+   "notation": "592848",
+   "stationReference": "592848"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/263541TP",
+   "easting": 460850,
+   "gridReference": "SP608051",
+   "label": "Rainfall station",
+   "lat": 51.741752,
+   "long": -1.120101,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/263541TP-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 205150,
+   "notation": "263541TP",
+   "stationReference": "263541TP"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/593321",
+   "easting": 325150,
+   "gridReference": "NY251239",
+   "label": "Rainfall station",
+   "lat": 54.605133,
+   "long": -3.160254,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/593321-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 523950,
+   "notation": "593321",
+   "stationReference": "593321"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E7190",
+   "easting": 556450,
+   "gridReference": "TQ564036",
+   "label": "Rainfall station",
+   "lat": 50.811276,
+   "long": 0.219288,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E7190-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 103650,
+   "notation": "E7190",
+   "stationReference": "E7190"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/254336TP",
+   "easting": 444450,
+   "gridReference": "SP444086",
+   "label": "Rainfall station",
+   "lat": 51.774757,
+   "long": -1.357157,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/254336TP-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 208650,
+   "notation": "254336TP",
+   "stationReference": "254336TP"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E24187",
+   "easting": 623350,
+   "gridReference": "TM233628",
+   "label": "Rainfall station",
+   "lat": 52.218546,
+   "long": 1.268312,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E24187-rainfall-2-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "2",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 262850,
+   "notation": "E24187",
+   "stationReference": "E24187"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/531184",
+   "easting": 384950,
+   "gridReference": "ST849486",
+   "label": "Rainfall station",
+   "lat": 51.236826,
+   "long": -2.216949,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/531184-rainfall-tipping_bucket_raingauge-Event-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 148650,
+   "notation": "531184",
+   "stationReference": "531184"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/592464",
+   "easting": 322550,
+   "gridReference": "NY225135",
+   "label": "Rainfall station",
+   "lat": 54.511299,
+   "long": -3.197753,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/592464-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 513550,
+   "notation": "592464",
+   "stationReference": "592464"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E7190-southern",
+   "easting": 556450,
+   "gridReference": "TQ564036",
+   "label": "Rainfall station",
+   "lat": 50.811276,
+   "long": 0.219288,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E7190-southern-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 103650,
+   "notation": "E7190-southern",
+   "stationReference": "E7190"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/E7190-anglian",
+   "easting": 503250,
+   "gridReference": "TF032873",
+   "label": "Rainfall station",
+   "lat": 53.37292,
+   "long": -0.449533,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/E7190-anglian-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 387350,
+   "notation": "E7190-anglian",
+   "stationReference": "E7190"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/588006",
+   "easting": 328450,
+   "gridReference": "SD284986",
+   "label": "Rainfall station",
+   "lat": 54.378286,
+   "long": -3.103039,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/588006-rainfall-tipping_bucket_raingauge-Cumulative_Total-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 498650,
+   "notation": "588006",
+   "stationReference": "588006"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/6666LO",
+   "label": "Rainfall station",
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/6666LO-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "notation": "6666LO",
+   "stationReference": "6666LO"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/",
+   "easting": 434389,
+   "gridReference": "SE3438957195",
+   "label": "Knaresborough Temporary",
+   "lat": 54.00962,
+   "long": -1.476749,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/-rainfall-tipping_bucket_raingauge-i-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 457195,
+   "notation": "",
+   "stationReference": ""
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/593362",
+   "easting": 325350,
+   "gridReference": "NY253249",
+   "label": "Rainfall station",
+   "lat": 54.614148,
+   "long": -3.157414,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/593362-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 524950,
+   "notation": "593362",
+   "stationReference": "593362"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/1822SO",
+   "easting": 556450,
+   "gridReference": "TQ564036",
+   "label": "Rainfall station",
+   "lat": 50.811276,
+   "long": 0.219288,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/1822SO-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 103650,
+   "notation": "1822SO",
+   "stationReference": "1822SO"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/592850",
+   "easting": 331250,
+   "gridReference": "NY312175",
+   "label": "Rainfall station",
+   "lat": 54.548496,
+   "long": -3.06434,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/592850-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 517550,
+   "notation": "592850",
+   "stationReference": "592850"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/605324",
+   "easting": 320150,
+   "gridReference": "NY201216",
+   "label": "Rainfall station",
+   "lat": 54.583702,
+   "long": -3.237013,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/605324-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 521650,
+   "notation": "605324",
+   "stationReference": "605324"
+  },
+  {
+   "@id": "http://environment.data.gov.uk/flood-monitoring/id/stations/613467",
+   "easting": 336150,
+   "gridReference": "NY361683",
+   "label": "Rainfall station",
+   "lat": 55.005582,
+   "long": -2.999799,
+   "measures": [
+    {
+     "@id": "http://environment.data.gov.uk/flood-monitoring/id/measures/613467-rainfall-tipping_bucket_raingauge-t-15_min-mm",
+     "parameter": "rainfall",
+     "parameterName": "Rainfall",
+     "period": 900,
+     "qualifier": "Tipping Bucket Raingauge",
+     "unitName": "mm"
+    }
+   ],
+   "northing": 568350,
+   "notation": "613467",
+   "stationReference": "613467"
+  }
+ ]
+}

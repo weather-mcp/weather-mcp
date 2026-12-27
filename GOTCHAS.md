@@ -12965,6 +12965,38 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G394 — Hub'Eau: a 206 is a good page, and a level near zero can stand beside one at sea level
+
+**Trigger:** reading Hub'Eau Hydrométrie (`hubeau.ts`, `hubeauGauges.ts`).
+
+**Rule:** HTTP 206 means that there are more pages, not a failure; with the newest rows first, the cut loses only the oldest. Level is in mm and flow in l/s: divide once, in the parser. Say "on the station's own scale", never "above gauge zero" and never a depth. Ask by station code and drop a row with no station.
+
+**Why:** at Paris the lock gauge at Pont des Invalides gives 26,808 mm above sea level and Austerlitz gives 1,023 mm, and no field tells them apart. Each flow comes twice, once for the station and once for its site (`code_station: null`). One gauge can be in two services: the Hub'Eau list has a Rhine station at Kehl, in Germany, where PEGELONLINE answers.
+
+**Verify:** `npx vitest run tests/unit/hubeau-gauges.test.ts tests/unit/hubeau-service.test.ts`.
+
+**Evidence:** 2026-12-26 and 27, france-river-gauges. Martinique had 2,696 rows for a page of 2,000.
+
+**Status:** active. Related: [G4], [G7], [G208].
+
+---
+
+## G395 — Environment Agency rain gauges can share a `stationReference`
+
+**Trigger:** naming, caching or requesting a rain gauge of the Environment Agency (`eaRainfall`).
+
+**Rule:** use the station's `notation` for the path, the cache key and the text, and refuse an empty one. Check that each reading belongs to the chosen measure before it counts.
+
+**Why:** `E7190` names three stations. `E7190-southern` is near Eastbourne and `E7190-anglian` is in Lincolnshire, so the bare reference can give one place the rain of another.
+
+**Verify:** `npx vitest run tests/unit/ea-rainfall.test.ts tests/unit/historical-ea-rain.test.ts`.
+
+**Evidence:** 2026-12-26, england-river-record-and-rain.
+
+**Status:** active. Related: [G208], [G393].
+
+---
+
 ## G396 — An invisible title is still a string
 
 **Trigger:** choosing between two copies of one feed entry by whether a text is there.

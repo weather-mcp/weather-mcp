@@ -8,6 +8,7 @@
  * one-request counts prove the retry ladder is off for these failure classes.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
@@ -20,6 +21,8 @@ import { EcccHydrometricService, ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES } from '../
 import { EcccAqhiService, ECCC_AQHI_MAX_RESPONSE_BYTES } from '../../src/services/ecccAqhi.js';
 import { EffisService } from '../../src/services/effis.js';
 import { PegelonlineService } from '../../src/services/pegelonline.js';
+import { HubeauService } from '../../src/services/hubeau.js';
+import { EaRainfallService } from '../../src/services/eaRainfall.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
@@ -49,7 +52,7 @@ type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-over
 /** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
 type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | ShortListMode | SwissFeedMode;
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'hubeau-stations-oversize' | 'hubeau-readings-oversize' | 'hubeau-page' | 'ea-rain-stations-oversize' | 'ea-rain-readings-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -217,7 +220,12 @@ beforeAll(async () => {
       res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
-    const size = mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    if (mode === 'hubeau-page') {
+      res.writeHead(206, { 'content-type': 'application/json' });
+      res.end(readFileSync(new URL('../fixtures/hubeau/readings-page-206.json', import.meta.url)));
+      return;
+    }
+    const size = mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'ea-rain-stations-oversize' ? 8_388_609 : mode === 'ea-rain-readings-oversize' ? 1_048_577 : mode === 'hubeau-stations-oversize' ? 1_048_577 : mode === 'hubeau-readings-oversize' ? 4_194_305 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -718,6 +726,74 @@ describe('upstream response bounds on the real transport', () => {
       expect(error.message).toBe('MeteoAlarm request timed out');
       expect(swissPaths).toEqual([SWISS_FEED, SWISS_LIST]);
       await vi.waitFor(() => expect(swissCuts).toBe(2));
+    });
+  });
+
+  describe("Hub'Eau, both requests", () => {
+    const hubeau = (): HubeauService => new HubeauService({ baseUrl: origin.url });
+
+    it('(am) a station list one byte over its cap is refused, once', async () => {
+      mode = 'hubeau-stations-oversize';
+      const error = await rejection(hubeau().getStationsNear(48.86, 2.35));
+      expect(error.message).toBe("Hub'Eau response too large");
+      expect(origin.hits).toBe(1);
+      expectCleanRender(error, "Hub'Eau response too large");
+    });
+
+    it('(an) a page of readings one byte over its cap is refused, once', async () => {
+      mode = 'hubeau-readings-oversize';
+      const error = await rejection(hubeau().getLatestReadings(48.86, 2.35, ['F700000103']));
+      expect(error.message).toBe("Hub'Eau response too large");
+      expect(origin.hits).toBe(1);
+      expectCleanRender(error, "Hub'Eau response too large");
+    });
+
+    it('(ao) neither request follows a 301', async () => {
+      mode = 'redirect';
+      const first = await rejection(hubeau().getStationsNear(48.86, 2.35));
+      const second = await rejection(hubeau().getLatestReadings(48.86, 2.35, ['F700000103']));
+      expect([first.message, second.message]).toEqual(["Hub'Eau returned status 301", "Hub'Eau returned status 301"]);
+      expect(origin.hits).toBe(2);
+      expect(target.hits).toBe(0);
+    });
+
+    it('(ap) one page of more readings, HTTP 206, is a good answer', async () => {
+      mode = 'hubeau-page';
+      const readings = await hubeau().getLatestReadings(48.86, 2.35, ['V300002001']);
+      expect(readings.get('V300002001')?.H).toMatchObject({ quality: 16 });
+      expect(origin.hits).toBe(1);
+    });
+  });
+
+  describe('Environment Agency rain, both requests', () => {
+    const rain = (): EaRainfallService => new EaRainfallService({ baseUrl: origin.url });
+    const gauge = { ref: '592860', measureId: 'm' };
+    const TOO_LARGE = 'Environment Agency rainfall response too large';
+
+    it('(aq) a gauge list one byte over its cap is refused, once', async () => {
+      mode = 'ea-rain-stations-oversize';
+      const error = await rejection(rain().getStations());
+      expect(error.message).toBe(TOO_LARGE);
+      expect(origin.hits).toBe(1);
+      expectCleanRender(error, TOO_LARGE);
+    });
+
+    it('(ar) the readings of a gauge one byte over their cap are refused, once', async () => {
+      mode = 'ea-rain-readings-oversize';
+      const error = await rejection(rain().getReadings(gauge));
+      expect(error.message).toBe(TOO_LARGE);
+      expect(origin.hits).toBe(1);
+      expectCleanRender(error, TOO_LARGE);
+    });
+
+    it('(as) neither request follows a 301', async () => {
+      mode = 'redirect';
+      const first = await rejection(rain().getStations());
+      const second = await rejection(rain().getReadings(gauge));
+      const text = 'Environment Agency rainfall returned status 301';
+      expect([first.message, second.message]).toEqual([text, text]);
+      expect(origin.hits).toBe(2);
+      expect(target.hits).toBe(0);
     });
   });
 });

@@ -30,7 +30,9 @@ import type { SmhiService } from '../services/smhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildSmhiSection } from './smhiSection.js';
 import type { MeteoSwissService } from '../services/meteoSwiss.js';
+import type { EaRainfallService } from '../services/eaRainfall.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
+import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
@@ -171,15 +173,16 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth to tenth, trailing: only the get_historical_weather dispatch passes
+  // Sixth to eleventh, trailing: only the get_historical_weather dispatch passes
   // them, so every other caller gets no storm-report, observed-days, Swedish or
-  // Swiss station section by construction (G93). The Nominatim service only answers
-  // the country for the Swedish and Swiss sections.
+  // Swiss station section and no English rain section by construction (G93). The
+  // Nominatim service only answers the country for the Swedish, Swiss and English sections.
   spcService?: SpcService,
   acisService?: AcisService,
   smhiService?: SmhiService,
   nominatimService?: NominatimService,
-  meteoSwissService?: MeteoSwissService
+  meteoSwissService?: MeteoSwissService,
+  eaRainfallService?: EaRainfallService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A date that no place can have costs no lookup and a geocoder failure cannot hide it:
   // these refusals (format, calendar, floor, order, future, span) run on the raw
@@ -301,6 +304,21 @@ export async function handleGetHistoricalWeather(
         prefs
       )
     : undefined;
+  // The English rain section (Environment Agency) starts beside them: never rejects, appended to
+  // a successful result only, and only for a range that includes today or yesterday. No
+  // eaRainfallService, no section.
+  const rainSection = eaRainfallService
+    ? buildEaRainSection(
+        eaRainfallService,
+        nominatimService,
+        latitude,
+        longitude,
+        resolved.country_code,
+        start_date.split('T')[0],
+        end_date.split('T')[0],
+        prefs
+      )
+    : Promise.resolve('');
   // Set by the archive answer of this call. The NOAA path leaves it unset: no Swiss section.
   let archiveElevationM: unknown;
 
@@ -857,10 +875,15 @@ export async function handleGetHistoricalWeather(
   if (swedish && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += swedish;
   }
-  // Last, and joined in the same way. The Swedish and Swiss boxes do not overlap.
+  // Joined in the same way. The Swedish and Swiss boxes do not overlap.
   const swiss = await swissText;
   if (swiss && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += swiss;
+  }
+  // Last, and joined in the same way. No place has this section and one of the others.
+  const rain = await rainSection;
+  if (rain && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += rain;
   }
   return result;
 }

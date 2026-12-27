@@ -1,0 +1,4 @@
+{"count":6,"first":"http://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?latitude=48.85&longitude=2.35&distance=3&format=json&page=1&size=2","last":"http://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?latitude=48.85&longitude=2.35&distance=3&format=json&page=3&size=2","prev":null,"next":"http://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?latitude=48.85&longitude=2.35&distance=3&format=json&page=2&size=2","api_version":"2.1.0","data":[
+{"code_station":"F700000102","libelle_station":"La Seine à Paris - Austerlitz - station limni - secours CT","libelle_cours_eau":"La Seine","longitude_station":2.365510635,"latitude_station":48.84468962},
+{"code_station":"F700000103","libelle_station":"La Seine à Paris - Austerlitz [>2006] - Station débitmétrique","libelle_cours_eau":"La Seine","longitude_station":2.365510635,"latitude_station":48.84468962}
+]}
