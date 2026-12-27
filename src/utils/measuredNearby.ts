@@ -398,7 +398,7 @@ export function formatMeasuredSection(
   const raw = facts.rawValues ? ' The values are raw and not checked.' : '';
   // By the printed millimetres, which stand in the line in every unit setting.
   const isZero = reading.precipitation !== undefined && displayValue(reading.precipitation.mm, 1) === 0;
-  const zero = isZero ? ': a precipitation of 0 at the station does not mean that it is dry there' : '';
+  const zero = isZero ? ': a precipitation of 0 at the station does not mean that it is dry at your point' : '';
   return [
     `## Measured nearby (${facts.name})`,
     lines.join('\n'),

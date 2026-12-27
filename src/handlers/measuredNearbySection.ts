@@ -151,7 +151,8 @@ export function startMeasuredNearby(
         if (chosen === null) return '';
         // 5. The country, a positive test. The resolver warns on a failed lookup itself.
         const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
-        if (!isCodeOfProvider(countryCode, provider)) return '';
+        // The lookup can end past the limit, before the timer has run (G293).
+        if (state.isOver() || !isCodeOfProvider(countryCode, provider)) return '';
         inHand = { provider, readings, latitude, longitude, elevationM, mainTemperatureC };
         return 'in hand';
       },

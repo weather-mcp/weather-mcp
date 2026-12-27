@@ -19,7 +19,8 @@
  *   which no station has a readable number, place and temperature slot. An empty answer is one of those:
  *   the request names every active station. Stations that all give no temperature are an honest `[]`.
  * - GeoSphere sends the unit beside each value. A unit that is not the known one drops that value (G242).
- * - A list with no active station is refused.
+ * - A station number that stands in more than one feature is left out: nothing says which one holds.
+ * - A list with no active station is refused, and so is one in which every number contradicts itself.
  */
 
 import { DateTime } from 'luxon';
@@ -112,8 +113,11 @@ export function parseGeosphereStations(body: unknown): StationInfo[] {
       ...(elevationM === undefined ? {} : { elevationM })
     });
   }
-  if (stations.length === 0) throw unusable();
-  return uniqueStations(stations);
+  // The test comes after the contradictions are out: a list with nothing left would be cached, and the request
+  // for the readings would name no station.
+  const unique = uniqueStations(stations);
+  if (unique.length === 0) throw unusable();
+  return unique;
 }
 
 /** The values of one parameter, aligned with the stamps. An array of another length throws. */
@@ -184,13 +188,19 @@ export function parseGeosphereRows(body: unknown): StationRow[] {
   }
 
   const rows: StationRow[] = [];
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
   let readable = 0;
   for (const feature of features) {
-    if (!isFields(feature) || !isFields(feature.properties) || !isFields(feature.geometry)) continue;
+    if (!isFields(feature) || !isFields(feature.properties)) continue;
     const { station, parameters } = feature.properties;
     const stationId = stationIdOf(station);
+    if (stationId === undefined) continue;
+    if (seen.has(stationId)) repeated.add(stationId);
+    seen.add(stationId);
+    if (!isFields(feature.geometry)) continue;
     const { type, coordinates } = feature.geometry;
-    if (stationId === undefined || type !== 'Point' || !Array.isArray(coordinates) || !isFields(parameters)) continue;
+    if (type !== 'Point' || !Array.isArray(coordinates) || !isFields(parameters)) continue;
     const [longitude, latitude] = coordinates as unknown[];
     if (!isPlausiblePosition(latitude, longitude)) continue;
     const series: SeriesSet = {};
@@ -201,5 +211,5 @@ export function parseGeosphereRows(body: unknown): StationRow[] {
     if (row !== undefined) rows.push(row);
   }
   if (readable === 0) throw unusable();
-  return rows;
+  return rows.filter((row) => !repeated.has(row.stationId));
 }

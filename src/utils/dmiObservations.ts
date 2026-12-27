@@ -18,7 +18,8 @@
  *   list with no current entry is refused.
  * - DMI sends no units and no quality flag. The units are those of its own documentation: °C, %, m/s,
  *   degrees and mm.
- * - The station's newest temperature decides, and the other values count only at the same time. An
+ * - The station's newest temperature decides, and the other values count only at the same time
+ *   and place. An
  *   hourly amount stands on the full hour, so it keeps its own time. A negative amount is no reading (DMI
  *   is believed to write a trace as -0.1): the line is left out, and 0 is never printed for it.
  */
@@ -29,6 +30,7 @@ import {
   MEASURED_ELEVATION_RANGE_M,
   MEASURED_RANGES,
   isPlausiblePosition,
+  isSameSite,
   measuredBox,
   uniqueStations,
   valueInRange,
@@ -131,8 +133,11 @@ function rowOf(stationId: string, station: Station): StationRow | undefined {
   const temperature = newest(station.get('temp_dry'), () => true);
   const temperatureC = valueInRange(temperature?.value, MEASURED_RANGES.temperature);
   if (temperature === undefined || temperatureC === undefined) return undefined;
+  // One number can stand at two places, so a value from another place than the temperature is not used.
+  const here = (parameter: string): Value[] | undefined =>
+    station.get(parameter)?.filter((entry) => isSameSite(entry, temperature));
   const sameTime = (parameter: string): number | undefined =>
-    station.get(parameter)?.find((entry) => entry.timeMs === temperature.timeMs)?.value;
+    here(parameter)?.find((entry) => entry.timeMs === temperature.timeMs)?.value;
 
   const row: StationRow = {
     stationId,
@@ -151,7 +156,7 @@ function rowOf(stationId: string, station: Station): StationRow | undefined {
   if (gustKmh !== undefined) row.gustKmh = gustKmh;
 
   const hour = newest(
-    station.get('precip_past1h'),
+    here('precip_past1h'),
     (mm) => valueInRange(mm, MEASURED_RANGES.precipitation) !== undefined
   );
   if (hour !== undefined) row.precipitation = { mm: hour.value, periodMinutes: 60, endMs: hour.timeMs };
@@ -222,6 +227,8 @@ export function parseDmiStations(body: unknown): StationInfo[] {
     const station = currentStation(feature);
     if (station !== undefined) stations.push(station);
   }
-  if (stations.length === 0) throw new Error(DMI_STATIONS_UNUSABLE_MESSAGE);
-  return uniqueStations(stations);
+  // The test comes after the contradictions are out: a list with nothing left is not cached as an empty one.
+  const unique = uniqueStations(stations);
+  if (unique.length === 0) throw new Error(DMI_STATIONS_UNUSABLE_MESSAGE);
+  return unique;
 }

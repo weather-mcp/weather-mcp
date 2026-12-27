@@ -3448,7 +3448,7 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Wind:** 3 km/h from the ENE (10-minute average), gusting to 11 km/h
 - **Precipitation, 10 minutes to 05:30:** 0.0 mm
 
-*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry there.*
+*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*
 
 *Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*
 ```

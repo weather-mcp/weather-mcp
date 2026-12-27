@@ -4,6 +4,7 @@ import type { MeasuredProvider, StationInfo, StationReading } from '../../src/ty
 import { calculateDistance } from '../../src/utils/distance.js';
 import {
   MEASURED_SECTION_WAIT_MS,
+  MEASURED_SITE_TOLERANCE_KM,
   MEASURED_TEMPERATURE_DIFFERENCE_C,
   formatMeasuredSection,
   isCodeOfProvider,
@@ -242,6 +243,7 @@ describe('what the parsers share', () => {
   });
 
   it('accepts a listed station within 1 km of its row and refuses one that moved', () => {
+    expect(MEASURED_SITE_TOLERANCE_KM).toBe(1);
     const row = { latitude: 64, longitude: -51 };
     expect(isSameSite(row, { latitude: 64 + 0.99 / 111.195, longitude: -51 })).toBe(true);
     expect(isSameSite(row, { latitude: 64 + 1.1 / 111.195, longitude: -51 })).toBe(false);
@@ -431,7 +433,7 @@ describe('formatMeasuredSection', () => {
         '- **Wind:** 2 km/h from the ENE (10-minute average), gusting to 12 km/h',
         '- **Precipitation, 10 minutes to 3:00 AM:** 0.0 mm',
         '',
-        "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry there.*",
+        "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*",
         '',
         '*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
       ].join('\n')
@@ -484,7 +486,7 @@ describe('formatMeasuredSection', () => {
   });
 
   it('says that a 0 is the amount at the station, and only when a 0 is printed', () => {
-    const clause = 'a precipitation of 0 at the station does not mean that it is dry there';
+    const clause = 'a precipitation of 0 at the station does not mean that it is dry at your point';
     const amount = (mm: number, periodMinutes: 10 | 60): StationReading =>
       station({ precipitation: { mm, periodMinutes, endMs: REPORT } });
     for (const period of [10, 60] as const) {

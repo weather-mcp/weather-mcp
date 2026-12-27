@@ -312,6 +312,22 @@ describe('the wait', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [5_999, 'in hand', 0],
+    [6_000, 'over', 1]
+  ])('a lookup that ends after %i ms, with no timer run: %s (G293)', async (tookMs, expected, lines) => {
+    let clock = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const nominatim = nominatimWithMock(async () => {
+      clock += tookMs;
+      return 'at';
+    });
+    const inHand = await build(sourcesWith(async () => [KALS]), nominatim, HEILIGENBLUT);
+    expect(inHand === null ? 'over' : 'in hand').toBe(expected);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(own(info)).toHaveLength(lines);
+  });
+
   it('an answer that lands past the end, before the timer ran, starts no lookup (G293)', async () => {
     let clock = 1_000;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);

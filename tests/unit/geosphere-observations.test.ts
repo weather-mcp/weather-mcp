@@ -182,6 +182,31 @@ describe('parseGeosphereRows', () => {
     expect(joined(body).has('11200')).toBe(false);
   });
 
+  it('leaves out a number with two features, in either order, and keeps the others', () => {
+    const body = readingsBody();
+    const others = joined().size - 1;
+    const kals = body.features.find((f) => f.properties.station === '11200') as Feature;
+    const second = (change: (feature: Feature) => void): Feature => {
+      const copy = structuredClone(kals);
+      change(copy);
+      return copy;
+    };
+    const twins = [
+      second((f) => { f.properties.parameters.TL.data[4] = 12; }),
+      second((f) => { f.properties.parameters.TL.data.fill(null); }),
+      second((f) => { f.geometry = null; })
+    ];
+    for (const twin of twins) {
+      for (const features of [[twin, ...body.features], [...body.features, twin]]) {
+        const readings = joined({ ...body, features });
+        expect(readings.has('11200')).toBe(false);
+        expect(readings.size).toBe(others);
+      }
+    }
+    // An honest answer still: nothing left is no reason to refuse it.
+    expect(parseGeosphereRows({ ...body, features: [kals, twins[0]] })).toEqual([]);
+  });
+
   it('gives [] when no station has a temperature', () => {
     const body = readingsBody();
     for (const f of body.features) f.properties.parameters.TL.data.fill(null);
@@ -199,7 +224,9 @@ describe('parseGeosphereRows', () => {
   };
   const stationsOf = (n: number): Readings => {
     const body = readingsBody();
-    return { ...body, features: Array.from({ length: n }, () => body.features[0]) };
+    const [first] = body.features;
+    const numbered = (i: number): Feature => ({ ...first, properties: { ...first.properties, station: String(i) } });
+    return { ...body, features: Array.from({ length: n }, (_, i) => numbered(i)) };
   };
 
   it('takes 48 stamps and 500 stations', () => {
@@ -322,7 +349,13 @@ describeGarnishRead(mockGet, mockCreate, {
   maxBytes: 1_048_576,
   timeoutMs: 30_000,
   accept: 'application/json',
-  unusable: [['a list with no station', () => ({ stations: [] })]],
+  unusable: [
+    ['a list with no station', () => ({ stations: [] })],
+    ['a list whose one station contradicts itself', () => {
+      const [first] = listBody().stations;
+      return { stations: [{ ...first, is_active: true }, { ...first, is_active: true, altitude: 12 }] };
+    }]
+  ],
   secrets: SECRETS
 });
 

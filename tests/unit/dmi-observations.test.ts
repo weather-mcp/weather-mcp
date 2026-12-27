@@ -134,6 +134,34 @@ describe('parseDmiRows', () => {
     expect(Object.keys(row).sort()).toEqual(['latitude', 'longitude', 'observedAtMs', 'stationId', 'temperatureC']);
   });
 
+  it('uses no value that the same number sent from another place', () => {
+    // Nuuk's own older place in the list, 2.1 km away.
+    const elsewhere = (feature: Feature): Feature => ({
+      ...feature,
+      geometry: { type: 'Point', coordinates: [-51.75, 64.1667] }
+    });
+    const moved = load('nuuk').features.map((f) =>
+      ['humidity', 'precip_past1h'].includes(String(f.properties.parameterId)) ? elsewhere(f) : f
+    );
+    const [reading] = joinStations(parseDmiRows(page(moved)), STATIONS, NOW);
+    expect(reading).toMatchObject({ stationId: '04250', temperatureC: -6.48, windKmh: 8.11 * 3.6 });
+    expect(reading).not.toHaveProperty('humidityPct');
+    expect(reading).not.toHaveProperty('precipitation');
+
+    // One from elsewhere hides none from here, although it is first or newer.
+    const older = '2026-12-27T01:00:00Z';
+    const [row] = parseDmiRows(
+      page([
+        observation('temp_dry', -5),
+        elsewhere(observation('humidity', 99)),
+        observation('humidity', 60),
+        elsewhere(observation('precip_past1h', 9)),
+        observation('precip_past1h', 0.4, older)
+      ])
+    );
+    expect(row).toMatchObject({ humidityPct: 60, precipitation: { mm: 0.4, periodMinutes: 60, endMs: Date.parse(older) } });
+  });
+
   it('gives no row for a newest temperature that is out of range', () => {
     const older = observation('temp_dry', -5, '2026-12-27T01:50:00Z');
     expect(parseDmiRows(page([observation('temp_dry', -99.9), older]))).toEqual([]);
@@ -281,7 +309,13 @@ describeGarnishRead(mockGet, mockCreate, {
   client: 1,
   maxBytes: 8_388_608,
   accept: 'application/json',
-  unusable: [['a cut list', () => ({ ...load('stations'), numberReturned: 1_220 })]],
+  unusable: [
+    ['a cut list', () => ({ ...load('stations'), numberReturned: 1_220 })],
+    ['a list whose one station contradicts itself', () => {
+      const current = load('stations').features.filter((f) => f.properties.stationId === '04250').slice(-1)[0];
+      return page([current, { ...current, properties: { ...current.properties, stationHeight: 12 } }]);
+    }]
+  ],
   secrets: SECRETS
 });
 
