@@ -58,6 +58,8 @@ export interface GarnishJsonReaderConfig<T> {
   maxBytes: number;
   /** The `Accept` header. Default `application/json`. */
   accept?: string;
+  /** Set for a source that limits its requests: the HTTP seam then never sends one of them twice. */
+  repeatOnReset?: false;
   /** Passed to `mapRequestFailure` unchanged. */
   messages: FixedFailureTexts;
   /** The thrown text for a 200 answer the parser refuses. */
@@ -95,6 +97,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     maxRedirects: 0,
     maxContentLength: config.maxBytes,
     maxBodyLength: config.maxBytes,
+    ...(config.repeatOnReset === false ? { repeatOnReset: false } : {}),
     adapter: withRequestDeadline()
   });
 

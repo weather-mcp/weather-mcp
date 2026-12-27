@@ -137,6 +137,11 @@ describe('createGarnishJsonReader', () => {
       expect(cfg.headers.Accept).toBe('application/geo+json');
     });
 
+    it('repeatOnReset: false reaches the client of a source that limits its requests', () => {
+      build({ repeatOnReset: false });
+      expect((mockCreate.mock.calls[0]?.[0] as { repeatOnReset?: boolean }).repeatOnReset).toBe(false);
+    });
+
     it('GETs baseUrl + path with params only', async () => {
       mockGet.mockResolvedValue({ data: BODY, status: 200 });
       await build().get();

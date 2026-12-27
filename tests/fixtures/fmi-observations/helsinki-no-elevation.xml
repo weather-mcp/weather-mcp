@@ -1,0 +1,423 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wfs:FeatureCollection
+  timeStamp="2026-12-27T02:05:12Z"
+  numberMatched="1"
+  numberReturned="1"
+  xmlns:wfs="http://www.opengis.net/wfs/2.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:om="http://www.opengis.net/om/2.0"
+  xmlns:ompr="http://inspire.ec.europa.eu/schemas/ompr/3.0"
+  xmlns:omso="http://inspire.ec.europa.eu/schemas/omso/3.0"
+  xmlns:gml="http://www.opengis.net/gml/3.2"
+  xmlns:gmd="http://www.isotc211.org/2005/gmd"
+  xmlns:gco="http://www.isotc211.org/2005/gco"
+  xmlns:swe="http://www.opengis.net/swe/2.0"
+  xmlns:gmlcov="http://www.opengis.net/gmlcov/1.0"
+  xmlns:sam="http://www.opengis.net/sampling/2.0"
+  xmlns:sams="http://www.opengis.net/samplingSpatial/2.0"
+  xmlns:target="http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1"
+  xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd
+  http://www.opengis.net/gmlcov/1.0 http://schemas.opengis.net/gmlcov/1.0/gmlcovAll.xsd
+  http://www.opengis.net/sampling/2.0 http://schemas.opengis.net/sampling/2.0/samplingFeature.xsd
+  http://www.opengis.net/samplingSpatial/2.0 http://schemas.opengis.net/samplingSpatial/2.0/spatialSamplingFeature.xsd
+  http://www.opengis.net/swe/2.0 http://schemas.opengis.net/sweCommon/2.0/swe.xsd
+  http://inspire.ec.europa.eu/schemas/ompr/3.0 https://inspire.ec.europa.eu/schemas/ompr/3.0/Processes.xsd
+  http://inspire.ec.europa.eu/schemas/omso/3.0 https://inspire.ec.europa.eu/schemas/omso/3.0/SpecialisedObservations.xsd
+  http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1 https://xml.fmi.fi/schema/om/atmosphericfeatures/1.1/atmosphericfeatures.xsd">
+
+  <wfs:member>
+    <omso:GridSeriesObservation gml:id="WFS-PT3xi3MZ.m1vNMFy3vwLN5351eqJTowroWbbpdOt.Lnl5dsPTTv3c3Trvlw9NGXk6dbeuzpp4b9O7pj39svLDnywtLFlz6d1TTty2qv4Vjt3_kNbFv67smndnhb_GAzMzMzMzMcIAMzMzMzPzTUCwBygVATkAxsfLnWpFoU47p00ZNXDOy7slTTty2qv4VjtsqnM7Xl899_LJU6NeXz338sl_f2y8u_LT0w4tmWJmbMPTLz6RMzZvx4dmWtTNpvxpK7r0zOGttw.Imnn0w7seWlauhAaW3D4i8N.PRznBjmb23L0y76GHlh25emXlzrG6MttYnLRWh3532LDbp3Vod899iw26d1aHfJfYsNundWRyvsdDW26efPTuz1MvjpWNOwzm1u67Z.an0w9NO_dznCa3Hrh2aenmTuzb4mtz6YemnfuqeeGWtDfwy7smHphbnPpv5ZcnHrl5eb.nJW6Fm26XTrfi55eXbD00793N0675cPTRl5OnW3rs6aeG_Tu6Y9_bLyw58rQ6aduWn0y8Jmh007ctrfuy1jVakMA">
+
+                 <om:phenomenonTime>
+        <gml:TimePeriod gml:id="time1-1-1">
+          <gml:beginPosition>2026-12-27T01:25:11Z</gml:beginPosition>
+          <gml:endPosition>2026-12-27T02:05:00Z</gml:endPosition>
+        </gml:TimePeriod>
+      </om:phenomenonTime>
+      <om:resultTime>
+        <gml:TimeInstant gml:id="time2-1-1">
+          <gml:timePosition>2026-12-27T02:05:00Z</gml:timePosition>
+        </gml:TimeInstant>
+      </om:resultTime>
+
+     <om:procedure xlink:href="http://xml.fmi.fi/inspire/process/opendata"/>
+                 <om:parameter>
+                <om:NamedValue>
+                    <om:name xlink:href="https://inspire.ec.europa.eu/codeList/ProcessParameterValue/value/groundObservation/observationIntent"/>
+                    <om:value>
+			atmosphere
+                    </om:value>
+                </om:NamedValue>
+            </om:parameter>
+
+     <om:observedProperty  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=t2m,rh,ws_10min,wg_10min,wd_10min,r_1h&amp;language=eng"/>
+     	<om:featureOfInterest>
+        <sams:SF_SpatialSamplingFeature gml:id="sampling-feature-1-1-fmisid">
+
+          <sam:sampledFeature>
+		<target:LocationCollection gml:id="sampled-target-1-1">
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-100968-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">100968</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Helsinki-Vantaa lentoasema</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-16000063</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2974</gml:name>
+			<target:representativePoint xlink:href="#point-100968"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Vantaa</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-100971-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">100971</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Helsinki Kaisaniemi</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-16000150</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2978</gml:name>
+			<target:representativePoint xlink:href="#point-100971"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Helsinki</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-100996-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">100996</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Helsinki Harmaja</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-16000153</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2795</gml:name>
+			<target:representativePoint xlink:href="#point-100996"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Helsinki</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-101004-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">101004</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Helsinki Kumpula</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-16000138</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2998</gml:name>
+			<target:representativePoint xlink:href="#point-101004"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Helsinki</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-105392-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">105392</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Sipoo Itätoukki</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-105392</gml:name>
+			
+			<target:representativePoint xlink:href="#point-105392"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Sipoo</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-852678-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">852678</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Espoo Nuuksio</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-852678</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2986</gml:name>
+			<target:representativePoint xlink:href="#point-852678"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Espoo</target:region>	   			
+			
+		    </target:Location></target:member>
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-874863-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">874863</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Espoo Tapiola</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-874863</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2985</gml:name>
+			<target:representativePoint xlink:href="#point-874863"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Espoo</target:region>	   			
+			
+		    </target:Location></target:member>
+		</target:LocationCollection>
+ 	   </sam:sampledFeature>
+          <sams:shape>
+            <gml:MultiPoint gml:id="mp-1-1-fmisid">
+              <gml:pointMember>
+              <gml:Point gml:id="point-100968" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki-Vantaa lentoasema</gml:name>
+                <gml:pos>60.32937 24.97274 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100971" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Kaisaniemi</gml:name>
+                <gml:pos>60.17523 24.94459 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100996" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Harmaja</gml:name>
+                <gml:pos>60.10512 24.97539 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101004" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Kumpula</gml:name>
+                <gml:pos>60.20307 24.96131 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-105392" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sipoo Itätoukki</gml:name>
+                <gml:pos>60.10121 25.19439 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-852678" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Espoo Nuuksio</gml:name>
+                <gml:pos>60.29128 24.56782 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-874863" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Espoo Tapiola</gml:name>
+                <gml:pos>60.17797 24.78743 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+	    </gml:MultiPoint>
+          </sams:shape>
+        </sams:SF_SpatialSamplingFeature>
+      </om:featureOfInterest>
+
+           <om:result>
+        <gmlcov:MultiPointCoverage gml:id="mpcv1-1-1">
+          <gml:domainSet>
+            <gmlcov:SimpleMultiPoint gml:id="mp1-1-1" srsName="http://xml.fmi.fi/gml/crs/compoundCRS.php?crs=4258&amp;time=unixtime" srsDimension="3">
+              <gmlcov:positions>
+                60.32937 24.97274  1798335000
+                60.32937 24.97274  1798335600
+                60.32937 24.97274  1798336200
+                60.32937 24.97274  1798336800
+                60.17523 24.94459  1798335000
+                60.17523 24.94459  1798335600
+                60.17523 24.94459  1798336200
+                60.17523 24.94459  1798336800
+                60.10512 24.97539  1798334760
+                60.10512 24.97539  1798334820
+                60.10512 24.97539  1798334880
+                60.10512 24.97539  1798334940
+                60.10512 24.97539  1798335000
+                60.10512 24.97539  1798335060
+                60.10512 24.97539  1798335120
+                60.10512 24.97539  1798335180
+                60.10512 24.97539  1798335240
+                60.10512 24.97539  1798335300
+                60.10512 24.97539  1798335360
+                60.10512 24.97539  1798335420
+                60.10512 24.97539  1798335480
+                60.10512 24.97539  1798335540
+                60.10512 24.97539  1798335600
+                60.10512 24.97539  1798335660
+                60.10512 24.97539  1798335720
+                60.10512 24.97539  1798335780
+                60.10512 24.97539  1798335840
+                60.10512 24.97539  1798335900
+                60.10512 24.97539  1798335960
+                60.10512 24.97539  1798336020
+                60.10512 24.97539  1798336080
+                60.10512 24.97539  1798336140
+                60.10512 24.97539  1798336200
+                60.10512 24.97539  1798336260
+                60.10512 24.97539  1798336320
+                60.10512 24.97539  1798336380
+                60.10512 24.97539  1798336440
+                60.10512 24.97539  1798336500
+                60.10512 24.97539  1798336560
+                60.10512 24.97539  1798336620
+                60.10512 24.97539  1798336680
+                60.10512 24.97539  1798336740
+                60.10512 24.97539  1798336800
+                60.10512 24.97539  1798336860
+                60.10512 24.97539  1798336920
+                60.10512 24.97539  1798336980
+                60.20307 24.96131  1798335000
+                60.20307 24.96131  1798335600
+                60.20307 24.96131  1798336200
+                60.20307 24.96131  1798336800
+                60.10121 25.19439  1798334760
+                60.10121 25.19439  1798334820
+                60.10121 25.19439  1798334880
+                60.10121 25.19439  1798334940
+                60.10121 25.19439  1798335000
+                60.10121 25.19439  1798335060
+                60.10121 25.19439  1798335120
+                60.10121 25.19439  1798335180
+                60.10121 25.19439  1798335240
+                60.10121 25.19439  1798335300
+                60.10121 25.19439  1798335360
+                60.10121 25.19439  1798335420
+                60.10121 25.19439  1798335480
+                60.10121 25.19439  1798335540
+                60.10121 25.19439  1798335600
+                60.10121 25.19439  1798335660
+                60.10121 25.19439  1798335720
+                60.10121 25.19439  1798335780
+                60.10121 25.19439  1798335840
+                60.10121 25.19439  1798335900
+                60.10121 25.19439  1798335960
+                60.10121 25.19439  1798336020
+                60.10121 25.19439  1798336080
+                60.10121 25.19439  1798336140
+                60.10121 25.19439  1798336200
+                60.10121 25.19439  1798336260
+                60.10121 25.19439  1798336320
+                60.10121 25.19439  1798336380
+                60.10121 25.19439  1798336440
+                60.10121 25.19439  1798336500
+                60.10121 25.19439  1798336560
+                60.10121 25.19439  1798336620
+                60.10121 25.19439  1798336680
+                60.10121 25.19439  1798336740
+                60.10121 25.19439  1798336800
+                60.10121 25.19439  1798336860
+                60.10121 25.19439  1798336920
+                60.10121 25.19439  1798336980
+                60.29128 24.56782  1798335000
+                60.29128 24.56782  1798335600
+                60.29128 24.56782  1798336200
+                60.29128 24.56782  1798336800
+                60.17797 24.78743  1798335000
+                60.17797 24.78743  1798335600
+                60.17797 24.78743  1798336200
+                60.17797 24.78743  1798336800
+                </gmlcov:positions>
+            </gmlcov:SimpleMultiPoint>
+          </gml:domainSet>
+          <gml:rangeSet>
+            <gml:DataBlock>
+              <gml:rangeParameters/>
+              <gml:doubleOrNilReasonTupleList>
+                6.0 98.0 7.0 10.5 205.0 NaN 
+                6.2 98.0 7.5 10.8 208.0 NaN 
+                6.5 96.0 8.4 12.4 213.0 NaN 
+                6.2 98.0 7.0 10.0 206.0 0.2 
+                6.1 96.0 6.7 11.5 215.0 NaN 
+                6.0 97.0 6.4 11.5 215.0 NaN 
+                5.9 97.0 6.2 10.3 210.0 NaN 
+                5.9 98.0 6.8 12.0 206.0 0.1 
+                NaN NaN 13.3 15.7 203.0 NaN 
+                NaN NaN 13.4 15.7 203.0 NaN 
+                NaN NaN 13.4 15.7 202.0 NaN 
+                NaN NaN 13.2 15.7 202.0 NaN 
+                5.7 97.0 13.1 15.7 202.0 NaN 
+                NaN NaN 13.2 15.7 202.0 NaN 
+                NaN NaN 13.1 15.7 202.0 NaN 
+                NaN NaN 13.0 15.4 203.0 NaN 
+                NaN NaN 12.9 15.4 203.0 NaN 
+                NaN NaN 12.8 15.4 204.0 NaN 
+                NaN NaN 12.7 14.7 204.0 NaN 
+                NaN NaN 12.4 14.7 205.0 NaN 
+                NaN NaN 12.3 14.7 205.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                5.7 98.0 12.4 15.6 205.0 NaN 
+                NaN NaN 12.4 15.6 206.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                NaN NaN 12.4 15.6 205.0 NaN 
+                NaN NaN 12.6 15.6 205.0 NaN 
+                NaN NaN 12.7 15.6 204.0 NaN 
+                NaN NaN 12.6 15.7 204.0 NaN 
+                5.7 97.0 12.7 15.7 204.0 NaN 
+                NaN NaN 12.7 15.7 204.0 NaN 
+                NaN NaN 12.7 15.7 204.0 NaN 
+                NaN NaN 12.7 15.7 204.0 NaN 
+                NaN NaN 12.7 15.7 204.0 NaN 
+                NaN NaN 12.8 15.7 204.0 NaN 
+                NaN NaN 12.8 15.7 204.0 NaN 
+                NaN NaN 12.8 15.7 204.0 NaN 
+                NaN NaN 12.8 15.7 204.0 NaN 
+                NaN NaN 12.8 15.6 204.0 NaN 
+                5.7 97.0 12.6 15.0 204.0 NaN 
+                NaN NaN 12.6 15.0 204.0 NaN 
+                NaN NaN 12.6 15.0 204.0 NaN 
+                NaN NaN 12.5 15.0 203.0 NaN 
+                5.9 98.0 7.6 12.6 217.0 NaN 
+                5.8 98.0 8.0 12.9 218.0 NaN 
+                5.7 99.0 9.5 14.6 211.0 NaN 
+                5.8 99.0 7.2 11.9 215.0 0.2 
+                NaN NaN 13.8 16.1 204.0 NaN 
+                NaN NaN 13.8 16.1 204.0 NaN 
+                NaN NaN 13.7 15.7 204.0 NaN 
+                NaN NaN 13.7 16.2 204.0 NaN 
+                5.6 99.0 13.8 16.3 204.0 NaN 
+                NaN NaN 13.9 16.3 203.0 NaN 
+                NaN NaN 13.9 16.3 203.0 NaN 
+                NaN NaN 13.8 16.3 203.0 NaN 
+                NaN NaN 13.8 16.3 202.0 NaN 
+                NaN NaN 13.8 16.3 202.0 NaN 
+                NaN NaN 13.9 16.3 202.0 NaN 
+                NaN NaN 14.0 16.3 201.0 NaN 
+                NaN NaN 14.1 16.3 201.0 NaN 
+                NaN NaN 14.0 16.3 200.0 NaN 
+                5.5 99.0 14.0 16.0 200.0 NaN 
+                NaN NaN 14.0 15.9 199.0 NaN 
+                NaN NaN 13.9 15.9 199.0 NaN 
+                NaN NaN 14.1 15.9 198.0 NaN 
+                NaN NaN 14.1 15.9 198.0 NaN 
+                NaN NaN 14.1 15.9 198.0 NaN 
+                NaN NaN 14.2 17.2 198.0 NaN 
+                NaN NaN 14.3 17.2 198.0 NaN 
+                NaN NaN 14.2 17.2 198.0 NaN 
+                NaN NaN 14.3 17.2 198.0 NaN 
+                5.6 99.0 14.3 17.2 198.0 NaN 
+                NaN NaN 14.2 17.2 198.0 NaN 
+                NaN NaN 14.1 17.2 198.0 NaN 
+                NaN NaN 14.0 17.2 198.0 NaN 
+                NaN NaN 14.0 17.2 198.0 NaN 
+                NaN NaN 13.9 17.2 198.0 NaN 
+                NaN NaN 13.7 16.0 198.0 NaN 
+                NaN NaN 13.5 15.8 199.0 NaN 
+                NaN NaN 13.4 15.7 199.0 NaN 
+                NaN NaN 13.3 15.7 199.0 NaN 
+                5.5 99.0 13.2 15.7 199.0 NaN 
+                NaN NaN 13.2 15.7 199.0 NaN 
+                NaN NaN 13.2 15.0 199.0 NaN 
+                NaN NaN 13.2 15.0 199.0 NaN 
+                5.8 100.0 4.6 10.0 193.0 NaN 
+                5.8 100.0 5.9 10.7 196.0 NaN 
+                5.7 100.0 5.0 10.6 196.0 NaN 
+                5.6 100.0 6.2 13.2 193.0 0.1 
+                6.1 100.0 8.4 12.3 203.0 NaN 
+                6.0 100.0 10.0 15.2 202.0 NaN 
+                5.9 99.0 9.4 13.5 201.0 NaN 
+                5.9 99.0 9.1 13.5 202.0 0.1 
+                </gml:doubleOrNilReasonTupleList>
+            </gml:DataBlock>
+          </gml:rangeSet>
+          <gml:coverageFunction>
+            <gml:CoverageMappingRule>
+              <gml:ruleDefinition>Linear</gml:ruleDefinition>
+            </gml:CoverageMappingRule>
+          </gml:coverageFunction>
+          <gmlcov:rangeType>
+            <swe:DataRecord>
+              <swe:field name="t2m"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=t2m&amp;language=eng"/>
+              <swe:field name="rh"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=rh&amp;language=eng"/>
+              <swe:field name="ws_10min"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=ws_10min&amp;language=eng"/>
+              <swe:field name="wg_10min"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=wg_10min&amp;language=eng"/>
+              <swe:field name="wd_10min"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=wd_10min&amp;language=eng"/>
+              <swe:field name="r_1h"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=r_1h&amp;language=eng"/>
+              </swe:DataRecord>
+          </gmlcov:rangeType>
+        </gmlcov:MultiPointCoverage>
+      </om:result>
+
+    </omso:GridSeriesObservation>
+  </wfs:member>
+</wfs:FeatureCollection>

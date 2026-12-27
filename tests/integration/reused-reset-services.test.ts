@@ -8,6 +8,7 @@ import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeoMetService } from '../../src/services/geomet.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -17,6 +18,7 @@ import { clearProxyEnv } from '../helpers/sourceProbeEnv.js';
 import { startSourceProbeServer } from '../helpers/sourceProbeServer.js';
 
 const TORONTO = readFileSync(new URL('../fixtures/eccc-swob/toronto.json', import.meta.url), 'utf8');
+const ENONTEKIO = readFileSync(new URL('../fixtures/fmi-observations/enontekio.xml', import.meta.url), 'utf8');
 
 let restoreEnv: () => void;
 let warn: ReturnType<typeof vi.spyOn>;
@@ -74,6 +76,25 @@ describe('SWOB, a source with no retry', () => {
   it('fails when the repeat is closed too, and is never an empty list', async () => {
     const { origin, requests } = await primedServer(destroy, destroy);
     await expect(read(origin)).rejects.toThrow('Unable to connect to the ECCC station readings API');
+    expect(requests).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Finnish station readings, a source with no retry', () => {
+  const read = (baseUrl: string) => new FmiObservationsService({ baseUrl }).getReadingsNear(69.05, 20.79);
+
+  it('gives its readings, with no warning in the log', async () => {
+    const { origin, requests } = await primedServer(destroy, answer(ENONTEKIO));
+    expect(await read(origin)).toHaveLength(3);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toBe(requests[0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fails when the repeat is closed too, and is never an empty list', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(origin)).rejects.toThrow('Unable to connect to the Finnish station readings service');
     expect(requests).toHaveLength(2);
     expect(warn).toHaveBeenCalledTimes(1);
   });

@@ -22,6 +22,7 @@ import { AvalancheForecastService } from '../../src/services/avalancheForecast.j
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
+import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
@@ -201,6 +202,13 @@ const SITES: Site[] = [
     make: () => new EcccSwobService(),
     call: s => (s as EcccSwobService).getReadingsNear(51.18, -115.57),
     body: () => json('eccc-swob/banff.json')
+  },
+  {
+    name: 'fmi getReadingsNear',
+    message: 'Finnish station readings request timed out',
+    make: () => new FmiObservationsService(),
+    call: s => (s as FmiObservationsService).getReadingsNear(69.05, 20.79),
+    body: () => text('fmi-observations/enontekio.xml')
   },
   {
     name: 'metalerts getWarnings',
