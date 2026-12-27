@@ -2497,13 +2497,22 @@ answer) is garnish. It never fails the call and never makes it an error result, 
 retried. It needs two requests, one after the other: the stations near the place, then their readings.
 **The section is omitted silently** when:
 
-- either request fails, takes longer than its limit of 6 seconds or less, or returns an answer that is too
-  large or is not usable. A list of stations that is not complete is not usable, because it cannot show
+- either request fails, takes longer than its limit of 30 seconds (`API_TIMEOUT_MS` when that is lower), or
+  returns an answer that is too large or is not usable. A list of stations that is not complete is not usable, because it cannot show
   which station is the nearest. A part of the readings is usable, because the newest come first;
 - the country lookup fails. Raw coordinates need this lookup, before anything is sent to Hub'Eau; a saved
   place or a `city_name` normally carries its country already;
-- the section is not ready within 8 seconds. It runs beside the model request, so this is a limit on the
-  section, not time added to every call.
+- the section is not ready within 6 seconds, both requests and the country lookup included. It runs beside
+  the model request;
+- Hub'Eau is resting. After three failed requests in a row, of either kind and for any place, the server sends
+  Hub'Eau nothing for a minute or more, and then tries one request.
+
+**When a call waits.** When Hub'Eau is fast, or both answers are cached, the section adds little or nothing to a
+call. Hub'Eau can also need 5 to 20 seconds for one request, as in the night of 27 December 2026. In such an hour
+the first call at a place can take 6 seconds and have no section. The requests go on after the answer: the
+stations, and then the readings. A call at the same place about half a minute later normally has the section, and
+does not wait. The stations are kept for 24 hours and the readings for 10 minutes, so after 10 minutes a call can wait
+again. While Hub'Eau is resting, a call does not wait for it.
 
 For a place in another country, no request to Hub'Eau is made and there is no section.
 
@@ -2517,17 +2526,20 @@ These lines in the section are normal output, not failures:
 - `no current reading` — the station sent this quantity in the last 6 hours, but its newest value cannot be
   used: there is no number, its time cannot be read or is in the future, or two values have the same time.
 - `not shown, because the publisher marks this reading as doubtful, estimated or out of the sensor's range` —
-  the newest value is withheld, and no older value is put in its place.
+  the newest value is withheld, and no older value is put in its place. A station with no other value to show is
+  passed over, with no line.
 - `stale, older than 3 hours` — the reading is shown with its age.
 
 A quantity that the station did not send in the last 6 hours has no line.
 
 Each failed request is logged once to stderr as `Hub'Eau request failed`, with the status and error code
 only. A failure the client did not log is logged once as `French river gauge section omitted`, with the
-error class and code. An expired 8-second wait is logged as one info line, `French river gauge section
+error class and code. An expired 6-second wait is logged as one info line, `French river gauge section
 omitted: wait expired`. None of these lines carries a coordinate, a station name or a station code. A failed
-answer is not cached, so the next call asks again. A request still running when the wait expires can finish,
-and a successful answer is cached for the next call; no new request starts after the wait. See
+answer is not cached, so the next call asks again, unless Hub'Eau is resting: that is one more line,
+`Optional source resting after repeated failures`. A request still running when the wait expires can finish,
+and a successful answer is cached for the next call. After the wait the server starts one new request at most:
+the readings of the stations it has asked for. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

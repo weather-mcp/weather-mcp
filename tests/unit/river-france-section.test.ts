@@ -40,7 +40,7 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { PegelonlineService } from '../../src/services/pegelonline.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import { separateLines } from '../../src/utils/answerLines.js';
-import { parseHubeauReadings, parseHubeauStations, type HubeauReadings, type HubeauStation } from '../../src/utils/hubeauGauges.js';
+import { parseHubeauReadings, parseHubeauStations, hubeauPoint, nearestStationCodes, type HubeauReadings, type HubeauStation } from '../../src/utils/hubeauGauges.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 import type { PegelStation } from '../../src/utils/pegelGauges.js';
@@ -139,8 +139,8 @@ describe('buildFrenchGaugeSection', () => {
     expect(gauges.getStationsNear.mock.calls).toEqual([[...PARIS]]);
     const [lat, lon, codes] = gauges.getLatestReadings.mock.calls[0]!;
     expect([lat, lon]).toEqual([...PARIS]);
-    expect(codes).toHaveLength(40);
-    expect(codes.slice(0, 2)).toEqual(['F700000102', 'F700000103']);
+    expect(codes).toEqual(nearestStationCodes(PARIS_STATIONS, hubeauPoint(...PARIS)));
+    expect(new Set(codes).size).toBe(40);
 
     const imperial = PARIS_SECTION
       .replace('1.02 m on', '3.36 ft on')
@@ -235,6 +235,14 @@ describe('buildFrenchGaugeSection', () => {
     expect(info).not.toHaveBeenCalled();
   });
 
+  it('a reading of a station that was not asked for is not shown', async () => {
+    const [far] = PARIS_STATIONS.filter(({ code }) => !nearestStationCodes(PARIS_STATIONS, hubeauPoint(...PARIS)).includes(code));
+    const good = { H: { observedAtMs: NOW - 10 * MIN, value: 1, quality: 16, method: 0 } };
+    expect(await build(fakeGauges(undefined, async () => new Map([[far!.code, good]])), PARIS, 'fr')).toBe('');
+    const both = await build(fakeGauges(undefined, async () => new Map([[far!.code, good], ['F700000103', good]])), PARIS, 'fr');
+    expect(both.match(/^### .*$/gm)).toEqual(['### La Seine à Paris - Austerlitz [>2006] - Station débitmétrique']);
+  });
+
   it('every reading over 6 hours old: silent', async () => {
     vi.setSystemTime(NOW + 6 * HOUR);
     expect(await build(fakeGauges(), PARIS, 'fr')).toBe('');
@@ -275,7 +283,7 @@ describe('buildFrenchGaugeSection', () => {
 });
 
 describe('the wait of the French section', () => {
-  it.each(['country', 'stations', 'readings'])('parked at the %s: no section at 8,000 ms, not before', async parked => {
+  it.each(['country', 'stations', 'readings'])('parked at the %s: no section at 6,000 ms, not before', async parked => {
     const gauges = fakeGauges(
       parked === 'stations' ? () => never() : undefined,
       parked === 'readings' ? () => never() : undefined
@@ -284,7 +292,7 @@ describe('the wait of the French section', () => {
     vi.useFakeTimers({ now: NOW });
     let answer: unknown = 'pending';
     void fetchFrenchGaugeSection(gauges.service, lookup.service, ...PARIS, undefined).then(parts => { answer = parts; });
-    await vi.advanceTimersByTimeAsync(7_999);
+    await vi.advanceTimersByTimeAsync(5_999);
     expect(answer).toBe('pending');
     await vi.advanceTimersByTimeAsync(1);
     expect(answer).toBeNull();
@@ -295,13 +303,14 @@ describe('the wait of the French section', () => {
   // No timer fires here: each fake moves the clock, as synchronous work does (G293).
   it.each<[string, number, number]>([
     ['country', 0, 0],
-    ['stations', 1, 0],
+    // Work that has its stations goes on to the readings, for the cache of the next call.
+    ['stations', 1, 1],
     ['readings', 1, 1]
-  ])('time runs out in the %s step: no later request, no section', async (step, stationCalls, readingCalls) => {
+  ])('time runs out in the %s step: no section, and only the readings may still be asked', async (step, stationCalls, readingCalls) => {
     let now = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const slow = <T>(name: string, value: T) => async (): Promise<T> => {
-      if (name === step) now += 8_000;
+      if (name === step) now += 6_000;
       return value;
     };
     const gauges = fakeGauges(slow('stations', PARIS_STATIONS), slow('readings', PARIS_READINGS));
@@ -320,12 +329,13 @@ describe('the wait of the French section', () => {
     try {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'], now: NOW });
       const pending = fetchFrenchGaugeSection(gauges.service, undefined, ...PARIS, 'fr');
-      await vi.advanceTimersByTimeAsync(8_000);
+      await vi.advanceTimersByTimeAsync(6_000);
       expect(await pending).toBeNull();
       fail(new Error('late'));
       await new Promise(resolve => setImmediate(resolve));
       await new Promise(resolve => setImmediate(resolve));
       expect(unhandled).not.toHaveBeenCalled();
+      expect(gauges.getLatestReadings).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
       expect(info.mock.calls).toEqual([EXPIRED]);
     } finally {
@@ -333,26 +343,71 @@ describe('the wait of the French section', () => {
     }
   });
 
-  it('a request that still runs fills its cache: the next call asks only for the readings', async () => {
-    let release!: (answer: unknown) => void;
-    const get = vi.fn<(url: string, config: unknown) => Promise<unknown>>()
-      .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
-      .mockImplementation(async () => ({ data: capture('readings-paris-radius'), status: 200 }));
+  /** A real service whose requests are answered by hand, by their place in the order sent. */
+  function heldService() {
+    const answers: Array<(answer: unknown) => void> = [];
+    const get = vi.fn<(url: string) => Promise<unknown>>(() => new Promise(resolve => { answers.push(resolve); }));
     vi.spyOn(axios, 'create').mockReturnValue({ get } as never);
     const service = new HubeauService();
-    vi.useFakeTimers({ now: NOW });
+    const asked = () => get.mock.calls.map(([url]) => url.split('/').at(-1));
+    const answer = async (index: number, name: string): Promise<void> => {
+      answers[index]!({ data: capture(name), status: 200 });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { service, asked, answer };
+  }
 
+  it('a slow source: no section, the work goes on to the readings, and the next call has the section with no request', async () => {
+    const { service, asked, answer } = heldService();
+    vi.useFakeTimers({ now: NOW - 20_000 });
     const first = fetchFrenchGaugeSection(service, undefined, ...PARIS, 'fr');
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(6_000);
     expect(await first).toBeNull();
-    release({ data: capture('stations-paris'), status: 200 });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(asked()).toEqual(['stations']);
 
-    expect(await buildFrenchGaugeSection(service, undefined, ...PARIS, 'fr', METRIC_PREFERENCES, 'standard'))
-      .toBe(PARIS_SECTION);
-    expect(get.mock.calls.map(call => call[0].split('/').at(-1))).toEqual(['stations', 'observations_tr']);
+    await vi.advanceTimersByTimeAsync(9_000);
+    await answer(0, 'stations-paris');
+    expect(asked()).toEqual(['stations', 'observations_tr']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await answer(1, 'readings-paris-radius');
+
+    // Ages are those of the answer that shows them, not of the requests.
+    const again = () => buildFrenchGaugeSection(service, undefined, ...PARIS, 'fr', METRIC_PREFERENCES, 'standard');
+    expect(await again()).toBe(PARIS_SECTION);
+    vi.setSystemTime(NOW + 5 * MIN);
+    expect(await again()).toContain('(observed 35 minutes ago)');
+    expect(asked()).toEqual(['stations', 'observations_tr']);
+    expect(info.mock.calls).toEqual([EXPIRED]);
+    expect(warn).not.toHaveBeenCalled();
   });
+
+  it('two calls at one slow place share both requests', async () => {
+    const { service, asked, answer } = heldService();
+    vi.useFakeTimers({ now: NOW });
+    const call = () => fetchFrenchGaugeSection(service, undefined, ...PARIS, 'fr');
+    const both = Promise.all([call(), call()]);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await both).toEqual([null, null]);
+    await answer(0, 'stations-paris');
+    await answer(1, 'readings-paris-radius');
+    expect(asked()).toEqual(['stations', 'observations_tr']);
+  });
+
+  it.each<[string, string]>([['another country', 'de'], ['France', 'fr']])(
+    'a country answer that comes after the wait, %s: nothing is asked',
+    async (_name, country) => {
+      const { service, asked } = heldService();
+      let release!: (code: string) => void;
+      const lookup = nominatimWithMock(() => new Promise(resolve => { release = resolve; }));
+      vi.useFakeTimers({ now: NOW });
+      const first = fetchFrenchGaugeSection(service, lookup.service, ...PARIS, undefined);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await first).toBeNull();
+      release(country);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked()).toEqual([]);
+    }
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -492,7 +547,7 @@ describe('get_river_conditions with the French section', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(outcome).toBe(failure);
       expect(gauges.getStationsNear).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(8_000);
+      await vi.advanceTimersByTimeAsync(6_000);
       await pending;
       expect(vi.getTimerCount()).toBe(0);
     }
@@ -506,7 +561,7 @@ describe('get_river_conditions with the French section', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
     expect(model.getRiverDischarge).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(6_000);
     expect(await pending).not.toContain(FRENCH);
   });
 
@@ -627,5 +682,16 @@ describe('get_river_conditions through the MCP dispatch, at Lyon', () => {
     ]);
     expect(stations.mock.calls).toEqual([[...LYON]]);
     expect(result).not.toHaveProperty('isError');
+
+    const full = await client.callTool({ name: 'get_river_conditions', arguments: { ...args, units: 'imperial', detail: 'full' } });
+    const all = (full.content as Array<{ text: string }>)[0]!.text;
+    const section = all.slice(all.indexOf(FRENCH));
+    expect(section.match(/^### .*$/gm)).toEqual([
+      '### La Saône à Lyon [Pont La Feuillée]', '### Le Rhône à Lyon - Pont Morand', "### L'Yzeron à Francheville - Pont",
+      "### L'Ozon à Sérézin-du-Rhône [La Sarrazinière]", "### L'Azergues à Lozanne", '### La Brévenne à Sain-Bel'
+    ]);
+    expect(section).toMatch(/\*\*Water level:\*\* -?[\d.]+ ft on/);
+    expect(section).toMatch(/\*\*Discharge:\*\* [\d.,]+ m³\/s \([\d.,]+ ft³\/s\)/);
+    expect(section).toContain('within 25 km (at most 6).');
   });
 });
