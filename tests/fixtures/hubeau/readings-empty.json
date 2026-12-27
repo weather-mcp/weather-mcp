@@ -1,0 +1,1 @@
+{"count":0,"first":"http://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr?code_entite=ZZZZ&date_debut_obs=2026-12-26T20:06:31Z&fields=code_station,grandeur_hydro,date_obs,resultat_obs,code_qualification_obs,code_methode_obs&cursor=&size=20","prev":null,"next":null,"api_version":"2.1.0","data":[]}
