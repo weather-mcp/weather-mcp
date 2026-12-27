@@ -228,6 +228,24 @@ export function windKmhFromMps(value: unknown): number | undefined {
   return valueInRange(value * 3.6, MEASURED_RANGES.wind);
 }
 
+const DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
+/** A plain decimal in text form as a number. `''`, `-`, a sign alone and every other text give `undefined`, never 0. */
+export function decimalOf(text: unknown): number | undefined {
+  return typeof text === 'string' && DECIMAL.test(text) ? Number(text) : undefined;
+}
+
+/** `YYYYMMDDHHMM` in UTC, when it is a time that exists (G272). */
+export function utcMinuteStampMs(text: unknown): number | undefined {
+  if (typeof text !== 'string') return undefined;
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(text);
+  if (match === null) return undefined;
+  const iso = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:00.000Z`;
+  const ms = Date.parse(iso);
+  // An impossible date is another one, or none, when it is printed back.
+  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : undefined;
+}
+
 /** A latitude and longitude that can exist. */
 export function isPlausiblePosition(latitude: unknown, longitude: unknown): boolean {
   return (

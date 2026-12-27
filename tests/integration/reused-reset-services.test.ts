@@ -11,6 +11,8 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
+import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { GeoMetService } from '../../src/services/geomet.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -38,7 +40,7 @@ afterEach(() => {
 
 const destroy: http.RequestListener = req => void req.socket.destroy();
 const answer =
-  (body: string): http.RequestListener =>
+  (body: string | Buffer): http.RequestListener =>
   (_req, res) =>
     void res.end(body);
 
@@ -120,6 +122,30 @@ describe.each([
   it('fails when the repeat is closed too, and is never an empty list', async () => {
     const { origin, requests } = await primedServer(destroy, destroy);
     await expect(read(origin)).rejects.toThrow('Unable to connect to the Danish station readings service');
+    expect(requests).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
+/** Name, the subject of its connection text, a usable body, one read. */
+const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => Promise<unknown>]> = [
+  ['Swiss station readings', 'the Swiss station readings service', () => fixture('meteoswiss-current/vqha80.csv'),
+    baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()]
+];
+
+describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {
+  it('gives its rows, with no warning in the log', async () => {
+    const { origin, requests } = await primedServer(destroy, answer(body()));
+    expect((await read(origin) as unknown[]).length).toBeGreaterThan(0);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toBe(requests[0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fails when the repeat is closed too, and is never an empty list', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(origin)).rejects.toThrow(`Unable to connect to ${contact}`);
     expect(requests).toHaveLength(2);
     expect(warn).toHaveBeenCalledTimes(1);
   });

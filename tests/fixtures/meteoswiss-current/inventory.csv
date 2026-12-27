@@ -1,0 +1,18 @@
+station_abbr;parameter_shortname;meas_cat_nr;data_since;data_till;owner
+BER;tre200dx;1;01.01.1864 00:00;;MeteoSchweiz
+CGI;tre200dx;1;01.01.1965 00:00;;MeteoSchweiz
+DOL;tre200dx;1;01.01.1973 00:00;;MeteoSchweiz
+GOR;tre200dx;1;29.07.1993 00:00;;MeteoSchweiz
+GRC;tre200dx;1;01.08.1967 00:00;;MeteoSchweiz
+GVE;tre200dx;1;01.01.1954 00:00;;MeteoSchweiz
+INT;tre200dx;1;01.01.1958 00:00;;MeteoSchweiz
+JUN;tre200dx;1;01.01.1961 00:00;;MeteoSchweiz
+KLO;tre200dx;1;01.03.1950 00:00;;MeteoSchweiz
+KOP;tre200dx;1;01.12.1960 00:00;;MeteoSchweiz
+MER;tre200dx;1;01.01.1959 00:00;;MeteoSchweiz
+MTE;tre200dx;1;16.04.2015 00:00;;MeteoSchweiz
+MTR;tre200dx;1;12.12.1992 00:00;25.11.2026 00:00;MeteoSchweiz
+MUB;tre200dx;1;01.02.1987 00:00;;MeteoSchweiz
+REH;tre200dx;1;01.08.1978 00:00;;MeteoSchweiz
+SMA;tre200dx;1;31.08.1881 00:00;;MeteoSchweiz
+ZER;tre200dx;1;18.02.1959 00:00;;MeteoSchweiz

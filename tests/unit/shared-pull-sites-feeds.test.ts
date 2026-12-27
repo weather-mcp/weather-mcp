@@ -37,6 +37,7 @@ import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
+import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
@@ -314,6 +315,13 @@ const SITES: Site[] = [
     make: () => new MeteoSwissService(),
     call: s => (s as MeteoSwissService).getFile('BER', 'recent'),
     body: () => bytes('meteoswiss/ber-recent.csv')
+  },
+  {
+    name: 'meteoswiss-current getRows',
+    message: 'Swiss station readings request timed out',
+    make: () => new MeteoSwissCurrentService(new MeteoSwissService()),
+    call: s => (s as MeteoSwissCurrentService).getRows(),
+    body: () => bytes('meteoswiss-current/vqha80.csv')
   },
   {
     name: 'eccc-city-forecast getForecastsNear',
