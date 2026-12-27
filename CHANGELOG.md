@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **US rivers:** one unreadable entry in a gauge's list of past crests no longer turns the whole river answer into an error.
+
 ## [1.131.0] - 2026-12-27
 
 ### Added
