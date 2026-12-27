@@ -1034,6 +1034,35 @@ describe('the real services over a stubbed transport', () => {
         expect(text).not.toContain('✅');
       });
 
+      it.each([true, false].flatMap(cache => [
+        { cache, field: 'instruction', first: '<instruction>Leave the harbour</instruction><area>', printed: 'Leave the harbour' },
+        { cache, field: 'urgency', first: '<urgency>Immediate</urgency><area>', printed: '**Urgency:** Immediate' },
+        { cache, field: 'certainty', first: '<certainty>Observed</certainty><area>', printed: '**Certainty:** Observed' },
+        { cache, field: 'sender', first: '<senderName>KNMI office</senderName><area>', printed: '**Sender:** KNMI office' }
+      ]))('a warning in force that comes again without its $field, while another one ends: the first text stays (cache: $cache)', async ({ cache, field, first, printed }) => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await shownFor({
+          at: { latitude: 52.37, longitude: 4.9 },
+          country: 'nl',
+          reads: url => {
+            if (url.includes('legacy-atom')) {
+              return { data: shortList(['a', { name: early() ? 'b' : 'p', identifier: 'NL.b' }, 'c'], new Date(NOW).toISOString()) };
+            }
+            if (url.endsWith('/a')) return { data: capDocument('a', { expires: new Date(NOW + 5_000).toISOString() }) };
+            if (url.endsWith('/c')) return { status: 503, data: '' };
+            if (!/\/[bp]$/.test(url)) return undefined;
+            // One element of each kind: the one of the document goes when the row sets it
+            const document = early() && field !== 'instruction' && field !== 'sender'
+              ? capDocument('b').replace(new RegExp(`<${field}>\\w+</${field}>`), '')
+              : capDocument('b');
+            return { data: document.replace('<area>', early() ? first : '<area>') };
+          }
+        });
+        expect(lists()).toBe(2);
+        expect(text).toContain('Wind b');
+        expect(text).toContain(printed);
+      });
+
       it('a list over its limit, with all the documents of the limit read: not asked again', async () => {
         await shown(Array.from({ length: 201 }, (_, nth) => `d${nth}`), {}, () => undefined);
         expect(lists()).toBe(1);

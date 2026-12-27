@@ -20,8 +20,11 @@ export interface WarningContent {
   areas: readonly string[];
   /** When it ends (ms). Absent when it has no end, or one that names no certain moment. */
   endsMs?: number;
-  /** What is known of its drawn area. It decides whether the answer lists the warning for the point. */
-  outline?: unknown;
+  /**
+   * What the answer shows of it, or decides by, that is not in `text`: its drawn area, and printed fields such as the
+   * sender. Read only when another answer than that of v1.127.0 would be shown (`nextChoice`).
+   */
+  alsoShown?: unknown;
 }
 
 export interface AlertPart {
@@ -192,23 +195,33 @@ export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: n
 
 /**
  * Whether `answer` shows every warning of `other` that has no certain end, or one after `nowMs`, in the same words
- * and with the same outline. A source that gives no contents is compared by its identifiers.
+ * and with the same `alsoShown`. A source that gives no contents is compared by its identifiers.
  */
 function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
   if (answer === other) {
     return true;
   }
-  const held = new Set<string>();
-  const keysOf = (part: AlertPart, id: string, content?: WarningContent): string[] =>
-    content ? [JSON.stringify([content.text, content.outline]), ...content.areas.map(area => JSON.stringify([content.text, area]))] : [JSON.stringify([part.name, id])];
-  const each = (parts: readonly AlertPart[], see: (keys: string[], content?: WarningContent) => void): void =>
-    parts.forEach(part => part.shown.forEach((id, index) => see(keysOf(part, id, part.contents?.[index]), part.contents?.[index])));
-  each(answer.note?.parts ?? [], keys => keys.forEach(key => held.add(key)));
-  let holdsAll = true;
-  each(other.note?.parts ?? [], (keys, content) => {
-    holdsAll &&= hasEndedAt(nowMs, content) || keys.every(key => held.has(key));
-  });
-  return holdsAll;
+  const keyOf = (part: AlertPart, id: string, content?: WarningContent): string =>
+    JSON.stringify(content ? [content.text, content.alsoShown] : [part.name, id]);
+  // The areas of each: copies that differ in `alsoShown` do not stand for one another
+  const held = new Map<string, Set<string>>();
+  for (const part of answer.note?.parts ?? []) {
+    part.shown.forEach((id, index) => {
+      const content = part.contents?.[index];
+      const key = keyOf(part, id, content);
+      held.set(key, new Set([...(held.get(key) ?? []), ...(content?.areas ?? [])]));
+    });
+  }
+  return (other.note?.parts ?? []).every(part =>
+    part.shown.every((id, index) => {
+      const content = part.contents?.[index];
+      if (hasEndedAt(nowMs, content)) {
+        return true;
+      }
+      const areas = held.get(keyOf(part, id, content));
+      return areas !== undefined && (content?.areas ?? []).every(area => areas.has(area));
+    })
+  );
 }
 
 /** The better of the tries so far, by two rules. A try is an answer, or an error (it has `error`). */

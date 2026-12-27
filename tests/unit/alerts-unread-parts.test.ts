@@ -154,7 +154,7 @@ describe('which warnings are noted, by source', () => {
   it('MeteoAlarm: the identifier, not whole with an unread entry, and a document not reached can be asked for', async () => {
     const list = (more: object): unknown => Object.assign(warningList([madeWarning({ identifier: 'w1' })]), more);
     const whole = await ask('ch', 47.37, 8.54, { meteoAlarm: ok(list({})) });
-    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[], endsMs: expect.any(Number) as number, outline: expect.any(Array) as unknown[] }];
+    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[], endsMs: expect.any(Number) as number, alsoShown: expect.any(Array) as unknown[] }];
     expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], contents, whole: true, missing: 0 });
     const lacking = await ask('nl', 52.11, 5.18, {
       meteoAlarm: ok(list({
@@ -222,6 +222,14 @@ describe('which warnings are noted, by source', () => {
       const drawn = { ...wind, polygons: [[[26, 50], [27, 50], [27, 51], [26, 50]]] };
       const unread = await bahrain({ warnings: [{ ...wind, polygonUnavailable: true }], unreadLanguages: ['Arabic'], ...gaps });
       expect(shown(await bahrain({ warnings: [drawn, ended], ...gaps }), unread)).not.toBe(unread);
+      // Or its sender, its link or its corrected time is gone
+      for (const more of [{ senderName: 'Office' }, { web: 'https://example.org/w' }, { issued: '2026-12-01T10:30:00Z' }]) {
+        expect(shown(await bahrain({ warnings: [{ ...wind, ...more }, ended], ...gaps })), JSON.stringify(more)).not.toBe(later);
+      }
+      // Or one of its areas has another sender now
+      const areas = (senderName: string, ...areaDesc: string[]) => ({ ...wind, senderName, areaDesc });
+      const split = await bahrain({ warnings: [areas('A', 'North'), areas('B', 'South')], unreadLanguages: ['Arabic'], ...gaps });
+      expect(shown(await bahrain({ warnings: [areas('A', 'North', 'South'), ended], ...gaps }), split)).not.toBe(split);
     });
   });
 

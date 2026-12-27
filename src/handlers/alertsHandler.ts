@@ -924,18 +924,18 @@ interface PartView {
 
 /**
  * The content of each CAP warning. `signature` is the one that decides which copies the service joins; a joined copy
- * gives only its areas to the first one.
+ * gives only its areas to the first one. `alsoShown` gives what the renderer prints or decides by and the signature leaves out.
  */
 const contentsOf = <T extends { identifier: string; sender?: string; sent?: string; expires?: string; areaDesc: readonly string[] }>(
   warnings: readonly T[],
   signature: (warning: T) => string,
-  outline: (warning: T) => unknown
+  alsoShown: (warning: T) => unknown
 ): WarningContent[] =>
   warnings.map(warning => ({
     text: JSON.stringify([warning.identifier, warning.sender, warning.sent, signature(warning)]),
     areas: warning.areaDesc,
     endsMs: capInstantMs(warning.expires),
-    outline: outline(warning)
+    alsoShown: alsoShown(warning)
   }));
 
 /** A source that failed, or was not read for another reason. */
@@ -1947,7 +1947,8 @@ async function handleMeteoAlarmAlerts(
         shown: warningIds(listed, ({ identifier }) => identifier),
         contents: contentsOf(listed, warning =>
           JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description]),
-          ({ rings, outlineComplete }) => [rings, outlineComplete]
+          ({ rings, outlineComplete, instruction, urgency, certainty, senderName }) =>
+            [rings, outlineComplete, instruction, urgency, certainty, senderName]
         ),
         ...warnings.askAgain,
         whole: allRead
@@ -3002,7 +3003,10 @@ async function handleNationalCapAlerts(
   const editions = hasEditions ? languages : [undefined];
   const noted = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
     shown: warningIds(list, ({ identifier }) => identifier),
-    contents: contentsOf(list, capMessageSignature, ({ polygons, polygonUnavailable }) => [polygons, polygonUnavailable])
+    contents: contentsOf(
+      list, capMessageSignature,
+      ({ polygons, polygonUnavailable, senderName, web, issued }) => [polygons, polygonUnavailable, senderName, web, issued]
+    )
   });
   return withAlertNote(
     prependLocationLine({
