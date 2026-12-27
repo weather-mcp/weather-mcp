@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **US forecasts say from what height it snows.** In the daily `get_forecast` for a US place, a period with rain or snow now also has the snow level of the National Weather Service, for example `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. That is the lowest height at which the precipitation is expected to be snow, and the height of your point is beside it. A range shows how the level changes while it is wet. The line is left out when the snow level is more than 1,000 m (3,281 ft) above your point, and where the National Weather Service does not publish it. So a period without the line can still have snow, and the answer says so. Hourly forecasts and `get_weather_summary` do not have it.
-- **Mountain snowpack: when the snow is usually gone.** Near a snow measuring site in the western US or Alaska, the snowpack section of `get_current_conditions` now gives the median date on which the snow at that site is gone, for example `Median date the snow is gone: around Jun 3.` In about half of the years it is later.
+- **Mountain snowpack: the median date on which the snow is gone.** Near a snow measuring site in the western US or Alaska, the snowpack section of `get_current_conditions` now gives the median date on which the snow at that site is gone, for example `Median date the snow is gone: around Jun 3.` In about half of the years it is later.
 
 ### Fixed
 
