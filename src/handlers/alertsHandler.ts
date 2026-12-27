@@ -275,15 +275,29 @@ const NWS_REFUSED_GOOGLE_NOTE =
 
 /**
  * An NWS enum field (severity, urgency, certainty) on one line. Typed as an enum but read from
- * unvalidated JSON, so a string is collapsed like any single-line field. A missing value renders
- * as it always has (`undefined`, `null`); any other non-string (an array or object, whose
- * `String()` can carry a newline) and a blank string render as nothing.
+ * unvalidated JSON, so a string is collapsed like any single-line field. A missing value (absent or
+ * `null`) says so; any other non-string (an array or object, whose `String()` can carry a newline) and
+ * a blank string render as nothing.
  */
 function enumText(value: unknown): string {
   if (typeof value === 'string') {
     return singleLineText(value) ?? '';
   }
-  return value === undefined || value === null ? String(value) : '';
+  return value === undefined || value === null ? 'not given' : '';
+}
+
+/**
+ * A time of an NWS alert, read from unvalidated JSON. A missing time and one that cannot be read each have
+ * their own words, and the damaged value itself is never printed: as a date, `null` would be 1 January 1970.
+ */
+function nwsTime(value: unknown, timezone: string): string {
+  if (value === undefined || value === null || value === '') {
+    return 'not given';
+  }
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+    return 'could not be read';
+  }
+  return formatInTimezoneWithZone(value, timezone);
 }
 
 export async function handleGetAlerts(
@@ -649,7 +663,7 @@ async function handleNoaaAlerts(
     output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
   }
   if (alertsData.updated) {
-    output += `**Updated:** ${formatInTimezoneWithZone(alertsData.updated, timezone)}\n`;
+    output += `**Updated:** ${nwsTime(alertsData.updated, timezone)}\n`;
   }
   output += `\n`;
   if (reverseLookupFailed === true) {
@@ -772,15 +786,15 @@ async function handleNoaaAlerts(
 
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;
       output += `**Area:** ${singleLineText(props.areaDesc) ?? ''}\n`;
-      output += `**Effective:** ${formatInTimezoneWithZone(props.effective, timezone)}\n`;
-      output += `**Expires:** ${formatInTimezoneWithZone(props.expires, timezone)}\n`;
+      output += `**Effective:** ${nwsTime(props.effective, timezone)}\n`;
+      output += `**Expires:** ${nwsTime(props.expires, timezone)}\n`;
 
       if (props.onset && props.onset !== props.effective) {
-        output += `**Onset:** ${formatInTimezoneWithZone(props.onset, timezone)}\n`;
+        output += `**Onset:** ${nwsTime(props.onset, timezone)}\n`;
       }
 
       if (props.ends) {
-        output += `**Ends:** ${formatInTimezoneWithZone(props.ends, timezone)}\n`;
+        output += `**Ends:** ${nwsTime(props.ends, timezone)}\n`;
       }
 
       // Full NWS description text is verbose; include it only at detail=full.
