@@ -82,9 +82,12 @@ describe('the times of an NWS alert', () => {
     }
   );
 
-  it.each(ALWAYS)('%s of 0: could not be read', async name => {
-    expect(lineOf(await withField(name, 0), name)).toBe(`**${name}:** could not be read`);
-  });
+  it.each(all.flatMap(name => [0, false].map(value => ({ name, value }))))(
+    '$name of $value: could not be read',
+    async ({ name, value }) => {
+      expect(lineOf(await withField(name, value), name)).toBe(`**${name}:** could not be read`);
+    }
+  );
 
   it.each(all.flatMap(name => [WINTER, SUMMER].map(value => ({ name, value }))))(
     '$name of $value: as the formatter prints it',

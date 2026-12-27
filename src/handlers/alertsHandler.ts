@@ -288,12 +288,17 @@ function enumText(value: unknown): string {
   return value === undefined || value === null ? 'not given' : '';
 }
 
+/** Whether an NWS field holds something: absent, `null` and an empty text do not; `0` and `false` do. */
+function isGiven(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
 /**
  * A time of an NWS alert, read from unvalidated JSON. A missing time and one that cannot be read each have
  * their own words, and the damaged value itself is never printed: as a date, `null` would be 1 January 1970.
  */
 function nwsTime(value: unknown, timezone: string): string {
-  if (value === undefined || value === null || value === '') {
+  if (!isGiven(value)) {
     return 'not given';
   }
   if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
@@ -664,7 +669,7 @@ async function handleNoaaAlerts(
   } else {
     output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
   }
-  if (alertsData.updated) {
+  if (isGiven(alertsData.updated)) {
     output += `**Updated:** ${nwsTime(alertsData.updated, timezone)}\n`;
   }
   output += `\n`;
@@ -791,11 +796,11 @@ async function handleNoaaAlerts(
       output += `**Effective:** ${nwsTime(props.effective, timezone)}\n`;
       output += `**Expires:** ${nwsTime(props.expires, timezone)}\n`;
 
-      if (props.onset && props.onset !== props.effective) {
+      if (isGiven(props.onset) && props.onset !== props.effective) {
         output += `**Onset:** ${nwsTime(props.onset, timezone)}\n`;
       }
 
-      if (props.ends) {
+      if (isGiven(props.ends)) {
         output += `**Ends:** ${nwsTime(props.ends, timezone)}\n`;
       }
 
