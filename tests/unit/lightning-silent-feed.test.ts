@@ -502,6 +502,35 @@ describe('get_lightning_activity with no sign of life from the feed', () => {
     expect(headingOf(await report(T0 + 61 * MINUTE))).toBe(SAFE);
   });
 
+  // The clock is set back 2 hours one minute after the strike, and comes to the strike's time again later
+  it.each([
+    { name: 'no strike comes', refused: false },
+    { name: 'the strikes that come are refused as future', refused: true }
+  ])('is not SAFE when a clock that was set back reaches an old strike again, and $name', async ({ refused }) => {
+    const { report, send } = await arrange();
+    // The time that really passes: `Date` alone is faked, and a clock that is set back does not move this one
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed * MINUTE);
+    const form = refused ? 'refused' as const : 'silent' as const;
+    elapsed = 180;
+    vi.setSystemTime(T0 + 180 * MINUTE);
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(headingOf(await report(T0 + 180 * MINUTE + 10_000))).toBe(SAFE);
+
+    // From here the clock is 120 minutes behind the time that passed
+    for (const minute of [61, 179, 180, 181, 209, 211]) {
+      elapsed = minute + 120;
+      vi.setSystemTime(T0 + minute * MINUTE - 20_000);
+      if (refused) {
+        send({ ...NEW_YORK, time: Date.now() + 120 * MINUTE });
+      }
+      expectNoRecentData(await report(T0 + minute * MINUTE), { form, covered: '60.0 of the requested 60' });
+    }
+
+    send({ ...NEW_YORK, time: Date.now() });
+    expect(headingOf(await report(T0 + 212 * MINUTE))).toBe(SAFE);
+  });
+
   it('names a strike 80 km away and 41 minutes ago, and calls nothing safe', async () => {
     const { report, send } = await arrange();
     vi.setSystemTime(T0 + 20 * MINUTE);

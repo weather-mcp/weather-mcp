@@ -268,6 +268,9 @@ export class BlitzortungService {
   // a strike of the last 30 minutes stays one, and an area's coverage starts again there anyway.
   // The newest strike that came in, by its own time and never later than the clock of its arrival.
   private newestStrikeAt: number | null = null;
+  // When that strike came in, on the monotonic clock. A computer clock that was set back comes to the
+  // strike's own time again later, and the strike must not read as a new one then.
+  private newestStrikeSeenAt = 0;
   // When the last message that could not be used came in. Apart from the counts, which each warn clears.
   private lastRejectAt: number | null = null;
 
@@ -562,6 +565,7 @@ export class BlitzortungService {
     const struckAt = Math.min(parsed.strike.timestamp.getTime(), now);
     if (this.newestStrikeAt === null || this.newestStrikeAt > now || struckAt > this.newestStrikeAt) {
       this.newestStrikeAt = struckAt;
+      this.newestStrikeSeenAt = performance.now();
     }
 
     const before = this.strikeBuffer.size;
@@ -1404,7 +1408,8 @@ export class BlitzortungService {
       }
       const now = Date.now();
       const isRecent = (at: number | null): boolean => at !== null && at <= now && now - at <= FEED_SILENCE_MS;
-      if (!isRecent(this.newestStrikeAt)) {
+      const seenRecently = performance.now() - this.newestStrikeSeenAt <= FEED_SILENCE_MS;
+      if (!isRecent(this.newestStrikeAt) || !seenRecently) {
         bound.noRecentStrike = isRecent(this.lastRejectAt) ? 'refused' : 'silent';
       }
     }
