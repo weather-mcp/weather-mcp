@@ -10122,7 +10122,7 @@ names no certain moment, the `Update` ends the message at once. Replay of 7,609 
 reference that a feed setting adds, where the periods overlap. Verify: `tests/unit/cap-early-update.test.ts`, `tests/unit/national-cap-tanzania-early-update.test.ts`.
 
 **Two answers of one call are compared by content, not by identifier alone** (2026-12-27, summary-speed, `3e5fad10`; `src/utils/unreadParts.ts`). Within one source, two
-warnings are one only when the identifier and the content agree; between two sources the identifier decides. With the identifier alone, a Dutch flood warning that
+warnings are one only when the identifier and the content agree; between two sources the identifier decides. With the identifier alone, in a replay with made-up documents, a Dutch flood warning that
 shared one with a wind warning was read and not shown. Verify: `tests/unit/alerts-unread-parts.test.ts`.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
