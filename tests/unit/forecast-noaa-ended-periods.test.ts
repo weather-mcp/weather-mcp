@@ -218,7 +218,7 @@ describe('a stored NOAA forecast starts at the running period', () => {
   });
 
   it('3b. the heat line stands under the period of its own date', async () => {
-    const hot = halfDays(14).map((period, i) => ({ ...period, temperature: i % 2 === 0 ? 108 : 85 }));
+    const hot = halfDays(14).map((period, i) => ({ ...period, temperature: i % 2 === 0 ? 108 : 65 }));
     const degrees = (index: number, value: number) => ({ validTime: `${iso(Date.UTC(2026, 11, 26 + index, 6))}/P1D`, value });
     serve(hot, {
       wetBulbGlobeTemperature: { uom: 'wmoUnit:degC', values: [degrees(0, 33), degrees(1, 35)] },
@@ -283,7 +283,7 @@ describe('a stored NOAA forecast starts at the running period', () => {
     at('2026-12-27T01:45:00Z');
     const noaa = service();
     const result = await handleGetWeatherSummary(
-      { ...BIRMINGHAM, source: 'noaa', include: ['forecast'], forecast_days: 1 },
+      { ...BIRMINGHAM, source: 'noaa', include: ['forecast'], days: 1 },
       noaa,
       openMeteo() as unknown as OpenMeteoService,
       { isAvailable: () => false } as unknown as NCEIService,
@@ -291,9 +291,9 @@ describe('a stored NOAA forecast starts at the running period', () => {
       {} as GeocodingService
     );
     const text = result.content.map(c => c.text).join('\n');
-    expect(text).toContain('Tonight\n');
-    expect(text).toContain('Sunday\n');
-    expect(text).not.toContain('Today\n');
+    // The names of the periods, at whatever heading level the summary gives them
+    const names = text.split('\n').map(line => line.replace(/^#+ /, '')).filter(line => DAY_NAMES.includes(line));
+    expect(names).toEqual(['Tonight', 'Sunday']);
     expect(headings(await ask(noaa, { days: 1 }))).toEqual(['Tonight', 'Sunday']);
   });
 

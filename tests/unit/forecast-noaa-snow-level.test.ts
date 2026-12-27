@@ -269,10 +269,13 @@ describe('snow level in the NOAA daily forecast', () => {
     ]);
   });
 
-  it('6b. without the height of the point there is no level', async () => {
+  it('6b. without the height of the point there is no level, and a point at sea level has one', async () => {
+    // 701 m is inside the 1,000 m limit above sea level, so the limit cannot hide a missing height read as 0
+    const withLevels = { quantitativePrecipitation: WET_FIRST, snowLevel: metres([0, 12, 701], [12, 12, 2400]) };
+    expect(levelsOf(await render({ grid: withLevels, elevation: 0 }))).toHaveLength(1);
     const without = await render({ grid: { quantitativePrecipitation: WET_FIRST }, elevation: null });
     expect(without).not.toContain('**Elevation:**');
-    expect(await render({ grid: { quantitativePrecipitation: WET_FIRST, snowLevel: TAHOE_LEVELS }, elevation: null })).toBe(without);
+    expect(await render({ grid: withLevels, elevation: null })).toBe(without);
   });
 
   it('7. a series that throws costs only the line, never the NOAA answer', async () => {
@@ -339,7 +342,7 @@ describe('snow level in the NOAA daily forecast', () => {
       };
       const summary = async (grid: Record<string, unknown>): Promise<string> => {
         const result = await handleGetWeatherSummary(
-          { ...TAHOE, source: 'noaa', include: ['forecast'], forecast_days: 2 },
+          { ...TAHOE, source: 'noaa', include: ['forecast'], days: 2 },
           fakeNoaa(periods(2), () => Promise.resolve(gridpoint(grid)), TAHOE_M) as unknown as NOAAService,
           fakeOpenMeteo() as unknown as OpenMeteoService,
           { isAvailable: () => false } as unknown as NCEIService,

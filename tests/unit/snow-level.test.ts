@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveUnitPreferences } from '../../src/utils/unitPreferences.js';
 import { logger } from '../../src/utils/logger.js';
-import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../../src/utils/snowLevel.js';
+import { SNOW_LEVEL_MAX_ABOVE_POINT_M, SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../../src/utils/snowLevel.js';
 
 const IMPERIAL = resolveUnitPreferences({ units: 'imperial' });
 const METRIC = resolveUnitPreferences({ units: 'metric' });
@@ -65,6 +65,7 @@ describe('snowLevelLine', () => {
   });
 
   it('is empty in plain rain: the lowest level more than 1,000 m above the point', () => {
+    expect(SNOW_LEVEL_MAX_ABOVE_POINT_M).toBe(1000);
     expect(snowLevelLine({ lowM: 1100, highM: 4000 }, 100, METRIC)).toContain('1,100 to 4,000 m');
     expect(snowLevelLine({ lowM: 1101, highM: 4000 }, 100, METRIC)).toBe('');
   });
