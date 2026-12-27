@@ -76,6 +76,7 @@ import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { EcccAqhiService } from '../services/ecccAqhi.js';
 import { PegelonlineService } from '../services/pegelonline.js';
+import { HubeauService } from '../services/hubeau.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -186,6 +187,12 @@ const ecccAqhiService = new EcccAqhiService();
  * No API key required - Data licence Germany Zero 2.0 (DL-DE Zero 2.0), keyless
  */
 const pegelonlineService = new PegelonlineService();
+
+/**
+ * Initialize the Hub'Eau service for the French river gauges in get_river_conditions.
+ * No API key required - Licence Ouverte (Etalab), keyless
+ */
+const hubeauService = new HubeauService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1280,7 +1287,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService)
             );
 
           case 'get_wildfire_info':
