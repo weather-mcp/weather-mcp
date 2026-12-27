@@ -2093,6 +2093,27 @@ function gaugeTrend(series: StageFlowSeries | undefined): GaugeTrend | undefined
   return text === undefined ? undefined : { quantity, text };
 }
 
+/**
+ * How many points of a series cannot be used because the unit of its first number cannot be read. Its numbers have no
+ * name, so none is listed, compared or guessed at from its position; the count is said. Points with no value or no
+ * time are NOAA's "nothing here" and do not count.
+ */
+function countPointsWithoutUnit(series: StageFlowSeries | undefined): number {
+  if (!series || firstQuantity(series.primaryUnits) !== null) return 0;
+  return (series.data ?? []).filter(point =>
+    (isRealValue(point.primary) || isRealValue(point.secondary)) &&
+    (hasPlausibleValidTime(point.validTime) || isUnreadableValidTime(point.validTime))
+  ).length;
+}
+
+/** The line that stands for an observed series whose unit cannot be read, or nothing. */
+function formatObservedSeriesNote(series: StageFlowSeries | undefined): string {
+  const count = countPointsWithoutUnit(series);
+  if (count === 0) return '';
+  const what = count === 1 ? '1 observed point with a unit that this server cannot read. It is' : `${count} observed points with a unit that this server cannot read. They are`;
+  return `*NOAA sent ${what} not listed, and no trend is given. That is not an all-clear.*\n`;
+}
+
 /** The two numbers of a status that is worth displaying, by their units; `undefined` for a placeholder. */
 function readUsableStatus(status: GaugeStatus | undefined): NwpsReading | undefined {
   return status && isUsableForecast(status)
@@ -2196,6 +2217,7 @@ function formatGaugeDetails(
       output += `**Trend:** ${flowTrendText}\n`;
     }
     output += formatUnnamedValues('Reading', observed);
+    output += formatObservedSeriesNote(stageflow?.observed);
 
     const observedCategory = describeFloodCategory(obs.floodCategory);
     observedCategoryPublished = observedCategory.published;
@@ -2211,6 +2233,7 @@ function formatGaugeDetails(
     if (trend) {
       output += `**Trend:** ${trend.text}\n`;
     }
+    output += formatObservedSeriesNote(stageflow?.observed);
     output += `**Flood Category:** ${formatUndatedCategory(observedCategory)}\n\n`;
   } else {
     output += `### Current Conditions\n`;
@@ -2218,6 +2241,7 @@ function formatGaugeDetails(
     if (trend) {
       output += `**Trend:** ${trend.text}\n`;
     }
+    output += formatObservedSeriesNote(stageflow?.observed);
     output += `\n`;
   }
 
@@ -2252,6 +2276,14 @@ function formatGaugeDetails(
     output += `### Flood Stages\n`;
     if (publishedLevels.length > 0) {
       output += `${publishedLevels.join('')}\n`;
+
+      // Levels in flow alone say nothing about a stage, so the caution of a gauge with no levels stays.
+      if (!isFlowFirst && !hasRealThreshold(cat, 'stage')) {
+        output += `*NOAA publishes these levels as flows only, so the stage of this gauge is not compared with them. `;
+        output += observedCategoryPublished
+          ? `That is not an absence of flood risk — the **Flood Category:** line above comes from NOAA's own status.*\n\n`
+          : `It publishes no flood category for it either. That is not an all-clear: nothing here says whether this river is in flood.*\n\n`;
+      }
 
       // The reading relative to the action level, of the kind that NOAA sends first: a stage over the action stage,
       // a flow over the action flow, never one over the other. A sentinel action level yields no line rather than
@@ -2405,16 +2437,19 @@ function readForecastPoint(
 }
 
 /**
- * Say that a flow-first series carries no flood marks because nothing could be compared, so that the missing marks do
+ * Say that a series carries no flood marks because nothing could be compared, so that the missing marks do
  * not read as "below action". Empty when a point was compared, or the gauge has no real threshold.
  */
-function formatNoMarksNote(points: SeriesPoint[], flood: NWPSGauge['flood'], categoryPrinted: boolean): string {
+function formatNoMarksNote(first: NwpsQuantity | null, points: SeriesPoint[], flood: NWPSGauge['flood'], categoryPrinted: boolean): string {
   if (points.some(point => point.comparedAs !== null)) return '';
   const hasFlowLevels = hasRealThreshold(flood?.categories, 'flow');
   if (!hasFlowLevels && !hasRealThreshold(flood?.categories, 'stage')) return '';
-  const reason = !hasFlowLevels && points.some(point => point.hasFlow)
-    ? "This forecast is a flow and NOAA's thresholds for this gauge are stages"
-    : "This server cannot compare this forecast with NOAA's thresholds for this gauge";
+  let reason = "This server cannot compare this forecast with NOAA's thresholds for this gauge";
+  if (first === 'stage') {
+    reason = "This forecast is a stage and NOAA's thresholds for this gauge are flows";
+  } else if (!hasFlowLevels && points.some(point => point.hasFlow)) {
+    reason = "This forecast is a flow and NOAA's thresholds for this gauge are stages";
+  }
   const seeCategory = categoryPrinted ? ": see NOAA's category above" : '';
   return `*${reason}, so no flood level is marked here. That is not an all-clear${seeCategory}.*\n`;
 }
@@ -2466,7 +2501,7 @@ function formatPassedPointsNote(passed: DatedPoint[], timezone: string): string 
   return `*${count}${level}*\n`;
 }
 
-/** The `### Forecast Series` section, or nothing when no point of the series can be read. */
+/** The `### Forecast Series` section, or nothing when NOAA sent no point with a value. */
 function formatForecastSeries(
   series: StageFlowSeries | undefined,
   flood: NWPSGauge['flood'],
@@ -2477,12 +2512,16 @@ function formatForecastSeries(
   const points = series
     ? (series.data ?? []).flatMap(point => readForecastPoint(point, series, flood) ?? [])
     : [];
+  const withoutUnit = countPointsWithoutUnit(series);
+  if (withoutUnit > 0) {
+    const what = withoutUnit === 1 ? '1 forecast point with a unit that this server cannot read. It is' : `${withoutUnit} forecast points with a unit that this server cannot read. They are`;
+    const seeCategory = categoryPrinted ? ": see NOAA's category above" : '';
+    return `### Forecast Series\n*NOAA sent ${what} not listed, and no flood level is marked. That is not an all-clear${seeCategory}.*\n\n`;
+  }
   if (points.length === 0) return '';
 
   let output = `### Forecast Series\n`;
-  if (firstQuantity(series?.primaryUnits) === 'flow') {
-    output += formatNoMarksNote(points, flood, categoryPrinted);
-  }
+  output += formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted);
   const dated = points.filter((point): point is DatedPoint => point.time !== null);
   const ahead = dated.filter(point => point.time >= now);
   for (const point of ahead.slice(0, FORECAST_SERIES_CAP)) {
