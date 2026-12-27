@@ -281,7 +281,7 @@ describe('the section text', () => {
   const [gauge] = nearestRainGauges(parseEaRainStations(LIST).filter(({ ref }) => ref === '592860'), 54.6013, -3.1347);
   const NOTES = [
     '',
-    '*This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*',
+    '*This is not the total for the dates asked for. This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*',
     '*This uses Environment Agency rainfall data from the real-time data API (Beta). Open Government Licence v3.0.*'
   ];
   const line = (total: string) => `- **24 hours to about 02:15 UTC on 27 December 2026:** ${total} at rain gauge 592860, 6.0 km (3.7 mi) away`;
@@ -353,13 +353,13 @@ describe('EaRainfallService', () => {
     vi.restoreAllMocks();
   });
 
-  it('builds two clients: one limit each, 10 s, no redirect', () => {
+  it('builds two clients: one limit each, 30 s, no redirect', () => {
     mockCreate.mockClear();
     new EaRainfallService();
     const configs = (mockCreate.mock.calls as unknown as Array<[Record<string, unknown>]>).map(([c]) => c);
     expect(configs.map(c => [c.maxContentLength, c.maxBodyLength, c.maxRedirects, c.timeout])).toEqual([
-      [8_388_608, 8_388_608, 0, 10_000],
-      [1_048_576, 1_048_576, 0, 10_000]
+      [8_388_608, 8_388_608, 0, 30_000],
+      [1_048_576, 1_048_576, 0, 30_000]
     ]);
   });
 
@@ -450,6 +450,64 @@ describe('EaRainfallService', () => {
       expect((thrown as Error).message).toBe('Environment Agency rainfall request timed out');
       expect(wasLogged(thrown)).toBe(true);
       expect(mockGet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('one breaker for both kinds of request', () => {
+    const down = () => Promise.reject(axiosErr({ code: 'ECONNABORTED' }));
+    const SKIPPED = 'Environment Agency rainfall request skipped: the source is resting';
+    const TIMED_OUT = 'Environment Agency rainfall request timed out';
+    const list: Call = service => service.getStations();
+    const readings: Call = service => service.getReadings(GAUGE);
+    const text = (call: Promise<unknown>): Promise<string> => call.then(() => 'an answer', (e: Error) => e.message);
+    let clock: number;
+    beforeEach(() => {
+      clock = 1_000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+    });
+
+    it('three failures in a row, of either kind, rest both; after 60 s one request asks again', async () => {
+      mockGet.mockImplementation(down);
+      const service = new EaRainfallService();
+      for (const call of [list, readings, list]) expect(await text(call(service))).toBe(TIMED_OUT);
+      const skipped = await readings(service).catch((e: unknown) => e);
+      expect((skipped as Error).message).toBe(SKIPPED);
+      expect(wasLogged(skipped)).toBe(true);
+      expect(await text(list(service))).toBe(SKIPPED);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+
+      mockGet.mockImplementation((url: string) => ok(url.endsWith('/readings') ? READINGS : LIST));
+      clock += 59_999;
+      expect(await text(list(service))).toBe(SKIPPED);
+      clock += 1;
+      expect(await text(list(service))).toBe('an answer');
+      expect(await text(readings(service))).toBe('an answer');
+      expect(mockGet).toHaveBeenCalledTimes(5);
+    });
+
+    it('an answer after 16 s is a success: it ends the row of failures', async () => {
+      mockGet.mockImplementation(down);
+      const service = new EaRainfallService();
+      await text(list(service));
+      await text(list(service));
+      mockGet.mockImplementationOnce(() => { clock += 16_000; return ok(LIST); });
+      expect(await text(list(service))).toBe('an answer');
+      expect(await text(readings(service))).toBe(TIMED_OUT);
+      expect(await text(readings(service))).toBe(TIMED_OUT);
+      expect(mockGet).toHaveBeenCalledTimes(5);
+    });
+
+    it('is not the breaker of the river levels, which have none', async () => {
+      const { EnvironmentAgencyService } = await import('../../src/services/environmentAgency.js');
+      mockGet.mockImplementation(down);
+      const service = new EaRainfallService();
+      for (let i = 0; i < 4; i++) await text(list(service));
+      expect(await text(list(service))).toBe(SKIPPED);
+      mockGet.mockClear();
+      for (let i = 0; i < 5; i++) await text(new EnvironmentAgencyService().getStationDetail('L2407'));
+      expect(mockGet).toHaveBeenCalledTimes(5);
     });
   });
 

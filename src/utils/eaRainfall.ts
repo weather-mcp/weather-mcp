@@ -271,7 +271,7 @@ export function formatEaRainSection(day: EaRainDay, gauge: NearRainGauge, prefs:
     `- **Readings:** ${day.readings} of ${EA_RAIN_WINDOW_READINGS} quarter-hours` +
       (complete ? '' : '. A missing one is not counted as dry'),
     '',
-    '*This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid ' +
+    '*This is not the total for the dates asked for. This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid ' +
       'cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen ' +
       'gauge can read too low or zero, and snow is not measured well.*',
     '*This uses Environment Agency rainfall data from the real-time data API (Beta). Open Government Licence v3.0.*'

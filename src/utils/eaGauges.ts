@@ -880,6 +880,8 @@ export interface EAHighestOnRecord {
   date: string;
   /** The year the gauge opened, only when it opened on or before `date`. */
   openedYear?: number;
+  /** The Agency's recent high, only when it is above the record and of a later date: the record was not updated yet. */
+  laterHigher?: { value: number; date: string };
 }
 
 /**
@@ -936,9 +938,13 @@ function publishedDate(value: unknown): string | undefined {
  *
  * Read from `stageScale` alone: `downstageScale` has another zero. The Agency's own numbers contradict some records,
  * so there is none when: the value is not a number or the date does not exist; the station has no top of the typical
- * range, so the record cannot be checked; `highestRecent` is higher, so the record is out of date; or the record is
- * far above the gauge's own scale. Whether it is above the typical range is decided on the displayed numbers, in
+ * range, so the record cannot be checked; `highestRecent` is higher and not of a later date; or the record is far above
+ * the gauge's own scale. Whether it is above the typical range, and whether its date has come, is decided in
  * `highestOnRecordLine`.
+ *
+ * A higher `highestRecent` of a later date can be a flood that the record does not have yet, so it is kept beside the
+ * record (`laterHigher`), under the same limit of the scale. On 2026-12-27 a recent high was above the record at 30 of
+ * 2,441 stations. At 24 it was not later, and some of those are plain faults (18.3 m on a scale to 5 m).
  *
  * `openedYear` is there only for a gauge that opened on or before the date of the record. At 13 of 498 gauges
  * (2026-12-27) it opened later, and then the year says nothing about the start of the record.
@@ -960,19 +966,27 @@ export function readHighestOnRecord(station: EAStation): EAHighestOnRecord | und
     return undefined;
   }
   const recent: unknown = stageScale.highestRecent;
-  const recentValue =
-    typeof recent === 'object' && recent !== null ? finiteOrUndefined((recent as { value?: unknown }).value) : undefined;
-  if (recentValue !== undefined && recentValue > value) {
+  const { value: rawRecent, dateTime: recentTime } = (typeof recent === 'object' && recent !== null ? recent : {}) as {
+    value?: unknown;
+    dateTime?: unknown;
+  };
+  const recentValue = finiteOrUndefined(rawRecent);
+  const higher = recentValue !== undefined && recentValue > value ? recentValue : undefined;
+  const higherDate = higher === undefined ? undefined : publishedDate(recentTime);
+  if (higher !== undefined && (higherDate === undefined || higherDate <= date)) {
     return undefined;
   }
   const scaleMax = finiteOrUndefined(stageScale.scaleMax);
-  if (scaleMax !== undefined && scaleMax > 0 && value > EA_RECORD_MAX_SCALE_RATIO * scaleMax) {
+  if (scaleMax !== undefined && scaleMax > 0 && (higher ?? value) > EA_RECORD_MAX_SCALE_RATIO * scaleMax) {
     return undefined;
   }
   const opened = publishedDate(station.dateOpened);
-  return opened !== undefined && opened <= date
-    ? { value, date, openedYear: Number(opened.slice(0, 4)) }
-    : { value, date };
+  return {
+    value,
+    date,
+    ...(opened !== undefined && opened <= date ? { openedYear: Number(opened.slice(0, 4)) } : {}),
+    ...(higher !== undefined && higherDate !== undefined ? { laterHigher: { value: higher, date: higherDate } } : {})
+  };
 }
 
 /** A finite number, or `undefined`. JSON `null` survives `!== undefined` and then coerces to 0 in arithmetic. */
@@ -1073,11 +1087,16 @@ export function bandRiverLevel(
  * level on another scale. Both comparisons are made on the displayed numbers, in the unit of the caller (G36): no
  * line when the record is not above the top of the range, and another ending when the level is at or above the record.
  * That ending does not call the level a record, because the published record can be out of date.
+ *
+ * A record or a later high with a date after `today` (`YYYY-MM-DD` in Great Britain) is a fault: no line. A later high
+ * of more than a year ago takes the line away too: a record that was not corrected in that time contradicts it. On
+ * 2026-12-27 all six in the national data were 12 to 14 years old, one of them 6.59 m over a range to 1.65 m.
  */
 export function highestOnRecordLine(
   selected: EASelectedMeasure,
   thresholds: EARiverThresholds,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  today: string
 ): string {
   const { highestOnRecord, typicalRangeHigh } = thresholds;
   if (highestOnRecord === undefined || typicalRangeHigh === undefined) {
@@ -1087,13 +1106,22 @@ export function highestOnRecordLine(
   if (record.value <= formatStageLevel(typicalRangeHigh, prefs).value) {
     return '';
   }
-  const { date, openedYear } = highestOnRecord;
+  const { date, openedYear, laterHigher } = highestOnRecord;
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  if (date > today || (laterHigher !== undefined && (laterHigher.date > today || laterHigher.date < yearAgo))) {
+    return '';
+  }
   const start = openedYear === undefined ? 'start of the record not stated' : `gauge opened in ${openedYear}`;
+  const later = laterHigher === undefined ? undefined : formatStageLevel(laterHigher.value, prefs);
+  const newer =
+    laterHigher !== undefined && later !== undefined && later.value > record.value
+      ? ` The Agency also has a later and higher level: ${later.formatted} on ${longDate(laterHigher.date)}.`
+      : '';
   const ending =
     formatStageLevel(selected.value, prefs).value >= record.value
       ? 'The level above is at or above this record, which may not be up to date'
       : 'A past high and not a flood level: flooding can start well below it';
-  return `- **Highest on record:** ${record.formatted} on ${longDate(date)} (${start}). ${ending}\n`;
+  return `- **Highest on record:** ${record.formatted} on ${longDate(date)} (${start}).${newer} ${ending}\n`;
 }
 
 // ---------------------------------------------------------------------------

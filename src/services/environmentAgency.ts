@@ -34,8 +34,8 @@
  * and never a spread of it. Nothing this method returns can carry a current reading,
  * by construction rather than by discipline. The record is allowed because it is a
  * past extreme with its own date; a level that passes it within the 24 hours is
- * compared at render (`highestOnRecordLine`). `highestRecent` is used for a check only
- * and is not stored.
+ * compared at render (`highestOnRecordLine`). `highestRecent` is stored only when it is above the
+ * record and of a later date, as a past extreme with its own date too.
  *
  * The station *list* endpoint is safe to cache at 24 h for the same reason
  * inverted: its `measures` carry `@id`, `qualifier`, `unitName` and `period`
@@ -180,7 +180,7 @@ export interface EAStationThresholds {
    * The highest level on record at the station's `Stage` measure: a past extreme with its own date, never a current
    * reading. Absent when the Agency's own numbers contradict it (`readHighestOnRecord`).
    */
-  highestOnRecord?: { value: number; date: string; openedYear?: number };
+  highestOnRecord?: { value: number; date: string; openedYear?: number; laterHigher?: { value: number; date: string } };
 }
 
 /** Every station the Agency sent, or none when it sent more than this server reads. */

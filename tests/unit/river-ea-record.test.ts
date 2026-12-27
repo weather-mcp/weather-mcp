@@ -148,7 +148,49 @@ describe('the line', () => {
   });
 });
 
+describe('a recent high that is above the record and later', () => {
+  const later = (fields: Record<string, unknown> = {}) => scale({ highestRecent: { value: 3.7, dateTime: '2026-12-26T09:00:00', ...fields } });
+  const START = '- **Highest on record:** 3.58 m on 27 December 2015 (gauge opened in 1987).';
+  const LATER = ' The Agency also has a later and higher level: 3.70 m on 26 December 2026.';
+
+  it.each([
+    ['metric', 1.2, START + LATER + ' ' + PAST],
+    ['metric', 3.8, START + LATER + ' ' + REACHED],
+    ['imperial', 1.2, '- **Highest on record:** 11.75 ft on 27 December 2015 (gauge opened in 1987). The Agency also has a later and higher level: 12.14 ft on 26 December 2026. ' + PAST]
+  ] as const)('is named beside the record: %s, level %d m', async (units, level, line) => {
+    expect(recordLine(await report({ level, scale: later() }, units))).toBe(line);
+  });
+
+  it('is named when it is of a year ago', async () => {
+    expect(recordLine(await report({ scale: later({ dateTime: '2025-12-27T09:00:00' }) }))).toContain('3.70 m on 27 December 2025');
+  });
+
+  it('is not named when both are displayed the same', async () => {
+    expect(recordLine(await report({ scale: later({ value: 3.582 }) }))).toBe(`${START} ${PAST}`);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['of the same date', { dateTime: '2015-12-27T23:59:00' }],
+    ['older', { dateTime: '2012-06-23T09:30:00' }],
+    ['without a date', { dateTime: undefined }],
+    ['with a date that does not exist', { dateTime: '2026-11-31T09:00:00' }],
+    ['dated tomorrow', { dateTime: '2026-12-28T00:00:00' }],
+    ['of a year and a day ago', { dateTime: '2025-12-26T09:00:00' }],
+    ['over 1.5 times the scale', { value: 7.51 }]
+  ])('takes the line away when it is %s', async (_name, fields) => {
+    expect(recordLine(await report({ scale: later(fields) }))).toBeUndefined();
+  });
+});
+
 describe('no line', () => {
+  it('for a record dated after today, by the date in Great Britain', async () => {
+    const dated = (dateTime: string) => ({ dateTime: '2026-07-10T23:15:00Z', scale: scale({ highestRecent: undefined, maxOnRecord: { value: 3.58, dateTime } }) });
+    // 00:20 on 11 July in London.
+    vi.setSystemTime(Date.parse('2026-07-10T23:20:00Z'));
+    expect(recordLine(await report(dated('2026-07-11T00:10:00')))).toContain('on 11 July 2026');
+    expect(recordLine(await report(dated('2026-07-12T00:10:00')))).toBeUndefined();
+  });
+
   it.each<[string, Gauge]>([
     ['a downstream level', { qualifier: 'Downstream Stage' }],
     ['a station that also measures the tide', { second: { qualifier: 'Tidal Level', unitName: 'mAOD', value: 2.1 } }],

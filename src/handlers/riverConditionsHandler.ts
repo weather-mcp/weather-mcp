@@ -10,7 +10,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
-import { formatInTimezone, formatObservationAge, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatObservationAge, localDateOf, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -1559,7 +1559,7 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
-      output += highestOnRecordLine(selected, thresholds, prefs);
+      output += highestOnRecordLine(selected, thresholds, prefs, localDateOf(new Date(), 'Europe/London'));
     } else if (comparable && !thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
       // The lookup failed for a gauge whose level would have been compared
       // (`bandRiverLevel` compares only a `Stage` measure). Say so in the

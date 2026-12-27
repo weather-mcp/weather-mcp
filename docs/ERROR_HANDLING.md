@@ -1860,7 +1860,11 @@ in the answer says that the section is missing:
 - **The country lookup fails or does not give Great Britain.** The section is left out.
 - **The readings of a gauge fail** in one of the same ways, or are cut at 500 rows, or belong to another
   measure. The server tries the next nearest gauge, three at most.
-- **The section is not ready within 12 seconds.** It is left out. The wait runs beside the main answer.
+- **The section is not ready within 6 seconds**, all its requests included. It is left out. The wait runs
+  beside the main answer.
+- **The rain source is resting.** After three failed rain requests in a row, for any place, the server sends no
+  rain request for a minute or more, and then tries one. The river levels and the flood warnings of the
+  Agency are not affected.
 
 The section is also absent, with no failure, when the range ends before yesterday at the place, when no rain
 gauge is within 10 km, or when none of the nearest three can be used: a gauge that sent nothing, whose newest reading is
@@ -1868,15 +1872,23 @@ over 6 hours old, with fewer than 87 of its 96 quarter-hours, or with an impossi
 section does not mean that it was dry.** When the main answer itself fails, the error is the same as
 before and no section is shown.
 
-Each request is capped at 10 seconds. Nothing is retried within the call, and that includes a rate limit
-(HTTP 429). A failure is not cached, so the next call asks again. After the 12 seconds no new request
-starts, but a request already running can finish and is then cached.
+Each request is capped at 30 seconds (`API_TIMEOUT_MS` when that is lower), because the Agency can need 16
+seconds for the readings of one gauge. Nothing is retried within the call, and that includes a rate limit
+(HTTP 429). A failure is not cached, so the next call asks again, unless the source is resting.
+
+**When a call waits.** When the Agency is fast, or its answers are cached, the section adds little or nothing to
+a call. In a slow hour a call can take 6 seconds and have no section. A request already running then
+goes on and is cached. When only the list was late and the place is known to be in Great Britain, the server also
+asks for the readings of the nearest gauge. Nothing else starts after the wait. So a call at the same place about
+half a minute later normally has the section. When the nearest gauge sends nothing, the next one is asked
+only then, so it can take one more call.
 
 A failed request, or an answer that is not usable, is logged once to stderr as
 `Environment Agency rainfall request failed`, with the operation, the status and the error code. Any
 other failure in the section is logged once as `English rain section omitted`, with the error class and
 code. A failed country lookup logs its own warning. An expired wait is one info line,
-`English rain section omitted: wait expired`. None of the rain lines carries a coordinate, gauge number or URL.
+`English rain section omitted: wait expired`. A rest is one warning, `Optional source resting after repeated
+failures`. None of the rain lines carries a coordinate, gauge number or URL.
 See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
 
 ### Forecast Thermal-Stress Line Failures
@@ -2430,7 +2442,7 @@ that could be compared: a gauge that also measures the tide has no range, no com
 A gauge that the Environment Agency classes as coastal has no range and no comparison either. The class comes with
 the same request, so when that request fails the class is not known and the line is stated.
 The highest level on record comes with that request too. When the request fails, the `Highest on record` line is
-absent, and no line says so. It is also absent when the Agency's own numbers contradict it.
+absent, and no line says so. It is also absent when the Agency's own numbers contradict it, or when its date has not come yet.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a

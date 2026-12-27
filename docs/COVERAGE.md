@@ -210,9 +210,9 @@ The section comes after all the hourly blocks, covers the whole range whatever `
 
 ### Measured rain in England
 
-The measured rain in England on historical weather comes from **one rain gauge, not the requested point**. It is there only when the range includes today or yesterday, and only from a gauge within 10 km. It covers the 24 hours up to the gauge's newest reading, not a calendar day, so it can differ from the model's figures above it.
+The measured rain in England on historical weather comes from **one rain gauge, not the requested point**. It is there only when the range includes today or yesterday, and only from a gauge within 10 km. It covers the 24 hours up to the gauge's newest reading, not a calendar day. **It is not the total for the dates you asked for**, and it can differ from the model's figures above it.
 
-A blocked or frozen gauge can read too low or zero, and snow is not measured well. The section is left out silently when none of the nearest three gauges has enough readings, when the Environment Agency is slow or cannot be reached, or when the server cannot confirm the country, so its absence does not mean that it was dry.
+A blocked or frozen gauge can read too low or zero, and snow is not measured well. The section is left out silently when none of the nearest three gauges has enough readings, when the Environment Agency is slow or cannot be reached, or when the server cannot confirm the country, so its absence does not mean that it was dry. When the Agency is slow, a second call about half a minute later normally has it.
 
 ## Air quality, smoke and pollen
 

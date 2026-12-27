@@ -9,6 +9,11 @@
  * **No coordinate is sent.** The list is the whole country's under one key, and the gauge is picked here. The gauge
  * number in the second request shows the Agency the area to within some kilometres.
  *
+ * **A slow source.** On 2026-12-27 the readings of one gauge took 0.8 to 16.4 s. So a request may run for 30 s, far
+ * longer than the section waits (`EA_RAIN_SECTION_WAIT_MS`), and fills its cache for the next call. The two readers
+ * share one circuit breaker: three failures in a row, of either kind, rest both. It is the rain's alone. The river
+ * levels and flood warnings of the same host are contract and never have one. A slow good answer is a success.
+ *
  * **What is kept:** the parsed list for 24 hours and the parsed rows of a gauge for 15 minutes, an empty answer (a
  * silent gauge) included. The window, the age and the choice are made at each call (G6, G7). The parse, which also
  * checks that the rows are of the gauge that was asked, runs before the cache write, so a refused answer is never kept.
@@ -18,6 +23,8 @@
 
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
+import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import { createCircuitBreaker } from '../utils/circuitBreaker.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import {
   EA_RAIN_UNUSABLE_MESSAGE,
@@ -32,8 +39,8 @@ import {
 const EA_RAIN_BASE_URL = 'https://environment.data.gov.uk';
 const STATIONS_PATH = '/flood-monitoring/id/stations';
 
-/** Per-request cap, applied as the smaller of this and the client timeout. */
-export const EA_RAIN_REQUEST_TIMEOUT_MS = 10_000;
+/** Per-request cap, applied as the smaller of this and the client timeout. Not the section's wait. */
+export const EA_RAIN_REQUEST_TIMEOUT_MS = 30_000;
 
 /** The national list was 692 KB and one gauge's 30 hours 44 KB (2026-12-27). */
 export const EA_RAIN_STATIONS_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
@@ -81,7 +88,18 @@ export class EaRainfallService {
         connect: 'Unable to connect to the Environment Agency rainfall service',
         unexpected: 'Unknown error occurred while contacting the Environment Agency rainfall service'
       },
-      unusableMessage: EA_RAIN_UNUSABLE_MESSAGE
+      unusableMessage: EA_RAIN_UNUSABLE_MESSAGE,
+      // One object in both readers: one product, one breaker.
+      ...(CIRCUIT_BREAKER.enabled
+        ? {
+            breaker: createCircuitBreaker({
+              failureThreshold: CIRCUIT_BREAKER.failureThreshold,
+              restMs: CIRCUIT_BREAKER.restMs,
+              maxRestMs: CIRCUIT_BREAKER.maxRestMs
+            }),
+            skippedMessage: 'Environment Agency rainfall request skipped: the source is resting'
+          }
+        : {})
     };
     this.stationReader = createGarnishJsonReader<EaRainStation[]>({
       ...shared,

@@ -17,8 +17,10 @@
  * 6. The readings, one gauge after another, nearest first, until one can be used. A silent, faulty or failed gauge
  *    uses up its try. `rainInLastDay` decides, against `Date.now()` read after the answer.
  *
- * **The wait.** Steps 4 to 6 run under `runBoundedSection`. Nothing new is asked once the wait is over. An answer that
- * is on its way then is still cached for the next call.
+ * **The wait.** Steps 4 to 6 run under `runBoundedSection`. After it nothing is shown (G293), no country is looked up
+ * and no next gauge is asked. An answer that is on its way then is still cached for the next call. **One exception, on
+ * purpose:** when the list comes late and the country is already known, the readings of the nearest gauge are still
+ * asked, for the cache. The Agency can need 16 s for one request, and without this a place would need a call for each.
  *
  * **Logs.** The service logs and marks each request failure; this module warns only for a failure nobody logged, with
  * class and code only. No coordinate, gauge number or URL in any log line.
@@ -43,7 +45,7 @@ import { wasLogged } from '../utils/loggedFailure.js';
 import { guessTimezoneFromCoords, localDateOf } from '../utils/timezone.js';
 
 /** How long the answer waits for the section. */
-export const EA_RAIN_SECTION_WAIT_MS = 12_000;
+export const EA_RAIN_SECTION_WAIT_MS = 6_000;
 
 /** The two readers the section uses; a test hands in a plain fake. */
 export type EaRainSource = Pick<EaRainfallService, 'getStations' | 'getReadings'>;
@@ -79,14 +81,20 @@ async function rainWork(
   state: WaitState
 ): Promise<string> {
   const gauges = nearestRainGauges(await service.getStations(), latitude, longitude);
-  if (gauges.length === 0 || state.isOver()) return '';
+  if (gauges.length === 0) return '';
 
-  const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
-  if (countryCode?.toLowerCase() !== 'gb') return '';
+  if (!resolvedCountryCode) {
+    if (state.isOver()) return '';
+    const { countryCode } = await resolveCountryCode(undefined, latitude, longitude, nominatimService);
+    if (countryCode !== 'gb' || state.isOver()) return '';
+  } else if (resolvedCountryCode.toLowerCase() !== 'gb') {
+    return '';
+  }
 
   for (const gauge of gauges) {
-    if (state.isOver()) return '';
+    // No clock test before the first gauge: its readings fill the cache for the next call, also after the wait.
     const rows = await readGauge(service, gauge, state);
+    if (state.isOver()) return '';
     const day = rows === null ? null : rainInLastDay(rows, Date.now());
     if (day !== null) return formatEaRainSection(day, gauge, prefs);
   }

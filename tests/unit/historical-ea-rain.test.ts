@@ -20,8 +20,10 @@ vi.hoisted(() => {
   process.env.CACHE_ENABLED = 'false';
 });
 
+import axios from 'axios';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CacheConfig } from '../../src/config/cache.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
@@ -88,7 +90,7 @@ const section = (total: string): string => `## Measured rain nearby (Environment
 - **24 hours to about 02:15 UTC on 27 December 2026:** ${total} at rain gauge 592860, 6.0 km (3.7 mi) away
 - **Readings:** 96 of 96 quarter-hours
 
-*This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*
+*This is not the total for the dates asked for. This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*
 *This uses Environment Agency rainfall data from the real-time data API (Beta). Open Government Licence v3.0.*`;
 
 let warn: MockInstance;
@@ -222,7 +224,7 @@ describe('failures', () => {
   });
 });
 
-describe('the wait of 12 seconds', () => {
+describe('the wait of 6 seconds', () => {
   const EXPIRED = [['English rain section omitted: wait expired', { service: 'EnvironmentAgencyRain' }]];
   const unhandled = vi.fn();
   beforeEach(() => {
@@ -240,11 +242,11 @@ describe('the wait of 12 seconds', () => {
         try { resolve(answer()); } catch (error) { reject(error as Error); }
       }, ms);
     });
-  /** The section's text, after a check that it settled at 12 s and not at 11.999 s. */
+  /** The section's text, after a check that it settled at 6 s and not at 5.999 s. */
   const settledAt = async (work: Promise<string>): Promise<string> => {
     const done = vi.fn();
     void work.then(done);
-    await vi.advanceTimersByTimeAsync(11_999);
+    await vi.advanceTimersByTimeAsync(5_999);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toHaveBeenCalledTimes(1);
@@ -254,7 +256,7 @@ describe('the wait of 12 seconds', () => {
   };
 
   it('a list that comes later starts no lookup and no readings', async () => {
-    const rain = fakeRain(undefined, () => after(12_500, () => LIST));
+    const rain = fakeRain(undefined, () => after(6_500, () => LIST));
     const { service, reverseCountry } = lookup(async () => 'gb');
     expect(await settledAt(build(rain, { code: '', nominatim: service }))).toBe('');
     expect(reverseCountry).not.toHaveBeenCalled();
@@ -263,12 +265,96 @@ describe('the wait of 12 seconds', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('a list that comes later, at a place known to be in Great Britain: the readings of the nearest gauge only', async () => {
+    const rain = fakeRain(async () => [], () => after(6_500, () => LIST));
+    expect(await settledAt(build(rain))).toBe('');
+    expect(rain.asked()).toEqual(['593321']);
+    expect(info.mock.calls).toEqual(EXPIRED);
+  });
+
+  it('a list that fails later starts no readings', async () => {
+    const rain = fakeRain(undefined, () => after(6_500, () => { throw new Error('late'); }));
+    expect(await settledAt(build(rain))).toBe('');
+    expect(rain.asked()).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('readings that are empty later start no other gauge', async () => {
+    const rain = fakeRain(() => after(6_500, () => []));
+    expect(await settledAt(build(rain))).toBe('');
+    expect(rain.asked()).toEqual(['593321']);
+  });
+
+  it('a text that would come after the limit is not shown, although the timer has not fired', async () => {
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    expect(await build(fakeRain(async () => { clock = 6_000; return STEADY; }))).toBe('');
+    expect(info.mock.calls).toEqual(EXPIRED);
+  });
+
+  /** The real service with requests that are answered by hand, by their place in the order sent. */
+  function held() {
+    const answers: Array<(answer: unknown) => void> = [];
+    const get = vi.fn<(url: string) => Promise<unknown>>(() => new Promise((resolve) => { answers.push(resolve); }));
+    vi.spyOn(axios, 'create').mockReturnValue({ get } as never);
+    const service = new EaRainfallService();
+    return {
+      ask: () => buildEaRainSection(service, undefined, ...KESWICK, 'GB', YESTERDAY, YESTERDAY, METRIC_PREFERENCES),
+      asked: () => get.mock.calls.map(([url]) => url.split('/stations')[1]),
+      answer: async (index: number, data: unknown) => {
+        answers[index]({ data, status: 200 });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    };
+  }
+  /** The recorded rows under the number of the nearest gauge. */
+  const NEAREST = JSON.parse(JSON.stringify(capture('readings-592860')).replaceAll('592860', '593321')) as unknown;
+
+  describe('with the cache on', () => {
+    const saved = CacheConfig.enabled;
+    beforeEach(() => { (CacheConfig as { enabled: boolean }).enabled = true; });
+    afterEach(() => { (CacheConfig as { enabled: boolean }).enabled = saved; });
+
+    it('a slow source: two calls share each request and have no section, and the next call has it with none', async () => {
+      const { ask, asked, answer: reply } = held();
+      const both = Promise.all([ask(), ask()]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await both).toEqual(['', '']);
+      expect(asked()).toEqual(['']);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await reply(0, capture('stations'));
+      expect(asked()).toEqual(['', '/593321/readings']);
+      await vi.advanceTimersByTimeAsync(16_400);
+      await reply(1, NEAREST);
+
+      expect(await ask()).toContain('37.6 mm at rain gauge 593321');
+      expect(asked()).toHaveLength(2);
+      expect(info.mock.calls).toEqual([...EXPIRED, ...EXPIRED]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('kept rows are judged with the clock of the answer', async () => {
+      const { ask, asked, answer: reply } = held();
+      const first = ask();
+      await reply(0, capture('stations'));
+      vi.setSystemTime(NEWEST + 6 * 3_600_000 - 60_000);
+      await reply(1, NEAREST);
+      expect(await first).toContain('24 hours to about 02:15 UTC on 27 December 2026');
+      vi.setSystemTime(NEWEST + 6 * 3_600_000 + 60_000);
+      void ask();
+      await vi.advanceTimersByTimeAsync(0);
+      // Too old now, so the next gauge is asked.
+      expect(asked()).toEqual(['', '/593321/readings', '/593362/readings']);
+    });
+  });
+
   it.each<[string, () => string, number]>([
     ['gives gb', () => 'gb', 0],
     ['fails', () => { throw new Error('down'); }, 1]
   ])('a lookup that %s later starts no readings', async (_name, answer, resolverLines) => {
     const rain = fakeRain();
-    const { service } = lookup(() => after(12_500, answer));
+    const { service } = lookup(() => after(6_500, answer));
     expect(await settledAt(build(rain, { code: '', nominatim: service }))).toBe('');
     expect(rain.asked()).toEqual([]);
     expect(info.mock.calls).toEqual(EXPIRED);
@@ -279,7 +365,7 @@ describe('the wait of 12 seconds', () => {
   });
 
   it('readings that fail later start no other gauge and leave nothing unhandled', async () => {
-    const rain = fakeRain(() => after(12_500, () => { throw new Error('late'); }));
+    const rain = fakeRain(() => after(6_500, () => { throw new Error('late'); }));
     expect(await settledAt(build(rain))).toBe('');
     expect(rain.asked()).toEqual(['593321']);
     expect(info.mock.calls).toEqual(EXPIRED);
