@@ -2644,7 +2644,9 @@ async function handleNationalCapAlerts(
         }
         output += `**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
-          output += renderNationalCapWarning(warning, detail, showDescription, editionOf(warning));
+          // A warning that names the place in its description keeps it here too, as in the naming block below.
+          const namesPlace = warning.polygonUnavailable === true && namedAs !== undefined && warningNames(warning, namedAs);
+          output += renderNationalCapWarning(warning, detail, showDescription || namesPlace, editionOf(warning));
         }
       } else if (countryLevel.length > 0) {
         // The matched block consumed the whole display cap, so the

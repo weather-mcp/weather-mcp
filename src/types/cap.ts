@@ -195,7 +195,7 @@ export interface NationalCapWarning {
   web?: string;
   /** Polygons as rings of [lat, lon] coordinate pairs. */
   polygons: Array<Array<[number, number]>>;
-  /** True if polygon geometry was expected but could not be fetched/parsed. */
+  /** True if polygon geometry was expected but could not be fetched/parsed, or if a part of the outline cannot be read. */
   polygonUnavailable?: boolean;
   /** URL to the linked polygon (SACHET "Polygon URL" parameter). */
   linkedPolygonUrl?: string;

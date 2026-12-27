@@ -1402,7 +1402,7 @@ function parseParameterArray(value: unknown): CapAlertParameter[] {
 /**
  * With `keepUnusable`, an area that is no element with content stays as `{ polygon: [] }`, and a polygon that has
  * no plain text (an attribute, a child) stays as `''`. A `circle` is kept as it came. A reader that says where a warning does *not* apply
- * needs to see that a part of the area is missing (G8). Without it both are left out.
+ * needs to see that a part of the area is missing (G8). Without it all three are left out.
  */
 function parseAreaArray(value: unknown, keepUnusable: boolean): CapAlertArea[] {
   if (!Array.isArray(value)) {
@@ -1635,7 +1635,8 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * CDATA splits is read as unreadable, a split `references` or `sent` makes the message name no other, and a
  * split `value` of a parameter, `awareness_level` as its name, or `polygon` is read as it was published
  * (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
- * (`parseAreaArray`); MeteoAlarm's short list sets it for a country whose outlines are read.
+ * (`parseAreaArray`). It is set for every document whose outline can exclude a point: the national feeds with
+ * `polygonSource: 'inline'`, MeteoAlarm's documents of a country whose outlines are read, and NVE's.
  */
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
@@ -1940,11 +1941,12 @@ function lifecycleOnlyCancel(
  * and never shown (`countOtherCapBlocks`).
  *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
- * with one exception handled here: an inline document whose `<polygon>`
- * elements *all* failed to parse, or whose ring count exceeded
- * `MAX_RINGS_PER_WARNING`, sets `polygonUnavailable: true` (geometry was
- * published but is unusable/trimmed) — the trim case also sets
- * `geometryTrimmed: true`.
+ * with one exception handled here: an inline document of which a `<polygon>`
+ * failed to parse, whose ring count exceeded `MAX_RINGS_PER_WARNING`, or that
+ * has beside a `<polygon>` an area with none or a `<circle>`, sets
+ * `polygonUnavailable: true` (geometry was published but is unusable, trimmed
+ * or not whole) — the trim case also sets `geometryTrimmed: true`. The last
+ * case needs a document parsed with `keepUnusableAreas`.
  */
 export function flattenCapAlert(
   doc: CapAlertDocument,
@@ -2026,12 +2028,16 @@ export function flattenCapAlert(
   const polygonTexts = (info.area ?? []).flatMap(area => area.polygon ?? []);
   const { rings, trimmed, failed } = buildRings(polygonTexts, feed.maxPointsPerRing);
 
-  // Three cases, all of which mean "do not exclude on this geometry":
-  // nothing parsed, the cap discarded the set, or *some* rings parsed and
-  // some did not. The last one is the dangerous one — the survivors look
-  // like a complete area, so a point inside a dropped ring would read as
+  // Four cases, all of which mean "do not exclude on this geometry":
+  // nothing parsed, the cap discarded the set, *some* rings parsed and
+  // some did not, or a part of the area has no polygon or is a circle, which
+  // is not matched. The last two are the dangerous ones — the survivors look
+  // like a complete area, so a point inside a lost part would read as
   // "elsewhere" and the warning would vanish from the output entirely.
-  if (polygonTexts.length > 0 && (rings.length === 0 || failed > 0)) {
+  // A ring that encloses no area is no such case: 11 of 104 recorded Indonesian
+  // documents have one beside good rings, and would be listed for the whole country.
+  const partMissing = (info.area ?? []).some(({ polygon = [], circle }) => polygon.length === 0 || circle !== undefined);
+  if (polygonTexts.length > 0 && (rings.length === 0 || failed > 0 || partMissing)) {
     warning.polygonUnavailable = true;
     if (trimmed) {
       warning.geometryTrimmed = true;
