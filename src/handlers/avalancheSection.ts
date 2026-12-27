@@ -46,6 +46,8 @@ export interface AvalancheParts {
   footer: string;
   /** Whether an empty weather list may keep its ✅. Never a reason to add one. */
   allClear: 'keep' | 'rated' | 'unread';
+  /** Whose bulletin could not be read, for the headline of an empty weather list. Left out, it is NVE's avalanche forecast. */
+  unreadText?: string;
 }
 
 const HEADING = '## Avalanche danger (NVE)\n\n';
@@ -59,10 +61,10 @@ const field = (label: string, value: string | undefined): string => (value === u
 export const OPENS_A_BLOCK = /^(?:#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3}|~{3}|(?:[-*_]\s*){3,}$|[><[|])/;
 
 /** The text with exactly one empty line at its end. */
-const spaced = (text: string): string => (text.endsWith('\n\n') ? text : `${text}\n`);
+export const spaced = (text: string): string => (text.endsWith('\n\n') ? text : `${text}\n`);
 
 /** `before` with the list after it, when there is one. */
-function withList(before: string, label: string, word: string, { items, leftOut }: Shortened<string>): string {
+export function withList(before: string, label: string, word: string, { items, leftOut }: Shortened<string>): string {
   if (items.length + leftOut === 0) {
     return before;
   }
