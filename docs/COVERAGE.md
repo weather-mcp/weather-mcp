@@ -129,11 +129,13 @@ Canadian alerts use a real bbox query with polygon-backed features.
 
 ### Warnings matched to the point
 
-**Indonesian, Mexican, Brazilian, Argentine, Thai, Colombian, Saudi Arabian and New Zealand alerts are matched by the alert's own polygon**, and **Japanese alerts by JMA warning area**, so a warning is shown in full only when it actually covers the requested point — finer than Europe's country-level matching.
+**Indonesian, Mexican, Brazilian, Argentine, Thai, Colombian, Saudi Arabian and New Zealand alerts are matched by the alert's own polygon**, and **Japanese alerts by JMA warning area**, so the answer is about the requested point — finer than Europe's country-level matching.
 
-The one exception is Tierra del Fuego, where a warning that names the place is shown even when it draws another one. A few remote places, such as Fernando de Noronha, Tierra del Fuego, Isla del Coco and Sable Island, get no ✅ when nothing is listed for them, because this server has not seen that the national source serves them (full list in the [tool reference](./TOOLS.md)).
+In the eight countries matched by polygon, a warning drawn within 5 km of the point, but not over it, is listed too. It has a block of its own, marked as beside the point, and the answer has no ✅. The drawn areas are rough: a severe thunderstorm warning that names Wellington City left out its centre by about 2 km. Japan has no such margin.
 
-- Mexican alert text is Spanish, shown as SMN-CONAGUA published it. SMN-CONAGUA draws only parts of the states it names, so a Mexican point outside every drawing gets no ✅ while a warning is in force, and each warning not drawn over it is listed in one line with its event, severity and states as published.
+In Tierra del Fuego, a warning that names the place is shown even when it draws another one. A few remote places, such as Fernando de Noronha, Tierra del Fuego, Isla del Coco and Sable Island, get no ✅ when nothing is listed for them, because this server has not seen that the national source serves them (full list in the [tool reference](./TOOLS.md)).
+
+- Mexican alert text is Spanish, shown as SMN-CONAGUA published it. SMN-CONAGUA draws only parts of the states it names, so a Mexican point outside every drawing gets no ✅ while a warning is in force, and each warning drawn neither over it nor within 5 km is listed in one line with its event, severity and states as published.
 - Brazilian alert text is Portuguese, shown as INMET published it, with no translation.
 - Argentine alert text is Spanish, shown as SMN published it.
 - Thai alerts show TMD's English text.

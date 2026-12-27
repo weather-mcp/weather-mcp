@@ -133,6 +133,9 @@ Weather, the `wrong-shaped 200 body` block in `tests/unit/google-weather-service
 `wrong-shaped 200 body` block in `tests/unit/environment-agency-service.test.ts` and
 `tests/unit/river-ea-bad-body-dispatch.test.ts`.
 
+**A list can be sound and one entry not** (2026-12-27): count the entry, show the rest, give no ✅, and do not cache the list. Verify:
+`tests/unit/noaa-alerts-damaged-list.test.ts`, `tests/unit/alerts-nws-damaged-entry.test.ts`, `tests/unit/meteoalarm-empty-entries.test.ts`.
+
 **A dropped entry can make a later filter's empty result false.** `[null, a tidal station]` is not an
 empty list, but the river-name filter leaves none, and the answer then says that no river gauges exist.
 When entries were dropped and the filter that the reader's sentence rests on keeps none, refuse the
@@ -9087,6 +9090,9 @@ the point probed at `lon` and `lon + 360`; a point exactly on ±180 also tries `
 SIGMETs. Prove a non-crossing ring is unchanged with a seeded differential test against `pointInRing`, and put both
 spellings of a boundary point in the tests. Related: [G13] (a uniform fixture cannot test the edge), [G8].
 
+**A test of the distance to a ring across 180° must stand on the latitude of one of its edges** (2026-12-27). Elsewhere the raw longitudes give a large
+distance too, and the test passes without the guard. Verify: `tests/unit/alerts-national-cap-near-outline.test.ts`.
+
 **Verify:** `grep -n "pointInAnyRingAcrossAntimeridian" src/handlers/alertsHandler.ts` names the national CAP match
 site. **Status:** active.
 
@@ -10095,6 +10101,11 @@ twice) hold 43 pairs, 35 Danish and 8 Austrian, and give the same result before 
 **A bare or partial reference never ends a message sent later than its own** (2026-12-24, alert-safety-leftovers-2): it does not say which version it means. Two
 `Update`s that name each other with equal or unreadable times end neither. A full triple keeps its rule. (`canEndByIdentifier`, `src/utils/capActiveFilter.ts`;
 `npx vitest run tests/unit/cap-lifecycle-partial-reference.test.ts`.)
+
+**An `Update` does not end a message that expires at or before the `Update` begins** (2026-12-27; `onset`, else `effective`; `endsBeforeStartOf`,
+`src/utils/capActiveFilter.ts`). Tanzania, Bahrain, Madagascar, Libya and Thailand send the next period's warning as an `Update`, hours early. When one of the two times
+names no certain moment, the `Update` ends the message at once. Replay of 7,609 national records: 0 lost, 19 kept longer. `CapReference.from` is still needed for a
+reference that a feed setting adds, where the periods overlap. Verify: `tests/unit/cap-early-update.test.ts`, `tests/unit/national-cap-tanzania-early-update.test.ts`.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
@@ -12172,6 +12183,9 @@ the text of the second reading, without its outer space, where the two differ by
 proves a match and never a miss: an empty polygon stands beside it. A split `awareness_level` leaves an entry of the joined name with no value, or a later green level
 takes the place of an orange one.
 
+**Two gaps are open on purpose** (2026-12-27, no recorded case): an `onset` or `effective` that CDATA splits with a space is still read as a valid time, and India's
+linked polygon file does not get the second reading.
+
 **Why:** `Can <![CDATA[cel]]>` reads `Cancel` although its text is `Can cel`. The text inside CDATA is not trimmed, so `Can<![CDATA[ cel]]>` keeps its space. A comment
 does not split a value; a processing instruction does.
 
@@ -12708,7 +12722,9 @@ Dominican Republic was not.
 
 **Why:** filtering out a bad polygon or area leaves a smaller outline that looks complete. A circle beside a polygon was ignored, so a warning whose circle held the point was listed as elsewhere.
 
-**Open on the national feeds matched by outline:** an attributed polygon, a circle or an area with no polygon is still dropped without a trace. 0 cases in the recordings of the eight such feeds (2026-12-26). Check a feed's circles before you set `polygonSource: 'inline'`.
+**The national feeds with `polygonSource: 'inline'` and India's linked file keep the evidence too** (2026-12-27). An area with no polygon, or a circle, beside a polygon makes the outline partial. A ring that encloses no area does **not** on the national feeds: 11 of 104 recorded Indonesian documents have such a sliver, and each would be listed for the whole country. Two blocks in one language that differ only in an unreadable part are no longer copies, so the second counts as not loaded. Check a feed's circles before you set `polygonSource: 'inline'`.
+
+**A test for "has content" is not a test for "can be ignored":** a block with only a circle or an unreadable polygon says nothing to show, but it can be over the point (`holdsUnreadShape`).
 
 **Verify:** `tests/unit/meteoalarm-outlines.test.ts`.
 
@@ -12751,11 +12767,12 @@ Dominican Republic was not.
 **Rule:** require a complete outline and a margin (`nearKm`), and test uncertain before near.
 
 **Why:** Haparanda lies 0.9 km outside the outline of its own warning, Chur 0.3 km. In Norway Kristiansand lies 0.2 km outside a gale, Oslo 0.3 km outside a rain warning and Haugesund 4.1 km outside a coastal gale;
-Bergen, 7.9 km away, is not reached.
+Bergen, 7.9 km away, is not reached. The national feeds had the same gap: Wellington (2.03 km), Medan (1.33 km), Nelson (1.23 km) and Riohacha (0.97 km) lay just outside the area
+of a recorded warning, and that warning alone gave a ✅ there (2026-12-27).
 
 **A new kind in the first group needs a display limit of its own.** With one shared limit, near warnings pushed a red one drawn over the point into the count (2026-12-26, diff review `codex-B1`).
 
-**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`.
+**Verify:** `tests/unit/alerts-point-outlines.test.ts`, `tests/unit/alerts-norway-point.test.ts`, `tests/unit/alerts-national-cap-near-outline.test.ts`.
 
 **Evidence:** 2026-12-25, point-warnings-more-countries: recorded feeds of Sweden and Switzerland; plan review `codex-R1`.
 
@@ -12969,6 +12986,38 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-26, england-river-record-and-rain.
 
 **Status:** active. Related: [G208], [G393].
+
+---
+
+## G396 — An invisible title is still a string
+
+**Trigger:** choosing between two copies of one feed entry by whether a text is there.
+
+**Rule:** use the test of the renderer (`singleLineText`), not "is a string".
+
+**Why:** a first copy whose title held only invisible characters won over the second copy with the real title. The title is the only name of a warning whose document cannot be read.
+
+**Verify:** `npx vitest run tests/unit/landslide-repeated-number.test.ts`.
+
+**Evidence:** 2026-12-27, small-faults-1229: plan review `codex-R1`.
+
+**Status:** active. Related: [G203].
+
+---
+
+## G397 — A cache write that is left out can let an older negative verdict win
+
+**Trigger:** deciding not to cache a damaged answer, where another entry for the same key can say "nothing here".
+
+**Rule:** drop the older negative entry when the damaged answer arrives, and do not let an overlapping request write one after it (`damagedAlertLists`, `src/services/noaa.ts`).
+
+**Why:** a damaged NWS list is never cached. A cached out-of-bounds refusal for the same point would then answer the next call, although NWS has just sent alerts for it.
+
+**Verify:** `npx vitest run tests/unit/noaa-alerts-damaged-list.test.ts`.
+
+**Evidence:** 2026-12-27, alert-damaged-input: review.
+
+**Status:** active. Related: [G4].
 
 ---
 

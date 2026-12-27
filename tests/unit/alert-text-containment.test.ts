@@ -444,8 +444,8 @@ describe('NOAA alerts', () => {
   }
 
   // The enum fields are typed but read from unvalidated JSON: an array's String() carries its
-  // newline, so a non-string renders as nothing, and a missing value as it always has.
-  it('renders a non-string enum value as nothing, and a missing one as before', async () => {
+  // newline, so a non-string renders as nothing, and a missing value as `not given`.
+  it('renders a non-string enum value as nothing, and a missing one as not given', async () => {
     const alert = {
       ...noaaAlert('benign'),
       severity: ['Severe\n\n# RF22X forged heading'],
@@ -453,7 +453,7 @@ describe('NOAA alerts', () => {
       certainty: undefined
     };
     const text = await runNoaa([alert], 'standard');
-    expect(text).toContain('**Severity:**  | **Urgency:**  | **Certainty:** undefined\n');
+    expect(text).toContain('**Severity:**  | **Urgency:**  | **Certainty:** not given\n');
     expect(text).not.toMatch(/RF22X/);
     expect(text.split('\n').some(line => line.startsWith('#') && line.includes('forged'))).toBe(false);
   });

@@ -468,11 +468,13 @@ describe('MeteoAlarmService.getWarnings', () => {
       ['an entry with no alert', { warnings: [{ uuid: 'u-1' }] }],
       ['an alert with no identifier', { warnings: [{ alert: { info: [] } }] }],
       ['an alert with no info', { warnings: [{ alert: { identifier: 'x' } }] }]
-    ])('still skips %s in the verified shape, resolving []', async (_label, body) => {
+    ])('counts %s in the verified shape, and lists nothing', async (_label, body) => {
       mockGet.mockImplementation(() => jsonResponse(body));
       const service = new MeteoAlarmService();
 
-      await expect(service.getWarnings('gb')).resolves.toEqual([]);
+      const result = await service.getWarnings('gb');
+      expect(result).toHaveLength(0);
+      expect(result.unreadableCount).toBe(1);
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 

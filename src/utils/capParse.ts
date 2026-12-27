@@ -1402,7 +1402,7 @@ function parseParameterArray(value: unknown): CapAlertParameter[] {
 /**
  * With `keepUnusable`, an area that is no element with content stays as `{ polygon: [] }`, and a polygon that has
  * no plain text (an attribute, a child) stays as `''`. A `circle` is kept as it came. A reader that says where a warning does *not* apply
- * needs to see that a part of the area is missing (G8). Without it both are left out.
+ * needs to see that a part of the area is missing (G8). Without it all three are left out.
  */
 function parseAreaArray(value: unknown, keepUnusable: boolean): CapAlertArea[] {
   if (!Array.isArray(value)) {
@@ -1445,7 +1445,8 @@ function parseInfo(node: RawRecord, keepUnusableAreas: boolean): CapAlertInfo {
     severity: asString(node.severity),
     certainty: asString(node.certainty),
     effective: asString(node.effective),
-    onset: asString(node.onset),
+    // Present but unreadable is not absent: the lifecycle filter then takes no other time for the begin.
+    onset: presentText(node.onset),
     expires: presentText(node.expires),
     senderName: asString(node.senderName),
     headline: asString(node.headline),
@@ -1635,7 +1636,8 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * CDATA splits is read as unreadable, a split `references` or `sent` makes the message name no other, and a
  * split `value` of a parameter, `awareness_level` as its name, or `polygon` is read as it was published
  * (`withoutSplitValues`). `keepUnusableAreas` keeps a place for each area and polygon that cannot be read
- * (`parseAreaArray`); MeteoAlarm's short list sets it for a country whose outlines are read.
+ * (`parseAreaArray`). It is set for every document whose outline can exclude a point: the national feeds with
+ * `polygonSource: 'inline'`, MeteoAlarm's documents of a country whose outlines are read, and NVE's.
  */
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
   const parsed = parseXml(xml, maxBytes);
@@ -1696,7 +1698,9 @@ function buildRings(
 /**
  * Parse SACHET's separate linked-polygon document: `<alert><identifier/>
  * <polygon>…</polygon><polygon>…</polygon></alert>` siblings. Each ring
- * through `parseCapPolygon`; invalid rings are dropped silently — this may
+ * through `parseCapPolygon`. `failed` counts the parts that cannot be used: a
+ * polygon that is no ring or has no plain text, and `circle`, which is not
+ * matched, once for a file that has a polygon beside it. This may
  * legitimately return `rings: []` (the *service* decides what that means:
  * geometry unavailable). More than `MAX_RINGS_PER_WARNING` valid rings
  * keeps none and reports `trimmed: true`.
@@ -1710,7 +1714,11 @@ export function parsePolygonDocument(
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
-  return buildRings(parseStringArray(parsed.alert.polygon), maxPointsPerRing);
+  const { polygon, circle } = parsed.alert;
+  // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
+  const polygonTexts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
+  const outline = buildRings(polygonTexts, maxPointsPerRing);
+  return polygonTexts.length > 0 && circle !== undefined ? { ...outline, failed: outline.failed + 1 } : outline;
 }
 
 /**
@@ -1909,6 +1917,14 @@ function lifecycleOnlyCancel(
 }
 
 /**
+ * Whether a block has a circle, which is not matched, or a polygon that cannot be read (`''`, also of an empty
+ * element). `hasInfoContent` calls such a block empty, because it says nothing that can be shown.
+ */
+function holdsUnreadShape(block: CapAlertInfo): boolean {
+  return (block.area ?? []).some(({ polygon = [], circle }) => circle !== undefined || polygon.includes(''));
+}
+
+/**
  * Flatten a parsed CAP document to a single-language-variant warning.
  * Returns `undefined` when there is no identifier, or no info block and it is not
  * an info-less `Cancel` (`lifecycleOnlyCancel`) — a
@@ -1937,14 +1953,16 @@ function lifecycleOnlyCancel(
  * list, stays as published.
  *
  * A further block with content in the language of the chosen one goes into `otherBlocks`. It is counted
- * and never shown (`countOtherCapBlocks`).
+ * and never shown (`countOtherCapBlocks`). With `polygonSource: 'inline'` a block that holds only a circle or
+ * a polygon that cannot be read goes there too (`holdsUnreadShape`): it can be over the point.
  *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
- * with one exception handled here: an inline document whose `<polygon>`
- * elements *all* failed to parse, or whose ring count exceeded
- * `MAX_RINGS_PER_WARNING`, sets `polygonUnavailable: true` (geometry was
- * published but is unusable/trimmed) — the trim case also sets
- * `geometryTrimmed: true`.
+ * with one exception handled here: an inline document of which a `<polygon>`
+ * failed to parse, whose ring count exceeded `MAX_RINGS_PER_WARNING`, or that
+ * has beside a `<polygon>` an area with none or a `<circle>`, sets
+ * `polygonUnavailable: true` (geometry was published but is unusable, trimmed
+ * or not whole) — the trim case also sets `geometryTrimmed: true`. The last
+ * case needs a document parsed with `keepUnusableAreas`.
  */
 export function flattenCapAlert(
   doc: CapAlertDocument,
@@ -2000,7 +2018,7 @@ export function flattenCapAlert(
   };
 
   const otherBlocks: CapOtherBlock[] = otherInfoBlocks(doc.info ?? [], info)
-    .filter(hasInfoContent)
+    .filter(block => hasInfoContent(block) || (feed.polygonSource === 'inline' && holdsUnreadShape(block)))
     .map(({ expires, responseType }) => ({ expires, responseType }));
   if (skippedEmpty) {
     otherBlocks.push(SKIPPED_EMPTY_BLOCK);
@@ -2026,12 +2044,16 @@ export function flattenCapAlert(
   const polygonTexts = (info.area ?? []).flatMap(area => area.polygon ?? []);
   const { rings, trimmed, failed } = buildRings(polygonTexts, feed.maxPointsPerRing);
 
-  // Three cases, all of which mean "do not exclude on this geometry":
-  // nothing parsed, the cap discarded the set, or *some* rings parsed and
-  // some did not. The last one is the dangerous one — the survivors look
-  // like a complete area, so a point inside a dropped ring would read as
+  // Four cases, all of which mean "do not exclude on this geometry":
+  // nothing parsed, the cap discarded the set, *some* rings parsed and
+  // some did not, or a part of the area has no polygon or is a circle, which
+  // is not matched. The last two are the dangerous ones — the survivors look
+  // like a complete area, so a point inside a lost part would read as
   // "elsewhere" and the warning would vanish from the output entirely.
-  if (polygonTexts.length > 0 && (rings.length === 0 || failed > 0)) {
+  // A ring that encloses no area is no such case: 11 of 104 recorded Indonesian
+  // documents have one beside good rings, and would be listed for the whole country.
+  const partMissing = (info.area ?? []).some(({ polygon = [], circle }) => polygon.length === 0 || circle !== undefined);
+  if (polygonTexts.length > 0 && (rings.length === 0 || failed > 0 || partMissing)) {
     warning.polygonUnavailable = true;
     if (trimmed) {
       warning.geometryTrimmed = true;
@@ -2054,8 +2076,8 @@ export function flattenCapAlert(
  *     `unread` list (`judgeActiveCapWarnings`), drop `msgType === 'Cancel'`, drop expired `expires`
  *     (missing, or no certain moment → keep), build the superseded set from every
  *     *surviving* `msgType === 'Update'` — including `AllClear` ones, but not
- *     one whose own `expires` names no certain moment — and drop superseded
- *     and cancelled;
+ *     one whose own `expires` names no certain moment, and not for a message that
+ *     expires at or before the `Update` begins — and drop superseded and cancelled;
  *  6. **last**, drop `responseType` containing `'AllClear'`.
  *
  * Supersession and step 6 must run in this order: dropping AllClear before building the
