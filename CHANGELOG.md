@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A measured reading for places in Sweden, Switzerland and Germany, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of SMHI, MeteoSwiss or the Deutscher Wetterdienst (DWD): temperature, humidity, wind and precipitation, with the station's distance, elevation and age. Finland, Denmark, Greenland, the Faroe Islands and Austria had this already, and their answers do not change.
   - **Which station.** The nearest one within 25 km that is within 200 m of the elevation of your place. In the mountains there is often none, so a valley never gets the reading of a summit.
   - **How old.** A Swiss reading is at most 60 minutes old. SMHI publishes once an hour, about 40 minutes after the reading, so a Swedish one can be up to 90 minutes old. So can a German one, because DWD writes its files every half hour. The answer states the age.
+  - **Very light rain or snow in Germany.** When DWD's sensor detected precipitation but the amount prints as 0, the line says so, for example `0.0 mm, but the station detected precipitation too light to measure`.
   - **When there is none.** The answer is as before, and that says nothing about the weather. `get_weather_summary` and `source: "metar"` do not have the section.
   - **What is sent.** SMHI, MeteoSwiss and DWD get no coordinate. DWD gets the number of one or two stations near your place.
 

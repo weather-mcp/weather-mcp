@@ -590,6 +590,38 @@ describe('formatMeasuredSection', () => {
     expect(text('dmi', station())).toContain('It can differ from conditions at your point.*');
   });
 
+  describe('an amount that prints as 0 while the station detected precipitation', () => {
+    const LABEL = '- **Precipitation, 10 minutes to 3:00 AM:**';
+    const out = (mm: number, prefs: typeof METRIC_12H, detected?: true): string =>
+      text('dwd', station({ precipitation: { mm, periodMinutes: 10, endMs: REPORT, ...(detected && { detected }) } }), prefs);
+
+    it.each([
+      ['metric', METRIC_12H, 0, '0.0 mm, but the station detected precipitation too light to measure'],
+      ['imperial', IMPERIAL, 0, '0.00 in (0.0 mm), but the station detected precipitation too light to measure'],
+      // DWD measures hundredths of a millimetre: these amounts were measured, and only the print rounds them away.
+      ['metric', METRIC_12H, 0.04, '0.0 mm, but the station measured a trace of precipitation, less than 0.05 mm'],
+      ['imperial', IMPERIAL, 0.04, '0.00 in (0.0 mm), but the station measured a trace of precipitation, less than 0.05 mm']
+    ])('%s: %#', (_name, prefs, mm, expected) => {
+      const section = out(mm, prefs, true);
+      expect(section.split('\n')).toContain(`${LABEL} ${expected}`);
+      expect(section).toContain('It can differ from conditions at your point.*');
+      expect(section).not.toContain('dry');
+    });
+
+    it('an amount that prints above 0 has the same text with and without the word, in both units', () => {
+      for (const prefs of [METRIC_12H, IMPERIAL]) {
+        for (const mm of [0.05, 0.1, 0.4, 3]) expect(out(mm, prefs, true)).toBe(out(mm, prefs));
+      }
+      expect(out(0.1, IMPERIAL, true)).toContain(`${LABEL} 0.00 in (0.1 mm)\n`);
+    });
+
+    it('without the word a 0 reads as before', () => {
+      expect(out(0, METRIC_12H)).toContain(`${LABEL} 0.0 mm\n`);
+      expect(out(0, IMPERIAL)).toContain(`${LABEL} 0.00 in (0.0 mm)\n`);
+      expect(out(0, METRIC_12H)).toContain('a precipitation of 0 at the station does not mean that it is dry at your point');
+    });
+  });
+
   it('names the end of the 10 minutes when the reading is old', () => {
     const out = text('geosphere', full, METRIC_24H, 'Europe/Vienna', REPORT + 59 * MIN);
     expect(out).toContain('(59 minutes ago)');

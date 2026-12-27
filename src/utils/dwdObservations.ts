@@ -17,6 +17,12 @@
  *   stands in for it, and the next station is tried.
  * - DWD writes the files of one station at different times. On 2026-12-27 the wind went to 17:20Z while the
  *   temperature ended at 16:50Z. So wind and precipitation join the temperature only at **the same time**.
+ * - The precipitation file has an indicator of its own, `RWS_IND_10`: 1 is precipitation at every quality level
+ *   (DWD's dataset description, v24.03), also beside an amount of 0.00. 0 is none. 2 and 3 have a meaning only at
+ *   quality level 1, which these files did not have on 2026-12-27, so they say nothing here, like `-999` and a
+ *   missing column. An indicator never makes a file unusable.
+ * - By the same description, the stamp of a Pluvio gauge runs about 5 minutes late: its 10 minutes with the stamp
+ *   11:50 end at 11:45. The files do not name the gauge, so the section prints the stamp as it is.
  */
 
 import type { StationInfo, StationReading } from '../types/measuredStation.js';
@@ -71,6 +77,10 @@ export const DWD_QUANTITIES = {
 
 export type DwdQuantity = keyof typeof DWD_QUANTITIES;
 
+/** The optional column of the precipitation file that says whether precipitation fell, and its word for yes. */
+const INDICATOR_COLUMN = 'RWS_IND_10';
+const INDICATOR_PRECIPITATION = 1;
+
 /** Fixed message: the list was not usable. */
 export const DWD_LIST_UNUSABLE_MESSAGE = 'German station list returned an unusable response';
 
@@ -83,6 +93,8 @@ export function dwdFileUnusableMessage(quantity: DwdQuantity): string {
 export interface DwdRow {
   observedAtMs: number;
   values: Array<number | undefined>;
+  /** Precipitation file only: the indicator says that precipitation fell in these 10 minutes. */
+  detected?: true;
 }
 
 /** A station number as the file names have it. It goes into a URL, so nothing else is ever asked for (G5). */
@@ -156,6 +168,9 @@ export function dwdFileParser(quantity: DwdQuantity, stationId: string): (body: 
       if (index === -1 || header.lastIndexOf(name) !== index) throw unusable();
       return index;
     });
+    // Optional: one that is missing or there twice says nothing.
+    const found = quantity === 'precipitation' ? header.indexOf(INDICATOR_COLUMN) : -1;
+    const indicator = header.lastIndexOf(INDICATOR_COLUMN) === found ? found : -1;
 
     const rows: DwdRow[] = [];
     for (const line of lines) {
@@ -166,7 +181,8 @@ export function dwdFileParser(quantity: DwdQuantity, stationId: string): (body: 
       const observedAtMs = utcMinuteStampMs(stamp);
       if (observedAtMs === undefined || !/^\d{1,5}$/.test(id)) continue;
       if (rows.length > 0 && observedAtMs <= rows[rows.length - 1].observedAtMs) throw unusable();
-      rows.push({ observedAtMs, values: cells.map(decimalOf) });
+      const detected = indicator !== -1 && decimalOf(all[indicator]) === INDICATOR_PRECIPITATION;
+      rows.push({ observedAtMs, values: cells.map(decimalOf), ...(detected ? { detected } : {}) });
     }
     if (rows.length === 0) throw unusable();
     return rows;
@@ -237,7 +253,10 @@ export function joinDwdReading(
     const windDirectionDeg = valueInRange(direction, MEASURED_RANGES.direction);
     if (windDirectionDeg !== undefined) reading.windDirectionDeg = windDirectionDeg;
   }
-  const mm = valueInRange(sameTime(precipitation)?.values[0], MEASURED_RANGES.precipitation);
-  if (mm !== undefined) reading.precipitation = { mm, periodMinutes: 10, endMs: observedAtMs };
+  const amount = sameTime(precipitation);
+  const mm = valueInRange(amount?.values[0], MEASURED_RANGES.precipitation);
+  if (mm !== undefined) {
+    reading.precipitation = { mm, periodMinutes: 10, endMs: observedAtMs, ...(amount?.detected ? { detected: true } : {}) };
+  }
   return reading;
 }

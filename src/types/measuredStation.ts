@@ -16,6 +16,8 @@ export interface StationPrecipitation {
   periodMinutes: 10 | 60;
   /** The instant the period ended, milliseconds since the epoch. */
   endMs: number;
+  /** The station itself says that precipitation fell in the period. Absent when it says "none" or nothing. */
+  detected?: true;
 }
 
 /** One station's newest row with a temperature. */

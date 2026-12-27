@@ -242,6 +242,32 @@ describe('joinDwdReading', () => {
     expect(noSpeed).not.toHaveProperty('windDirectionDeg');
   });
 
+  describe("the precipitation indicator, DWD's own word for the 10 minutes", () => {
+    const ZERO = { mm: 0, periodMinutes: 10, endMs: TEN_TO_FIVE };
+    const row = (cells: string): Buffer => at1650('precipitation', '   0;   0.00;   0;', cells);
+
+    it('1 is precipitation, whatever the amount', () => {
+      expect(join({ precipitation: row('   8;   0.00;   1;') })?.precipitation).toEqual({ ...ZERO, detected: true });
+      expect(join({ precipitation: row('   8;   0.30;   1;') })?.precipitation).toEqual({ ...ZERO, mm: 0.3, detected: true });
+    });
+
+    it.each(['   0', '-999', '    ', '   2', '   3', '   x'])('"%s" says nothing', (indicator) => {
+      expect(join({ precipitation: row(`   0;   0.00;${indicator};`) })?.precipitation).toStrictEqual(ZERO);
+    });
+
+    it('is found by its name, and a file without it, or with it twice, is still used', () => {
+      const file = (header: string, cells: string): Buffer =>
+        zipOf(['f.txt', `RWS_10;${header};MESS_DATUM;STATIONS_ID;eor\n  0.00;${cells};202612271650;   433;eor\n`]);
+      expect(join({ precipitation: file(' RWS_IND_10 ;RWS_DAU_10', '  1;  0') })?.precipitation).toEqual({ ...ZERO, detected: true });
+      expect(join({ precipitation: file('RWS_DAU_10;OTHER', '  1;  1') })?.precipitation).toStrictEqual(ZERO);
+      expect(join({ precipitation: file('RWS_IND_10;RWS_IND_10', '  1;  1') })?.precipitation).toStrictEqual(ZERO);
+    });
+
+    it('without an amount there is still no line', () => {
+      expect(join({ precipitation: row('   8;   -999;   1;') })).not.toHaveProperty('precipitation');
+    });
+  });
+
   it('leaves out the wind of a file that has no row of that time', () => {
     const reading = join({ wind: changed('wind', (t) => t.replace(/^[^\n]*202612271650[^\n]*\n/m, '')) });
     expect(reading).toEqual({ ...EXPECTED, windKmh: undefined, windDirectionDeg: undefined });

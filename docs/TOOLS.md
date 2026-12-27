@@ -3828,9 +3828,12 @@ section and no request. For example, for Heiligenblut in Austria with
   reading. In the other five places it is a full hour, for example
   `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
   temperature. An hour that ended more than 60
-  minutes ago is not shown. A missing line does not mean that it was dry, and
+  minutes ago (90 in Sweden) is not shown. A missing line does not mean that it was dry, and
   `0.0 mm` does not mean that no rain or snow falls at your point. When the amount is
-  0, the note below the lines says so.
+  0, the note below the lines says so. DWD also says whether its sensor detected
+  precipitation. When it did and the amount prints as 0, the line says that instead, for example
+  `0.0 mm, but the station detected precipitation too light to measure`, or
+  `0.0 mm, but the station measured a trace of precipitation, less than 0.05 mm`.
 - **Raw values.** DMI, GeoSphere Austria and MeteoSwiss say that these values are not
   checked, and the section says so too. From SMHI only values with its mark for checked
   and approved are used. DWD has not finished its quality check of these values, and the

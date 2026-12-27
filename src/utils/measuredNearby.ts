@@ -437,11 +437,20 @@ function precipitationLabel(amount: StationPrecipitation, prefs: UnitPreferences
   return `Precipitation, ${period} to ${clockText(amount.endMs, prefs, timezone)}`;
 }
 
+/** What follows an amount that prints as 0 although the station says that precipitation fell. */
+function detectedText(mm: number): string {
+  // An amount above 0 was measured; only the print rounds it away.
+  return mm > 0
+    ? ', but the station measured a trace of precipitation, less than 0.05 mm'
+    : ', but the station detected precipitation too light to measure';
+}
+
 /**
  * The section text, with no blank line at either end. Every line is a list item (G233), and the station
  * name goes through `singleLineText` after a server-owned label (G203). A value that the station did not
  * give, or that failed its range, gets no line. An amount of 0 prints as a number and is never worded as
- * "no rain"; the note then says that this is the station's amount.
+ * "no rain"; the note then says that this is the station's amount. When the station itself says that
+ * precipitation fell, the line says so instead.
  *
  * @param timezone The point's IANA zone; an unknown one falls back to UTC.
  */
@@ -463,13 +472,15 @@ export function formatMeasuredSection(
   if (reading.humidityPct !== undefined) lines.push(`- **Humidity:** ${fixed(reading.humidityPct, 0)}%`);
   const wind = windLine(reading, prefs);
   if (wind !== undefined) lines.push(`- **Wind:** ${wind}`);
-  if (reading.precipitation !== undefined) {
-    const label = precipitationLabel(reading.precipitation, prefs, timezone);
-    lines.push(`- **${label}:** ${precipitationText(reading.precipitation.mm, prefs)}`);
-  }
   // By the printed millimetres, which stand in the line in every unit setting.
   const isZero = reading.precipitation !== undefined && displayValue(reading.precipitation.mm, 1) === 0;
-  const zero = isZero ? ': a precipitation of 0 at the station does not mean that it is dry at your point' : '';
+  const isDetectedZero = isZero && reading.precipitation?.detected === true;
+  if (reading.precipitation !== undefined) {
+    const label = precipitationLabel(reading.precipitation, prefs, timezone);
+    const detected = isDetectedZero ? detectedText(reading.precipitation.mm) : '';
+    lines.push(`- **${label}:** ${precipitationText(reading.precipitation.mm, prefs)}${detected}`);
+  }
+  const zero = isZero && !isDetectedZero ? ': a precipitation of 0 at the station does not mean that it is dry at your point' : '';
   return [
     `## Measured nearby (${facts.name})`,
     lines.join('\n'),
