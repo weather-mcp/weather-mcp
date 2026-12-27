@@ -83,6 +83,10 @@ export interface EaRainDay {
   newestMs: number;
 }
 
+/** Whether an amount can be right. One that was not sent can. */
+const isPossibleAmount = (value: EaRainReading['value']): value is number | null =>
+  value === null || (value !== 'unreadable' && value >= 0 && value <= EA_RAIN_MAX_QUARTER_HOUR_MM);
+
 /** Whether a gauge number can be asked for. */
 export function isEaRainRef(ref: string): boolean {
   return GAUGE_REF.test(ref);
@@ -192,7 +196,11 @@ export function eaRainReadingParams(nowMs: number): Record<string, unknown> {
 
 /**
  * The rows of one gauge, in the order sent. An empty list is a silent gauge and a good answer. Throws when there is no
- * list, when it can be cut (500 rows), when a row is not of `measureId`, or when no row of a non-empty list has a time.
+ * list, when it can be cut (500 rows), when a row is not of `measureId`, or when a non-empty list has no row with a time
+ * and an amount that is a number or was not sent.
+ *
+ * A row whose time cannot be read is left out, but its amount is looked at first: an impossible one refuses the gauge
+ * here, because `rainInLastDay` would never see it.
  */
 export function parseEaRainReadings(body: unknown, measureId: string): EaRainReading[] {
   const items = itemsOf(body);
@@ -206,11 +214,14 @@ export function parseEaRainReadings(body: unknown, measureId: string): EaRainRea
       throw new Error(EA_RAIN_UNUSABLE_MESSAGE);
     }
     const timeMs = capInstantMs(dateTime);
+    const amount = value == null ? null : typeof value === 'number' ? value : 'unreadable';
     if (timeMs !== undefined) {
-      rows.push({ timeMs, value: value == null ? null : typeof value === 'number' ? value : 'unreadable' });
+      rows.push({ timeMs, value: amount });
+    } else if (!isPossibleAmount(amount)) {
+      throw new Error(EA_RAIN_UNUSABLE_MESSAGE);
     }
   }
-  if (items.length > 0 && rows.length === 0) {
+  if (items.length > 0 && rows.every((row) => row.value === 'unreadable')) {
     throw new Error(EA_RAIN_UNUSABLE_MESSAGE);
   }
   return rows;
@@ -226,8 +237,8 @@ export function rainInLastDay(rows: readonly EaRainReading[], nowMs: number): Ea
   const byTime = new Map<number, number>();
   for (const { timeMs, value } of rows) {
     if (timeMs % QUARTER_HOUR_MS !== 0) return null;
+    if (!isPossibleAmount(value)) return null;
     if (value === null) continue;
-    if (value === 'unreadable' || !(value >= 0 && value <= EA_RAIN_MAX_QUARTER_HOUR_MM)) return null;
     const other = byTime.get(timeMs);
     if (other !== undefined && other !== value) return null;
     byTime.set(timeMs, value);

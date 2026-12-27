@@ -155,7 +155,8 @@ describe('a recent high that is above the record and later', () => {
 
   it.each([
     ['metric', 1.2, START + LATER + ' ' + PAST],
-    ['metric', 3.8, START + LATER + ' ' + REACHED],
+    ['metric', 3.6, START + LATER + ' The level above is at or above the record of 3.58 m, which may not be up to date'],
+    ['metric', 3.8, START + LATER + ' The level above is at or above the record of 3.58 m, which may not be up to date'],
     ['imperial', 1.2, '- **Highest on record:** 11.75 ft on 27 December 2015 (gauge opened in 1987). The Agency also has a later and higher level: 12.14 ft on 26 December 2026. ' + PAST]
   ] as const)('is named beside the record: %s, level %d m', async (units, level, line) => {
     expect(recordLine(await report({ level, scale: later() }, units))).toBe(line);
@@ -167,6 +168,7 @@ describe('a recent high that is above the record and later', () => {
 
   it('is not named when both are displayed the same', async () => {
     expect(recordLine(await report({ scale: later({ value: 3.582 }) }))).toBe(`${START} ${PAST}`);
+    expect(recordLine(await report({ level: 3.8, scale: later({ value: 3.582 }) }))).toBe(`${START} ${REACHED}`);
   });
 
   it.each<[string, Record<string, unknown>]>([

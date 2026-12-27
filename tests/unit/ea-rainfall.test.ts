@@ -180,7 +180,25 @@ describe('the readings', () => {
   it.each<[string, unknown, EaRainReading['value']]>([
     ['a number', 0.4, 0.4], ['zero', 0, 0], ['null', null, null], ['nothing', undefined, null], ['text', '0.4', 'unreadable'], ['a list', [0.4], 'unreadable']
   ])('keeps %s', (_name, value, kept) => {
-    expect(parseEaRainReadings({ items: [item({ value })] }, MEASURE)).toEqual([{ timeMs: NEWEST, value: kept }]);
+    const rows = parseEaRainReadings({ items: [item({ value }), item({ dateTime: '2026-12-27T02:00:00Z' })] }, MEASURE);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({ timeMs: NEWEST, value: kept });
+  });
+
+  it.each<[string, unknown, boolean]>([
+    ['20,000,000', 20_000_000, false], ['60.1', 60.1, false], ['-0.1', -0.1, false], ['text', '0.4', false],
+    ['60', 60, true], ['nothing', undefined, true], ['null', null, true]
+  ])('looks at the amount of a row whose time cannot be read, first and last: %s', (_name, value, used) => {
+    const bad = item({ dateTime: '2026-02-30T02:00:00Z', value });
+    for (const items of [[bad, ...READINGS.items], [...READINGS.items, bad]]) {
+      const read = () => parseEaRainReadings({ items }, MEASURE);
+      if (used) expect(read()).toEqual(RECORDED);
+      else expect(read).toThrow(UNUSABLE);
+    }
+  });
+
+  it('takes a list in which no amount was sent', () => {
+    expect(parseEaRainReadings({ items: [item({ value: null }), item({ value: undefined })] }, MEASURE)).toHaveLength(2);
   });
 
   it('leaves out a row whose time names no moment', () => {
@@ -198,6 +216,8 @@ describe('the readings', () => {
     ['a row that names no measure', { items: [item(), item({ measure: undefined })] }],
     ['a row that is no object', { items: [item(), null] }],
     ['no row with a time', { items: [item({ dateTime: null })] }],
+    ['only amounts that are text', { items: [item({ value: '0.4' }), item({ value: '0.2' })] }],
+    ['text, and a good amount with no time', { items: [item({ value: '0.4' }), item({ dateTime: null })] }],
     ['500 rows, which can be a cut list', { items: Array.from({ length: 500 }, () => item()) }]
   ])('is a failure for %s', (_name, body) => {
     expect(() => parseEaRainReadings(body, MEASURE)).toThrow(UNUSABLE);
@@ -517,6 +537,19 @@ describe('EaRainfallService', () => {
     expect(await service.getReadings(GAUGE)).toEqual([]);
     await service.getReadings(GAUGE);
     expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not keep an answer in which every amount is text: it is logged, and the next call asks again', async () => {
+    mockGet.mockImplementationOnce(() => ok({ items: READINGS.items.map(row => ({ ...row, value: String(row.value) })) }));
+    mockGet.mockImplementation(() => ok(READINGS));
+    const service = new EaRainfallService();
+    const thrown = await service.getReadings(GAUGE).catch((e: unknown) => e);
+    expect((thrown as Error).message).toBe(UNUSABLE);
+    expect(wasLogged(thrown)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(set).not.toHaveBeenCalled();
+    expect(rainInLastDay(await service.getReadings(GAUGE), NOW)?.totalMm).toBeCloseTo(37.6, 9);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('checks each of two answers at once against its own gauge, and asks again for the wrong one', async () => {

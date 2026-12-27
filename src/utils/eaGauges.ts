@@ -1086,7 +1086,8 @@ export function bandRiverLevel(
  * The caller prints it only below a level that was compared with the typical range, so it never stands beside a
  * level on another scale. Both comparisons are made on the displayed numbers, in the unit of the caller (G36): no
  * line when the record is not above the top of the range, and another ending when the level is at or above the record.
- * That ending does not call the level a record, because the published record can be out of date.
+ * That ending does not call the level a record, because the published record can be out of date. It names the number
+ * when a later and higher level stands between, so that "this record" cannot be read as that level.
  *
  * A record or a later high with a date after `today` (`YYYY-MM-DD` in Great Britain) is a fault: no line. A later high
  * of more than a year ago takes the line away too: a record that was not corrected in that time contradicts it. On
@@ -1119,7 +1120,7 @@ export function highestOnRecordLine(
       : '';
   const ending =
     formatStageLevel(selected.value, prefs).value >= record.value
-      ? 'The level above is at or above this record, which may not be up to date'
+      ? `The level above is at or above ${newer === '' ? 'this record' : `the record of ${record.formatted}`}, which may not be up to date`
       : 'A past high and not a flood level: flooding can start well below it';
   return `- **Highest on record:** ${record.formatted} on ${longDate(date)} (${start}).${newer} ${ending}\n`;
 }

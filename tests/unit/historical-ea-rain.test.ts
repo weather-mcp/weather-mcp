@@ -134,6 +134,18 @@ describe('the section', () => {
     expect(await build(rain)).toContain('at rain gauge 593362');
   });
 
+  it('a gauge with an impossible value on a row whose time cannot be read uses up its try too', async () => {
+    const read = (ref: string, broken: boolean) => {
+      const measure = LIST.find((station) => station.ref === ref)!.measureId;
+      const items = STEADY.map(({ timeMs, value }) => ({ measure, dateTime: new Date(timeMs).toISOString(), value }));
+      const bad = { measure, dateTime: '2026-02-30T02:00:00Z', value: 20_000_000 };
+      return parseEaRainReadings({ items: broken ? [...items, bad] : items }, measure);
+    };
+    const rain = fakeRain(async (ref) => read(ref, ref === '593321'));
+    expect(await build(rain)).toContain('9.6 mm at rain gauge 593362');
+    expect(rain.asked()).toEqual(['593321', '593362']);
+  });
+
   it('in Scotland near an English gauge, with its distance', async () => {
     expect(await build(fakeRain(async () => STEADY), { point: GRETNA })).toContain('at rain gauge 613467, 4.4 km (2.8 mi) away');
   });
