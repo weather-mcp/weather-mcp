@@ -65,6 +65,7 @@ import { UsdmService } from '../services/usdm.js';
 import { CpcDroughtOutlookService } from '../services/cpcDroughtOutlook.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
+import { NeaTwoHourForecastService } from '../services/neaTwoHourForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
 import { FmiObservationsService } from '../services/fmiObservations.js';
 import { DmiObservationsService } from '../services/dmiObservations.js';
@@ -339,6 +340,10 @@ const snotelService = new SnotelService();
 // get_current_conditions (the Measured in Singapore section) and get_air_quality (the PSI and PM2.5
 // section), never to the summary. No coordinate is sent.
 const neaSingaporeService = new NeaSingaporeService();
+// NEA's two-hour forecast for Singapore (the v1 address of data.gov.sg, keyless, Singapore Open Data
+// Licence 1.0): passed to get_forecast only (the NEA two-hour forecast section), never to the summary.
+// No coordinate is sent.
+const neaTwoHourForecastService = new NeaTwoHourForecastService();
 // ECCC hourly station readings (SWOB on MSC GeoMet, keyless, ECCC Data Server End-use Licence):
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
 // The request sends a box around the 2 dp point.
@@ -1248,7 +1253,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService }, { service: ecccCityForecastService, nominatimService })
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService }, { service: ecccCityForecastService, nominatimService }, undefined, { service: neaTwoHourForecastService, nominatimService })
             );
 
           case 'get_current_conditions':

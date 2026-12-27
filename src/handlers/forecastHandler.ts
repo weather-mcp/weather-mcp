@@ -30,6 +30,7 @@ import { resolveCpcOutlookSection } from './cpcOutlookSection.js';
 import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
 import { buildMalaysiaForecastSection, type MalaysiaForecastDeps } from './malaysiaForecastSection.js';
 import { buildCityForecastSection, type CityForecastDeps } from './cityForecastSection.js';
+import { buildSingaporeForecastSection, type SingaporeForecastDeps } from './singaporeForecastSection.js';
 import {
   holdsFrostbiteLine,
   renderThermalStressByDay,
@@ -636,7 +637,10 @@ export async function handleGetForecast(
   // Seventeenth and trailing (G93): only the summary passes `true`. Its forecast starts beside the other
   // sections, so a NOAA timeout (at 30 s, or a connection that never opens) comes before the handoff point.
   // In a row, the forecast was still waiting there, and the handoff timer started MET Norway (G202).
-  noaaTimeoutHandsOff?: boolean
+  noaaTimeoutHandsOff?: boolean,
+  // Eighteenth and trailing (G93): only the `get_forecast` dispatch passes it; the summary
+  // stops at the seventeenth, so NEA's two-hour forecast never reaches it.
+  singaporeForecast?: SingaporeForecastDeps
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -872,6 +876,17 @@ export async function handleGetForecast(
     !ensemble_spread &&
     requestedSource !== 'noaa'
       ? buildCityForecastSection(cityForecast, latitude, longitude, resolved.country_code, days, prefs)
+      : undefined;
+
+  // NEA's two-hour forecast for Singapore: garnish, never rejects. It is about the next hours, so
+  // unlike its two siblings it also stands on the hourly and minutely views.
+  const singaporeForecastPromise =
+    singaporeForecast &&
+    granularity !== 'seasonal' &&
+    !compare_models &&
+    !ensemble_spread &&
+    requestedSource !== 'noaa'
+      ? buildSingaporeForecastSection(singaporeForecast, latitude, longitude, resolved.country_code, prefs)
       : undefined;
 
   // Use NOAA for US locations or if explicitly requested
@@ -1136,8 +1151,9 @@ export async function handleGetForecast(
   // prepended, so their order is unchanged.
   // The line on missing NWS amounts first, directly under the forecast body, then the severe
   // weather notice, the SPC lines, the CPC outlook, the MET Malaysia district forecast, the
-  // Environment Canada city forecast, the solar section and the discussion. No point has both US
-  // lines and the Malaysian section, or both national sections.
+  // Environment Canada city forecast, NEA's two-hour forecast, the solar section and the discussion.
+  // No point has both US lines and the Malaysian section, or two of the three national sections:
+  // only one of them can pass its country test.
   if (missingNwsAmounts !== undefined && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += `\n${noNwsAmountsNote(missingNwsAmounts)}\n`;
   }
@@ -1165,6 +1181,12 @@ export async function handleGetForecast(
   // Not awaited when NOAA answered: the section would only cost that answer time.
   if (cityForecastPromise && !noaaAnswered) {
     const section = await cityForecastPromise;
+    if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += `\n${section}\n`;
+    }
+  }
+  if (singaporeForecastPromise) {
+    const section = await singaporeForecastPromise;
     if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += `\n${section}\n`;
     }
