@@ -22,6 +22,7 @@ import { AvalancheForecastService } from '../../src/services/avalancheForecast.j
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
+import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
@@ -209,6 +210,20 @@ const SITES: Site[] = [
     make: () => new FmiObservationsService(),
     call: s => (s as FmiObservationsService).getReadingsNear(69.05, 20.79),
     body: () => text('fmi-observations/enontekio.xml')
+  },
+  {
+    name: 'dmi getRowsNear',
+    message: 'Danish station readings request timed out',
+    make: () => new DmiObservationsService(),
+    call: s => (s as DmiObservationsService).getRowsNear(64.18, -51.69),
+    body: () => json('dmi-observations/nuuk.json')
+  },
+  {
+    name: 'dmi getStations',
+    message: 'Danish station list request timed out',
+    make: () => new DmiObservationsService(),
+    call: s => (s as DmiObservationsService).getStations(),
+    body: () => json('dmi-observations/stations.json')
   },
   {
     name: 'metalerts getWarnings',

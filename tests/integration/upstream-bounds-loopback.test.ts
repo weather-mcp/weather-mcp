@@ -23,6 +23,7 @@ import { PegelonlineService } from '../../src/services/pegelonline.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
@@ -47,7 +48,7 @@ type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-over
 /** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
 type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | ShortListMode | SwissFeedMode;
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -215,7 +216,7 @@ beforeAll(async () => {
       res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
-    const size = mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -460,6 +461,44 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'Finnish station readings returned status 301');
+  });
+
+  it('(dmi readings) Danish station readings: a body one byte over the cap is refused, once', async () => {
+    mode = 'dmi-rows-oversize';
+    const service = new DmiObservationsService({ baseUrl: origin.url });
+    const error = await rejection(service.getRowsNear(64.18, -51.69));
+    expect(error.message).toBe('Danish station readings response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'Danish station readings response too large');
+  });
+
+  it('(dmi readings) Danish station readings: a 301 is not followed', async () => {
+    mode = 'redirect';
+    const service = new DmiObservationsService({ baseUrl: origin.url });
+    const error = await rejection(service.getRowsNear(64.18, -51.69));
+    expect(error.message).toBe('Danish station readings returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'Danish station readings returned status 301');
+  });
+
+  it('(dmi list) Danish station list: a body one byte over the cap is refused, once', async () => {
+    mode = 'dmi-list-oversize';
+    const service = new DmiObservationsService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations());
+    expect(error.message).toBe('Danish station list response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'Danish station list response too large');
+  });
+
+  it('(dmi list) Danish station list: a 301 is not followed', async () => {
+    mode = 'redirect';
+    const service = new DmiObservationsService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations());
+    expect(error.message).toBe('Danish station list returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'Danish station list returned status 301');
   });
 
   it('(u) MET Malaysia rejects a body one byte over its cap, once', async () => {

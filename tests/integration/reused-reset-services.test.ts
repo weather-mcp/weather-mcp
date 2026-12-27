@@ -8,6 +8,7 @@ import axios from 'axios';
 import type { AxiosInstance } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeoMetService } from '../../src/services/geomet.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
@@ -95,6 +96,29 @@ describe('Finnish station readings, a source with no retry', () => {
   it('fails when the repeat is closed too, and is never an empty list', async () => {
     const { origin, requests } = await primedServer(destroy, destroy);
     await expect(read(origin)).rejects.toThrow('Unable to connect to the Finnish station readings service');
+    expect(requests).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each([
+  ['readings', 'nuuk', 1, (s: DmiObservationsService) => s.getRowsNear(64.18, -51.69)],
+  ['list', 'stations', 10, (s: DmiObservationsService) => s.getStations()]
+] as const)('Danish station %s, a read with no retry', (_name, fixture, count, call) => {
+  const body = readFileSync(new URL(`../fixtures/dmi-observations/${fixture}.json`, import.meta.url), 'utf8');
+  const read = (baseUrl: string) => call(new DmiObservationsService({ baseUrl }));
+
+  it('gives its rows, with no warning in the log', async () => {
+    const { origin, requests } = await primedServer(destroy, answer(body));
+    expect(await read(origin)).toHaveLength(count);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toBe(requests[0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fails when the repeat is closed too, and is never an empty list', async () => {
+    const { origin, requests } = await primedServer(destroy, destroy);
+    await expect(read(origin)).rejects.toThrow('Unable to connect to the Danish station readings service');
     expect(requests).toHaveLength(2);
     expect(warn).toHaveBeenCalledTimes(1);
   });
