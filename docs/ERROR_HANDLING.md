@@ -432,15 +432,17 @@ the county is free of drought. See
 
 NOAA's drought outlook line below it is left out with no message when the county lookup fails or finds no
 US county, when neither map has a drought word at the point, when both maps fail, or when all of it takes more
-than 6 seconds. When one map fails, has a gap at the point or is out of date, and the other one has a drought
-word, the line stays and says `Monthly outlook: not available here.` or `Seasonal outlook: not available here.`
+than 6 seconds. When one map fails, has a gap at the point, is out of date or has not answered 5 seconds after
+the start, and the other one has a drought word, the line stays and says `Monthly outlook: not available here.` or `Seasonal outlook: not available here.`
 An answer is refused, and counts as a failure, when it is an error body, is cut off, has an unknown word or a
 date that cannot be right, or has two areas at the point that do not agree. There is no retry, and a failure is
-not cached. After three failures in a row the server asks for neither map for 60 seconds.
+not cached. Each map rests on its own: after three failures in a row the server does not ask for
+that map for 60 seconds, and goes on asking for the other one.
 
 The server logs `NOAA monthly drought outlook request failed` or `NOAA seasonal drought outlook request failed`
 as a warning, `Drought outlook map is out of date` as a warning that names the map, and
-`Drought outlook line omitted: wait expired` as an `info` line. A failed county lookup has one warning, the one
+`Drought outlook line omitted: wait expired` (no line) or `Drought outlook line incomplete: wait expired` (a slow map
+beside a line) as an `info` line. A failed county lookup has one warning, the one
 of the county line. No log line has a coordinate, a county or a URL. An answer that arrives after the wait
 is kept for the next call. The line's absence says nothing about drought. See
 [Drought outlook](TOOLS.md#drought-outlook).

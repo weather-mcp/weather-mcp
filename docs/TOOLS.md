@@ -3240,7 +3240,7 @@ Below that line, and after an empty line, a point in a US county can get one mor
 drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 December 2026:
 
 ```
-**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** December 2026: marked "No drought" on that map (issued 2026-11-30). Through 2027-03-31: drought worsens (issued 2026-12-17).
+**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** Forecast for December 2026: marked "No drought" on the monthly map (issued 2026-11-30). Forecast through 2027-03-31: drought worsens (issued 2026-12-17).
 ```
 
 - **At the point, not the county.** The line above it is about the whole county. So the two can differ:
@@ -3250,10 +3250,15 @@ drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 Decemb
   once a month, on different days, so they can disagree. The line gives both and does not choose.
 - **The words are those of CPC's map legend:** drought unchanged, improves, removed, develops or worsens.
   CPC gives no probability here, so the line gives none.
-- **`marked "No drought" on that map`** stands beside a drought word on the other map. When neither map
+- **Each part is a forecast,** also for a month that is nearly over. "Forecast for December 2026: drought
+  removed" is what CPC expected on the issue date. It does not say that the drought has ended: for the
+  present state, read the county line above.
+- **"Improves" and "removed" are not the same.** "Drought improves" means that some drought remains.
+  "Drought removed" means that CPC expects the drought to end.
+- **`marked "No drought" on the monthly map`** (or `on the seasonal map`) stands beside a drought word on the other map. When neither map
   has a drought word at the point, there is no line.
 - **`Monthly outlook: not available here.`** or `Seasonal outlook: not available here.` means that the map
-  has a gap at the point, could not be read, or is too old. It does not mean that there is no drought.
+  has a gap at the point, could not be read, did not answer within 5 seconds, or is too old. It does not mean that there is no drought.
 - **Age limits.** A map is used until the last day of its validity (UTC), and the seasonal map for at most
   42 days after its issue.
 - **Where.** The 50 states and Puerto Rico. The maps have gaps at some places on the coast, Miami and San
