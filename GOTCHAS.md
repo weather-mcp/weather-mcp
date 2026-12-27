@@ -8170,7 +8170,7 @@ wrote unconditionally. Fixed in `70b50db`, pinned by `tests/unit/cache-disabled-
 requests and forbids one before `Expires`, so `metno.ts` reads its cache in both modes and holds an answer for the longer of
 the two with caching off. The switch still decides the retention and the validator. Read the product page as well as the
 general terms: the 3 hours are on the Locationforecast page only. The rows in `cache-disabled-services.test.ts` lock it.
-Another such exception needs its own decision. Since v1.128.0 MET Norway's radar nowcast is one too: held until its `Expires`, 15 minutes at most.
+Another such exception needs its own decision. Since v1.128.0 MET Norway's radar nowcast is one too: held until its `Expires`, 15 minutes at most. Since v1.130.0 SLF's avalanche bulletin is another (15 minutes; SLF asks for little load).
 
 **Status:** active. Lint candidate: the Verify loop is mechanical. A structural alternative is to move
 the switch into `Cache` itself.
@@ -13170,6 +13170,38 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-27, river-gauges-sweden (v1.129.0), live file of 17:45Z and diff review `codex-m1`.
 
 **Status:** active. Related: [G158]: a service with one national cache key keeps its answer for a new town, so a test must stub the method, not only change the place. Not lintable.
+
+---
+
+## G406 — A new way to choose between two safety answers can lose a warning that the old way kept by luck
+
+**Trigger:** changing the rule that picks one of several answers of an alerts source, or adding a source whose failure starts another try.
+
+**Rule:** run the released rule beside the new one through all tries. Show another answer only when it has every warning of the old choice that has not certainly ended, with the same printed words. A new source has no say in the old choice: its own success or failure must not count there. Group the note of an answer by the feed that was read, not by the language that a document states.
+
+**Why:** three designs in a row passed their own tests and still lost a live warning: one for a warning whose document named another language, one at a third try, and one only after two finished branches were joined. In the last case a failed avalanche bulletin started a second try, the level counted as a gain, and the answer without the weather warning won.
+
+**Verify:** `npx vitest run tests/unit/alerts-unread-parts.test.ts tests/unit/weather-summary-concurrency.test.ts`. For a new rule also compare random answers, made to collide, with the released code.
+
+**Evidence:** 2026-12-27, summary-leftovers and avalanche-switzerland (v1.130.0). 0 live warnings lost in 255,689 random choices; the joined code before the cure lost some in 2,338 of 64,218. Norway's NVE section still has the last case.
+
+**Status:** active. Related: [G239], [G279], [G403]. Not lintable.
+
+---
+
+## G407 — SLF's bulletin: no level is a missing field, and a day can have two levels in any order
+
+**Trigger:** reading SLF's avalanche bulletin (`slfBulletin.ts`) or another CAAML list.
+
+**Rule:** use version 5 of the interface: it lists a region without a level, with no level field at all, and version 4 leaves the region out. Count an entry as "no level" only when nothing of a bulletin is in it; otherwise it is unreadable. Show the higher of two levels first. Match all outlines before an answer: a neighbour whose outline is broken can be the one with the level. SLF asks for little load, so a list that is not whole is held for some minutes too.
+
+**Why:** an entry that had lost its level but kept its problems read as "no level" and left the ✅ standing.
+
+**Verify:** `npx vitest run tests/unit/slf-bulletin.test.ts tests/unit/slf-service.test.ts`.
+
+**Evidence:** 2026-12-27, avalanche-switzerland (v1.130.0): recorded files of April, August and December, and diff review `codex-B1` to `codex-B4`.
+
+**Status:** active. Related: [G8], [G169]. Not lintable.
 
 ---
 
