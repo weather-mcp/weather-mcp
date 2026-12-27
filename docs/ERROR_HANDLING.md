@@ -1516,7 +1516,10 @@ station list and file has a limit too, and an oversize one drops only its own co
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
 section out, and an oversize file drops only the columns that needed it
-(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The US smoke
+(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The Environment
+Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
+rain section out, and oversize readings only make the server try the next gauge
+(see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
 forecast section has its own limit, and an oversize answer leaves the section out
 (see [Smoke Forecast Section Failures](#smoke-forecast-section-failures)).
 
@@ -1845,6 +1848,36 @@ section is logged once as `Swiss station section omitted`, with the error class 
 lookup logs its own warning. An expired wait is one info line,
 `Swiss station section omitted: wait expired`. The MeteoSwiss lines carry no coordinate, station name,
 station code or URL. See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
+
+### English Rain Section Failures
+
+`get_historical_weather`'s `## Measured rain nearby (Environment Agency, England)` section is an addition
+to the main answer. A failure in it is never an error result, and the main answer is unaffected. Nothing
+in the answer says that the section is missing:
+
+- **The national list of rain gauges fails** (timeout, outage, error answer, rate limit, or an answer
+  that is too large or not usable). The section is left out.
+- **The country lookup fails or does not give Great Britain.** The section is left out.
+- **The readings of a gauge fail** in one of the same ways, or are cut at 500 rows, or belong to another
+  measure. The server tries the next nearest gauge, three at most.
+- **The section is not ready within 12 seconds.** It is left out. The wait runs beside the main answer.
+
+The section is also absent, with no failure, when the range ends before yesterday at the place, when no rain
+gauge is within 10 km, or when none of the nearest three can be used: a gauge that sent nothing, whose newest reading is
+over 6 hours old, with fewer than 87 of its 96 quarter-hours, or with an impossible value. **A missing
+section does not mean that it was dry.** When the main answer itself fails, the error is the same as
+before and no section is shown.
+
+Each request is capped at 10 seconds. Nothing is retried within the call, and that includes a rate limit
+(HTTP 429). A failure is not cached, so the next call asks again. After the 12 seconds no new request
+starts, but a request already running can finish and is then cached.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`Environment Agency rainfall request failed`, with the operation, the status and the error code. Any
+other failure in the section is logged once as `English rain section omitted`, with the error class and
+code. A failed country lookup logs its own warning. An expired wait is one info line,
+`English rain section omitted: wait expired`. None of the rain lines carries a coordinate, gauge number or URL.
+See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
 
 ### Forecast Thermal-Stress Line Failures
 
@@ -2396,6 +2429,8 @@ A gauge that publishes no typical range shows no comparison and no such line. Th
 that could be compared: a gauge that also measures the tide has no range, no comparison and no such line.
 A gauge that the Environment Agency classes as coastal has no range and no comparison either. The class comes with
 the same request, so when that request fails the class is not known and the line is stated.
+The highest level on record comes with that request too. When the request fails, the `Highest on record` line is
+absent, and no line says so. It is also absent when the Agency's own numbers contradict it.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a

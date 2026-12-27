@@ -1397,6 +1397,52 @@ example, Bern from 12 to 17 December 2026, asked for early on 17 December (UTC),
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
   credit. MeteoSwiss does not endorse this server.
 
+**Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
+the response for a place in England ends with the rain measured at one rain gauge of the Environment
+Agency. The figures above the section come from a model for a grid cell. The section needs no parameter
+and no key. For example, Keswick, asked for early on 27 December 2026, in metric units:
+
+```
+## Measured rain nearby (Environment Agency, England)
+
+- **24 hours to about 04:00 UTC on 27 December 2026:** 24.8 mm at rain gauge 593362, 2.0 km (1.3 mi) away
+- **Readings:** 96 of 96 quarter-hours
+
+*This gauge measures rain over a rolling 24 hours. The model reports hourly values or daily summaries for a grid cell. The periods and amounts can differ. Rain can differ greatly over a few kilometres. A blocked or frozen gauge can read too low or zero, and snow is not measured well.*
+
+*This uses Environment Agency rainfall data from the real-time data API (Beta). Open Government Licence v3.0.*
+```
+
+- **Which 24 hours.** The 24 hours end at the gauge's newest reading, not now, and they are not a calendar
+  day. The section is the same for every range that includes today or yesterday, and it gives no rain for
+  the other days of the range. The time is in UTC, whatever your time format is. It says "about", because the Agency does
+  not say whether a reading's time is the start or the end of its quarter-hour. The newest reading must
+  be at most 6 hours old.
+- **Which gauge.** The gauges have a number and no name. The server tries the nearest three within 10 km,
+  one after another, and shows the first that can be used. At least 87 of the 96 quarter-hours (90 %)
+  must be there. One impossible value, below 0 or above 60 mm in a quarter-hour (this project's limit),
+  refuses the whole gauge: in December 2026 one gauge sent 20,000,000 mm.
+- **Missing quarter-hours.** They are never counted as dry. The total then reads `at least 9.4 mm`, and the
+  count `94 of 96 quarter-hours. A missing one is not counted as dry`.
+- **A total of 0.0 mm** is what the gauge sent, and the section never calls it dry: a blocked or frozen
+  gauge can send zero.
+- **Where.** The gauges are in England. A place in Wales or Scotland within 10 km of one can have the section;
+  the distance is always stated.
+- **What is sent.** The Agency receives no coordinate for this section. The server downloads the national list of rain
+  gauges, picks the nearest ones itself, and asks for their readings by number. A point outside a box
+  drawn around England makes no request, and neither does a place whose known country is not Great
+  Britain. For raw coordinates, the server looks the country up with Nominatim, and only when a gauge is
+  within 10 km.
+- **Caching.** The list is kept for 24 hours and a gauge's readings for 15 minutes.
+- **When it is absent.** The section is left out with no message when the range ends before yesterday at the place, when
+  no gauge within 10 km can be used, when the Agency or the country lookup fails, or when the section is
+  not ready within 12 seconds. There is no retry. **Its absence says nothing about the weather. It does
+  not mean that it was dry.** See
+  [Error handling](ERROR_HANDLING.md#english-rain-section-failures).
+- **Licence.** The data is from the Environment Agency under the
+  [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+  The last line of the section is the credit.
+
 ### 5. get_weather_summary
 Get a combined weather overview for a location in a single call.
 
@@ -2055,6 +2101,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
   - With another level shown: `Not shown: a reading that this tool would use first, because its date, value or unit cannot be right`. That level is not compared with the typical range, because the range can belong to another zero point
 - A reading that is more than 5 and up to 70 minutes ahead of the clock is shown, but never as current: `Observed: at an unknown time (the time that the Environment Agency gives is ahead of the clock)`. It is not compared with the typical range. A reading more than 6 hours old is not shown; a gauge with nothing newer reads `not currently reported by this gauge`
 - The gauge's published **typical range**, where one exists, and a plain position report against it (below / within / above). When the Environment Agency does not answer the typical-range request for a gauge, or its answer is not usable, that gauge says so: `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`. This is stated only for a level that could be compared. A gauge that also measures the tide has no range, no comparison and no such line, because its level can move with the tide. A gauge that the Agency classes as coastal has no range and no comparison either. A gauge that publishes no range still shows none, with no line. This is a normal-conditions reference, **not a flood category** — the Environment Agency publishes no action/minor/moderate/major equivalent on this API and `typicalRangeHigh` is not a flood threshold
+- **Highest on record.** A gauge whose level is compared with its typical range has one more line, directly after the comparison, where the Agency publishes a record: `Highest on record: 5.40 m on 4 November 2000 (gauge opened in 1996). A past high and not a flood level: flooding can start well below it`. The date is the day that the Agency gives. When the Agency gives no opening date, or one after the record, the line says `(start of the record not stated)`, because nothing then shows how many years the record covers. When the level now is at or above the record, the line ends `The level above is at or above this record, which may not be up to date`. The line is left out, with no note, when the numbers contradict each other: a record that is not above the top of the typical range, or is below the Agency's own recent high, or is more than 1.5 times the top of the gauge's scale (this project's limit), or has no readable date; or when the range has no published top. It comes with the typical-range request, so only the nearest 5 gauges can have it. It is never shown for a tidal or coastal gauge, or for a level downstream of a structure
 - **Tidal levels.** A river gauge with a tidal measure has one more line (47 had one in December 2026, the River Tweed at Berwick among them): `Tidal: the Environment Agency marks this as a tidal level. It can rise and fall with the tide, so it does not show by itself whether the river is high`. When another of its levels is shown, the line reads `Tidal: this station also measures a tidal level, so the level above can rise and fall with the tide`
 - **Gauges classed as coastal.** The Agency has a class `Coastal` for levels at the coast or substantially influenced by tides. A river gauge in this class with no tidal measure (24 in December 2026, the River Ouse at Goole among them) has the line `Tidal: the Environment Agency classes this station as coastal, its class for levels at the coast or substantially influenced by tides. The level above may rise and fall with the tide, so it does not show by itself whether the river is high`. Its level is not compared with a typical range, and no range is shown. The class comes with the typical-range request, so it is known for the nearest 5 gauges only. The gauges after them are never compared with a range
 - **Lakes and reservoirs.** A gauge under one of eight names has one more line: `Water body: a lake or reservoir, not a river. It is counted with the river gauges here`. The names are `Windermere`, `Bassenthwaite Lake`, `Derwentwater`, `Ullswater`, `Coniston Water`, `Thirlmere Reservoir`, `Haweswater Reservoir` and `Reservoir`. Its typical range is its own, so it stays
