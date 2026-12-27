@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.127.0] - 2026-12-27
+
 ### Added
 
 - **NEA's own two-hour forecast for places in Singapore, with no key.** `get_forecast` gave model values only, and `granularity: "minutely"` could say only that no 15-minute model covers Singapore. Below the forecast it now shows what Singapore's National Environment Agency (NEA) says for the area near your place, on daily, hourly and minutely forecasts. For example: `**11:30 PM to 1:30 AM, Singapore time:** Light Rain`.
@@ -5313,7 +5315,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.127.0...HEAD
+[1.127.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.126.0...v1.127.0
 [1.126.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.125.0...v1.126.0
 [1.125.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.124.0...v1.125.0
 [1.124.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.123.0...v1.124.0
