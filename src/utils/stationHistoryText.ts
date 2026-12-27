@@ -1,7 +1,7 @@
 /**
- * Text helpers shared by the station-history sections (SMHI and MeteoSwiss): a short
- * month-and-day label and a precipitation amount in the preferred unit. Pure, no I/O and no
- * clock. Used by `smhiObserved.ts` and the MeteoSwiss section.
+ * Text helpers shared by sections with station data: a short month-and-day label, a long date
+ * and a precipitation amount in the preferred unit. Pure, no I/O and no clock. Used by the SMHI
+ * and MeteoSwiss history sections, and `longDate` by the England river record in `eaGauges.ts`.
  */
 
 import type { UnitPreferences } from '../config/units.js';
@@ -12,6 +12,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function monthDay(date: string): string {
   const month = MONTHS[Number(date.slice(5, 7)) - 1] ?? '';
   return `${month} ${Number(date.slice(8, 10))}`;
+}
+
+const FULL_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+] as const;
+
+/** `2015-12-27` as `27 December 2015`, in English whatever the computer's language (G334). The date must be a real one. */
+export function longDate(date: string): string {
+  return `${Number(date.slice(8, 10))} ${FULL_MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
 }
 
 /** An amount in the preferred unit. A non-zero amount that would print as zero reads `<` the smallest step. */

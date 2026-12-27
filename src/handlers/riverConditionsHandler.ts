@@ -65,6 +65,7 @@ import {
   formatStageLevel,
   hasTidalMeasure,
   hasUnusableFirstReading,
+  highestOnRecordLine,
   isLakeOrReservoir,
   isTidalQualifier,
   bandRiverLevel,
@@ -1558,6 +1559,7 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
+      output += highestOnRecordLine(selected, thresholds, prefs);
     } else if (comparable && !thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
       // The lookup failed for a gauge whose level would have been compared
       // (`bandRiverLevel` compares only a `Stage` measure). Say so in the

@@ -29,9 +29,13 @@
  * **and** each measure's 15-minute-volatile `latestReading` in the same
  * response body. Caching that response whole at 24 h would serve a day-old
  * river level as current on a safety-critical surface. So `getStationDetail`
- * caches a **projected object carrying the threshold numbers and the class
- * `Coastal` only** — never the raw response and never a spread of it. Nothing
- * this method returns can carry a reading, by construction rather than by discipline.
+ * caches a **projected object carrying the threshold numbers, the highest level
+ * on record with its date, and the class `Coastal` only** — never the raw response
+ * and never a spread of it. Nothing this method returns can carry a current reading,
+ * by construction rather than by discipline. The record is allowed because it is a
+ * past extreme with its own date; a level that passes it within the 24 hours is
+ * compared at render (`highestOnRecordLine`). `highestRecent` is used for a check only
+ * and is not stored.
  *
  * The station *list* endpoint is safe to cache at 24 h for the same reason
  * inverted: its `measures` carry `@id`, `qualifier`, `unitName` and `period`
@@ -86,6 +90,7 @@ import {
   filterStationsWithRiverName,
   hasImpossiblePosition,
   hasUnreadableRiverName,
+  readHighestOnRecord,
   selectStationsWithinRadius
 } from '../utils/eaGauges.js';
 
@@ -154,7 +159,8 @@ export interface EALatestReading {
  * The **only** thing `getStationDetail` returns, and therefore the only thing
  * that reaches the 24-hour `eaStationDetail` cache entry. It is a projection,
  * not a subset view of the response: there is no reading field on this type to
- * populate, so a future edit cannot accidentally cache one (G7).
+ * populate, so a future edit cannot accidentally cache one (G7). `highestOnRecord` is
+ * a past extreme with its own date, not a reading.
  */
 export interface EAStationThresholds {
   /**
@@ -170,6 +176,11 @@ export interface EAStationThresholds {
   typicalRangeLow?: number;
   /** Top of the gauge's published scale, metres. */
   scaleMax?: number;
+  /**
+   * The highest level on record at the station's `Stage` measure: a past extreme with its own date, never a current
+   * reading. Absent when the Agency's own numbers contradict it (`readHighestOnRecord`).
+   */
+  highestOnRecord?: { value: number; date: string; openedYear?: number };
 }
 
 /** Every station the Agency sent, or none when it sent more than this server reads. */
@@ -524,8 +535,8 @@ export class EnvironmentAgencyService {
   }
 
   /**
-   * The published typical range of one station and whether the Agency classes it as `Coastal`, and
-   * **nothing else**.
+   * The published typical range of one station, its highest level on record and whether the Agency
+   * classes it as `Coastal`, and **nothing else**.
    *
    * The upstream response also carries every measure's `latestReading`. That is
    * deliberately dropped here rather than returned and ignored by the caller:
@@ -586,6 +597,11 @@ export class EnvironmentAgencyService {
         thresholds.typicalRangeLow === undefined
       ) {
         return classOnly;
+      }
+
+      const highestOnRecord = readHighestOnRecord(station);
+      if (highestOnRecord !== undefined) {
+        thresholds.highestOnRecord = highestOnRecord;
       }
 
       return coastal ? { ...thresholds, coastal } : thresholds;

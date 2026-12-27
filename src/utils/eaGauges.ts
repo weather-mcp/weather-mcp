@@ -38,6 +38,8 @@ import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAge
 import { capInstantMs } from './capTime.js';
 import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
+import { longDate } from './stationHistoryText.js';
 import { metersToFeet } from './units.js';
 import { singleLineText } from './upstreamText.js';
 import type { UnitPreferences } from '../config/units.js';
@@ -863,6 +865,21 @@ export interface EARiverThresholds {
   typicalRangeLow?: number;
   /** Top of the gauge's published scale, metres. */
   scaleMax?: number;
+  /**
+   * The highest level on record at the station's `Stage` measure: a past extreme with its own date, never a current
+   * reading. Absent when the Agency's own numbers contradict it (`readHighestOnRecord`).
+   */
+  highestOnRecord?: EAHighestOnRecord;
+}
+
+/** The highest level on record at a gauge. */
+export interface EAHighestOnRecord {
+  /** Metres, on the scale of the station's `Stage` measure. */
+  value: number;
+  /** The calendar date as published, `YYYY-MM-DD`. */
+  date: string;
+  /** The year the gauge opened, only when it opened on or before `date`. */
+  openedYear?: number;
 }
 
 /**
@@ -897,6 +914,65 @@ export function narrowStageScale(stageScale: string | EAStageScale | null | unde
     return null;
   }
   return thresholds;
+}
+
+/**
+ * A record more than this many times the top of the gauge's own scale is taken as a fault. A limit of this
+ * project: it takes away one gauge of 475 (Medbourne Brook, 11.5 m on a scale to 6 m, 2026-12-27).
+ */
+export const EA_RECORD_MAX_SCALE_RATIO = 1.5;
+
+/** The calendar date at the start of a published time, or `undefined`. No time zone is applied. */
+function publishedDate(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) {
+    return undefined;
+  }
+  const date = value.slice(0, 10);
+  return isCalendarDate(date) ? date : undefined;
+}
+
+/**
+ * The highest level on record of a raw station detail, or `undefined` when there is none that can be trusted.
+ *
+ * Read from `stageScale` alone: `downstageScale` has another zero. The Agency's own numbers contradict some records,
+ * so there is none when: the value is not a number or the date does not exist; the station has no top of the typical
+ * range, so the record cannot be checked; `highestRecent` is higher, so the record is out of date; or the record is
+ * far above the gauge's own scale. Whether it is above the typical range is decided on the displayed numbers, in
+ * `highestOnRecordLine`.
+ *
+ * `openedYear` is there only for a gauge that opened on or before the date of the record. At 13 of 498 gauges
+ * (2026-12-27) it opened later, and then the year says nothing about the start of the record.
+ */
+export function readHighestOnRecord(station: EAStation): EAHighestOnRecord | undefined {
+  const { stageScale } = station;
+  if (typeof stageScale !== 'object' || stageScale === null) {
+    return undefined;
+  }
+  // Each of the two can be a URL string instead of an object (G4).
+  const record: unknown = stageScale.maxOnRecord;
+  if (typeof record !== 'object' || record === null) {
+    return undefined;
+  }
+  const { value: rawValue, dateTime } = record as { value?: unknown; dateTime?: unknown };
+  const value = finiteOrUndefined(rawValue);
+  const date = publishedDate(dateTime);
+  if (value === undefined || date === undefined || finiteOrUndefined(stageScale.typicalRangeHigh) === undefined) {
+    return undefined;
+  }
+  const recent: unknown = stageScale.highestRecent;
+  const recentValue =
+    typeof recent === 'object' && recent !== null ? finiteOrUndefined((recent as { value?: unknown }).value) : undefined;
+  if (recentValue !== undefined && recentValue > value) {
+    return undefined;
+  }
+  const scaleMax = finiteOrUndefined(stageScale.scaleMax);
+  if (scaleMax !== undefined && scaleMax > 0 && value > EA_RECORD_MAX_SCALE_RATIO * scaleMax) {
+    return undefined;
+  }
+  const opened = publishedDate(station.dateOpened);
+  return opened !== undefined && opened <= date
+    ? { value, date, openedYear: Number(opened.slice(0, 4)) }
+    : { value, date };
 }
 
 /** A finite number, or `undefined`. JSON `null` survives `!== undefined` and then coerces to 0 in arithmetic. */
@@ -988,6 +1064,36 @@ export function bandRiverLevel(
     return { position: 'above', description: 'above the published typical range' };
   }
   return { position: 'within', description: 'within the published typical range' };
+}
+
+/**
+ * The line with the highest level on record, or `''`. Ends with a line break.
+ *
+ * The caller prints it only below a level that was compared with the typical range, so it never stands beside a
+ * level on another scale. Both comparisons are made on the displayed numbers, in the unit of the caller (G36): no
+ * line when the record is not above the top of the range, and another ending when the level is at or above the record.
+ * That ending does not call the level a record, because the published record can be out of date.
+ */
+export function highestOnRecordLine(
+  selected: EASelectedMeasure,
+  thresholds: EARiverThresholds,
+  prefs: UnitPreferences
+): string {
+  const { highestOnRecord, typicalRangeHigh } = thresholds;
+  if (highestOnRecord === undefined || typicalRangeHigh === undefined) {
+    return '';
+  }
+  const record = formatStageLevel(highestOnRecord.value, prefs);
+  if (record.value <= formatStageLevel(typicalRangeHigh, prefs).value) {
+    return '';
+  }
+  const { date, openedYear } = highestOnRecord;
+  const start = openedYear === undefined ? 'start of the record not stated' : `gauge opened in ${openedYear}`;
+  const ending =
+    formatStageLevel(selected.value, prefs).value >= record.value
+      ? 'The level above is at or above this record, which may not be up to date'
+      : 'A past high and not a flood level: flooding can start well below it';
+  return `- **Highest on record:** ${record.formatted} on ${longDate(date)} (${start}). ${ending}\n`;
 }
 
 // ---------------------------------------------------------------------------
