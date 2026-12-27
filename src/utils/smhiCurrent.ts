@@ -10,7 +10,8 @@
  *   had it on 2026-12-27, a town at about 500 m. Such a station is never chosen.
  * - Values are text (`"-6.0"`). Only a plain decimal counts, so `""` is never 0. An empty `value` list is a
  *   station with no report. The newest entry of the list decides, alone: when it cannot be used, no older one
- *   stands in for it.
+ *   stands in for it. Two entries of the same newest time that differ in value or quality are no value: nothing
+ *   says which one holds.
  * - Refused: no `station` list, more than `SMHI_MAX_STATIONS` entries, another parameter or unit than the one
  *   asked for, and a list with no entry of SMHI's own.
  * - The five lists are made at different moments. A value joins a temperature only by station **and** time.
@@ -19,8 +20,10 @@
 import type { StationReading } from '../types/measuredStation.js';
 import {
   MEASURED_ELEVATION_RANGE_M,
+  MEASURED_FUTURE_SKEW_MS,
   MEASURED_RADIUS_KM,
   MEASURED_RANGES,
+  MEASURED_SLOW_MAX_AGE_MS,
   decimalOf,
   isPlausiblePosition,
   valueInRange,
@@ -72,16 +75,25 @@ function isFields(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The newest entry of a value list, or `undefined` when there is none or a time cannot be read. */
+/**
+ * The newest entry of a value list, or `undefined` when there is none, a time cannot be read, or two different
+ * entries share the newest time.
+ */
 function newestEntry(list: unknown): Fields | undefined {
   if (!Array.isArray(list)) return undefined;
   let newest: Fields | undefined;
+  let contradictory = false;
   for (const entry of list as unknown[]) {
     // An entry with no readable time could be the newest one.
     if (!isFields(entry) || typeof entry.date !== 'number' || !Number.isFinite(entry.date)) return undefined;
-    if (newest === undefined || entry.date > (newest.date as number)) newest = entry;
+    if (newest === undefined || entry.date > (newest.date as number)) {
+      newest = entry;
+      contradictory = false;
+    } else if (entry.date === newest.date && (entry.value !== newest.value || entry.quality !== newest.quality)) {
+      contradictory = true;
+    }
   }
-  return newest;
+  return contradictory ? undefined : newest;
 }
 
 function valueOf(entry: Fields): SmhiValue | undefined {
@@ -133,10 +145,20 @@ export function smhiCurrentParser(quantity: SmhiQuantity): (body: unknown) => Sm
   };
 }
 
-/** Whether a station that the section could choose is within its radius of the true point. */
-export function hasSmhiStationNear(temperatures: readonly SmhiValue[], latitude: number, longitude: number): boolean {
+/**
+ * Whether a station that the section could choose at `nowMs` is within its radius of the true point. A filter for
+ * the later requests only: the section tests the age again when it chooses.
+ */
+export function hasSmhiStationNear(
+  temperatures: readonly SmhiValue[],
+  latitude: number,
+  longitude: number,
+  nowMs: number
+): boolean {
   return temperatures.some(
     (entry) =>
+      nowMs - entry.observedAtMs <= MEASURED_SLOW_MAX_AGE_MS &&
+      entry.observedAtMs - nowMs <= MEASURED_FUTURE_SKEW_MS &&
       entry.elevationM !== undefined &&
       valueInRange(entry.value, MEASURED_RANGES.temperature) !== undefined &&
       calculateDistance(latitude, longitude, entry.latitude, entry.longitude) <= MEASURED_RADIUS_KM

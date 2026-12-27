@@ -559,7 +559,7 @@ The `## Measured nearby (…)` section on `get_current_conditions` for Finland (
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
 (SMHI), Switzerland (MeteoSwiss) and Germany (DWD) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
-temperatures of all its stations and, when a station is near, one each for wind speed,
+temperatures of all its stations and, when a station with a current one is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
 of all its stations and one each for the station list and the data inventory, which
 `get_historical_weather` uses too. DWD gets one request for the station list and, when the

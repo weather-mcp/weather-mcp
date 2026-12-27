@@ -10,7 +10,7 @@
  * the caches and their keys. `src/utils/smhiCurrent.ts` parses the lists and joins them.
  *
  * **Five readers, each with its own cache and circuit breaker.** The temperature is read first. With no usable
- * station near the point, or when the section has stopped waiting, nothing more is asked. Else the other four
+ * and current station near the point, or when the section has stopped waiting, nothing more is asked. Else the other four
  * start together, and one that fails costs its own line and never the section.
  *
  * **Cache.** The parsed values of the whole country, one key for each quantity, for 10 minutes. The join is made
@@ -92,7 +92,8 @@ export class SmhiCurrentService implements MeasuredReadingsSource {
   /** One reading for each station of the country, or `[]` when none that can be used is near the point. */
   async getReadingsNear(latitude: number, longitude: number, isOver?: () => boolean): Promise<StationReading[]> {
     const temperatures = await this.getValues('temperature');
-    if (isOver?.() || !hasSmhiStationNear(temperatures, latitude, longitude)) return [];
+    // `isOver` last, so that it speaks for the moment just before the next requests (G293).
+    if (!hasSmhiStationNear(temperatures, latitude, longitude, Date.now()) || isOver?.()) return [];
     // A list that fails was logged by its reader; its line is left out and the section stays.
     const [wind, direction, humidity, precipitation] = await Promise.allSettled([
       this.getValues('wind'),

@@ -16,6 +16,7 @@ vi.mock('axios', () => ({ default: { create: mockCreate } }));
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import type { StationReading } from '../../src/types/measuredStation.js';
 import { logger } from '../../src/utils/logger.js';
+import { calculateDistance } from '../../src/utils/distance.js';
 import { selectMeasuredReading } from '../../src/utils/measuredNearby.js';
 import { joinSmhiCurrent, smhiCurrentParser, type SmhiQuantity, type SmhiValue } from '../../src/utils/smhiCurrent.js';
 import { describeGarnishRead } from '../helpers/garnishReadContract.js';
@@ -116,6 +117,21 @@ describe('smhiCurrentParser', () => {
     expect(read({ date: FIVE, value: '5.8', quality: 'Y' })).toBeUndefined();
     expect(read({ date: FIVE, value: '', quality: 'G' })).toBeUndefined();
     expect(read({ date: null, value: '5.8', quality: 'G' })).toBeUndefined();
+  });
+
+  it('two different entries of the same newest time are no value, whatever the order', () => {
+    const at = (date: number, value: string, quality = 'G') => ({ date, value, quality });
+    const read = (...value: object[]): number | undefined =>
+      find(parse('temperature', changed('temperature', MALMO, { value })), MALMO)?.value;
+    expect(read(at(FIVE, '5.8'), at(FIVE, '-9.9'))).toBeUndefined();
+    expect(read(at(FIVE, '-9.9'), at(FIVE, '5.8'))).toBeUndefined();
+    expect(read(at(FIVE, '5.8'), at(FIVE, '5.8', 'Y'))).toBeUndefined();
+    expect(read(at(FIVE, '5.8', 'Y'), at(FIVE, '5.8'))).toBeUndefined();
+    expect(read(at(FIVE, '5.8'), at(FIVE, '-9.9'), at(FIVE, '5.8'))).toBeUndefined();
+    // The same entry again is one entry, and a conflict at an older time has no say.
+    expect(read(at(FIVE, '5.8'), at(FIVE, '5.8'))).toBe(5.8);
+    expect(read(at(FIVE - HOUR, '1.0'), at(FIVE - HOUR, '2.0'), at(FIVE, '5.8'))).toBe(5.8);
+    expect(read(at(FIVE, '5.8'), at(FIVE - HOUR, '1.0'), at(FIVE - HOUR, '2.0'))).toBe(5.8);
   });
 
   it('leaves out a station with a bad number or place, or one that is there twice', () => {
@@ -310,6 +326,51 @@ describe('SmhiCurrentService', () => {
     await expect(new SmhiCurrentService().getReadingsNear(55.605, 13.0038)).rejects.toThrow(
       'Swedish station temperatures request timed out'
     );
+    expect(asked()).toEqual(['temperature']);
+  });
+
+  /** The recorded temperatures with these stations of SMHI only, each with its changes. */
+  const only = (...entries: Array<[key: string, change: Partial<Entry>]>): List => {
+    const body = list('temperature');
+    const station = entries.map(([key, change]) => ({ ...body.station.find((entry) => entry.key === key) as Entry, ...change }));
+    return { ...body, station };
+  };
+
+  it('asks for nothing more when every temperature near the point is too old, or too far ahead', async () => {
+    const limit = 90 * 60_000;
+    const requests = async (...dates: number[]): Promise<number> => {
+      mockGet.mockClear();
+      const entries = dates.map((date, i): [string, Partial<Entry>] => [MALMO, { key: `${1000 + i}`, value: one('5.8', 'G', date) }]);
+      answers.temperature = () => ok(only(...entries));
+      await new SmhiCurrentService().getReadingsNear(55.605, 13.0038);
+      return mockGet.mock.calls.length;
+    };
+    expect(await requests(NOW - limit)).toBe(5);
+    expect(await requests(NOW - limit - 1)).toBe(1);
+    expect(await requests(NOW + 5 * 60_000)).toBe(5);
+    expect(await requests(NOW + 5 * 60_000 + 1)).toBe(1);
+    expect(await requests(NOW - limit - 1, FIVE)).toBe(5);
+  });
+
+  it.each([
+    [13.39, 24.5, 5],
+    [13.4, 25.1, 1]
+  ])('counts a station at the same latitude and %s° E, %s km away, with %i requests in all', async (longitude, km, requests) => {
+    expect(calculateDistance(55.605, 13, 55.605, longitude)).toBeCloseTo(km, 1);
+    answers.temperature = () => ok(only([MALMO, { latitude: 55.605, longitude }]));
+    await new SmhiCurrentService().getReadingsNear(55.605, 13);
+    expect(mockGet).toHaveBeenCalledTimes(requests);
+  });
+
+  it('sends nothing more when the wait ended while the stations were compared', async () => {
+    const service = new SmhiCurrentService();
+    let over = false;
+    // The cache hands out the parsed values themselves.
+    const near = find(await service.getValues('temperature'), MALMO) as SmhiValue;
+    const { latitude } = near;
+    Object.defineProperty(near, 'latitude', { get: () => { over = true; return latitude; } });
+    expect(await service.getReadingsNear(55.605, 13.0038, () => over)).toEqual([]);
+    expect(over).toBe(true);
     expect(asked()).toEqual(['temperature']);
   });
 
