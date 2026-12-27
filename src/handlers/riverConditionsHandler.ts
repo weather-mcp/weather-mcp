@@ -15,6 +15,7 @@ import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
 import {
+  crestText,
   deriveFloodLevel,
   firstQuantity,
   flowCfs,
@@ -2406,18 +2407,18 @@ function formatGaugeDetails(
     output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished, now);
   }
 
-  // Historic crests (if available and significant). A crest with no real stage, or
-  // with an unparseable date, is skipped rather than rendered as a row with a
-  // missing number — the cap counts rows actually printed. The flow clause is
-  // guarded by `isRealValue`, not by truthiness: live crest flows include -9999,
-  // which is truthy and would otherwise print as `(-9999 cfs)`.
+  // Historic crests (if available and significant). A crest with nothing to print, or
+  // with an unparseable date, is skipped rather than rendered as a row with a missing
+  // number — the cap counts rows actually printed. `crestText` knows NOAA's marks for
+  // a height and a flow that were not recorded.
   if (gauge.flood?.crests?.recent && gauge.flood.crests.recent.length > 0) {
     const stageUnits = gauge.flood.stageUnits ?? 'ft';
     const flowUnits = gauge.flood.flowUnits ?? 'cfs';
     const crestRows: string[] = [];
     for (const crest of gauge.flood.crests.recent) {
       if (crestRows.length >= crestCap) break;
-      if (!isRealValue(crest.stage)) continue;
+      const text = crestText(crest, stageUnits, flowUnits);
+      if (text === null) continue;
       if (!crest.occurredTime) continue;
       // Luxon fills a missing date from today's, so "12" or "12:30:00" would print the
       // current year: the text must start with a year. The year is the one at the search
@@ -2426,16 +2427,7 @@ function formatGaugeDetails(
       const crestDate = DateTime.fromISO(crest.occurredTime, { zone: timezone });
       if (!crestDate.isValid) continue;
 
-      let row = `- **${crestDate.year}:** ${crest.stage.toFixed(2)} ${stageUnits}`;
-      // NWPS encodes an unrecorded crest flow as BOTH -9999 and 0 — 20 of PRTO3's 26
-      // recent crests carry `flow: 0`, including the 1996 flood at 28.55 ft. A river
-      // crest is a peak, so a zero flow is never a real measurement, only a missing
-      // one. The pre-fix truthy check suppressed these by luck; `isRealValue` alone
-      // would un-suppress them and print `(0 cfs)` on two thirds of the rows.
-      if (isRealValue(crest.flow) && crest.flow !== 0) {
-        row += ` (${crest.flow.toFixed(0)} ${flowUnits})`;
-      }
-      crestRows.push(row);
+      crestRows.push(`- **${crestDate.year}:** ${text}`);
     }
     if (crestRows.length > 0) {
       output += `### Recent Historic Crests\n`;

@@ -6,7 +6,7 @@
  * other. So the unit decides what a number is, never its position, and a number with no readable unit has no name.
  */
 
-import type { FloodCategories, NWPSGauge, StageFlowDataPoint, StageFlowSeries } from '../types/noaa.js';
+import type { FloodCategories, HistoricCrest, NWPSGauge, StageFlowDataPoint, StageFlowSeries } from '../types/noaa.js';
 import { capInstantMs } from './capTime.js';
 import { displayValue } from './displayBanding.js';
 
@@ -22,6 +22,31 @@ const NWPS_SENTINEL_THRESHOLD = -900;
  */
 export function isRealValue(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > NWPS_SENTINEL_THRESHOLD;
+}
+
+/**
+ * What NWPS writes in the crest list for a height or a flow that was not recorded, besides -9999 and a flow of 0.
+ * In 10,299 rows of 165 gauges (2026-12-27) the only stages of 0 or below were -0.999 (152) and -1 (16), each with a
+ * real flow beside it, and -1 (108) was the only negative flow above the sentinel. For crests only, never for a
+ * reading: a tide gauge can stand at exactly -1 ft.
+ */
+const CREST_NOT_RECORDED: ReadonlySet<number> = new Set([-1, -0.999]);
+
+/**
+ * One crest as text: "28.55 ft (9100 cfs)", "28.55 ft" with no flow on record, or "9100 cfs" with no height on record.
+ * `null` when there is nothing to print.
+ *
+ * NWPS writes "no flow" as -9999, 0 and -1 (G56): 20 of PRTO3's 26 recent crests have `flow: 0`, the 1996 flood at
+ * 28.55 ft among them. A crest is a peak, so a flow of 0 is never a measurement. A height of -1 with no flow beside
+ * it is printed as sent, because nothing shows that it is not a height.
+ */
+export function crestText(crest: HistoricCrest, stageUnits: string, flowUnits: string): string | null {
+  const { stage, flow } = crest;
+  if (!isRealValue(stage)) return null;
+  const flowText = isRealValue(flow) && flow !== 0 && !CREST_NOT_RECORDED.has(flow) ? `${flow.toFixed(0)} ${flowUnits}` : null;
+  if (flowText !== null && CREST_NOT_RECORDED.has(stage)) return flowText;
+  const stageText = `${stage.toFixed(2)} ${stageUnits}`;
+  return flowText === null ? stageText : `${stageText} (${flowText})`;
 }
 
 /**

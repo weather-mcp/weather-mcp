@@ -433,8 +433,8 @@ export interface FloodCategories {
  */
 export interface HistoricCrest {
   occurredTime?: string; // ISO 8601 datetime
-  stage?: number; // Stage, in flood.stageUnits
-  flow?: number; // Flow, in flood.flowUnits; both -9999 and 0 occur
+  stage?: number; // Stage, in flood.stageUnits; -9999, -1 and -0.999 mean "not recorded" (`crestText`)
+  flow?: number; // Flow, in flood.flowUnits; -9999, 0 and -1 mean "not recorded"
   preliminary?: string; // "O" observed | "R" recorded
   olddatum?: boolean;
 }
