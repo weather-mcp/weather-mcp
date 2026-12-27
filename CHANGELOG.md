@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **US forecasts say from what height it snows.** In the daily `get_forecast` from NOAA, a period with a precipitation amount now also has the NWS snow level, such as `Snow Level: 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. It is the lowest height at which NWS expects the precipitation to be snow, from the lowest to the highest value while it is wet and still ahead. Not every NWS office publishes it. A period without the line can still have snow, and the answer says so. The line is not on hourly forecasts and not in `get_weather_summary`. No new request is made.
+- **Mountain snowpack: when the snow is usually gone.** The SNOTEL section of `get_current_conditions` now ends its line on the median peak with the median date by which the snow at that site is gone, such as `Snow usually gone by about Jun 3.` A site with no such date has no sentence.
+
 ## [1.119.0] - 2026-12-26
 
 ### Changed

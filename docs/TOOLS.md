@@ -396,6 +396,7 @@ reason it strips `compare_models`.
 - The sea-level pressure trend over 24 hours and a visibility line for each hour below 5 km (3.1 mi), automatically, on Open-Meteo hourly forecasts, which start at the current local hour (see [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility))
 - Snow on the ground and the freezing level, one line for each day, automatically, on Open-Meteo hourly forecasts (see [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level))
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
+- A snow level line, automatically, directly under that amount: `**Snow Level:** 4,800 to 5,700 ft above sea level (this point: 6,227 ft)`. The snow level is the lowest height at which NWS expects the precipitation to be snow, from the same forecast grid. It shows only in a period with a printed amount, and it counts only the hours that are wet and still ahead, from the lowest to the highest value. The level is in steps of 100 ft or 50 m, by your distance unit, beside the point's own elevation. There is no line when the lowest level is more than 3,000 m above the point (a limit of this server), when NWS's printed text names a snow level itself, or when the grid does not give a usable level for all of the wet part. Many offices publish none. When at least one line is shown, a note under the data source says that rain and snow can mix near the level. No line does not mean no snow. Not on hourly NOAA output, not on the Open-Meteo path (which has its own [freezing level line](#hourly-forecast-snow-on-the-ground-and-freezing-level)), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
 - The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
@@ -3229,7 +3230,7 @@ Open-Meteo and METAR, including the METAR no-station answer. For example:
 
 **Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.
 
-Median peak 17.4 in around Apr 26.
+Median peak 17.4 in around Apr 26. Snow usually gone by about Jun 3.
 
 *Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*
 
@@ -3253,8 +3254,11 @@ Median peak 17.4 in around Apr 26.
   median it says `no median is published for this site`. There are no category
   words.
 - **Snow depth** follows when the site reports it, with its own date when that
-  differs. The **median peak** line (the site's median seasonal maximum and its
+  differs. The **median peak** sentence (the site's median seasonal maximum and its
   usual date) appears when the site publishes one.
+- **Snow usually gone by** is the median date on which the snow water at the site
+  reaches its end. It holds for the site, not for your point, and says nothing
+  about this year. A site that publishes no such date has no sentence.
 - **Units.** Snow water equivalent and the median peak follow the precipitation
   unit (inches to 1 decimal, or whole millimetres). Snow depth is in whole inches
   or whole centimetres on the same setting. Elevation and distance follow the
