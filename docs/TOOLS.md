@@ -581,7 +581,7 @@ report does not change. See
 [Canadian station readings section](#canadian-station-readings-section).
 
 **Measured station reading in Finland, Denmark, Greenland, the Faroe Islands,
-Austria, Sweden and Switzerland (automatic, on the Open-Meteo source only).** Near a station of the
+Austria, Sweden, Switzerland and Germany (automatic, on the Open-Meteo source only).** Near a station of the
 national weather service, the answer ends with a `## Measured nearby (…)` section:
 the temperature, humidity, wind and precipitation from one station within 25 km and
 within 200 m of your point's elevation, with its distance, elevation and age. There
@@ -645,7 +645,7 @@ What's the weather right now in Tokyo?
   an Environment and Climate Change Canada station in Canada (automatic)
 - The [measured station reading](#measured-station-readings-in-europe-and-greenland)
   near a national station in Finland, Denmark, Greenland, the Faroe Islands,
-  Austria, Sweden and Switzerland (automatic)
+  Austria, Sweden, Switzerland and Germany (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -3770,11 +3770,11 @@ no-station answer. For example:
 
 ## Measured station readings in Europe and Greenland
 
-In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden and Switzerland,
-`get_current_conditions` ends with the latest reading of one station of the national
+In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland and
+Germany, `get_current_conditions` ends with the latest reading of one station of the national
 weather service: the Finnish Meteorological Institute (FMI), the Danish Meteorological
 Institute (DMI, also for Greenland and the Faroe Islands), GeoSphere Austria, SMHI
-(Sweden) or MeteoSwiss. The section needs no parameter and no key. It follows the
+(Sweden), MeteoSwiss or the Deutscher Wetterdienst (DWD). The section needs no parameter and no key. It follows the
 default Open-Meteo report only. With `source="metar"` or `source="noaa"` there is no
 section and no request. For example, for Heiligenblut in Austria with
 `units="metric"`:
@@ -3805,7 +3805,9 @@ section and no request. For example, for Heiligenblut in Austria with
   often no section at all.
 - **Which stations count.** In Sweden and Switzerland, only stations that SMHI or
   MeteoSwiss owns. SMHI's lists give an elevation of 0 for a station whose elevation is
-  not known. Such a station is not used.
+  not known. Such a station is not used. In Germany, only stations on DWD's list that
+  still report, and only the nearest two that pass the rules for distance and elevation:
+  the second one is used when the first has no usable reading.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
   likely a broken sensor. The next station that passes every rule takes its place, or
@@ -3813,14 +3815,16 @@ section and no request. For example, for Heiligenblut in Austria with
   winter valley the true temperature can be far below the model's.
 - **Age.** Most stations report every 10 minutes, a few only once an hour. A reading
   more than 60 minutes old is not shown. SMHI publishes the reading of each full hour
-  about 40 minutes later, so in Sweden the limit is 90 minutes. The newest report of a
+  about 40 minutes later, and DWD writes its files every half hour, so in Sweden and
+  Germany the limit is 90 minutes. The newest report of a
   station decides: when it has no usable temperature, an older one does not take its
   place. The server keeps each answer for 10 minutes, and works out the age again on
   every call.
 - **Wind** is a 10-minute average, and an average that rounds to 0 reads `calm`. The
-  gust is shown only when it is above the average. In Sweden no gust is shown.
+  gust is shown only when it is above the average. In Sweden and Germany no gust is
+  shown.
 - **Precipitation** has its period in the label, with the time at which the period
-  ended. In Austria and Switzerland it is 10 minutes, and that time is the time of the
+  ended. In Austria, Switzerland and Germany it is 10 minutes, and that time is the time of the
   reading. In the other five places it is a full hour, for example
   `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
   temperature. An hour that ended more than 60
@@ -3829,7 +3833,8 @@ section and no request. For example, for Heiligenblut in Austria with
   0, the note below the lines says so.
 - **Raw values.** DMI, GeoSphere Austria and MeteoSwiss say that these values are not
   checked, and the section says so too. From SMHI only values with its mark for checked
-  and approved are used. A value outside a plausible range is left out. When
+  and approved are used. DWD has not finished its quality check of these values, and the
+  section says that. A value outside a plausible range is left out. When
   a station's newest temperature is outside it, the station is not used.
 - **What is not shown.** Pressure, dew point, visibility and snow depth. That says
   nothing about snow on the ground.
@@ -3840,9 +3845,12 @@ section and no request. For example, for Heiligenblut in Austria with
   coordinate: the server asks for all stations of the country at once. The requests are
   made only for points inside boxes drawn around these places, and never for a place
   whose known country is another one. For raw coordinates, the server looks the country
-  up with Nominatim, and only when a station has a reading to show. Where two boxes
+  up with Nominatim, and only when a station has a reading to show. DWD gets no
+  coordinate either, but its readings come in one file for each station, so it gets the
+  number of one or two stations near the place. Where two boxes
   overlap, it looks the country up first and then asks only the service of that country.
-  Malmö, inside the boxes around Denmark and Sweden, is an example.
+  Malmö, inside the boxes around Denmark and Sweden, and Munich, inside those around
+  Austria and Germany, are examples.
 - **When it is absent.** The section is left out with no message when no station
   passes the rules above, when the main report has no elevation, when a request or
   the country lookup fails, or when the section is not ready 6 seconds after the main
@@ -3853,7 +3861,7 @@ section and no request. For example, for Heiligenblut in Austria with
   [Error handling](ERROR_HANDLING.md).
 - **Not in `get_weather_summary`.** The summary's current-conditions section does
   not include it.
-- **Licence.** All five services publish the data under
+- **Licence.** All six services publish the data under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the
   section is the credit.
 

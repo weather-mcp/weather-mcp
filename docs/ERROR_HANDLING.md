@@ -557,22 +557,25 @@ URL. See
 
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
-(SMHI) and Switzerland (MeteoSwiss) comes from one request to FMI, or from two to DMI or
+(SMHI), Switzerland (MeteoSwiss) and Germany (DWD) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
 temperatures of all its stations and, when a station is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
 of all its stations and one each for the station list and the data inventory, which
-`get_historical_weather` uses too. The whole section is left out with no message when a
+`get_historical_weather` uses too. DWD gets one request for the station list and, when the
+main report has given its elevation, three for the files of one station: temperature with
+humidity, wind, and precipitation. When the newest temperature of that station cannot be
+read or used, the files of a second one follow. The whole section is left out with no message when a
 request fails, takes too long, or returns an answer that is too large or not usable. One
-exception: when SMHI's wind, direction, humidity or precipitation fails, only that value
-is missing. A request ends after 5 seconds, one for the two MeteoSwiss lists after 6, and
+exception: when SMHI's wind, direction, humidity or precipitation fails, or DWD's wind or
+precipitation, only that value is missing. A request ends after 5 seconds, one for the two MeteoSwiss lists after 6, and
 one to GeoSphere Austria, which is slow at times, after 30.
 The same happens when the country lookup fails, or when the section is not ready 6
 seconds after the main report. The first request starts beside the main report. A
 request to GeoSphere Austria that is still on its way when the section is left out goes
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
-within 25 km has a temperature at most 60 minutes old (90 in Sweden), when none of them stands within
+within 25 km has a temperature at most 60 minutes old (90 in Sweden and Germany), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
@@ -587,7 +590,8 @@ answer that is not usable, is logged once to stderr with the status and the erro
 `Austrian station list request failed`, `Swiss station readings request failed`,
 `MeteoSwiss request failed` (the two lists), or `Swedish station temperatures request
 failed` and the same line for `winds`, `wind directions`, `humidities` and
-`precipitation`. Any other failure in the section is logged once
+`precipitation`, or `German station list request failed` and the same line for
+`temperatures`, `winds` and `precipitation`. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
 omitted: wait expired`. None of these lines carries a coordinate, station name or URL.
@@ -1661,8 +1665,9 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
 answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
-Sweden and Switzerland has a limit as well, with the same result, except that an oversize SMHI answer
-for wind, direction, humidity or precipitation leaves out only that value. The
+Sweden, Switzerland and Germany has a limit as well, with the same result, except that an oversize answer
+of SMHI for wind, direction, humidity or precipitation, or of DWD for wind or precipitation, leaves out
+only that value. The
 MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)), and so does
 the Environment Canada city forecast section

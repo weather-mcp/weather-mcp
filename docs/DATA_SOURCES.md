@@ -37,6 +37,7 @@ Every public source that the server reads, what it provides and where. All free,
 | [Finnish Meteorological Institute open data](https://en.ilmatieteenlaitos.fi/open-data) | Measured temperature, humidity, wind and hourly precipitation at one station near the point (the `get_current_conditions` measured section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Finland |
 | [Danish Meteorological Institute open data](https://www.dmi.dk/frie-data) | The same section, from DMI's `metObs` observations (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Denmark, Greenland, Faroe Islands |
 | [GeoSphere Austria data hub](https://data.hub.geosphere.at/) | The same section, from the 10-minute station data `tawes-v1-10min` (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Austria |
+| [Deutscher Wetterdienst open data](https://opendata.dwd.de/climate_environment/CDC/) | The same section, from the 10-minute station values of DWD's Climate Data Center (quality check not complete) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Germany |
 
 ## Official warnings
 
