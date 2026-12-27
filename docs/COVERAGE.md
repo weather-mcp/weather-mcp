@@ -17,7 +17,7 @@ Being honest about what free public data can and can't do.
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
 | River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, below the modeled answer) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
-| Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source |
+| Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source; NOAA's drought outlook at the point, for one month and about three months |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
 | Pollen | 🇪🇺 Europe keyless (CAMS, grains/m³); elsewhere needs an optional key | Universal Pollen Index with `GOOGLE_POLLEN_API_KEY` |
 
@@ -100,6 +100,8 @@ The fire danger forecast on `get_wildfire_info` is a different index: it uses EF
 ### US Drought Monitor
 
 The US Drought Monitor line in the fire-weather section is **county level**: its percentages are shares of the county's (or county-equivalent's) area on the latest weekly map, not a reading at the point. It appears only where Census.gov returns a county and USDM publishes a statistic for it, and it is left out silently when either lookup fails, so its absence does not mean there is no drought.
+
+NOAA's drought outlook line below it is a **forecast**, and it is about **the point, not the county**. It gives the words of the Climate Prediction Center's monthly and seasonal maps, for the 50 states and Puerto Rico, when at least one map has a drought word there. The maps have gaps at some places on the coast (Miami and San Juan among them), and there is no line for Guam or the US Virgin Islands. A gap, a failed map or a slow one is "not available here", never "No drought", and no line says nothing about drought. [Details](./TOOLS.md#drought-outlook)
 
 ## Weather alerts
 

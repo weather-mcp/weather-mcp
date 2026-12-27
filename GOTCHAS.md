@@ -13077,6 +13077,38 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G401 — Two sections that share one lookup warn twice about one failure
+
+**Trigger:** adding a section that asks for the same lookup as another section of the same answer (a county, a country, a station list), each with its own failure line in the log.
+
+**Rule:** choose one section to own the warning, and write the choice in the header of the other. Do not rely on `wasLogged` alone: a service marks only the failures that it logged itself.
+
+**Why:** `getCountyFips` (`src/services/usdm.ts`) marks a failed request, but it parses the answer outside that catch. An answer that cannot be read therefore reaches both drought lines as an unmarked error, and each would write its own warning.
+
+**Verify:** `npx vitest run tests/unit/current-conditions-drought-outlook.test.ts -t "cannot be read"`.
+
+**Evidence:** 2026-12-27, drought-outlook: plan triage R4, confirmed by a red test. `src/handlers/droughtOutlookLine.ts` writes nothing about a failed county.
+
+**Status:** active.
+
+---
+
+## G402 — A map service's legend and flags can miss a class that is in its data
+
+**Trigger:** turning a class of an ArcGIS layer into text, from its legend or from its flag fields.
+
+**Rule:** read the class word itself, against a closed list, by own key. An unknown word makes the answer unusable. Never derive the class from flags, and never treat "all flags 0" as the empty class.
+
+**Why:** NOAA's drought outlook layers (`cpc_drought_outlk`) have a class `Worsens` that is missing from the service's own legend. Its four `fid_*` flags are all 0, the same as for `No_Drought`. Code that reads the flags prints "No drought" where NOAA expects the drought to get worse.
+
+**Verify:** `npx vitest run tests/unit/cpc-drought-outlook.test.ts`.
+
+**Evidence:** 2026-12-27, drought-outlook: point answers for Kailua-Kona and the national maps, compared with NOAA's published map images.
+
+**Status:** active. Related: [G4], [G117].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

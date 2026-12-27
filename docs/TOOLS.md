@@ -3366,10 +3366,11 @@ drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 Decemb
   present state, read the county line above.
 - **"Improves" and "removed" are not the same.** "Drought improves" means that some drought remains.
   "Drought removed" means that CPC expects the drought to end.
-- **`marked "No drought" on the monthly map`** (or `on the seasonal map`) stands beside a drought word on the other map. When neither map
-  has a drought word at the point, there is no line.
+- **`marked "No drought" on the monthly map`** (or `on the seasonal map`) stands beside a drought word on
+  the other map. When neither map has a drought word at the point, there is no line.
 - **`Monthly outlook: not available here.`** or `Seasonal outlook: not available here.` means that the map
-  has a gap at the point, could not be read, did not answer within 5 seconds, or is too old. It does not mean that there is no drought.
+  has a gap at the point, could not be read, had not answered after 5 seconds, or is too old. It does not
+  mean that there is no drought.
 - **Age limits.** A map is used until the last day of its validity (UTC), and the seasonal map for at most
   42 days after its issue.
 - **Where.** The 50 states and Puerto Rico. The maps have gaps at some places on the coast, Miami and San
@@ -3377,8 +3378,8 @@ drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 Decemb
 - **What is sent.** Only after Census.gov has named a US county, the coordinates, rounded to 2 decimal
   places, go to NOAA's map service (`mapservices.weather.noaa.gov`), one request for each map. An answer is
   kept for 6 hours.
-- **Silent omit.** The line is left out with no message when the county or both maps cannot be read, or when
-  they need more than 6 seconds. There is no retry. **No line says nothing about drought.** `get_weather_summary`
+- **Silent omit.** The line is left out with no message when the county or both maps cannot be read or are
+  too slow (6 seconds in all, 5 for the maps). There is no retry. **No line says nothing about drought.** `get_weather_summary`
   never shows it.
 
 ## Mountain snowpack section
