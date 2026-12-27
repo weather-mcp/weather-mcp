@@ -45,6 +45,7 @@ import { LocationStore } from '../../src/services/locationStore.js';
 import { toolBudgetMs } from '../../src/utils/toolBudget.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { setTimeout as realDelay } from 'node:timers/promises';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const US = { latitude: 42.9634, longitude: -85.6681 };
@@ -152,6 +153,13 @@ const indonesianFeed =
 async function drain(): Promise<void> {
   for (let i = 0; i < 5; i++) {
     await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+}
+
+/** Waits in real time, at most 4 s, for a lazily imported module; the fake clock stands still. */
+async function modulesLoaded(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !done(); i++) {
+    await realDelay(10);
   }
 }
 
@@ -326,7 +334,12 @@ describe('the tool budget through the dispatch', () => {
       })
     );
 
-    await tick(BUDGET - 1);
+    // The banner's look ends 31.5 s in (1.5 s for the country, one 30 s request), then the sections start
+    // together. The broker's module loads in real time, which the fake clock does not wait for.
+    const sectionsStarted = 32_000;
+    await tick(sectionsStarted);
+    await modulesLoaded(() => connect.mock.calls.length > 0);
+    await tick(BUDGET - 1 - sectionsStarted);
     expect(state.settled).toBe(false);
     await tick(1);
     expect(state.settled).toBe(true);
