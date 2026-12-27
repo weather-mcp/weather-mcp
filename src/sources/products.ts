@@ -497,6 +497,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'gibs.ts', state: 'no-upstream' },
   { file: 'googlePollen.ts', state: 'none' },
   { file: 'googleWeather.ts', state: 'none' },
+  { file: 'hubeau.ts', state: 'none' },
   { file: 'imos.ts', state: 'none' },
   { file: 'jma.ts', state: 'none' },
   // The flood warnings, which the same class reads from another path, have no definition.

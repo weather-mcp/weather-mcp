@@ -88,6 +88,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA Space Weather Prediction Center', ['swpc.ts'], ['services.swpc.noaa.gov']),
   entry('Copernicus EFFIS', ['effis.ts'], ['maps.effis.emergency.copernicus.eu']),
   entry('WSV PEGELONLINE', ['pegelonline.ts'], ['www.pegelonline.wsv.de']),
+  entry("Hub'Eau (France)", ['hubeau.ts'], ['hubeau.eaufrance.fr']),
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
   entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts'], ['api-open.data.gov.sg']),
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts'], ['api.data.gov.my']),
