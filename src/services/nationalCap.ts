@@ -1241,6 +1241,8 @@ export class NationalCapService {
    * refresh does can be answered with the view so far (`capBudgetSpent`). Not a promise map.
    */
   private progress = new Map<string, RefreshProgress>();
+  /** Per edition key: the index that the next refresh reads in place of a request (`askAgainForDocuments`). */
+  private keptIndexes = new Map<string, KeptIndex>();
   private now: () => Date;
   private backoffJitter: () => number;
   private documentTimeout: number;
@@ -1839,6 +1841,29 @@ export class NationalCapService {
   }
 
   /**
+   * Make the next `getWarnings` of this country ask for the documents that could not be reached, in place of
+   * giving the kept list with the same gap. For `get_weather_summary`, which asks twice in one call. Nothing is
+   * requested here. The next refresh reads the kept index and the kept documents, so only the missing ones are
+   * requested, under the feed's own rate and pauses. The new list ends when the forgotten one would have, so
+   * the index is never used for longer. A list with no gap, or with only entries that the publisher's request
+   * limit kept back, stays.
+   */
+  askAgainForDocuments(countryCode: string): void {
+    const feed = this.feeds[countryCode];
+    if (!feed) {
+      return;
+    }
+    for (const { key } of feedEditions(countryCode, feed)) {
+      const listKey = listKeyFor(key);
+      const list = this.cache.get(listKey) as CachedList | undefined;
+      if (list?.keptIndex) {
+        this.cache.delete(listKey);
+        this.keptIndexes.set(key, list.keptIndex);
+      }
+    }
+  }
+
+  /**
    * Read one feed, or one language edition of a feed, under its internal key: from the list cache,
    * or by joining or starting its shared refresh. `countryCode` is the key (`editionKey`), which is
    * the plain country code for a main feed.
@@ -2015,6 +2040,9 @@ export class NationalCapService {
       indexReadOnRetry: false
     };
     this.progress.set(countryCode, progress);
+    const kept = this.keptIndexes.get(countryCode);
+    this.keptIndexes.delete(countryCode);
+    const keptIndex = kept && kept.usableUntil > this.now().getTime() ? kept : undefined;
 
     // The refresh runs on a budget of its own (`sharedPull.ts`), so this is always its own 40 s.
     // A caller with less time left is answered by `capBudgetSpent`, and the refresh keeps going.
@@ -2039,7 +2067,7 @@ export class NationalCapService {
     try {
       // The index is the contract: its failure propagates, and a 200 HTML
       // error page is a parse failure, not zero alerts.
-      const indexXml = await Promise.race([
+      const indexXml = keptIndex?.xml ?? await Promise.race([
         this.fetchIndex(countryCode, feed, controller.signal, 0, refreshRemainingMs, () => {
           progress.indexReadOnRetry = true;
         }),
@@ -2260,7 +2288,12 @@ export class NationalCapService {
         unavailableAt(list, now, feed)
       );
       if (CacheConfig.enabled && !cutAfterRetryRead && !refused) {
-        this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
+        const usableUntil = keptIndex?.usableUntil ?? now.getTime() + CacheConfig.ttl.alerts;
+        const { unreachable, unsettled } = list.documentOutcomes;
+        if (unreachable + unsettled > list.limitedCount) {
+          list.keptIndex = { xml: indexXml, usableUntil };
+        }
+        this.cache.set(listKeyFor(countryCode), list, Math.max(1, usableUntil - now.getTime()));
       }
       return this.readView(list, now, countryCode, feed);
     } finally {
@@ -2583,6 +2616,13 @@ function fixedFailureReason(error: unknown, feed: NationalCapFeed): string {
   return message.includes(`${feed.publisher} alert feed`) ? message : 'unclassified';
 }
 
+/** The text of an index, for a second look at its documents while its list would still be in use. */
+interface KeptIndex {
+  xml: string;
+  /** In ms, by the clock of the service. */
+  usableUntil: number;
+}
+
 /** The complete, unfiltered assembly cached per country, or per language edition. */
 interface CachedList {
   warnings: NationalCapWarning[];
@@ -2605,6 +2645,8 @@ interface CachedList {
   };
   /** Entries not read because of the publisher's limit (`NationalCapResult.limitedCount`); 0 when none. */
   limitedCount: number;
+  /** Only when a document could not be reached for another reason than that limit (`askAgainForDocuments`). */
+  keptIndex?: KeptIndex;
 }
 
 /** A parsed linked-polygon document, as cached. */

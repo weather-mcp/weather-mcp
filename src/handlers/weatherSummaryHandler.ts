@@ -46,7 +46,7 @@ import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
-import { unreadPartsOf } from '../utils/unreadParts.js';
+import { alertNoteOf, keepsEarlier, lacksSomething, missingOf, type AlertNote } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -222,8 +222,8 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
 
 type SectionResult = { content: Array<{ type: string; text: string }> };
 
-/** One try of the alerts section. `lookupFailed`: it was routed without the country, because that lookup failed. */
-type AlertsTry = { lookupFailed: boolean } & ({ result: SectionResult } | { error: unknown });
+/** One try of the alerts section. */
+type AlertsTry = { lookupFailed: boolean } & ({ result: SectionResult; note?: AlertNote } | { error: unknown });
 
 /** The last try starts this long before the budget ends: about when the forecast is handed on in a row. */
 const LAST_ALERTS_TRY_MS = 8_000;
@@ -231,13 +231,8 @@ const LAST_ALERTS_TRY_MS = 8_000;
 /** Added to the instant at which an abandoned request is over, so that the next try does not join it. */
 const REQUEST_OVER_MARGIN_MS = 500;
 
-/** How much of the alerts is missing: 0 for a whole answer, `Infinity` for none. */
-function missingParts(tried: AlertsTry): number {
-  if ('error' in tried) {
-    return Infinity;
-  }
-  return (unreadPartsOf(tried.result)?.count ?? 0) + (tried.lookupFailed ? 1 : 0);
-}
+/** Whether to ask again after `tried`: it failed, or it lacks a part. */
+const isIncomplete = (tried: AlertsTry): boolean => 'error' in tried || lacksSomething(tried);
 
 /**
  * Ask for the alerts. When they fail, or a part of them does, ask again at the moment they would have been
@@ -257,9 +252,9 @@ function missingParts(tried: AlertsTry): number {
  *   (`sharedPull`), so the later try waits until that request is over.
  * - Every error counts, a refusal (403) too: in a row, that one request came later.
  *
- * An answer after a failed country lookup lacks a part: it can say "not available here" for a place that has
- * warnings (Germany). Of two answers the one that lacks less is shown, the later one when they lack the same,
- * and never a mix.
+ * An answer after a failed country lookup is incomplete: it can say "not available here" for a place that has
+ * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `keepsEarlier` chooses
+ * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
  * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
  * or when less than `MIN_RETRY_ATTEMPT_MS` of the budget is left.
@@ -276,6 +271,7 @@ async function askAlertsAgainAfter(
   );
 
   let best = await ask();
+  let last = best;
   const askAgainAt = async (atMs: number): Promise<void> => {
     const waitMs = atMs - elapsed();
     if (waitMs > 0) {
@@ -286,23 +282,29 @@ async function askAlertsAgainAfter(
     }
     logger.info(
       'Weather summary asks for the alerts again',
-      'error' in best ? describeErrorForLogging(best.error) : { missingParts: missingParts(best) }
+      'error' in best
+        ? describeErrorForLogging(best.error)
+        : { missingParts: missingOf(best), countryLookupFailed: best.lookupFailed }
     );
-    const next = await ask();
-    if (missingParts(next) <= missingParts(best)) {
-      best = next;
+    if ('result' in last) {
+      last.note?.prepareAgain?.();
+    }
+    last = await ask();
+    const keepsBest = 'result' in best && ('error' in last || keepsEarlier(best, last));
+    if (!keepsBest) {
+      best = last;
     }
   };
 
-  if (earlier.length > 0 && missingParts(best) > 0) {
+  if (earlier.length > 0 && isIncomplete(best)) {
     const sumMs = await inARow;
-    const busyUntil = 'result' in best ? unreadPartsOf(best.result)?.busyUntil : undefined;
+    const busyUntil = 'result' in best ? best.note?.busyUntil : undefined;
     const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
     if (sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs) {
       await askAgainAt(0);
     }
-    if (missingParts(best) > 0) {
+    if (isIncomplete(best)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }
@@ -609,7 +611,7 @@ export async function handleGetWeatherSummary(
                 nationalCapService, jmaService, alertsKnownCountry,
                 environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
               );
-              return { result, lookupFailed };
+              return { result, note: alertNoteOf(result), lookupFailed };
             } catch (error) {
               return { error, lookupFailed };
             }

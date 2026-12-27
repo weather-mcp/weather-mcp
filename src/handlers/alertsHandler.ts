@@ -171,10 +171,10 @@ import {
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
 import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { LandslideList } from '../types/landslide.js';
-import type { NveHazard } from '../utils/landslideWarnings.js';
+import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
-import { withUnreadParts } from '../utils/unreadParts.js';
+import { warningIds, withAlertNote, type AlertPart } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -207,6 +207,7 @@ import {
   formatEaFloodSection,
   EA_FLOOD_FOOTER,
   EA_FLOOD_MATCH_DIST_KM,
+  inForceFloods,
   type EaFloodList
 } from '../utils/eaFloodWarnings.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -455,7 +456,7 @@ export async function handleGetAlerts(
   if (!countryCode && (isInUS(latitude, longitude) || isInNwsTerritory(latitude, longitude))) {
     // The only route by which the failed-lookup flag reaches NOAA: the code arm above has a
     // country, so its flag is always false.
-    return noteUnreadParts(
+    return noteParts(
       await handleNoaaAlerts(
         resolved,
         noaaService,
@@ -465,7 +466,8 @@ export async function handleGetAlerts(
         googleWeatherService,
         marine
       ),
-      [marine]
+      [],
+      [marinePart(marine, resolved)]
     );
   }
 
@@ -501,7 +503,7 @@ export async function handleGetAlerts(
   //    regions. Reaching this line already proves the point is not US or
   //    Canadian, and not in an area a MeteoAlarm feed covers.
   if (googleWeatherService && googleWeatherService.isKeyAvailable()) {
-    return noteUnreadParts(
+    return noteParts(
       await handleGoogleAlerts(
         resolved,
         googleWeatherService,
@@ -513,12 +515,13 @@ export async function handleGetAlerts(
         marine,
         overseas
       ),
-      [marine]
+      [],
+      [marinePart(marine, resolved)]
     );
   }
 
   // Non-coverage is established without a request, so the marine read is awaited here.
-  return noteUnreadParts(
+  return noteParts(
     notCoveredResult(
       resolved,
       countryCode,
@@ -526,7 +529,8 @@ export async function handleGetAlerts(
       marine ? await readMarine(resolved, marine) : undefined,
       overseas
     ),
-    [marine]
+    [],
+    [marinePart(marine, resolved)]
   );
 }
 
@@ -842,14 +846,12 @@ async function handleNoaaAlerts(
     output += appendedMarineSection(servedMarine);
   }
 
-  return prependLocationLine({
-    content: [
-      {
-        type: 'text',
-        text: output
-      }
-    ]
-  }, resolved);
+  return withAlertNote(
+    prependLocationLine({
+      content: [{ type: 'text', text: output }]
+    }, resolved),
+    { parts: [readPart('nws', { shown: warningIds(alerts, ({ properties }) => properties.id), whole: unreadable === 0 })] }
+  );
 }
 
 /** Human-readable region name from an ISO code ("au" → "Australia"), falling back to the uppercased code. */
@@ -907,24 +909,100 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
   );
 }
 
+/** What an alerts answer shows of one source; `missing` and `whole` only when a source that was read has a gap. */
+interface PartView {
+  shown: readonly string[];
+  missing?: number;
+  whole?: boolean;
+}
+
+/** A source that failed, or was not read for another reason. */
+const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
+
+const readPart = (name: string, { shown, missing = 0, whole = missing === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown
+});
+
 /**
- * Note on `answer`, for `get_weather_summary` alone, how many of its parts could not be read (`unreadParts.ts`).
- * It changes nothing in the answer. `reads` are the settled reads beside the main one, undefined where none
- * was asked; `more` counts what is missing besides them. `startedAt` is when the reads started: one that was
- * left at the end of its wait still runs until its request timeout.
+ * Note on `answer`, for `get_weather_summary` alone, what it shows of each source and what it lacks
+ * (`unreadParts.ts`). It changes nothing in the answer. `main` are the parts of the main read. `beside` are the
+ * settled reads beside it, undefined where none was asked. `startedAt` is when those started: one that was left
+ * at the end of its wait still runs until its request timeout.
  */
-async function noteUnreadParts(
+async function noteParts(
   answer: HandlerResult,
-  reads: ReadonlyArray<Promise<Settled<unknown>> | undefined>,
-  { more = 0, startedAt = performance.now() }: { more?: number; startedAt?: number } = {}
+  main: readonly AlertPart[],
+  beside: ReadonlyArray<Promise<BesidePart | undefined>> = [],
+  startedAt = performance.now()
 ): Promise<HandlerResult> {
-  const failed = (await Promise.all(reads)).filter(outcome => outcome?.ok === false);
-  const busy = failed.some(outcome => outcome?.ok === false && outcome.error instanceof SectionWaitExpiredError);
-  return withUnreadParts(answer, {
-    count: failed.length + more,
-    ...(busy ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
+  const parts = (await Promise.all(beside)).filter(part => part !== undefined);
+  return withAlertNote(answer, {
+    parts: [...main, ...parts.map(({ part }) => part)],
+    ...(parts.some(({ busy }) => busy) ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
   });
 }
+
+interface BesidePart {
+  part: AlertPart;
+  busy: boolean;
+}
+
+async function besidePart<T>(
+  name: string,
+  read: Promise<Settled<T>> | undefined,
+  view: (value: T) => PartView
+): Promise<BesidePart | undefined> {
+  const outcome = await read;
+  return outcome && {
+    part: outcome.ok ? readPart(name, view(outcome.value)) : unreadPart(name),
+    busy: !outcome.ok && outcome.error instanceof SectionWaitExpiredError
+  };
+}
+
+const googlePart = ({ alerts }: PublicAlertsResult): AlertPart =>
+  readPart('google', { shown: warningIds(alerts, ({ alertId }) => alertId) });
+
+/** The Environment Canada marine warnings near the point. */
+const marinePart = (
+  read: PendingMarine | undefined,
+  { latitude, longitude }: ResolvedLocation
+): Promise<BesidePart | undefined> =>
+  besidePart('marine', read, features => ({
+    shown: warningIds(
+      matchMarineZones(latitude, longitude, features).filter(({ parts }) => parts.length > 0),
+      ({ name, parts }) => JSON.stringify([name, parts])
+    )
+  }));
+
+const floodPart = (read: Promise<Settled<EaFloodList>> | undefined): Promise<BesidePart | undefined> =>
+  besidePart('ea-floods', read, list => ({
+    shown: warningIds(inForceFloods(list), ({ floodAreaId }) => floodAreaId),
+    whole: list.unreadable === 0
+  }));
+
+const metAlertsPartView = (list: MetAlertsList): PartView => ({
+  shown: warningIds(list.entries.filter(({ state }) => state === 'inForce'), ({ id }) => id),
+  whole: !list.trimmed
+});
+
+const avalanchePart = (read: Promise<Settled<AvalancheForecast>> | undefined): Promise<BesidePart | undefined> =>
+  besidePart('avalanche', read, forecast => {
+    const days = forecast.state === 'region' ? forecast.days : [];
+    return {
+      shown: days.flatMap(day => (day.state === 'none' || day.state === 'unreadable' ? [] : `avalanche ${day.date}`)),
+      whole: days.every(day => day.state !== 'unreadable')
+    };
+  });
+
+/** NVE's landslide or flood warnings. A message that could not be read is one more to ask for. */
+const nvePart = (
+  hazard: NveHazard,
+  read: Promise<Settled<LandslideList>> | undefined
+): Promise<BesidePart | undefined> =>
+  besidePart(`nve-${hazard}`, read, list => ({
+    shown: warningIds(currentLandslides(list.warnings, Date.now()), ({ identifier }) => identifier),
+    missing: list.unread.length > 0 ? 1 : 0
+  }));
 
 /** The Environment Canada marine read, started through `settle` before any main read is awaited. */
 type PendingMarine = Promise<Settled<GeoMetMarineFeature[]>>;
@@ -1571,10 +1649,14 @@ async function handleMeteoAlarmAlerts(
         };
         const reason = errorTextForCaller(error);
         if (!list || !box) {
-          return noteUnreadParts(
+          return noteParts(
             renderNveOnly(resolved, countryName, active_only, nve, reason),
-            [metNorway, pendingAvalanche, pendingLandslides, pendingNveFloods],
-            { more: 1, startedAt }
+            [unreadPart('meteoalarm')],
+            [
+              besidePart('metalerts', metNorway, metAlertsPartView), avalanchePart(pendingAvalanche),
+              nvePart('landslide', pendingLandslides), nvePart('flood', pendingNveFloods)
+            ],
+            startedAt
           );
         }
         const floodsBelow = nveFloods?.ok
@@ -1589,7 +1671,12 @@ async function handleMeteoAlarmAlerts(
           countsAway: true,
           ...nve
         });
-        return noteUnreadParts(answer, [pendingAvalanche, pendingLandslides, pendingNveFloods], { more: 1, startedAt });
+        return noteParts(
+          answer,
+          [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(list))],
+          [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides), nvePart('flood', pendingNveFloods)],
+          startedAt
+        );
       }
       throw withWhereToLook(error, feed);
     }
@@ -1615,7 +1702,12 @@ async function handleMeteoAlarmAlerts(
         avalanche,
         landslide: landslideAnswer(landslides, new Set(), Date.now())
       });
-      return noteUnreadParts(answer, [pendingAvalanche, pendingLandslides], { more: 1, startedAt });
+      return noteParts(
+        answer,
+        [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(outcome.value))],
+        [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides)],
+        startedAt
+      );
     }
     throw withWhereToLook(error, feed);
   }
@@ -1824,13 +1916,26 @@ async function handleMeteoAlarmAlerts(
     output += `${EA_FLOOD_FOOTER}\n`;
   }
 
-  return noteUnreadParts(
+  return noteParts(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
     }, resolved),
-    [floods, metNorway, pendingAvalanche, pendingLandslides],
-    // A warning message of NVE that could not be read, beside a list that was
-    { more: landslides?.ok && landslides.value.unread.length > 0 ? 1 : 0, startedAt }
+    [
+      readPart('meteoalarm', {
+        shown: warningIds(listed, ({ identifier }) => identifier),
+        // The documents of a short list that failed. `unsettled` also has the entries over the limit, which no
+        // later try reads.
+        missing: warnings.documentOutcomes?.unreachable ?? 0,
+        whole: allRead
+      }),
+      // NVE's flood warnings are in this list too
+      ...(floodService ? [readPart('nve-flood', { shown: [], whole: allRead })] : [])
+    ],
+    [
+      floodPart(floods), besidePart('metalerts', metNorway, metAlertsPartView),
+      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides)
+    ],
+    startedAt
   );
 }
 
@@ -1965,7 +2070,7 @@ async function handleMetAlerts(
     around: `around ${place.name}`,
     avalanche: await avalancheAnswer(pendingAvalanche, detail)
   });
-  return noteUnreadParts(answer, [pendingAvalanche], { startedAt });
+  return noteParts(answer, [readPart('metalerts', metAlertsPartView(list))], [avalanchePart(pendingAvalanche)], startedAt);
 }
 
 /**
@@ -2867,11 +2972,30 @@ async function handleNationalCapAlerts(
   // Only what another try can bring: a document that arrived and was refused stays refused, and one that the
   // publisher's request limit kept back is not asked for sooner.
   const notReached = Math.max(0, (documentOutcomes?.unreachable ?? 0) + (documentOutcomes?.unsettled ?? 0) - limitedCount);
-  return withUnreadParts(
+  // One part for each language edition, so that a warning of one that was not read again is not taken as over
+  const editions = hasEditions ? languages : [undefined];
+  return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
     }, resolved),
-    { count: unreadLanguages.length + notReached + (beside?.google.ok === false ? 1 : 0) }
+    {
+      parts: [
+        ...editions.map((language, index) =>
+          language !== undefined && unreadLanguages.includes(language)
+            ? unreadPart(`${countryCode} ${language}`)
+            : readPart(`${countryCode} ${language ?? ''}`, {
+                shown: warningIds(
+                  warnings.filter(({ editionLanguage }) => language === undefined || editionLanguage === language),
+                  ({ identifier }) => identifier
+                ),
+                missing: index === 0 ? notReached : 0,
+                whole: unavailableCount === 0 && !indexTrimmed
+              })
+        ),
+        ...(beside ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
+      ],
+      ...(notReached > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
+    }
   );
 }
 
@@ -3653,11 +3777,17 @@ async function handleGeoMetAlerts(
   output += `---\n`;
   output += `*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*\n`;
 
-  return noteUnreadParts(
+  return noteParts(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
     }, resolved),
-    [marine]
+    [
+      readPart('geomet', {
+        shown: warningIds(alerts, ({ id }) => id),
+        whole: !incomplete
+      })
+    ],
+    [marinePart(marine, resolved)]
   );
 }
 
@@ -3909,7 +4039,9 @@ async function handleNationalCapBesideGoogle(
   }
   output += `⚠️ *${NATIONAL_CAP_FEEDS[countryCode].publisher}'s warning list could not be read, so only Google's alerts are shown. This is not a complete list.*\n\n`;
   output += renderGoogleAlerts(google.value, countryCode, detail);
-  return withUnreadParts(prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved), { count: 1 });
+  return withAlertNote(prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved), {
+    parts: [unreadPart(`${countryCode} `), googlePart(google.value)]
+  });
 }
 
 /**
@@ -3990,9 +4122,12 @@ async function handleGoogleAlerts(
     output += appendedMarineSection(marineResult);
   }
 
-  return prependLocationLine({
-    content: [{ type: 'text', text: output }]
-  }, resolved);
+  return withAlertNote(
+    prependLocationLine({
+      content: [{ type: 'text', text: output }]
+    }, resolved),
+    { parts: [googlePart({ alerts, covered })] }
+  );
 }
 
 /**

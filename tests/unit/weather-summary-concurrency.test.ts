@@ -76,6 +76,7 @@ import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { LocationStore } from '../../src/services/locationStore.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { MetnoService } from '../../src/services/metno.js';
+import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -84,7 +85,8 @@ import type { NCEIService } from '../../src/services/ncei.js';
 import { carryCriticalAlertBannerOnError } from '../../src/handlers/criticalAlertBanner.js';
 import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
-import { withUnreadParts, type UnreadParts } from '../../src/utils/unreadParts.js';
+import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
+import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const DEFAULT: Section[] = ['current', 'forecast', 'alerts'];
@@ -200,7 +202,11 @@ describe('the sections behind gates', () => {
 
 describe('when the alerts are asked again', () => {
   const FULL_BUDGET = 55_000;
-  type Try = { after?: number; text?: string; error?: Error; unread?: UnreadParts };
+  type Try = { after?: number; text?: string; error?: Error; note?: AlertNote };
+  /** The note of an answer that lacks `missing` parts of one source and shows the warnings `shown`. */
+  const lacking = (missing: number, shown: string[] = [], more: Partial<AlertNote> = {}): AlertNote => ({
+    parts: [{ name: 'source', missing, whole: missing === 0, shown }], ...more
+  });
 
   /** `slow`: how long each other section takes. `reply`: what the alerts do when they are asked at `at`. */
   async function run(include: Section[], slow: Partial<Record<Section, number>>, reply: (at: number, nth: number) => Try) {
@@ -219,11 +225,11 @@ describe('when the alerts are asked again', () => {
     const asked: number[] = [];
     fake.handlers.alerts = async () => {
       asked.push(clock());
-      const { after = 0, text = 'WARNING', error, unread } = reply(clock(), asked.length);
+      const { after = 0, text = 'WARNING', error, note } = reply(clock(), asked.length);
       await later(after);
       if (error) throw error;
       const answer = { content: [{ type: 'text', text }] };
-      return unread ? withUnreadParts(answer, { ...unread, ...(unread.busyUntil && { busyUntil: from + unread.busyUntil }) }) : answer;
+      return note ? withAlertNote(answer, { ...note, ...(note.busyUntil && { busyUntil: from + note.busyUntil }) }) : answer;
     };
     let text = '';
     let at = -1;
@@ -276,7 +282,7 @@ describe('when the alerts are asked again', () => {
 
   it('an answer with an unread part: asked again, and the whole answer is shown', async () => {
     const { asked, text } = await run(DEFAULT, { current: 2_000, forecast: 1_000 }, (_, nth) =>
-      nth === 1 ? { text: 'PART', unread: { count: 1 } } : {}
+      nth === 1 ? { text: 'PART', note: lacking(1) } : {}
     );
     expect(asked).toEqual([0, 3_000]);
     expect(text).toContain('WARNING');
@@ -284,24 +290,34 @@ describe('when the alerts are asked again', () => {
   });
 
   it.each<{ name: string; second: Try; shown: string }>([
-    { name: 'has more unread parts', second: { text: 'SECOND', unread: { count: 2 } }, shown: 'FIRST' },
+    { name: 'has more unread parts', second: { text: 'SECOND', note: lacking(2) }, shown: 'FIRST' },
+    { name: 'has more unread parts and a warning', second: { text: 'SECOND', note: lacking(2, ['a']) }, shown: 'SECOND' },
     { name: 'fails', second: { error: new ServiceUnavailableError('NOAA') }, shown: 'FIRST' },
-    { name: 'has as many unread parts', second: { text: 'SECOND', unread: { count: 1 } }, shown: 'SECOND' }
+    { name: 'has as many unread parts', second: { text: 'SECOND', note: lacking(1) }, shown: 'SECOND' }
   ])('the second try $name: $shown is shown, alone', async ({ second, shown }) => {
-    const { text } = await run(DEFAULT, { current: 1_000 }, (_, nth) => (nth === 1 ? { text: 'FIRST', unread: { count: 1 } } : second));
+    const { text } = await run(DEFAULT, { current: 1_000 }, (_, nth) => (nth === 1 ? { text: 'FIRST', note: lacking(1) } : second));
     expect(text.match(/FIRST|SECOND/g)).toEqual([shown]);
+  });
+
+  it('what the note prepares runs once before each later try, and the note of the last answer counts', async () => {
+    const order: string[] = [];
+    await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) => {
+      order.push(`try ${nth}`);
+      return { note: lacking(nth === 2 ? 2 : 1, [], { prepareAgain: () => void order.push(`prepare ${nth}`) }) };
+    });
+    expect(order).toEqual(['try 1', 'prepare 1', 'try 2', 'prepare 2', 'try 3']);
   });
 
   it('a part whose request still runs: asked again when that request is over, not before', async () => {
     const { asked } = await run(DEFAULT, { current: 1_000, forecast: 1_000 }, (_, nth) =>
-      nth === 1 ? { after: 10_000, unread: { count: 1, busyUntil: 30_000 } } : {}
+      nth === 1 ? { after: 10_000, note: lacking(1, [], { busyUntil: 30_000 }) } : {}
     );
     expect(asked).toEqual([0, 30_500]);
   });
 
   it('the same, with a sum past the end of the call: not at the end of the sections', async () => {
     const { asked } = await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) =>
-      nth === 1 ? { after: 10_000, unread: { count: 1, busyUntil: 30_000 } } : {}
+      nth === 1 ? { after: 10_000, note: lacking(1, [], { busyUntil: 30_000 }) } : {}
     );
     expect(asked).toEqual([0, 47_000]);
   });
@@ -860,6 +876,148 @@ describe('the real services over a stubbed transport', () => {
       expect(state.text).toContain('the country lookup service was unavailable');
       expect(failedSections(state.text)).toEqual(['forecast']);
       expect(lookups()).toBe(2);
+    });
+  });
+
+  describe('a source is down for 4 s, and the forecast takes 6 s', () => {
+    interface Place {
+      at: { latitude: number; longitude: number };
+      country: string;
+      reads: Route;
+      lookupDown?: boolean;
+      national?: NationalCapService;
+      /** NVE and MET Norway: the readers from `metAlertsService` on. */
+      beside?: unknown[];
+    }
+    const early = (): boolean => Date.now() - NOW < 4_000;
+
+    async function shownFor({ at, country, reads, lookupDown = false, national, beside = [] }: Place): Promise<string> {
+      route = (url, nth) => {
+        if (url.includes('/reverse')) {
+          return lookupDown && early() ? { status: 503, data: {} } : { data: { address: { country_code: country } } };
+        }
+        return reads(url, nth) ?? { status: 400, data: {}, delay: 6_000 };
+      };
+      const state: Started = {};
+      const call = handleGetWeatherSummary as (...args: unknown[]) => Promise<Result>;
+      void runWithToolBudget(BUDGET, () =>
+        call(
+          { ...at, include: ['forecast', 'alerts'], detail: 'standard' },
+          new NOAAService(), new OpenMeteoService(), { isAvailable: () => false }, {}, {},
+          new MeteoAlarmService(), undefined, new NominatimService(), undefined, national, undefined, true, undefined,
+          undefined, ...beside
+        )
+      ).then(result => Object.assign(state, { text: textOf(result) }));
+      await pass(BUDGET);
+      return state.text ?? '';
+    }
+
+    it('Norway: the lookup, and for good two lists beside MeteoAlarm: the warning is shown', async () => {
+      const failing = async (): Promise<never> => { throw new Error('down'); };
+      const text = await shownFor({
+        at: { latitude: 60.39, longitude: 5.32 },
+        country: 'no',
+        reads: url => (url.includes('meteoalarm') ? { data: FEED } : undefined),
+        lookupDown: true,
+        beside: [
+          { getWarnings: failing },
+          { getForecastAt: failing },
+          { getWarnings: async () => ({ warnings: [], unread: [], notCounted: [], trimmed: false }) }
+        ]
+      });
+      expect(text).toContain('Sentinel storm');
+      expect(text).not.toContain('No public weather warnings were checked');
+    });
+
+    it('the Netherlands: one document of the short list: only the list and that document are asked for again', async () => {
+      const text = await shownFor({
+        at: { latitude: 52.37, longitude: 4.9 },
+        country: 'nl',
+        reads: url => {
+          if (url.includes('legacy-atom')) return { data: shortList(['a', 'b'], new Date(NOW).toISOString()) };
+          const name = /feeds-netherlands\/(\w)$/.exec(url)?.[1];
+          if (name === 'b' && early()) return { status: 503, data: '' };
+          return name ? { data: capDocument(name) } : undefined;
+        }
+      });
+      expect(text).toContain('Wind a');
+      expect(text).toContain('Wind b');
+      expect(count(url => url.includes('legacy-atom'))).toBe(2);
+      expect(count(url => url.endsWith('/a'))).toBe(1);
+    });
+
+    describe('Jakarta', () => {
+      const INDEX = 'alerts/nowcast/en';
+      const document = (nth: number): string =>
+        '<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' +
+        `<identifier>BMKG-${nth}</identifier><sender>x@example.org</sender><sent>2026-12-02T19:00:00+07:00</sent>` +
+        '<status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><language>en</language>' +
+        '<event>Thunderstorm</event><urgency>Immediate</urgency><severity>Moderate</severity><certainty>Observed</certainty>' +
+        `<expires>2026-12-04T00:00:00+00:00</expires><headline>Test headline ${nth}</headline><area><areaDesc>Area</areaDesc>` +
+        '<polygon>-7,106 -7,108 -5,108 -5,106 -7,106</polygon></area></info></alert>';
+      const index = '<?xml version="1.0"?><rss version="2.0"><channel><title>BMKG</title><link>https://www.bmkg.go.id</link>' +
+        [0, 1].map(nth => `<item><guid isPermaLink="false">d-${nth}</guid><link>https://www.bmkg.go.id/alerts/nowcast/doc/d-${nth}.xml</link></item>`).join('') +
+        '</channel></rss>';
+      const reads = (down: () => boolean): Route => url => {
+        if (url.endsWith(INDEX)) return { data: index };
+        const nth = /doc\/d-(\d)\.xml$/.exec(url)?.[1];
+        if (nth === '0' && down()) return { status: 503, data: '' };
+        return nth ? { data: document(Number(nth)) } : undefined;
+      };
+      const documents = (nth: number): number => count(url => url.endsWith(`d-${nth}.xml`));
+      const JAKARTA = { at: { latitude: -6.2, longitude: 106.8 }, country: 'id' };
+
+      it('one document: with the cache on, that document alone is requested again, and its warning is shown', async () => {
+        const text = await shownFor({ ...JAKARTA, national: new NationalCapService(), reads: reads(early) });
+        expect(text).toContain('Test headline 0');
+        expect(text).toContain('Test headline 1');
+        expect(count(url => url.endsWith(INDEX))).toBe(1);
+        expect(documents(1)).toBe(1);
+        expect(documents(0)).toBe(3);
+      });
+
+      it('get_alerts alone gives the kept list again, with no request, also after such a summary', async () => {
+        const national = new NationalCapService();
+        await shownFor({ ...JAKARTA, national, reads: reads(() => true) });
+        const before = requests.length;
+        const kept = await national.getWarnings('id');
+        expect(kept.unavailableCount).toBe(1);
+        expect(requests).toHaveLength(before);
+      });
+
+      it('a document that the request limit of the publisher keeps back is not asked for sooner', async () => {
+        const national = new NationalCapService({ feeds: { id: { ...NATIONAL_CAP_FEEDS.id, documentRefusalPauseMinutes: 1 } } });
+        const limited: Route = url => (url.endsWith('d-1.xml') ? { status: 429, data: '' } : reads(() => false)(url, 1));
+        const text = await shownFor({ ...JAKARTA, national, reads: limited });
+        expect(text).toContain('Test headline 0');
+        // The pause is over, and the list still stays for its five minutes
+        await vi.advanceTimersByTimeAsync(120_000);
+        const before = requests.length;
+        national.askAgainForDocuments('id');
+        await national.getWarnings('id');
+        expect(requests).toHaveLength(before);
+        expect(documents(1)).toBe(1);
+      });
+
+      it('the index is not used past the five minutes of the first list', async () => {
+        const national = new NationalCapService();
+        await shownFor({ ...JAKARTA, national, reads: reads(() => true) });
+        const indexes = (): number => count(url => url.endsWith(INDEX));
+        expect(indexes()).toBe(1);
+        // The first list is from the first 5 s; the second one from after 6 s must end with it
+        await vi.advanceTimersByTimeAsync(CacheConfig.ttl.alerts - BUDGET + 5_000);
+        void national.getWarnings('id');
+        await pass(1_000);
+        expect(indexes()).toBe(2);
+        await pass(20_000);
+        // Forgotten just before its end, and asked for after it
+        await vi.advanceTimersByTimeAsync(CacheConfig.ttl.alerts - 30_000);
+        national.askAgainForDocuments('id');
+        await vi.advanceTimersByTimeAsync(60_000);
+        void national.getWarnings('id');
+        await pass(1_000);
+        expect(indexes()).toBe(3);
+      });
     });
   });
 });

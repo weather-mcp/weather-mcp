@@ -1,5 +1,6 @@
 /**
- * A private note on an alerts answer: how many of its parts could not be read.
+ * A private note on an alerts answer: from which sources it is made, which warnings it shows from each, and how
+ * much of each could not be read. And the choice between two answers of one call, made from their notes.
  *
  * An alerts answer can be made of several sources (MeteoAlarm with NVE, one feed per language). When one of
  * them fails, the answer says so in its own words and is no error. `get_weather_summary` can still ask once
@@ -9,27 +10,103 @@
  * Pure and I/O-free.
  */
 
-export interface UnreadParts {
-  /** How many parts are missing. At least 1. */
-  count: number;
+export interface AlertPart {
+  /** The source, the same word in every answer that reads it. */
+  name: string;
+  /** How much another try could still bring: 1 for a source that failed, or the number of documents not reached. */
+  missing: number;
+  /** The whole source was read, so a warning that is not in `shown` is over. */
+  whole: boolean;
+  /** The identifiers of the warnings that the answer shows from this source. */
+  shown: readonly string[];
+}
+
+export interface AlertNote {
+  parts: readonly AlertPart[];
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
    */
   busyUntil?: number;
+  /** To call just before another try: without it, a cache would give the same answer with the same gap. */
+  prepareAgain?: () => void;
 }
 
-const notes = new WeakMap<object, UnreadParts>();
+const notes = new WeakMap<object, AlertNote>();
 
-/** Note `parts` on `answer` and return it, the same object. A count of 0 notes nothing. */
-export function withUnreadParts<T extends object>(answer: T, parts: UnreadParts): T {
-  if (parts.count > 0) {
-    notes.set(answer, parts);
-  }
+/** Note `note` on `answer`, beside what is noted on it already, and return it, the same object. */
+export function withAlertNote<T extends object>(answer: T, note: AlertNote): T {
+  const before = notes.get(answer);
+  notes.set(answer, { ...before, ...note, parts: [...(before?.parts ?? []), ...note.parts] });
   return answer;
 }
 
-/** What `withUnreadParts` noted on `answer`; undefined when every part was read, or nobody noted it. */
-export function unreadPartsOf(answer: object): UnreadParts | undefined {
+/** What `withAlertNote` noted on `answer`; undefined when nobody did. */
+export function alertNoteOf(answer: object): AlertNote | undefined {
   return notes.get(answer);
+}
+
+/** The identifier of each warning, or its whole content where it has none. */
+export function warningIds<T>(warnings: readonly T[], idOf: (warning: T) => unknown): string[] {
+  return warnings.map(warning => {
+    const id = idOf(warning);
+    return typeof id === 'string' && id !== '' ? id : JSON.stringify(warning);
+  });
+}
+
+/** One try of the alerts. `lookupFailed`: it was routed without the country, because that lookup failed. */
+export interface NotedAnswer {
+  note?: AlertNote;
+  lookupFailed: boolean;
+}
+
+export function missingOf({ note }: NotedAnswer): number {
+  return (note?.parts ?? []).reduce((sum, part) => sum + part.missing, 0);
+}
+
+/** Whether another try can bring more: a part is missing, or the place was not looked up. */
+export function lacksSomething(answer: NotedAnswer): boolean {
+  return answer.lookupFailed || missingOf(answer) > 0;
+}
+
+/**
+ * What `answer` shows and `other` does not: `open`, a warning that can still be in force; `over`, one that has
+ * ended, because `other` read the whole source that had it.
+ */
+function onlyIn(answer: NotedAnswer, other: NotedAnswer): { open: boolean; over: boolean } {
+  const otherParts = other.note?.parts ?? [];
+  const known = new Set(otherParts.flatMap(part => part.shown));
+  const wholeSources = new Set(otherParts.filter(part => part.whole).map(part => part.name));
+  const holders = (answer.note?.parts ?? []).filter(part => part.shown.some(id => !known.has(id)));
+  return {
+    open: holders.some(part => !wholeSources.has(part.name)),
+    over: holders.some(part => wholeSources.has(part.name))
+  };
+}
+
+/**
+ * Whether the earlier of two answers is the one to show. Never a mix: the reader gets one of them as it is.
+ *
+ * 1. A later answer that lacks nothing is shown. What it leaves out is over.
+ * 2. A warning that is in one of the two only decides, not a count of parts: counts of different routes, or of
+ *    different sources, say nothing about warnings. A warning of the earlier answer that is over does not count.
+ * 3. When each has a warning that the other lacks, or neither has: the answer whose country is known.
+ * 4. Then the earlier one only when it lacks less, and has neither a warning that is over nor lacks one that the
+ *    later one has. Else the later one, which is what a summary in a row shows.
+ */
+export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer): boolean {
+  if (!lacksSomething(later)) {
+    return false;
+  }
+  const onlyEarlier = onlyIn(earlier, later);
+  const onlyLater = onlyIn(later, earlier);
+  // The later try is newer, so what the earlier one did not have there has begun, and is not over
+  const laterHasMore = onlyLater.open || onlyLater.over;
+  if (onlyEarlier.open !== laterHasMore) {
+    return onlyEarlier.open;
+  }
+  if (earlier.lookupFailed !== later.lookupFailed) {
+    return later.lookupFailed;
+  }
+  return !laterHasMore && !onlyEarlier.over && missingOf(later) > missingOf(earlier);
 }

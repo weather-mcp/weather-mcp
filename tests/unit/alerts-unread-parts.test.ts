@@ -8,8 +8,8 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
-import { unreadPartsOf, withUnreadParts } from '../../src/utils/unreadParts.js';
-import { warningList } from '../helpers/meteoAlarmAnswer.js';
+import { alertNoteOf, keepsEarlier, missingOf, withAlertNote, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
+import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
 
 type Reads = Partial<Record<
   'meteoAlarm' | 'geoMet' | 'marine' | 'google' | 'national' | 'floods' | 'metAlerts' | 'avalanche' | 'landslides' | 'nveFloods',
@@ -74,8 +74,8 @@ afterEach(() => {
 });
 
 describe('how many parts are noted', () => {
-  it.each<{ name: string; at: readonly [string | undefined, number, number]; reads: Reads; count: number | undefined }>([
-    { name: 'Norway, all read', at: BERGEN, reads: norway({}), count: undefined },
+  it.each<{ name: string; at: readonly [string | undefined, number, number]; reads: Reads; count: number }>([
+    { name: 'Norway, all read', at: BERGEN, reads: norway({}), count: 0 },
     { name: 'Norway, landslides failed', at: BERGEN, reads: norway({ landslides: down }), count: 1 },
     { name: 'Norway, one landslide message unread', at: BERGEN, reads: norway({ landslides: ok({ ...NVE_LIST, unread: [{ title: 't' }] }) }), count: 1 },
     { name: 'Norway, MET Norway and the avalanche danger failed', at: BERGEN, reads: norway({ metAlerts: down, avalanche: down }), count: 2 },
@@ -87,31 +87,31 @@ describe('how many parts are noted', () => {
       })
     },
     { name: 'Svalbard, avalanche danger failed', at: ['no', 78.22, 15.65], reads: norway({ avalanche: down }), count: 1 },
-    { name: 'England, all read', at: ['gb', 51.5, -0.12], reads: { meteoAlarm: ok(warningList([])), floods: ok({ items: [], unreadable: 0 }) }, count: undefined },
+    { name: 'England, all read', at: ['gb', 51.5, -0.12], reads: { meteoAlarm: ok(warningList([])), floods: ok({ items: [], unreadable: 0 }) }, count: 0 },
     { name: 'England, flood warnings failed', at: ['gb', 51.5, -0.12], reads: { meteoAlarm: ok(warningList([])), floods: down }, count: 1 },
-    { name: 'Qatar, all read', at: ['qa', 25.28, 51.53], reads: { national: ok(national()) }, count: undefined },
+    { name: 'Qatar, all read', at: ['qa', 25.28, 51.53], reads: { national: ok(national()) }, count: 0 },
     { name: 'Qatar, one language failed', at: ['qa', 25.28, 51.53], reads: { national: ok(national({ unreadLanguages: ['Arabic'] })) }, count: 1 },
     {
       name: 'India, documents not reached', at: ['in', 28.6, 77.2], count: 3,
       reads: { national: ok(national({ unavailableCount: 3, documentOutcomes: outcomes({ unreachable: 2, unsettled: 1 }) })) }
     },
     {
-      name: 'India, documents refused or kept back by the request limit', at: ['in', 28.6, 77.2], count: undefined,
+      name: 'India, documents refused or kept back by the request limit', at: ['in', 28.6, 77.2], count: 0,
       reads: { national: ok(national({ unavailableCount: 5, limitedCount: 2, documentOutcomes: outcomes({ unusable: 2, refused: 1, unreachable: 2 }) })) }
     },
     { name: 'Dominican Republic, its own list failed', at: ['do', 18.48, -69.93], reads: { national: down, google: ok(GOOGLE_ALERT) }, count: 1 },
     { name: 'Dominican Republic, Google failed', at: ['do', 18.48, -69.93], reads: { national: ok(national()), google: down }, count: 1 },
-    { name: 'Canada, all read', at: ['ca', 44.65, -63.57], reads: { marine: ok([]) }, count: undefined },
+    { name: 'Canada, all read', at: ['ca', 44.65, -63.57], reads: { marine: ok([]) }, count: 0 },
     { name: 'Canada, marine warnings failed', at: ['ca', 44.65, -63.57], reads: { marine: down }, count: 1 },
     { name: 'the Beaufort Sea near Alaska, marine warnings failed', at: [undefined, 70.5, -135], reads: { marine: down }, count: 1 },
     { name: 'the Beaufort Sea, marine warnings failed', at: [undefined, 71.5, -135], reads: { marine: down }, count: 1 },
     { name: 'the Beaufort Sea with Google, marine warnings failed', at: [undefined, 71.5, -135], reads: { marine: down, google: ok({ alerts: [] }) }, count: 1 }
   ])('$name: $count', async ({ at, reads, count }) => {
     const answer = await ask(...at, reads);
-    expect(unreadPartsOf(answer)?.count).toBe(count);
-    expect(unreadPartsOf(answer)?.busyUntil).toBeUndefined();
+    expect(missingOf({ note: alertNoteOf(answer), lookupFailed: false })).toBe(count);
+    expect(alertNoteOf(answer)?.busyUntil).toBeUndefined();
     expect(Object.keys(answer)).toEqual(['content']);
-    expect(JSON.stringify(answer)).not.toMatch(/busyUntil|unreadParts/);
+    expect(JSON.stringify(answer)).not.toMatch(/busyUntil|"parts"|"whole"/);
   });
 });
 
@@ -120,11 +120,75 @@ it('a part left at the end of its wait: noted with the end of its request', asyn
   const startedAt = performance.now();
   const pending = ask(...BERGEN, norway({ landslides: never }));
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(unreadPartsOf(await pending)).toEqual({ count: 1, busyUntil: startedAt + CacheConfig.apiTimeoutMs });
+  const note = alertNoteOf(await pending);
+  expect(missingOf({ note, lookupFailed: false })).toBe(1);
+  expect(note?.busyUntil).toBe(startedAt + CacheConfig.apiTimeoutMs);
 });
 
-it('a count of 0 notes nothing, and the answer is the same object', () => {
+it('two notes on one answer are joined, and the answer is the same object', () => {
   const answer = {};
-  expect(withUnreadParts(answer, { count: 0 })).toBe(answer);
-  expect(unreadPartsOf(answer)).toBeUndefined();
+  const part = (name: string): AlertPart => ({ name, missing: 0, whole: true, shown: [] });
+  expect(withAlertNote(answer, { parts: [part('a')] })).toBe(answer);
+  withAlertNote(answer, { parts: [part('b')] });
+  expect(alertNoteOf(answer)?.parts.map(({ name }) => name)).toEqual(['a', 'b']);
+});
+
+describe('which warnings are noted, by source', () => {
+  const partOf = (answer: object, name: string): AlertPart | undefined =>
+    alertNoteOf(answer)?.parts.find(part => part.name === name);
+
+  it('MeteoAlarm failed: the warning of MET Norway, and nothing of MeteoAlarm', async () => {
+    const answer = await ask(...BERGEN, norway({
+      meteoAlarm: async () => { throw new MeteoAlarmRequestError('down', true); },
+      metAlerts: async () => ({ entries: [NORWAY_WARNING], trimmed: false, updated: new Date().toISOString() })
+    }));
+    expect(partOf(answer, 'metalerts')).toMatchObject({ shown: ['x'], whole: true });
+    expect(partOf(answer, 'meteoalarm')).toMatchObject({ shown: [], whole: false, missing: 1 });
+  });
+
+  it('MeteoAlarm: the identifier, not whole with an unread entry, and a document not reached can be asked for', async () => {
+    const list = (more: object): unknown => Object.assign(warningList([madeWarning({ identifier: 'w1' })]), more);
+    const whole = await ask('ch', 47.37, 8.54, { meteoAlarm: ok(list({})) });
+    expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: true, missing: 0 });
+    const lacking = await ask('nl', 52.11, 5.18, {
+      meteoAlarm: ok(list({
+        unreadableCount: 4, listUpdated: new Date().toISOString(),
+        documentOutcomes: { unusable: 1, refused: 0, unreachable: 2, unsettled: 1 }
+      }))
+    });
+    expect(partOf(lacking, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], whole: false, missing: 2 });
+  });
+
+  it('one language edition failed: the other one keeps its own part', async () => {
+    const answer = await ask('qa', 25.28, 51.53, { national: ok(national({ unreadLanguages: ['Arabic'] })) });
+    expect(partOf(answer, 'qa Arabic')).toMatchObject({ whole: false, missing: 1 });
+    expect(partOf(answer, 'qa English')).toMatchObject({ whole: true, missing: 0 });
+  });
+});
+
+describe('which of two answers is shown', () => {
+  type Part = Partial<AlertPart>;
+  const answer = (parts: Part[], lookupFailed = false): NotedAnswer => ({
+    note: { parts: parts.map(part => ({ name: 'a', missing: 0, whole: !part.missing, shown: [], ...part })) },
+    lookupFailed
+  });
+  const failed = (name: string): Part => ({ name, missing: 1 });
+
+  it.each<{ name: string; earlier: NotedAnswer; later: NotedAnswer; keeps: boolean }>([
+    { name: 'the later one lacks nothing: the warning is over', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([{}, { name: 'b' }]) },
+    { name: 'the later one lost the source of the warning', keeps: true, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([failed('a'), { name: 'b' }]) },
+    { name: 'the later one read the whole source, and the warning is over', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([{}, failed('b'), failed('c')]) },
+    { name: 'a new warning in a source that the earlier one read whole, and the later one lacks more', keeps: false, earlier: answer([{}, failed('b')]), later: answer([{ shown: ['w'] }, failed('b'), failed('c')]) },
+    { name: 'the later one has the warning from another source', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([failed('a'), { name: 'b', shown: ['w'] }]) },
+    { name: 'only the later one has a warning, and it lacks more', keeps: false, earlier: answer([failed('a')]), later: answer([{ shown: ['w'] }, failed('b'), failed('c')]) },
+    { name: 'a whole answer of another route', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([{ name: 'c' }]) },
+    { name: 'the same warning in both, and the later one lacks more', keeps: true, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([{ shown: ['w'], missing: 1 }, failed('b')]) },
+    { name: 'no country and no warning, then a country and more gaps', keeps: false, earlier: answer([], true), later: answer([failed('b'), failed('c')]) },
+    { name: 'a country and gaps, then no country', keeps: true, earlier: answer([failed('b'), failed('c')]), later: answer([], true) },
+    { name: 'each has a warning that the other lacks', keeps: false, earlier: answer([{ shown: ['w'] }, failed('b')]), later: answer([failed('a'), { name: 'b', shown: ['v'] }, failed('c')]) },
+    { name: 'no warning, and the later one lacks more', keeps: true, earlier: answer([failed('a')]), later: answer([failed('a'), failed('b')]) },
+    { name: 'no warning, and they lack the same', keeps: false, earlier: answer([failed('a')]), later: answer([failed('b')]) }
+  ])('$name: the earlier one is kept: $keeps', ({ earlier, later, keeps }) => {
+    expect(keepsEarlier(earlier, later)).toBe(keeps);
+  });
 });
