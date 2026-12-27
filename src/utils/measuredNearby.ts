@@ -1,0 +1,386 @@
+/**
+ * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands and Austria:
+ * pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
+ *
+ * Three small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`) turn their
+ * provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
+ * boxes and country codes of each provider, the choice of one station and the text. The readers, the
+ * services and the section import these constants, never the reverse.
+ *
+ * Posture (G53, G99, G203, G233, G261, G262, G281, G283, G284):
+ * - A box is a request filter and never a rendered claim. The section confirms the country with a
+ *   positive test in the provider's own set of codes.
+ * - Every test (age, clock skew, temperature range, height, radius) runs before the nearest station is
+ *   taken, so a station that cannot be shown never hides one that can.
+ * - A station counts only within 200 m of the point's elevation: in the Alps the nearest one can be a
+ *   summit 1,800 m higher. With no elevation for the point, no station is chosen. The limit is this
+ *   project's own.
+ * - An hourly amount of precipitation has its own age. A too old one is left out here, not in the
+ *   formatter.
+ * - Age, distance and choice are made for each call and never cached.
+ */
+
+import { DateTime } from 'luxon';
+import type { UnitPreferences } from '../config/units.js';
+import type { MeasuredProvider, StationInfo, StationPrecipitation, StationReading } from '../types/measuredStation.js';
+import { calculateDistance } from './distance.js';
+import {
+  distanceText,
+  elevationText,
+  fixed,
+  observedText,
+  precipitationText,
+  temperatureText,
+  windLine
+} from './stationReadingText.js';
+import { SWOB_ELEVATION_RANGE_M, SWOB_RANGES } from './swobReadings.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
+import { singleLineText } from './upstreamText.js';
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const MINUTE_MS = 60_000;
+
+/** Stations farther than this from the true point are not used, in kilometres (inclusive). */
+export const MEASURED_RADIUS_KM = 25;
+/** The radius sent upstream: the request point is rounded to 2 dp, up to about 0.8 km from the true one. */
+export const MEASURED_REQUEST_RADIUS_KM = 26;
+/** Six missed 10-minute reports: exactly 60 min is shown, 1 ms more is not. Hourly amounts share the limit. */
+export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
+/** A stamp this far ahead of the clock reads as just now; one millisecond more is not a reading. */
+export const MEASURED_FUTURE_SKEW_MS = 5 * MINUTE_MS;
+/** Largest difference between the station's height and the point's, in metres (inclusive, project limit). */
+export const MEASURED_ELEVATION_DIFFERENCE_M = 200;
+/** A station whose own position is farther than this from its listed one has moved: its height is not trusted. */
+export const MEASURED_SITE_TOLERANCE_KM = 1;
+/** The one wait for the whole section, in milliseconds. */
+export const MEASURED_SECTION_WAIT_MS = 6_000;
+/** Plausible values, inclusive: the ranges of the Canadian section. */
+export const MEASURED_RANGES = SWOB_RANGES;
+/** Plausible station heights, in metres, inclusive. */
+export const MEASURED_ELEVATION_RANGE_M = SWOB_ELEVATION_RANGE_M;
+
+const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
+
+interface RequestBox {
+  readonly minLat: number;
+  readonly maxLat: number;
+  readonly minLon: number;
+  readonly maxLon: number;
+}
+
+interface ProviderFacts {
+  /** Where the provider is asked at all. Routing only (G53). The boxes of two providers never overlap. */
+  readonly boxes: readonly RequestBox[];
+  /** The country codes the section accepts, lower case. */
+  readonly countryCodes: ReadonlySet<string>;
+  /** The name in the heading. */
+  readonly name: string;
+  /** The name in the credit line. */
+  readonly credit: string;
+  /** Whether the provider says that its values are unchecked. FMI says nothing on the pages read. */
+  readonly rawValues: boolean;
+}
+
+const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
+  fmi: {
+    boxes: [{ minLat: 59.6, maxLat: 70.2, minLon: 19.0, maxLon: 31.7 }],
+    // `ax` is Åland. Nominatim answers `fi` there; another geocoder can give the code of its own.
+    countryCodes: new Set(['fi', 'ax']),
+    name: 'Finnish Meteorological Institute',
+    credit: 'Finnish Meteorological Institute',
+    rawValues: false
+  },
+  dmi: {
+    boxes: [
+      { minLat: 54.5, maxLat: 57.9, minLon: 7.9, maxLon: 15.3 }, // Denmark
+      { minLat: 59.7, maxLat: 83.8, minLon: -73.3, maxLon: -11.2 }, // Greenland
+      { minLat: 61.3, maxLat: 62.5, minLon: -7.8, maxLon: -6.2 } // Faroe Islands
+    ],
+    countryCodes: new Set(['dk', 'gl', 'fo']),
+    name: 'Danish Meteorological Institute',
+    credit: 'Danish Meteorological Institute (DMI)',
+    rawValues: true
+  },
+  geosphere: {
+    boxes: [{ minLat: 46.3, maxLat: 49.1, minLon: 9.4, maxLon: 17.3 }],
+    countryCodes: new Set(['at']),
+    name: 'GeoSphere Austria',
+    credit: 'GeoSphere Austria',
+    rawValues: true
+  }
+};
+
+const PROVIDER_IDS: readonly MeasuredProvider[] = ['fmi', 'dmi', 'geosphere'];
+
+// ---------------------------------------------------------------------------
+// Routing
+// ---------------------------------------------------------------------------
+
+/** The provider to ask for a point, or `undefined` outside every box. */
+export function measuredProviderAt(latitude: number, longitude: number): MeasuredProvider | undefined {
+  return PROVIDER_IDS.find((id) =>
+    PROVIDERS[id].boxes.some(
+      (box) =>
+        latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon
+    )
+  );
+}
+
+/** True when `code` is one of the provider's own country codes, in any casing. The positive test. */
+export function isCodeOfProvider(code: unknown, provider: MeasuredProvider): boolean {
+  return typeof code === 'string' && PROVIDERS[provider].countryCodes.has(code.toLowerCase());
+}
+
+/**
+ * True only when a supplied country code names a country outside the provider's set. An empty code is no
+ * code, and so is anything that is not a string, so it never throws (G261).
+ */
+export function isCodeOutside(code: unknown, provider: MeasuredProvider): boolean {
+  return typeof code === 'string' && code !== '' && !isCodeOfProvider(code, provider);
+}
+
+// ---------------------------------------------------------------------------
+// Request point and box
+// ---------------------------------------------------------------------------
+
+export interface MeasuredPoint {
+  latitude: number;
+  longitude: number;
+}
+
+function round2(value: number): number {
+  const rounded = Math.round(value * 100) / 100;
+  // Math.round(-0.001 * 100) is -0. Keep -0 out of every key and URL.
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** The point at 2 dp, `-0` normalised to `0`. The cache key and the request both derive from it (G284). */
+export function measuredPoint(latitude: number, longitude: number): MeasuredPoint {
+  return { latitude: round2(latitude), longitude: round2(longitude) };
+}
+
+/**
+ * The request box around the 2 dp point, `minLon,minLat,maxLon,maxLat`, edges rounded outward. It holds
+ * the whole circle (G283). No provider box comes near a pole or 180°, so there is always exactly one.
+ */
+export function measuredBox(latitude: number, longitude: number): string {
+  const point = measuredPoint(latitude, longitude);
+  const [box] = sphericalCapBoxes(
+    point.latitude,
+    point.longitude,
+    MEASURED_REQUEST_RADIUS_KM / KM_PER_ARC_DEGREE
+  );
+  return [box.minLon, box.minLat, box.maxLon, box.maxLat].join(',');
+}
+
+// ---------------------------------------------------------------------------
+// What the three parsers share
+// ---------------------------------------------------------------------------
+
+export interface ValueRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+/** A finite number in range, else `undefined`. A string or a `null` is never a number, and 0 is one. */
+export function valueInRange(value: unknown, range: ValueRange): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return value >= range.min && value <= range.max ? value : undefined;
+}
+
+/** A wind speed in metres per second as km/h, when it is in range after the conversion. */
+export function windKmhFromMps(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return valueInRange(value * 3.6, MEASURED_RANGES.wind);
+}
+
+/** A latitude and longitude that can exist. */
+export function isPlausiblePosition(latitude: unknown, longitude: unknown): boolean {
+  return (
+    valueInRange(latitude, { min: -90, max: 90 }) !== undefined &&
+    valueInRange(longitude, { min: -180, max: 180 }) !== undefined
+  );
+}
+
+/** Whether a row's own position is that of the listed station, within `MEASURED_SITE_TOLERANCE_KM`. */
+export function isSameSite(row: MeasuredPoint, listed: MeasuredPoint): boolean {
+  const km = calculateDistance(row.latitude, row.longitude, listed.latitude, listed.longitude);
+  return Number.isFinite(km) && km <= MEASURED_SITE_TOLERANCE_KM;
+}
+
+/** A reading of a provider whose rows name the station by its number only. */
+export type StationRow = Omit<StationReading, 'name' | 'elevationM'>;
+
+/**
+ * The stations of a list by number. A number that stands there twice with the same content counts once;
+ * with different content it is left out, because nothing says which entry holds.
+ */
+export function uniqueStations(entries: readonly StationInfo[]): StationInfo[] {
+  const byId = new Map<string, StationInfo>();
+  const contradictory = new Set<string>();
+  for (const entry of entries) {
+    const held = byId.get(entry.stationId);
+    if (held === undefined) byId.set(entry.stationId, entry);
+    else if (JSON.stringify(held) !== JSON.stringify(entry)) contradictory.add(entry.stationId);
+  }
+  return [...byId.values()].filter((entry) => !contradictory.has(entry.stationId));
+}
+
+/**
+ * The rows with the name and height of their station. Made for each call and never stored, so a join with
+ * an old list never outlives it (G6, G7). A row is dropped when its station is not listed, is listed from a
+ * later instant, or is listed more than `MEASURED_SITE_TOLERANCE_KM` away.
+ */
+export function joinStations(
+  rows: readonly StationRow[],
+  stations: readonly StationInfo[],
+  nowMs: number
+): StationReading[] {
+  const byId = new Map(stations.map((station) => [station.stationId, station]));
+  const readings: StationReading[] = [];
+  for (const row of rows) {
+    const station = byId.get(row.stationId);
+    if (station === undefined || !isSameSite(row, station)) continue;
+    if (station.validFromMs !== undefined && station.validFromMs > nowMs) continue;
+    readings.push({
+      ...row,
+      name: station.name,
+      ...(station.elevationM === undefined ? {} : { elevationM: station.elevationM })
+    });
+  }
+  return readings;
+}
+
+// ---------------------------------------------------------------------------
+// Selection
+// ---------------------------------------------------------------------------
+
+export interface MeasuredReading extends StationReading {
+  distanceKm: number;
+  /** Whole minutes, floored, never below 0. */
+  ageMinutes: number;
+}
+
+function isCurrent(instantMs: number, nowMs: number): boolean {
+  const elapsedMs = nowMs - instantMs;
+  return elapsedMs <= MEASURED_MAX_AGE_MS && -elapsedMs <= MEASURED_FUTURE_SKEW_MS;
+}
+
+function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/** An hourly amount has its own end; a 10-minute one belongs to the row of the temperature. */
+function isShown(amount: StationPrecipitation, nowMs: number): boolean {
+  return amount.periodMinutes === 10 || isCurrent(amount.endMs, nowMs);
+}
+
+/**
+ * The reading to show, or `null`: the nearest station within `MEASURED_RADIUS_KM` of the true point whose
+ * reading is at most `MEASURED_MAX_AGE_MS` old and whose height is within
+ * `MEASURED_ELEVATION_DIFFERENCE_M` of `elevationM`, the point's elevation from the main answer. Ties
+ * break by name, then number, so the input order changes nothing. A missing humidity, wind or amount
+ * never brings in a second station.
+ *
+ * @param elevationM Untrusted: anything that is not a finite number gives `null`.
+ */
+export function selectMeasuredReading(
+  readings: readonly StationReading[],
+  latitude: number,
+  longitude: number,
+  elevationM: unknown,
+  nowMs: number
+): MeasuredReading | null {
+  if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) return null;
+  if (!Number.isFinite(nowMs) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
+  let best: { reading: StationReading; distanceKm: number } | undefined;
+  for (const reading of readings) {
+    // Written so that a NaN fails every one of them.
+    if (!isCurrent(reading.observedAtMs, nowMs)) continue;
+    if (valueInRange(reading.temperatureC, MEASURED_RANGES.temperature) === undefined) continue;
+    const height = valueInRange(reading.elevationM, MEASURED_ELEVATION_RANGE_M);
+    if (height === undefined || Math.abs(height - elevationM) > MEASURED_ELEVATION_DIFFERENCE_M) continue;
+    const distanceKm = calculateDistance(latitude, longitude, reading.latitude, reading.longitude);
+    if (!Number.isFinite(distanceKm) || distanceKm > MEASURED_RADIUS_KM) continue;
+    if (
+      best === undefined ||
+      distanceKm < best.distanceKm ||
+      (distanceKm === best.distanceKm &&
+        (compareText(reading.name, best.reading.name) < 0 ||
+          (reading.name === best.reading.name && compareText(reading.stationId, best.reading.stationId) < 0)))
+    ) {
+      best = { reading, distanceKm };
+    }
+  }
+  if (best === undefined) return null;
+
+  const { precipitation, ...rest } = best.reading;
+  return {
+    ...rest,
+    ...(precipitation !== undefined && isShown(precipitation, nowMs) ? { precipitation } : {}),
+    distanceKm: best.distanceKm,
+    ageMinutes: Math.max(0, Math.floor((nowMs - best.reading.observedAtMs) / MINUTE_MS))
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Section copy
+// ---------------------------------------------------------------------------
+
+/** The clock time of an instant in the point's zone, UTC when the zone is unknown. */
+function clockText(instantMs: number, prefs: UnitPreferences, timezone: string): string {
+  let zoned = DateTime.fromMillis(instantMs, { zone: timezone, locale: 'en-US' });
+  if (!zoned.isValid) zoned = DateTime.fromMillis(instantMs, { zone: 'UTC', locale: 'en-US' });
+  return zoned.toFormat(prefs.timeFormat === '24h' ? 'HH:mm' : 'h:mm a');
+}
+
+function precipitationLabel(amount: StationPrecipitation, prefs: UnitPreferences, timezone: string): string {
+  return amount.periodMinutes === 10
+    ? 'Precipitation, last 10 minutes'
+    : `Precipitation, hour to ${clockText(amount.endMs, prefs, timezone)}`;
+}
+
+/**
+ * The section text, with no blank line at either end. Every line is a list item (G233), and the station
+ * name goes through `singleLineText` after a server-owned label (G203). A value that the station did not
+ * give, or that failed its range, gets no line. An amount of 0 prints as a number and is never worded as
+ * "no rain".
+ *
+ * @param timezone The point's IANA zone; an unknown one falls back to UTC.
+ */
+export function formatMeasuredSection(
+  provider: MeasuredProvider,
+  reading: MeasuredReading,
+  prefs: UnitPreferences,
+  timezone: string
+): string {
+  const facts = PROVIDERS[provider];
+  const name = singleLineText(reading.name) ?? 'unnamed station';
+  const elevation =
+    reading.elevationM === undefined ? '' : `, elevation ${elevationText(reading.elevationM, prefs)}`;
+  const lines = [
+    `- **Station:** ${name}, ${distanceText(reading.distanceKm, prefs)}${elevation}`,
+    `- **Observed:** ${observedText(reading, prefs, timezone)}`,
+    `- **Temperature:** ${temperatureText(reading.temperatureC, prefs)}`
+  ];
+  if (reading.humidityPct !== undefined) lines.push(`- **Humidity:** ${fixed(reading.humidityPct, 0)}%`);
+  const wind = windLine(reading, prefs);
+  if (wind !== undefined) lines.push(`- **Wind:** ${wind}`);
+  if (reading.precipitation !== undefined) {
+    const label = precipitationLabel(reading.precipitation, prefs, timezone);
+    lines.push(`- **${label}:** ${precipitationText(reading.precipitation.mm, prefs)}`);
+  }
+  const raw = facts.rawValues ? ' The values are raw and not checked.' : '';
+  return [
+    `## Measured nearby (${facts.name})`,
+    lines.join('\n'),
+    `*One station's automatic reading, separate from the main report above.${raw} It can differ from conditions at your point.*`,
+    `*Source: ${facts.credit}, ${LICENCE}. This server chose the station and converted the units.*`
+  ].join('\n\n');
+}

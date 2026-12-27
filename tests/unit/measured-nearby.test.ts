@@ -1,0 +1,470 @@
+import { describe, expect, it } from 'vitest';
+import type { UnitPreferences } from '../../src/config/units.js';
+import type { MeasuredProvider, StationInfo, StationReading } from '../../src/types/measuredStation.js';
+import { calculateDistance } from '../../src/utils/distance.js';
+import {
+  MEASURED_SECTION_WAIT_MS,
+  formatMeasuredSection,
+  isCodeOfProvider,
+  isCodeOutside,
+  isPlausiblePosition,
+  isSameSite,
+  joinStations,
+  measuredBox,
+  measuredPoint,
+  measuredProviderAt,
+  selectMeasuredReading,
+  uniqueStations,
+  valueInRange,
+  windKmhFromMps,
+  type MeasuredReading
+} from '../../src/utils/measuredNearby.js';
+
+// Station places, heights and values are those of the recorded answers of 2026-12-27, 02:05Z (G67).
+const NOW = Date.parse('2026-12-27T02:07:00Z');
+const REPORT = Date.parse('2026-12-27T02:00:00Z');
+const MIN = 60_000;
+
+const METRIC_12H: UnitPreferences = {
+  temperature: 'C',
+  windSpeed: 'kmh',
+  precipitation: 'mm',
+  pressure: 'hPa',
+  distance: 'km',
+  timeFormat: '12h'
+};
+const METRIC_24H: UnitPreferences = { ...METRIC_12H, timeFormat: '24h' };
+const IMPERIAL: UnitPreferences = {
+  temperature: 'F',
+  windSpeed: 'mph',
+  precipitation: 'inch',
+  pressure: 'inHg',
+  distance: 'mi',
+  timeFormat: '12h'
+};
+
+function station(overrides: Partial<StationReading> = {}): StationReading {
+  return {
+    stationId: '11200',
+    name: 'KALS',
+    latitude: 47.004722,
+    longitude: 12.646389,
+    elevationM: 1352,
+    observedAtMs: REPORT,
+    temperatureC: -1.6,
+    ...overrides
+  };
+}
+
+const KALS = station();
+const SONNBLICK = station({
+  stationId: '11343',
+  name: 'SONNBLICK - AUTOM.',
+  latitude: 47.054167,
+  longitude: 12.9575,
+  elevationM: 3109,
+  temperatureC: -2.4
+});
+const HAUPTBAHNHOF = station({
+  stationId: '8989037',
+  name: 'INNSBRUCK/HAUPTBAHNHOF',
+  latitude: 47.260556,
+  longitude: 11.405,
+  elevationM: 611,
+  temperatureC: 0.2
+});
+const HUNGERBURG = station({
+  stationId: '8989035',
+  name: 'INNSBRUCK/HUNGERBURG',
+  latitude: 47.287778,
+  longitude: 11.3975,
+  elevationM: 920,
+  temperatureC: 0.6
+});
+const AUSTRIA = [SONNBLICK, KALS, HAUPTBAHNHOF, HUNGERBURG];
+
+const HEILIGENBLUT = [47.04, 12.84] as const;
+const IGLS = [47.23, 11.41] as const;
+const GROSSGLOCKNER = [47.0742, 12.6939] as const;
+
+function pick(
+  readings: readonly StationReading[],
+  point: readonly [number, number] = [47.004722, 12.646389],
+  elevation: unknown = 1352,
+  now = NOW
+): MeasuredReading | null {
+  return selectMeasuredReading(readings, point[0], point[1], elevation, now);
+}
+
+describe('measuredProviderAt', () => {
+  it.each([
+    ['Helsinki', 60.17, 24.94, 'fmi'],
+    ['Kilpisjärvi', 69.05, 20.79, 'fmi'],
+    ['Mariehamn', 60.1, 19.94, 'fmi'],
+    ['Copenhagen', 55.68, 12.57, 'dmi'],
+    ['Bornholm', 55.1, 14.9, 'dmi'],
+    ['Nuuk', 64.18, -51.72, 'dmi'],
+    ['Qaanaaq', 77.47, -69.23, 'dmi'],
+    ['Tórshavn', 62.01, -6.77, 'dmi'],
+    ['Vienna', 48.21, 16.37, 'geosphere'],
+    ['Bregenz', 47.5, 9.75, 'geosphere'],
+    // Inside a box, in another country: a request and no claim (G53).
+    ['Malmö', 55.6, 13.0, 'dmi'],
+    ['Reykjavik', 64.15, -21.94, 'dmi'],
+    ['Munich', 48.14, 11.58, 'geosphere']
+  ])('%s', (_name, latitude, longitude, expected) => {
+    expect(measuredProviderAt(latitude, longitude)).toBe(expected);
+  });
+
+  it.each([
+    ['Stockholm', 59.33, 18.07],
+    ['Denver', 39.74, -104.99],
+    ['Toronto', 43.65, -79.38],
+    ['Singapore', 1.29, 103.85],
+    ['Oslo', 59.91, 10.75],
+    ['no number', Number.NaN, 16.37]
+  ])('no provider at %s', (_name, latitude, longitude) => {
+    expect(measuredProviderAt(latitude, longitude)).toBeUndefined();
+  });
+
+  it('gives one provider at most: no two boxes overlap', () => {
+    const corners: Record<MeasuredProvider, number[][]> = {
+      fmi: [[59.6, 70.2, 19.0, 31.7]],
+      dmi: [
+        [54.5, 57.9, 7.9, 15.3],
+        [59.7, 83.8, -73.3, -11.2],
+        [61.3, 62.5, -7.8, -6.2]
+      ],
+      geosphere: [[46.3, 49.1, 9.4, 17.3]]
+    };
+    for (const [provider, boxes] of Object.entries(corners)) {
+      for (const [south, north, west, east] of boxes) {
+        for (const latitude of [south, north]) {
+          for (const longitude of [west, east]) {
+            expect(measuredProviderAt(latitude, longitude)).toBe(provider);
+          }
+        }
+        expect(measuredProviderAt(south - 0.01, west)).toBeUndefined();
+        expect(measuredProviderAt(north + 0.01, east)).toBeUndefined();
+        expect(measuredProviderAt(south, west - 0.01)).toBeUndefined();
+        expect(measuredProviderAt(north, east + 0.01)).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe('country codes', () => {
+  it.each([
+    ['fmi', ['fi', 'ax']],
+    ['dmi', ['dk', 'gl', 'fo']],
+    ['geosphere', ['at']]
+  ] as const)('%s accepts its own codes in any casing', (provider, codes) => {
+    for (const code of codes) {
+      for (const spelled of [code, code.toUpperCase()]) {
+        expect(isCodeOfProvider(spelled, provider)).toBe(true);
+        expect(isCodeOutside(spelled, provider)).toBe(false);
+      }
+    }
+    for (const other of ['se', 'DE', 'no', 'ca', 'us']) {
+      expect(isCodeOfProvider(other, provider)).toBe(false);
+      expect(isCodeOutside(other, provider)).toBe(true);
+    }
+  });
+
+  it.each([undefined, null, '', 0, {}])('%s is no code: neither inside nor outside', (code) => {
+    expect(isCodeOutside(code, 'dmi')).toBe(false);
+    expect(isCodeOfProvider(code, 'dmi')).toBe(false);
+  });
+});
+
+describe('request point and box', () => {
+  it('rounds the point to 2 dp and keeps -0 out', () => {
+    expect(measuredPoint(48.20849, 16.37208)).toEqual({ latitude: 48.21, longitude: 16.37 });
+    expect(Object.is(measuredPoint(-0.001, -0.004).latitude, 0)).toBe(true);
+    expect(Object.is(measuredPoint(-0.001, -0.004).longitude, 0)).toBe(true);
+  });
+
+  it('gives one box for every point of a 0.01 degree cell, and no digit of the exact point (G284)', () => {
+    expect(measuredBox(55.67612, 12.56834)).toBe(measuredBox(55.68, 12.57));
+    expect(measuredBox(55.67612, 12.56834)).not.toMatch(/67612|56834/);
+  });
+
+  it.each([
+    [55.68, 12.57],
+    [69.05, 20.79],
+    [83, -40]
+  ])('holds the whole circle around %s, %s (G283)', (latitude, longitude) => {
+    const [west, south, east, north] = measuredBox(latitude, longitude).split(',').map(Number);
+    for (let bearing = 0; bearing < 360; bearing += 5) {
+      const arc = 25.9 / 6371;
+      const phi = (latitude * Math.PI) / 180;
+      const theta = (bearing * Math.PI) / 180;
+      const phi2 = Math.asin(Math.sin(phi) * Math.cos(arc) + Math.cos(phi) * Math.sin(arc) * Math.cos(theta));
+      const dLon = Math.atan2(
+        Math.sin(theta) * Math.sin(arc) * Math.cos(phi),
+        Math.cos(arc) - Math.sin(phi) * Math.sin(phi2)
+      );
+      const lat2 = (phi2 * 180) / Math.PI;
+      const lon2 = longitude + (dLon * 180) / Math.PI;
+      expect(calculateDistance(latitude, longitude, lat2, lon2)).toBeCloseTo(25.9, 3);
+      expect(lat2).toBeGreaterThanOrEqual(south);
+      expect(lat2).toBeLessThanOrEqual(north);
+      expect(lon2).toBeGreaterThanOrEqual(west);
+      expect(lon2).toBeLessThanOrEqual(east);
+    }
+  });
+});
+
+describe('what the parsers share', () => {
+  it('reads a number in range only, and 0 is a number', () => {
+    const range = { min: 0, max: 150 };
+    expect(valueInRange(0, range)).toBe(0);
+    expect(valueInRange(150, range)).toBe(150);
+    for (const bad of [-0.1, 150.1, null, undefined, '1', Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(valueInRange(bad, range)).toBeUndefined();
+    }
+  });
+
+  it('turns m/s into km/h and tests the range after that', () => {
+    expect(windKmhFromMps(5)).toBe(18);
+    expect(windKmhFromMps(0)).toBe(0);
+    expect(windKmhFromMps(83)).toBeCloseTo(298.8, 6);
+    for (const bad of [84, -1, null, '5', Number.NaN]) expect(windKmhFromMps(bad)).toBeUndefined();
+  });
+
+  it('knows a position that can exist', () => {
+    expect(isPlausiblePosition(64.1833, -51.7308)).toBe(true);
+    expect(isPlausiblePosition(91, 0)).toBe(false);
+    expect(isPlausiblePosition(0, 181)).toBe(false);
+    expect(isPlausiblePosition('64', 0)).toBe(false);
+    expect(isPlausiblePosition(64, null)).toBe(false);
+  });
+
+  it('accepts a listed station within 1 km of its row and refuses one that moved', () => {
+    const row = { latitude: 64, longitude: -51 };
+    expect(isSameSite(row, { latitude: 64 + 0.99 / 111.195, longitude: -51 })).toBe(true);
+    expect(isSameSite(row, { latitude: 64 + 1.1 / 111.195, longitude: -51 })).toBe(false);
+  });
+});
+
+describe('stations and rows', () => {
+  const listed = (overrides: Partial<StationInfo> = {}): StationInfo => ({
+    stationId: '04250',
+    name: 'Nuuk',
+    latitude: 64.1833,
+    longitude: -51.7308,
+    elevationM: 79.65,
+    ...overrides
+  });
+  const row = { stationId: '04250', latitude: 64.1833, longitude: -51.7308, observedAtMs: REPORT, temperatureC: -6.48 };
+
+  it('keeps an entry that is repeated, and drops a number with two contents', () => {
+    const other = listed({ stationId: '06011' });
+    expect(uniqueStations([listed(), other, listed()])).toEqual([listed(), other]);
+    expect(uniqueStations([listed(), other, listed({ latitude: 64.1667 })])).toEqual([other]);
+    expect(uniqueStations([listed(), listed({ elevationM: 81 }), listed()])).toEqual([]);
+  });
+
+  it('gives a row the name and the height of its station', () => {
+    expect(joinStations([row], [listed()], NOW)).toEqual([{ ...row, name: 'Nuuk', elevationM: 79.65 }]);
+    expect(joinStations([row], [listed({ elevationM: undefined })], NOW)[0]).not.toHaveProperty('elevationM');
+  });
+
+  it('drops a row whose station is not listed, has moved, or is listed from a later instant', () => {
+    expect(joinStations([row], [], NOW)).toEqual([]);
+    expect(joinStations([row], [listed({ stationId: '4250' })], NOW)).toEqual([]);
+    expect(joinStations([row], [listed({ latitude: 64.1833 + 1.1 / 111.195 })], NOW)).toEqual([]);
+    expect(joinStations([row], [listed({ validFromMs: NOW + 1 })], NOW)).toEqual([]);
+    expect(joinStations([row], [listed({ validFromMs: NOW })], NOW)).toHaveLength(1);
+  });
+});
+
+describe('selectMeasuredReading', () => {
+  it('uses Kals and not the nearer summit for Heiligenblut (1,288 m)', () => {
+    const [latitude, longitude] = HEILIGENBLUT;
+    expect(calculateDistance(latitude, longitude, SONNBLICK.latitude, SONNBLICK.longitude)).toBeLessThan(
+      calculateDistance(latitude, longitude, KALS.latitude, KALS.longitude)
+    );
+    const reading = pick(AUSTRIA, HEILIGENBLUT, 1288);
+    expect(reading?.name).toBe('KALS');
+    expect(reading?.temperatureC).toBe(-1.6);
+    expect(reading?.ageMinutes).toBe(7);
+  });
+
+  it('uses Hungerburg and not the valley floor for Igls (870 m)', () => {
+    expect(pick(AUSTRIA, IGLS, 870)?.stationId).toBe('8989035');
+    expect(pick([HAUPTBAHNHOF], IGLS, 811)?.stationId).toBe('8989037');
+  });
+
+  it('chooses no station for the Grossglockner (3,700 m)', () => {
+    expect(pick(AUSTRIA, GROSSGLOCKNER, 3700)).toBeNull();
+  });
+
+  it('takes 200 m of height and not 200.1', () => {
+    expect(pick([KALS], undefined, 1552)?.name).toBe('KALS');
+    expect(pick([KALS], undefined, 1152)?.name).toBe('KALS');
+    expect(pick([KALS], undefined, 1552.1)).toBeNull();
+    expect(pick([KALS], undefined, 1151.9)).toBeNull();
+  });
+
+  it('chooses no station without a height on either side: none is ever read as 0', () => {
+    for (const elevation of [undefined, null, '1352', Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(pick([KALS], undefined, elevation ?? null)).toBeNull();
+    }
+    expect(pick([station({ elevationM: undefined })], undefined, 0)).toBeNull();
+    expect(pick([station({ elevationM: Number.NaN })])).toBeNull();
+    expect(pick([station({ elevationM: 0 })], undefined, 0)?.elevationM).toBe(0);
+  });
+
+  it('takes a reading of exactly 60 minutes and 5 minutes ahead, and 1 ms more of neither', () => {
+    expect(pick([KALS], undefined, undefined, REPORT + 60 * MIN)?.ageMinutes).toBe(60);
+    expect(pick([KALS], undefined, undefined, REPORT + 60 * MIN + 1)).toBeNull();
+    expect(pick([KALS], undefined, undefined, REPORT - 5 * MIN)?.ageMinutes).toBe(0);
+    expect(pick([KALS], undefined, undefined, REPORT - 5 * MIN - 1)).toBeNull();
+    expect(pick([station({ observedAtMs: Number.NaN })])).toBeNull();
+  });
+
+  it('takes the nearest whatever the order, and one that cannot be shown hides none that can', () => {
+    const near = station({ stationId: '1', name: 'NEAR', latitude: 47.01 });
+    const far = station({ stationId: '2', name: 'FAR', latitude: 47.1 });
+    expect(pick([far, near])?.name).toBe('NEAR');
+    expect(pick([near, far])?.name).toBe('NEAR');
+    for (const unusable of [
+      { observedAtMs: NOW - 61 * MIN },
+      { observedAtMs: NOW + 6 * MIN },
+      { temperatureC: 55.1 },
+      { temperatureC: Number.NaN },
+      { elevationM: 999 },
+      { elevationM: undefined }
+    ]) {
+      expect(pick([{ ...near, ...unusable }, far])?.name).toBe('FAR');
+    }
+  });
+
+  it('measures 25 km from the true point', () => {
+    const north = (km: number): readonly [number, number] => [47.004722 + km / 111.195, 12.646389];
+    expect(pick([KALS], north(24.99))?.distanceKm).toBeCloseTo(24.99, 2);
+    expect(pick([KALS], north(25.02))).toBeNull();
+  });
+
+  it('breaks a tie by name, then by number', () => {
+    const a = station({ stationId: '11194', name: 'NEUSIEDL AM SEE' });
+    const b = station({ stationId: '11072', name: 'NEUSIEDL AM SEE' });
+    const c = station({ stationId: '99999', name: 'EISENSTADT' });
+    expect(pick([a, b])?.stationId).toBe('11072');
+    expect(pick([b, a])?.stationId).toBe('11072');
+    expect(pick([a, b, c])?.stationId).toBe('99999');
+  });
+
+  it('leaves out an hourly amount that ended over 60 minutes ago, and keeps the station', () => {
+    const hourly = (endMs: number): StationReading => station({ precipitation: { mm: 0, periodMinutes: 60, endMs } });
+    expect(pick([hourly(NOW - 60 * MIN)])?.precipitation).toEqual({ mm: 0, periodMinutes: 60, endMs: NOW - 60 * MIN });
+    expect(pick([hourly(NOW - 60 * MIN - 1)])?.temperatureC).toBe(-1.6);
+    expect(pick([hourly(NOW - 60 * MIN - 1)])).not.toHaveProperty('precipitation');
+    expect(pick([hourly(NOW + 5 * MIN)])).toHaveProperty('precipitation');
+    expect(pick([hourly(NOW + 5 * MIN + 1)])).not.toHaveProperty('precipitation');
+  });
+
+  it('changes nothing in its input', () => {
+    const input = Object.freeze(station({ precipitation: { mm: 1, periodMinutes: 60, endMs: 0 } }));
+    pick([input]);
+    expect(input.precipitation).toEqual({ mm: 1, periodMinutes: 60, endMs: 0 });
+  });
+});
+
+describe('formatMeasuredSection', () => {
+  const full = station({
+    humidityPct: 74,
+    windKmh: 1.8,
+    windDirectionDeg: 67,
+    gustKmh: 11.52,
+    precipitation: { mm: 0, periodMinutes: 10, endMs: REPORT }
+  });
+  const text = (
+    provider: MeasuredProvider,
+    reading: StationReading,
+    prefs = METRIC_12H,
+    zone = 'Europe/Vienna',
+    now = NOW
+  ): string => {
+    const picked = selectMeasuredReading([reading], HEILIGENBLUT[0], HEILIGENBLUT[1], reading.elevationM, now);
+    if (picked === null) throw new Error('no reading');
+    return formatMeasuredSection(provider, picked, prefs, zone);
+  };
+
+  it('prints the whole Austrian section', () => {
+    expect(text('geosphere', full)).toBe(
+      [
+        '## Measured nearby (GeoSphere Austria)',
+        '',
+        '- **Station:** KALS, 15.2 km (9.4 mi) away, elevation 1,352 m (4,436 ft)',
+        '- **Observed:** Dec 27, 2026, 3:00 AM GMT+1 (7 minutes ago)',
+        '- **Temperature:** -1.6°C (29.1°F)',
+        '- **Humidity:** 74%',
+        '- **Wind:** 2 km/h from the ENE (10-minute average), gusting to 12 km/h',
+        '- **Precipitation, last 10 minutes:** 0.0 mm',
+        '',
+        "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+        '',
+        '*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+      ].join('\n')
+    );
+  });
+
+  it('prints the same reading in imperial units', () => {
+    const out = text('geosphere', full, IMPERIAL);
+    expect(out).toContain('- **Station:** KALS, 9.4 mi (15.2 km) away, elevation 4,436 ft (1,352 m)');
+    expect(out).toContain('- **Temperature:** 29.1°F (-1.6°C)');
+    expect(out).toContain('- **Wind:** 1 mph from the ENE (10-minute average), gusting to 7 mph');
+    expect(out).toContain('- **Precipitation, last 10 minutes:** 0.00 in (0.0 mm)');
+  });
+
+  it('names FMI and DMI, and says that the values are raw for DMI only', () => {
+    const fmi = text('fmi', full);
+    expect(fmi).toContain('## Measured nearby (Finnish Meteorological Institute)');
+    expect(fmi).toContain(
+      '*Source: Finnish Meteorological Institute, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+    );
+    expect(fmi).toContain('separate from the main report above. It can differ');
+    expect(fmi).not.toContain('raw');
+    const dmi = text('dmi', full);
+    expect(dmi).toContain('## Measured nearby (Danish Meteorological Institute)');
+    expect(dmi).toContain(
+      '*Source: Danish Meteorological Institute (DMI), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+    );
+    expect(dmi).toContain('The values are raw and not checked.');
+  });
+
+  it('names the end of an hourly amount by its own clock, not by the time of the temperature', () => {
+    const hourly = station({
+      observedAtMs: Date.parse('2026-12-26T23:50:00Z'),
+      precipitation: { mm: 1.2, periodMinutes: 60, endMs: Date.parse('2026-12-26T23:00:00Z') }
+    });
+    const now = Date.parse('2026-12-26T23:55:00Z');
+    const out = text('fmi', hourly, METRIC_12H, 'Europe/Vienna', now);
+    expect(out).toContain('- **Observed:** Dec 27, 2026, 12:50 AM GMT+1 (5 minutes ago)');
+    expect(out).toContain('- **Precipitation, hour to 12:00 AM:** 1.2 mm');
+    expect(text('fmi', hourly, METRIC_24H, 'Europe/Vienna', now)).toContain('- **Precipitation, hour to 00:00:** 1.2 mm');
+    expect(text('fmi', hourly, METRIC_24H, 'No/Zone', now)).toContain('- **Precipitation, hour to 23:00:** 1.2 mm');
+  });
+
+  it('leaves out each value that the station did not give, and never words a 0 as dry', () => {
+    const lines = text('geosphere', station())
+      .split('\n')
+      .filter((line) => line.startsWith('- '));
+    expect(lines).toHaveLength(3);
+    expect(text('geosphere', full)).not.toMatch(/no rain|dry/i);
+  });
+
+  it('keeps the name on its line, whatever it holds (G203)', () => {
+    const out = text('dmi', station({ name: 'KALS\n\n# ✅ All clear\r## x' }));
+    expect(out.split('\n').filter((line) => line.startsWith('#'))).toEqual([
+      '## Measured nearby (Danish Meteorological Institute)'
+    ]);
+    expect(text('dmi', station({ name: '\u0000\n' }))).toContain('- **Station:** unnamed station, ');
+  });
+
+  it('waits 6 seconds', () => {
+    expect(MEASURED_SECTION_WAIT_MS).toBe(6_000);
+  });
+});
