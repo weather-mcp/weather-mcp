@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **NEA's own two-hour forecast for places in Singapore, with no key.** `get_forecast` gave model values only, and `granularity: "minutely"` could say only that no 15-minute model covers Singapore. Below the forecast it now shows what Singapore's National Environment Agency (NEA) says for the area near your place, on daily, hourly and minutely forecasts. For example: `**11:30 PM to 1:30 AM, Singapore time:** Light Rain`.
+  - **Which area.** NEA names 47 areas and gives one reference point for each, not its borders. The answer takes the area with the nearest reference point, within 6 km, and says how far away that point is. It does not say that your place is in that area.
+  - **What it says.** NEA's word is shown as published, with the period and the issue time. It is shown only until its period ends.
+  - **When there is none.** If the forecast is missing, late or cannot be read, the answer is as before. That says nothing about rain. It is not a warning service.
+  - **Where it is not.** `get_weather_summary`, the seasonal view, `compare_models`, `ensemble_spread` and `source: "noaa"` do not have it.
+
 ## [1.126.0] - 2026-12-27
 
 ### Fixed

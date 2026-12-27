@@ -522,7 +522,9 @@ data.gov.sg allows 6 requests in 10 seconds, and a first call makes four. The
 Singapore section of `get_air_quality` makes two more to the same host, so one
 first call of each tool uses all six. A further request in those seconds, or a
 second server that starts at the same time, can pass the limit, and some lines
-are then missing. Wait a few seconds and ask again. A good file is cached for 5
+are then missing. NEA's two-hour forecast in `get_forecast` comes from another
+address of data.gov.sg and does not use this allowance (measured on 2026-12-27).
+Wait a few seconds and ask again. A good file is cached for 5
 minutes; a failed one is not cached, so the next call requests it again. Each
 failed file is logged once to stderr as `NEA Singapore request failed`, with the
 product, the status and the error code. A failed country lookup logs its own
@@ -996,7 +998,9 @@ nothing about the air quality. A region that reads `not published` had no usable
 There is no retry, and that includes a rate limit (HTTP 429). Without a key, data.gov.sg allows 6 requests
 in 10 seconds from one address. A first call of this tool makes two and a first call of
 `get_current_conditions` in Singapore makes four, so the two together use the whole allowance, and a
-further request can be refused. The effect is a missing column or section, never a wrong value. Wait a few
+further request can be refused. The effect is a missing column or section, never a wrong value.
+NEA's two-hour forecast in `get_forecast` comes from another address of data.gov.sg and does not use this
+allowance (measured on 2026-12-27). Wait a few
 seconds and ask again. A good file is cached for 5 minutes; a failed one is not cached.
 
 Each failed file is logged once to stderr as `NEA Singapore request failed`, with the product, the status
@@ -1601,7 +1605,9 @@ has a limit as well, with the same result. The
 MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)), and so does
 the Environment Canada city forecast section
-(see [Environment Canada City Forecast Failures](#environment-canada-city-forecast-failures)). Each SMHI
+(see [Environment Canada City Forecast Failures](#environment-canada-city-forecast-failures)) and the
+Singapore two-hour forecast section
+(see [Singapore Two-Hour Forecast Failures](#singapore-two-hour-forecast-failures)). Each SMHI
 station list and file has a limit too, and an oversize one drops only its own columns of the Swedish
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
@@ -2088,6 +2094,39 @@ failed country lookup logs its own warning. An expired wait is one info line, `C
 section omitted: wait expired`. The start of a rest is logged once as
 `Optional source resting after repeated failures`. The ECCC lines carry no coordinate, place name,
 region or URL.
+
+### Singapore Two-Hour Forecast Failures
+
+`get_forecast`'s NEA two-hour forecast section (see
+[Singapore two-hour forecast section](TOOLS.md#singapore-two-hour-forecast-section)) is an addition to
+the forecast. A failure in it is never an error result, and the forecast is unaffected. **The section is
+omitted silently** when:
+
+- the request to data.gov.sg fails or is refused by a rate limit (HTTP 429);
+- the answer is too large or not usable. One area whose name or position cannot be read makes the whole
+  file unusable, because it could be the area nearest to the point;
+- the country lookup fails, or does not give Singapore;
+- the section is not ready within 4 seconds. It runs beside the forecast, so the 4 seconds are a limit on
+  the section, not time added to every call. The request itself may run for 20 seconds. Its late answer is
+  kept, so the next call can show the section.
+
+The section is also absent, with no failure, when the newest period has ended or starts more than 30
+minutes ahead, when no reference point is within 6 km, or when NEA gives no word for the nearest area. A
+missing section says nothing about the weather and nothing about warnings, and it never means dry weather.
+When the forecast itself fails, the error is the same as before and no section is shown.
+
+Nothing is retried within the call. A good file is cached for 5 minutes. A failure is not cached, so the
+next call asks again, until three requests in a row have failed. The server then stops asking for this
+file for 60 seconds, or longer when the source asks for it (`Retry-After`), up to 10 minutes. Then one
+call asks again. An HTTP 404 does not count as such a failure. The other Singapore sections are not
+affected: they read another address of data.gov.sg.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`NEA two-hour forecast request failed`, with the status and the error code. Any other failure in the
+section is logged once as `Singapore two-hour forecast section omitted`, with the error class and code. A
+failed country lookup logs its own warning. An expired wait is one info line, `Singapore two-hour forecast
+section omitted: wait expired`. The start of a rest is logged once as
+`Optional source resting after repeated failures`. The NEA lines carry no coordinate, area name or URL.
 
 ### Forecast Discussion Failures
 

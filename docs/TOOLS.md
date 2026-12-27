@@ -60,6 +60,7 @@ Also in this document:
 - [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level)
 - [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
 - [Environment Canada city forecast section](#environment-canada-city-forecast-section)
+- [Singapore two-hour forecast section](#singapore-two-hour-forecast-section)
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
 - [Singapore readings section](#singapore-readings-section)
@@ -179,6 +180,8 @@ as `local time (MST, then MDT)`.
   named, Open-Meteo would return plausible-looking 15-minute numbers
   everywhere by interpolating its hourly forecast, so that request is never
   sent.
+  In Singapore, NEA's own
+  [two-hour forecast](#singapore-two-hour-forecast-section) can follow it.
 - **Amounts are bands, not figures.** Each 15-minute row shows a band, never a
   number, because consecutive model runs can disagree about an individual
   shower and a two-decimal amount reads as more certain than it is. The bands
@@ -409,6 +412,7 @@ reason it strips `compare_models`.
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
 - The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
 - Environment Canada's own worded forecast for the nearest city or named place, automatically, on daily forecasts at points in Canada with one within 10 km, for up to 7 days (see [Environment Canada city forecast section](#environment-canada-city-forecast-section))
+- The two-hour forecast of Singapore's National Environment Agency (NEA) for the area with the nearest reference point, automatically, on daily, hourly and minutely forecasts at points in Singapore (see [Singapore two-hour forecast section](#singapore-two-hour-forecast-section))
 - The NWS forecast discussion (when `include_discussion=true`)
 - Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -2922,8 +2926,8 @@ On the Open-Meteo daily forecast, a day that prints a `**Precipitation:**` amoun
 ## Solar radiation section
 
 With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
-SPC line, CPC outlook section, MET Malaysia section and Environment Canada section), before the
-NWS discussion:
+SPC line, CPC outlook section, MET Malaysia section, Environment Canada section and Singapore
+two-hour forecast section), before the NWS discussion:
 
 ```
 ## Solar
@@ -3297,6 +3301,59 @@ model forecast, which does not change, and before any solar section. For Ottawa 
   published under ECCC's
   [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/).
   ECCC does not endorse this server.
+
+## Singapore two-hour forecast section
+
+For a point in Singapore, `get_forecast` also shows the two-hour forecast that the
+National Environment Agency (NEA) publishes for the area near it. The section needs
+no parameter and no key. It comes after the forecast, which does not change, and
+before any solar section. For a place in Bedok on 2026-12-27 it read:
+
+```
+## NEA two-hour forecast (Singapore): Bedok area
+
+**11:30 PM to 1:30 AM, Singapore time:** Light Rain
+
+*NEA's own word for its named area with the nearest reference point, 0.4 mi (0.7 km) away. It is for that area, not for this exact point. Issued 2026-12-27 11:42 PM. It is separate from the forecast above, and the two can differ. It is not a warning service.*
+
+*Contains information from the National Environment Agency's two-hour weather forecast, accessed on 2026-12-27 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*
+```
+
+- **When.** With `granularity` `"daily"`, `"hourly"` or `"minutely"`, on Open-Meteo and
+  MET Norway answers. On `"minutely"` it stands below the text that says that no
+  15-minute model covers Singapore. It does not appear with `granularity: "seasonal"`,
+  `compare_models`, `ensemble_spread` or `source: "noaa"`. `get_weather_summary` does
+  not show it.
+- **Which area.** NEA names 47 areas and publishes one reference point for each, but no
+  borders. The server takes the area with the nearest reference point, within a fixed
+  6 km, and gives the distance to it. Your point can lie in the area next to it, so the
+  answer never says that your point is in the named area. If NEA gives no word for that
+  one area, there is no section: the word of a neighbour is never shown in its place.
+- **The word.** It is NEA's own, as published, for example `Light Rain`, `Cloudy` or
+  `Thundery Showers`. The server adds no level, no chance of rain and no advice.
+- **The period.** NEA issues a new forecast about every half hour. The section shows the
+  newest one, only until its period ends and at most 30 minutes before it starts. When
+  NEA is late and the newest period has ended, there is no section, and an older forecast
+  is not used. The times are Singapore time, in the 12-hour or 24-hour format you use.
+- **Not a warning service.** A quiet word does not mean that no warning is in force.
+- **What is sent.** One request for the national file, with no coordinates. A point
+  outside a box drawn around Singapore makes no request, and neither does a place whose
+  known country is not Singapore. The box also holds a part of Johor and of Batam.
+  Raw coordinates there make the request too, but the section appears only when the country
+  is Singapore. A place saved or found by name normally carries its country. For raw
+  coordinates, the server looks the country up with Nominatim, and only when there is a
+  forecast to show.
+- **Caching.** The server keeps the national file for 5 minutes. It works out the period,
+  the area and the distance again on every call.
+- **When it is absent.** The section is left out with no message when no reference point
+  is within 6 km, when no period is running, when an area or its position in the file cannot
+  be read, when the request or the country lookup fails, when the country is not Singapore, or
+  when the section is not ready within 4 seconds. There is no retry within the call. A missing
+  section says nothing about the weather, and it never means dry weather. When the forecast
+  itself fails, the error answer carries no section. See
+  [Error handling](ERROR_HANDLING.md#singapore-two-hour-forecast-failures).
+- **Licence.** The last line of the section is the licence notice, under the
+  [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence).
 
 ## US Drought Monitor line
 

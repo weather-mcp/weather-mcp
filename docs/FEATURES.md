@@ -32,7 +32,7 @@ Border cities like Toronto get the right country's alerts, not the nearest bound
 
 ## Hourly forecasts that start now
 
-An hourly forecast begins at the place's current hour, and a US daily forecast begins at the period that is still running. Outside the US, an hourly forecast also says whether the sea-level pressure rises or falls over the next 24 hours, names the hours with visibility below 5 km (3.1 mi), and gives the snow on the ground and the freezing level for each day.
+An hourly forecast begins at the place's current hour, and a US daily forecast begins at the period that is still running. Outside the US, an hourly forecast also says whether the sea-level pressure rises or falls over the next 24 hours, names the hours with visibility below 5 km (3.1 mi), and gives the snow on the ground and the freezing level for each day. In Singapore, NEA's own word for the area near your place, for the two hours of its newest forecast, follows the hourly, daily and minutely forecasts.
 
 ## Real observations worldwide
 

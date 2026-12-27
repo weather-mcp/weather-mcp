@@ -332,7 +332,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 *Australian wave buoy data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National Collaborative Research Infrastructure strategy (NCRIS). AODN, CC BY 4.0. The buoys belong to several operators, among them the University of Western Australia, Deakin University (with the Victorian Coastal Monitoring Program), the NSW Nearshore Wave Data Program, and Flinders University with the South Australian Research and Development Institute (SARDI). The [AODN metadata record](https://catalogue-imos.aodn.org.au/geonetwork/srv/api/records/b299cdcd-3dee-48aa-abdd-e0fcdbb9cadc) lists every contributor and the credit each one asks for.*
 
-*Singapore readings: contains information from the National Environment Agency's WBGT, rainfall, air temperature, relative humidity, 24-hour PSI and one-hour PM2.5 readings, accessed from data.gov.sg on the date shown in each answer, which is made available under the terms of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).*
+*Singapore readings: contains information from the National Environment Agency's WBGT, rainfall, air temperature, relative humidity, 24-hour PSI and one-hour PM2.5 readings and its two-hour weather forecast, accessed from data.gov.sg on the date shown in each answer, which is made available under the terms of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).*
 
 *Swedish station values: SMHI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
 
