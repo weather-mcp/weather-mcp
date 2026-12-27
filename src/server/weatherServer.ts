@@ -77,6 +77,7 @@ import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { MetnoNowcastService } from '../services/metnoNowcast.js';
 import { AvalancheForecastService } from '../services/avalancheForecast.js';
+import { SlfBulletinService } from '../services/slfBulletin.js';
 import { LandslideWarningsService } from '../services/landslideWarnings.js';
 import { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -317,6 +318,8 @@ const metnoNowcastService = new MetnoNowcastService();
 const metAlertsService = new MetAlertsService();
 /** NVE's avalanche danger for Norway and Svalbard: passed to get_alerts and to the summary (G19). */
 const avalancheForecastService = new AvalancheForecastService();
+/** SLF's avalanche danger for Switzerland: passed to get_alerts and to the summary (G19). */
+const slfBulletinService = new SlfBulletinService();
 
 /** NVE's landslide warnings for mainland Norway: passed to get_alerts and to the summary (G19). */
 const landslideWarningsService = new LandslideWarningsService();
@@ -1277,7 +1280,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_alerts':
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService)
             );
 
           case 'get_historical_weather':
@@ -1290,7 +1293,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
               handleGetWeatherSummary(
                 args, noaaService, openMeteoService, nceiService, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService,
-                jmaService, true, metnoService, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService
+                jmaService, true, metnoService, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService
               )
             );
 

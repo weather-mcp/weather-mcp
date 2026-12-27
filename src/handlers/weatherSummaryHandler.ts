@@ -36,6 +36,7 @@ import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js'
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import type { AvalancheForecastService } from '../services/avalancheForecast.js';
+import type { SlfBulletinService } from '../services/slfBulletin.js';
 import type { LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -381,7 +382,10 @@ export async function handleGetWeatherSummary(
   landslideService?: Pick<LandslideWarningsService, 'getWarnings'>,
   // Threaded *down* to `handleGetAlerts`: NVE's flood warnings there, asked only when MeteoAlarm failed. Left out
   // here, the summary would say "unavailable" where `get_alerts` has official warnings (G19).
-  floodService?: Pick<LandslideWarningsService, 'getWarnings'>
+  floodService?: Pick<LandslideWarningsService, 'getWarnings'>,
+  // Threaded *down* to `handleGetAlerts`: SLF's avalanche danger in Switzerland. Left out here, the summary would
+  // keep a ✅ that `get_alerts` does not give (G19).
+  slfService?: Pick<SlfBulletinService, 'getBulletinAt'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -613,7 +617,7 @@ export async function handleGetWeatherSummary(
                 subArgs, alertsNoaa, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatim, googleWeatherService,
                 nationalCapService, jmaService, alertsKnownCountry,
-                environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
+                environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService
               );
               return { result, note: alertNoteOf(result), lookupFailed };
             } catch (error) {

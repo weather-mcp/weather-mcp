@@ -80,6 +80,9 @@
  * weather answer stands, and a failed weather answer stays the error it is. It can only take the ✅ of the
  * mainland away, when a level is published or something could not be read. No other place asks NVE.
  *
+ * In Switzerland SLF's avalanche danger is read in the same way and with the same posture (`slfSection.ts`). No other
+ * place asks SLF.
+ *
  * In mainland Norway only, NVE's landslide warnings are read beside it too (`landslideSection.ts`), with the same
  * posture. The ✅ goes when a landslide warning is listed anywhere in Norway, or when its list was not read whole.
  * NVE's flood warnings are in MeteoAlarm's list, so they are asked of NVE only after that list failed. One of NVE's
@@ -171,6 +174,9 @@ import {
   type Detail
 } from './alertText.js';
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
+import { SlfBulletinError, type SlfBulletinService } from '../services/slfBulletin.js';
+import type { SlfAnswer } from '../utils/slfBulletin.js';
+import { slfParts } from './slfSection.js';
 import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { LandslideList } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
@@ -358,7 +364,12 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // mainland Norway and only after MeteoAlarm failed, for NVE's flood warnings,
   // and threaded through `get_weather_summary` (G19).
-  floodService?: LandslideReader
+  floodService?: LandslideReader,
+  // Trailing and optional, so every pre-existing 16-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only in
+  // Switzerland, for the section on avalanche danger, and threaded through
+  // `get_weather_summary` (G19).
+  slfService?: SlfReader
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -452,7 +463,8 @@ export async function handleGetAlerts(
       countryCode === 'no' ? metAlertsService : undefined,
       countryCode === 'no' ? avalancheService : undefined,
       countryCode === 'no' ? landslideService : undefined,
-      countryCode === 'no' ? floodService : undefined
+      countryCode === 'no' ? floodService : undefined,
+      countryCode === 'ch' ? slfService : undefined
     );
   }
 
@@ -1016,6 +1028,12 @@ const avalanchePart = (read: Promise<Settled<AvalancheForecast>> | undefined): P
     };
   });
 
+/** SLF's avalanche danger. An answer that cannot be known for the place is a failed read. */
+const slfPart = (read: Promise<Settled<SlfAnswer>> | undefined): Promise<BesidePart | undefined> =>
+  besidePart('slf-avalanche', read, answer => ({
+    shown: answer.state === 'rated' ? answer.levels.map(({ level }) => `slf ${answer.startMs} ${level}`) : []
+  }));
+
 /** NVE's landslide or flood warnings. A message that could not be read is one more to ask for. */
 const nvePart = (
   hazard: NveHazard,
@@ -1486,6 +1504,31 @@ async function avalancheAnswer(
   return outcome && avalancheParts(outcome, detail);
 }
 
+/** What this file reads of SLF's avalanche service. */
+type SlfReader = Pick<SlfBulletinService, 'getBulletinAt'>;
+
+/** Start SLF's read before the main request is awaited, as `startAvalancheRead` does, with the same limit. */
+function startSlfRead(
+  service: SlfReader | undefined,
+  { latitude, longitude }: ResolvedLocation
+): Promise<Settled<SlfAnswer>> | undefined {
+  return service && settle(withinSectionWait(AVALANCHE_WAIT_MS, () => service.getBulletinAt(latitude, longitude)));
+}
+
+/** The result of a started read. The texts are made later, at the clock after the last wait (`slfParts`). */
+async function slfOutcome(pending: Promise<Settled<SlfAnswer>> | undefined): Promise<Settled<SlfAnswer> | undefined> {
+  const outcome = await pending;
+  // The service has logged each of its own failures.
+  if (outcome?.ok === false && !(outcome.error instanceof SlfBulletinError)) {
+    if (outcome.error instanceof SectionWaitExpiredError) {
+      logger.warn('SLF avalanche bulletin not ready in time', { service: 'SLF', limitMs: AVALANCHE_WAIT_MS });
+    } else {
+      logger.warn('SLF avalanche bulletin unavailable', { service: 'SLF', ...describeErrorForLogging(outcome.error) });
+    }
+  }
+  return outcome;
+}
+
 /** What this file reads of NVE's landslide service, and of its twin for floods. */
 type LandslideReader = Pick<LandslideWarningsService, 'getWarnings'>;
 
@@ -1602,6 +1645,11 @@ async function landslideOutcome(
  * that is no normal warning. This read never brings a ✅ back. `alsoListed` is made from the listed warnings only.
  * All reads settle first, and one clock then decides the age of MET Norway's list and which landslide warnings have
  * ended.
+ *
+ * With `slfService` (passed for `ch` only) SLF's avalanche danger is read beside MeteoAlarm's list (`slfSection.ts`). A
+ * country has one avalanche source at most, so it takes the three places and the rule for the ✅ of NVE's: the ✅ goes
+ * for any published level, level 1 included, and for a failed read, and nothing brings one back. That clock also decides
+ * whether the bulletin is still valid. When MeteoAlarm fails, its error stands and does not wait for SLF.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1613,7 +1661,8 @@ async function handleMeteoAlarmAlerts(
   metAlertsService?: Pick<MetAlertsService, 'getWarnings'>,
   avalancheService?: AvalancheReader,
   landslideService?: LandslideReader,
-  floodService?: LandslideReader
+  floodService?: LandslideReader,
+  slfService?: SlfReader
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1632,6 +1681,7 @@ async function handleMeteoAlarmAlerts(
 
   const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
   const pendingLandslides = startLandslideRead(landslideService);
+  const pendingSlf = startSlfRead(slfService, resolved);
   const landslideAnswer = (
     outcome: Settled<LandslideList> | undefined,
     alsoListed: ReadonlySet<string>,
@@ -1755,10 +1805,12 @@ async function handleMeteoAlarmAlerts(
     logger.warn('MET Norway warning list not ready in time', { service: 'MetAlerts', limitMs: METALERTS_WAIT_MS });
   }
   const nearKm = countryCode === 'no' && !metAlertsService ? undefined : feed?.nearKm;
-  const avalanche = await avalancheAnswer(pendingAvalanche, detail);
+  const nveAvalanche = await avalancheAnswer(pendingAvalanche, detail);
   const landslides = await landslideOutcome(pendingLandslides);
+  const slf = await slfOutcome(pendingSlf);
   // Read after the last wait, so that nothing ends or grows old between the clock and the text.
   const nowMs = Date.now();
+  const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs));
   const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm, nowMs);
   const landslide = landslideAnswer(
     landslides,
@@ -1835,7 +1887,7 @@ async function handleMeteoAlarmAlerts(
       const quiet = `${noneListed}.`;
       output += avalanche.allClear === 'rated'
         ? `ℹ️ **${quiet}** For avalanche danger see below.\n\n`
-        : `ℹ️ **${quiet} NVE's avalanche forecast could not be read, so this is not an all-clear.**\n\n`;
+        : `ℹ️ **${quiet} ${avalanche.unreadText ?? "NVE's avalanche forecast"} could not be read, so this is not an all-clear.**\n\n`;
     } else if (met && unreadableCount > 0) {
       // MET Norway's warnings can follow, so the line speaks of MeteoAlarm's list alone.
       const noneRead = `No active weather alert for ${countryName} among the entries of MeteoAlarm's list that could be read`;
@@ -1958,7 +2010,7 @@ async function handleMeteoAlarmAlerts(
     ],
     [
       floodPart(floods), besidePart('metalerts', metNorway, metAlertsPartView),
-      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides)
+      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides), slfPart(pendingSlf)
     ],
     startedAt
   );
