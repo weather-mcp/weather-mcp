@@ -472,6 +472,9 @@ export const PRESETS = TOOL_PRESETS;
  * two shorter phrases before it (plan-smoke-forecasts): basic 14,976 unchanged (it does not carry the tool),
  * standard 23,945, full 41,995 (`all` the same), the last two 48 bytes longer. Budgets unchanged: `full` keeps 5
  * bytes of headroom, so the next description edit needs a shorter text first.
+ * Re-measured 2026-12-27 on the built dist with get_current_conditions' `include_fire_weather` text naming the
+ * drought lines in a shorter text (plan-drought-outlook): basic 14,972, standard 23,941, full 41,991 (`all` the
+ * same), each 4 bytes shorter. Budgets unchanged: `basic` keeps 28 bytes of headroom and `full` 9.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

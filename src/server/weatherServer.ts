@@ -61,6 +61,7 @@ import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { ImosService } from '../services/imos.js';
 import { UsdmService } from '../services/usdm.js';
+import { CpcDroughtOutlookService } from '../services/cpcDroughtOutlook.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
@@ -319,6 +320,10 @@ const imosService = new ImosService();
 // get_current_conditions only (the include_fire_weather drought line), never to
 // the summary, which never asks for fire weather.
 const usdmService = new UsdmService();
+// NOAA CPC drought outlook maps (NWS map services, keyless, public domain): passed to
+// get_current_conditions only (the include_fire_weather drought outlook line), never to the summary.
+// The request sends the 2 dp point, and only after the Census has named a US county.
+const cpcDroughtOutlookService = new CpcDroughtOutlookService();
 // USDA NRCS SNOTEL (AWDB): passed to get_current_conditions only (the Mountain
 // Snowpack section), never to the summary, which does not reach it.
 const snotelService = new SnotelService();
@@ -569,7 +574,7 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         include_fire_weather: {
           type: 'boolean' as const,
-          description: 'US locations get NOAA fire-weather indices (Haines, grassland, red-flag); elsewhere, and on source metar, a computed Fosberg Fire Weather Index. Dryness context is model-path only. (default: false)',
+          description: 'US: NOAA fire-weather indices (Haines, grassland, red-flag); elsewhere, and on source metar, a computed Fosberg index. Dryness context is model-path only. Can add drought lines for a US county.',
           default: false
         },
         include_normals: {
@@ -1236,7 +1241,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources, cpcDroughtOutlookService)
             );
 
           case 'get_alerts':

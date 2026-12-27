@@ -38,4 +38,13 @@ describe('get_current_conditions dispatch wiring', () => {
     expect(args.length).toBeGreaterThan(3);
     expect(args).toContain('usdmService');
   });
+
+  it('passes the drought outlook service to it, built once, as its last argument', () => {
+    expect(SOURCE).toMatch(/const cpcDroughtOutlookService = new CpcDroughtOutlookService\(\)/);
+    const args = argumentsOf(SOURCE, 'handleGetCurrentConditions')
+      .split(',')
+      .map((part) => part.trim());
+    expect(args.at(-1)).toBe('cpcDroughtOutlookService');
+    expect(args.filter((arg) => arg === 'cpcDroughtOutlookService')).toHaveLength(1);
+  });
 });

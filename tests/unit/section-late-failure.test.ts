@@ -9,6 +9,7 @@ import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
 import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
 import { resolveDroughtLine } from '../../src/handlers/droughtMonitorLine.js';
+import { resolveDroughtOutlookLine } from '../../src/handlers/droughtOutlookLine.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
@@ -77,7 +78,10 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
     const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source }, undefined, 48.21, 16.37, 'at');
     return (await finish?.(171)) === null ? '' : 'in hand';
-  }]
+  }],
+  // The maps fail, not the county: the county line owns that warning.
+  ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>
+    resolveDroughtOutlookLine({ getMonthly: read, getSeasonal: read }, { getCountyFips: async () => '08031' }, 39.74, -104.99, 'us')]
 ];
 
 describe.each(SECTIONS)('%s', (_name, label, service, files, build) => {

@@ -8,12 +8,14 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { AviationWeatherService } from '../services/aviationWeather.js';
 import type { UsdmService } from '../services/usdm.js';
+import type { DroughtOutlookSource } from '../services/cpcDroughtOutlook.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, formatLocationLine, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
+import { resolveDroughtOutlookLine } from './droughtOutlookLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
 import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
 import { buildSwobSection, type SwobReadingsSource } from './swobSection.js';
@@ -194,6 +196,24 @@ function insertNoteAfterHeading(text: string, note: string): string {
 }
 
 /**
+ * The county's drought line and, with an outlook source, NOAA's drought outlook at the point: those
+ * that are not empty, with an empty line between them. Never rejects. Both start in this one
+ * synchronous run, so they share the county lookup.
+ */
+function startDroughtLines(
+  usdmService: UsdmService,
+  droughtOutlook: DroughtOutlookSource | undefined,
+  latitude: number,
+  longitude: number,
+  countryCode: string | undefined
+): Promise<string> {
+  const countyLine = resolveDroughtLine(usdmService, latitude, longitude, countryCode);
+  if (!droughtOutlook) return countyLine;
+  const outlookLine = resolveDroughtOutlookLine(droughtOutlook, usdmService, latitude, longitude, countryCode);
+  return Promise.all([countyLine, outlookLine]).then((lines) => lines.filter((line) => line !== '').join('\n\n'));
+}
+
+/**
  * The drought line's one suffix, written once for every fire-weather section:
  * `\n<line>\n` when the line resolved, nothing otherwise. Removing that exact
  * suffix restores the output without it (GD8).
@@ -218,7 +238,8 @@ export async function handleGetCurrentConditions(
   neaService?: SingaporeReadingsSource,
   nominatimService?: NominatimService,
   swobService?: SwobReadingsSource,
-  measuredSources?: MeasuredSources
+  measuredSources?: MeasuredSources,
+  droughtOutlook?: DroughtOutlookSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -243,13 +264,14 @@ export async function handleGetCurrentConditions(
   );
   const prefs = resolveUnitPreferences(args as CurrentConditionsArgs);
 
-  // The drought line depends only on the place, so it is started once here,
-  // after validation and before the source arms, and overlaps the observation
-  // fetch. It is not awaited here: each fire-weather section awaits it at its
-  // append site. `resolveDroughtLine` never rejects, so a failed observation
-  // that abandons this promise cannot leave an unhandled rejection.
+  // The drought lines (the county's figures, and NOAA's outlook at the point)
+  // depend only on the place, so they are started once here, after validation
+  // and before the source arms, and overlap the observation fetch. They are not
+  // awaited here: each fire-weather section awaits the one text at its append
+  // site. `startDroughtLines` never rejects, so a failed observation that
+  // abandons this promise cannot leave an unhandled rejection.
   const droughtPromise = includeFireWeather && usdmService
-    ? resolveDroughtLine(usdmService, latitude, longitude, resolved.country_code)
+    ? startDroughtLines(usdmService, droughtOutlook, latitude, longitude, resolved.country_code)
     : undefined;
 
   // Get source preference or auto-detect (US = NOAA station observations,
