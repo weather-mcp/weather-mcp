@@ -75,6 +75,7 @@ import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
+import { MetnoNowcastService } from '../services/metnoNowcast.js';
 import { AvalancheForecastService } from '../services/avalancheForecast.js';
 import { LandslideWarningsService } from '../services/landslideWarnings.js';
 import { MetAlertsService } from '../services/metAlerts.js';
@@ -299,6 +300,12 @@ const jmaService = new JmaService();
  * dead on the path a default install actually exercises.
  */
 const metnoService = new MetnoService();
+/**
+ * MET Norway's radar nowcast (keyless, CC BY 4.0): asked first by `get_forecast` with `granularity: "minutely"` in
+ * Norway, Sweden, Finland, Åland and Denmark on `source: "auto"`. Passed to `get_forecast` only: the summary has no
+ * minutely view.
+ */
+const metnoNowcastService = new MetnoNowcastService();
 /** MET Norway's own warnings for Norway, Svalbard and Jan Mayen: passed to get_alerts and to the summary (G19). */
 const metAlertsService = new MetAlertsService();
 /** NVE's avalanche danger for Norway and Svalbard: passed to get_alerts and to the summary (G19). */
@@ -510,7 +517,7 @@ export const TOOL_DEFINITIONS = {
   get_forecast: {
     name: 'get_forecast' as const,
     ...TOOL_METADATA.get_forecast,
-    description: 'Get future weather forecast for a location. Use this for upcoming weather predictions (e.g., "tomorrow", "this week", "next 7 days", "hourly forecast"). Automatically selects the best data source: NOAA for US locations (more detailed), Open-Meteo for international locations. For current weather, use get_current_conditions. For past weather, use get_historical_weather.',
+    description: 'Get future weather forecast for a location. Use this for upcoming weather predictions (e.g., "tomorrow", "this week", "next 7 days", "hourly forecast"). Auto uses NOAA in the US, Open-Meteo elsewhere and MET Norway radar first for Nordic minutely forecasts. For current weather, use get_current_conditions. For past weather, use get_historical_weather.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -524,13 +531,13 @@ export const TOOL_DEFINITIONS = {
         },
         granularity: {
           type: 'string' as const,
-          description: 'Forecast granularity: "daily" for day/night periods, "hourly" for hour-by-hour detail, or "minutely" for a 2-hour precipitation nowcast in 15-minute steps (contiguous US, Central Europe), or "seasonal" for monthly temperature and precipitation anomalies over the next several months (ECMWF SEAS5, global; not with source "noaa" or the other forecast options) (default: "daily")',
+          description: '"daily" (default) for day/night periods, "hourly" for hour-by-hour, "minutely" for a 2-hour precipitation nowcast in 15-minute steps (contiguous US, Central Europe) or 5-minute radar steps (Norway, Sweden, Finland, Denmark), or "seasonal" for monthly temperature and precipitation anomalies over the next months (ECMWF SEAS5, global; not with source "noaa" or other forecast options)',
           enum: ['daily', 'hourly', 'minutely', 'seasonal'],
           default: 'daily'
         },
         include_precipitation_probability: {
           type: 'boolean' as const,
-          description: 'Include precipitation probability in the forecast output (default: true)',
+          description: 'Include precipitation probability when available (default true, omitted for radar)',
           default: true
         },
         include_severe_weather: {
@@ -560,7 +567,7 @@ export const TOOL_DEFINITIONS = {
         },
         source: {
           type: 'string' as const,
-          description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), or "openmeteo" (global)',
+          description: '"auto" (default), "noaa" (US only) or "openmeteo" (global, skips radar)',
           enum: [...FORECAST_SOURCES],
           default: 'auto'
         },
@@ -1253,7 +1260,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService }, { service: ecccCityForecastService, nominatimService }, undefined, { service: neaTwoHourForecastService, nominatimService })
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService }, { service: ecccCityForecastService, nominatimService }, undefined, { service: neaTwoHourForecastService, nominatimService }, { service: metnoNowcastService, nominatimService })
             );
 
           case 'get_current_conditions':

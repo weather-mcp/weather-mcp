@@ -31,6 +31,7 @@ import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
 import { buildMalaysiaForecastSection, type MalaysiaForecastDeps } from './malaysiaForecastSection.js';
 import { buildCityForecastSection, type CityForecastDeps } from './cityForecastSection.js';
 import { buildSingaporeForecastSection, type SingaporeForecastDeps } from './singaporeForecastSection.js';
+import { resolveNordicNowcast, type NordicNowcastDeps } from './nordicNowcast.js';
 import {
   holdsFrostbiteLine,
   renderThermalStressByDay,
@@ -144,6 +145,13 @@ import {
   liveQuarterIndices,
   quarterEpochMs,
 } from '../utils/nowcast.js';
+import {
+  RADAR_FAILED_ERROR,
+  RADAR_FAILED_NOTE,
+  RADAR_NO_COVERAGE_TEXT,
+  RADAR_UNAVAILABLE_NOTE,
+  RADAR_UNAVAILABLE_TEXT,
+} from '../utils/metnoNowcast.js';
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
@@ -640,7 +648,10 @@ export async function handleGetForecast(
   noaaTimeoutHandsOff?: boolean,
   // Eighteenth and trailing (G93): only the `get_forecast` dispatch passes it; the summary
   // stops at the seventeenth, so NEA's two-hour forecast never reaches it.
-  singaporeForecast?: SingaporeForecastDeps
+  singaporeForecast?: SingaporeForecastDeps,
+  // Nineteenth and trailing (G93): only the `get_forecast` dispatch passes it; the summary has no
+  // `minutely` view. Without it a minutely answer is the Open-Meteo one everywhere.
+  nordicNowcast?: NordicNowcastDeps
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -746,8 +757,9 @@ export async function handleGetForecast(
     }
   }
 
-  // The 15-minute nowcast exists only as Open-Meteo model data (HRRR /
-  // ICON-D2); NOAA publishes no quarter-hour product. Forcing NOAA is a
+  // The nowcast is Open-Meteo model data (HRRR / ICON-D2) or, in the Nordic
+  // countries on `auto`, MET Norway's radar nowcast; NOAA publishes no
+  // quarter-hour product. Forcing NOAA is a
   // request we cannot honour, so it fails loudly rather than silently
   // answering a different question, the same posture as the guards above.
   if (granularity === 'minutely' && requestedSource === 'noaa') {
@@ -909,18 +921,23 @@ export async function handleGetForecast(
       result = await renderSeasonalOutlook(openMeteoService, cpcService, latitude, longitude, prefs);
     } else if (granularity === 'minutely') {
       // The nowcast short-circuits routing: it is Open-Meteo model data at
-      // every point, US included, so NOAA is never called. It sits outside the
-      // Open-Meteo arm's met.no fallback by construction — met.no has no
-      // quarter-hour product, and falling back would answer a different
-      // question. A failure still reaches the outer catch, which carries the
-      // banner onto it. With the seasonal arm above it, `granularity` narrows
-      // to daily | hourly for every renderer below.
-      result = await formatMinutelyNowcast(
+      // every point, US included, so NOAA is never called. In the Nordic
+      // countries, on `auto`, MET Norway's radar nowcast is asked first and
+      // answers alone where it works. It sits outside the Open-Meteo arm's
+      // met.no fallback by construction — that one is an hourly forecast, and
+      // falling back to it would answer a different question. A failure still
+      // reaches the outer catch, which carries the banner onto it. With the
+      // seasonal arm above it, `granularity` narrows to daily | hourly for
+      // every renderer below.
+      result = await answerMinutely(
         openMeteoService,
         latitude,
         longitude,
         include_precipitation_probability,
-        prefs
+        prefs,
+        // A forced source never changes authority, so `openmeteo` never asks the radar.
+        requestedSource === 'auto' ? nordicNowcast : undefined,
+        resolved.country_code
       );
     } else if (ensemble_spread) {
       // The spread short-circuits routing exactly as the comparison does (D2):
@@ -1235,6 +1252,64 @@ const NOWCAST_NOT_COVERED_TEXT =
   '---\n' +
   '*Data source: Open-Meteo*\n';
 
+type ForecastAnswer = { content: Array<{ type: string; text: string }> };
+
+/**
+ * One source answers a minutely request, never two: MET Norway's radar nowcast where it works, else the
+ * 15-minute model.
+ *
+ * - `radar`: that text, and Open-Meteo is not asked.
+ * - `not-asked`: the model answer exactly as without the radar step.
+ * - `no-coverage`: the model answer with no note, or the text that neither covers the place.
+ * - `unavailable`: the model answer with a note, or the text that the radar is out.
+ * - `failed`: the model answer with a note, or an error, because nothing is then known about the place.
+ *
+ * Open-Meteo's own errors pass through unchanged. Whether the model covered the place is told by the callback,
+ * never read from a text (G45).
+ */
+async function answerMinutely(
+  openMeteoService: OpenMeteoService,
+  latitude: number,
+  longitude: number,
+  include_precipitation_probability: boolean,
+  prefs: UnitPreferences,
+  nordicNowcast: NordicNowcastDeps | undefined,
+  countryCode: string | undefined
+): Promise<ForecastAnswer> {
+  const radar = nordicNowcast
+    ? await resolveNordicNowcast(nordicNowcast, latitude, longitude, countryCode, prefs)
+    : undefined;
+  if (radar?.status === 'radar') {
+    return { content: [{ type: 'text', text: radar.text }] };
+  }
+  if (radar === undefined || radar.status === 'not-asked') {
+    return formatMinutelyNowcast(openMeteoService, latitude, longitude, include_precipitation_probability, prefs);
+  }
+
+  const { status } = radar;
+  let modelCovers = true;
+  const result = await formatMinutelyNowcast(
+    openMeteoService,
+    latitude,
+    longitude,
+    include_precipitation_probability,
+    prefs,
+    () => {
+      modelCovers = false;
+      if (status === 'failed') {
+        throw new Error(RADAR_FAILED_ERROR);
+      }
+      const text = status === 'unavailable' ? RADAR_UNAVAILABLE_TEXT : RADAR_NO_COVERAGE_TEXT;
+      return { content: [{ type: 'text', text }] };
+    }
+  );
+  if (modelCovers && status !== 'no-coverage') {
+    const note = status === 'unavailable' ? RADAR_UNAVAILABLE_NOTE : RADAR_FAILED_NOTE;
+    result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
+  }
+  return result;
+}
+
 /**
  * Render the 15-minute precipitation nowcast (`granularity: "minutely"`).
  *
@@ -1244,18 +1319,22 @@ const NOWCAST_NOT_COVERED_TEXT =
  * hours in the quarter series), so it renders once per hour. Bands are
  * computed in mm and no number is shown, so the output is unit-invariant
  * apart from the time format.
+ *
+ * `onNotCovered` replaces the not-covered text, where the radar step has already said something about the place.
  */
 async function formatMinutelyNowcast(
   openMeteoService: OpenMeteoService,
   latitude: number,
   longitude: number,
   include_precipitation_probability: boolean,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  onNotCovered?: () => ForecastAnswer
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const nowMs = Date.now();
   const nowcast = await openMeteoService.getNowcast(latitude, longitude, nowMs);
 
   if (nowcast.status === 'not-covered') {
+    if (onNotCovered) return onNotCovered();
     return { content: [{ type: 'text', text: NOWCAST_NOT_COVERED_TEXT }] };
   }
 

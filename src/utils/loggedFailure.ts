@@ -19,6 +19,7 @@
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the forecast MET Malaysia district section,
  * the forecast Environment Canada city section,
+ * the forecast radar nowcast step (its failure is stated in the answer too),
  * the current-conditions drought line, the current-conditions drought outlook line, the
  * current-conditions snowpack section, the current-conditions Singapore
  * readings section, the get_air_quality Singapore air quality section, the
