@@ -339,6 +339,8 @@ describe('the tool budget through the dispatch', () => {
     const sectionsStarted = 32_000;
     await tick(sectionsStarted);
     await modulesLoaded(() => connect.mock.calls.length > 0);
+    // Before the clock moves again, so a section that starts later than the others fails here
+    expect(connect).toHaveBeenCalledTimes(1);
     await tick(BUDGET - 1 - sectionsStarted);
     expect(state.settled).toBe(false);
     await tick(1);

@@ -734,7 +734,11 @@ describe('the real services over a stubbed transport', () => {
     it('a list that hangs for good: the section says so at the end of the budget', async () => {
       route = url => (url.includes('/alerts/active') ? 'hang' : undefined);
       const state = summary(['forecast', 'alerts']);
-      await pass(BUDGET + 250);
+      await pass(BUDGET - 1);
+      expect(state.at).toBeUndefined();
+      // The banner's look and the section's
+      expect(alertRequests()).toBe(2);
+      await pass(251);
       expect(failedSections(state.text)).toEqual(['alerts']);
       expect(state.at).toBeLessThanOrEqual(BUDGET + 250);
     });
