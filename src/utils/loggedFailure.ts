@@ -25,7 +25,8 @@
  * readings section, the get_air_quality Singapore air quality section, the
  * get_air_quality smoke forecast section, the
  * current-conditions Canadian station section, the current-conditions
- * measured station section (Finland, Denmark, Greenland, Faroe Islands, Austria, Sweden, Switzerland), the
+ * measured station section (Finland, Denmark, Greenland, Faroe Islands, Austria, Sweden, Switzerland,
+ * Germany), the
  * get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the

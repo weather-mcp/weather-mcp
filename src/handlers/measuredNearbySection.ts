@@ -1,7 +1,7 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland (FMI), Denmark, Greenland and
- * the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI) and Switzerland (MeteoSwiss): routing, the
- * start of the one read and the bounded wait.
+ * the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden (SMHI), Switzerland (MeteoSwiss) and Germany
+ * (DWD): routing, the start of the one read and the bounded wait.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startMeasuredNearby` never throws, the
  * function that it returns never rejects, and `measuredNearbyText` never throws. Each has an answer for "no
@@ -34,7 +34,9 @@
  *
  * **The wait.** Steps 4 and 5 run under `runBoundedSection` with `MEASURED_SECTION_WAIT_MS`. A request
  * that is on its way then goes on, and its answer is cached for the next call. The reader gets `isOver`, so a
- * late answer starts no further request; without an elevation nobody waits, so it is over at once. The handler
+ * late answer starts no further request; without an elevation nobody waits, so it is over at once. DWD's reader
+ * also gets the elevation as a promise, because it chooses its station first; that settles only after `isOver`
+ * tells the truth, so a reader that goes on sees the end. The handler
  * says so too when the main request fails, so a lookup that is still open then starts no read.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a
@@ -79,7 +81,8 @@ const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = {
   dmi: 'DMI',
   geosphere: 'GeoSphere',
   smhi: 'SMHI',
-  meteoswiss: 'MeteoSwiss'
+  meteoswiss: 'MeteoSwiss',
+  dwd: 'DWD'
 };
 
 /** The field while the country is not known yet, so no provider is. */
@@ -91,12 +94,13 @@ function logServiceOf(provider: MeasuredProvider | undefined): string {
 const ONE_ZONE: Readonly<Partial<Record<MeasuredProvider, string>>> = {
   fmi: 'Europe/Helsinki',
   smhi: 'Europe/Stockholm',
-  meteoswiss: 'Europe/Zurich'
+  meteoswiss: 'Europe/Zurich',
+  dwd: 'Europe/Berlin'
 };
 
 /**
- * The zone of the printed times. Finland, Sweden and Switzerland have one each, and the country is confirmed
- * before any text is made (G400).
+ * The zone of the printed times. Finland, Sweden, Switzerland and Germany have one each, and the country is
+ * confirmed before any text is made (G400).
  * The lookup by coordinates is coarse at a border: it puts the Finnish village of Kilpisjärvi in Norway, an
  * hour behind the main report.
  */
@@ -150,6 +154,10 @@ export function startMeasuredNearby(
 
   // Not over before the wait has started: a slow main answer does not stop the read.
   let isOver = (): boolean => false;
+  let giveElevation: (elevationM: unknown) => void = () => undefined;
+  const elevation = new Promise<unknown>((resolve) => {
+    giveElevation = resolve;
+  });
   // The async frame turns a synchronous throw into a rejection.
   const pending = (async (): Promise<StationReading[]> => {
     if (provider === undefined) {
@@ -159,7 +167,9 @@ export function startMeasuredNearby(
       provider = own;
       knownCode = countryCode;
     }
-    return sources[provider].getReadingsNear(latitude, longitude, () => isOver());
+    return provider === 'dwd'
+      ? sources.dwd.getReadingsNear(latitude, longitude, () => isOver(), elevation)
+      : sources[provider].getReadingsNear(latitude, longitude, () => isOver());
   })();
   // A main request that fails abandons this one, so its rejection is handled from the start.
   pending.catch(() => undefined);
@@ -168,6 +178,7 @@ export function startMeasuredNearby(
     // 3. No elevation, no choice.
     if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
       isOver = () => true;
+      giveElevation(undefined);
       return null;
     }
 
@@ -177,6 +188,7 @@ export function startMeasuredNearby(
       MEASURED_SECTION_WAIT_MS,
       async (state) => {
         isOver = () => state.isOver();
+        giveElevation(elevationM);
         const readings = await pending;
         // No provider for the country: nothing was asked.
         if (provider === undefined) return '';

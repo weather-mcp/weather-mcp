@@ -458,7 +458,7 @@ describe('a slow answer, through the section', () => {
     return async () => {
       const nominatim = nominatimWithMock(async () => 'at');
       const startedAt = Date.now();
-      const sources = { fmi: service, dmi: service, geosphere: service, smhi: service, meteoswiss: service };
+      const sources = { fmi: service, dmi: service, geosphere: service, smhi: service, meteoswiss: service, dwd: service };
       const inHand = await startMeasuredNearby(sources, nominatim.service, 47.04, 12.84, undefined)?.(1_288);
       const tookMs = Date.now() - startedAt;
       const text = measuredNearbyText(inHand ?? null, METRIC_PREFERENCES, Date.now());

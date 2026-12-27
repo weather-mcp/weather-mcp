@@ -110,19 +110,24 @@ describe('measuredProvidersAt', () => {
     ['Mariehamn', 60.1, 19.94, ['fmi', 'smhi']],
     ['Copenhagen', 55.68, 12.57, ['dmi', 'smhi']],
     ['Malmö', 55.6, 13.0, ['dmi', 'smhi']],
-    ['Bornholm', 55.1, 14.9, ['dmi']],
+    ['Bornholm', 55.1, 14.9, ['dmi', 'dwd']],
     ['Nuuk', 64.18, -51.72, ['dmi']],
     ['Qaanaaq', 77.47, -69.23, ['dmi']],
     ['Tórshavn', 62.01, -6.77, ['dmi']],
     ['Vienna', 48.21, 16.37, ['geosphere']],
-    ['Bregenz', 47.5, 9.75, ['geosphere', 'meteoswiss']],
+    ['Bregenz', 47.5, 9.75, ['geosphere', 'meteoswiss', 'dwd']],
+    ['Salzburg', 47.8, 13.04, ['geosphere', 'dwd']],
+    ['Munich', 48.14, 11.58, ['geosphere', 'dwd']],
+    ['Berlin', 52.52, 13.41, ['dwd']],
+    ['Flensburg', 54.79, 9.45, ['dmi', 'dwd']],
     ['Stockholm', 59.33, 18.07, ['smhi']],
     ['Göteborg', 57.71, 11.97, ['dmi', 'smhi']],
-    ['Zurich', 47.38, 8.54, ['meteoswiss']],
+    ['Zurich', 47.38, 8.54, ['meteoswiss', 'dwd']],
     ['Geneva', 46.2, 6.14, ['meteoswiss']],
     // Inside a box, in another country: a request and no claim (G53).
     ['Reykjavik', 64.15, -21.94, ['dmi']],
-    ['Munich', 48.14, 11.58, ['geosphere']],
+    ['Prague', 50.08, 14.44, ['dwd']],
+    ['Strasbourg', 48.57, 7.75, ['dwd']],
     ['Como', 45.81, 9.08, ['meteoswiss']]
   ];
 
@@ -159,7 +164,8 @@ describe('measuredProvidersAt', () => {
       ],
       geosphere: [[46.3, 49.1, 9.4, 17.3]],
       smhi: [[55.3, 69.1, 10.9, 24.2]],
-      meteoswiss: [[45.8, 47.9, 5.9, 10.6]]
+      meteoswiss: [[45.8, 47.9, 5.9, 10.6]],
+      dwd: [[47.2, 55.1, 5.8, 15.1]]
     };
     expect(Object.keys(corners).sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
@@ -202,10 +208,11 @@ describe('country codes', () => {
   });
 });
 
-describe('the two new providers', () => {
+describe('the three new providers', () => {
   it.each([
     ['smhi', 'se', ['dk', 'fi', 'no', 'ch']],
-    ['meteoswiss', 'ch', ['li', 'at', 'de', 'it', 'fr', 'se']]
+    ['meteoswiss', 'ch', ['li', 'at', 'de', 'it', 'fr', 'se']],
+    ['dwd', 'de', ['at', 'dk', 'pl', 'cz', 'fr', 'nl', 'ch']]
   ] as const)('%s accepts %s only', (provider, code, others) => {
     expect(isCodeOfProvider(code, provider)).toBe(true);
     expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
@@ -386,7 +393,8 @@ describe('selectMeasuredReading', () => {
     ['dmi', 3_600_000],
     ['geosphere', 3_600_000],
     ['smhi', 5_400_000],
-    ['meteoswiss', 3_600_000]
+    ['meteoswiss', 3_600_000],
+    ['dwd', 5_400_000]
   ] as const)('the age limit of %s is %i ms', (provider, expected) => {
     expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
@@ -528,7 +536,7 @@ describe('formatMeasuredSection', () => {
     expect(dmi).toContain('The values are raw and not checked.');
   });
 
-  it('names SMHI with no note on the check, and MeteoSwiss with it', () => {
+  it('names SMHI with no note on the check, and MeteoSwiss and DWD each with its own', () => {
     const at = (provider: MeasuredProvider): string => {
       const reading: MeasuredReading = { ...KALS, distanceKm: 1, ageMinutes: 7 };
       return formatMeasuredSection(provider, reading, METRIC_24H, 'UTC');
@@ -540,6 +548,9 @@ describe('formatMeasuredSection', () => {
     expect(at('meteoswiss')).toMatch(/^## Measured nearby \(MeteoSwiss\)\n/);
     expect(at('meteoswiss')).toContain(`*Source: MeteoSwiss, ${licence}`);
     expect(at('meteoswiss')).toContain('main report above. The values are raw and not checked. It can differ');
+    expect(at('dwd')).toMatch(/^## Measured nearby \(Deutscher Wetterdienst\)\n/);
+    expect(at('dwd')).toContain(`*Source: Deutscher Wetterdienst (DWD), ${licence}`);
+    expect(at('dwd')).toContain('main report above. The quality check of the values is not complete. It can differ');
   });
 
   it('names the end of an hourly amount by its own clock, not by the time of the temperature', () => {

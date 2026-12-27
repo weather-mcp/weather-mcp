@@ -1,10 +1,10 @@
 /**
  * Live smoke test for the station services of the measured section: FMI (Finland), DMI (Denmark, Greenland,
- * Faroe Islands), GeoSphere Austria, SMHI (Sweden) and MeteoSwiss. Never in `npm test`; run with `npm run test:live`
+ * Faroe Islands), GeoSphere Austria, SMHI (Sweden), MeteoSwiss and DWD (Germany). Never in `npm test`; run with `npm run test:live`
  * (read it with `--reporter=verbose --silent=false`, G175).
  *
  * Requests, through the real services: one for FMI, two for DMI, two for GeoSphere, five for SMHI, three for
- * MeteoSwiss. The combined read of the last two hides a list that failed, so each list is read by itself first;
+ * MeteoSwiss, four to seven for DWD. The combined read of the last three hides a part that failed, so each part is read by itself first;
  * the combined read then answers from the cache, which must be on. Each test
  * asserts what production parses and shows: the station that is chosen for a town is current and near the
  * town's height. A GeoSphere request may take 30 s, and its two go one after the other, so that test can
@@ -16,10 +16,12 @@ import { skipUnverified } from '../helpers/liveSkip.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
-import type { StationReading } from '../../src/types/measuredStation.js';
+import type { StationInfo, StationReading } from '../../src/types/measuredStation.js';
+import { chooseDwdStations, type DwdRow } from '../../src/utils/dwdObservations.js';
 import type { SmhiQuantity, SmhiValue } from '../../src/utils/smhiCurrent.js';
 import { joinStations, selectMeasuredReading } from '../../src/utils/measuredNearby.js';
 
@@ -28,7 +30,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const TRANSPORT =
-  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss) station readings|MeteoSwiss) service)$/;
+  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|German station (?:list|temperatures|winds|precipitation)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss|German) station readings|MeteoSwiss) service)$/;
 
 function isTransportFailure(error: unknown): error is Error {
   return error instanceof Error && TRANSPORT.test(error.message);
@@ -108,5 +110,21 @@ describe('Live measured station readings', () => {
     const [rows] = valuesOf<[unknown[], unknown[], unknown]>(ctx, settled as never);
     expect(rows.length).toBeGreaterThan(100);
     expectShown(await service.getReadingsNear(), town);
+  });
+
+  it('DWD: Berlin has a current station, and each of its three files is readable', { retry: 0, timeout: 60_000 }, async (ctx) => {
+    const town = { name: 'Berlin', latitude: 52.52, longitude: 13.405, elevationM: 38 };
+    const service = new DwdObservationsService();
+    const [stations] = valuesOf<[StationInfo[]]>(ctx, (await Promise.allSettled([service.getStations()])) as never);
+    expect(stations.length).toBeGreaterThan(300);
+    const [first] = chooseDwdStations(stations, town.latitude, town.longitude, town.elevationM);
+    const settled = await Promise.allSettled([
+      service.getFile('temperature', first.stationId),
+      service.getFile('wind', first.stationId),
+      service.getFile('precipitation', first.stationId)
+    ]);
+    for (const rows of valuesOf<DwdRow[][]>(ctx, settled)) expect(rows.length).toBeGreaterThan(0);
+    const readings = await service.getReadingsNear(town.latitude, town.longitude, undefined, Promise.resolve(town.elevationM));
+    expectShown(readings, town, 90 * 60 * 1000);
   });
 });

@@ -65,7 +65,7 @@ type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
 
 function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
   const one = (): { getReadingsNear: Read } => ({ getReadingsNear: vi.fn(read) });
-  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one() };
+  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one(), dwd: one() };
 }
 /** The calls of the first three, and of every other provider that was called at all. */
 const calls = (sources: Fakes): Partial<Record<MeasuredProvider, number>> => {
@@ -147,7 +147,7 @@ describe('routing', () => {
     ['Oslo, outside every box', 59.9139, 10.7522, undefined],
     ['Malmö with a third country', 55.605, 13.0038, 'NO'],
     ['Vaduz, in two boxes, with its own country', 47.141, 9.5215, 'LI'],
-    ['Munich with its own country', 48.137, 11.575, 'de']
+    ['Munich with a third country', 48.137, 11.575, 'CZ']
   ])('%s: no request, no lookup, no timer and no line', (_name, latitude, longitude, code) => {
     const timer = vi.spyOn(globalThis, 'setTimeout');
     const sources = sourcesWith(async () => [KALS]);
@@ -230,20 +230,85 @@ describe('routing', () => {
     });
   });
 
-  it('Zurich, in one box: MeteoSwiss is asked at once, and the country after a station qualifies', async () => {
-    const station = { ...KALS, name: 'Zürich / Fluntern', latitude: 47.381, longitude: 8.5672, elevationM: 604 };
-    const zurich = { latitude: 47.3769, longitude: 8.5417, elevationM: 408 };
+  it('Lugano, in one box: MeteoSwiss is asked at once, and the country after a station qualifies', async () => {
+    const station = { ...KALS, name: 'Lugano', latitude: 46.004, longitude: 8.96, elevationM: 273 };
+    const lugano = { latitude: 46.0037, longitude: 8.9511, elevationM: 273 };
     const nominatim = country('ch');
     const sources = sourcesWith(async () => [station]);
-    const finish = startMeasuredNearby(sources, nominatim.service, zurich.latitude, zurich.longitude, undefined);
+    const finish = startMeasuredNearby(sources, nominatim.service, lugano.latitude, lugano.longitude, undefined);
     expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, meteoswiss: 1 });
     expect(nominatim.reverseCountry).not.toHaveBeenCalled();
-    expect(text(await finish?.(408))).toContain('(MeteoSwiss)');
+    expect(text(await finish?.(273))).toContain('(MeteoSwiss)');
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
-    expect(await build(sourcesWith(async () => [station]), country('fr'), zurich)).toBeNull();
+    expect(await build(sourcesWith(async () => [station]), country('fr'), lugano)).toBeNull();
     const none = country('ch');
-    expect(await build(sourcesWith(async () => []), none, zurich)).toBeNull();
+    expect(await build(sourcesWith(async () => []), none, lugano)).toBeNull();
     expect(none.reverseCountry).not.toHaveBeenCalled();
+  });
+
+  describe('Germany, whose reader waits for the elevation', () => {
+    const MUNICH: Place = { latitude: 48.137, longitude: 11.575, elevationM: 520 };
+    const STADT = { ...KALS, stationId: '03379', name: 'München-Stadt', latitude: 48.1632, longitude: 11.5429, elevationM: 515 };
+
+    it('a bare Munich is looked up first, and only DWD is asked', async () => {
+      const sources = sourcesWith(async () => [STADT]);
+      const nominatim = country('de');
+      expect(text(await build(sources, nominatim, MUNICH))).toContain('(Deutscher Wetterdienst)');
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, dwd: 1 });
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    });
+
+    it('a bare Salzburg still gets its Austrian section, and DWD is not asked', async () => {
+      const salzburg = { latitude: 47.8, longitude: 13.04, elevationM: 430 };
+      const sources = sourcesWith(async () => [{ ...KALS, ...salzburg }]);
+      expect(text(await build(sources, country('at'), salzburg))).toContain('(GeoSphere Austria)');
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 1 });
+    });
+
+    it('a bare Prague, in the German box alone, gets a request and no section', async () => {
+      const prague = { latitude: 50.08, longitude: 14.44, elevationM: 200 };
+      const sources = sourcesWith(async () => [{ ...KALS, ...prague }]);
+      expect(await build(sources, country('cz'), prague)).toBeNull();
+      expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, dwd: 1 });
+    });
+
+    it('the reader is called at once, and gets the elevation when the main answer is there', async () => {
+      let given: unknown = 'nothing yet';
+      const dwd = {
+        getReadingsNear: vi.fn(async (_lat: number, _lon: number, _isOver?: () => boolean, elevation?: Promise<unknown>): Promise<StationReading[]> => {
+          given = await elevation;
+          return [STADT];
+        })
+      };
+      const sources = { ...sourcesWith(async () => []), dwd };
+      const finish = startMeasuredNearby(sources, country('de').service, MUNICH.latitude, MUNICH.longitude, 'DE');
+      expect(dwd.getReadingsNear).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 3; i++) await realHop();
+      expect(given).toBe('nothing yet');
+      expect(text(await finish?.(520))).toContain('München-Stadt');
+      expect(given).toBe(520);
+    });
+
+    it.each([undefined, null, Number.NaN])('with the elevation %s the reader goes on only to see that it is over', async (elevationM) => {
+      const seen: unknown[] = [];
+      const dwd = {
+        getReadingsNear: async (_lat: number, _lon: number, isOver?: () => boolean, elevation?: Promise<unknown>): Promise<StationReading[]> => {
+          seen.push(await elevation, isOver?.());
+          return [];
+        }
+      };
+      const sources = { ...sourcesWith(async () => []), dwd };
+      const finish = startMeasuredNearby(sources, country('de').service, MUNICH.latitude, MUNICH.longitude, 'de');
+      expect(await finish?.(elevationM)).toBeNull();
+      for (let i = 0; i < 3; i++) await realHop();
+      expect(seen).toEqual([undefined, true]);
+    });
+
+    it('no other reader gets the elevation', async () => {
+      const sources = sourcesWith(async () => [KALS]);
+      await build(sources, country('at'), HEILIGENBLUT, 'at');
+      expect(sources.geosphere.getReadingsNear.mock.calls[0]).toHaveLength(3);
+    });
   });
 
   it('Muonionalusta has the clock of Sweden, not that of Finland beside it', async () => {
@@ -261,6 +326,7 @@ describe('routing', () => {
       return text(inHand, TWO + 75 * MINUTE) !== '';
     };
     expect(await shown({ latitude: 59.33, longitude: 18.07, elevationM: 20 }, 'se')).toBe(true);
+    expect(await shown({ latitude: 52.52, longitude: 13.405, elevationM: 38 }, 'de')).toBe(true);
     expect(await shown(HEILIGENBLUT, 'at')).toBe(false);
     expect(await shown({ latitude: 47.38, longitude: 8.54, elevationM: 408 }, 'ch')).toBe(false);
   });

@@ -1,6 +1,6 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland, Denmark, Greenland, the Faroe
- * Islands, Austria, Sweden and Switzerland, through `handleGetCurrentConditions` and through the real MCP dispatch.
+ * Islands, Austria, Sweden, Switzerland and Germany, through `handleGetCurrentConditions` and through the real MCP dispatch.
  *
  * The section is appended once, last, as `\n${section}\n`, so every report must equal the report without
  * the sources plus that exact suffix (G96). The sources are the 15th argument. Austria's readings are the
@@ -38,6 +38,7 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { LocationStore } from '../../src/services/locationStore.js';
@@ -134,7 +135,8 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
     dmi: { getReadingsNear: vi.fn(read) },
     geosphere: { getReadingsNear: vi.fn(read) },
     smhi: { getReadingsNear: vi.fn(read) },
-    meteoswiss: { getReadingsNear: vi.fn(read) }
+    meteoswiss: { getReadingsNear: vi.fn(read) },
+    dwd: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
@@ -350,6 +352,19 @@ const FLUNTERN: StationReading = {
   gustKmh: 14.4,
   precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-27T17:30:00Z') }
 };
+const TEMPELHOF: StationReading = {
+  stationId: '00433',
+  name: 'Berlin-Tempelhof',
+  latitude: 52.4676,
+  longitude: 13.402,
+  elevationM: 48,
+  observedAtMs: Date.parse('2026-12-27T16:50:00Z'),
+  temperatureC: 5.5,
+  humidityPct: 77.8,
+  windKmh: 3.2 * 3.6,
+  windDirectionDeg: 230,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-27T16:50:00Z') }
+};
 const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*';
 const DRY = 'It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*';
 
@@ -418,6 +433,34 @@ const NEW_COUNTRIES: Array<[string, NewCountry]> = [
       '- **Wind:** 5 mph from the SW (10-minute average), gusting to 9 mph',
       '- **Precipitation, 10 minutes to 6:30 PM:** 0.00 in (0.0 mm)'
     ]
+  }],
+  ['Berlin', {
+    provider: 'dwd',
+    code: 'DE',
+    point: { latitude: 52.52, longitude: 13.405 },
+    elevation: 38,
+    reading: TEMPELHOF,
+    metric: [
+      '## Measured nearby (Deutscher Wetterdienst)',
+      '',
+      '- **Station:** Berlin-Tempelhof, 5.8 km (3.6 mi) away, elevation 48 m (157 ft)',
+      '- **Observed:** Dec 27, 2026, 17:50 GMT+1 (54 minutes ago)',
+      '- **Temperature:** 5.5°C (41.9°F)',
+      '- **Humidity:** 78%',
+      '- **Wind:** 12 km/h from the SW (10-minute average)',
+      '- **Precipitation, 10 minutes to 17:50:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The quality check of the values is not complete. ${DRY}`,
+      '',
+      `*Source: Deutscher Wetterdienst (DWD), ${LICENCE}`
+    ],
+    imperial: [
+      '- **Station:** Berlin-Tempelhof, 3.6 mi (5.8 km) away, elevation 157 ft (48 m)',
+      '- **Observed:** Dec 27, 2026, 5:50 PM GMT+1 (54 minutes ago)',
+      '- **Temperature:** 41.9°F (5.5°C)',
+      '- **Wind:** 7 mph from the SW (10-minute average)',
+      '- **Precipitation, 10 minutes to 5:50 PM:** 0.00 in (0.0 mm)'
+    ]
   }]
 ];
 
@@ -439,7 +482,9 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     const { before, after, sources } = await show('metric', [reading]);
     expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
     expect(requests(sources)).toBe(1);
-    expect(sources[provider].getReadingsNear.mock.calls).toEqual([[point.latitude, point.longitude, expect.any(Function)]]);
+    expect(sources[provider].getReadingsNear.mock.calls).toEqual([
+      [point.latitude, point.longitude, expect.any(Function), ...(provider === 'dwd' ? [expect.any(Promise)] : [])]
+    ]);
   });
 
   it('in imperial units', async () => {
@@ -556,7 +601,8 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
       vi.spyOn(DmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(GeosphereObservationsService.prototype, 'getReadingsNear').mockResolvedValue(AUSTRIA),
       vi.spyOn(SmhiCurrentService.prototype, 'getReadingsNear').mockResolvedValue([]),
-      vi.spyOn(MeteoSwissCurrentService.prototype, 'getReadingsNear').mockResolvedValue([])
+      vi.spyOn(MeteoSwissCurrentService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(DwdObservationsService.prototype, 'getReadingsNear').mockResolvedValue([])
     ];
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({ locationStore: new LocationStore(join(tempDir, 'locations.json')) });
@@ -580,15 +626,17 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
   it('each place asks its own provider', async () => {
     const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });
     expect(text).toContain(`${FOOTER}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`);
-    expect(counts()).toEqual([0, 0, 1, 0, 0]);
+    expect(counts()).toEqual([0, 0, 1, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 60.17, longitude: 24.94 });
-    expect(counts()).toEqual([1, 0, 1, 0, 0]);
+    expect(counts()).toEqual([1, 0, 1, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 62.01, longitude: -6.77 });
-    expect(counts()).toEqual([1, 1, 1, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 59.33, longitude: 18.07 });
-    expect(counts()).toEqual([1, 1, 1, 1, 0]);
-    await call('get_current_conditions', { latitude: 47.38, longitude: 8.54 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1]);
+    expect(counts()).toEqual([1, 1, 1, 1, 0, 0]);
+    await call('get_current_conditions', { latitude: 46.2, longitude: 6.14 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 0]);
+    await call('get_current_conditions', { latitude: 52.52, longitude: 13.405 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1]);
     // Nothing reached the offline guard.
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -597,9 +645,9 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     const summary = await call('get_weather_summary', { ...VIENNA, include: ['current'] });
     expect(summary).toContain(FOOTER.trimEnd());
     expect(summary).not.toContain('## Measured nearby');
-    for (const point of [{ latitude: 59.33, longitude: 18.07 }, { latitude: 47.38, longitude: 8.54 }]) {
+    for (const point of [{ latitude: 59.33, longitude: 18.07 }, { latitude: 46.2, longitude: 6.14 }, { latitude: 52.52, longitude: 13.405 }]) {
       expect(await call('get_weather_summary', { ...point, include: ['current'] })).not.toContain('## Measured nearby');
     }
-    expect(counts()).toEqual([0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });

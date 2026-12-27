@@ -1,9 +1,9 @@
 /**
- * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden and
- * Switzerland: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
+ * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden,
+ * Switzerland and Germany: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
  *
  * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
- * `meteoSwissCurrent.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
+ * `meteoSwissCurrent.ts`, `dwdObservations.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
  *
@@ -58,7 +58,7 @@ export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
 /**
  * The age limit of a provider that publishes slowly, the limit of the Canadian section. SMHI's hourly value is
  * already 23 to 83 min old when SMHI serves it (measured over one full hour on 2026-12-27), and this server's cache
- * adds up to 10. With 60 min the section would come and go within each hour with no reason in the weather.
+ * adds up to 10. DWD's files are written every 30 min and end 30 min earlier. With 60 min the section would come and go within each hour with no reason in the weather.
  */
 export const MEASURED_SLOW_MAX_AGE_MS = 90 * MINUTE_MS;
 /** A stamp this far ahead of the clock reads as just now; one millisecond more is not a reading. */
@@ -157,6 +157,14 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     credit: 'MeteoSwiss',
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
+  },
+  dwd: {
+    boxes: [{ minLat: 47.2, maxLat: 55.1, minLon: 5.8, maxLon: 15.1 }],
+    countryCodes: new Set(['de']),
+    name: 'Deutscher Wetterdienst',
+    credit: 'Deutscher Wetterdienst (DWD)',
+    maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
+    checkNote: ' The quality check of the values is not complete.'
   }
 };
 

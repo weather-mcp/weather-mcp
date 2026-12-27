@@ -2,8 +2,8 @@
  * The lines that every "measured nearby" station section shares: temperature, precipitation, distance,
  * elevation, wind and the time of the reading, each in the caller's units. Pure, zero I/O.
  *
- * The Canadian section (`swobReadings.ts`) and the section for Finland, Denmark, Greenland, the Faroe
- * Islands and Austria (`measuredNearby.ts`) import it, so one kind of reading reads the same in both.
+ * The Canadian section (`swobReadings.ts`) and the section for the European countries and Greenland
+ * (`measuredNearby.ts`) import it, so one kind of reading reads the same in both.
  * It knows no provider and imports neither module. The unit bands and rounding go through
  * `displayValue`, so a printed number and a test on it cannot disagree.
  */

@@ -1,6 +1,6 @@
 /**
- * One read of a measured-station source (FMI, DMI, GeoSphere Austria, SMHI, MeteoSwiss): the shared garnish reader with the
- * fixed texts of one subject, a cache of its own and a circuit breaker of its own.
+ * One read of a measured-station source (FMI, DMI, GeoSphere Austria, SMHI, MeteoSwiss, DWD): the shared
+ * garnish reader with the fixed texts of one subject, a cache of its own and a circuit breaker of its own.
  *
  * A source with two reads builds two of these. With one breaker for both, a station list that answers
  * would clear the failures of the readings, and the one probe after a rest would go to one read while the

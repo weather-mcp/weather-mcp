@@ -53,6 +53,7 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
+import { DwdObservationsService } from '../services/dwdObservations.js';
 import { SmhiCurrentService } from '../services/smhiCurrent.js';
 import { MeteoSwissService } from '../services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../services/meteoSwissCurrent.js';
@@ -384,15 +385,17 @@ const smhiService = new SmhiService();
 // summary. Its two station lists also serve the current values below. No coordinate is sent, only
 // a station code.
 const meteoSwissService = new MeteoSwissService();
-// Measured station readings of five national services (keyless, CC BY 4.0): passed to
+// Measured station readings of six national services (keyless, CC BY 4.0): passed to
 // get_current_conditions only (the Measured nearby section, on the Open-Meteo path), one provider for
-// each place. SMHI and MeteoSwiss get no coordinate.
+// each place. SMHI, MeteoSwiss and DWD get no coordinate;
+// DWD gets a station number.
 const measuredSources = {
   fmi: new FmiObservationsService(),
   dmi: new DmiObservationsService(),
   geosphere: new GeosphereObservationsService(),
   smhi: new SmhiCurrentService(),
-  meteoswiss: new MeteoSwissCurrentService(meteoSwissService)
+  meteoswiss: new MeteoSwissCurrentService(meteoSwissService),
+  dwd: new DwdObservationsService()
 };
 // Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
 // get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate
