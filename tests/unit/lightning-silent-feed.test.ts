@@ -184,6 +184,18 @@ describe('getCoverageStart says when no recent strike has come in', () => {
     expect(bound()).toEqual({ start: T0 + 40 * MINUTE, bound: { boundedBy: 'connection' } });
   });
 
+  it('keeps a recent strike when a message is refused after it', async () => {
+    const { bound, send } = await arrange();
+    const struckAt = T0 + 10 * MINUTE;
+    vi.setSystemTime(struckAt);
+    send({ ...NEW_YORK, time: struckAt });
+    vi.setSystemTime(struckAt + 5 * MINUTE);
+    send('{');
+    expect(bound().bound).toEqual({ boundedBy: 'subscription' });
+    vi.setSystemTime(struckAt + 1_800_001);
+    expect(bound().bound.noRecentStrike).toBe('refused');
+  });
+
   it('writes nothing for an area with no coverage start', async () => {
     const { client, service, bound } = await arrange();
     vi.setSystemTime(T0 + 40 * MINUTE);
