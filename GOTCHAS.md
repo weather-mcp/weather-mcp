@@ -13205,6 +13205,27 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G408 — A measured 0 or a height of 0 can mean "not known", and a test on a dated file expires
+
+**Trigger:** reading station values of SMHI, MeteoSwiss or DWD, or adding another national station source.
+
+**Rule:**
+1. SMHI writes height 0 for a station whose height it does not know. Treat it as none, never as sea level.
+2. DWD's rain row has an indicator beside the amount. With indicator 1 and an amount that prints as 0, the station did detect precipitation: say it.
+3. DWD's quantities are in separate files. Join them by time stamp, and drop the quantity whose file is behind.
+4. An end date in a cached station list is tested when the list arrives. Give each test that parses a dated fixture its own clock, fake or passed in.
+5. A section that waits for the main answer must end when the main request fails.
+
+**Why:** the driver found "0.0 mm" at a station that had just counted 8 minutes of precipitation. A test with a recorded DWD list and the real clock was green on the day it was written and would have turned `npm test` red two days later.
+
+**Verify:** run the changed test files with the clock moved ahead: a `--require` file that replaces `Date` with one that adds some days, in `NODE_OPTIONS`. Prove the method first on a test that must fail. Tests that start a child without `NODE_OPTIONS` fail for another reason.
+
+**Evidence:** 2026-12-27, measured-stations-se-ch-de (v1.131.0): diff review `codex-M1`, test drive F1 (25 of 534 recorded zero rows). The whole suite of v1.129.0 at +5 and +370 days: no expired test.
+
+**Status:** active. Related: [G67], [G293]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
