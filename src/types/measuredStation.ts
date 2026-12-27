@@ -1,0 +1,55 @@
+/**
+ * The contract between the three readers of measured station values (FMI in Finland, DMI in Denmark,
+ * Greenland and the Faroe Islands, GeoSphere Austria) and the one section that shows them.
+ *
+ * A reader turns its provider's answer into `StationReading[]`: one reading for each station, its newest
+ * row with a temperature. Everything after that is shared (`src/utils/measuredNearby.ts`). No reading
+ * holds an age, a distance or a choice: those are made for each call.
+ */
+
+export type MeasuredProvider = 'fmi' | 'dmi' | 'geosphere';
+
+/** An amount of precipitation with the period it covers. */
+export interface StationPrecipitation {
+  /** Millimetres of water. 0 is a reading. */
+  mm: number;
+  periodMinutes: 10 | 60;
+  /** The instant the period ended, milliseconds since the epoch. */
+  endMs: number;
+}
+
+/** One station's newest row with a temperature. */
+export interface StationReading {
+  stationId: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  /** Metres. Absent when the provider gives none that is plausible; such a station is never chosen. */
+  elevationM?: number;
+  /** The instant of the row, milliseconds since the epoch. */
+  observedAtMs: number;
+  temperatureC: number;
+  humidityPct?: number;
+  /** The 10-minute mean, km/h. */
+  windKmh?: number;
+  windDirectionDeg?: number;
+  /** km/h. */
+  gustKmh?: number;
+  precipitation?: StationPrecipitation;
+}
+
+/** One station of a provider's list: metadata only, never a reading. */
+export interface StationInfo {
+  stationId: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  elevationM?: number;
+  /** The instant from which the entry holds, milliseconds since the epoch, when the list gives one. */
+  validFromMs?: number;
+}
+
+/** What the section asks of a reader. */
+export interface MeasuredReadingsSource {
+  getReadingsNear(latitude: number, longitude: number): Promise<StationReading[]>;
+}

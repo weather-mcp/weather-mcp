@@ -477,6 +477,14 @@ export const CacheConfig = {
     // ECCC SWOB station rows: the parsed rows near one 2 dp point, an empty list included. Stations report
     // hourly. Age and selection are computed at read time; a failure is never written.
     swobReadings: 10 * MINUTE,
+    // Measured station readings of FMI, DMI and GeoSphere Austria: the parsed readings or rows near one 2 dp point
+    // (FMI, DMI) or of the whole country under one key (GeoSphere), an empty list included. The stations report
+    // every 10 minutes. Age, choice and elevation are applied at read time; a failure is never written.
+    measuredReadings: 10 * MINUTE,
+    // The parsed station lists of DMI and GeoSphere Austria, one key each: number, name, place and height, never a
+    // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
+    // a retired number is not known. A failure is never written.
+    measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.
     smokeForecast: HOUR,
