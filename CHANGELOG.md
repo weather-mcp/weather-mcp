@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The avalanche danger level for places in Switzerland, with no key.** `get_alerts` and `get_weather_summary` showed only weather warnings there. They now also show what the Swiss avalanche service SLF says for the region of your place. For example: `**Avalanche danger (SLF), Davos:** 2 Moderate (2+) all day, valid until 2026-12-28 17:00 Swiss time.`
+  - **What it says.** The level, or both levels when SLF gives two for one day, with the higher one first. Then the time for which the bulletin is valid, the avalanche problems with SLF's own sentence on slopes and heights, and its description of the danger.
+  - **When there is no level.** The answer says why: SLF has none for this region, no bulletin is in force (as in most of the summer), the place is outside all regions, or SLF writes "no snow" or "no rating". None of these is an all-clear, and the answer says so.
+  - **Fewer green checks in winter.** Any published level takes the ✅ away, level 1 too, because level 1 does not mean "no danger". So does a bulletin that could not be read. Nothing here adds a ✅.
+  - **When SLF cannot be read,** one line says so, and the weather warnings stand as before.
+  - **SLF does not learn your place.** The server loads one file for the whole country and finds the region on your computer. It keeps the file for up to 15 minutes, also with `CACHE_ENABLED=false`, because SLF asks for little load.
+
 ### Fixed
 
 - **A warning that has ended does not come back in a summary.** In `get_weather_summary`, a warning that ends while the summary is being made is no longer shown as active because another warning document could not be read.

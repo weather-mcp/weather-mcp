@@ -131,7 +131,7 @@ The feeds of France, the Netherlands and Norway do not cover their overseas plac
 
 For Svalbard and Jan Mayen the server reads MET Norway's own warnings and matches them to the point; it never gives an all-clear there, because land warnings were seen only for the area around Longyearbyen.
 
-The avalanche danger in Norway and Svalbard is NVE's level for a whole region, not for one slope; the heights and slope directions of each avalanche problem are shown at `standard` and `full`, but other slopes can be dangerous too; 22 of the 46 regions get a warning only at level 4 or 5, and no level does not mean no danger. Read the whole bulletin at varsom.no before you go.
+The avalanche danger in Norway and Svalbard is NVE's level for a whole region, not for one slope; the heights and slope directions of each avalanche problem are shown at `standard` and `full`, but other slopes can be dangerous too; 22 of the 46 regions get a warning only at level 4 or 5, and no level does not mean no danger. Read the whole bulletin at varsom.no before you go. In Switzerland the level is SLF's, also for a whole region: read the whole bulletin at slf.ch. The Swiss plateau, Basel and the northern Jura have no level, and in summer there is mostly no bulletin; neither means that there is no danger. No other country has an avalanche level here, Liechtenstein included.
 
 NVE's landslide warnings on the mainland start at yellow level and cover today and the next two days, and a landslide can also happen without a warning.
 

@@ -1215,6 +1215,34 @@ with the message of MeteoAlarm, or of MET Norway for Svalbard, also when NVE has
 MET Norway's list, or a flood or landslide warning of NVE, can still be an answer, and the avalanche section stands
 in it.
 
+### SLF Avalanche Bulletin Errors
+
+`get_alerts` for a point in Switzerland, and the alerts section of `get_weather_summary` there, read SLF's
+avalanche bulletin beside the weather warnings. A bulletin that cannot be read is not an error result, because the
+weather warnings stand without it. The section says so:
+
+```
+⚠️ **SLF's avalanche bulletin could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within `API_TIMEOUT_MS`, or not within 10 seconds |
+| `could not connect` | The connection failed |
+| `too large` | The file was over 20 MB |
+| `rate limit` | SLF answered 429 |
+| `not available` | Any other status or any other failure. It can mean that SLF has ended this version of its service, and then every call has this reason until this server is updated |
+| `unreadable answer` | The answer was not a bulletin, or the level or the region of the point could not be read from it |
+
+Each of these cases takes the ✅ away. There is no retry, a failure is not cached, and an older bulletin is never
+shown in its place. In the weather summary the server can ask once more while other sections still run.
+
+When only one of several levels could not be read, the others are shown with the line `Another level for this region
+could not be read, so the danger may be higher.` When MeteoAlarm fails, the call fails with MeteoAlarm's message, also
+when SLF has published a level.
+
 ### NVE Landslide Warning Errors
 
 `get_alerts` for a point in mainland Norway, and the alerts section of `get_weather_summary` there, read NVE's
