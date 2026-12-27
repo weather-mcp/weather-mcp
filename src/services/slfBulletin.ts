@@ -4,14 +4,14 @@
  *
  * **Contract.** A failure is an `SlfBulletinError` with one of six fixed reasons. It is never an empty answer, never
  * cached and never answered from an older list. There is no retry here. "This cannot be known for the point" is such a
- * failure too, so the caller has one kind of it.
+ * failure too, so the caller has one kind of it; the list behind it did arrive, and that one is held.
  *
  * **One national file, no coordinate sent.** It is asked whole and matched to the point on this computer
  * (`src/utils/slfBulletin.ts`), so one held list serves every point.
  *
  * **Terms** (read 2026-12-27): CC BY 4.0 with the name and a link; and "it is not permitted to use [the interfaces] in
- * a form that could impair, overload or damage the infrastructure". So a list is held for 15 minutes with
- * CACHE_ENABLED=false too, and nothing here asks without a question about a Swiss place.
+ * a form that could impair, overload or damage the infrastructure". So a list is held for 15 minutes, a damaged one for
+ * 5, with CACHE_ENABLED=false too, and nothing here asks without a question about a Swiss place.
  *
  * Seen 2026-12-27: 2.4 MB (130 KB on the wire), about a second, no cache header. The address with a version is "for a
  * stable response format"; the one without "may change in the future". Version 4 leaves out the regions without a level.
@@ -87,7 +87,7 @@ export class SlfBulletinService {
     return answer;
   }
 
-  /** Every region with its outline. One request. A list that is not whole is an answer, and it is not held. */
+  /** Every region with its outline. One request. A list that is not whole is an answer, and it is held for a shorter time. */
   async getBulletin(): Promise<SlfBulletinList> {
     const cacheKey = Cache.generateKey('slf-avalanche', 'bulletin');
     // Neither this read nor the write is under `CacheConfig.enabled`: SLF's terms forbid needless load.
@@ -119,12 +119,14 @@ export class SlfBulletinService {
         securityEvent: true
       });
     }
-    if (!list.whole || list.entries.some(({ reading }) => reading.state === 'rated' && reading.mayBeHigher)) {
-      // Each question about a Swiss place then loads the file again, so this line must be seen.
-      logger.warn('SLF avalanche bulletin has an entry that could not be read, so it is not held', { service: 'SLF' });
-      return list;
+    const damaged = !list.whole || list.entries.some(({ reading }) => reading.state === 'rated' && reading.mayBeHigher);
+    if (damaged) {
+      logger.warn('SLF avalanche bulletin has an entry that could not be read, so it is held for a short time only', { service: 'SLF' });
     }
-    const freshMs = freshUntil(list, startedMs, CacheConfig.ttl.slfBulletin) - Date.now();
+    // A damaged list is held too, or each question about a Swiss place would load the whole file again. It says the same
+    // each time, so nothing is hidden. The second try of `get_weather_summary` in one call can get it; that is accepted.
+    const holdMs = damaged ? CacheConfig.ttl.alerts : CacheConfig.ttl.slfBulletin;
+    const freshMs = freshUntil(list, startedMs, holdMs) - Date.now();
     if (freshMs > 0) {
       this.cache.set(cacheKey, list, freshMs);
     }

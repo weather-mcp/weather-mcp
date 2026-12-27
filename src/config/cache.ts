@@ -393,7 +393,7 @@ export const CacheConfig = {
     // key. Held with CACHE_ENABLED=false too, because SLF's terms forbid needless
     // load. Never past the next end of validity or time of the next update in the
     // list (17:00 and 08:00 Swiss time). A list with an entry that could not be
-    // read is never written.
+    // read has the time of `alerts` instead, with the same two limits.
     slfBulletin: 15 * MINUTE,
 
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the

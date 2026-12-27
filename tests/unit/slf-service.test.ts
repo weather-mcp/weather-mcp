@@ -129,13 +129,32 @@ describe.each([true, false])('what is held, with caching %s', caching => {
   it.each<[string, Record<string, unknown>]>([
     ['cannot be read', { validTime: null }],
     ['may have a higher level', { dangerRatings: [{ mainValue: 'low' }, { mainValue: 'extreme' }] }]
-  ])('is not a list with an entry that %s, although it answers', async (_name, properties) => {
+  ])('is a list with an entry that %s, for 5 minutes', async (_name, properties) => {
     answer = () => changed(ZERMATT_ID, properties);
     const service = new SlfBulletinService();
     expect(await davos(service)).toMatchObject({ state: 'rated' });
+    wait(5 * MINUTE);
+    await davos(service);
+    expect(requests()).toBe(1);
+    wait(1);
     await davos(service);
     expect(requests()).toBe(2);
-    expect(warn).toHaveBeenCalledWith('SLF avalanche bulletin has an entry that could not be read, so it is not held', { service: 'SLF' });
+    expect(warn).toHaveBeenCalledWith('SLF avalanche bulletin has an entry that could not be read, so it is held for a short time only', { service: 'SLF' });
+  });
+
+  it('is such a list never past the next update, and it says the same as before', async () => {
+    vi.setSystemTime(Date.parse('2026-12-28T06:58:00Z'));
+    answer = () => changed(DAVOS_ID, { validTime: null });
+    const service = new SlfBulletinService();
+    await expect(davos(service)).rejects.toMatchObject({ reason: 'unreadable answer' });
+    answer = () => recordedSlf();
+    wait(2 * MINUTE);
+    await expect(davos(service)).rejects.toMatchObject({ reason: 'unreadable answer' });
+    expect(await service.getBulletinAt(ZERMATT.latitude, ZERMATT.longitude)).toMatchObject({ state: 'rated' });
+    expect(requests()).toBe(1);
+    wait(1);
+    expect(await davos(service)).toMatchObject({ state: 'rated' });
+    expect(requests()).toBe(2);
   });
 
   it('is never an older list in place of a failure', async () => {
@@ -165,8 +184,7 @@ describe('a failure', () => {
     ['an oversize', rejection({ code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 1 exceeded' }), 'too large'],
     ['a refused connection', rejection({ code: 'ECONNREFUSED' }), 'could not connect'],
     ['an empty text', () => '', 'unreadable answer'],
-    ['no features', () => ({ type: 'FeatureCollection', features: [] }), 'unreadable answer'],
-    ['an entry with no validity', () => changed(DAVOS_ID, { validTime: null }), 'unreadable answer']
+    ['no features', () => ({ type: 'FeatureCollection', features: [] }), 'unreadable answer']
   ])('%s: fixed text, asked again at the next call', async (_name, failing, reason) => {
     answer = failing;
     const service = new SlfBulletinService();
