@@ -87,9 +87,9 @@ const KALS_METRIC = [
   '- **Temperature:** -1.6°C (29.1°F)',
   '- **Humidity:** 74%',
   '- **Wind:** 2 km/h from the ENE (10-minute average), gusting to 12 km/h',
-  '- **Precipitation, last 10 minutes:** 0.0 mm',
+  '- **Precipitation, 10 minutes to 03:00:** 0.0 mm',
   '',
-  "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+  "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry there.*",
   '',
   '*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
 ].join('\n');
@@ -226,6 +226,58 @@ describe('where Open-Meteo answers', () => {
     expect(await run(VIENNA, { model, sources, nominatim })).toEqual(await run(VIENNA, { model }));
     expect(requests(sources)).toBe(1);
     expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+});
+
+describe('a station far from the temperature of the main answer', () => {
+  /** What Station Nord sent on 2026-12-27, and the model there. */
+  const NORD: Point = { latitude: 81.6, longitude: -16.66 };
+  const nord: StationReading = {
+    ...QAANAAQ_READING, stationId: '04312', name: 'Station Nord', latitude: 81.6, longitude: -16.64, elevationM: 36, temperatureC: -59.7
+  };
+  const next: StationReading = { ...nord, stationId: '04313', name: 'Next', latitude: 81.65, temperatureC: -30.5 };
+  const model = (temperature: unknown) => async (): Promise<OpenMeteoForecastResponse> => {
+    const answer = modelAnswer(39);
+    return { ...answer, current: { ...answer.current, temperature_2m: temperature } } as never;
+  };
+  const show = async (stations: StationReading[], temperature: unknown, units = 'metric'): Promise<string> =>
+    textOf(await run({ ...NORD, units }, {
+      model: model(temperature), sources: sourcesWith(async () => stations), nominatim: nominatimWithMock(async () => 'gl')
+    }));
+  const passedOver = (): unknown[][] => vi.mocked(logger.info).mock.calls.filter(([text]) => text.includes('passed over'));
+
+  it('is not shown: no section, one log line, and no place in it', async () => {
+    const text = await show([nord], -31);
+    expect(text).toContain('**Temperature:** -31°C');
+    expect(text).not.toContain('## Measured nearby');
+    expect(passedOver()).toEqual([
+      ['Measured station passed over: temperature far from the main answer', { service: 'DMI', differenceC: 29 }]
+    ]);
+    expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toMatch(/Nord|04312|81\.6|16\.6/);
+  });
+
+  it('the next station takes its place', async () => {
+    const text = await show([nord, next], -31);
+    expect(text).toContain('**Station:** Next');
+    expect(text).not.toContain('59.7');
+    expect(passedOver()).toHaveLength(1);
+  });
+
+  it('is compared in °C when the report is in °F', async () => {
+    // -23.8 °F is -31 °C; as °C it would be 36 from -59.7, and 6.7 from -30.5.
+    expect(await show([nord], -23.8, 'imperial')).not.toContain('## Measured nearby');
+    // -5 °F is -20.6 °C: 23 °C from -43.6 °C, although the numbers are 38.6 apart.
+    expect(await show([{ ...nord, temperatureC: -43.6 }], -5, 'imperial')).toContain('**Station:** Station Nord');
+  });
+
+  it('is compared unrounded: 25.3 °C is over the limit, although the report prints 25', async () => {
+    expect(await show([{ ...nord, temperatureC: -56 }], -30.7)).not.toContain('## Measured nearby');
+    expect(await show([{ ...nord, temperatureC: -56 }], -31.4)).toContain('**Station:** Station Nord');
+  });
+
+  it('is shown when the main answer has no temperature', async () => {
+    expect(await show([nord], null)).toContain('**Temperature:** -59.7°C');
+    expect(passedOver()).toEqual([]);
   });
 });
 

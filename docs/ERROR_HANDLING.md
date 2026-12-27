@@ -508,9 +508,10 @@ request to GeoSphere Austria that is still on its way when the section is left o
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
 within 25 km has a temperature at most 60 minutes old, when none of them stands within
-200 m of the point's elevation, or when the main report has no elevation. A missing
-section says nothing about the weather. When the main report itself fails, the error is
-the same as before and no reading is shown.
+200 m of the point's elevation, when the temperature of each one that does is more than
+25 °C from the one in the main report, or when the main report has no elevation. A
+missing section says nothing about the weather. When the main report itself fails, the
+error is the same as before and no reading is shown.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours; a failed answer is not cached, so the next call requests it again, until three

@@ -4,6 +4,7 @@ import type { MeasuredProvider, StationInfo, StationReading } from '../../src/ty
 import { calculateDistance } from '../../src/utils/distance.js';
 import {
   MEASURED_SECTION_WAIT_MS,
+  MEASURED_TEMPERATURE_DIFFERENCE_C,
   formatMeasuredSection,
   isCodeOfProvider,
   isCodeOutside,
@@ -365,6 +366,32 @@ describe('selectMeasuredReading', () => {
     expect(pick([hourly(NOW + 5 * MIN + 1)])).not.toHaveProperty('precipitation');
   });
 
+  describe('the temperature of the main answer', () => {
+    const near = station({ stationId: '1', name: 'NEAR', latitude: 47.01, temperatureC: -59.7 });
+    const far = station({ stationId: '2', name: 'FAR', latitude: 47.1, temperatureC: -30.2 });
+    const at = (readings: StationReading[], main: unknown): string | undefined =>
+      selectMeasuredReading(readings, 47.004722, 12.646389, 1352, NOW, main)?.name;
+
+    it('passes over a station more than 25 °C away, on either side, for the next one or none', () => {
+      expect(MEASURED_TEMPERATURE_DIFFERENCE_C).toBe(25);
+      expect(at([near, far], -31)).toBe('FAR');
+      expect(at([near], -31)).toBeUndefined();
+      expect(at([{ ...near, temperatureC: 30 }, far], -31)).toBe('FAR');
+    });
+
+    it('takes exactly 25 and not 25.1, and 20 °C of an inversion', () => {
+      expect(at([{ ...near, temperatureC: -35 }], -10)).toBe('NEAR');
+      expect(at([{ ...near, temperatureC: -35.1 }], -10)).toBeUndefined();
+      expect(at([{ ...near, temperatureC: 15 }], -10)).toBe('NEAR');
+      expect(at([{ ...near, temperatureC: 15.1 }], -10)).toBeUndefined();
+      expect(at([{ ...near, temperatureC: -40 }], -19.6)).toBe('NEAR');
+    });
+
+    it.each([undefined, null, Number.NaN, '-31', Number.POSITIVE_INFINITY])('a main temperature of %s switches the rule off', (main) => {
+      expect(at([near, far], main)).toBe('NEAR');
+    });
+  });
+
   it('changes nothing in its input', () => {
     const input = Object.freeze(station({ precipitation: { mm: 1, periodMinutes: 60, endMs: 0 } }));
     pick([input]);
@@ -402,9 +429,9 @@ describe('formatMeasuredSection', () => {
         '- **Temperature:** -1.6°C (29.1°F)',
         '- **Humidity:** 74%',
         '- **Wind:** 2 km/h from the ENE (10-minute average), gusting to 12 km/h',
-        '- **Precipitation, last 10 minutes:** 0.0 mm',
+        '- **Precipitation, 10 minutes to 3:00 AM:** 0.0 mm',
         '',
-        "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*",
+        "*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry there.*",
         '',
         '*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
       ].join('\n')
@@ -416,7 +443,7 @@ describe('formatMeasuredSection', () => {
     expect(out).toContain('- **Station:** KALS, 9.4 mi (15.2 km) away, elevation 4,436 ft (1,352 m)');
     expect(out).toContain('- **Temperature:** 29.1°F (-1.6°C)');
     expect(out).toContain('- **Wind:** 1 mph from the ENE (10-minute average), gusting to 7 mph');
-    expect(out).toContain('- **Precipitation, last 10 minutes:** 0.00 in (0.0 mm)');
+    expect(out).toContain('- **Precipitation, 10 minutes to 3:00 AM:** 0.00 in (0.0 mm)');
   });
 
   it('names FMI and DMI, and says that the values are raw for DMI only', () => {
@@ -448,12 +475,34 @@ describe('formatMeasuredSection', () => {
     expect(text('fmi', hourly, METRIC_24H, 'No/Zone', now)).toContain('- **Precipitation, hour to 23:00:** 1.2 mm');
   });
 
-  it('leaves out each value that the station did not give, and never words a 0 as dry', () => {
+  it('leaves out each value that the station did not give, and never words a 0 as no rain', () => {
     const lines = text('geosphere', station())
       .split('\n')
       .filter((line) => line.startsWith('- '));
     expect(lines).toHaveLength(3);
-    expect(text('geosphere', full)).not.toMatch(/no rain|dry/i);
+    expect(text('geosphere', full)).not.toMatch(/no rain|no precipitation/i);
+  });
+
+  it('says that a 0 is the amount at the station, and only when a 0 is printed', () => {
+    const clause = 'a precipitation of 0 at the station does not mean that it is dry there';
+    const amount = (mm: number, periodMinutes: 10 | 60): StationReading =>
+      station({ precipitation: { mm, periodMinutes, endMs: REPORT } });
+    for (const period of [10, 60] as const) {
+      for (const prefs of [METRIC_12H, IMPERIAL]) {
+        expect(text('dmi', amount(0, period), prefs)).toContain(`at your point: ${clause}.*`);
+        expect(text('dmi', amount(0.04, period), prefs)).toContain(clause);
+        // 0.1 mm stands in the line, in inches too.
+        expect(text('dmi', amount(0.1, period), prefs)).not.toContain(clause);
+      }
+    }
+    expect(text('dmi', station())).not.toContain(clause);
+    expect(text('dmi', station())).toContain('It can differ from conditions at your point.*');
+  });
+
+  it('names the end of the 10 minutes when the reading is old', () => {
+    const out = text('geosphere', full, METRIC_24H, 'Europe/Vienna', REPORT + 59 * MIN);
+    expect(out).toContain('(59 minutes ago)');
+    expect(out).toContain('- **Precipitation, 10 minutes to 03:00:** 0.0 mm');
   });
 
   it('keeps the name on its line, whatever it holds (G203)', () => {

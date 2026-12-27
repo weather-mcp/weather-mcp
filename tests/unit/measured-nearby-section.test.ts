@@ -199,6 +199,15 @@ describe('the clock at the append site (G385)', () => {
     expect(text(inHand, Date.now())).toBe('');
   });
 
+  it('the second choice keeps the rule about the temperature', async () => {
+    const faulty = { ...KALS, stationId: '1', name: 'FAULTY', latitude: 47.03, temperatureC: -40, observedAtMs: TWO + 10 * MINUTE };
+    vi.setSystemTime(TWO + 15 * MINUTE);
+    const finish = startMeasuredNearby(sourcesWith(async () => [KALS, faulty]), country('at').service, 47.04, 12.84, undefined);
+    const inHand = await finish?.(1288, 0);
+    expect(text(inHand, TWO + 60 * MINUTE)).toContain('KALS');
+    expect(text(inHand, TWO + 61 * MINUTE)).toBe('');
+  });
+
   it('a fresher station takes its place, from the same readings', async () => {
     const lienz = { ...KALS, stationId: '11204', name: 'LIENZ', latitude: 46.9, observedAtMs: TWO + 10 * MINUTE };
     const sources = sourcesWith(async () => [KALS, lienz]);

@@ -298,14 +298,17 @@ export async function handleGetCurrentConditions(
     : undefined;
 
   // The measured Nordic and Austrian readings start here on the same terms, but only where
-  // Open-Meteo can answer: the choice of a station needs the elevation in its answer. A METAR
+  // Open-Meteo can answer: the choice of a station needs the elevation in its answer, and
+  // compares the station's temperature with the one there. A METAR
   // report has none, and `noaa` has no coverage there, so neither sends a request.
   const finishMeasured = measuredSources && requestedSource !== 'metar' && requestedSource !== 'noaa'
     ? startMeasuredNearby(measuredSources, nominatimService, latitude, longitude, resolved.country_code)
     : undefined;
   let elevationM: unknown;
-  const onElevation = (value: unknown): void => {
-    elevationM = value;
+  let mainTemperatureC: number | undefined;
+  const onMainAnswer: OnMainAnswer = (elevation, temperatureC) => {
+    elevationM = elevation;
+    mainTemperatureC = temperatureC;
   };
 
   let output: string;
@@ -390,7 +393,7 @@ export async function handleGetCurrentConditions(
             acisService,
             droughtPromise,
             resolved.country_code,
-            onElevation
+            onMainAnswer
           ),
           productFailure ? NOAA_CURRENT_FAILURE_NOTE : NOAA_FALLBACK_NOTE
         );
@@ -407,7 +410,7 @@ export async function handleGetCurrentConditions(
         acisService,
         droughtPromise,
         resolved.country_code,
-        onElevation
+        onMainAnswer
       );
     }
   } catch (error) {
@@ -422,7 +425,7 @@ export async function handleGetCurrentConditions(
 
   // The wait for the measured reading starts with the main answer, and not after the
   // sections below, which have waits of their own. It never rejects.
-  const measuredPromise = finishMeasured?.(elevationM);
+  const measuredPromise = finishMeasured?.(elevationM, mainTemperatureC);
 
   // The flag check gated the fetch at the start (before any await), so an
   // absent flag adds no latency to the no-op path. The banner is prepended
@@ -1576,6 +1579,11 @@ function prefsTempToFahrenheit(value: number, prefs: UnitPreferences): number {
   return prefs.temperature === 'C' ? celsiusToFahrenheit(value) : value;
 }
 
+/** A temperature in the caller's preferred unit as °C, unrounded. */
+function prefsTempToCelsius(value: number, prefs: UnitPreferences): number {
+  return prefs.temperature === 'C' ? value : fahrenheitToCelsius(value);
+}
+
 /** Normalize a wind speed from the caller's preferred unit to fixed mph (D4). */
 function prefsWindToMph(value: number, prefs: UnitPreferences): number {
   switch (prefs.windSpeed) {
@@ -1732,6 +1740,9 @@ function formatOpenMeteoTime(
   return formatInTimezoneWithZone(sameClock ? pinned : time, zone, 'medium', timeFormat);
 }
 
+/** Called once with the elevation of the answer, unchecked, and its unrounded temperature in °C. */
+type OnMainAnswer = (elevationM: unknown, temperatureC: number | undefined) => void;
+
 /**
  * Format current conditions from Open-Meteo model data (non-US locations).
  *
@@ -1751,8 +1762,7 @@ async function formatOpenMeteoCurrentConditions(
   acisService?: AcisService,
   droughtLine?: Promise<string>,
   countryCode?: string,
-  /** Called once with the elevation of the answer, unchecked. */
-  onElevation?: (elevationM: unknown) => void
+  onMainAnswer?: OnMainAnswer
 ): Promise<string> {
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -1764,9 +1774,13 @@ async function formatOpenMeteoCurrentConditions(
     prefs,
     includeFireWeather
   );
-  onElevation?.(response.elevation);
   // getCurrentConditions rejects responses without a `current` block.
   const current = response.current!;
+  // Open-Meteo answers in the caller's unit, so the temperature goes back to °C, unrounded.
+  onMainAnswer?.(
+    response.elevation,
+    current.temperature_2m == null ? undefined : prefsTempToCelsius(current.temperature_2m, prefs)
+  );
   // The clock of the place, also when this Node does not know the zone name.
   const timezone = clockZoneOfAnswer(response.timezone, response.utc_offset_seconds, latitude, longitude, Date.now());
 

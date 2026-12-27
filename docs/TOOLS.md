@@ -3446,9 +3446,9 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Temperature:** -0.8°C (30.6°F)
 - **Humidity:** 74%
 - **Wind:** 3 km/h from the ENE (10-minute average), gusting to 11 km/h
-- **Precipitation, last 10 minutes:** 0.0 mm
+- **Precipitation, 10 minutes to 05:30:** 0.0 mm
 
-*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point.*
+*One station's automatic reading, separate from the main report above. The values are raw and not checked. It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry there.*
 
 *Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*
 ```
@@ -3462,17 +3462,23 @@ section and no request. For example, for Heiligenblut in Austria with
   project's own. In the example, a nearer station stands on a summit at 3,109 m and
   is not used, because the village lies at about 1,300 m. On a high summit there is
   often no section at all.
+- **A temperature that does not fit.** A station whose temperature is more than 25 °C
+  away from the temperature in the main report is not used, because that is most
+  likely a broken sensor. The next station that passes every rule takes its place, or
+  there is no section. The limit is this project's own. It is wide on purpose: in a
+  winter valley the true temperature can be far below the model's.
 - **Age.** The stations report every 10 minutes, a few only once an hour. A reading
   more than 60 minutes old is not shown. The server keeps each answer for 10
   minutes, and works out the age again on every call.
 - **Wind** is a 10-minute average, and an average that rounds to 0 reads `calm`. The
   gust is shown only when it is above the average.
-- **Precipitation** has its period in the label. In Austria it is the last 10
-  minutes. In the other four places it is a full hour, and the line names the time
-  at which that hour ended, for example `Precipitation, hour to 06:00`. That time can
-  be earlier than the time of the temperature. An hour that ended more than 60
+- **Precipitation** has its period in the label, with the time at which the period
+  ended. In Austria it is 10 minutes, and that time is the time of the reading. In the
+  other four places it is a full hour, for example `Precipitation, hour to 06:00`, and
+  that time can be earlier than the time of the temperature. An hour that ended more than 60
   minutes ago is not shown. A missing line does not mean that it was dry, and
-  `0.0 mm` does not mean that no rain or snow falls at your point.
+  `0.0 mm` does not mean that no rain or snow falls at your point. When the amount is
+  0, the note below the lines says so.
 - **Raw values.** DMI and GeoSphere Austria say that these values are not checked,
   and the section says so too. A value outside a plausible range is left out. When
   a station's newest temperature is outside it, the station is not used.

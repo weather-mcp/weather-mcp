@@ -15,6 +15,9 @@
  * - A station counts only within 200 m of the point's elevation: in the Alps the nearest one can be a
  *   summit 1,800 m higher. With no elevation for the point, no station is chosen. The limit is this
  *   project's own.
+ * - A station whose temperature is far from the one in the main answer is not used: the values are raw, and a
+ *   broken sensor inside the plausible range would stand there under an official name. The limit is this
+ *   project's own.
  * - An hourly amount of precipitation has its own age. A too old one is left out here, not in the
  *   formatter.
  * - Age, distance and choice are made for each call and never cached.
@@ -23,6 +26,7 @@
 import { DateTime } from 'luxon';
 import type { UnitPreferences } from '../config/units.js';
 import type { MeasuredProvider, StationInfo, StationPrecipitation, StationReading } from '../types/measuredStation.js';
+import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
 import {
   distanceText,
@@ -53,6 +57,14 @@ export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
 export const MEASURED_FUTURE_SKEW_MS = 5 * MINUTE_MS;
 /** Largest difference between the station's height and the point's, in metres (inclusive, project limit). */
 export const MEASURED_ELEVATION_DIFFERENCE_M = 200;
+/**
+ * Largest difference between the station's temperature and the one in the main answer, in °C (inclusive, project
+ * limit, no rule of any provider). On 2026-12-27 Station Nord sent -59.7 °C, 0.3 km from a point with -31 °C in
+ * the model and with the same pressure: most likely a sensor fault, and inside the plausible range. The largest
+ * honest difference seen that day was 4.1 °C. 20 °C would be too tight: in a strong valley inversion in Lapland a
+ * true reading can be some 20 °C below a model.
+ */
+export const MEASURED_TEMPERATURE_DIFFERENCE_C = 25;
 /** A station whose own position is farther than this from its listed one has moved: its height is not trusted. */
 export const MEASURED_SITE_TOLERANCE_KM = 1;
 /** The one wait for the whole section, in milliseconds. */
@@ -283,27 +295,34 @@ function isShown(amount: StationPrecipitation, nowMs: number): boolean {
 /**
  * The reading to show, or `null`: the nearest station within `MEASURED_RADIUS_KM` of the true point whose
  * reading is at most `MEASURED_MAX_AGE_MS` old and whose height is within
- * `MEASURED_ELEVATION_DIFFERENCE_M` of `elevationM`, the point's elevation from the main answer. Ties
+ * `MEASURED_ELEVATION_DIFFERENCE_M` of `elevationM`, the point's elevation from the main answer. A station
+ * whose temperature is more than `MEASURED_TEMPERATURE_DIFFERENCE_C` from the main answer's is passed over. Ties
  * break by name, then number, so the input order changes nothing. A missing humidity, wind or amount
  * never brings in a second station.
  *
  * @param elevationM Untrusted: anything that is not a finite number gives `null`.
+ * @param mainTemperatureC The unrounded temperature of the main answer in °C, whatever unit it is shown in.
+ *   Untrusted: anything that is not a finite number switches that one rule off.
  */
 export function selectMeasuredReading(
   readings: readonly StationReading[],
   latitude: number,
   longitude: number,
   elevationM: unknown,
-  nowMs: number
+  nowMs: number,
+  mainTemperatureC?: unknown
 ): MeasuredReading | null {
   if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) return null;
   if (!Number.isFinite(nowMs) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const modelC =
+    typeof mainTemperatureC === 'number' && Number.isFinite(mainTemperatureC) ? mainTemperatureC : undefined;
 
   let best: { reading: StationReading; distanceKm: number } | undefined;
   for (const reading of readings) {
     // Written so that a NaN fails every one of them.
     if (!isCurrent(reading.observedAtMs, nowMs)) continue;
     if (valueInRange(reading.temperatureC, MEASURED_RANGES.temperature) === undefined) continue;
+    if (modelC !== undefined && Math.abs(reading.temperatureC - modelC) > MEASURED_TEMPERATURE_DIFFERENCE_C) continue;
     const height = valueInRange(reading.elevationM, MEASURED_ELEVATION_RANGE_M);
     if (height === undefined || Math.abs(height - elevationM) > MEASURED_ELEVATION_DIFFERENCE_M) continue;
     const distanceKm = calculateDistance(latitude, longitude, reading.latitude, reading.longitude);
@@ -341,16 +360,16 @@ function clockText(instantMs: number, prefs: UnitPreferences, timezone: string):
 }
 
 function precipitationLabel(amount: StationPrecipitation, prefs: UnitPreferences, timezone: string): string {
-  return amount.periodMinutes === 10
-    ? 'Precipitation, last 10 minutes'
-    : `Precipitation, hour to ${clockText(amount.endMs, prefs, timezone)}`;
+  // The end of the period, never "last": the reading itself can be an hour old.
+  const period = amount.periodMinutes === 10 ? '10 minutes' : 'hour';
+  return `Precipitation, ${period} to ${clockText(amount.endMs, prefs, timezone)}`;
 }
 
 /**
  * The section text, with no blank line at either end. Every line is a list item (G233), and the station
  * name goes through `singleLineText` after a server-owned label (G203). A value that the station did not
  * give, or that failed its range, gets no line. An amount of 0 prints as a number and is never worded as
- * "no rain".
+ * "no rain"; the note then says that this is the station's amount.
  *
  * @param timezone The point's IANA zone; an unknown one falls back to UTC.
  */
@@ -377,10 +396,13 @@ export function formatMeasuredSection(
     lines.push(`- **${label}:** ${precipitationText(reading.precipitation.mm, prefs)}`);
   }
   const raw = facts.rawValues ? ' The values are raw and not checked.' : '';
+  // By the printed millimetres, which stand in the line in every unit setting.
+  const isZero = reading.precipitation !== undefined && displayValue(reading.precipitation.mm, 1) === 0;
+  const zero = isZero ? ': a precipitation of 0 at the station does not mean that it is dry there' : '';
   return [
     `## Measured nearby (${facts.name})`,
     lines.join('\n'),
-    `*One station's automatic reading, separate from the main report above.${raw} It can differ from conditions at your point.*`,
+    `*One station's automatic reading, separate from the main report above.${raw} It can differ from conditions at your point${zero}.*`,
     `*Source: ${facts.credit}, ${LICENCE}. This server chose the station and converted the units.*`
   ].join('\n\n');
 }

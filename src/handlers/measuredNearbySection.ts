@@ -10,7 +10,7 @@
  *
  * **Three steps, because the choice needs the elevation of the main answer and the text has a clock** (G385):
  * - `startMeasuredNearby` starts the read beside the main request.
- * - The function that it returns takes the elevation when the main answer is there, and ends with the readings
+ * - The function that it returns takes the elevation and temperature when the main answer is there, and ends with the readings
  *   in hand. The wait starts there, so a slow main answer does not use it up.
  * - `measuredNearbyText` runs after the handler's last wait. It chooses again from the same readings against
  *   the handler's own clock, so a reading that passed its age limit meanwhile is never printed, and a fresher
@@ -22,7 +22,8 @@
  * 2. A supplied country code outside the provider's own set, in any casing: the same. An empty or missing code
  *    goes on.
  * 3. A finite elevation. Without one, no station can be compared, so nothing is waited for.
- * 4. `selectMeasuredReading` against `Date.now()` read after the answer. Nothing to show: no country lookup.
+ * 4. `selectMeasuredReading` against `Date.now()` read after the answer. Nothing to show: no country lookup. A
+ *    station that would be shown but for its temperature, far from the main answer's, gives one info line.
  * 5. The country is one of the provider's: a positive test, never "not another one". A supplied code
  *    short-circuits the lookup and step 1 already passed, so the code always carries the geography (G99). The
  *    resolver logs a failed lookup itself (G244). No lookup starts once the wait is over (G293).
@@ -62,6 +63,8 @@ export interface MeasuredInHand {
   latitude: number;
   longitude: number;
   elevationM: number;
+  /** The temperature of the main answer in °C, unrounded and unchecked. */
+  mainTemperatureC: unknown;
 }
 
 /** The `service` log field, as the services write it. */
@@ -74,6 +77,15 @@ const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = { fmi: 'FMI', dm
  */
 function timezoneOf(provider: MeasuredProvider, latitude: number, longitude: number): string {
   return provider === 'fmi' ? 'Europe/Helsinki' : guessTimezoneFromCoords(latitude, longitude);
+}
+
+/** One line when the temperature rule changed the choice. No station and no place, only how far apart they are. */
+function logPassedOver(provider: MeasuredProvider, nearestC: number, mainTemperatureC: unknown): void {
+  if (typeof mainTemperatureC !== 'number') return;
+  logger.info('Measured station passed over: temperature far from the main answer', {
+    service: LOG_SERVICE[provider],
+    differenceC: Math.round(Math.abs(nearestC - mainTemperatureC))
+  });
 }
 
 function warnOmitted(provider: MeasuredProvider, error: unknown): void {
@@ -92,7 +104,8 @@ function warnOmitted(provider: MeasuredProvider, error: unknown): void {
  *
  * @param resolvedCountryCode The place's country code when the resolver already knows it (saved or geocoded
  *   location), in any casing.
- * @returns A function to call once, when the main answer is there, with its elevation.
+ * @returns A function to call once, when the main answer is there, with its elevation and its unrounded temperature
+ *   in °C. Without a temperature the rule about it does not apply.
  */
 export function startMeasuredNearby(
   sources: MeasuredSources,
@@ -100,7 +113,7 @@ export function startMeasuredNearby(
   latitude: number,
   longitude: number,
   resolvedCountryCode: string | undefined
-): ((elevationM: unknown) => Promise<MeasuredInHand | null>) | undefined {
+): ((elevationM: unknown, mainTemperatureC?: unknown) => Promise<MeasuredInHand | null>) | undefined {
   // 1. Box pre-gate: routing only, never a rendered claim (G53).
   const provider = measuredProviderAt(latitude, longitude);
   // 2. A known country outside the provider's set sends nothing.
@@ -113,7 +126,7 @@ export function startMeasuredNearby(
   // A main request that fails abandons this one, so its rejection is handled from the start.
   pending.catch(() => undefined);
 
-  return async (elevationM) => {
+  return async (elevationM, mainTemperatureC) => {
     // 3. No elevation, no choice.
     if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
       isOver = () => true;
@@ -128,12 +141,18 @@ export function startMeasuredNearby(
         isOver = () => state.isOver();
         const readings = await pending;
         // 4. Against the clock as it is now, after the answer. None: no country lookup.
-        if (selectMeasuredReading(readings, latitude, longitude, elevationM, Date.now()) === null) return '';
+        const nowMs = Date.now();
+        const chosen = selectMeasuredReading(readings, latitude, longitude, elevationM, nowMs, mainTemperatureC);
         if (state.isOver()) return '';
+        const nearest = selectMeasuredReading(readings, latitude, longitude, elevationM, nowMs);
+        if (nearest !== null && nearest.stationId !== chosen?.stationId) {
+          logPassedOver(provider, nearest.temperatureC, mainTemperatureC);
+        }
+        if (chosen === null) return '';
         // 5. The country, a positive test. The resolver warns on a failed lookup itself.
         const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
         if (!isCodeOfProvider(countryCode, provider)) return '';
-        inHand = { provider, readings, latitude, longitude, elevationM };
+        inHand = { provider, readings, latitude, longitude, elevationM, mainTemperatureC };
         return 'in hand';
       },
       (error) => warnOmitted(provider, error),
@@ -151,9 +170,9 @@ export function startMeasuredNearby(
  */
 export function measuredNearbyText(inHand: MeasuredInHand | null, prefs: UnitPreferences, nowMs: number): string {
   if (inHand === null) return '';
-  const { provider, readings, latitude, longitude, elevationM } = inHand;
+  const { provider, readings, latitude, longitude, elevationM, mainTemperatureC } = inHand;
   try {
-    const reading = selectMeasuredReading(readings, latitude, longitude, elevationM, nowMs);
+    const reading = selectMeasuredReading(readings, latitude, longitude, elevationM, nowMs, mainTemperatureC);
     if (reading === null) return '';
     return formatMeasuredSection(provider, reading, prefs, timezoneOf(provider, latitude, longitude));
   } catch (error) {
