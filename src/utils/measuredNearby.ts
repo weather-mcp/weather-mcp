@@ -53,6 +53,12 @@ export const MEASURED_RADIUS_KM = 25;
 export const MEASURED_REQUEST_RADIUS_KM = 26;
 /** Six missed 10-minute reports: exactly 60 min is shown, 1 ms more is not. Hourly amounts share the limit. */
 export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
+/**
+ * The age limit of a provider that publishes slowly, the limit of the Canadian section. SMHI's hourly value is
+ * already 23 to 83 min old when SMHI serves it (measured over one full hour on 2026-12-27), and this server's cache
+ * adds up to 10. With 60 min the section would come and go within each hour with no reason in the weather.
+ */
+export const MEASURED_SLOW_MAX_AGE_MS = 90 * MINUTE_MS;
 /** A stamp this far ahead of the clock reads as just now; one millisecond more is not a reading. */
 export const MEASURED_FUTURE_SKEW_MS = 5 * MINUTE_MS;
 /** Largest difference between the station's height and the point's, in metres (inclusive, project limit). */
@@ -92,9 +98,13 @@ interface ProviderFacts {
   readonly name: string;
   /** The name in the credit line. */
   readonly credit: string;
-  /** Whether the provider says that its values are unchecked. FMI says nothing on the pages read. */
-  readonly rawValues: boolean;
+  /** The oldest reading shown, in milliseconds (inclusive). An hourly amount has the same limit. */
+  readonly maxAgeMs: number;
+  /** What the provider says about the check of its values: a sentence with a space before it, or nothing. */
+  readonly checkNote: string;
 }
+
+const RAW_VALUES = ' The values are raw and not checked.';
 
 const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
   fmi: {
@@ -103,7 +113,9 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     countryCodes: new Set(['fi', 'ax']),
     name: 'Finnish Meteorological Institute',
     credit: 'Finnish Meteorological Institute',
-    rawValues: false
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    // FMI says nothing on the pages read.
+    checkNote: ''
   },
   dmi: {
     boxes: [
@@ -114,14 +126,16 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     countryCodes: new Set(['dk', 'gl', 'fo']),
     name: 'Danish Meteorological Institute',
     credit: 'Danish Meteorological Institute (DMI)',
-    rawValues: true
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: RAW_VALUES
   },
   geosphere: {
     boxes: [{ minLat: 46.3, maxLat: 49.1, minLon: 9.4, maxLon: 17.3 }],
     countryCodes: new Set(['at']),
     name: 'GeoSphere Austria',
     credit: 'GeoSphere Austria',
-    rawValues: true
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: RAW_VALUES
   }
 };
 
@@ -152,6 +166,11 @@ export function isCodeOfProvider(code: unknown, provider: MeasuredProvider): boo
  */
 export function isCodeOutside(code: unknown, provider: MeasuredProvider): boolean {
   return typeof code === 'string' && code !== '' && !isCodeOfProvider(code, provider);
+}
+
+/** The oldest reading of a provider that is shown, in milliseconds. */
+export function measuredMaxAgeMs(provider: MeasuredProvider): number {
+  return PROVIDERS[provider].maxAgeMs;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,9 +295,9 @@ export interface MeasuredReading extends StationReading {
   ageMinutes: number;
 }
 
-function isCurrent(instantMs: number, nowMs: number): boolean {
+function isCurrent(instantMs: number, nowMs: number, maxAgeMs: number): boolean {
   const elapsedMs = nowMs - instantMs;
-  return elapsedMs <= MEASURED_MAX_AGE_MS && -elapsedMs <= MEASURED_FUTURE_SKEW_MS;
+  return elapsedMs <= maxAgeMs && -elapsedMs <= MEASURED_FUTURE_SKEW_MS;
 }
 
 function compareText(a: string, b: string): number {
@@ -288,13 +307,13 @@ function compareText(a: string, b: string): number {
 }
 
 /** An hourly amount has its own end; a 10-minute one belongs to the row of the temperature. */
-function isShown(amount: StationPrecipitation, nowMs: number): boolean {
-  return amount.periodMinutes === 10 || isCurrent(amount.endMs, nowMs);
+function isShown(amount: StationPrecipitation, nowMs: number, maxAgeMs: number): boolean {
+  return amount.periodMinutes === 10 || isCurrent(amount.endMs, nowMs, maxAgeMs);
 }
 
 /**
  * The reading to show, or `null`: the nearest station within `MEASURED_RADIUS_KM` of the true point whose
- * reading is at most `MEASURED_MAX_AGE_MS` old and whose height is within
+ * reading is at most `maxAgeMs` old and whose height is within
  * `MEASURED_ELEVATION_DIFFERENCE_M` of `elevationM`, the point's elevation from the main answer. A station
  * whose temperature is more than `MEASURED_TEMPERATURE_DIFFERENCE_C` from the main answer's is passed over. Ties
  * break by name, then number, so the input order changes nothing. A missing humidity, wind or amount
@@ -303,6 +322,7 @@ function isShown(amount: StationPrecipitation, nowMs: number): boolean {
  * @param elevationM Untrusted: anything that is not a finite number gives `null`.
  * @param mainTemperatureC The unrounded temperature of the main answer in °C, whatever unit it is shown in.
  *   Untrusted: anything that is not a finite number switches that one rule off.
+ * @param maxAgeMs The provider's own limit, `measuredMaxAgeMs`.
  */
 export function selectMeasuredReading(
   readings: readonly StationReading[],
@@ -310,7 +330,8 @@ export function selectMeasuredReading(
   longitude: number,
   elevationM: unknown,
   nowMs: number,
-  mainTemperatureC?: unknown
+  mainTemperatureC?: unknown,
+  maxAgeMs: number = MEASURED_MAX_AGE_MS
 ): MeasuredReading | null {
   if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) return null;
   if (!Number.isFinite(nowMs) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
@@ -320,7 +341,7 @@ export function selectMeasuredReading(
   let best: { reading: StationReading; distanceKm: number } | undefined;
   for (const reading of readings) {
     // Written so that a NaN fails every one of them.
-    if (!isCurrent(reading.observedAtMs, nowMs)) continue;
+    if (!isCurrent(reading.observedAtMs, nowMs, maxAgeMs)) continue;
     if (valueInRange(reading.temperatureC, MEASURED_RANGES.temperature) === undefined) continue;
     if (modelC !== undefined && Math.abs(reading.temperatureC - modelC) > MEASURED_TEMPERATURE_DIFFERENCE_C) continue;
     const height = valueInRange(reading.elevationM, MEASURED_ELEVATION_RANGE_M);
@@ -342,7 +363,7 @@ export function selectMeasuredReading(
   const { precipitation, ...rest } = best.reading;
   return {
     ...rest,
-    ...(precipitation !== undefined && isShown(precipitation, nowMs) ? { precipitation } : {}),
+    ...(precipitation !== undefined && isShown(precipitation, nowMs, maxAgeMs) ? { precipitation } : {}),
     distanceKm: best.distanceKm,
     ageMinutes: Math.max(0, Math.floor((nowMs - best.reading.observedAtMs) / MINUTE_MS))
   };
@@ -395,14 +416,13 @@ export function formatMeasuredSection(
     const label = precipitationLabel(reading.precipitation, prefs, timezone);
     lines.push(`- **${label}:** ${precipitationText(reading.precipitation.mm, prefs)}`);
   }
-  const raw = facts.rawValues ? ' The values are raw and not checked.' : '';
   // By the printed millimetres, which stand in the line in every unit setting.
   const isZero = reading.precipitation !== undefined && displayValue(reading.precipitation.mm, 1) === 0;
   const zero = isZero ? ': a precipitation of 0 at the station does not mean that it is dry at your point' : '';
   return [
     `## Measured nearby (${facts.name})`,
     lines.join('\n'),
-    `*One station's automatic reading, separate from the main report above.${raw} It can differ from conditions at your point${zero}.*`,
+    `*One station's automatic reading, separate from the main report above.${facts.checkNote} It can differ from conditions at your point${zero}.*`,
     `*Source: ${facts.credit}, ${LICENCE}. This server chose the station and converted the units.*`
   ].join('\n\n');
 }

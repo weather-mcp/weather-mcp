@@ -29,6 +29,8 @@ export interface MeasuredReadConfig<T> {
   maxBytes: number;
   /** The `Accept` header. Default `application/json`. */
   accept?: string;
+  /** Set for a body that is not UTF-8 text or JSON. */
+  responseType?: 'arraybuffer';
   /** Set for a source that limits its requests. */
   repeatOnReset?: false;
   unusableMessage: string;
@@ -44,6 +46,7 @@ export function createMeasuredReader<T>(config: MeasuredReadConfig<T>): GarnishJ
     timeoutMs: config.timeoutMs,
     maxBytes: config.maxBytes,
     ...(config.accept === undefined ? {} : { accept: config.accept }),
+    ...(config.responseType === undefined ? {} : { responseType: config.responseType }),
     ...(config.repeatOnReset === false ? { repeatOnReset: false } : {}),
     messages: {
       tooLarge: `${label} response too large`,

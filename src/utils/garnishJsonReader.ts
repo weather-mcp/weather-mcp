@@ -58,6 +58,8 @@ export interface GarnishJsonReaderConfig<T> {
   maxBytes: number;
   /** The `Accept` header. Default `application/json`. */
   accept?: string;
+  /** Set for a body that is not UTF-8 text or JSON: the parser then gets bytes, a zero-length `Buffer` for an empty body. */
+  responseType?: 'arraybuffer';
   /** Set for a source that limits its requests: the HTTP seam then never sends one of them twice. */
   repeatOnReset?: false;
   /** Passed to `mapRequestFailure` unchanged. */
@@ -172,7 +174,10 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
 
     let response: AxiosResponse<unknown>;
     try {
-      response = await client.get<unknown>(`${config.baseUrl}${path}`, { params });
+      response = await client.get<unknown>(`${config.baseUrl}${path}`, {
+        params,
+        ...(config.responseType === undefined ? {} : { responseType: config.responseType })
+      });
     } catch (error) {
       settle(operation, permit, classifySourceFailure(error, Date.now()));
       failRequest(operation, error);

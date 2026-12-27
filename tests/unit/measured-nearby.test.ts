@@ -5,6 +5,7 @@ import { calculateDistance } from '../../src/utils/distance.js';
 import {
   MEASURED_SECTION_WAIT_MS,
   MEASURED_SITE_TOLERANCE_KM,
+  MEASURED_SLOW_MAX_AGE_MS,
   MEASURED_TEMPERATURE_DIFFERENCE_C,
   formatMeasuredSection,
   isCodeOfProvider,
@@ -13,6 +14,7 @@ import {
   isSameSite,
   joinStations,
   measuredBox,
+  measuredMaxAgeMs,
   measuredPoint,
   measuredProviderAt,
   selectMeasuredReading,
@@ -325,6 +327,30 @@ describe('selectMeasuredReading', () => {
     expect(pick([KALS], undefined, undefined, REPORT - 5 * MIN)?.ageMinutes).toBe(0);
     expect(pick([KALS], undefined, undefined, REPORT - 5 * MIN - 1)).toBeNull();
     expect(pick([station({ observedAtMs: Number.NaN })])).toBeNull();
+  });
+
+  it('takes a longer age only when it is given: 75 minutes, 90 and 1 ms more', () => {
+    const at = (ageMs: number, maxAgeMs?: number): number | undefined =>
+      selectMeasuredReading([KALS], 47.004722, 12.646389, 1352, REPORT + ageMs, undefined, maxAgeMs)?.ageMinutes;
+    expect(MEASURED_SLOW_MAX_AGE_MS).toBe(5_400_000);
+    expect(at(75 * MIN)).toBeUndefined();
+    expect(at(75 * MIN, 90 * MIN)).toBe(75);
+    expect(at(90 * MIN, 90 * MIN)).toBe(90);
+    expect(at(90 * MIN + 1, 90 * MIN)).toBeUndefined();
+    expect(at(-5 * MIN - 1, 90 * MIN)).toBeUndefined();
+  });
+
+  it('gives an hourly amount the same limit as its row', () => {
+    const hourly = station({ precipitation: { mm: 1, periodMinutes: 60, endMs: REPORT } });
+    const at = (ageMs: number, maxAgeMs?: number): MeasuredReading | null =>
+      selectMeasuredReading([{ ...hourly, observedAtMs: REPORT + ageMs }], 47.004722, 12.646389, 1352, REPORT + ageMs, undefined, maxAgeMs);
+    expect(at(75 * MIN)).not.toHaveProperty('precipitation');
+    expect(at(75 * MIN, 90 * MIN)).toHaveProperty('precipitation');
+    expect(at(90 * MIN + 1, 90 * MIN)).not.toHaveProperty('precipitation');
+  });
+
+  it.each(['fmi', 'dmi', 'geosphere'] as const)('%s keeps its 60 minutes', (provider) => {
+    expect(measuredMaxAgeMs(provider)).toBe(3_600_000);
   });
 
   it('takes the nearest whatever the order, and one that cannot be shown hides none that can', () => {

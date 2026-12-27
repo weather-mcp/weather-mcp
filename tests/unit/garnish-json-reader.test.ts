@@ -142,6 +142,21 @@ describe('createGarnishJsonReader', () => {
       expect((mockCreate.mock.calls[0]?.[0] as { repeatOnReset?: boolean }).repeatOnReset).toBe(false);
     });
 
+    it('responseType reaches the request when it is set, and an empty body then reaches the parser as bytes (G111)', async () => {
+      const parse = vi.fn(() => PARSED);
+      const reader = createGarnishJsonReader(makeConfig(cache, { responseType: 'arraybuffer', parse }));
+      mockGet.mockResolvedValue({ data: Buffer.alloc(0), status: 200 });
+      expect(await reader.read(OP, PATH, { a: 1 })).toBe(PARSED);
+      expect(mockGet.mock.calls).toStrictEqual([[`${BASE}${PATH}`, { params: { a: 1 }, responseType: 'arraybuffer' }]]);
+      expect(parse).toHaveBeenCalledWith(Buffer.alloc(0));
+    });
+
+    it('without it the request has no such key', async () => {
+      mockGet.mockResolvedValue({ data: BODY, status: 200 });
+      await createGarnishJsonReader(makeConfig(cache)).read(OP, PATH, {});
+      expect(mockGet.mock.calls[0]?.[1]).toStrictEqual({ params: {} });
+    });
+
     it('GETs baseUrl + path with params only', async () => {
       mockGet.mockResolvedValue({ data: BODY, status: 200 });
       await build().get();
