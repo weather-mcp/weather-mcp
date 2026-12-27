@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **What NOAA expects of the drought at a place in the US, with no key.** With `include_fire_weather`, `get_current_conditions` said how much of the county is in drought, and not what comes next. Below that line it now adds what the two drought outlook maps of NOAA's Climate Prediction Center say at the point, for one month and for about three months, each with its own issue date. For example: `Forecast for December 2026: drought unchanged (issued 2026-11-30). Forecast through 2027-03-31: drought improves (issued 2026-12-17).` The words are those of NOAA's map: "improves" means that some drought remains, "removed" that NOAA expects it to end. The line appears on every source, for the 50 states and Puerto Rico, when at least one of the maps has a drought word at the point. A map that has a gap there, cannot be read, is slow or is too old is "not available here", never "No drought". The line is left out without a message after a failure or after 6 seconds, so no line says nothing about drought. The description of `include_fire_weather` now names the drought lines, so that an assistant can find them. `get_weather_summary` does not change.
 
+### Fixed
+
+- **US rivers: a past crest no longer shows a height of -1 ft or a flow of -1 cfs.** NOAA writes these numbers where nothing was recorded. A crest with no height on record now shows its flow alone (`2025: 9100 cfs`, before `2025: -1.00 ft (9100 cfs)`), and one with no flow shows its height alone. Seen at eight gauges in western Washington. No crest is left out.
+- **US rivers: flood stages have the decimals that NOAA publishes.** The major flood stage of the Jordan River at 90th South in Utah is 7.45 ft and was printed as 7.5 ft. The flood marks were already compared with NOAA's own number.
+- **Alerts: two clearer texts in `get_alerts` and `get_weather_summary`.** The group of warnings drawn beside your point has a shorter heading, `Drawn beside your point`; the line above it and the note on each warning still say that it is within 5 km and not over it. A US alert that comes with no type has the title `Weather alert (type not given)`, where it had four asterisks. The same warnings are listed as before.
+
 ## [1.124.0] - 2026-12-27
 
 ### Added
