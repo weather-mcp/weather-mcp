@@ -15,6 +15,7 @@ Weather MCP Server.
 - **[../README.md](../README.md)** - Main project README with installation and usage instructions
 - **[../examples/](../examples/README.md)** - Realistic sessions: prompt → assistant answer → verbatim server output (regenerable via `npm run examples`)
 - **[CLIENT_SETUP.md](./CLIENT_SETUP.md)** - Setup guides for 8 different MCP clients
+- **[INTEGRATIONS.md](./INTEGRATIONS.md)** - Using the server from Home Assistant, n8n and LangChain
 - **[CONFIGURATION.md](./CONFIGURATION.md)** - Every setting, the tool presets, units and optional keys
 - **[REMOTE_HOSTING.md](./REMOTE_HOSTING.md)** - Running `weather-mcp-http` (Streamable HTTP behind OAuth) for remote clients
 

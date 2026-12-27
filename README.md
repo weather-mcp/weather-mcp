@@ -310,6 +310,7 @@ To report a vulnerability, see [SECURITY.md](./SECURITY.md).
 - **[Data sources](./docs/DATA_SOURCES.md)** — every source, with its licence and credit
 - **[Configuration](./docs/CONFIGURATION.md)** — every setting and optional key
 - **[Client Setup](./docs/CLIENT_SETUP.md)** — step-by-step for 8 MCP clients, and Docker
+- **[Home Assistant, n8n and LangChain](./docs/INTEGRATIONS.md)** — how to connect each one
 - **[Remote Hosting](./docs/REMOTE_HOSTING.md)** — run `weather-mcp-http` behind your own OAuth authorization server
 - **[Error Handling](./docs/ERROR_HANDLING.md)** — how failures are reported
 - **[Testing Guide](./docs/testing/TESTING_GUIDE.md)** — manual testing procedures
