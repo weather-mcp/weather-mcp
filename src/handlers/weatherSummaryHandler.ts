@@ -27,6 +27,7 @@ import {
   DetailLevel,
   quoteCallerValueByKind
 } from '../utils/validation.js';
+import { CacheConfig } from '../config/cache.js';
 import { resolveUnitPreferences, type UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { ApiError, ServiceUnavailableError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
@@ -45,7 +46,7 @@ import { criticalAlertBannerFromError, resolveCriticalAlertBanner, secondLookBan
 import { isCriticalAlertBanner } from '../utils/criticalAlert.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
-import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
 /**
@@ -217,6 +218,34 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
   // section would run under the budget of whoever started it (G195)
   shared.getOfficeStations = (...args) => noaaService.getOfficeStations(...args);
   return shared;
+}
+
+/**
+ * Ask for the alerts; when that fails and the sections before them in `include` took long, ask once more
+ * when those have ended.
+ *
+ * In a row, the alerts were asked only then, so a source that was down for some seconds had often come
+ * back, and its warnings were shown. Started with the others, the alerts spend their retries inside the
+ * outage. The second try keeps that chance. There is none when the sections before them ended within
+ * `MIN_RETRY_ATTEMPT_MS` (in a row, the alerts would have met the same outage), nor after a failure that
+ * took a whole request timeout (the source hangs). With the budget spent, its requests fail at once.
+ */
+async function askAlertsAgainAfter<T>(earlier: readonly Promise<unknown>[], ask: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  // The sections never reject
+  const earlierTookMs = Promise.all(earlier).then(() => performance.now() - startedAt);
+  try {
+    return await ask();
+  } catch (error) {
+    if (earlier.length === 0 || performance.now() - startedAt >= CacheConfig.apiTimeoutMs) {
+      throw error;
+    }
+    if ((await earlierTookMs) < MIN_RETRY_ATTEMPT_MS) {
+      throw error;
+    }
+    logger.info('Weather summary asks for the alerts again', describeErrorForLogging(error));
+    return ask();
+  }
 }
 
 export async function handleGetWeatherSummary(
@@ -460,7 +489,7 @@ export async function handleGetWeatherSummary(
   // degrades to a note instead of failing the whole summary. Alerts are no
   // longer US-only here — handleGetAlerts routes by country itself and
   // produces its own graceful "not covered" message where needed.
-  const parts = await Promise.all(include.map(async (section): Promise<string> => {
+  const runSection = async (section: SummarySection, earlier: readonly Promise<string>[]): Promise<string> => {
     try {
       let sectionResult: { content: Array<{ type: string; text: string }> };
       switch (section) {
@@ -491,12 +520,12 @@ export async function handleGetWeatherSummary(
           // After the banner's country pre-check, the Nominatim slot holds the
           // stand-in over its one shared lookup, and a code that arrived inside
           // the head start is passed as known; otherwise both are as before.
-          sectionResult = await handleGetAlerts(
+          sectionResult = await askAlertsAgainAfter(earlier, () => handleGetAlerts(
             subArgs, alertsNoaa, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
             nationalCapService, jmaService, alertsKnownCountry,
             environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService
-          );
+          ));
           break;
         case 'air_quality':
           sectionResult = await handleGetAirQuality(
@@ -537,8 +566,12 @@ export async function handleGetWeatherSummary(
         `---\n\n`
       );
     }
-  }));
-  body += parts.join('');
+  };
+  const pieces: Promise<string>[] = [];
+  for (const section of include) {
+    pieces.push(runSection(section, [...pieces]));
+  }
+  body += (await Promise.all(pieces)).join('');
 
   const tools = ['get_forecast', 'get_current_conditions', 'get_alerts'].filter(namesOnlyTools);
   body += `*Composite summary.${tools.length > 0 ? ` Use the individual tools (${tools.join(', ')}, ...) for deeper detail.` : ''}*\n`;

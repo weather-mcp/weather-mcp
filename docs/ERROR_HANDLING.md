@@ -192,7 +192,9 @@ error, `<text>` is the text the tool itself shows for that error, without the
 `<Service> API Error:` prefix and without the help links. For example, a NOAA rate limit
 reads `Rate limit exceeded. Please retry in a few seconds.` Any other error's text
 is unchanged, and a remote caller (`weather-mcp-http`) still gets text with no host path. The sections run at the same time, so a
-source that does not answer does not take the time of the others. A lightning section whose time runs out
+source that does not answer does not take the time of the others. When the alerts fail and the sections before
+them in `include` took 5 seconds or more, for example in a short outage, the alerts are asked once more after
+those sections. A lightning section whose time runs out
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
 alerts: the alerts section or tool shows the failure, never
 `No active weather alerts`. An alert feed whose retry was skipped late in the call is no

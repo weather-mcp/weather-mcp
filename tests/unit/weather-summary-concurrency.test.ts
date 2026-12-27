@@ -171,7 +171,7 @@ describe('the sections behind gates', () => {
       const answer = call(FOUR);
       await settle();
       open.alerts.reject(carryCriticalAlertBannerOnError(new ServiceUnavailableError('NOAA', 'down'), 'CARRIED LINE\n\n'));
-      await settle();
+      // Soon after, so that the alerts are not asked again
       open.current.resolve();
       open.air_quality.resolve();
       const pieces = piecesOf(textOf(await answer));
@@ -439,6 +439,74 @@ describe('the real services over a stubbed transport', () => {
     await pass(3 * LADDER_MS);
     expect(failedSections(state.text)).toEqual(['current', 'forecast']);
     expect(count(url => url.includes(METNO))).toBe(0);
+  });
+
+  describe('NWS is down for some seconds', () => {
+    const WARNING = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          properties: {
+            event: 'Winter Storm Warning', severity: 'Severe', urgency: 'Expected', certainty: 'Likely',
+            headline: 'SENTINEL-WARNING', senderName: 'NWS Seattle WA', areaDesc: 'Seattle',
+            effective: new Date(NOW - 3_600_000).toISOString(), expires: new Date(NOW + 3_600_000).toISOString()
+          }
+        }
+      ]
+    };
+    const downFor = (ms: number): void => {
+      route = url => {
+        if (!url.includes('api.weather.gov')) return undefined;
+        if (Date.now() - NOW < ms) return { status: 503, data: {} };
+        return url.includes('/alerts/active') ? { data: WARNING } : undefined;
+      };
+    };
+    const alertRequests = (): number => count(url => url.includes('/alerts/active'));
+    beforeEach(() => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    });
+
+    it.each([8_000, 12_000])('for %i ms: the alerts are asked again after the sections before them, and the warning is shown', async ms => {
+      downFor(ms);
+      const state = summary(DEFAULT);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).not.toContain('alerts');
+      expect(state.text).toContain('active alert');
+    });
+
+    it('for good: they are asked again once, and the section says that it failed', async () => {
+      downFor(BUDGET);
+      const state = summary(DEFAULT);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toContain('alerts');
+      // The banner's one request, then two ladders of four
+      expect(alertRequests()).toBe(9);
+    });
+
+    it('with no section before them, they are asked once', async () => {
+      downFor(BUDGET);
+      const state = summary(['alerts', 'air_quality']);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toContain('alerts');
+      expect(alertRequests()).toBe(5);
+    });
+
+    it('the sections before them ended soon: they are asked once', async () => {
+      route = url => (url.includes('/alerts/active') ? { status: 503, data: {} } : undefined);
+      const state = summary(DEFAULT);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toEqual(['alerts']);
+      expect(alertRequests()).toBe(5);
+    });
+
+    it('a list that hangs is not asked again', async () => {
+      route = url => (url.includes('/alerts/active') ? (alertRequests() > 1 ? 'hang' : { status: 503, data: {} }) : url.includes('/forecast?') ? 'hang' : undefined);
+      const state = summary(['forecast', 'alerts']);
+      await pass(BUDGET);
+      expect(failedSections(state.text)).toEqual(['alerts']);
+      expect(alertRequests()).toBe(2);
+      expect(state.at).toBeLessThan(31_000);
+    });
   });
 
   describe('the point lookup never answers', () => {
