@@ -9084,6 +9084,8 @@ escapes).
 
 **Rule:** render a rejected value by its kind before interpolating it. A string, number or boolean renders as itself, `null` as `null`, anything else as `[<typeof>]`. `validateSource` (`src/utils/validation.ts`) does this. Test the refusal with `{ toString: null }` and with an object whose `toString` throws. Related: [G59] (an input that is the right shape in TypeScript but not at runtime).
 
+**Added 2026-12-27** (small-us-faults-1227, diff review `codex-B1`): a regex does the same. `/^\d{4}/.test(value)` turns an upstream value into text first, so `{"toString": null}` throws there and a one-item list passes as its item. Test `typeof value === 'string'` before the pattern.
+
 ---
 
 ## G205 — A ring that crosses ±180 is a sign flip, and a point on ±180 has two spellings
