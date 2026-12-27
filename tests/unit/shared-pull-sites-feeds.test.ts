@@ -34,6 +34,7 @@ import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
@@ -138,6 +139,13 @@ const SITES: Site[] = [
     make: () => new NhcService(),
     call: s => (s as NhcService).getCone(CONE_URL),
     body: () => coneBytes()
+  },
+  {
+    name: 'smhi-hydro getLatestFlow',
+    message: 'SMHI river flow request timed out',
+    make: () => new SmhiHydroService(),
+    call: s => (s as SmhiHydroService).getLatestFlow(),
+    body: () => json('smhi-flow/latest-hour-cut.json')
   },
   {
     name: 'snotel getStations',

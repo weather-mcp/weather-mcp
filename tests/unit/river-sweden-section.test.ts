@@ -128,7 +128,7 @@ describe('buildSwedishFlowSection', () => {
     expect(text).toContain('within 25 km (at most 6).');
   });
 
-  it.each<[string, unknown]>([['no code', undefined], ['an empty code', ''], ['a code that is no text', 5]])(
+  it.each<[string, unknown]>([['no code', undefined], ['null', null], ['an empty code', ''], ['a code that is no text', 5]])(
     '%s in a saved place: one lookup, then the section',
     async (_name, country) => {
       const lookup = nominatimWithMock(async () => 'se');
@@ -275,6 +275,30 @@ describe('the wait of the Swedish section', () => {
       expect(unhandled).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
       expect(info.mock.calls).toEqual([EXPIRED]);
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('a country lookup that fails after the wait: the resolver warns, and this section adds no line', async () => {
+    let fail!: (error: Error) => void;
+    const lookup = nominatimWithMock(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'], now: NOW });
+      const pending = fetchSwedishFlowSection(fakeFlow().service, lookup.service, ...KRISTIANSTAD, undefined);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await pending).toBeNull();
+      expect(info.mock.calls).toEqual([EXPIRED]);
+      expect(warn).not.toHaveBeenCalled();
+      fail(new Error('late'));
+      await new Promise(resolve => setImmediate(resolve));
+      await new Promise(resolve => setImmediate(resolve));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain('Reverse country lookup failed');
+      expect(info.mock.calls).toEqual([EXPIRED]);
+      expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off('unhandledRejection', unhandled);
     }
