@@ -1650,6 +1650,12 @@ the relay proves nothing (0 SUBSCRIBE packets through it is the tell). (2) Use `
 zero strikes". A first call listens for up to 10 seconds before it reads the buffer
 (`src/services/blitzortung.ts`), so it can report strikes, and a fixture broker gets 3. Compare two
 builds on the fields both have, never on a zero. The rule stays: a zero there says nothing.
+**Extended 2026-12-27** (lightning-silent-broker, v1.132.0): the same holds after hours. Only a recent
+strike from any watched tile proves that the feed lives, so after 30 minutes without one a safe level reads
+`UNKNOWN (NO RECENT DATA)`. (1) A test that wants a plain SAFE must first deliver a recent strike far away.
+(2) Test freshness by the strike's own time **and** by its arrival on the monotonic clock: with the wall
+clock alone an old strike turns fresh again after the clock is set back. (3) A summary with only
+`lightning` in it still asks NOAA for alerts at a US point, because of the banner: stub that too.
 
 ---
 
