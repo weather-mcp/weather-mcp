@@ -1502,7 +1502,9 @@ themselves out, exactly as they do on any other failure. The EFFIS fire danger s
 limit and treats an oversize answer as a failed day
 (see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
 section also has its own limit and is left out on an oversize answer
-(see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
+(see [German River Gauge Section Failures](#german-river-gauge-section-failures)). The French one has a
+limit for each of its two requests, and an oversize answer to either leaves the section out
+(see [French River Gauge Section Failures](#french-river-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
@@ -2451,6 +2453,46 @@ error code only. A failure the client did not log is logged once as
 as one info line, `German river gauge section omitted: wait expired`. None of these lines carries a
 coordinate or a gauge name. A failed answer is not cached, so the next call asks again. A request still
 running when the wait expires can finish, and a successful answer is cached for the next call. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
+
+### French River Gauge Section Failures
+
+`get_river_conditions`'s `## Measured River Gauges (France)` section (Hub'Eau, below the modeled
+answer) is garnish. It never fails the call and never makes it an error result, and no Hub'Eau request is
+retried. It needs two requests, one after the other: the stations near the place, then their readings.
+**The section is omitted silently** when:
+
+- either request fails, takes longer than its limit of 6 seconds or less, or returns an answer that is too
+  large or is not usable. A list of stations that is not complete is not usable, because it cannot show
+  which station is the nearest. A part of the readings is usable, because the newest come first;
+- the country lookup fails. Raw coordinates need this lookup, before anything is sent to Hub'Eau; a saved
+  place or a `city_name` normally carries its country already;
+- the section is not ready within 8 seconds. It runs beside the model request, so this is a limit on the
+  section, not time added to every call.
+
+For a place in another country, no request to Hub'Eau is made and there is no section.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence
+says nothing about the river. It is also absent, with no failure, where no station within 25 km has a
+reading that can be shown. When the model request itself fails, the call fails with the model's error and no
+gauges are shown.
+
+These lines in the section are normal output, not failures:
+
+- `no current reading` — the station sent this quantity in the last 6 hours, but its newest value cannot be
+  used: there is no number, its time cannot be read or is in the future, or two values have the same time.
+- `not shown, because the publisher marks this reading as doubtful, estimated or out of the sensor's range` —
+  the newest value is withheld, and no older value is put in its place.
+- `stale, older than 3 hours` — the reading is shown with its age.
+
+A quantity that the station did not send in the last 6 hours has no line.
+
+Each failed request is logged once to stderr as `Hub'Eau request failed`, with the status and error code
+only. A failure the client did not log is logged once as `French river gauge section omitted`, with the
+error class and code. An expired 8-second wait is logged as one info line, `French river gauge section
+omitted: wait expired`. None of these lines carries a coordinate, a station name or a station code. A failed
+answer is not cached, so the next call asks again. A request still running when the wait expires can finish,
+and a successful answer is cached for the next call; no new request starts after the wait. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

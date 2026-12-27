@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured river gauges in France.** For a place in France, `get_river_conditions` now adds a section `## Measured River Gauges (France)` below the modelled answer, which does not change. It shows the nearest station with a recent reading on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`): the water level and the discharge, each with its age. At Paris it shows the Seine at Austerlitz. Guadeloupe, Martinique, French Guiana, Réunion and Mayotte are included, where a station has a reading from the last 6 hours. The data come from Hub'Eau, the French public water data service, with no key and under the Licence Ouverte.
+- **What the French section does not say.** Each level is counted from the station's own zero, which at some stations is sea level, so it is not a water depth. There is no flood level, and a reading is not a flood warning or an all-clear. A reading over 3 hours old is marked as old, and one over 6 hours old is not shown. A reading that the publisher marks as doubtful, estimated or out of the sensor's range is not shown, and the line says so. Only the 40 nearest stations are read, so a small river can be missing near Paris. When Hub'Eau cannot be reached, the section is left out, and that says nothing about the river.
+- **What Hub'Eau gets.** Your coordinates, rounded to 2 decimal places, and only when the place is known to be in France. For raw coordinates in or near France, the server looks up the country first.
+
 ### Fixed
 
 - **US river gauges that publish the flow first: stage and flow are no longer mixed up.** At about 1 % of the US gauges (122 of 13,049), NOAA sends the flow before the stage. `get_river_conditions` showed the flow of these gauges as a stage in feet, and the stage as a flow. The Green River near Auburn read `1.30 ft` and `58.60 kcfs`, and is at 58.6 ft with 1,300 cfs. Each number is now named by the unit that NOAA sends with it. A number whose unit cannot be read is shown without a name.
