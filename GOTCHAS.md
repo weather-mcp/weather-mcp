@@ -8170,7 +8170,7 @@ wrote unconditionally. Fixed in `70b50db`, pinned by `tests/unit/cache-disabled-
 requests and forbids one before `Expires`, so `metno.ts` reads its cache in both modes and holds an answer for the longer of
 the two with caching off. The switch still decides the retention and the validator. Read the product page as well as the
 general terms: the 3 hours are on the Locationforecast page only. The rows in `cache-disabled-services.test.ts` lock it.
-Another such exception needs its own decision.
+Another such exception needs its own decision. Since v1.128.0 MET Norway's radar nowcast is one too: held until its `Expires`, 15 minutes at most.
 
 **Status:** active. Lint candidate: the Verify loop is mechanical. A structural alternative is to move
 the switch into `Cache` itself.
@@ -13138,6 +13138,22 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-27, summary-speed (v1.126.0): three independent test drives and three reviews. Rare losses remain when a source fails more than once in one call; the answer says so.
 
 **Status:** active. Related: [G202], [G216], [G239]. Not lintable.
+
+---
+
+## G404 — A short forecast with a fresh issue time can still start at the wrong time, and a missing rate is not zero
+
+**Trigger:** reading a nowcast or another series of a few hours, and printing "none expected" from it.
+
+**Rule:** read the coverage field first: where no radar reaches, MET Norway's nowcast answers HTTP 200 with one step and no rate. Say "dry" only when every step has a rate and every rate is 0. Test the time of the first step against the clock, not only the issue time: a series that starts more than one step beyond the allowed lead is a failure. The product only moves existing rain forward, so the text must say that rain which forms later is not in it.
+
+**Why:** a series shifted by one day under a fresh `updated_at` printed "No rain or snow is expected", and the weather model was not asked. Another model had rain at Esbjerg and Aalborg at the moment when the radar answered `no coverage` there.
+
+**Verify:** `npx vitest run tests/unit/forecast-nordic-nowcast.test.ts`.
+
+**Evidence:** 2026-12-27, nordic-rain-nowcast (v1.128.0): eight live points, and diff review `codex-B1`. The shifted series was made by the reviewer, not seen live.
+
+**Status:** active. Related: [G169], [G4]. Not lintable.
 
 ---
 
