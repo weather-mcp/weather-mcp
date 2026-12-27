@@ -18,8 +18,8 @@
  * (`assessSafety`/`getFrostbiteRisk` in `thermalStress.ts`). With several
  * callers, round **inside** the band function instead
  * (`getWaveHeightCategory` and `getSafetyAssessment` in `marine.ts`, three
- * call sites between them; `deriveFloodCategory` in
- * `riverConditionsHandler.ts` takes the same shape for symmetry). The reason
+ * call sites between them; `deriveFloodLevel` in
+ * `nwpsReading.ts` takes the same shape for symmetry). The reason
  * is that a caller-side contract several sites must remember is exactly how
  * the convention drifted in the first place — every one of those sites is a
  * chance to forget. These are not an inconsistency: the invariant is the

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -89,8 +89,10 @@ function noaaFor(specs: GaugeSpec[], forecastSeriesStage?: number): NOAAService 
       };
     }),
     getNWPSStageFlow: vi.fn(async () => ({
-      observed: { data: [] },
+      observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [] },
       forecast: {
+        primaryUnits: 'ft',
+        secondaryUnits: 'kcfs',
         data: forecastSeriesStage === undefined ? [] : [{ validTime: FORECAST_TIME, primary: forecastSeriesStage, secondary: null }]
       }
     }))
@@ -137,10 +139,15 @@ const UNPUBLISHED: Array<[string, Category]> = [
 ];
 
 beforeEach(() => {
+  // One hour after OBSERVED_TIME, and before FORECAST_TIME.
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-11-10T12:00:00Z'));
   vi.spyOn(logger, 'info').mockImplementation(() => {});
   vi.spyOn(logger, 'warn').mockImplementation(() => {});
   vi.spyOn(logger, 'error').mockImplementation(() => {});
   vi.spyOn(logger, 'debug').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('an unpublished observed category renders neutral', () => {
@@ -278,7 +285,7 @@ describe('the Status line follows the list\'s own observed category (RF-27 D4)',
     const noaa = {
       getNWPSGaugesInBoundingBox: vi.fn(async () => [gauge]),
       getNWPSGauge: vi.fn(async (lid: string) => ({ lid })),
-      getNWPSStageFlow: vi.fn(async () => ({ observed: { data: [] }, forecast: { data: [] } }))
+      getNWPSStageFlow: vi.fn(async () => ({ observed: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [] }, forecast: { primaryUnits: 'ft', secondaryUnits: 'kcfs', data: [] } }))
     } as unknown as NOAAService;
     const result = await handleGetRiverConditions(
       { latitude: BOSTON.latitude, longitude: BOSTON.longitude },
