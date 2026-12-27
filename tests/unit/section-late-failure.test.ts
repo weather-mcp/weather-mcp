@@ -9,6 +9,7 @@ import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { buildAqhiSection } from '../../src/handlers/aqhiSection.js';
 import { buildCityForecastSection } from '../../src/handlers/cityForecastSection.js';
 import { resolveDroughtLine } from '../../src/handlers/droughtMonitorLine.js';
+import { buildFrenchGaugeSection } from '../../src/handlers/frenchGaugeSection.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
@@ -55,6 +56,8 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildAqhiSection({ getStations: read } as never, undefined, 43.65, -79.38, 'ca')],
   ['german gauges', 'German river gauge section', 'PEGELONLINE', 1, read =>
     buildGermanGaugeSection({ getStationsNear: read } as never, undefined, 50.94, 6.96, 'de', prefs, 'standard')],
+  ['french gauges', 'French river gauge section', 'HubEau', 1, read =>
+    buildFrenchGaugeSection({ getStationsNear: read } as never, undefined, 48.85, 2.35, 'fr', prefs, 'standard')],
   ['singapore air', 'Singapore air quality section', 'NEA', 2, read =>
     buildSingaporeAirSection({ getPsi: read, getPm25: read }, undefined, 1.35, 103.82, 'sg', prefs)],
   ['singapore', 'Singapore readings section', 'NEA', 4, read =>
