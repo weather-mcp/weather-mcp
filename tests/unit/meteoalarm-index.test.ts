@@ -213,7 +213,7 @@ describe('limits', () => {
     const padded = (bytes: number): string => body + ' '.repeat(bytes - Buffer.byteLength(body));
     expect(names(read(padded(12 * 1024 * 1024)))).toEqual(['a']);
     expect(refusal(padded(12 * 1024 * 1024 + 1))).toBe('shape');
-  });
+  }, 30_000); // Reads 12 MiB: about 2 s, and over the default 5 s on a busy machine.
 });
 
 describe('an entry that names no usable document', () => {

@@ -228,7 +228,7 @@ describe('AQI/UV seam-window coherence (Contract 1) and direction (Contract 3)',
       `[direction] UV over ${renders} samples (window t-1..t+1, step 1/2000, t in ${JSON.stringify(thresholds)}): ` +
       `more_cautious=${moreCautious} less_cautious=${lessCautious}`
     );
-  });
+  }, 30_000); // 16,004 renders: about 2 s, and over the default 5 s on a busy machine.
 });
 
 // ---------------------------------------------------------------------------
