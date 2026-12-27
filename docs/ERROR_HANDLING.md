@@ -430,6 +430,21 @@ unaffected. The line's absence is not a statement that
 the county is free of drought. See
 [US Drought Monitor line](TOOLS.md#us-drought-monitor-line).
 
+NOAA's drought outlook line below it is left out with no message when the county lookup fails or finds no
+US county, when neither map has a drought word at the point, when both maps fail, or when all of it takes more
+than 6 seconds. When one map fails, has a gap at the point or is out of date, and the other one has a drought
+word, the line stays and says `Monthly outlook: not available here.` or `Seasonal outlook: not available here.`
+An answer is refused, and counts as a failure, when it is an error body, is cut off, has an unknown word or a
+date that cannot be right, or has two areas at the point that do not agree. There is no retry, and a failure is
+not cached. After three failures in a row the server asks for neither map for 60 seconds.
+
+The server logs `NOAA monthly drought outlook request failed` or `NOAA seasonal drought outlook request failed`
+as a warning, `Drought outlook map is out of date` as a warning that names the map, and
+`Drought outlook line omitted: wait expired` as an `info` line. A failed county lookup has one warning, the one
+of the county line. No log line has a coordinate, a county or a URL. An answer that arrives after the wait
+is kept for the next call. The line's absence says nothing about drought. See
+[Drought outlook](TOOLS.md#drought-outlook).
+
 The mountain snowpack section on `get_current_conditions` (USDA NRCS SNOTEL) is
 left out with no message when the SNOTEL site list or the site's data cannot be
 fetched or read: a timeout, a refused or oversize answer, a body of the wrong
@@ -1548,7 +1563,8 @@ Each MeteoSwiss list and station file has a limit as well. An oversize list leav
 section out, and an oversize file drops only the columns that needed it
 (see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The US smoke
 forecast section has its own limit, and an oversize answer leaves the section out
-(see [Smoke Forecast Section Failures](#smoke-forecast-section-failures)).
+(see [Smoke Forecast Section Failures](#smoke-forecast-section-failures)). Each of NOAA's two drought
+outlook maps has a limit of 64 KiB, and an oversize answer counts as a failure of that map only.
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.

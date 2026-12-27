@@ -2,7 +2,7 @@
  * Transport-failure classifiers for the live smoke tests of the weather and fire services
  * (GOTCHAS G9): Open-Meteo, NOAA, ACIS, FIRMS, AviationWeather, RainViewer, the Environment
  * Agency flood warnings, the CPC outlooks, SWPC, SNOTEL, the US Drought Monitor (with its Census
- * county lookup), the SPC and the NWS smoke forecast. Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
+ * county lookup), the SPC, the NWS smoke forecast and the NOAA drought outlooks. Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
  *
  * A live smoke test may skip (log and pass) only when the upstream could not be reached or
  * answered with a server-side fault. Anything else — a 4xx, an unexpected body shape, an
@@ -176,6 +176,15 @@ const SMOKE_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
 ]);
 const SMOKE_SERVER_ERROR = /^NWS smoke forecast server error \(status 5\d\d\)$/;
 
+const DROUGHT_OUTLOOK_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set(
+  ['NOAA monthly drought outlook', 'NOAA seasonal drought outlook'].flatMap((label) => [
+    `${label} request timed out`,
+    `Unable to connect to the ${label} service`,
+    `${label} rate limit exceeded`,
+  ])
+);
+const DROUGHT_OUTLOOK_SERVER_ERROR = /^NOAA (?:monthly|seasonal) drought outlook server error \(status 5\d\d\)$/;
+
 /** An Error whose message is in `messages` or matches `pattern` exactly. */
 function matchesExactly(err: unknown, messages: ReadonlySet<string>, pattern?: RegExp): boolean {
   if (!(err instanceof Error)) {
@@ -220,6 +229,11 @@ export function isSpcTransportFailure(err: unknown): boolean {
 /** NWS smoke forecast: timeout, connection failure, 429 and 5xx only. */
 export function isSmokeTransportFailure(err: unknown): boolean {
   return matchesExactly(err, SMOKE_TRANSPORT_MESSAGES, SMOKE_SERVER_ERROR);
+}
+
+/** NOAA drought outlooks, either map: timeout, connection failure, 429 and 5xx only. */
+export function isDroughtOutlookTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, DROUGHT_OUTLOOK_TRANSPORT_MESSAGES, DROUGHT_OUTLOOK_SERVER_ERROR);
 }
 
 const DIRECT_AXIOS_TIMEOUT_CODES: ReadonlySet<string> = new Set([

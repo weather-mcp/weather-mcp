@@ -2,6 +2,7 @@
  * NOAA CPC drought outlook: the reading of the two maps, the date rules and the exact text of the line.
  * Limits are literals (G160). The point answers are the ones recorded on 2026-12-27.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CPC_DROUGHT_LAYER_PATHS,
@@ -279,6 +280,29 @@ describe('formatDroughtOutlookLine', () => {
     const line = formatDroughtOutlookLine(monthly(), s, NOW);
     expect(line).toBe(`${LABEL} December 2026: drought unchanged (issued 2026-11-30). Seasonal outlook: not available here.`);
     expect(line).not.toMatch(/no drought/i);
+  });
+});
+
+describe('the whole answers of the map service for Denver, recorded on 2026-12-27', () => {
+  const recorded = (map: string): unknown =>
+    JSON.parse(readFileSync(new URL(`../fixtures/cpc-drought-outlook/denver-${map}.json`, import.meta.url), 'utf8'));
+
+  it('the monthly map', () => {
+    expect(parseMonthlyDroughtOutlook(recorded('monthly'))).toEqual({
+      kind: 'area', word: 'Persistence', issued: '2026-11-30', validTo: '2026-12-31', month: 'December', year: 2026
+    });
+  });
+
+  it('the seasonal map', () => {
+    expect(parseSeasonalDroughtOutlook(recorded('seasonal'))).toEqual({
+      kind: 'area', word: 'Improvement', issued: '2026-12-17', validTo: '2027-03-31'
+    });
+  });
+
+  it('together they give the line', () => {
+    expect(formatDroughtOutlookLine(parseMonthlyDroughtOutlook(recorded('monthly')), parseSeasonalDroughtOutlook(recorded('seasonal')), NOW)).toBe(
+      `${LABEL} December 2026: drought unchanged (issued 2026-11-30). Through 2027-03-31: drought improves (issued 2026-12-17).`
+    );
   });
 });
 

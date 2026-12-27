@@ -24,6 +24,7 @@ import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { UsdmService } from '../../src/services/usdm.js';
+import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SpcService } from '../../src/services/spc.js';
 import { FIRMS_PRODUCTS } from '../../src/utils/firmsProducts.js';
@@ -43,6 +44,7 @@ import {
   isUsdmTransportFailure,
   isSpcTransportFailure,
   isSmokeTransportFailure,
+  isDroughtOutlookTransportFailure,
   isDirectAxiosTransportFailure,
   fanOutFailureToThrow,
 } from '../helpers/liveServiceTransport.js';
@@ -449,6 +451,15 @@ const captureSmoke = (reply: Reply): Promise<Captured> => {
   return drive(client, reply, () => svc.getForecast(39.74, -104.99, 'conus'));
 };
 
+/** One read of the drought outlooks. The monthly client is made first, the seasonal one second. */
+const captureDrought = (map: 'monthly' | 'seasonal', reply: Reply): Promise<Captured> => {
+  const create = vi.spyOn(axios, 'create');
+  const svc = new CpcDroughtOutlookService();
+  const client = create.mock.results[map === 'monthly' ? 0 : 1]?.value as AxiosInstance;
+  create.mockRestore();
+  return drive(client, reply, () => (map === 'monthly' ? svc.getMonthly(39.74, -104.99) : svc.getSeasonal(39.74, -104.99)));
+};
+
 const NOT_AN_ERROR: Reply = { rejectWith: 'not an error' };
 
 const EA = 'Environment Agency flood-monitoring';
@@ -472,6 +483,25 @@ const SMOKE_ROWS: Row[] = [
   { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: SMOKE_UNKNOWN, transport: false },
   { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: SMOKE_UNKNOWN, transport: false },
 ];
+
+const droughtRows = (map: 'monthly' | 'seasonal'): Row[] => {
+  const label = `NOAA ${map} drought outlook`;
+  return [
+    { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: `${label} request timed out`, transport: true },
+    { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: `${label} request timed out`, transport: true },
+    { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: `Unable to connect to the ${label} service`, transport: true },
+    { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: `Unable to connect to the ${label} service`, transport: true },
+    { label: '429', reply: { status: 429, data: {} }, message: `${label} rate limit exceeded`, transport: true },
+    { label: '500', reply: { status: 500, data: {} }, message: `${label} server error (status 500)`, transport: true },
+    { label: '503', reply: { status: 503, data: {} }, message: `${label} server error (status 503)`, transport: true },
+    { label: '404 (regression)', reply: { status: 404, data: {} }, message: `${label} returned status 404`, transport: false },
+    { label: '301 (regression)', reply: { status: 301, data: '' }, message: `${label} returned status 301`, transport: false },
+    { label: '200 error body', reply: { status: 200, data: { error: { code: 400 } } }, message: `${label} returned an unusable response`, transport: false },
+    { label: 'oversize body', reply: { oversize: true }, message: `${label} response too large`, transport: false },
+    { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: `Unknown error occurred while contacting the ${label} service`, transport: false },
+    { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: `Unknown error occurred while contacting the ${label} service`, transport: false },
+  ];
+};
 
 const EA_FLOOD_ROWS: Row[] = [
   { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: `${EA} request timed out`, transport: true },
@@ -738,6 +768,12 @@ describe('NWS smoke forecast transport classifier (real service, stubbed adapter
   });
 });
 
+describe.each(['monthly', 'seasonal'] as const)('isDroughtOutlookTransportFailure, the %s map', (map) => {
+  it.each(droughtRows(map))('$label', async (row) => {
+    await checkRow((reply) => captureDrought(map, reply), isDroughtOutlookTransportFailure, row);
+  });
+});
+
 // ---- the direct-axios classifier (a test's own request, no service mapper) ----
 
 /** A real axios error from a real instance, through axios's own `settle` (G70). */
@@ -825,6 +861,7 @@ const CLASSIFIERS: Array<[string, (err: unknown) => boolean]> = [
   ['USDM', isUsdmTransportFailure],
   ['SPC', isSpcTransportFailure],
   ['Smoke', isSmokeTransportFailure],
+  ['Drought outlook', isDroughtOutlookTransportFailure],
 ];
 
 describe('classifiers refuse what is not a service transport error', () => {
@@ -893,6 +930,12 @@ describe('classifiers refuse what is not a service transport error', () => {
         ],
       ],
       ['Smoke', SMOKE_ROWS.filter((r) => r.transport).map((r) => captureSmoke(r.reply))],
+      [
+        'Drought outlook',
+        (['monthly', 'seasonal'] as const).flatMap((map) =>
+          droughtRows(map).filter((r) => r.transport).map((r) => captureDrought(map, r.reply))
+        ),
+      ],
       [
         'SPC',
         [
@@ -974,6 +1017,9 @@ describe('exact match only: the six newer classifiers', () => {
     ['SPC: status 499 is not a server error', 'SPC outlook returned status 499', isSpcTransportFailure],
     ['Smoke: transport text plus a suffix', 'NWS smoke forecast request timed out.', isSmokeTransportFailure],
     ['Smoke: status 600 is not a server error', 'NWS smoke forecast server error (status 600)', isSmokeTransportFailure],
+    ['Drought outlook: transport text plus a suffix', 'NOAA monthly drought outlook request timed out.', isDroughtOutlookTransportFailure],
+    ['Drought outlook: status 600 is not a server error', 'NOAA seasonal drought outlook server error (status 600)', isDroughtOutlookTransportFailure],
+    ['Drought outlook: a map that does not exist', 'NOAA weekly drought outlook request timed out', isDroughtOutlookTransportFailure],
     ['SPC: an unknown product', 'SPC watches returned status 503', isSpcTransportFailure],
   ])('%s', (_label, message, classify) => {
     expect(classify(new Error(message))).toBe(false);
@@ -986,6 +1032,7 @@ describe('exact match only: the six newer classifiers', () => {
     ['USDM', 'Census county lookup returned status 599', isUsdmTransportFailure],
     ['SPC', 'SPC storm reports returned status 599', isSpcTransportFailure],
     ['Smoke', 'NWS smoke forecast server error (status 599)', isSmokeTransportFailure],
+    ['Drought outlook', 'NOAA seasonal drought outlook server error (status 599)', isDroughtOutlookTransportFailure],
   ])('%s: the pattern itself still matches 599 (non-vacuity)', (_label, message, classify) => {
     expect(classify(new Error(message))).toBe(true);
   });

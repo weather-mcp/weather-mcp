@@ -422,7 +422,7 @@ Get current weather conditions for a location (global).
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county (or county-equivalent) also gets one US Drought Monitor line for that unit (see [US Drought Monitor line](#us-drought-monitor-line))
+- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county (or county-equivalent) also gets one US Drought Monitor line for that unit (see [US Drought Monitor line](#us-drought-monitor-line)) and, where one of NOAA's two drought outlook maps has a drought word at the point, one line with [what NOAA expects of the drought](#drought-outlook)
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**. For a point in the US — a place resolved to another country by name (a saved location or a `city_name`) uses the Open-Meteo normals — the first source that answers is used: NCEI's own service when an `NCEI_API_TOKEN` is configured, which serves NCEI's 1981-2010 normals (a token NCEI rejects falls through to the next source, with a note saying so); then, with no key, NCEI's 1991-2020 station normals from RCC ACIS, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low; then 1991-2020 normals computed from the Open-Meteo archive. Outside the US the Open-Meteo normals are the only source. An ACIS answer reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. An NCEI answer reads `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`, followed by the same station line (the elevation only when NCEI gives it in metres). A station that publishes no precipitation normal for the date (or only a trace) shows no `Normal Precipitation` line. The station search does not cross the antimeridian. When ACIS has no qualifying station, or fails, the Open-Meteo normals render with no note about it. An Open-Meteo answer costs one 1991-2020 archive pull per location, reused for every date there. The Open-Meteo normals count days in the standard time of the place. The table is kept on disk after its first fetch, so later sessions reuse it too (`WEATHER_ARCHIVE_DISK_CACHE`). For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS); when the place was resolved by name, the record station is in the place's own country. The records line ends `records since <year>`, or, for a station whose data ended before last year, its first and last years (`records 1840–2003` for Toronto). A `**Records station:**` line below it names the station and its distance, for example `**Records station:** CHICAGO MIDWAY AP — 9.2 mi away`
 - `source` (optional): `"auto"` (default), `"noaa"`, `"openmeteo"`, or `"metar"` — see Description. Any other value, an empty string or `null` included, is refused before any request is made, and the error lists the valid values.
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
@@ -549,8 +549,9 @@ What's the weather right now in Tokyo?
   (the category beside each figure — Red Flag Threat, and on the international
   path vapour-pressure deficit and topsoil moisture — is keyed on the value **as
   displayed**, so the number and its label can never disagree), then the
-  [US Drought Monitor line](#us-drought-monitor-line) for the county (or county-equivalent). The drought
-  line still appears when the NOAA indices could not be retrieved
+  [US Drought Monitor line](#us-drought-monitor-line) for the county (or county-equivalent) and the
+  [drought outlook](#drought-outlook) at the point. Both still appear when the NOAA indices could not be
+  retrieved
 - Thermal-stress context in extreme conditions (automatic, see below)
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site (automatic)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -573,7 +574,8 @@ What's the weather right now in Tokyo?
   note; with no dryness value either, it is the one line
   `Fire weather inputs unavailable for this location.` Then comes the
   [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
-  county or county-equivalent (for example a US point queried with `source="openmeteo"`)
+  county or county-equivalent (for example a US point queried with `source="openmeteo"`), and the
+  [drought outlook](#drought-outlook) there
 - Thermal-stress context in extreme conditions (automatic, see below)
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site
   (automatic; for example a US mountain point queried with `source="openmeteo"`)
@@ -688,8 +690,9 @@ absence of a bonus line needs no announcement.
   missing instead of an index. At a US point, the section also points to
   `source="noaa"` for NOAA's published Haines, grassland and red-flag indices.
   The [US Drought Monitor line](#us-drought-monitor-line) follows when the point
-  is in a US county or county-equivalent. It also appears when no station is found: the no-station
-  answer then carries a `## Fire Weather` section holding only that line
+  is in a US county or county-equivalent, and then the [drought outlook](#drought-outlook). Both also
+  appear when no station is found: the no-station answer then carries a `## Fire Weather` section
+  holding only these lines
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
   also on the no-station answer
 - The [Singapore readings section](#singapore-readings-section) in Singapore
@@ -3187,7 +3190,7 @@ model forecast, which does not change, and before any solar section. For Ottawa 
 ## US Drought Monitor line
 
 With `include_fire_weather=true`, a point in a US county gets one line at the end
-of the fire-weather section, from the weekly [US Drought Monitor](https://droughtmonitor.unl.edu/)
+of the fire-weather section (above the [drought outlook](#drought-outlook), where there is one), from the weekly [US Drought Monitor](https://droughtmonitor.unl.edu/)
 (NDMC–UNL, USDA, NOAA). The line is a fact about the place, so it is the same on
 every source: NOAA, Open-Meteo and METAR. For example:
 
@@ -3229,6 +3232,38 @@ every source: NOAA, Open-Meteo and METAR. For example:
   no retry. It is also left out when its sources need more than 12 seconds.
   Its absence does not mean there is no drought. `get_weather_summary`
   never asks for fire weather, so it never shows the line.
+
+### Drought outlook
+
+Below that line, and after an empty line, a point in a US county can get one more line: what NOAA's
+[Climate Prediction Center](https://www.cpc.ncep.noaa.gov/products/Drought/) (CPC) expects of the
+drought there. It is the same on every source. Kailua-Kona, Hawaii, on 27 December 2026:
+
+```
+**Drought outlook (NOAA Climate Prediction Center, at this point, not the whole county):** December 2026: marked "No drought" on that map (issued 2026-11-30). Through 2027-03-31: drought worsens (issued 2026-12-17).
+```
+
+- **At the point, not the county.** The line above it is about the whole county. So the two can differ:
+  the point can lie in an area with drought while most of the county has none, or the other way round.
+- **Two maps, each with its own dates.** The first part is CPC's monthly map, for one calendar month. The
+  second is the seasonal map, for about three months, through the date in the line. CPC issues each about
+  once a month, on different days, so they can disagree. The line gives both and does not choose.
+- **The words are those of CPC's map legend:** drought unchanged, improves, removed, develops or worsens.
+  CPC gives no probability here, so the line gives none.
+- **`marked "No drought" on that map`** stands beside a drought word on the other map. When neither map
+  has a drought word at the point, there is no line.
+- **`Monthly outlook: not available here.`** or `Seasonal outlook: not available here.` means that the map
+  has a gap at the point, could not be read, or is too old. It does not mean that there is no drought.
+- **Age limits.** A map is used until the last day of its validity (UTC), and the seasonal map for at most
+  42 days after its issue.
+- **Where.** The 50 states and Puerto Rico. The maps have gaps at some places on the coast, Miami and San
+  Juan among them. The US Virgin Islands and Guam have no line.
+- **What is sent.** Only after Census.gov has named a US county, the coordinates, rounded to 2 decimal
+  places, go to NOAA's map service (`mapservices.weather.noaa.gov`), one request for each map. An answer is
+  kept for 6 hours.
+- **Silent omit.** The line is left out with no message when the county or both maps cannot be read, or when
+  they need more than 6 seconds. There is no retry. **No line says nothing about drought.** `get_weather_summary`
+  never shows it.
 
 ## Mountain snowpack section
 
