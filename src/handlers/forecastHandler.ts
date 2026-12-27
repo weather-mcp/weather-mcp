@@ -38,6 +38,7 @@ import {
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
+import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import {
   NO_FORECAST_VALUES_LINE,
@@ -1423,6 +1424,31 @@ async function formatNOAAForecast(
 
   const amounts = periodAmounts(gridpointRead);
 
+  // Garnish: the snow level of each period that prints an amount, '' for none, mapped by index. Only
+  // the hours that are wet and still ahead count: a stored forecast can be two hours old, so the clock
+  // is read here, after the waits for the forecast and the gridpoint. NWS's own sentence wins where it is
+  // printed. The catch covers all of it: a fault must not reach the outer catch above.
+  const periodSnowLevels = (read: GridpointRead): string[] => {
+    if (!read.ok) {
+      return [];
+    }
+    try {
+      const pointM = forecast.properties.elevation?.value;
+      const now = Date.now();
+      const windows = periods.map((period, index) => {
+        const namedByNws = showsProse && hasText(period.detailedForecast) && /\bsnow levels?\b/i.test(period.detailedForecast);
+        return isPrintedAmount(amounts[index]) && Number.isFinite(pointM) && !namedByNws
+          ? { fromMs: Math.max(Date.parse(period.startTime), now), toMs: Date.parse(period.endTime) }
+          : null;
+      });
+      const { snowLevel, quantitativePrecipitation } = read.data.properties;
+      return wetSnowLevelRangesM(snowLevel, quantitativePrecipitation, windows).map(range => snowLevelLine(range, pointM, prefs));
+    } catch {
+      return [];
+    }
+  };
+  const snowLevels = periodSnowLevels(gridpointRead);
+
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -1570,6 +1596,10 @@ async function formatNOAAForecast(
     if (isPrintedAmount(periodMm)) {
       output += `**Precipitation:** ${formatPrecipFromMm(periodMm, prefs)}\n`;
     }
+    const snowLevel = snowLevels[periodIndex];
+    if (snowLevel) {
+      output += `${snowLevel}\n`;
+    }
 
     // An empty direction keeps its space, as it always printed
     const wind = winds[periodIndex];
@@ -1640,6 +1670,9 @@ async function formatNOAAForecast(
 
   output += `---\n`;
   output += `*Data source: NOAA National Weather Service (US)*\n`;
+  if (snowLevels.some(line => line !== '')) {
+    output += `${SNOW_LEVEL_NOTE}\n`;
+  }
 
   // Add severe weather probabilities if requested
   if (include_severe_weather) {
