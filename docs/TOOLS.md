@@ -2,7 +2,7 @@
 
 Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
-> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README. A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
+> **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](./CONFIGURATION.md#tool-selection). A description, an answer or an error names another tool only while that tool is enabled, so with a shorter list some texts quoted here lose the sentence, or the example call, that names one.
 
 > **Common parameters (all location-based tools):** Every weather tool accepts the location in one of three ways — `latitude`+`longitude`, a saved `location_name` (e.g. `"home"`), or a free-text `city_name` (e.g. `"Bend, Oregon"`, geocoded on demand). Precedence: coordinates > `location_name` > `city_name`. When a name is used, the response echoes the resolved place in a `**Location:**` header. A place whose own name is missing or cannot be read shows its coordinates there, with `(this place has no readable name)`. When a `city_name` is a bare name (no comma, no digit, at most 100 characters) that well-known towns in other countries share, a line under that header names up to three of them, the largest first; to get one of them, add the country to the name (`"Río Grande, Argentina"`). The line does not change which place is used. **No line does not prove that a name is unique**: towns in the same country, small towns and other spellings are not named, and the lookup behind the line can fail without a note. If the server sets `WEATHER_DEFAULT_LOCATION`, all location parameters may be omitted — the configured default is used and disclosed as `— server default` in that header. The high-volume tools (`get_forecast`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`) also accept `detail`: `summary` | `standard` (default) | `full`.
 >
@@ -1999,7 +1999,7 @@ claiming no immediate threat.
 
 **Note:** Data provided by Blitzortung.org, a free community-operated lightning detection network. May have regional coverage variations.
 
-**Requires the optional `mqtt` package.** It is installed by default; if the server was installed with `--omit=optional` this tool returns an error naming the package and how to reinstall it, never a "no strikes" result. The same message appears in `get_weather_summary`'s `lightning` section. See [Optional dependency](../README.md#optional-dependency).
+**Requires the optional `mqtt` package.** It is installed by default; if the server was installed with `--omit=optional` this tool returns an error naming the package and how to reinstall it, never a "no strikes" result. The same message appears in `get_weather_summary`'s `lightning` section. See [Optional dependency](./CONFIGURATION.md#optional-dependency).
 
 ### 12. get_river_conditions
 Monitor river levels and flood status worldwide — NOAA gauge observations in the US, Environment Agency gauge observations in Great Britain, Environment and Climate Change Canada (ECCC) hydrometric station observations in Canada, GloFAS modeled discharge elsewhere. In Germany, measured readings from gauges on the federal waterways follow the modeled answer.
@@ -3565,6 +3565,8 @@ tools to call and how to report. It calls no tool and makes no upstream request 
   not evidence either way. When `get_alerts` lists more than one source, the model is told to report each
   one, because an all-clear from one source is not an all-clear from the others. The trip prompt carries the same rule, plus: state the forecast's range,
   and call a date beyond it "beyond the forecast range" rather than estimating it.
+- **What `compare_places` tells the model.** One forecast per place, compared like for like, with any
+  failed place named.
 - **Filtering.** A prompt is listed only when every tool it directs is enabled. With
   `ENABLED_TOOLS=all,-alerts`, only `compare_places` is listed; asking for one of the others is
   refused.
