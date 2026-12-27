@@ -154,7 +154,7 @@ describe('which warnings are noted, by source', () => {
   it('MeteoAlarm: the identifier, not whole with an unread entry, and a document not reached can be asked for', async () => {
     const list = (more: object): unknown => Object.assign(warningList([madeWarning({ identifier: 'w1' })]), more);
     const whole = await ask('ch', 47.37, 8.54, { meteoAlarm: ok(list({})) });
-    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[] }];
+    const contents = [{ text: expect.stringContaining('w1') as string, areas: expect.any(Array) as string[], endsMs: expect.any(Number) as number }];
     expect(partOf(whole, 'meteoalarm')).toEqual({ name: 'meteoalarm', shown: ['w1'], contents, whole: true, missing: 0 });
     const lacking = await ask('nl', 52.11, 5.18, {
       meteoAlarm: ok(list({
@@ -176,6 +176,60 @@ describe('which warnings are noted, by source', () => {
     expect(shown).toEqual(['w1', 'w1']);
     expect(contents.map(({ areas }) => areas)).toEqual([['North', 'South'], ['North', 'South']]);
     expect(new Set(contents.map(({ text }) => text)).size).toBe(2);
+  });
+
+  it('the end of a warning, only when it names a certain moment', async () => {
+    const ends = ['2026-12-04T01:00:00+07:00', '2026-12-04 00:00', undefined];
+    const moments = [Date.UTC(2026, 11, 3, 18), undefined, undefined];
+    const cap = (expires?: string, nth = 0) => ({
+      identifier: `w${nth}`, sender: 's', sent: '2026-12-01T10:00:00Z', status: 'Actual', msgType: 'Alert', references: [],
+      event: 'Rain', areaDesc: ['North'], polygons: [], expires
+    });
+    const india = await ask('in', 28.6, 77.2, { national: ok(national({ warnings: ends.map(cap) })) });
+    expect(partOf(india, 'in ')?.contents?.map(({ endsMs }) => endsMs)).toEqual(moments);
+    const swiss = await ask('ch', 47.37, 8.54, {
+      meteoAlarm: ok(warningList(ends.map((expires, nth) => madeWarning({ identifier: `w${nth}`, expires }))))
+    });
+    expect(partOf(swiss, 'meteoalarm')?.contents?.map(({ endsMs }) => endsMs)).toEqual(moments);
+  });
+
+  describe('Bahrain: a document that states another language than the feed it came with', () => {
+    const cap = (identifier: string, event: string, sourceEdition: string, editionLanguage = sourceEdition, expires?: string) => ({
+      identifier, sender: 's', sent: '2026-12-01T10:00:00Z', status: 'Actual', msgType: 'Alert', references: [],
+      event, areaDesc: ['Bahrain'], polygons: [], sourceEdition, editionLanguage, expires
+    });
+    const bahrain = async (more: Record<string, unknown>): Promise<NotedAnswer> => ({
+      note: alertNoteOf(await ask('bh', 26.07, 50.55, { national: ok(national(more)) })), lookupFailed: false
+    });
+
+    it.each(['English', 'fa'])('noted with its feed: %s', async stated => {
+      const { note } = await bahrain({ warnings: [cap('w', 'Flood', 'Arabic', stated)], unreadLanguages: ['English'] });
+      expect(note?.parts.map(({ name, shown }) => [name, shown])).toEqual([['bh English', []], ['bh Arabic', ['w']]]);
+    });
+
+    const gaps = (unreachable: number) => ({ unavailableCount: unreachable, documentOutcomes: outcomes({ unreachable }) });
+    const wind = cap('w', 'Wind', 'English');
+
+    it('it has the identifier of another warning in that language: they stay two', async () => {
+      const earlier = await bahrain({ warnings: [wind, cap('w', 'Flood', 'Arabic', 'English')], ...gaps(2) });
+      const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) });
+      expect(keepsEarlier(earlier, later)).toBe(true);
+    });
+
+    it('its identifier proves nothing for the other edition, in both directions', async () => {
+      const flood = cap('w', 'Flood', 'Arabic', 'fa');
+      const both = await bahrain({ warnings: [wind, flood], ...gaps(2) });
+      expect(keepsEarlier(both, await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) }))).toBe(true);
+      expect(keepsEarlier(both, await bahrain({ warnings: [flood], unreadLanguages: ['English'], ...gaps(1) }))).toBe(true);
+    });
+
+    it('a warning that has ended does not take one in force away that shares an identifier with the other language', async () => {
+      const ended = cap('v', 'Rain', 'English', 'English', '2026-12-01T11:00:00Z');
+      const later = await bahrain({ warnings: [wind], unreadLanguages: ['Arabic'], ...gaps(1) });
+      const flood = cap('w', 'Flood', 'Arabic');
+      expect(keepsEarlier(await bahrain({ warnings: [wind, ended, flood], ...gaps(1) }), later, Date.UTC(2026, 11, 2))).toBe(true);
+      expect(keepsEarlier(await bahrain({ warnings: [wind, ended], ...gaps(1) }), later, Date.UTC(2026, 11, 2))).toBe(false);
+    });
   });
 
   it('a short list: a refused link is not worth another try, and in a list in place of a full one a refused document is not either', async () => {

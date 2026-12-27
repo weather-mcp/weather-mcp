@@ -337,6 +337,26 @@ describe('when the alerts are asked again', () => {
     }
   );
 
+  describe('a warning that ends between the two tries does not change how often they are asked', () => {
+    const missing = { missing: 1 };
+    const refused = { missing: 0, refused: 1 };
+    const noted = (gap: object, shown: string[], endsMs?: number): AlertNote => ({
+      parts: [{ name: 'source', missing: 0, whole: false, ...gap, shown, contents: shown.map(text => ({ text, areas: [], endsMs })) }]
+    });
+    it.each([
+      { name: 'a missing document, then a refused one', first: missing, second: refused, asked: [0, 30_000, 47_000], shown: 'WARNING B' },
+      { name: 'a refused document, then a missing one', first: refused, second: missing, asked: [0, 30_000], shown: 'SECOND' }
+    ])('$name', async ({ first, second, asked, shown }) => {
+      const result = await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) => [
+        { text: 'WARNING A', note: noted(first, ['A'], 1_798_000_005_000) },
+        { text: 'SECOND', note: noted(second, []) },
+        { text: 'WARNING B', note: noted(missing, ['B']) }
+      ][nth - 1]);
+      expect(result.asked).toEqual(asked);
+      expect(result.text.match(/WARNING .|SECOND/g)).toEqual([shown]);
+    });
+  });
+
   it('a whole answer, or no section before them: asked once', async () => {
     expect((await run(DEFAULT, { current: 2_000 }, () => ({}))).asked).toEqual([0]);
     vi.useRealTimers();
@@ -1005,6 +1025,15 @@ describe('the real services over a stubbed transport', () => {
         expect(lists()).toBe(2);
       });
 
+      it('a warning that ends during the call, beside a document that is down for good: not shown', async () => {
+        const text = await shown(['a', 'b'], {}, name =>
+          name === 'a' ? { data: capDocument('a', { expires: new Date(NOW + 5_000).toISOString() }) } : { status: 503, data: '' });
+        expect(lists()).toBe(2);
+        expect(text).not.toContain('Wind a');
+        expect(text).toContain('1 entry in the MeteoAlarm feed could not be read');
+        expect(text).not.toContain('✅');
+      });
+
       it('a list over its limit, with all the documents of the limit read: not asked again', async () => {
         await shown(Array.from({ length: 201 }, (_, nth) => `d${nth}`), {}, () => undefined);
         expect(lists()).toBe(1);
@@ -1023,14 +1052,54 @@ describe('the real services over a stubbed transport', () => {
       );
     });
 
+    describe('Bahrain: the English edition fails at the first try and the Arabic one at the second', () => {
+      const HOST = 'https://cap-sources.s3.amazonaws.com';
+      const cap = (name: string, language: string, expires: string): string =>
+        '<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' +
+        `<identifier>BH-${name}</identifier><sender>x@example.org</sender><sent>2026-12-02T12:00:00+03:00</sent>` +
+        `<status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><language>${language}</language>` +
+        `<event>${name}</event><urgency>Immediate</urgency><severity>Moderate</severity><certainty>Observed</certainty>` +
+        `<expires>${expires}</expires><headline>Headline ${name}</headline><area><areaDesc>Bahrain</areaDesc></area></info></alert>`;
+      const rss = (folder: string, names: string[]): string =>
+        `<?xml version="1.0"?><rss version="2.0"><channel><title>BH</title><link>${HOST}/${folder}/rss.xml</link>` +
+        names.map(name => `<item><guid isPermaLink="false">${name}</guid><link>${HOST}/${folder}/${name}.xml</link></item>`).join('') +
+        '</channel></rss>';
+      const inFiveSeconds = new Date(NOW + 5_000).toISOString();
+
+      it.each([
+        { name: 'cache off, the flood states English', cache: false, language: 'en', beside: ['wind'] },
+        { name: 'cache off, the flood states a language with no feed', cache: false, language: 'fa', beside: ['wind'] },
+        { name: 'cache off, the flood alone', cache: false, language: 'en', beside: [] },
+        { name: 'cache off, control: the flood states Arabic', cache: false, language: 'ar', beside: ['wind'] },
+        { name: 'cache on', cache: true, language: 'en', beside: ['wind'] }
+      ])('a flood warning of the Arabic feed is in force: shown, $name', async ({ cache, language, beside }) => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await shownFor({
+          at: { latitude: 26.07, longitude: 50.55 }, country: 'bh', national: new NationalCapService(),
+          reads: url => {
+            const folder = /\/(bh-meteo-\w\w)\//.exec(url)?.[1];
+            if (!folder) return undefined;
+            // A refusal gets no retry, so each try has one edition
+            if (folder.endsWith('en') ? early() : !early()) return { status: 403, data: '' };
+            if (url.endsWith('rss.xml')) return { data: rss(folder, folder.endsWith('en') ? [] : [...beside, 'flood']) };
+            return { data: url.endsWith('wind.xml') ? cap('wind', 'ar', inFiveSeconds) : cap('flood', language, '2026-12-04T00:00:00+00:00') };
+          }
+        });
+        expect(text).toContain('Headline flood');
+        // The first answer without a cache; with one, the kept Arabic list makes the second answer whole
+        expect(text.includes('The English edition of the')).toBe(!cache);
+        expect(text).not.toContain('✅');
+      });
+    });
+
     describe('Jakarta', () => {
       const INDEX = 'alerts/nowcast/en';
-      const document = (nth: number): string =>
+      const document = (nth: number, expires = '2026-12-04T00:00:00+00:00'): string =>
         '<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' +
         `<identifier>BMKG-${nth}</identifier><sender>x@example.org</sender><sent>2026-12-02T19:00:00+07:00</sent>` +
         '<status>Actual</status><msgType>Alert</msgType><scope>Public</scope><info><language>en</language>' +
         '<event>Thunderstorm</event><urgency>Immediate</urgency><severity>Moderate</severity><certainty>Observed</certainty>' +
-        `<expires>2026-12-04T00:00:00+00:00</expires><headline>Test headline ${nth}</headline><area><areaDesc>Area</areaDesc>` +
+        `<expires>${expires}</expires><headline>Test headline ${nth}</headline><area><areaDesc>Area</areaDesc>` +
         '<polygon>-7,106 -7,108 -5,108 -5,106 -7,106</polygon></area></info></alert>';
       const index = '<?xml version="1.0"?><rss version="2.0"><channel><title>BMKG</title><link>https://www.bmkg.go.id</link>' +
         [0, 1].map(nth => `<item><guid isPermaLink="false">d-${nth}</guid><link>https://www.bmkg.go.id/alerts/nowcast/doc/d-${nth}.xml</link></item>`).join('') +
@@ -1051,6 +1120,36 @@ describe('the real services over a stubbed transport', () => {
         expect(count(url => url.endsWith(INDEX))).toBe(1);
         expect(documents(1)).toBe(1);
         expect(documents(0)).toBe(3);
+      });
+
+      describe.each([{ cache: true }, { cache: false }])('document 0 is down for good (cache: $cache)', ({ cache }) => {
+        const withEnd = (expires: string): Promise<string> => {
+          (CacheConfig as { enabled: boolean }).enabled = cache;
+          return shownFor({
+            ...JAKARTA, national: new NationalCapService(),
+            reads: (url, nth) => (url.endsWith('d-1.xml') ? { data: document(1, expires) } : reads(() => true)(url, nth))
+          });
+        };
+        const NOT_LOADED = '1 alert in the BMKG feed could not be loaded';
+
+        it('a warning that ends during the call is not shown, and there is no all-clear', async () => {
+          const text = await withEnd(new Date(NOW + 5_000).toISOString());
+          // Two tries, each with one retry
+          expect(documents(0)).toBe(4);
+          expect(text).not.toContain('Test headline 1');
+          expect(text).toContain('No alert in force among those that could be read');
+          expect(text).toContain(NOT_LOADED);
+          expect(text).not.toContain('✅');
+        });
+
+        it.each([{ name: 'no certain end', end: '2026-12-04 00:00' }, { name: 'an end in 2099', end: '2099-01-01T00:00:00Z' }])(
+          'control: a warning with $name is shown',
+          async ({ end }) => {
+            const text = await withEnd(end);
+            expect(text).toContain('Test headline 1');
+            expect(text).toContain(NOT_LOADED);
+          }
+        );
       });
 
       it.each([

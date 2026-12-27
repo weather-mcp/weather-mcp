@@ -266,7 +266,8 @@ async function askAlertsAgainAfter(
 ): Promise<SectionResult> {
   const startedAt = performance.now();
   const elapsed = (): number => performance.now() - startedAt;
-  // The sections never reject
+  // The sections never reject. A lookup that two of them shared counts for both, on purpose: a try that starts
+  // too early falls into the outage and loses the warning, and one that starts late costs only seconds
   const inARow = Promise.all(earlier.map(section => section.then(elapsed))).then(times =>
     times.reduce((sum, time) => sum + time, 0)
   );
@@ -291,7 +292,7 @@ async function askAlertsAgainAfter(
       last.note?.prepareAgain?.();
     }
     last = await ask();
-    const keepsBest = 'result' in best && ('error' in last || keepsEarlier(best, last));
+    const keepsBest = 'result' in best && ('error' in last || keepsEarlier(best, last, Date.now()));
     if (!keepsBest) {
       best = last;
     }
@@ -303,10 +304,13 @@ async function askAlertsAgainAfter(
     const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
     const asksEarly = sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs;
+    const first = best;
     if (asksEarly) {
       await askAgainAt(0);
     }
-    if (asksEarly ? 'error' in best || lacksMoreThanRefused(best) : isIncomplete(best)) {
+    // Whether to ask once more does not depend on a warning that ended meanwhile
+    const judged = asksEarly && 'result' in first && ('error' in last || keepsEarlier(first, last)) ? first : last;
+    if (asksEarly ? 'error' in judged || lacksMoreThanRefused(judged) : isIncomplete(judged)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }

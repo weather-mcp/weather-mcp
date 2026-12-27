@@ -1812,7 +1812,8 @@ export class NationalCapService {
       warnings.push(
         ...result.warnings.map(warning => ({
           ...warning,
-          editionLanguage: statedEditionLanguage(warning, editions[index], editions)
+          editionLanguage: statedEditionLanguage(warning, editions[index], editions),
+          sourceEdition: languageName
         }))
       );
       unavailableCount += result.unavailableCount;

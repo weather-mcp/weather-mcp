@@ -20,6 +20,11 @@ export interface WarningContent {
   areas: readonly string[];
   /** When it ends (ms). Absent when it has no end, or one that names no certain moment. */
   endsMs?: number;
+  /**
+   * The source that this warning is compared under, when that is not the name of its part: a message in the Arabic
+   * feed that states English is compared with the English ones, although it is gone when the Arabic feed is.
+   */
+  comparedAs?: string;
 }
 
 export interface AlertPart {
@@ -93,52 +98,71 @@ export function lacksMoreThanRefused({ note, lookupFailed }: NotedAnswer): boole
   return lookupFailed || (note?.parts ?? []).some(part => part.missing > 0);
 }
 
+const comparedName = (part: AlertPart, content?: WarningContent): string => content?.comparedAs ?? part.name;
+
+/** Whether a warning states another edition than the one it came with. Its identifier then proves nothing in another part. */
+const isStray = (part: AlertPart, content?: WarningContent): boolean => comparedName(part, content) !== part.name;
+
 /**
- * A test for the warnings of the source `name`: whether `parts` have the warning too. Two warnings of one source are one
- * only when their contents agree too, where the source gives them. Between two sources the identifier decides, because
- * each words a warning in its own way.
+ * A test for the warnings compared under `name`: whether `parts` have the warning too. Two warnings of one source are one
+ * only when their contents agree too, where the source gives them: `same`. Between two sources the identifier decides,
+ * because each words a warning in its own way: `identifier`.
  */
-function heldBy(parts: readonly AlertPart[], name: string): (id: string, content?: WarningContent) => boolean {
+function heldBy(parts: readonly AlertPart[], name: string): (id: string, content?: WarningContent) => 'same' | 'identifier' | undefined {
+  const idsElsewhere = new Set<string>();
   const ids = new Set<string>();
   const idsBesideContents = new Set<string>();
   const areasByText = new Map<string, Set<string>>();
   for (const part of parts) {
-    const compared = part.name === name ? part.contents : undefined;
-    part.shown.forEach(id => (compared ? idsBesideContents : ids).add(id));
-    for (const { text, areas } of compared ?? []) {
-      areasByText.set(text, new Set([...(areasByText.get(text) ?? []), ...areas]));
-    }
+    part.shown.forEach((id, index) => {
+      const content = part.contents?.[index];
+      if (comparedName(part, content) !== name) {
+        if (!isStray(part, content)) {
+          idsElsewhere.add(id);
+        }
+      } else if (!content) {
+        ids.add(id);
+      } else {
+        idsBesideContents.add(id);
+        areasByText.set(content.text, new Set([...(areasByText.get(content.text) ?? []), ...content.areas]));
+      }
+    });
   }
   return (id, content) => {
-    if (ids.has(id)) {
-      return true;
+    const areas = content && areasByText.get(content.text);
+    if (ids.has(id) || (content ? areas && content.areas.every(area => areas.has(area)) : idsBesideContents.has(id))) {
+      return 'same';
     }
-    if (!content) {
-      return idsBesideContents.has(id);
-    }
-    const areas = areasByText.get(content.text);
-    return areas !== undefined && content.areas.every(area => areas.has(area));
+    return idsElsewhere.has(id) ? 'identifier' : undefined;
   };
 }
 
 /**
  * What `answer` shows and `other` does not: `open`, a warning that can still be in force; `over`, one that has
  * ended, because `other` read the whole source that had it, or because its end is not after `nowMs`. Each warning
- * is judged alone, so one that has ended never speaks for another one of its source.
+ * is judged alone, so one that has ended never speaks for another one of its source. With `nowMs`, a warning in force
+ * that `other` has by its identifier only is open too: that is no proof when an answer is let go for an end.
  */
 function onlyIn(answer: NotedAnswer, other: NotedAnswer, nowMs?: number): { open: boolean; over: boolean } {
   const otherParts = other.note?.parts ?? [];
   const wholeSources = new Set(otherParts.filter(part => part.whole).map(part => part.name));
   const found = { open: false, over: false };
+  const tests = new Map<string, ReturnType<typeof heldBy>>();
   for (const part of answer.note?.parts ?? []) {
-    const isHeld = heldBy(otherParts, part.name);
     part.shown.forEach((id, index) => {
       const content = part.contents?.[index];
-      if (isHeld(id, content)) {
-        return;
-      }
+      const name = comparedName(part, content);
+      const test = tests.get(name) ?? heldBy(otherParts, name);
+      tests.set(name, test);
+      const match = test(id, content);
+      const held = isStray(part, content) && match === 'identifier' ? undefined : match;
       const hasEnded = nowMs !== undefined && content?.endsMs !== undefined && content.endsMs <= nowMs;
-      found[hasEnded || wholeSources.has(part.name) ? 'over' : 'open'] = true;
+      const isOver = hasEnded || wholeSources.has(part.name);
+      if (held === undefined && isOver) {
+        found.over = true;
+      } else if (held === undefined || (held === 'identifier' && nowMs !== undefined && !isOver)) {
+        found.open = true;
+      }
     });
   }
   return found;
@@ -151,11 +175,16 @@ function onlyIn(answer: NotedAnswer, other: NotedAnswer, nowMs?: number): { open
  * 2. A warning that is in one of the two only decides, not a count of parts: counts of different routes, or of
  *    different sources, say nothing about warnings. A warning of the earlier answer that is over does not count:
  *    the later try read its whole source, or its end has passed at `nowMs`. Without `nowMs` no end is looked at.
+ *    An end can only let the earlier answer go, and only when the later one has every other warning of it that is not over.
  * 3. When each has a warning that the other lacks, or neither has: the answer whose country is known.
  * 4. Then the earlier one only when it lacks less, and has neither a warning that is over nor lacks one that the
  *    later one has. Else the later one, which is what a summary in a row shows.
  */
 export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number): boolean {
+  return prefersEarlier(earlier, later) && (nowMs === undefined || prefersEarlier(earlier, later, nowMs));
+}
+
+function prefersEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: number): boolean {
   if (!lacksSomething(later)) {
     return false;
   }

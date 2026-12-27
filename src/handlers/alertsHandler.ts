@@ -925,13 +925,16 @@ interface PartView {
  * The content of each CAP warning. `signature` is the one that decides which copies the service joins; a joined copy
  * gives only its areas to the first one.
  */
-const contentsOf = <T extends { identifier: string; sender?: string; sent?: string; areaDesc: readonly string[] }>(
+const contentsOf = <T extends { identifier: string; sender?: string; sent?: string; expires?: string; areaDesc: readonly string[] }>(
   warnings: readonly T[],
-  signature: (warning: T) => string
+  signature: (warning: T) => string,
+  comparedAs?: (warning: T) => string
 ): WarningContent[] =>
   warnings.map(warning => ({
     text: JSON.stringify([warning.identifier, warning.sender, warning.sent, signature(warning)]),
-    areas: warning.areaDesc
+    areas: warning.areaDesc,
+    endsMs: capInstantMs(warning.expires),
+    ...(comparedAs && { comparedAs: comparedAs(warning) })
   }));
 
 /** A source that failed, or was not read for another reason. */
@@ -2992,10 +2995,11 @@ async function handleNationalCapAlerts(
   // sooner, and a feed that is rationed is not asked again for one that it refused.
   const notReached = Math.max(0, (documentOutcomes?.unreachable ?? 0) + (documentOutcomes?.unsettled ?? 0) - limitedCount);
   const refused = feed && !isRationed(feed) ? (documentOutcomes?.refused ?? 0) + (documentOutcomes?.unusable ?? 0) : 0;
-  // One part for each language edition, so that a warning of one that was not read again is not taken as over
+  // One part for each language edition, so that a warning of one that was not read again is not taken as over.
+  // By the feed it was read from: a document that states another language came with that feed, and is gone with it
   const editions = hasEditions ? languages : [undefined];
   const ofEdition = (language: string | undefined): NationalCapWarning[] =>
-    warnings.filter(({ editionLanguage }) => language === undefined || editionLanguage === language);
+    warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language);
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3007,7 +3011,10 @@ async function handleNationalCapAlerts(
             ? unreadPart(`${countryCode} ${language}`)
             : readPart(`${countryCode} ${language ?? ''}`, {
                 shown: warningIds(ofEdition(language), ({ identifier }) => identifier),
-                contents: contentsOf(ofEdition(language), capMessageSignature),
+                contents: contentsOf(
+                  ofEdition(language), capMessageSignature,
+                  hasEditions ? ({ editionLanguage }) => `${countryCode} ${editionLanguage}` : undefined
+                ),
                 missing: index === 0 ? notReached : 0,
                 refused: index === 0 ? refused : 0,
                 whole: unavailableCount === 0 && !indexTrimmed

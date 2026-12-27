@@ -220,6 +220,11 @@ export interface NationalCapWarning {
    * `NationalCapService` sets it on the returned copy. Absent for a feed without `languageFeeds`.
    */
   editionLanguage?: string;
+  /**
+   * The name of the language edition whose feed this warning was read from. `editionLanguage` can differ: a
+   * document in that feed can state another language. Set and absent with it. Not for a reader.
+   */
+  sourceEdition?: string;
 }
 
 /** Configuration for one national CAP alert feed. */
