@@ -1,0 +1,120 @@
+{
+ "list": {
+  "lid": "AUBW1",
+  "name": "Green River (WA) near Auburn",
+  "rfc": {
+   "abbreviation": "NWRFC",
+   "name": "Northwest River Forecast Center"
+  },
+  "wfo": {
+   "abbreviation": "SEW",
+   "name": "Seattle"
+  },
+  "state": {
+   "abbreviation": "WA",
+   "name": "Washington"
+  },
+  "latitude": 47.3125,
+  "longitude": -122.20277777778,
+  "pedts": {
+   "observed": "QRIRZ",
+   "forecast": "QRIFZ"
+  },
+  "status": {
+   "observed": {
+    "primary": 1.3,
+    "primaryUnit": "kcfs",
+    "secondary": 58.6,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T00:45:00Z"
+   },
+   "forecast": {
+    "primary": 1.37316,
+    "primaryUnit": "kcfs",
+    "secondary": 58.7,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-28T06:00:00Z"
+   }
+  }
+ },
+ "detail": {
+  "lid": "AUBW1",
+  "usgsId": "12113000",
+  "name": "Green River (WA) near Auburn",
+  "state": {
+   "abbreviation": "WA",
+   "name": "Washington"
+  },
+  "county": "King",
+  "timeZone": "PST8PDT",
+  "latitude": 47.3125,
+  "longitude": -122.20277777778,
+  "status": {
+   "observed": {
+    "primary": 1.3,
+    "primaryUnit": "kcfs",
+    "secondary": 58.6,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T00:45:00Z"
+   },
+   "forecast": {
+    "primary": 1.37316,
+    "primaryUnit": "kcfs",
+    "secondary": 58.7,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-28T06:00:00Z"
+   }
+  },
+  "flood": {
+   "stageUnits": "ft",
+   "flowUnits": "cfs",
+   "categories": {
+    "major": {
+     "stage": -9999,
+     "flow": 14000
+    },
+    "moderate": {
+     "stage": -9999,
+     "flow": 12000
+    },
+    "minor": {
+     "stage": -9999,
+     "flow": 9000
+    },
+    "action": {
+     "stage": -9999,
+     "flow": 6000
+    }
+   },
+   "crests": {
+    "recent": [
+     {
+      "occurredTime": "2025-12-18T19:30:00Z",
+      "stage": 67,
+      "flow": 9760,
+      "preliminary": "P",
+      "olddatum": false
+     },
+     {
+      "occurredTime": "2025-12-13T07:15:00Z",
+      "stage": 68.67,
+      "flow": 12100,
+      "preliminary": "P",
+      "olddatum": false
+     },
+     {
+      "occurredTime": "2020-02-07T20:30:00Z",
+      "stage": 64.25,
+      "flow": 11700,
+      "preliminary": "P",
+      "olddatum": false
+     }
+    ]
+   }
+  }
+ }
+}

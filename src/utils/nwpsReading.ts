@@ -7,6 +7,7 @@
  */
 
 import type { FloodCategories, NWPSGauge, StageFlowDataPoint, StageFlowSeries } from '../types/noaa.js';
+import { capInstantMs } from './capTime.js';
 import { displayValue } from './displayBanding.js';
 
 /**
@@ -24,15 +25,13 @@ export function isRealValue(value: number | null | undefined): value is number {
 }
 
 /**
- * True when a gauge's validTime is a real, plausible timestamp. NWPS uses a year-0001
- * placeholder (renders as "Dec 31, 1") for stale/absent forecasts, so reject anything
- * that fails to parse or predates 2000.
+ * True when a gauge's validTime names one moment, and a plausible one. NWPS uses a year-0001 placeholder (renders as
+ * "Dec 31, 1") for stale/absent forecasts, so reject anything that predates 2000. A date that is not in the calendar
+ * or a time with no zone names no moment either: `Date.parse` alone reads 30 February as 2 March (G355).
  */
 export function hasPlausibleValidTime(validTime: string | undefined): boolean {
-  if (!validTime) return false;
-  const parsed = Date.parse(validTime);
-  if (Number.isNaN(parsed)) return false;
-  return new Date(parsed).getUTCFullYear() >= 2000;
+  const parsed = capInstantMs(validTime);
+  return parsed !== undefined && new Date(parsed).getUTCFullYear() >= 2000;
 }
 
 /** What a number of a gauge measures. */

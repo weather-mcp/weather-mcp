@@ -1,0 +1,120 @@
+{
+ "list": {
+  "lid": "ALFW1",
+  "name": "Pend Oreille River below Albeni Falls Dam",
+  "rfc": {
+   "abbreviation": "NWRFC",
+   "name": "Northwest River Forecast Center"
+  },
+  "wfo": {
+   "abbreviation": "OTX",
+   "name": "Spokane"
+  },
+  "state": {
+   "abbreviation": "ID",
+   "name": "Idaho"
+  },
+  "latitude": 48.178888888889,
+  "longitude": -116.99972222222,
+  "pedts": {
+   "observed": "QRIRR",
+   "forecast": "QRIFZ"
+  },
+  "status": {
+   "observed": {
+    "primary": 9.2,
+    "primaryUnit": "kcfs",
+    "secondary": 2032.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T01:00:00Z"
+   },
+   "forecast": {
+    "primary": 8.9999,
+    "primaryUnit": "kcfs",
+    "secondary": 2032.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T06:00:00Z"
+   }
+  }
+ },
+ "detail": {
+  "lid": "ALFW1",
+  "usgsId": "",
+  "name": "Pend Oreille River below Albeni Falls Dam",
+  "state": {
+   "abbreviation": "ID",
+   "name": "Idaho"
+  },
+  "county": "Pend Oreille",
+  "timeZone": "PST8PDT",
+  "latitude": 48.178888888889,
+  "longitude": -116.99972222222,
+  "status": {
+   "observed": {
+    "primary": 9.2,
+    "primaryUnit": "kcfs",
+    "secondary": 2032.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T01:00:00Z"
+   },
+   "forecast": {
+    "primary": 8.9999,
+    "primaryUnit": "kcfs",
+    "secondary": 2032.3,
+    "secondaryUnit": "ft",
+    "floodCategory": "no_flooding",
+    "validTime": "2026-12-27T06:00:00Z"
+   }
+  },
+  "flood": {
+   "stageUnits": "ft",
+   "flowUnits": "cfs",
+   "categories": {
+    "major": {
+     "stage": -9999,
+     "flow": 130000
+    },
+    "moderate": {
+     "stage": -9999,
+     "flow": 115000
+    },
+    "minor": {
+     "stage": -9999,
+     "flow": 95000
+    },
+    "action": {
+     "stage": 85000,
+     "flow": 85000
+    }
+   },
+   "crests": {
+    "recent": [
+     {
+      "occurredTime": "2021-06-07T00:00:00Z",
+      "stage": 40.83,
+      "flow": 65900,
+      "preliminary": "O",
+      "olddatum": false
+     },
+     {
+      "occurredTime": "2020-06-04T00:00:00Z",
+      "stage": 46.8,
+      "flow": 92300,
+      "preliminary": "O",
+      "olddatum": false
+     },
+     {
+      "occurredTime": "2019-05-18T00:00:00Z",
+      "stage": 43.5,
+      "flow": 67300,
+      "preliminary": "O",
+      "olddatum": false
+     }
+    ]
+   }
+  }
+ }
+}

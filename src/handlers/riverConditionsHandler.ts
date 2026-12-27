@@ -14,7 +14,24 @@ import { formatInTimezone, formatObservationAge, zoneAtInstant, zoneNameFromCoor
 import { calculateDistance } from '../utils/distance.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
-import { hasPlausibleValidTime, isRealValue, pickTrendWindow } from '../utils/nwpsReading.js';
+import {
+  deriveFloodLevel,
+  firstQuantity,
+  flowCfs,
+  flowThresholdCfs,
+  flowTrend,
+  hasPlausibleValidTime,
+  hasRealThreshold,
+  isRealValue,
+  pickTrendWindow,
+  publishedThreshold,
+  readNwps,
+  readSeriesPoint,
+  stageThresholdsInFeet,
+  type FloodLevel,
+  type NwpsQuantity,
+  type NwpsReading
+} from '../utils/nwpsReading.js';
 import { EA_ATTRIBUTION } from '../utils/eaFloodWarnings.js';
 import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -71,7 +88,7 @@ import { buildGermanGaugeSection } from './germanGaugeSection.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
-import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, FloodCategories } from '../types/noaa.js';
+import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, StageFlowSeries, FloodCategories } from '../types/noaa.js';
 import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
 import type { DetailLevel } from '../utils/validation.js';
 import { toolText } from '../utils/toolMention.js';
@@ -159,8 +176,8 @@ const FORECAST_SERIES_CAP = 80;
 
 /**
  * The flood-category levels, in ascending severity, paired with their rendered
- * labels. Ordering is the render order for `### Flood Stages`; `deriveFloodCategory`
- * walks the same set in the opposite direction.
+ * labels. Ordering is the render order for `### Flood Stages`; `deriveFloodLevel`
+ * (`nwpsReading.ts`) walks the same set in the opposite direction.
  */
 const FLOOD_LEVEL_LABELS: ReadonlyArray<readonly [keyof FloodCategories, string]> = [
   ['action', 'Action Stage'],
@@ -711,11 +728,7 @@ async function formatNOAARiverConditions(
       }
 
       for (const { gauge, distance } of gaugesToShow) {
-        const trend = computeStageTrend(stageflowByLid.get(gauge.lid)?.observed?.data);
-        // Multi-point forecast series is a detail="full"-only addition (D4); at lower
-        // detail levels the existing single-point Forecast block is byte-identical to
-        // pre-T7 behavior.
-        const forecastSeries = detail === 'full' ? stageflowByLid.get(gauge.lid)?.forecast?.data : undefined;
+        const stageflow = stageflowByLid.get(gauge.lid);
         // G7 — spread the BBOX gauge and take ONLY `flood` from the detail response.
         // Never `{ ...detail }` and never mutate the gauge in the bbox array. The bbox
         // list and the stage/flow series carry `status.observed`/`status.forecast`,
@@ -723,7 +736,7 @@ async function formatNOAARiverConditions(
         // the detail response carries the same keys but is cached 24h for its
         // thresholds. Importing its status would freeze a reading for a day.
         const enriched: NWPSGauge = { ...gauge, flood: floodByLid.get(gauge.lid) };
-        output += formatGaugeDetails(enriched, distance, timezone, crestCap, trend, forecastSeries);
+        output += formatGaugeDetails(enriched, distance, timezone, crestCap, stageflow, detail === 'full');
       }
 
       if (gaugesWithDistance.length > maxGaugesToShow) {
@@ -2043,17 +2056,76 @@ function formatStamp(validTime: string, timezone: string): string {
   return formatInTimezone(validTime, zoneAtInstant(timezone, Date.parse(validTime)));
 }
 
+/** A trend, and the quantity whose line it stands on. */
+interface GaugeTrend {
+  quantity: NwpsQuantity;
+  text: string;
+}
+
 /**
- * Format detailed information for a single river gauge
+ * The trend of what an observed series sends first, read by the units of that series. `undefined` when its first
+ * unit cannot be read: a number with no name has no trend.
+ */
+function gaugeTrend(series: StageFlowSeries | undefined): GaugeTrend | undefined {
+  const quantity = firstQuantity(series?.primaryUnits);
+  if (!series || quantity === null) return undefined;
+  if (quantity === 'stage') {
+    const trend = computeStageTrend(series.data);
+    return trend && { quantity, text: formatStageTrend(trend) };
+  }
+  const flows = (series.data ?? []).flatMap(point => {
+    const { flowKcfs } = readSeriesPoint(point, series);
+    return flowKcfs !== undefined && hasPlausibleValidTime(point.validTime)
+      ? [{ time: Date.parse(point.validTime), value: flowKcfs }]
+      : [];
+  });
+  const text = flowTrend(flows, TREND_WINDOW_HOURS);
+  return text === undefined ? undefined : { quantity, text };
+}
+
+/** The two numbers of a status that is worth displaying, by their units; `undefined` for a placeholder. */
+function readUsableStatus(status: GaugeStatus | undefined): NwpsReading | undefined {
+  return status && isUsableForecast(status)
+    ? readNwps(status.primary, status.primaryUnit, status.secondary, status.secondaryUnit)
+    : undefined;
+}
+
+/** One line per real value that has no name, because NOAA's unit for it cannot be read. */
+function formatUnnamedValues(label: string, reading: NwpsReading): string {
+  return reading.unnamed
+    .map(value => `**${label}:** ${value.toFixed(2)} (NOAA gives no unit that this server can read, so it is not named as a stage or a flow)\n`)
+    .join('');
+}
+
+/** The published unit of a threshold as text for one line, or a note that there is none. */
+function thresholdUnitText(unit: unknown): string {
+  return singleLineText(unit) ?? '(no unit given)';
+}
+
+/**
+ * Format detailed information for a single river gauge.
+ *
+ * NWPS sends a stage and a flow in either order, so every number here is named by its unit (`nwpsReading.ts`), and
+ * the observation, the forecast and each series are read apart: one gauge can mix the orders.
  */
 function formatGaugeDetails(
   gauge: NWPSGauge,
   distance: number,
   timezone: string,
   crestCap: number,
-  trend?: StageTrend,
-  forecastSeries?: StageFlowDataPoint[]
+  stageflow: NWPSStageFlowResponse | undefined,
+  showForecastSeries: boolean
 ): string {
+  const trend = gaugeTrend(stageflow?.observed);
+  const stageTrend = trend?.quantity === 'stage' ? trend.text : undefined;
+  const flowTrendText = trend?.quantity === 'flow' ? trend.text : undefined;
+  const isFlowFirst = [
+    gauge.status.observed?.primaryUnit,
+    gauge.status.forecast?.primaryUnit,
+    stageflow?.observed?.primaryUnits,
+    stageflow?.forecast?.primaryUnits
+  ].some(unit => firstQuantity(unit) === 'flow');
+
   let output = `## ${gauge.name}\n\n`;
   output += `**Distance:** ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)\n`;
   output += `**Location:** ${gauge.state?.abbreviation ?? 'Unknown'}${gauge.county ? `, ${gauge.county} County` : ''}\n`;
@@ -2076,20 +2148,24 @@ function formatGaugeDetails(
   // Current conditions. An observed status can be a placeholder too (year-0001
   // validTime, no real values, "obs_not_current" category) — treat it exactly
   // like an absent observation instead of rendering the raw sentinel row.
-  if (gauge.status.observed && isUsableForecast(gauge.status.observed)) {
+  const observed = readUsableStatus(gauge.status.observed);
+  if (gauge.status.observed && observed) {
     const obs = gauge.status.observed;
     output += `### Current Conditions\n`;
     output += `**Observed:** ${formatStamp(obs.validTime, timezone)}\n`;
 
-    if (isRealValue(obs.primary)) {
-      output += `**River Stage:** ${obs.primary.toFixed(2)} ft${trend ? `  ${formatStageTrend(trend)}` : ''}\n`;
-    } else if (trend) {
-      output += `**Trend:** ${formatStageTrend(trend)}\n`;
+    if (observed.stageFt !== undefined) {
+      output += `**River Stage:** ${observed.stageFt.toFixed(2)} ft${stageTrend ? `  ${stageTrend}` : ''}\n`;
+    } else if (stageTrend) {
+      output += `**Trend:** ${stageTrend}\n`;
     }
 
-    if (isRealValue(obs.secondary)) {
-      output += `**Flow Rate:** ${obs.secondary.toFixed(2)} kcfs (${(obs.secondary * 1000).toFixed(0)} cfs)\n`;
+    if (observed.flowKcfs !== undefined) {
+      output += `**Flow Rate:** ${observed.flowKcfs.toFixed(2)} kcfs (${flowCfs(observed.flowKcfs)} cfs)${flowTrendText ? `  ${flowTrendText}` : ''}\n`;
+    } else if (flowTrendText) {
+      output += `**Trend:** ${flowTrendText}\n`;
     }
+    output += formatUnnamedValues('Reading', observed);
 
     const observedCategory = describeFloodCategory(obs.floodCategory);
     observedCategoryPublished = observedCategory.published;
@@ -2098,7 +2174,7 @@ function formatGaugeDetails(
     output += `### Current Conditions\n`;
     output += `*No current observations available*\n`;
     if (trend) {
-      output += `**Trend:** ${formatStageTrend(trend)}\n`;
+      output += `**Trend:** ${trend.text}\n`;
     }
     output += `\n`;
   }
@@ -2110,35 +2186,47 @@ function formatGaugeDetails(
   // different statements and a reader on a rising river needs to tell them apart.
   if (gauge.flood) {
     const cat = gauge.flood.categories;
-    const stageUnits = gauge.flood.stageUnits ?? 'ft';
+    // On a flow-first gauge the unit of a stage threshold is read, not taken for granted.
+    const stageUnits = isFlowFirst ? thresholdUnitText(gauge.flood.stageUnits) : gauge.flood.stageUnits ?? 'ft';
+    // The flow of a level is shown where a reading can be compared with it, or where it is all that NOAA publishes.
+    const showFlowLevels = isFlowFirst || !hasRealThreshold(cat, 'stage');
 
     // One row per level NOAA actually publishes, in ascending severity. Thresholds
     // print unrounded — they are NOAA's published gauge metadata at NOAA's own
     // precision (the v1.25.6 contract rounds the *reading*, never the threshold).
-    const publishedLevels: Array<{ label: string; stage: number }> = [];
+    const publishedLevels: string[] = [];
     for (const [key, label] of FLOOD_LEVEL_LABELS) {
-      const levelStage = cat?.[key]?.stage;
-      if (isRealValue(levelStage)) {
-        publishedLevels.push({ label, stage: levelStage });
+      const levelStage = publishedThreshold(cat, key, 'stage');
+      const levelFlow = showFlowLevels ? publishedThreshold(cat, key, 'flow') : undefined;
+      const values = [
+        ...(levelStage === undefined ? [] : [`${levelStage.toFixed(1)} ${stageUnits}`]),
+        ...(levelFlow === undefined ? [] : [`${levelFlow} ${thresholdUnitText(gauge.flood.flowUnits)}`])
+      ];
+      if (values.length > 0) {
+        publishedLevels.push(`**${label}:** ${values.join(' / ')}\n`);
       }
     }
 
     output += `### Flood Stages\n`;
     if (publishedLevels.length > 0) {
-      for (const level of publishedLevels) {
-        output += `**${level.label}:** ${level.stage.toFixed(1)} ${stageUnits}\n`;
-      }
-      output += `\n`;
+      output += `${publishedLevels.join('')}\n`;
 
-      // Show stage relative to flood levels if we have both a current stage and a
-      // real action stage to measure it against. A sentinel action stage yields no
-      // line rather than `NaN%`, and neither does one at or below 0, which no
-      // percentage can be taken of.
-      const actionStage = cat?.action?.stage;
-      if (isRealValue(gauge.status.observed?.primary) && isRealValue(actionStage) && actionStage > 0) {
-        const currentStage = gauge.status.observed.primary;
-        const pctToAction = ((currentStage / actionStage) * 100).toFixed(0);
-        output += `**Current stage is ${pctToAction}% of action stage**\n\n`;
+      // The reading relative to the action level, of the kind that NOAA sends first: a stage over the action stage,
+      // a flow over the action flow, never one over the other. A sentinel action level yields no line rather than
+      // `NaN%`, and neither does one at or below 0, which no percentage can be taken of.
+      if (observed?.first === 'flow') {
+        const actionFlow = flowThresholdCfs(gauge.flood, 'action');
+        if (observed.flowKcfs !== undefined && actionFlow !== undefined) {
+          const pctToAction = (((observed.flowKcfs * 1000) / actionFlow) * 100).toFixed(0);
+          output += `**Current flow is ${pctToAction}% of action flow**\n\n`;
+        }
+      } else if (observed?.first === 'stage') {
+        const actionStage = publishedThreshold(cat, 'action', 'stage');
+        const unitKnown = !isFlowFirst || stageThresholdsInFeet(gauge.flood);
+        if (observed.stageFt !== undefined && actionStage !== undefined && actionStage > 0 && unitKnown) {
+          const pctToAction = ((observed.stageFt / actionStage) * 100).toFixed(0);
+          output += `**Current stage is ${pctToAction}% of action stage**\n\n`;
+        }
       }
     } else {
       // Two forms (RF-27 D3). The first cites the category line, so it renders only
@@ -2154,20 +2242,24 @@ function formatGaugeDetails(
 
   // Forecast (only when NWPS returns a real, current forecast — placeholder rows with
   // -999 values and a year-0001 validTime are suppressed rather than rendered raw).
-  if (gauge.status.forecast && isUsableForecast(gauge.status.forecast)) {
+  let forecastCategoryPublished = false;
+  const forecastReading = readUsableStatus(gauge.status.forecast);
+  if (gauge.status.forecast && forecastReading) {
     const forecast = gauge.status.forecast;
     output += `### Forecast\n`;
     output += `**Valid Time:** ${formatStamp(forecast.validTime, timezone)}\n`;
 
-    if (isRealValue(forecast.primary)) {
-      output += `**Forecasted Stage:** ${forecast.primary.toFixed(2)} ft\n`;
+    if (forecastReading.stageFt !== undefined) {
+      output += `**Forecasted Stage:** ${forecastReading.stageFt.toFixed(2)} ft\n`;
     }
 
-    if (isRealValue(forecast.secondary)) {
-      output += `**Forecasted Flow:** ${forecast.secondary.toFixed(2)} kcfs\n`;
+    if (forecastReading.flowKcfs !== undefined) {
+      output += `**Forecasted Flow:** ${forecastReading.flowKcfs.toFixed(2)} kcfs\n`;
     }
+    output += formatUnnamedValues('Forecasted Reading', forecastReading);
 
     const forecastCategory = describeFloodCategory(forecast.floodCategory);
+    forecastCategoryPublished = forecastCategory.published;
     output += `**Forecasted Category:** ${forecastCategory.marker} ${forecastCategory.text}\n\n`;
   }
 
@@ -2175,24 +2267,8 @@ function formatGaugeDetails(
   // no forecast series at all (~4/5 in the live probe); when that's true, render
   // nothing — no header, no empty section — so the vast majority of gauges are
   // visually unchanged even at full detail.
-  if (forecastSeries && forecastSeries.length > 0) {
-    const usablePoints = forecastSeries.filter(
-      p => isRealValue(p.primary) && hasPlausibleValidTime(p.validTime)
-    );
-    if (usablePoints.length > 0) {
-      output += `### Forecast Series\n`;
-      const shown = usablePoints.slice(0, FORECAST_SERIES_CAP);
-      for (const point of shown) {
-        const stage = point.primary as number;
-        const category = gauge.flood?.categories ? deriveFloodCategory(stage, gauge.flood.categories) : null;
-        const categoryClause = category ? ` ${describeFloodCategory(category).marker} ${category.toUpperCase()}` : '';
-        output += `- **${formatStamp(point.validTime, timezone)}:** ${stage.toFixed(2)} ft${categoryClause}\n`;
-      }
-      if (usablePoints.length > FORECAST_SERIES_CAP) {
-        output += `*…${usablePoints.length - FORECAST_SERIES_CAP} more forecast points*\n`;
-      }
-      output += `\n`;
-    }
+  if (showForecastSeries) {
+    output += formatForecastSeries(stageflow?.forecast, gauge.flood, timezone, observedCategoryPublished || forecastCategoryPublished);
   }
 
   // Historic crests (if available and significant). A crest with no real stage, or
@@ -2236,30 +2312,84 @@ function formatGaugeDetails(
   return output;
 }
 
-/**
- * Derive a flood category label from a stage reading and the gauge's flood thresholds,
- * for per-point classification of a forecast series. Returns null when the stage is
- * below action stage (no flooding label needed inline).
- */
-function deriveFloodCategory(stage: number, categories: FloodCategories): 'major' | 'moderate' | 'minor' | 'action' | null {
-  // Band on the figure the series line prints (`toFixed(2)` at the one call site),
-  // not the raw stage. The thresholds stay raw — they are NOAA's published gauge
-  // metadata at NOAA's own precision, and rounding them would move the official
-  // action stage.
-  const shown = displayValue(stage, 2);
+/** One point of a forecast series, ready to print. */
+interface SeriesPoint {
+  validTime: string;
+  /** The value or values, with the flood mark where there is one. */
+  text: string;
+  hasFlow: boolean;
+  comparedAs: NwpsQuantity | null;
+  level: FloodLevel | null;
+}
 
-  // Skip any level NOAA does not publish and keep descending. The skip is
-  // load-bearing: on an action+minor-only gauge a stage above minor must label
-  // MINOR rather than falling through to null.
-  const major = categories.major?.stage;
-  if (isRealValue(major) && shown >= major) return 'major';
-  const moderate = categories.moderate?.stage;
-  if (isRealValue(moderate) && shown >= moderate) return 'moderate';
-  const minor = categories.minor?.stage;
-  if (isRealValue(minor) && shown >= minor) return 'minor';
-  const action = categories.action?.stage;
-  if (isRealValue(action) && shown >= action) return 'action';
-  return null;
+/**
+ * Read one series point by the units of its series, with its flood level. `undefined` when it has no readable time,
+ * or no value of the kind that the series sends. A flow-first point with no flow stays when it has a stage, because
+ * its flood mark comes from that stage.
+ */
+function readForecastPoint(
+  point: StageFlowDataPoint,
+  series: StageFlowSeries,
+  flood: NWPSGauge['flood']
+): SeriesPoint | undefined {
+  if (!hasPlausibleValidTime(point.validTime)) return undefined;
+  const reading = readSeriesPoint(point, series);
+  const { comparedAs, level } = deriveFloodLevel(reading, flood);
+  const stageText = reading.stageFt === undefined ? undefined : `${reading.stageFt.toFixed(2)} ft`;
+  const flowText = reading.flowKcfs === undefined ? undefined : `${flowCfs(reading.flowKcfs)} cfs`;
+
+  let value: string | undefined;
+  if (reading.first === 'stage') {
+    value = stageText;
+  } else if (reading.first === 'flow') {
+    // A mark stands beside the number that it was made from.
+    const markIsFromStage = comparedAs === 'stage' && level !== null;
+    value = flowText !== undefined && markIsFromStage ? `${flowText}, ${stageText}` : flowText ?? stageText;
+  }
+  if (value === undefined) return undefined;
+
+  const mark = level === null ? '' : ` ${describeFloodCategory(level).marker} ${level.toUpperCase()}`;
+  return { validTime: point.validTime, text: `${value}${mark}`, hasFlow: flowText !== undefined, comparedAs, level };
+}
+
+/**
+ * Say that a flow-first series carries no flood marks because nothing could be compared, so that the missing marks do
+ * not read as "below action". Empty when a point was compared, or the gauge has no real threshold.
+ */
+function formatNoMarksNote(points: SeriesPoint[], flood: NWPSGauge['flood'], categoryPrinted: boolean): string {
+  if (points.some(point => point.comparedAs !== null)) return '';
+  const hasFlowLevels = hasRealThreshold(flood?.categories, 'flow');
+  if (!hasFlowLevels && !hasRealThreshold(flood?.categories, 'stage')) return '';
+  const reason = !hasFlowLevels && points.some(point => point.hasFlow)
+    ? "This forecast is a flow and NOAA's thresholds for this gauge are stages"
+    : "This server cannot compare this forecast with NOAA's thresholds for this gauge";
+  const seeCategory = categoryPrinted ? ": see NOAA's category above" : '';
+  return `*${reason}, so no flood level is marked here. That is not an all-clear${seeCategory}.*\n`;
+}
+
+/** The `### Forecast Series` section, or nothing when no point of the series can be read. */
+function formatForecastSeries(
+  series: StageFlowSeries | undefined,
+  flood: NWPSGauge['flood'],
+  timezone: string,
+  categoryPrinted: boolean
+): string {
+  const points = series
+    ? (series.data ?? []).flatMap(point => readForecastPoint(point, series, flood) ?? [])
+    : [];
+  if (points.length === 0) return '';
+
+  let output = `### Forecast Series\n`;
+  if (firstQuantity(series?.primaryUnits) === 'flow') {
+    output += formatNoMarksNote(points, flood, categoryPrinted);
+  }
+  for (const point of points.slice(0, FORECAST_SERIES_CAP)) {
+    output += `- **${formatStamp(point.validTime, timezone)}:** ${point.text}\n`;
+  }
+  if (points.length > FORECAST_SERIES_CAP) {
+    output += `*…${points.length - FORECAST_SERIES_CAP} more forecast points*\n`;
+  }
+  return `${output}\n`;
 }
 
 /** NWPS uses underscore-delimited categories (e.g. "no_flooding", "not_defined"). */
