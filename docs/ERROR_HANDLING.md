@@ -1827,9 +1827,16 @@ message only when a strike is detected, so the server cannot tell a quiet sky fr
 **This is not an all-clear, and it is not a tool error** (`isError` is not set). There are two forms:
 
 - **"… it has sent no strike of the last 30 minutes from any area this server watches"**: nothing recent came.
-  This is usual in quiet weather, and in a quiet region it can last for days.
+  This is usual in quiet weather, and in a quiet region it can last for days. When the report still lists an older
+  strike, or strikes were removed from a full buffer, it says instead that a storm that ended and a feed that
+  stopped look the same.
 - **"Messages arrived from the live lightning feed, but none was a usable strike of the last 30 minutes"**: see
   *Lightning feed message rejected* below.
+
+When only a part of the time that the safety level looks at was covered (a first lookup, a dropped connection or a
+full buffer), the report keeps the cautions for that too: a closer strike may have been missed or removed, the
+nearest distance is an upper limit, and the reason. "Recent" goes by the times that the strikes carry and the clock
+of the server's computer.
 
 What to do:
 
@@ -1858,7 +1865,7 @@ weather services and does not say to re-check shortly, because the buffer can st
 
 The report returns to full coverage when the newest removed strike is older than that time. SAFE also needs
 a usable strike of the last 30 minutes from some watched area: with 30 minutes covered and none, the report
-reads `UNKNOWN (NO RECENT DATA)` and no longer names the limit. If the
+reads `UNKNOWN (NO RECENT DATA)` and still gives the limit as the reason for the missing minutes. If the
 warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer. A
 radius under 50 km does not help more, because the server watches out to about 50 km for the safety level.
 
