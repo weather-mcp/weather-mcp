@@ -1,0 +1,215 @@
+/**
+ * The reading in the raw METAR text of a US station report whose decoded values NWS left empty.
+ *
+ * All or nothing: the text must be of the same station and minute, and state wind, temperature, dew
+ * point and altimeter, each once, in the exact US form. An older raw report of the same list must fit.
+ * A report with even one decoded core value is never read: a single empty value there can be one that
+ * NWS withheld as bad, and it carries no flag that says so. Pure.
+ */
+
+import type { ObservationResponse, QuantitativeValue } from '../types/noaa.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
+import { isObservationCoreEmpty, isUsableObservationMember } from './observationCore.js';
+import { relativeHumidityFromDewpoint } from './units.js';
+
+/** Largest difference between two raw reports of the station that still fit each other. Project limits. */
+export const RAW_REPORT_FIT = { temperatureC: 4, dewpointC: 5, altimeterInHg: 0.1, minutes: 130 } as const;
+/** A larger gap between temperature and dew point is taken for a broken humidity sensor: no dew point then. */
+export const RAW_MAX_DEWPOINT_SPREAD_C = 35;
+/** For differences of decimal numbers: -31.7 - (-35.7) is a little more than 4. */
+const FLOAT_MARGIN = 1e-9;
+const MAX_TEXT_LENGTH = 2_000;
+const MAX_COPIES = 3;
+const KNOTS_TO_MPS = 0.514444;
+const PA_PER_INHG = 3386.389;
+
+export interface RawReading {
+  temperatureC: number;
+  dewpointC: number;
+  /** `null` for a variable wind. */
+  directionDeg: number | null;
+  windKt: number;
+  gustKt: number | null;
+  altimeterInHg: number;
+}
+
+interface CopyReading extends RawReading {
+  tenths: { temperatureC: number; dewpointC: number } | null;
+}
+
+/** A zero with a minus sign is a plain 0. */
+const signed = (minus: boolean, value: number): number => (minus && value !== 0 ? -value : value);
+
+function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
+  const start = head.exec(copy);
+  if (
+    start === null || Number(start[1]) !== at.getUTCDate() ||
+    Number(start[2]) !== at.getUTCHours() || Number(start[3]) !== at.getUTCMinutes()
+  ) {
+    return null;
+  }
+  const text = ` ${copy.slice(start[0].length)} `;
+  const remarksAt = text.indexOf(' RMK ');
+  const body = remarksAt < 0 ? text : text.slice(0, remarksAt + 1);
+  const remarks = remarksAt < 0 ? '' : text.slice(remarksAt);
+  // A marker for a missing group: the station did not measure in full, so nothing of it is taken
+  if (/ (?:M|NIL|\/{2,})(?= )/.test(body)) {
+    return null;
+  }
+  const winds = [...body.matchAll(/ (\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT(?= )/g)];
+  const values = [...body.matchAll(/ (M?)(\d{2})\/(M?)(\d{2}) A(\d{4})(?= )/g)];
+  const tenthsGroups = [...remarks.matchAll(/ T([01])(\d{3})([01])(\d{3})(?= )/g)];
+  // A second group of one kind, also a damaged one, leaves open which of them is right
+  const isStatedOnce = [/ \S*KT(?= )/g, / M?\d{2}\/M?\d{2}(?= )/g, / A\d{4}(?= )/g]
+    .every(group => body.match(group)?.length === 1);
+  if (!isStatedOnce || winds.length !== 1 || values.length !== 1 || tenthsGroups.length > 1) {
+    return null;
+  }
+  const [, direction, speed, gust] = winds[0];
+  const [, tMinus, t, dMinus, d, altimeter] = values[0];
+  const directionDeg = direction === 'VRB' ? null : Number(direction);
+  const windKt = Number(speed);
+  const gustKt = gust === undefined ? null : Number(gust);
+  const temperatureC = signed(tMinus !== '', Number(t));
+  const dewpointC = signed(dMinus !== '', Number(d));
+  const altimeterInHg = Number(altimeter) / 100;
+  if (
+    (directionDeg !== null && (directionDeg > 360 || directionDeg % 10 !== 0)) || windKt > 150 ||
+    // 000 is the direction of calm air only
+    (directionDeg === 0 && (windKt !== 0 || gustKt !== null)) ||
+    (gustKt !== null && (gustKt <= windKt || gustKt > 200)) ||
+    temperatureC < -65 || temperatureC > 57 || altimeterInHg < 25 || altimeterInHg > 32.5
+  ) {
+    return null;
+  }
+  let tenths: CopyReading['tenths'] = null;
+  if (tenthsGroups.length === 1) {
+    const [, tSign, tTenths, dSign, dTenths] = tenthsGroups[0];
+    tenths = {
+      temperatureC: signed(tSign === '1', Number(tTenths) / 10),
+      dewpointC: signed(dSign === '1', Number(dTenths) / 10)
+    };
+    if (
+      Math.abs(tenths.temperatureC - temperatureC) > 0.51 || Math.abs(tenths.dewpointC - dewpointC) > 0.51 ||
+      tenths.dewpointC > tenths.temperatureC
+    ) {
+      return null;
+    }
+  } else if (dewpointC > temperatureC + 1) {
+    // Each whole degree is rounded, so 1 °C is possible
+    return null;
+  }
+  return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg, tenths };
+}
+
+/**
+ * The reading in `raw`, or `null` when anything about it is not certain. NWS often sends the report
+ * twice in one text: every copy must read, and state the same values.
+ */
+export function readRawReport(raw: unknown, stationId: string, timestamp: string): RawReading | null {
+  if (
+    typeof raw !== 'string' || raw.length > MAX_TEXT_LENGTH || !/^[A-Z][A-Z0-9]{3}$/.test(stationId) ||
+    // `Date.parse` rolls 31 November to 1 December (G355)
+    !isCalendarDate(timestamp.slice(0, 10))
+  ) {
+    return null;
+  }
+  const start = `(?:(?:METAR|SPECI) )?${stationId} `;
+  const copies = raw.replace(/\s+/g, ' ').trim().split(new RegExp(`(?<!^METAR|^SPECI| METAR| SPECI) (?=${start}\\d{6}Z)`));
+  if (copies.length > MAX_COPIES) {
+    return null;
+  }
+  const head = new RegExp(`^${start}(\\d{2})(\\d{2})(\\d{2})Z `);
+  const at = new Date(timestamp);
+  let first: CopyReading | null = null;
+  let tenths: CopyReading['tenths'] = null;
+  for (const copy of copies) {
+    const read = readCopy(copy, head, at);
+    if (read === null) {
+      return null;
+    }
+    first ??= read;
+    if (
+      read.temperatureC !== first.temperatureC || read.dewpointC !== first.dewpointC ||
+      read.directionDeg !== first.directionDeg || read.windKt !== first.windKt ||
+      read.gustKt !== first.gustKt || read.altimeterInHg !== first.altimeterInHg
+    ) {
+      return null;
+    }
+    if (read.tenths !== null) {
+      if (
+        tenths !== null &&
+        (tenths.temperatureC !== read.tenths.temperatureC || tenths.dewpointC !== read.tenths.dewpointC)
+      ) {
+        return null;
+      }
+      tenths = read.tenths;
+    }
+  }
+  if (first === null) {
+    return null;
+  }
+  const { directionDeg, windKt, gustKt, altimeterInHg } = first;
+  const { temperatureC, dewpointC } = tenths ?? first;
+  return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg };
+}
+
+const quantity = (value: number | null, unitCode: string): QuantitativeValue => ({ value, unitCode: `wmoUnit:${unitCode}` });
+
+interface ReadEntry {
+  entry: ObservationResponse;
+  reading: RawReading;
+  at: number;
+}
+
+const within = (a: number, b: number, limit: number): boolean => Math.abs(a - b) <= limit + FLOAT_MARGIN;
+
+/** Is `other` an older report that is near enough in time and values? */
+const fits = (shown: ReadEntry, other: ReadEntry): boolean =>
+  other.at < shown.at && shown.at - other.at <= RAW_REPORT_FIT.minutes * 60_000 &&
+  within(shown.reading.temperatureC, other.reading.temperatureC, RAW_REPORT_FIT.temperatureC) &&
+  within(shown.reading.dewpointC, other.reading.dewpointC, RAW_REPORT_FIT.dewpointC) &&
+  within(shown.reading.altimeterInHg, other.reading.altimeterInHg, RAW_REPORT_FIT.altimeterInHg);
+
+/**
+ * The newest report of `entries` (newest first, all of them with an empty core) that can be read from
+ * its raw text, when an older one fits it, as a copy with the values filled in; else `null`. The values
+ * have NWS's own units and rounding.
+ */
+export function observationFromRawReport(
+  entries: readonly ObservationResponse[],
+  stationId: string,
+  nowMs: number,
+  maxAgeMinutes: number
+): ObservationResponse | null {
+  if (entries.some(entry => !isObservationCoreEmpty(entry?.properties))) {
+    return null;
+  }
+  const read = entries.filter(isUsableObservationMember).flatMap((entry): ReadEntry[] => {
+    const { rawMessage, timestamp } = entry.properties;
+    const at = Date.parse(timestamp);
+    const reading = nowMs - at <= maxAgeMinutes * 60_000 ? readRawReport(rawMessage, stationId, timestamp) : null;
+    return reading === null ? [] : [{ entry, reading, at }];
+  });
+  // Only the newest one that reads may be shown: an older pair that agrees must not hide a change
+  const [shown, ...others] = read;
+  if (shown === undefined || !others.some(other => fits(shown, other))) {
+    return null;
+  }
+  const { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg } = shown.reading;
+  const kmh = (kt: number): number => Math.round(kt * KNOTS_TO_MPS * 10) / 10 * 3.6;
+  const dry = temperatureC - dewpointC > RAW_MAX_DEWPOINT_SPREAD_C + FLOAT_MARGIN;
+  return {
+    ...shown.entry,
+    properties: {
+      ...shown.entry.properties,
+      temperature: quantity(temperatureC, 'degC'),
+      dewpoint: quantity(dry ? null : dewpointC, 'degC'),
+      relativeHumidity: quantity(dry ? null : relativeHumidityFromDewpoint(temperatureC, dewpointC), 'percent'),
+      windDirection: quantity(directionDeg, 'degree_(angle)'),
+      windSpeed: quantity(kmh(windKt), 'km_h-1'),
+      windGust: quantity(gustKt === null ? null : kmh(gustKt), 'km_h-1'),
+      barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa')
+    }
+  };
+}

@@ -95,6 +95,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
+import { observationFromRawReport } from '../utils/rawObservation.js';
 import {
   isNoaaProductFailure,
   noNearbyStationError,
@@ -165,6 +166,12 @@ const KNOTS_TO_MPS = 0.514444;
 const noCoreReadingsNote = (): string =>
   'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.**' +
   toolText(' For an airport report, call get_current_conditions with source "metar".');
+
+/** Printed under the header when the values shown were read from the raw text of the station's report. */
+const rawReportNote = (withDewpoint: boolean): string =>
+  '*NWS gives no decoded values for this station report. The temperature' +
+  (withDewpoint ? ', dew point, humidity' : '') +
+  ', wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*';
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
@@ -809,11 +816,20 @@ async function formatNOAACurrentConditions(
     ageMinutes: number | null;
     /** Names of the fields `readableObservation` removed from this report. */
     unreadable: string[];
+    /** See `StationReport.raw`. */
+    raw: ObservationResponse | null;
+    /** The values of `observation` were read from its raw text. */
+    fromRaw?: true;
   }
 
   interface StationReport {
     observation: ObservationResponse;
     unreadable: string[];
+    /**
+     * The station's newest report with its values read from the raw text, when NWS decoded none of the
+     * recent ones. It never takes part in the walk: it only fills an answer that has no reading.
+     */
+    raw: ObservationResponse | null;
     /** The latest report had content but no readable time, before any list entry replaced it. */
     latestUndated: boolean;
   }
@@ -846,9 +862,12 @@ async function formatNOAACurrentConditions(
     // the body. The list call is not a station attempt, and the substitute
     // keeps its own timestamp, so the age is the reading's true age.
     // The body itself may be null, whatever its type says (G197).
+    // When no entry has decoded values, the raw text of those same entries is
+    // read too, for an answer that finds no decoded reading anywhere.
     const nulled = isObservationCoreEmpty(obs?.properties);
     const latestDated: boolean = isUsableObservationMember(obs);
     const latestUndated = !latestDated && hasPropertiesObject(obs);
+    let raw: ObservationResponse | null = null;
     if (nulled || !latestDated) {
       try {
         const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
@@ -868,6 +887,12 @@ async function formatNOAACurrentConditions(
               : 'NOAA latest observation has no readable time; using observation list',
             { station: stationId }
           );
+        } else if (nulled && !fromOffice) {
+          // A field that this server removed is not one that NWS left empty, so such an entry is left out
+          raw = observationFromRawReport(
+            entries.filter(entry => entry.unreadable.length === 0).map(entry => entry.observation),
+            stationId, now, staleAcceptanceMinutes
+          );
         }
       } catch (error) {
         logger.info(
@@ -881,7 +906,7 @@ async function formatNOAACurrentConditions(
         );
       }
     }
-    return { observation: obs, unreadable, latestUndated };
+    return { observation: obs, unreadable, latestUndated, raw };
   };
 
   // Office stations share one time limit over all their reads, fixed here: 6 s, so that the answer
@@ -972,7 +997,7 @@ async function formatNOAACurrentConditions(
         (undated === null ||
           (isObservationCoreEmpty(undated.observation.properties) && !isObservationCoreEmpty(obs.properties)))
       ) {
-        undated = { observation: obs, station, ageMinutes: null, unreadable };
+        undated = { observation: obs, station, ageMinutes: null, unreadable, raw: report.raw };
       }
       logger.warn('NOAA observation has no readable time; trying next station', {
         station: stationId
@@ -980,7 +1005,7 @@ async function formatNOAACurrentConditions(
       continue;
     }
     const ageMinutes = ageInMinutes(obs);
-    const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable };
+    const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable, raw: report.raw };
     if (isRecent(obs, ageMinutes)) {
       if (lacksReading(obs)) {
         held = candidate;
@@ -999,11 +1024,16 @@ async function formatNOAACurrentConditions(
     });
   }
 
+  // A raw reading as an answer. Its own age limit is stricter than `isRecent`, so it is always recent.
+  const rawCandidate = (station: ListedStation, raw: ObservationResponse): ObservationCandidate =>
+    ({ observation: raw, station, ageMinutes: ageInMinutes(raw), unreadable: [], raw: null, fromRaw: true });
+
   // Look for a fresh report with readings near the requested point. An answer
   // is already held, so this is garnish: here a failed station does use an
   // attempt, and a bad station entry is skipped. A station that is far away, or
   // whose position is not known, could be another island, so it is skipped with
-  // no request.
+  // no request. The first raw reading it meets is kept, for when it finds nothing decoded.
+  let nearbyRaw: ObservationCandidate | null = null;
   const findNearbyReading = async (): Promise<ObservationCandidate | null> => {
     let attempts = fetched;
     for (const station of laterStations) {
@@ -1021,6 +1051,9 @@ async function formatNOAACurrentConditions(
         }
         attempts++;
         const report = await readStation(stationId);
+        if (report?.raw) {
+          nearbyRaw ??= rawCandidate(station, report.raw);
+        }
         if (
           report === null ||
           !isUsableObservationMember(report.observation) ||
@@ -1031,7 +1064,7 @@ async function formatNOAACurrentConditions(
         const { observation, unreadable } = report;
         const ageMinutes = ageInMinutes(observation);
         if (isRecent(observation, ageMinutes)) {
-          return { observation, station, ageMinutes, unreadable };
+          return { observation, station, ageMinutes, unreadable, raw: null };
         }
       } catch {
         // A malformed station entry is skipped (G197); the next one can still answer.
@@ -1042,12 +1075,15 @@ async function formatNOAACurrentConditions(
 
   // One budget over the whole search, never one per station, and never longer
   // than what the tool call has left: a nested budget replaces the outer one.
-  const nearby = held
+  const nearbyDecoded = held
     ? await runWithToolBudget(
         Math.min(emptyCoreSearchMs, remainingToolBudgetMs() ?? emptyCoreSearchMs),
         findNearbyReading
       )
     : null;
+  // A decoded reading always wins (it can carry a heat or frostbite line), then the raw text of the held
+  // station (`picked`, below), then that of a searched one.
+  const nearby = nearbyDecoded ?? (held?.raw ? null : nearbyRaw);
   if (nearby) {
     chosen = nearby;
   }
@@ -1067,11 +1103,20 @@ async function formatNOAACurrentConditions(
   // A fresh report without readings still wins over a stale one with them: an
   // old reading shown as current is the worse error.
   const fresh = chosen ?? held;
-  const picked = fresh ?? fallback ?? undated;
-  if (!picked) {
+  const found = fresh ?? fallback ?? undated;
+  if (!found) {
     // Every station fetch failed, or no answer had a report in it — exactly
     // today's terminal error.
     throw new Error('Unable to retrieve current conditions from nearby stations.');
+  }
+
+  // An answer without readings takes those in the raw text of the same station's report, if it has any.
+  // `raw` is there only when the report has none itself.
+  const picked = found.raw ? rawCandidate(found.station, found.raw) : found;
+  if (picked.fromRaw) {
+    logger.info('NOAA observations have no decoded values; using the raw report', {
+      station: picked.station.properties.stationIdentifier
+    });
   }
 
   const props = picked.observation.properties;
@@ -1175,6 +1220,8 @@ async function formatNOAACurrentConditions(
   const coreEmpty = isObservationCoreEmpty(props);
   if (coreEmpty) {
     output += `\n${noCoreReadingsNote()}\n`;
+  } else if (picked.fromRaw) {
+    output += `\n${rawReportNote(props.dewpoint?.value != null)}\n`;
   }
   output += `\n`;
 
