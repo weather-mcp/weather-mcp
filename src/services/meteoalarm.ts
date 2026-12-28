@@ -1070,6 +1070,11 @@ export class MeteoAlarmService {
     if (list.askAgain !== undefined) {
       view.askAgain = { ...list.askAgain };
     }
+    const ended = list.listUpdated === undefined ? endedIn(list, [...active, ...unread]) : [];
+    if (ended.length > 0) {
+      // Not enumerable, so that the answer is the same as before for every other reader
+      Object.defineProperty(view, 'ended', { value: ended });
+    }
     return view;
   }
 
@@ -1392,6 +1397,16 @@ function eventName(info: MeteoAlarmCapInfo, colour: string | undefined): string 
     return `${name.charAt(0).toUpperCase()}${name.slice(1).toLowerCase()} warning`;
   }
   return unnamed ? undefined : info.event;
+}
+
+/** `ended` of the answer (`MeteoAlarmWarningList`), from the unfiltered list. `standing`: what is, or may be, in force in it. */
+function endedIn(list: readonly MeteoAlarmWarning[], standing: readonly MeteoAlarmWarning[]): string[] {
+  const kept = new Set(standing.map(({ identifier }) => identifier));
+  const ended = list.flatMap(({ identifier, status, msgType, references }) => {
+    const read = readCapStatus(status);
+    return read === 'not-actual' ? identifier : read === 'actual' && msgType === 'Cancel' ? references : [];
+  });
+  return [...new Set(ended)].filter(identifier => !kept.has(identifier));
 }
 
 /**

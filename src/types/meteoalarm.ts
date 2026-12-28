@@ -167,6 +167,12 @@ export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
   listUpdated?: string;
   documentOutcomes?: MeteoAlarmDocumentOutcomes;
   askAgain?: MeteoAlarmAskAgain;
+  /**
+   * The messages that the full feed itself says are over and that are not in the array: what a real `Cancel` names, and
+   * each test message. Never one that is, or may be, in force in the same feed. For `withLostWarning`
+   * (`src/utils/unreadParts.ts`) alone: nothing is printed of it, and it takes no warning out of an answer.
+   */
+  ended?: readonly string[];
 };
 
 /**
