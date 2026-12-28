@@ -63,6 +63,10 @@ export const CHMI_RIVER_LIST_MAX_RESPONSE_BYTES = 1024 * 1024;
 export const CHMI_RIVER_FILE_MAX_RESPONSE_BYTES = 512 * 1024;
 /** The one wait for the whole section, in milliseconds. */
 export const CHMI_RIVER_SECTION_WAIT_MS = 6_000;
+/** How long the first files are waited for: one that has not come by then counts as one with nothing to show. */
+export const CHMI_RIVER_FIRST_ROUND_MS = 2_500;
+/** How long before the end of the section's wait the files end, so that the ones in hand can still be shown. */
+export const CHMI_RIVER_FILES_RESERVE_MS = 250;
 
 /** Fixed message: the station list was not usable. */
 export const CHMI_RIVER_LIST_UNUSABLE_MESSAGE = 'CHMI returned an unusable river station list';

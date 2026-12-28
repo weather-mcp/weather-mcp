@@ -19,10 +19,15 @@
  *    files, because a station number tells CHMI the area. The handler can hand in one lookup that the German section
  *    shares, so that one failure is one request and one warning, the resolver's own (G401).
  * 5. The files of the nearest station on each of the nearest rivers, all at the same time; then once more, only as many
- *    as had nothing to show. A file that failed counts as one with nothing to show. Never a third round.
+ *    as had nothing to show. A file that failed, or has not come after `CHMI_RIVER_FIRST_ROUND_MS`, counts as one with
+ *    nothing to show. When nothing at all has come or failed by then, the service is slow and not one file, so there is
+ *    no second round. Never a third round.
  *
  * **The wait.** Steps 3 to 5 run under `runBoundedSection` with `CHMI_RIVER_SECTION_WAIT_MS`. After the limit no step
- * and no request begins and nothing is shown, also when the last file or the search in it ended just past it (G293); a late file still fills the cache.
+ * and no request begins and nothing is shown, also when the last file or the search in it ended just past it (G293).
+ * The files end `CHMI_RIVER_FILES_RESERVE_MS` before that limit, and the section is made from the ones in hand. While
+ * none of them has a reading, every file asked for is waited for, up to the limit. These two earlier ends work by timer
+ * only and stop no step: only the limit does. No request is cancelled, so a late file still fills the cache.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a failure
  * nobody logged, with class and code only. No coordinate, station or river in any log line.
@@ -31,10 +36,12 @@
 import type { UnitPreferences } from '../config/units.js';
 import type { ChmiRiversService } from '../services/chmiRivers.js';
 import type { NominatimService } from '../services/nominatim.js';
-import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
+import { runBoundedSection, SectionWaitExpiredError, withinSectionWait, type WaitState } from '../utils/boundedSection.js';
 import {
   CHMI_RIVERS_SHOWN,
   CHMI_RIVERS_SHOWN_FULL,
+  CHMI_RIVER_FILES_RESERVE_MS,
+  CHMI_RIVER_FIRST_ROUND_MS,
   CHMI_RIVER_SECTION_WAIT_MS,
   formatChmiRiverSection,
   hasChmiReading,
@@ -72,6 +79,17 @@ function warnOmitted(error: unknown): void {
   });
 }
 
+/** Waits for `round` for at most `limitMs`: true when it ended, false when the wait did. The round goes on. */
+async function endedWithin(limitMs: number, round: Promise<void>): Promise<boolean> {
+  try {
+    await withinSectionWait(Math.max(0, limitMs), () => round);
+    return true;
+  } catch (error) {
+    if (error instanceof SectionWaitExpiredError) return false;
+    throw error;
+  }
+}
+
 async function czechGaugeWork(
   service: ChmiRiversService,
   latitude: number,
@@ -80,6 +98,8 @@ async function czechGaugeWork(
   lookupCountry: CountryLookup,
   state: WaitState
 ): Promise<CzechGaugeParts | null> {
+  const filesEndAtMs = performance.now() + CHMI_RIVER_SECTION_WAIT_MS - CHMI_RIVER_FILES_RESERVE_MS;
+  const leftMs = (): number => filesEndAtMs - performance.now();
   // 3. The list, then at least one station in reach.
   const stations = await service.getStations();
   const firstRound = nextStations(stations, latitude, longitude, max, new Set());
@@ -105,22 +125,38 @@ async function czechGaugeWork(
       })
     );
   };
-  await readFiles(firstRound);
+  const first = readFiles(firstRound);
+  let second: Promise<void> | undefined;
+  const cut = !(await endedWithin(Math.min(CHMI_RIVER_FIRST_ROUND_MS, leftMs()), first));
   if (state.isOver()) return null;
-  const nowMs = Date.now();
-  const asked = new Set(firstRound.map(({ id }) => id));
-  const empty = new Set(
-    [...asked].filter((id) => {
-      const file = files.get(id);
-      return file === undefined || !hasChmiReading(file, nowMs);
-    })
-  );
-  if (empty.size > 0) {
-    await readFiles(nextStations(stations, latitude, longitude, max, empty).filter(({ id }) => !asked.has(id)));
+  // Waits to the end of the files. When the first wait used that time up, not for one tick more.
+  const waitOn = async (round: Promise<void>): Promise<void> => {
+    if (!cut || leftMs() > 0) await endedWithin(leftMs(), round);
+  };
+  if (files.size === 0 && failure === undefined) {
+    // Nothing came and nothing failed: more requests would not help a slow service.
+    await waitOn(first);
+  } else {
+    const nowMs = Date.now();
+    const asked = new Set(firstRound.map(({ id }) => id));
+    const empty = new Set(
+      [...asked].filter((id) => {
+        const file = files.get(id);
+        return file === undefined || !hasChmiReading(file, nowMs);
+      })
+    );
+    if (empty.size > 0) {
+      second = readFiles(nextStations(stations, latitude, longitude, max, empty).filter(({ id }) => !asked.has(id)));
+      await waitOn(second);
+    }
   }
+  // Still nothing to show: a file on its way can bring it, and the section's own limit ends this wait.
+  const readAtMs = Date.now();
+  if (![...files.values()].some((file) => hasChmiReading(file, readAtMs))) await Promise.all([first, second]);
   if (state.isOver()) return null;
   if (files.size === 0) throw failure;
-  return { stations, files };
+  // A copy: a file still on its way must not change what is rendered.
+  return { stations, files: new Map(files) };
 }
 
 /**

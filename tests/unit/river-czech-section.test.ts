@@ -55,6 +55,8 @@ import type { PegelonlineService } from '../../src/services/pegelonline.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import { separateLines } from '../../src/utils/answerLines.js';
 import {
+  CHMI_RIVER_FILES_RESERVE_MS,
+  CHMI_RIVER_FIRST_ROUND_MS,
   formatChmiRiverSection,
   nextStations,
   parseChmiRiverFile,
@@ -495,6 +497,165 @@ describe('the wait of the Czech section', () => {
     vi.setSystemTime(NOW + 5 * MIN);
     expect(await again()).toContain('(observed 31 minutes ago)');
     expect(get).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('one Czech file that hangs or comes late', () => {
+  const VLTAVA_REPLACED = [
+    '### Botič, station Praha - Nusle', '### Vltava, station Praha - Na Františku', '### Rokytka, station Praha-Libeň'
+  ];
+  const VLTAVA_MISSING = ['### Botič, station Praha - Nusle', '### Rokytka, station Praha-Libeň'];
+  const ALL_FIRST = ['### Botič, station Praha - Nusle', '### Vltava, station Praha - Výtoň', '### Rokytka, station Praha-Libeň'];
+
+  const after = <T>(ms: number, value: () => T): Promise<T> =>
+    new Promise((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          resolve(value());
+        } catch (error) {
+          reject(error as Error);
+        }
+      }, ms);
+    });
+
+  /** The section for Prague under fake timers: the milliseconds it took, and its rivers (null for no section). */
+  function start(rivers: { service: ChmiRiversService }) {
+    vi.useFakeTimers({ now: NOW });
+    const run: { tookMs?: number; rivers?: string[] | null } = {};
+    const from = performance.now();
+    void fetchCzechGaugeSection(rivers.service, undefined, ...PRAGUE, 'cz', 'standard').then(parts => {
+      run.tookMs = performance.now() - from;
+      run.rivers = parts === null
+        ? null
+        : headings(czechGaugeSectionText(parts, ...PRAGUE, METRIC_PREFERENCES, 'standard', Date.now()));
+    });
+    return run;
+  }
+
+  /** Nothing up to 1 ms before `atMs`, then the section with these rivers, and no timer left. */
+  async function expectAt(atMs: number, rivers: { service: ChmiRiversService }, shown: string[] | null): Promise<void> {
+    const run = start(rivers);
+    await vi.advanceTimersByTimeAsync(atMs - 1);
+    expect(run).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toEqual({ tookMs: atMs, rivers: shown });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(info.mock.calls).toEqual(shown === null ? [EXPIRED] : []);
+    expect(warn).not.toHaveBeenCalled();
+  }
+
+  /** The files named hang; every other one takes 200 ms. */
+  const hanging = (...numbers: string[]) => (id: string): Promise<ChmiRiverFile> =>
+    numbers.includes(id.slice(8)) ? never() : after(200, () => fileOf(id));
+
+  it('the two limits are the ones of the design', () => {
+    expect([CHMI_RIVER_FIRST_ROUND_MS, CHMI_RIVER_FILES_RESERVE_MS]).toEqual([2_500, 250]);
+  });
+
+  it.each([0, 900, 2_000, 3_000])('the list after %i ms: three rivers, the hanging one from the next station on it', async listMs => {
+    const rivers = fakeRivers(hanging('200700'), listMs === 0 ? undefined : () => after(listMs, () => LIST));
+    await expectAt(listMs + 2_700, rivers, VLTAVA_REPLACED);
+    expect(rivers.asked()).toEqual([...RECORDED, '200900']);
+  });
+
+  it('the list after 4,000 ms: the two rivers in hand at 5,750 ms, and the replacement is still asked for', async () => {
+    const rivers = fakeRivers(hanging('200700', '200900'), () => after(4_000, () => LIST));
+    await expectAt(5_750, rivers, VLTAVA_MISSING);
+    expect(rivers.asked()).toEqual([...RECORDED, '200900']);
+  });
+
+  it('no other station on its river and no other river in reach: the rest at 2,500 ms', async () => {
+    const list = LIST.filter(({ id }) => id === riverId('200600') || id === riverId('200700'));
+    const rivers = fakeRivers(hanging('200700'), async () => list);
+    await expectAt(2_500, rivers, ['### Botič, station Praha - Nusle']);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(2);
+  });
+
+  it('the file of the second round hangs too: the rivers of the first at 5,750 ms', async () => {
+    const rivers = fakeRivers(hanging('200700', '200900'));
+    await expectAt(5_750, rivers, VLTAVA_MISSING);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(4);
+  });
+
+  it('all files hang: three requests, never a second round, and no section at 6,000 ms', async () => {
+    const rivers = fakeRivers(() => never());
+    await expectAt(6_000, rivers, null);
+    expect(rivers.asked()).toEqual(RECORDED);
+  });
+
+  it('all files take 3,000 ms: the service is slow, so they are waited for and no other is asked for', async () => {
+    const rivers = fakeRivers(id => after(3_000, () => fileOf(id)));
+    await expectAt(3_000, rivers, ALL_FIRST);
+    expect(rivers.asked()).toEqual(RECORDED);
+  });
+
+  it('the first files come after 5,750 ms: they are still shown', async () => {
+    const rivers = fakeRivers(id => after(1_900, () => fileOf(id)), () => after(4_000, () => LIST));
+    await expectAt(5_900, rivers, ALL_FIRST);
+    expect(rivers.asked()).toEqual(RECORDED);
+  });
+
+  it('one file fails and the others hang: no section at 6,000 ms, and one line', async () => {
+    const rivers = fakeRivers(id => (id === riverId('200600') ? Promise.reject(loggedFailure()) : never()));
+    await expectAt(6_000, rivers, null);
+    expect(rivers.getReadings.mock.calls.length).toBeGreaterThan(3);
+  });
+
+  it('first files with nothing to show, and replacements that come after 5,750 ms: they are waited for', async () => {
+    const rivers = fakeRivers(
+      id => after(2_400, () => (RECORDED.includes(id.slice(8)) ? deadFile(id) : fileOf(id))),
+      () => after(1_000, () => LIST)
+    );
+    const run = start(rivers);
+    await vi.advanceTimersByTimeAsync(5_799);
+    expect(run).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.tookMs).toBe(5_800);
+    expect(run.rivers).toHaveLength(3);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(6);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a file that comes after the section does not change its text', async () => {
+    let release!: () => void;
+    const rivers = fakeRivers(id =>
+      id === riverId('200700') ? new Promise(resolve => { release = () => resolve(fileOf(id)); }) : after(200, () => fileOf(id)));
+    vi.useFakeTimers({ now: NOW });
+    const pending = fetchCzechGaugeSection(rivers.service, undefined, ...PRAGUE, 'cz', 'standard');
+    await vi.advanceTimersByTimeAsync(2_700);
+    const parts = await pending;
+    const text = (): string => czechGaugeSectionText(parts, ...PRAGUE, METRIC_PREFERENCES, 'standard', NOW);
+    const before = text();
+    expect(headings(before)).toEqual(VLTAVA_REPLACED);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text()).toBe(before);
+  });
+
+  it('a file that comes after the section is in the cache: the next call shows it with no request', async () => {
+    let release!: () => void;
+    const get = vi.fn((url: string) => new Promise(resolve => {
+      const number = /(\d{6})\.json$/.exec(url)?.[1];
+      const data = number === undefined ? riverFixture('stations-cut') : RECORDED.includes(number) ? riverFixture(number) : levelFile(number, 50);
+      const answer = (): void => resolve({ data, status: 200 });
+      if (number === '200700') release = answer;
+      else answer();
+    }));
+    vi.spyOn(axios, 'create').mockReturnValue({ get } as never);
+    const service = new ChmiRiversService();
+    const first = start({ service });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(first).toEqual({ tookMs: 2_500, rivers: VLTAVA_REPLACED });
+    // The list, three files and the replacement
+    expect(get).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(1_000);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const next = start({ service });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(next.rivers).toEqual(ALL_FIRST);
+    expect(get).toHaveBeenCalledTimes(5);
   });
 });
 
