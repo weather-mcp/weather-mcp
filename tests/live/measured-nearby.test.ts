@@ -1,36 +1,43 @@
 /**
  * Live smoke test for the station services of the measured section: FMI (Finland), DMI (Denmark, Greenland,
- * Faroe Islands), GeoSphere Austria, SMHI (Sweden), MeteoSwiss and DWD (Germany). Never in `npm test`; run with `npm run test:live`
+ * Faroe Islands), GeoSphere Austria, SMHI (Sweden), MeteoSwiss, DWD (Germany), ARSO (Slovenia), CHMI (Czechia)
+ * and LVĢMC (Latvia). Never in `npm test`; run with `npm run test:live`
  * (read it with `--reporter=verbose --silent=false`, G175).
  *
  * Requests, through the real services: one for FMI, two for DMI, two for GeoSphere, five for SMHI, three for
- * MeteoSwiss, four to seven for DWD. The combined read of the last three hides a part that failed, so each part is read by itself first;
+ * MeteoSwiss, four to seven for DWD, two to four for ARSO, three to five for CHMI, two or three for LVĢMC. The combined read of SMHI, MeteoSwiss and DWD hides a part that failed, so each part is read by itself first;
  * the combined read then answers from the cache, which must be on. Each test
  * asserts what production parses and shows: the station that is chosen for a town is current and near the
  * town's height. A GeoSphere request may take 30 s, and its two go one after the other, so that test can
  * take a minute. No test retries. A test skips (reported skipped, with the reason as its note) only on the
  * service's own fixed transport messages. An unusable body and a 4xx other than 429 are rethrown (G9).
+ * Two answers are known to be normal for some minutes, so each gets one more try after a wait: ARSO's list served in
+ * part while it is written (5 minutes) and the 404 while the Latvian portal reloads its table (90 seconds). A real
+ * change of the format fails twice.
  */
 import { describe, it, expect, type TestContext } from 'vitest';
 import { skipUnverified } from '../helpers/liveSkip.js';
+import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
+import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import type { StationInfo, StationReading } from '../../src/types/measuredStation.js';
 import { chooseDwdStations, type DwdRow } from '../../src/utils/dwdObservations.js';
 import type { SmhiQuantity, SmhiValue } from '../../src/utils/smhiCurrent.js';
-import { joinStations, selectMeasuredReading } from '../../src/utils/measuredNearby.js';
+import { joinStations, nearestStations, selectMeasuredReading } from '../../src/utils/measuredNearby.js';
 
 /** Literals, not the module's constants, so a changed constant cannot move the expectation. */
 const HOUR_MS = 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 const TRANSPORT =
-  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|German station (?:list|temperatures|winds|precipitation)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss|German) station readings|MeteoSwiss) service)$/;
+  /^(?:(?:(?:Finnish|Danish|Austrian|Swiss) station (?:readings|list)|Swedish station (?:temperatures|winds|wind directions|humidities|precipitation)|German station (?:list|temperatures|winds|precipitation)|(?:Slovenian|Latvian) station (?:list|readings)|Czech station (?:list|quantities|readings)|MeteoSwiss) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the (?:(?:Finnish|Danish|Austrian|Swedish|Swiss|German|Slovenian|Czech|Latvian) station readings|MeteoSwiss) service)$/;
 
 function isTransportFailure(error: unknown): error is Error {
   return error instanceof Error && TRANSPORT.test(error.message);
@@ -44,6 +51,18 @@ function valuesOf<T extends unknown[]>(ctx: TestContext, settled: { [K in keyof 
     skipUnverified(ctx, `transport failure (${failed.map((reason) => (reason as Error).message).join('; ')})`);
   }
   return settled.map((result) => (result as PromiseFulfilledResult<unknown>).value) as T;
+}
+
+/** One read, and once more after `waitMs` when it failed with exactly `message`. */
+async function readAgainAfter<T>(message: string, waitMs: number, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== message) throw error;
+    console.log(`Live: "${message}"; one more try in ${waitMs / 1000} s`);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    return read();
+  }
 }
 
 interface Town {
@@ -126,5 +145,47 @@ describe('Live measured station readings', () => {
     for (const rows of valuesOf<DwdRow[][]>(ctx, settled)) expect(rows.length).toBeGreaterThan(0);
     const readings = await service.getReadingsNear(town.latitude, town.longitude, undefined, Promise.resolve(town.elevationM));
     expectShown(readings, town, 90 * 60 * 1000);
+  });
+
+  it('ARSO: Ljubljana has a current station, and the list and its file are readable', { retry: 0, timeout: 360_000 }, async (ctx) => {
+    const town = { name: 'Ljubljana', latitude: 46.05, longitude: 14.51, elevationM: 299 };
+    const service = new ArsoObservationsService();
+    const part = 'Slovenian station list returned an unusable response';
+    const [stations] = valuesOf<[StationInfo[]]>(ctx, (await Promise.allSettled([
+      readAgainAfter(part, 5 * 60_000, () => service.getStations())
+    ])) as never);
+    expect(stations.length).toBeGreaterThanOrEqual(80);
+    const [first] = nearestStations(stations, town.latitude, town.longitude, town.elevationM, 1);
+    const [values] = valuesOf<[unknown]>(ctx, (await Promise.allSettled([service.getValues(first)])) as never);
+    expect(values).toBeDefined();
+    expectShown(await service.getReadingsNear(town.latitude, town.longitude, undefined, Promise.resolve(town.elevationM)), town);
+  });
+
+  it('CHMI: Prague has a current station, and its two lists are readable', { retry: 0, timeout: 60_000 }, async (ctx) => {
+    const town = { name: 'Prague', latitude: 50.08, longitude: 14.44, elevationM: 200 };
+    const service = new ChmiObservationsService();
+    const settled = await Promise.allSettled([service.getStations(), service.getQuantities()]);
+    const [stations, numbers] = valuesOf<[StationInfo[], readonly string[]]>(ctx, settled as never);
+    expect(stations.length).toBeGreaterThan(500);
+    expect(numbers.length).toBeGreaterThan(200);
+    const usable = stations.filter((station) => numbers.includes(station.stationId));
+    const [first] = nearestStations(usable, town.latitude, town.longitude, town.elevationM, 1);
+    const [values] = valuesOf<[unknown]>(ctx, (await Promise.allSettled([service.getValues(first.stationId)])) as never);
+    expect(values).toBeDefined();
+    const readings = await service.getReadingsNear(town.latitude, town.longitude, undefined, Promise.resolve(town.elevationM));
+    expectShown(readings, town, 90 * 60 * 1000);
+  });
+
+  it('LVĢMC: Riga has a current station in the national answer', { retry: 0, timeout: 120_000 }, async (ctx) => {
+    const town = { name: 'Riga', latitude: 56.95, longitude: 24.11, elevationM: 7 };
+    const service = new LvgmcObservationsService();
+    const settled = await Promise.allSettled([
+      readAgainAfter('Latvian station readings returned status 404', 90_000, () => service.getRows()),
+      service.getStations()
+    ]);
+    const [rows, stations] = valuesOf<[unknown[], StationInfo[]]>(ctx, settled as never);
+    expect(rows.length).toBeGreaterThan(20);
+    expect(stations.length).toBeGreaterThan(25);
+    expectShown(await service.getReadingsNear(), town, 90 * 60 * 1000);
   });
 });

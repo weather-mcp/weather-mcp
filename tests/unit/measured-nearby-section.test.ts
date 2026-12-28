@@ -65,7 +65,7 @@ type Fakes = Record<MeasuredProvider, { getReadingsNear: Read }>;
 
 function sourcesWith(read: () => Promise<StationReading[]>): Fakes {
   const one = (): { getReadingsNear: Read } => ({ getReadingsNear: vi.fn(read) });
-  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one(), dwd: one() };
+  return { fmi: one(), dmi: one(), geosphere: one(), smhi: one(), meteoswiss: one(), dwd: one(), arso: one(), chmi: one(), lvgmc: one() };
 }
 /** The calls of the first three, and of every other provider that was called at all. */
 const calls = (sources: Fakes): Partial<Record<MeasuredProvider, number>> => {
@@ -265,10 +265,10 @@ describe('routing', () => {
       expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 1 });
     });
 
-    it('a bare Prague, in the German box alone, gets a request and no section', async () => {
-      const prague = { latitude: 50.08, longitude: 14.44, elevationM: 200 };
-      const sources = sourcesWith(async () => [{ ...KALS, ...prague }]);
-      expect(await build(sources, country('cz'), prague)).toBeNull();
+    it('a bare Strasbourg, in the German box alone, gets a request and no section', async () => {
+      const strasbourg = { latitude: 48.57, longitude: 7.75, elevationM: 140 };
+      const sources = sourcesWith(async () => [{ ...KALS, ...strasbourg }]);
+      expect(await build(sources, country('fr'), strasbourg)).toBeNull();
       expect(calls(sources)).toEqual({ fmi: 0, dmi: 0, geosphere: 0, dwd: 1 });
     });
 
@@ -308,6 +308,108 @@ describe('routing', () => {
       const sources = sourcesWith(async () => [KALS]);
       await build(sources, country('at'), HEILIGENBLUT, 'at');
       expect(sources.geosphere.getReadingsNear.mock.calls[0]).toHaveLength(3);
+    });
+  });
+
+  describe('Slovenia, Czechia and Latvia', () => {
+    const LJUBLJANA: Place = { latitude: 46.05, longitude: 14.51, elevationM: 299 };
+    const PRAGUE: Place = { latitude: 50.08, longitude: 14.44, elevationM: 200 };
+    const RIGA: Place = { latitude: 56.95, longitude: 24.11, elevationM: 7 };
+    const none = { fmi: 0, dmi: 0, geosphere: 0 };
+    const at = (place: Place): Fakes => sourcesWith(async () => [{ ...KALS, ...place, name: 'HERE' }]);
+
+    it('a bare Prague, in two boxes, has one lookup and asks CHMI only', async () => {
+      const sources = at(PRAGUE);
+      const nominatim = country('cz');
+      expect(text(await build(sources, nominatim, PRAGUE))).toContain('(Czech Hydrometeorological Institute)');
+      expect(calls(sources)).toEqual({ ...none, chmi: 1 });
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['lv', { ...none, lvgmc: 1 }, '(Latvian Environment, Geology and Meteorology Centre)'],
+      ['se', { ...none, smhi: 1 }, '(SMHI)'],
+      [null, none, undefined]
+    ])('a bare Riga, looked up as %s', async (code, expected, heading) => {
+      const sources = at(RIGA);
+      const nominatim = country(code);
+      const shown = text(await build(sources, nominatim, RIGA));
+      if (heading === undefined) expect(shown).toBe('');
+      else expect(shown).toContain(heading);
+      expect(calls(sources)).toEqual(expected);
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    });
+
+    it('a bare Riga after a failed lookup asks nobody', async () => {
+      const sources = at(RIGA);
+      const nominatim = nominatimWithMock(async () => {
+        throw new Error('down');
+      });
+      expect(await build(sources, nominatim, RIGA)).toBeNull();
+      expect(calls(sources)).toEqual(none);
+      expect(own(warn)).toHaveLength(0);
+    });
+
+    it.each([
+      ['Zagreb', 45.81, 15.98, 'HR'],
+      ['Wałbrzych', 50.77, 16.28, 'pl'],
+      ['Mažeikiai', 56.31, 22.34, 'lt']
+    ])('a known %s inside a box sends nothing', (_name, latitude, longitude, code) => {
+      const sources = at(RIGA);
+      expect(startMeasuredNearby(sources, country('si').service, latitude, longitude, code)).toBeUndefined();
+      expect(calls(sources)).toEqual(none);
+    });
+
+    it('a bare Zagreb asks ARSO and has no section', async () => {
+      const zagreb = { latitude: 45.81, longitude: 15.98, elevationM: 122 };
+      const sources = at(zagreb);
+      expect(await build(sources, country('hr'), zagreb)).toBeNull();
+      expect(calls(sources)).toEqual({ ...none, arso: 1 });
+    });
+
+    it.each<[MeasuredProvider, Place, string, boolean]>([
+      ['arso', LJUBLJANA, 'SI', true],
+      ['chmi', PRAGUE, 'CZ', true],
+      // Its two reads are of the whole country, so it chooses no station before them.
+      ['lvgmc', RIGA, 'LV', false]
+    ])('the reader %s gets the elevation: %s', async (provider, place, code, gets) => {
+      const sources = at(place);
+      const nominatim = country(null);
+      expect(text(await build(sources, nominatim, place, code))).toContain('**Station:** HERE');
+      expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+      const [args] = sources[provider].getReadingsNear.mock.calls as unknown as [unknown[]];
+      expect(args).toHaveLength(gets ? 4 : 3);
+      if (gets) expect(await args[3]).toBe(place.elevationM);
+    });
+
+    it('a 75-minute reading is shown in Czechia and Latvia, and not in Slovenia', async () => {
+      const now = TWO + 75 * MINUTE;
+      vi.setSystemTime(now);
+      const shown = async (place: Place, code: string): Promise<boolean> =>
+        text(await build(at(place), country(null), place, code), now) !== '';
+      expect(await shown(PRAGUE, 'cz')).toBe(true);
+      expect(await shown(RIGA, 'lv')).toBe(true);
+      expect(await shown(LJUBLJANA, 'si')).toBe(false);
+    });
+
+    it.each([
+      // Indra: the lookup by coordinates gives the clock of Minsk, an hour ahead.
+      ['LV', { latitude: 55.88, longitude: 27.53, elevationM: 130 }, '04:00 GMT+2'],
+      ['CZ', PRAGUE, '03:00 GMT+1'],
+      ['SI', LJUBLJANA, '03:00 GMT+1']
+    ])('%s has its own clock', async (code, place, clock) => {
+      expect(text(await build(at(place), country(null), place, code))).toContain(`Dec 27, 2026, ${clock} (7 minutes ago)`);
+    });
+
+    it.each([
+      ['SI', LJUBLJANA, 'ARSO'],
+      ['CZ', PRAGUE, 'CHMI'],
+      ['LV', RIGA, 'LVGMC']
+    ])('a failure in %s names the service as its reader does', async (code, place, service) => {
+      expect(await build(sourcesWith(() => Promise.reject(new TypeError('x'))), country(null), place, code)).toBeNull();
+      expect(warn.mock.calls).toEqual([
+        ['Measured station section omitted', { service, reason: 'section', errorClass: 'TypeError' }]
+      ]);
     });
   });
 

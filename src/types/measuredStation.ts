@@ -1,13 +1,14 @@
 /**
  * The contract between the readers of measured station values (FMI in Finland, DMI in Denmark, Greenland and
- * the Faroe Islands, GeoSphere Austria, SMHI in Sweden, MeteoSwiss, DWD in Germany) and the one section that shows them.
+ * the Faroe Islands, GeoSphere Austria, SMHI in Sweden, MeteoSwiss, DWD in Germany, ARSO in Slovenia,
+ * CHMI in Czechia, LVĢMC in Latvia) and the one section that shows them.
  *
  * A reader turns its provider's answer into `StationReading[]`: one reading for each station, its newest
  * row with a temperature. Everything after that is shared (`src/utils/measuredNearby.ts`). No reading
  * holds an age, a distance or a choice: those are made for each call.
  */
 
-export type MeasuredProvider = 'fmi' | 'dmi' | 'geosphere' | 'smhi' | 'meteoswiss' | 'dwd';
+export type MeasuredProvider = 'fmi' | 'dmi' | 'geosphere' | 'smhi' | 'meteoswiss' | 'dwd' | 'arso' | 'chmi' | 'lvgmc';
 
 /** An amount of precipitation with the period it covers. */
 export interface StationPrecipitation {

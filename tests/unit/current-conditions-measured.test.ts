@@ -1,6 +1,6 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland, Denmark, Greenland, the Faroe
- * Islands, Austria, Sweden, Switzerland and Germany, through `handleGetCurrentConditions` and through the real MCP dispatch.
+ * Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia, through `handleGetCurrentConditions` and through the real MCP dispatch.
  *
  * The section is appended once, last, as `\n${section}\n`, so every report must equal the report without
  * the sources plus that exact suffix (G96). The sources are the 15th argument. Austria's readings are the
@@ -38,6 +38,9 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -136,7 +139,10 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
     geosphere: { getReadingsNear: vi.fn(read) },
     smhi: { getReadingsNear: vi.fn(read) },
     meteoswiss: { getReadingsNear: vi.fn(read) },
-    dwd: { getReadingsNear: vi.fn(read) }
+    dwd: { getReadingsNear: vi.fn(read) },
+    arso: { getReadingsNear: vi.fn(read) },
+    chmi: { getReadingsNear: vi.fn(read) },
+    lvgmc: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
@@ -365,6 +371,49 @@ const TEMPELHOF: StationReading = {
   windDirectionDeg: 230,
   precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-27T16:50:00Z') }
 };
+/** Values of the recorded answers of 2026-12-28, by hand. */
+const LJUBLJANA: StationReading = {
+  stationId: 'LJUBL-ANA_BEZIGRAD_',
+  name: 'Ljubljana',
+  latitude: 46.0655,
+  longitude: 14.5124,
+  elevationM: 299,
+  observedAtMs: Date.parse('2026-12-28T01:10:00Z'),
+  temperatureC: 3.8,
+  humidityPct: 93,
+  windKmh: 0.53 * 3.6,
+  windDirectionDeg: 95,
+  gustKmh: 0.98 * 3.6,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-28T01:10:00Z') }
+};
+const LIBUS: StationReading = {
+  stationId: '0-20000-0-11520',
+  name: 'Praha, Libuš',
+  latitude: 50.007778,
+  longitude: 14.446944,
+  elevationM: 302.04,
+  observedAtMs: Date.parse('2026-12-27T23:50:00Z'),
+  temperatureC: 3.5,
+  humidityPct: 83,
+  windKmh: 1.9 * 3.6,
+  windDirectionDeg: 231,
+  gustKmh: 4.3 * 3.6,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-27T23:50:00Z') }
+};
+const RIGA: StationReading = {
+  stationId: 'RIGASLU',
+  name: 'Rīga Universitāte',
+  latitude: 56.954797,
+  longitude: 24.104686,
+  elevationM: 2.75,
+  observedAtMs: Date.parse('2026-12-28T01:00:00Z'),
+  temperatureC: 4.1,
+  humidityPct: 88,
+  windKmh: 3 * 3.6,
+  windPeriodMinutes: 60,
+  windDirectionDeg: 203,
+  precipitation: { mm: 0, periodMinutes: 60, endMs: Date.parse('2026-12-28T01:00:00Z') }
+};
 const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*';
 const DRY = 'It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*';
 
@@ -376,6 +425,8 @@ interface NewCountry {
   reading: StationReading;
   metric: string[];
   imperial: string[];
+  /** The clock of the call. EVENING when absent. */
+  nowMs?: number;
 }
 const NEW_COUNTRIES: Array<[string, NewCountry]> = [
   ['Malmö', {
@@ -461,13 +512,100 @@ const NEW_COUNTRIES: Array<[string, NewCountry]> = [
       '- **Wind:** 7 mph from the SW (10-minute average)',
       '- **Precipitation, 10 minutes to 5:50 PM:** 0.00 in (0.0 mm)'
     ]
+  }],
+  ['Ljubljana', {
+    provider: 'arso',
+    code: 'SI',
+    point: { latitude: 46.05, longitude: 14.51 },
+    elevation: 299,
+    nowMs: Date.parse('2026-12-28T01:22:00Z'),
+    reading: LJUBLJANA,
+    metric: [
+      '## Measured nearby (Slovenian Environment Agency)',
+      '',
+      '- **Station:** Ljubljana, 1.7 km (1.1 mi) away, elevation 299 m (981 ft)',
+      '- **Observed:** Dec 28, 2026, 02:10 GMT+1 (12 minutes ago)',
+      '- **Temperature:** 3.8°C (38.8°F)',
+      '- **Humidity:** 93%',
+      '- **Wind:** 2 km/h from the E (10-minute average), gusting to 4 km/h',
+      '- **Precipitation, 10 minutes to 02:10:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. ${DRY}`,
+      '',
+      '*Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** Ljubljana, 1.1 mi (1.7 km) away, elevation 981 ft (299 m)',
+      '- **Observed:** Dec 28, 2026, 2:10 AM GMT+1 (12 minutes ago)',
+      '- **Temperature:** 38.8°F (3.8°C)',
+      '- **Wind:** 1 mph from the E (10-minute average), gusting to 2 mph',
+      '- **Precipitation, 10 minutes to 2:10 AM:** 0.00 in (0.0 mm)'
+    ]
+  }],
+  ['Prague', {
+    provider: 'chmi',
+    code: 'CZ',
+    point: { latitude: 50.007778, longitude: 14.446944 },
+    elevation: 302,
+    nowMs: Date.parse('2026-12-28T00:34:00Z'),
+    reading: LIBUS,
+    metric: [
+      '## Measured nearby (Czech Hydrometeorological Institute)',
+      '',
+      '- **Station:** Praha, Libuš, 0.0 km (0.0 mi) away, elevation 302 m (991 ft)',
+      '- **Observed:** Dec 28, 2026, 00:50 GMT+1 (44 minutes ago)',
+      '- **Temperature:** 3.5°C (38.3°F)',
+      '- **Humidity:** 83%',
+      '- **Wind:** 7 km/h from the SW (10-minute average), gusting to 15 km/h',
+      '- **Precipitation, 10 minutes to 00:50:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The quality check of the values is not complete, and some stations belong to partners of the institute. ${DRY}`,
+      '',
+      '*Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** Praha, Libuš, 0.0 mi (0.0 km) away, elevation 991 ft (302 m)',
+      '- **Observed:** Dec 28, 2026, 12:50 AM GMT+1 (44 minutes ago)',
+      '- **Temperature:** 38.3°F (3.5°C)',
+      '- **Wind:** 4 mph from the SW (10-minute average), gusting to 10 mph',
+      '- **Precipitation, 10 minutes to 12:50 AM:** 0.00 in (0.0 mm)'
+    ]
+  }],
+  ['Riga', {
+    provider: 'lvgmc',
+    code: 'LV',
+    point: { latitude: 56.9496, longitude: 24.1052 },
+    elevation: 7,
+    nowMs: Date.parse('2026-12-28T01:19:00Z'),
+    reading: RIGA,
+    metric: [
+      '## Measured nearby (Latvian Environment, Geology and Meteorology Centre)',
+      '',
+      '- **Station:** Rīga Universitāte, 0.6 km (0.4 mi) away, elevation 3 m (9 ft)',
+      '- **Observed:** Dec 28, 2026, 03:00 GMT+2 (19 minutes ago)',
+      '- **Temperature:** 4.1°C (39.4°F)',
+      '- **Humidity:** 88%',
+      '- **Wind:** 11 km/h from the SSW (1-hour average)',
+      '- **Precipitation, hour to 03:00:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The values had only a basic check. ${DRY}`,
+      '',
+      '*Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** Rīga Universitāte, 0.4 mi (0.6 km) away, elevation 9 ft (3 m)',
+      '- **Observed:** Dec 28, 2026, 3:00 AM GMT+2 (19 minutes ago)',
+      '- **Temperature:** 39.4°F (4.1°C)',
+      '- **Wind:** 7 mph from the SSW (1-hour average)',
+      '- **Precipitation, hour to 3:00 AM:** 0.00 in (0.0 mm)'
+    ]
   }]
 ];
 
-describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, point, elevation, reading, metric, imperial }) => {
+describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, point, elevation, reading, metric, imperial, nowMs = EVENING }) => {
   const model = async (): Promise<OpenMeteoForecastResponse> => modelAnswer(elevation);
   const show = async (units: string, stations: StationReading[]): Promise<{ before: string; after: string; sources: Sources }> => {
-    vi.setSystemTime(EVENING);
+    vi.setSystemTime(nowMs);
     const store = saved(point, code);
     const args = { location_name: 'cabin', units };
     const sources = sourcesWith(async () => stations);
@@ -483,7 +621,7 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
     expect(requests(sources)).toBe(1);
     expect(sources[provider].getReadingsNear.mock.calls).toEqual([
-      [point.latitude, point.longitude, expect.any(Function), ...(provider === 'dwd' ? [expect.any(Promise)] : [])]
+      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi'].includes(provider) ? [expect.any(Promise)] : [])]
     ]);
   });
 
@@ -602,7 +740,10 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
       vi.spyOn(GeosphereObservationsService.prototype, 'getReadingsNear').mockResolvedValue(AUSTRIA),
       vi.spyOn(SmhiCurrentService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(MeteoSwissCurrentService.prototype, 'getReadingsNear').mockResolvedValue([]),
-      vi.spyOn(DwdObservationsService.prototype, 'getReadingsNear').mockResolvedValue([])
+      vi.spyOn(DwdObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(ArsoObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(ChmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(LvgmcObservationsService.prototype, 'getReadingsNear').mockResolvedValue([])
     ];
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({ locationStore: new LocationStore(join(tempDir, 'locations.json')) });
@@ -626,17 +767,23 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
   it('each place asks its own provider', async () => {
     const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });
     expect(text).toContain(`${FOOTER}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`);
-    expect(counts()).toEqual([0, 0, 1, 0, 0, 0]);
+    expect(counts()).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 60.17, longitude: 24.94 });
-    expect(counts()).toEqual([1, 0, 1, 0, 0, 0]);
+    expect(counts()).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 62.01, longitude: -6.77 });
-    expect(counts()).toEqual([1, 1, 1, 0, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 59.33, longitude: 18.07 });
-    expect(counts()).toEqual([1, 1, 1, 1, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 46.2, longitude: 6.14 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 52.52, longitude: 13.405 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0]);
+    await call('get_current_conditions', { latitude: 46.05, longitude: 14.51 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    await call('get_current_conditions', { latitude: 49.2, longitude: 16.61 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    await call('get_current_conditions', { latitude: 55.87, longitude: 26.54 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
     // Nothing reached the offline guard.
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -645,9 +792,12 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     const summary = await call('get_weather_summary', { ...VIENNA, include: ['current'] });
     expect(summary).toContain(FOOTER.trimEnd());
     expect(summary).not.toContain('## Measured nearby');
-    for (const point of [{ latitude: 59.33, longitude: 18.07 }, { latitude: 46.2, longitude: 6.14 }, { latitude: 52.52, longitude: 13.405 }]) {
+    for (const point of [
+      { latitude: 59.33, longitude: 18.07 }, { latitude: 46.2, longitude: 6.14 }, { latitude: 52.52, longitude: 13.405 },
+      { latitude: 46.05, longitude: 14.51 }, { latitude: 49.2, longitude: 16.61 }, { latitude: 55.87, longitude: 26.54 }
+    ]) {
       expect(await call('get_weather_summary', { ...point, include: ['current'] })).not.toContain('## Measured nearby');
     }
-    expect(counts()).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });

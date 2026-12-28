@@ -128,9 +128,19 @@ describe('measuredProvidersAt', () => {
     ['Geneva', 46.2, 6.14, ['meteoswiss']],
     // Inside a box, in another country: a request and no claim (G53).
     ['Reykjavik', 64.15, -21.94, ['dmi']],
-    ['Prague', 50.08, 14.44, ['dwd']],
+    ['Prague', 50.08, 14.44, ['dwd', 'chmi']],
     ['Strasbourg', 48.57, 7.75, ['dwd']],
-    ['Como', 45.81, 9.08, ['meteoswiss']]
+    ['Como', 45.81, 9.08, ['meteoswiss']],
+    ['Ljubljana', 46.05, 14.51, ['arso']],
+    ['Maribor', 46.56, 15.65, ['geosphere', 'arso']],
+    ['Klagenfurt', 46.62, 14.31, ['geosphere', 'arso']],
+    ['Zagreb', 45.81, 15.98, ['arso']],
+    ['Trieste', 45.65, 13.77, ['arso']],
+    ['Brno', 49.2, 16.61, ['chmi']],
+    ['Dresden', 51.05, 13.74, ['dwd', 'chmi']],
+    ['Passau', 48.57, 13.46, ['geosphere', 'dwd', 'chmi']],
+    ['Riga', 56.95, 24.11, ['smhi', 'lvgmc']],
+    ['Daugavpils', 55.87, 26.54, ['lvgmc']]
   ];
 
   it.each(POINTS)('%s', (_name, latitude, longitude, expected) => {
@@ -149,7 +159,7 @@ describe('measuredProvidersAt', () => {
 
   it('a known code gives one provider at most, at every point', () => {
     for (const [, latitude, longitude] of POINTS) {
-      for (const code of ['fi', 'ax', 'dk', 'gl', 'fo', 'at', 'se', 'ch', 'li', 'de', 'no', 'cz', 'it']) {
+      for (const code of ['fi', 'ax', 'dk', 'gl', 'fo', 'at', 'se', 'ch', 'li', 'de', 'no', 'cz', 'it', 'si', 'lv', 'pl', 'hr', 'lt', 'sk', 'ee']) {
         const own = measuredProvidersAt(latitude, longitude).filter((provider) => isCodeOfProvider(code, provider));
         expect(own.length).toBeLessThanOrEqual(1);
       }
@@ -167,7 +177,10 @@ describe('measuredProvidersAt', () => {
       geosphere: [[46.3, 49.1, 9.4, 17.3]],
       smhi: [[55.3, 69.1, 10.9, 24.2]],
       meteoswiss: [[45.8, 47.9, 5.9, 10.6]],
-      dwd: [[47.2, 55.1, 5.8, 15.1]]
+      dwd: [[47.2, 55.1, 5.8, 15.1]],
+      arso: [[45.4, 46.9, 13.3, 16.7]],
+      chmi: [[48.5, 51.1, 12.0, 18.9]],
+      lvgmc: [[55.6, 58.1, 20.9, 28.3]]
     };
     expect(Object.keys(corners).sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
@@ -214,7 +227,10 @@ describe('the three new providers', () => {
   it.each([
     ['smhi', 'se', ['dk', 'fi', 'no', 'ch']],
     ['meteoswiss', 'ch', ['li', 'at', 'de', 'it', 'fr', 'se']],
-    ['dwd', 'de', ['at', 'dk', 'pl', 'cz', 'fr', 'nl', 'ch']]
+    ['dwd', 'de', ['at', 'dk', 'pl', 'cz', 'fr', 'nl', 'ch']],
+    ['arso', 'si', ['at', 'it', 'hr', 'hu']],
+    ['chmi', 'cz', ['de', 'at', 'pl', 'sk']],
+    ['lvgmc', 'lv', ['lt', 'ee', 'se', 'by', 'ru']]
   ] as const)('%s accepts %s only', (provider, code, others) => {
     expect(isCodeOfProvider(code, provider)).toBe(true);
     expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
@@ -396,7 +412,10 @@ describe('selectMeasuredReading', () => {
     ['geosphere', 3_600_000],
     ['smhi', 5_400_000],
     ['meteoswiss', 3_600_000],
-    ['dwd', 5_400_000]
+    ['dwd', 5_400_000],
+    ['arso', 3_600_000],
+    ['chmi', 5_400_000],
+    ['lvgmc', 5_400_000]
   ] as const)('the age limit of %s is %i ms', (provider, expected) => {
     expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
@@ -624,6 +643,21 @@ describe('formatMeasuredSection', () => {
     expect(at('dwd')).toMatch(/^## Measured nearby \(Deutscher Wetterdienst\)\n/);
     expect(at('dwd')).toContain(`*Source: Deutscher Wetterdienst (DWD), ${licence}`);
     expect(at('dwd')).toContain('main report above. The quality check of the values is not complete. It can differ');
+  });
+
+  it.each<[MeasuredProvider, string, string, string]>([
+    ['arso', 'Slovenian Environment Agency', '',
+      'Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/).'],
+    ['chmi', 'Czech Hydrometeorological Institute',
+      ' The quality check of the values is not complete, and some stations belong to partners of the institute.',
+      'Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
+    ['lvgmc', 'Latvian Environment, Geology and Meteorology Centre', ' The values had only a basic check.',
+      'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).']
+  ])('names %s, its check and its licence', (provider, name, note, credit) => {
+    const lines = formatMeasuredSection(provider, { ...KALS, distanceKm: 1, ageMinutes: 7 }, METRIC_24H, 'UTC').split('\n');
+    expect(lines[0]).toBe(`## Measured nearby (${name})`);
+    expect(lines.at(-1)).toBe(`*${credit} This server chose the station and converted the units.*`);
+    expect(lines.at(-3)).toContain(`separate from the main report above.${note} It can differ`);
   });
 
   it('names the end of an hourly amount by its own clock, not by the time of the temperature', () => {

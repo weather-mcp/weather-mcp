@@ -88,15 +88,21 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
   // Its wait starts with the elevation, after the read has started, so the fake must fail a turn later.
   ['measured stations', 'Measured station section', 'GeoSphere', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source }, undefined, 48.21, 16.37, 'at');
+    const finish = startMeasuredNearby({ fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source }, undefined, 48.21, 16.37, 'at');
     return (await finish?.(171)) === null ? '' : 'in hand';
   }],
   // In two boxes: the country is looked up before the read.
   ['measured stations in two boxes', 'Measured station section', 'SMHI', 1, async read => {
     const source = { getReadingsNear: () => Promise.resolve().then(read) };
-    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source };
+    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source };
     const finish = startMeasuredNearby(sources, { reverseCountry: async () => 'se' } as never, 55.605, 13.0038, undefined);
     return (await finish?.(10)) === null ? '' : 'in hand';
+  }],
+  ['measured stations in Riga', 'Measured station section', 'LVGMC', 1, async read => {
+    const source = { getReadingsNear: () => Promise.resolve().then(read) };
+    const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source };
+    const finish = startMeasuredNearby(sources, { reverseCountry: async () => 'lv' } as never, 56.95, 24.11, undefined);
+    return (await finish?.(7)) === null ? '' : 'in hand';
   }],
   // The maps fail, not the county: the county line owns that warning.
   ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>

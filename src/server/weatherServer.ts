@@ -53,6 +53,9 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
+import { ArsoObservationsService } from '../services/arsoObservations.js';
+import { ChmiObservationsService } from '../services/chmiObservations.js';
+import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
 import { DwdObservationsService } from '../services/dwdObservations.js';
 import { SmhiCurrentService } from '../services/smhiCurrent.js';
 import { MeteoSwissService } from '../services/meteoSwiss.js';
@@ -385,17 +388,20 @@ const smhiService = new SmhiService();
 // summary. Its two station lists also serve the current values below. No coordinate is sent, only
 // a station code.
 const meteoSwissService = new MeteoSwissService();
-// Measured station readings of six national services (keyless, CC BY 4.0): passed to
-// get_current_conditions only (the Measured nearby section, on the Open-Meteo path), one provider for
-// each place. SMHI, MeteoSwiss and DWD get no coordinate;
-// DWD gets a station number.
+// Measured station readings of nine national services (keyless; CC BY 4.0, but ARSO under its own terms and
+// LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
+// path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI and LVĢMC get no coordinate;
+// DWD, ARSO and CHMI get a station number.
 const measuredSources = {
   fmi: new FmiObservationsService(),
   dmi: new DmiObservationsService(),
   geosphere: new GeosphereObservationsService(),
   smhi: new SmhiCurrentService(),
   meteoswiss: new MeteoSwissCurrentService(meteoSwissService),
-  dwd: new DwdObservationsService()
+  dwd: new DwdObservationsService(),
+  arso: new ArsoObservationsService(),
+  chmi: new ChmiObservationsService(),
+  lvgmc: new LvgmcObservationsService()
 };
 // Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
 // get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate

@@ -326,7 +326,8 @@ export async function handleGetCurrentConditions(
     ? buildSwobSection(swobService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
 
-  // The measured readings of the Nordic countries, Austria, Switzerland and Germany start here on the same terms, but only where
+  // The measured readings of the Nordic countries, Austria, Switzerland, Germany, Slovenia, Czechia and
+  // Latvia start here on the same terms, but only where
   // Open-Meteo can answer: the choice of a station needs the elevation in its answer, and
   // compares the station's temperature with the one there. A METAR
   // report has none, and `noaa` has no coverage there, so neither sends a request.

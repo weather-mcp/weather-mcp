@@ -1,9 +1,10 @@
 /**
  * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden,
- * Switzerland and Germany: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
+ * Switzerland, Germany, Slovenia, Czechia and Latvia: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
  *
  * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
- * `meteoSwissCurrent.ts`, `dwdObservations.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
+ * `meteoSwissCurrent.ts`, `dwdObservations.ts`, `arsoObservations.ts`, `chmiObservations.ts`,
+ * `lvgmcObservations.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
  *
@@ -59,6 +60,8 @@ export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
  * The age limit of a provider that publishes slowly, the limit of the Canadian section. SMHI's hourly value is
  * already 23 to 83 min old when SMHI serves it (measured over one full hour on 2026-12-27), and this server's cache
  * adds up to 10. DWD's files are written every 30 min and end 30 min earlier. With 60 min the section would come and go within each hour with no reason in the weather.
+ * CHMI writes its files once an hour and LVĢMC's hourly value is up to 79 min old at the portal, so with the cache a
+ * reading can be 83 and 89 min old.
  */
 export const MEASURED_SLOW_MAX_AGE_MS = 90 * MINUTE_MS;
 /** A stamp this far ahead of the clock reads as just now; one millisecond more is not a reading. */
@@ -165,6 +168,35 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     credit: `Source: Deutscher Wetterdienst (DWD), ${CC_BY}.`,
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     checkNote: ' The quality check of the values is not complete.'
+  },
+  arso: {
+    boxes: [{ minLat: 45.4, maxLat: 46.9, minLon: 13.3, maxLon: 16.7 }],
+    countryCodes: new Set(['si']),
+    name: 'Slovenian Environment Agency',
+    // ARSO's terms ask for the words "Vir: Agencija Republike Slovenije za okolje". It names no CC licence.
+    credit: 'Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/).',
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    // ARSO says nothing on the pages read.
+    checkNote: ''
+  },
+  chmi: {
+    boxes: [{ minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 }],
+    countryCodes: new Set(['cz']),
+    name: 'Czech Hydrometeorological Institute',
+    credit: `Source: Czech Hydrometeorological Institute (ČHMÚ), ${CC_BY}.`,
+    maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
+    checkNote:
+      ' The quality check of the values is not complete, and some stations belong to partners of the institute.'
+  },
+  lvgmc: {
+    // Riga is in the Swedish box too, so a bare point there is looked up first.
+    boxes: [{ minLat: 55.6, maxLat: 58.1, minLon: 20.9, maxLon: 28.3 }],
+    countryCodes: new Set(['lv']),
+    name: 'Latvian Environment, Geology and Meteorology Centre',
+    credit:
+      'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).',
+    maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
+    checkNote: ' The values had only a basic check.'
   }
 };
 
