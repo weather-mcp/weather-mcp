@@ -580,7 +580,7 @@ of all its stations and one each for the station list and the data inventory, wh
 `get_historical_weather` uses too. DWD gets one request for the station list and, when the
 main report has given its elevation, three for the files of one station: temperature with
 humidity, wind, and precipitation. When the newest temperature of that station cannot be
-read or used, the files of a second one follow. ARSO gets one request for the station list and
+read or used, or is too far from the main report's, the files of a second one follow. ARSO gets one request for the station list and
 CHMI two, for the stations and for what each one measures; then each gets one for the file of one
 station, and one more for a second station in the same case. LVĢMC and RMI get two each: the readings of the
 country and the station list. For the Netherlands and Norway, EUMETNET's MeteoGate gets one request for the
@@ -597,7 +597,7 @@ on, and its answer serves the next call. None of these is an error result, and t
 report is unaffected. The section is also absent, with no failure, when no station
 within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia, Latvia and Norway), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does (in Germany, Slovenia,
-Czechia, the Netherlands and Norway: of the one that was read) is more than
+Czechia, the Netherlands and Norway: of the two that are read at most) is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
 error is the same as before and no reading is shown.

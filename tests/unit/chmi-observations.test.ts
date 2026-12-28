@@ -402,6 +402,11 @@ describe('ChmiObservationsService', () => {
     await expect(near(PRAGUE)).rejects.toThrow('Czech station readings returned status 404');
   });
 
+  it('a first temperature that does not fit brings in the second station and stays before it', async () => {
+    const read = new ChmiObservationsService().getReadingsNear(PRAGUE[0], PRAGUE[1], undefined, Promise.resolve(PRAGUE[2]), () => false);
+    expect((await read).map(({ stationId }) => stationId)).toEqual([KARLOV, VINOHRADY]);
+  });
+
   it('Brno passes over the two nearer stations with no temperature; on the summit of Sněžka its own station is read', async () => {
     expect((await near(BRNO))[0].name).toBe('Brno, Žabovřesky');
     expect((await near(SNEZKA))[0].name).toBe('Sněžka, Poštovna');

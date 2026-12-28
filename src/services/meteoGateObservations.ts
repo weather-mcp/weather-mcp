@@ -178,15 +178,19 @@ export class MeteoGateObservationsService implements MeasuredReadingsSource {
     latitude: number,
     longitude: number,
     isOver?: () => boolean,
-    elevation?: Promise<unknown>
+    elevation?: Promise<unknown>,
+    fits?: (temperatureC: number) => boolean
   ): Promise<StationReading[]> {
     const near = hubShortlist(await this.getStations(), latitude, longitude);
     if (near.length === 0 || isOver?.()) return [];
     const stations = withHubHeights(near, await this.getHeights(near));
     // It may never settle, for example when the caller gave up. Then nothing more is asked.
     const chosen = nearestStations(stations, latitude, longitude, await elevation, HUB_MAX_STATIONS_TRIED);
-    return firstStationReading(chosen, isOver, async (station) =>
-      hubReading(this.country, station, await this.getValues(station), Date.now())
+    return firstStationReading(
+      chosen,
+      isOver,
+      async (station) => hubReading(this.country, station, await this.getValues(station), Date.now()),
+      fits
     );
   }
 }

@@ -79,6 +79,11 @@ export const MEASURED_ELEVATION_DIFFERENCE_M = 200;
  * true reading can be some 20 °C below a model.
  */
 export const MEASURED_TEMPERATURE_DIFFERENCE_C = 25;
+/** Whether a station's temperature is near enough to the main answer's, both unrounded in °C. No number there: true. */
+export function fitsMainTemperature(temperatureC: number, mainTemperatureC: unknown): boolean {
+  if (typeof mainTemperatureC !== 'number' || !Number.isFinite(mainTemperatureC)) return true;
+  return Math.abs(temperatureC - mainTemperatureC) <= MEASURED_TEMPERATURE_DIFFERENCE_C;
+}
 /** A station whose own position is farther than this from its listed one has moved: its height is not trusted. */
 export const MEASURED_SITE_TOLERANCE_KM = 1;
 /** The one wait for the whole section, in milliseconds. */
@@ -495,15 +500,13 @@ export function selectMeasuredReading(
 ): MeasuredReading | null {
   if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) return null;
   if (!Number.isFinite(nowMs) || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  const modelC =
-    typeof mainTemperatureC === 'number' && Number.isFinite(mainTemperatureC) ? mainTemperatureC : undefined;
 
   let best: { reading: StationReading; distanceKm: number } | undefined;
   for (const reading of readings) {
     // Written so that a NaN fails every one of them.
     if (!isCurrent(reading.observedAtMs, nowMs, maxAgeMs)) continue;
     if (valueInRange(reading.temperatureC, MEASURED_RANGES.temperature) === undefined) continue;
-    if (modelC !== undefined && Math.abs(reading.temperatureC - modelC) > MEASURED_TEMPERATURE_DIFFERENCE_C) continue;
+    if (!fitsMainTemperature(reading.temperatureC, mainTemperatureC)) continue;
     const height = valueInRange(reading.elevationM, MEASURED_ELEVATION_RANGE_M);
     if (height === undefined || Math.abs(height - elevationM) > MEASURED_ELEVATION_DIFFERENCE_M) continue;
     const distanceKm = calculateDistance(latitude, longitude, reading.latitude, reading.longitude);

@@ -124,7 +124,8 @@ export class ChmiObservationsService implements MeasuredReadingsSource {
     latitude: number,
     longitude: number,
     isOver?: () => boolean,
-    elevation?: Promise<unknown>
+    elevation?: Promise<unknown>,
+    fits?: (temperatureC: number) => boolean
   ): Promise<StationReading[]> {
     // `Promise.all` handles every rejection, so a slower one is never unhandled.
     const [stations, numbers] = await Promise.all([this.getStations(), this.getQuantities()]);
@@ -132,8 +133,11 @@ export class ChmiObservationsService implements MeasuredReadingsSource {
     const usable = stations.filter((station) => withTemperature.has(station.stationId));
     // It may never settle, for example when the caller gave up. Then nothing more is asked.
     const chosen = nearestStations(usable, latitude, longitude, await elevation, CHMI_MAX_STATIONS_TRIED);
-    return firstStationReading(chosen, isOver, async (station) =>
-      chmiReading(station, await this.getValues(station.stationId), Date.now())
+    return firstStationReading(
+      chosen,
+      isOver,
+      async (station) => chmiReading(station, await this.getValues(station.stationId), Date.now()),
+      fits
     );
   }
 }

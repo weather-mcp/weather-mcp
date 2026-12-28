@@ -405,6 +405,14 @@ describe('ArsoObservationsService', () => {
     expect(urls()).toEqual([LIST_URL, BEZIGRAD_URL, VIC_URL]);
   });
 
+  it('a first temperature that does not fit brings in the second station and stays before it', async () => {
+    vi.setSystemTime(Date.parse('2026-12-28T01:20:00Z'));
+    bodies[VIC_URL] = load('vic').replaceAll(' 0:20 UTC', ' 1:10 UTC');
+    const read = new ArsoObservationsService().getReadingsNear(46.05, 14.51, undefined, Promise.resolve(299), () => false);
+    expect(await read).toMatchObject([{ temperatureC: 3.8 }, { temperatureC: 3.9 }]);
+    expect(urls()).toEqual([LIST_URL, BEZIGRAD_URL, VIC_URL]);
+  });
+
   it('never asks for a third file, and a file that failed is an error when none gives a reading', async () => {
     bodies[VIC_URL] = load('vic').replace(/<t>[^<]*/, '<t>');
     bodies[BEZIGRAD_URL] = LJUBLJANA.replace(/<t>[^<]*/, '<t>');

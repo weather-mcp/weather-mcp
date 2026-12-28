@@ -78,11 +78,15 @@ export interface MeasuredReadingsSource {
    *   asks it before each later one, sends nothing more when it is true, and answers with `[]`.
    * @param elevation The elevation of the main answer once that is there, unchecked, for a reader that must
    *   choose a station before it asks for readings. A reader must not depend on it settling.
+   * @param fits Whether a temperature in °C is near enough to the main answer's, for a reader that reads one station
+   *   after another. Ask it only after `elevation` has settled. A reading that does not fit brings in the next station and
+   *   stays in the answer before it.
    */
   getReadingsNear(
     latitude: number,
     longitude: number,
     isOver?: () => boolean,
-    elevation?: Promise<unknown>
+    elevation?: Promise<unknown>,
+    fits?: (temperatureC: number) => boolean
   ): Promise<StationReading[]>;
 }

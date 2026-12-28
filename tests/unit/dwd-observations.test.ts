@@ -387,6 +387,18 @@ describe('DwdObservationsService', () => {
     await expect(near(BERLIN, Promise.resolve(38))).rejects.toThrow('German station temperatures returned status 404');
   });
 
+  it('a first temperature that does not fit brings in the second station and stays before it', async () => {
+    const get = (fits: (temperatureC: number) => boolean): Promise<StationReading[]> =>
+      new DwdObservationsService().getReadingsNear(BERLIN[0], BERLIN[1], undefined, Promise.resolve(38), fits);
+    let asked = 0;
+    expect((await get(() => ++asked > 1)).map(({ stationId }) => stationId)).toEqual(['00433', '00420']);
+    expect((await get(() => false)).map(({ stationId }) => stationId)).toEqual(['00433', '00420']);
+    expect((await get(() => true)).map(({ stationId }) => stationId)).toEqual(['00433']);
+    const gone = Object.assign(new Error('x'), { response: { status: 404 } });
+    answers = (quantity, id) => (quantity === 'temperature' && id === '00420' ? gone : recordedFor(quantity, id));
+    expect((await get(() => false)).map(({ stationId }) => stationId)).toEqual(['00433']);
+  });
+
   it('a wind and a precipitation file that fail cost their lines only', async () => {
     answers = (quantity, id) => (quantity === 'temperature' ? recordedFor(quantity, id) : new Error('x'));
     const [reading] = await near(BERLIN, Promise.resolve(38));

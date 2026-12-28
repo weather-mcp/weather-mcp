@@ -81,22 +81,30 @@ export function createMeasuredReader<T>(config: MeasuredReadConfig<T>): GarnishJ
  * for each station. The stations are read one after the other, and none once `isOver` is true. A station whose read
  * fails, or that has no reading to show, brings in the next. When none gives a reading and one could not be read,
  * the first failure is thrown, logged already by its reader: that is not "none".
+ *
+ * @param fits Whether a temperature is near enough to the main answer's. A reading that does not fit brings in the
+ *   next station too, and stays in the list, because the caller tests again and logs that it was passed over.
  */
 export async function firstStationReading(
   chosen: readonly StationInfo[],
   isOver: (() => boolean) | undefined,
-  read: (station: StationInfo) => Promise<StationReading | undefined>
+  read: (station: StationInfo) => Promise<StationReading | undefined>,
+  fits: (temperatureC: number) => boolean = () => true
 ): Promise<StationReading[]> {
+  const refused: StationReading[] = [];
   let failure: { reason: unknown } | undefined;
   for (const station of chosen) {
     if (isOver?.()) return [];
     try {
       const reading = await read(station);
-      if (reading !== undefined) return [reading];
+      if (reading === undefined) continue;
+      if (fits(reading.temperatureC)) return [...refused, reading];
+      refused.push(reading);
     } catch (reason) {
       failure ??= { reason };
     }
   }
+  if (refused.length > 0) return refused;
   if (failure !== undefined) throw failure.reason;
   return [];
 }

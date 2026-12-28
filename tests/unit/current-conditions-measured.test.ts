@@ -281,6 +281,25 @@ describe('a station far from the temperature of the main answer', () => {
     expect(passedOver()).toHaveLength(1);
   });
 
+  it.each([
+    ['metric', 3, 28, true], ['metric', 3, 28.001, false], ['metric', 3, -22.001, false],
+    ['imperial', 37.4, 27.9, true], ['imperial', 37.4, 28.1, false]
+  ] as const)('a reader of single stations is told whether a temperature fits (%s, main %s, station %s: %s)', async (units, main, stationC, isFit) => {
+    let answer: boolean | undefined;
+    const getReadingsNear = vi.fn(async (
+      _lat: number, _lon: number, _isOver?: () => boolean, elevation?: Promise<unknown>, fits?: (temperatureC: number) => boolean
+    ): Promise<StationReading[]> => {
+      await elevation;
+      answer = fits?.(stationC);
+      return [];
+    });
+    await run({ latitude: 59.91, longitude: 10.75, units }, {
+      model: model(main), sources: { ...sourcesWith(async () => []), metno: { getReadingsNear } }, nominatim: nominatimWithMock(async () => 'no')
+    });
+    expect(getReadingsNear).toHaveBeenCalledTimes(1);
+    expect(answer).toBe(isFit);
+  });
+
   it('is compared in °C when the report is in °F', async () => {
     // -23.8 °F is -31 °C; as °C it would be 36 from -59.7, and 6.7 from -30.5.
     expect(await show([nord], -23.8, 'imperial')).not.toContain('## Measured nearby');
@@ -747,7 +766,7 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
     expect(requests(sources)).toBe(1);
     expect(sources[provider].getReadingsNear.mock.calls).toEqual([
-      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi', 'knmi', 'metno'].includes(provider) ? [expect.any(Promise)] : [])]
+      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi', 'knmi', 'metno'].includes(provider) ? [expect.any(Promise), expect.any(Function)] : [])]
     ]);
   });
 

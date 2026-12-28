@@ -378,7 +378,7 @@ describe('routing', () => {
       expect(text(await build(sources, nominatim, place, code))).toContain('**Station:** HERE');
       expect(nominatim.reverseCountry).not.toHaveBeenCalled();
       const [args] = sources[provider].getReadingsNear.mock.calls as unknown as [unknown[]];
-      expect(args).toHaveLength(gets ? 4 : 3);
+      expect(args).toHaveLength(gets ? 5 : 3);
       if (gets) expect(await args[3]).toBe(place.elevationM);
     });
 
@@ -498,7 +498,7 @@ describe('routing', () => {
       const sources = at(place);
       expect(text(await build(sources, country(null), place, code))).toContain('**Station:** HERE');
       const [args] = sources[provider].getReadingsNear.mock.calls as unknown as [unknown[]];
-      expect(args).toHaveLength(gets ? 4 : 3);
+      expect(args).toHaveLength(gets ? 5 : 3);
       if (gets) expect(await args[3]).toBe(place.elevationM);
     });
 

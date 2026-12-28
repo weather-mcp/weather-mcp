@@ -587,6 +587,30 @@ describe('MeteoGateObservationsService', () => {
     expect(stationUrls()).toEqual([first.stationId, second.stationId]);
   });
 
+  it('a first temperature that does not fit brings in the second, stays before it, and is asked for once', async () => {
+    const [first, second, third] = hubShortlist(NORWEGIAN, 59.91, 10.75);
+    bodies[first.stationId] = answerOf(first.stationId, 29);
+    bodies[second.stationId] = answerOf(second.stationId, 5);
+    bodies[third.stationId] = answerOf(third.stationId, 6);
+    const service = norwegian();
+    const oslo = (fits?: (temperatureC: number) => boolean): Promise<StationReading[]> =>
+      service.getReadingsNear(59.91, 10.75, undefined, Promise.resolve(26), fits);
+    expect(await oslo((temperatureC) => temperatureC < 28)).toMatchObject([{ temperatureC: 29 }, { temperatureC: 5 }]);
+    expect(stationUrls()).toEqual([first.stationId, second.stationId]);
+    // The kept values belong to no caller: another main temperature takes the first station from the cache.
+    expect(await oslo()).toMatchObject([{ temperatureC: 29 }]);
+    expect(await oslo(() => false)).toMatchObject([{ temperatureC: 29 }, { temperatureC: 5 }]);
+    expect(stationUrls()).toEqual([first.stationId, second.stationId]);
+  });
+
+  it('a first temperature that does not fit and a second station that fails: no error', async () => {
+    const [first, second] = hubShortlist(NORWEGIAN, 59.91, 10.75);
+    bodies[first.stationId] = answerOf(first.stationId, 29);
+    bodies[second.stationId] = answerOf(second.stationId, null);
+    const oslo = norwegian().getReadingsNear(59.91, 10.75, undefined, Promise.resolve(26), () => false);
+    expect(await oslo).toMatchObject([{ temperatureC: 29 }]);
+  });
+
   it('an hourly value of 61 minutes is shown in Norway, and one of 91 is not', async () => {
     const [first, second] = hubShortlist(NORWEGIAN, 59.91, 10.75);
     bodies[second.stationId] = answerOf(second.stationId, null);

@@ -113,13 +113,17 @@ export class ArsoObservationsService implements MeasuredReadingsSource {
     latitude: number,
     longitude: number,
     isOver?: () => boolean,
-    elevation?: Promise<unknown>
+    elevation?: Promise<unknown>,
+    fits?: (temperatureC: number) => boolean
   ): Promise<StationReading[]> {
     const stations = await this.getStations();
     // It may never settle, for example when the caller gave up. Then nothing more is asked.
     const chosen = nearestStations(stations, latitude, longitude, await elevation, ARSO_MAX_STATIONS_TRIED);
-    return firstStationReading(chosen, isOver, async (station) =>
-      arsoReading(station, await this.getValues(station), Date.now())
+    return firstStationReading(
+      chosen,
+      isOver,
+      async (station) => arsoReading(station, await this.getValues(station), Date.now()),
+      fits
     );
   }
 }

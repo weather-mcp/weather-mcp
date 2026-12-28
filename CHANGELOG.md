@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Measured readings in Germany, Slovenia, Czechia, the Netherlands and Norway:** when the temperature of the nearest station is more than 25 °C from the model's, which is most likely a broken sensor, the server now tries the second nearest suitable station. Before, the section was left out.
+
 ## [1.136.0] - 2026-12-28
 
 ### Added

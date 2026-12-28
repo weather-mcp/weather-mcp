@@ -53,6 +53,7 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
   MEASURED_SECTION_WAIT_MS,
+  fitsMainTemperature,
   formatMeasuredSection,
   isCodeOfProvider,
   isCodeOutside,
@@ -173,6 +174,8 @@ export function startMeasuredNearby(
   // Not over before the wait has started: a slow main answer does not stop the read.
   let isOver = (): boolean => false;
   let giveElevation: (elevationM: unknown) => void = () => undefined;
+  // Set before the elevation is given, and read only after it.
+  let modelC: unknown;
   const elevation = new Promise<unknown>((resolve) => {
     giveElevation = resolve;
   });
@@ -186,7 +189,9 @@ export function startMeasuredNearby(
       knownCode = countryCode;
     }
     return NEEDS_ELEVATION.has(provider)
-      ? sources[provider].getReadingsNear(latitude, longitude, () => isOver(), elevation)
+      ? sources[provider].getReadingsNear(latitude, longitude, () => isOver(), elevation, (temperatureC) =>
+          fitsMainTemperature(temperatureC, modelC)
+        )
       : sources[provider].getReadingsNear(latitude, longitude, () => isOver());
   })();
   // A main request that fails abandons this one, so its rejection is handled from the start.
@@ -206,6 +211,7 @@ export function startMeasuredNearby(
       MEASURED_SECTION_WAIT_MS,
       async (state) => {
         isOver = () => state.isOver();
+        modelC = mainTemperatureC;
         giveElevation(elevationM);
         const readings = await pending;
         // No provider for the country: nothing was asked.

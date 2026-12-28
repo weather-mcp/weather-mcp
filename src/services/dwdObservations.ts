@@ -117,12 +117,15 @@ export class DwdObservationsService implements MeasuredReadingsSource {
     latitude: number,
     longitude: number,
     isOver?: () => boolean,
-    elevation?: Promise<unknown>
+    elevation?: Promise<unknown>,
+    fits: (temperatureC: number) => boolean = () => true
   ): Promise<StationReading[]> {
     const stations = await this.getStations();
     // It may never settle, for example when the caller gave up. Then nothing more is asked.
     const chosen = chooseDwdStations(stations, latitude, longitude, await elevation);
 
+    // A reading that does not fit brings in the next station, and stays: the caller tests again and logs it.
+    const refused: StationReading[] = [];
     let failure: { reason: unknown } | undefined;
     for (const station of chosen) {
       if (isOver?.()) return [];
@@ -137,8 +140,11 @@ export class DwdObservationsService implements MeasuredReadingsSource {
         continue;
       }
       const reading = joinDwdReading(station, temperature.value, rowsOrNone(wind), rowsOrNone(precipitation), Date.now());
-      if (reading !== undefined) return [reading];
+      if (reading === undefined) continue;
+      if (fits(reading.temperatureC)) return [...refused, reading];
+      refused.push(reading);
     }
+    if (refused.length > 0) return refused;
     // No station gave a reading and one could not be read: a failure, logged already, and not "none".
     if (failure !== undefined) throw failure.reason;
     return [];
