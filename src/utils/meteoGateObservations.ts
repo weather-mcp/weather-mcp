@@ -72,7 +72,7 @@ export interface HubCountry {
   readonly maxAgeMs: number;
 }
 
-/** Norway with Svalbard and Jan Mayen. 1,060 stations were seen; a third of them report once an hour. */
+/** Norway with Svalbard, without Jan Mayen. 1,060 stations were seen; a third of them report once an hour. */
 export const HUB_NORWAY: HubCountry = Object.freeze({
   // Not the names of the forecast and the radar nowcast.
   service: 'MetNoStations',

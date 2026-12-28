@@ -327,7 +327,7 @@ export async function handleGetCurrentConditions(
     : undefined;
 
   // The measured readings of the Nordic countries, Austria, Switzerland, Germany, Slovenia, Czechia,
-  // Latvia, Belgium and the Netherlands start here on the same terms, but only where
+  // Latvia, Belgium, the Netherlands and Norway start here on the same terms, but only where
   // Open-Meteo can answer: the choice of a station needs the elevation in its answer, and
   // compares the station's temperature with the one there. A METAR
   // report has none, and `noaa` has no coverage there, so neither sends a request.
