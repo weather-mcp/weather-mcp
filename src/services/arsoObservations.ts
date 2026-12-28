@@ -14,7 +14,7 @@
  * is held for minutes, not hours. So the
  * station is chosen first, and that needs the elevation of the main answer: the list starts beside the main
  * request, the files wait for the elevation. With none, and when the section has stopped waiting, no file is asked
- * for. When the first station gives no reading, the second one is tried, and no third.
+ * for. When the first station gives no reading, or one that does not fit the main answer, the second one is tried, and no third.
  *
  * **Cache.** The parsed list for 12 hours, or 10 minutes when stations are missing from it; a parsed file for 10 minutes. No age, distance or choice is stored.
  * Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.

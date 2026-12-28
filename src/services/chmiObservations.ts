@@ -12,7 +12,7 @@
  * **Few files.** The values come in one file for each station, so the station is chosen first, and that needs
  * the elevation of the main answer: the two lists start together beside the main request, the file waits for the
  * elevation. With none, and when the section has stopped waiting, no file is asked for. When the first station
- * gives no reading, the second one is tried, and no third. So a call sends four requests at most.
+ * gives no reading, or one that does not fit the main answer, the second one is tried, and no third. So a call sends four requests at most.
  *
  * **Cache.** Each parsed list for 12 hours, a parsed file for 10 minutes. The day is in the key of a file, so
  * the file of yesterday never answers for today, and not in the keys of the lists. No age, distance or choice is

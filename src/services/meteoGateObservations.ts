@@ -13,7 +13,7 @@
  *
  * **The station first, then its values.** The list and the heights start beside the main request; the values wait
  * for the elevation of the main answer. With none, and when the section has stopped waiting, nothing more is asked
- * for. When the first station gives no reading, the second one is tried, and no third. The hub answers 404 when a
+ * for. When the first station gives no reading, or one that does not fit the main answer, the second one is tried, and no third. The hub answers 404 when a
  * station has nothing in the time asked for: a failure like any other, which the breaker does not count.
  *
  * **Cache.** The parsed list and the terrain heights for 12 hours, the values of a station for 10 minutes. The heights

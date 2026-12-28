@@ -12,8 +12,8 @@
  * **Few files.** The values come in one file for each station, so the station is chosen first, and that needs
  * the elevation of the main answer: the list starts beside the main request, the files wait for the elevation.
  * With none, and when the section has stopped waiting, no file is asked for. The three files of the nearest
- * suitable station are read together. When its newest temperature cannot be used or read, the second station is
- * tried the same way, and no third. So a call sends seven requests at most, and most often four or three.
+ * suitable station are read together. When its newest temperature cannot be used or read, or does not fit the main
+ * answer, the second station is tried the same way, and no third. So a call sends seven requests at most, and most often four or three.
  *
  * **Cache.** The parsed list for 12 hours, a parsed file for 10 minutes. No age, distance or choice is stored.
  * Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
