@@ -68,6 +68,38 @@ describe('the builder', () => {
     expect(() => build(features)).toThrow(message);
   });
 
+  describe('a harmless fault', () => {
+    // A square at 47 N with sides of 0.0004 by 0.0003 degrees is about 1,012 m²; one of 0.0003 by 0.0003 is about 759 m².
+    const hole = (dLat: number, dLon: number): Position[] =>
+      [[10.05, 47.05], [10.05 + dLon, 47.05], [10.05 + dLon, 47.05 + dLat], [10.05, 47.05 + dLat], [10.05, 47.05]];
+    const built = (coordinates: unknown) => {
+      const lines: string[] = [];
+      const files = [{ service: 'AT-07', collection: { type: 'FeatureCollection', features: [region('AT-07-01', {}, coordinates)] } }];
+      return { rings: buildAvalancheRegions(files, NAMES, TODAY, text => lines.push(text))[0].rings, lines };
+    };
+    const whole = built([[SQUARE]]);
+
+    it('is a small hole: it is left out and reported', () => {
+      expect(built([[SQUARE, hole(0.0003, 0.0003)]])).toEqual({ rings: whole.rings, lines: ['AT-07-01: left out a hole of 758 m²'] });
+      expect(whole.lines).toEqual([]);
+    });
+
+    it.each([[0.0004, 0.0003, 1011], [0.0005, 0.0005, 2106]])('is not a hole of %d by %d degrees', (dLat, dLon, size) => {
+      expect(() => built([[SQUARE, hole(dLat, dLon)]])).toThrow(`a hole of ${size} m²`);
+    });
+
+    it('is not a small hole that is not closed', () => {
+      expect(() => built([[SQUARE, hole(0.0003, 0.0003).slice(0, -1)]])).toThrow(/not closed/);
+    });
+
+    it('is a part with no area beside a real one, in both orders', () => {
+      for (const coordinates of [[[flat], [SQUARE]], [[SQUARE], [flat]]]) {
+        expect(built(coordinates)).toEqual({ rings: whole.rings, lines: ['AT-07-01: left out 1 part(s) of 2 with an area of 0 m²'] });
+      }
+      expect(() => built([[flat], [flat]])).toThrow(/no area/);
+    });
+  });
+
   it('throws on a body that is no collection', () => {
     expect(() => buildAvalancheRegions([{ service: 'AT-07', collection: null }], NAMES, TODAY)).toThrow(/no regions/);
   });

@@ -18,7 +18,8 @@ export function encodeRing(ring: ReadonlyArray<readonly [number, number]>): numb
 export function buildAvalancheRegions(
   files: ReadonlyArray<{ service: string; collection: unknown }>,
   names: Readonly<Record<string, unknown>>,
-  today: string
+  today: string,
+  report?: (text: string) => void
 ): BuiltAvalancheRegion[];
 
 export function renderAvalancheRegions(

@@ -19,7 +19,10 @@ const OUTPUT_PATH = resolve(ROOT, 'src', 'data', 'avalancheRegions.ts');
 
 const BASE_URL = 'https://regions.avalanches.org';
 /** Vorarlberg (AT-08) is here for its outlines only: its bulletin is not read. */
-const SERVICES = ['AT-02', 'AT-03', 'AT-04', 'AT-05', 'AT-06', 'AT-07', 'AT-08', 'IT-32-BZ', 'IT-32-TN'];
+const SERVICES = [
+  'AT-02', 'AT-03', 'AT-04', 'AT-05', 'AT-06', 'AT-07', 'AT-08',
+  'IT-32-BZ', 'IT-32-TN', 'IT-21', 'IT-23', 'IT-25', 'IT-34', 'IT-36'
+];
 const REQUEST_TIMEOUT_MS = 60_000;
 
 async function fetchJson(path) {
@@ -51,7 +54,9 @@ async function main() {
   for (const service of SERVICES) files.push({ service, collection: await source.outlines(service) });
 
   const today = new Date().toISOString().slice(0, 10);
-  const regions = buildAvalancheRegions(files, await source.names(), today);
+  const regions = buildAvalancheRegions(files, await source.names(), today, (text) => {
+    console.error(`generate-avalanche-regions: ${text}`);
+  });
   const output = renderAvalancheRegions(regions, SERVICES, today);
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
   writeFileSync(OUTPUT_PATH, output, 'utf8');

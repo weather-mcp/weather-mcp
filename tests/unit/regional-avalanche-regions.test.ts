@@ -17,8 +17,8 @@ describe('the committed file', () => {
       ['AT-02', 28], ['AT-03', 9], ['AT-04', 9], ['AT-05', 21], ['AT-06', 28], ['AT-07', 40], ['AT-08', 9],
       ['IT-32-BZ', 29], ['IT-32-TN', 21]
     ]);
-    expect(AVALANCHE_REGIONS).toHaveLength(194);
-    expect(new Set(AVALANCHE_REGIONS.map(({ id }) => id)).size).toBe(194);
+    expect(AVALANCHE_REGIONS).toHaveLength(261);
+    expect(new Set(AVALANCHE_REGIONS.map(({ id }) => id)).size).toBe(261);
     expect(AVALANCHE_REGIONS.filter(({ name }) => name === '' || name !== name.trim() || /[*_`\n]/.test(name))).toEqual([]);
   });
 
@@ -28,14 +28,14 @@ describe('the committed file', () => {
       for (const ring of rings) {
         expect(ring.length % 2, id).toBe(0);
         expect(ring.length, id).toBeGreaterThanOrEqual(6);
-        const [south, north, west, east] = id.startsWith('AT-') ? [463_000, 482_000, 95_000, 164_000] : [456_000, 471_000, 103_000, 125_000];
+        const [south, north, west, east] = id.startsWith('AT-') ? [463_000, 482_000, 95_000, 164_000] : [438_000, 471_000, 66_000, 138_000];
         expect(ring[0] > south && ring[0] < north && ring[1] > west && ring[1] < east, id).toBe(true);
       }
     }
   });
 
-  it('is at most 300 KB', () => {
-    expect(statSync(new URL('../../src/data/avalancheRegions.ts', import.meta.url)).size).toBeLessThan(300_000);
+  it('is at most 500 KB', () => {
+    expect(statSync(new URL('../../src/data/avalancheRegions.ts', import.meta.url)).size).toBeLessThan(500_000);
   });
 
   it('reads every service but Vorarlberg', () => {

@@ -5,15 +5,22 @@
  * and names the region, on anything that the reader of the file does not expect: a point that a lost part of an
  * outline held would else read as "outside", and a region that is missing as "no level".
  *
+ * Two faults of the source are harmless and are left out, each with a line to `report`: a part with an area of exactly 0
+ * when the region has another part, and a hole under `MAX_HOLE_M2`. A point in such a hole counts as inside.
+ *
  * COORDINATE ORDER. GeoJSON is `[lon, lat]`. Everything after `readRing` is `[lat, lon]`.
  */
 
 /** Whole ten-thousandths of a degree (about 11 m), the precision of the source. */
 export const COORD_SCALE = 10_000;
 
+/** A larger hole can be a real place outside the region, so it throws. */
+const MAX_HOLE_M2 = 1_000;
+const METRES_PER_DEGREE = 111_195;
+
 const samePosition = (a, b) => a[0] === b[0] && a[1] === b[1];
 
-/** The closed GeoJSON ring as an open one, in whole numbers. */
+/** The closed GeoJSON ring as an open one, in whole numbers, with twice its area in them. */
 function readRing(ring, id) {
   if (!Array.isArray(ring)) throw new Error(`Region ${id} has a ring that is not a list`);
   const points = ring.map((position) => {
@@ -34,8 +41,12 @@ function readRing(ring, id) {
     const [nextLat, nextLon] = open[(i + 1) % open.length];
     doubleArea += lon * nextLat - nextLon * lat;
   });
-  if (doubleArea === 0) throw new Error(`Region ${id} has a ring with no area`);
-  return open;
+  return { open, doubleArea: Math.abs(doubleArea) };
+}
+
+function squareMetres({ open, doubleArea }) {
+  const squareDegrees = doubleArea / 2 / COORD_SCALE ** 2;
+  return squareDegrees * METRES_PER_DEGREE ** 2 * Math.cos(((open[0][0] / COORD_SCALE) * Math.PI) / 180);
 }
 
 /** A flat list: the first latitude and longitude, then each point's difference from the last one. */
@@ -49,17 +60,27 @@ export function encodeRing(ring) {
   return out;
 }
 
-function readRings({ geometry }, id) {
+function readRings({ geometry }, id, report) {
   let polygons;
   if (geometry?.type === 'Polygon') polygons = [geometry.coordinates];
   else if (geometry?.type === 'MultiPolygon') polygons = geometry.coordinates;
   if (!Array.isArray(polygons) || polygons.length === 0) throw new Error(`Region ${id} has no usable outline`);
-  return polygons.map((rings) => {
-    if (!Array.isArray(rings) || rings.length !== 1) {
-      throw new Error(`Region ${id} has a polygon with ${rings?.length} rings; a hole was never seen and is not read`);
+  const parts = polygons.map((rings) => {
+    if (!Array.isArray(rings) || rings.length === 0) throw new Error(`Region ${id} has a polygon with ${rings?.length} rings`);
+    const [outer, ...holes] = rings.map((ring) => readRing(ring, id));
+    for (const hole of holes) {
+      const size = squareMetres(hole);
+      if (size >= MAX_HOLE_M2) {
+        throw new Error(`Region ${id} has a polygon with ${rings.length} rings; a hole of ${Math.round(size)} m² is not read`);
+      }
+      report(`${id}: left out a hole of ${Math.round(size)} m²`);
     }
-    return encodeRing(readRing(rings[0], id));
+    return outer;
   });
+  const real = parts.filter(({ doubleArea }) => doubleArea > 0);
+  if (real.length === 0) throw new Error(`Region ${id} has a ring with no area`);
+  if (real.length < parts.length) report(`${id}: left out ${parts.length - real.length} part(s) of ${parts.length} with an area of 0 m²`);
+  return real.map(({ open }) => encodeRing(open));
 }
 
 /** `undefined` when absent or null; else a real `YYYY-MM-DD`. */
@@ -75,8 +96,9 @@ function readDate(value, id) {
  * @param files  one `{ service, collection }` for each outline file
  * @param names  the content of `micro-regions_names/en.json`
  * @param today  `YYYY-MM-DD`: a region that ended before it is left out, and one that has not begun throws
+ * @param report  gets one line for each harmless fault that is left out
  */
-export function buildAvalancheRegions(files, names, today) {
+export function buildAvalancheRegions(files, names, today, report = () => undefined) {
   const seen = new Set();
   return files.flatMap(({ service, collection }) => {
     const features = collection?.type === 'FeatureCollection' ? collection.features : undefined;
@@ -91,7 +113,7 @@ export function buildAvalancheRegions(files, names, today) {
       seen.add(id);
       const name = Object.hasOwn(names, id) && typeof names[id] === 'string' ? names[id].trim() : '';
       if (name === '') throw new Error(`Region ${id} has no name`);
-      return [{ id, name, rings: readRings(feature, id) }];
+      return [{ id, name, rings: readRings(feature, id, report) }];
     });
     if (regions.length === 0) throw new Error(`Every region of ${service} has ended`);
     return regions.sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -116,7 +138,8 @@ export function renderAvalancheRegions(regions, services, today) {
     ' *',
     ' * Licence: CC0 1.0 (https://gitlab.com/eaws/eaws-regions).',
     ' *',
-    " * RING CODING. Each entry of `rings` is the one ring of a part of the region; there are no holes. It is a flat list of",
+    " * RING CODING. Each entry of `rings` is the one ring of a part of the region; a hole under 1,000 m² in the source is left",
+    ' * out, and a larger one stops the script. It is a flat list of',
     ' * whole numbers: latitude then longitude, in ten-thousandths of a degree. The first pair is absolute, and each later',
     ' * pair is the difference from the pair before it. The ring is open: its first point is not repeated at the end.',
     ' * Nothing is simplified. Decoded in `src/utils/regionalAvalanche.ts`.',
