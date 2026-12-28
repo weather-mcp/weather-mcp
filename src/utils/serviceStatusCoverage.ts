@@ -101,6 +101,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('GeoSphere Austria station readings', ['geosphereObservations.ts'], ['dataset.api.hub.geosphere.at']),
   entry('DWD station readings', ['dwdObservations.ts'], ['opendata.dwd.de']),
   entry('ARSO station readings (Slovenia)', ['arsoObservations.ts'], ['meteo.arso.gov.si']),
+  entry('CHMI station readings (Czechia)', ['chmiObservations.ts'], ['opendata.chmi.cz']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.

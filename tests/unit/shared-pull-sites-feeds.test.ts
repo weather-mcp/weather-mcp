@@ -36,6 +36,7 @@ import { NhcService } from '../../src/services/nhc.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -365,6 +366,27 @@ const SITES: Site[] = [
     make: () => new ArsoObservationsService(),
     call: s => (s as ArsoObservationsService).getValues(LJUBLJANA_STATION),
     body: () => text('arso-observations/ljubljana.xml')
+  },
+  {
+    name: 'chmi getStations',
+    message: 'Czech station list request timed out',
+    make: () => new ChmiObservationsService(),
+    call: s => (s as ChmiObservationsService).getStations(),
+    body: () => json('chmi-observations/stations.json')
+  },
+  {
+    name: 'chmi getQuantities',
+    message: 'Czech station quantities request timed out',
+    make: () => new ChmiObservationsService(),
+    call: s => (s as ChmiObservationsService).getQuantities(),
+    body: () => json('chmi-observations/quantities.json')
+  },
+  {
+    name: 'chmi getValues',
+    message: 'Czech station readings request timed out',
+    make: () => new ChmiObservationsService(),
+    call: s => (s as ChmiObservationsService).getValues('0-20000-0-11520'),
+    body: () => json('chmi-observations/libus-20261227.json')
   },
   {
     name: 'smhi-current getValues temperature',
