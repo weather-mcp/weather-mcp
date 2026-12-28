@@ -38,6 +38,7 @@ import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.j
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
@@ -394,6 +395,20 @@ const SITES: Site[] = [
     make: () => new ChmiObservationsService(),
     call: s => (s as ChmiObservationsService).getValues('0-20000-0-11520'),
     body: () => json('chmi-observations/libus-20261227.json')
+  },
+  {
+    name: 'chmi rivers getStations',
+    message: 'Czech river station list request timed out',
+    make: () => new ChmiRiversService(),
+    call: s => (s as ChmiRiversService).getStations(),
+    body: () => json('chmi-rivers/stations-cut.json')
+  },
+  {
+    name: 'chmi rivers getReadings',
+    message: 'Czech river readings request timed out',
+    make: () => new ChmiRiversService(),
+    call: s => (s as ChmiRiversService).getReadings('0-203-1-200600'),
+    body: () => json('chmi-rivers/200600.json')
   },
   {
     name: 'lvgmc getRows',

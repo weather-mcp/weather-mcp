@@ -515,12 +515,12 @@ export const CacheConfig = {
     // quantity) or of one station (DWD, one key for each quantity and number; ARSO, one for each station; CHMI, one
     // for each station and day), an empty list included. The stations report every 10 minutes, those of SMHI and
     // LVĢMC every hour. Age, choice and elevation are applied at read time; a failure
-    // is never written.
+    // is never written. CHMI's river gauges share it: the level and discharge of one station, one key for each.
     measuredReadings: 10 * MINUTE,
     // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two) and LVĢMC, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
     // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
-    // failure is never written.
+    // failure is never written. CHMI's list of river stations shares it.
     measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.

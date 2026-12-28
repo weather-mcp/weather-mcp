@@ -13,6 +13,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
@@ -164,6 +165,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
   ['Czech station readings', 'the Czech station readings service', () => fixture('chmi-observations/libus-20261227.json'),
     async baseUrl => [await new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')]],
+  ['Czech river station list', 'the Czech river gauge service', () => fixture('chmi-rivers/stations-cut.json'),
+    baseUrl => new ChmiRiversService({ baseUrl }).getStations()],
+  ['Czech river readings', 'the Czech river gauge service', () => fixture('chmi-rivers/200600.json'),
+    async baseUrl => [await new ChmiRiversService({ baseUrl }).getReadings('0-203-1-200600')]],
   ['Latvian station readings', 'the Latvian station readings service', () => fixture('lvgmc-observations/readings.json'),
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),

@@ -37,6 +37,7 @@ import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
@@ -577,6 +578,8 @@ describe('upstream response bounds on the real transport', () => {
     ['Czech station list', 1_048_576, baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],
     ['Czech station quantities', 4_194_304, baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
     ['Czech station readings', 2_097_152, baseUrl => new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')],
+    ['Czech river station list', 1_048_576, baseUrl => new ChmiRiversService({ baseUrl }).getStations()],
+    ['Czech river readings', 524_288, baseUrl => new ChmiRiversService({ baseUrl }).getReadings('0-203-1-200600')],
     ['Latvian station readings', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
     ['Latvian station list', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()]
   ];

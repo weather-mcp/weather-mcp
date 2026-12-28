@@ -484,6 +484,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'basemap.ts', state: 'none' },
   { file: 'blitzortung.ts', state: 'none' },
   { file: 'chmiObservations.ts', state: 'none' },
+  { file: 'chmiRivers.ts', state: 'none' },
   { file: 'coops.ts', state: 'none' },
   { file: 'cpc.ts', state: 'none' },
   { file: 'cpcDroughtOutlook.ts', state: 'none' },
