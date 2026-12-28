@@ -95,7 +95,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { observationFromRawReport } from '../utils/rawObservation.js';
+import { observationFromRawReport, withRawValues } from '../utils/rawObservation.js';
 import {
   isNoaaProductFailure,
   noNearbyStationError,
@@ -817,9 +817,14 @@ async function formatNOAACurrentConditions(
     /** Names of the fields `readableObservation` removed from this report. */
     unreadable: string[];
     /** See `StationReport.raw`. */
-    raw: ObservationResponse | null;
+    raw: RawReport | null;
     /** The values of `observation` were read from its raw text. */
     fromRaw?: true;
+  }
+
+  interface RawReport {
+    observation: ObservationResponse;
+    unreadable: string[];
   }
 
   interface StationReport {
@@ -829,7 +834,7 @@ async function formatNOAACurrentConditions(
      * The station's newest report with its values read from the raw text, when NWS decoded none of the
      * recent ones. It never takes part in the walk: it only fills an answer that has no reading.
      */
-    raw: ObservationResponse | null;
+    raw: RawReport | null;
     /** The latest report had content but no readable time, before any list entry replaced it. */
     latestUndated: boolean;
   }
@@ -867,7 +872,7 @@ async function formatNOAACurrentConditions(
     const nulled = isObservationCoreEmpty(obs?.properties);
     const latestDated: boolean = isUsableObservationMember(obs);
     const latestUndated = !latestDated && hasPropertiesObject(obs);
-    let raw: ObservationResponse | null = null;
+    let raw: RawReport | null = null;
     if (nulled || !latestDated) {
       try {
         const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
@@ -890,12 +895,20 @@ async function formatNOAACurrentConditions(
         } else if (nulled && !fromOffice) {
           // A field that this server removed is not one that NWS left empty, so such an entry is left out,
           // and so is one that names another station
-          raw = observationFromRawReport(
+          const read = observationFromRawReport(
             entries
               .filter(entry => entry.unreadable.length === 0 && isReportOfStation(entry.observation.properties, stationId))
               .map(entry => entry.observation),
             stationId, now, staleAcceptanceMinutes
           );
+          // `latest` and the list can come from different NWS servers, with other fields for one report (words,
+          // clouds, amounts). For the same report the values go into `latest`, the body that is shown without
+          // them, so nothing of it is lost. Bodies of different times are never mixed.
+          const isLatest = read !== null && latestDated && isReportOfStation(obs.properties, stationId) &&
+            Date.parse(obs.properties.timestamp) === Date.parse(read.properties.timestamp);
+          raw = read && (isLatest
+            ? { observation: withRawValues(obs, read), unreadable }
+            : { observation: read, unreadable: [] });
         }
       } catch (error) {
         logger.info(
@@ -1028,8 +1041,8 @@ async function formatNOAACurrentConditions(
   }
 
   // A raw reading as an answer. Its own age limit is stricter than `isRecent`, so it is always recent.
-  const rawCandidate = (station: ListedStation, raw: ObservationResponse): ObservationCandidate =>
-    ({ observation: raw, station, ageMinutes: ageInMinutes(raw), unreadable: [], raw: null, fromRaw: true });
+  const rawCandidate = (station: ListedStation, raw: RawReport): ObservationCandidate =>
+    ({ ...raw, station, ageMinutes: ageInMinutes(raw.observation), raw: null, fromRaw: true });
 
   // Look for a fresh report with readings near the requested point. An answer
   // is already held, so this is garnish: here a failed station does use an

@@ -168,6 +168,26 @@ export function readRawReport(raw: unknown, stationId: string, timestamp: string
   return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg };
 }
 
+/**
+ * `body` with the values of `read`, a result of `observationFromRawReport`: for another body of the same
+ * report, because two NWS servers can hold different fields of one report. The caller compares station and time.
+ */
+export function withRawValues(body: ObservationResponse, read: ObservationResponse): ObservationResponse {
+  const {
+    temperature, dewpoint, relativeHumidity, windDirection, windSpeed, windGust, barometricPressure
+  } = read.properties;
+  return {
+    ...body,
+    properties: {
+      ...body.properties,
+      temperature, dewpoint, relativeHumidity, windDirection, windSpeed, windGust, barometricPressure,
+      // Worked out by NWS from values that this report does not have, so they can contradict the ones above
+      windChill: undefined,
+      heatIndex: undefined
+    }
+  };
+}
+
 const quantity = (value: number | null, unitCode: string): QuantitativeValue => ({ value, unitCode: `wmoUnit:${unitCode}` });
 
 interface ReadEntry {
@@ -215,7 +235,7 @@ export function observationFromRawReport(
   const { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg } = shown.reading;
   const kmh = (kt: number): number => Math.round(kt * KNOTS_TO_MPS * 10) / 10 * 3.6;
   const dry = temperatureC - dewpointC > RAW_MAX_DEWPOINT_SPREAD_C + FLOAT_MARGIN;
-  return {
+  return withRawValues(shown.entry, {
     ...shown.entry,
     properties: {
       ...shown.entry.properties,
@@ -225,10 +245,7 @@ export function observationFromRawReport(
       windDirection: quantity(directionDeg, 'degree_(angle)'),
       windSpeed: quantity(kmh(windKt), 'km_h-1'),
       windGust: quantity(gustKt === null ? null : kmh(gustKt), 'km_h-1'),
-      barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa'),
-      // Worked out by NWS from values that this report does not have, so they can contradict the ones above
-      windChill: undefined,
-      heatIndex: undefined
+      barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa')
     }
-  };
+  });
 }

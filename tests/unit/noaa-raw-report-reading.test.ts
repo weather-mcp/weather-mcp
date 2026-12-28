@@ -381,6 +381,87 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
     });
   });
 
+  describe('two bodies of one report: `latest` holds words that the list entry lacks', () => {
+    const words = {
+      textDescription: 'Thunderstorms and Heavy Rain',
+      cloudLayers: [{ base: quantity('m', 300), amount: 'OVC' }],
+      visibility: quantity('m', 3220),
+      precipitationLast3Hours: quantity('mm', 25.4),
+      snowDepth: quantity('m', 0.2),
+      maxTemperatureLast24Hours: quantity('degC', 30),
+    };
+    const bare = { visibility: quantity('m', null), cloudLayers: [] };
+    const list = (id: string) => [10, 70].map(age => rawAt(id, minutesAgo(age), MILD, bare));
+    const latest = (id: string, more: object = {}) => observation(id, minutesAgo(10), { ...words, ...more });
+    const long = (id: string) => [rawAt(id, new Date('2026-08-13T17:51:00Z').toISOString(), MILD, { precipitationLastHour: quantity('mm', 12.7) })];
+    /** Everything that is printed for the empty report, but the note that it has no values. */
+    const printed = (text: string): string[] =>
+      text.split('\n').filter(line => line !== '' && line !== NO_CORE_NOTE);
+
+    it.each<[string, Handler, Record<string, unknown>]>([
+      ['current conditions', handleGetCurrentConditions, {}],
+      ['current conditions, metric', handleGetCurrentConditions, { units: 'metric' }],
+      ['the summary', handleGetWeatherSummary, { include: ['current'] }],
+    ])('%s: every line of the empty report stays, and the values come in', async (_label, handler, extra) => {
+      const fixture = (reports: ObservationResponse[]) => buildNoaaFake([alpha(reports, { latest: latest('KAAA') })]);
+      const before = printed(await render(fixture(withoutRaw(list('KAAA'))), extra, handler));
+      expect(before.join('\n')).toMatch(/Conditions:\*\* Thunderstorms and Heavy Rain[^]*24-Hour Range[^]*Visibility[^]*Cloud Cover[^]*Last 3 Hours[^]*Snow/);
+      const after = await render(fixture(list('KAAA')), extra, handler);
+      expect(count(after, RAW_NOTE)).toBe(1);
+      expect(after).toContain('**Temperature:**');
+      expect(printed(after)).toEqual(expect.arrayContaining(before));
+    });
+
+    it('starts the hourly precipitation lookup from the words of `latest`', async () => {
+      const noaa = buildNoaaFake([alpha(list('KAAA'), {
+        latest: latest('KAAA', { precipitationLast3Hours: undefined }), long: long('KAAA'),
+      })]);
+      const text = await render(noaa);
+      expect(noaa.getObservations.mock.calls.map(call => call[3])).toEqual([3, 20]);
+      expect(text).toMatch(/^\*\*Hour to .*:\*\* 0\.50 in/m);
+      expect(count(text, RAW_NOTE)).toBe(1);
+    });
+
+    it('holds for a station that the search found', async () => {
+      const text = await render(buildNoaaFake([
+        alpha([observation('KAAA', minutesAgo(5))]), bravo(list('KBBB'), { latest: latest('KBBB') }),
+      ]));
+      expect(text.split('\n')).toEqual(expect.arrayContaining([shows('KBBB'), RAW_NOTE, '**Conditions:** Thunderstorms and Heavy Rain']));
+      expect(text).toContain('**Cloud Cover:**');
+    });
+
+    it('still leaves out a wind chill and a heat index of `latest`', async () => {
+      const left = { windChill: quantity('degC', -45), heatIndex: quantity('degC', 60) };
+      const [withLeft, without] = [left, {}].map(more => buildNoaaFake([alpha(list('KAAA'), { latest: latest('KAAA', more) })]));
+      expect(await render(withLeft)).toBe(await render(without));
+    });
+
+    it('shows no words that only the list entry has, as before', async () => {
+      const wordy = [10, 70].map(age => rawAt('KAAA', minutesAgo(age), MILD, words));
+      const text = await render(buildNoaaFake([alpha(wordy, { latest: observation('KAAA', minutesAgo(10)) })]));
+      expect(count(text, RAW_NOTE)).toBe(1);
+      expect(text).not.toContain('Thunderstorms');
+    });
+
+    it('never mixes in a `latest` of another time, of no time or of another station', async () => {
+      const answer = async (body: ObservationResponse) => render(buildNoaaFake([alpha(list('KAAA'), { latest: body })]));
+      for (const body of [observation('KAAA', minutesAgo(9), words), observation('KAAA', '', words), latest('KBBB')]) {
+        const text = await answer(body);
+        expect(count(text, RAW_NOTE)).toBe(1);
+        expect(count(text, shows('KAAA'))).toBe(1);
+        expect(text).not.toContain('Thunderstorms');
+      }
+    });
+
+    it('keeps what is known of a field of `latest` that could not be read', async () => {
+      // A damaged last-hour amount still marks the report as an hourly one
+      const damaged = latest('KAAA', { precipitationLastHour: 'x', precipitationLast3Hours: undefined });
+      const noaa = buildNoaaFake([alpha(list('KAAA'), { latest: damaged })]);
+      expect(count(await render(noaa), RAW_NOTE)).toBe(1);
+      expect(noaa.getObservations.mock.calls.map(call => call[3])).toEqual([3]);
+    });
+  });
+
   it('is never used for a station of the forecast office', async () => {
     const listOf = (list: ObservationResponse[]) =>
       buildNoaaFake([], [alpha([observation('KAAA', minutesAgo(5))]), bravo(list)]);
