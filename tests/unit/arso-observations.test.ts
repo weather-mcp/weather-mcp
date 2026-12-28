@@ -86,7 +86,7 @@ describe('parseArsoStations', () => {
   });
 
   it('takes 80 stations and not 79, and at most 1,000', () => {
-    const entries = LIST.match(/<metData>.*<\/metData>\n/g) as string[];
+    const entries = LIST.match(/<metData>.*<\/metData>\r?\n/g) as string[];
     const head = LIST.slice(0, LIST.indexOf('<metData>'));
     const of = (list: string[]): string => `${head}${list.join('')}</data>`;
     expect(parseArsoStations(of(entries.slice(0, 80)))).toHaveLength(80);
@@ -97,6 +97,13 @@ describe('parseArsoStations', () => {
     const many = Array.from({ length: 1_001 }, (_x, i) => entries[0].replace('BABNO-POL_', `X${i}_`));
     expect(parseArsoStations(of(many.slice(1)))).toHaveLength(1_000);
     expect(() => parseArsoStations(of(many))).toThrow('unusable');
+  });
+
+  it('counts entries with nothing in them too, before anything is left out', () => {
+    const empty = (count: number, entry = '<metData/>'): string => LIST.replace('</data>', `${entry.repeat(count)}</data>`);
+    expect(parseArsoStations(empty(898))).toHaveLength(102);
+    expect(() => parseArsoStations(empty(899))).toThrow('unusable');
+    expect(() => parseArsoStations(empty(899, '<metData>x</metData>'))).toThrow('unusable');
   });
 
   it('keeps a height of 0, which can be true at the coast, and gives none when it is missing', () => {
@@ -334,7 +341,7 @@ describe('ArsoObservationsService', () => {
 
   it('holds a list with less than 100 stations for 10 minutes only, and with 100 for 12 hours', async () => {
     // At 02:07Z the list had 83 of 102 stations: those of 02:00Z, without the half-hourly ones, Koper among them.
-    const entries = LIST.match(/<metData>.*<\/metData>\n/g) as string[];
+    const entries = LIST.match(/<metData>.*<\/metData>\r?\n/g) as string[];
     const of = (count: number): string => `${LIST.slice(0, LIST.indexOf('<metData>'))}${entries.slice(0, count).join('')}</data>`;
     const service = new ArsoObservationsService();
     bodies[LIST_URL] = of(99);
@@ -347,6 +354,26 @@ describe('ArsoObservationsService', () => {
     vi.setSystemTime(NOW + 12 * 60 * MINUTE);
     await service.getStations();
     expect(urls()).toEqual([LIST_URL, LIST_URL]);
+  });
+
+  it('does not give the values of the old place when the list has moved a number', async () => {
+    const service = new ArsoObservationsService();
+    const moved = { ...BEZIGRAD, latitude: BEZIGRAD.latitude + 0.3 };
+    // At the same time, and then from the cache.
+    const [first, second] = await Promise.allSettled([service.getValues(BEZIGRAD), service.getValues(moved)]);
+    expect(first.status).toBe('fulfilled');
+    expect(second).toMatchObject({ status: 'rejected', reason: { message: 'Slovenian station readings returned an unusable response' } });
+    await expect(service.getValues(moved)).rejects.toThrow('unusable');
+    await service.getValues(BEZIGRAD);
+    expect(urls()).toEqual([BEZIGRAD_URL, BEZIGRAD_URL, BEZIGRAD_URL]);
+  });
+
+  it.each(['<metData/>', '<metData>x</metData>'])('a station file with %s beside the good entry is refused, and the next call asks again', async (extra) => {
+    const service = new ArsoObservationsService();
+    bodies[BEZIGRAD_URL] = LJUBLJANA.replace('</data>', `${extra}</data>`);
+    await expect(service.getValues(BEZIGRAD)).rejects.toThrow('unusable');
+    bodies[BEZIGRAD_URL] = LJUBLJANA;
+    expect(await service.getValues(BEZIGRAD)).toMatchObject({ temperatureC: 3.8 });
   });
 
   it('Koper has temperature and humidity only', async () => {

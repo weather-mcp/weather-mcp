@@ -98,10 +98,11 @@ export class ArsoObservationsService implements MeasuredReadingsSource {
 
   /** The newest values of one listed station. */
   async getValues(station: StationInfo): Promise<ArsoValues> {
-    const { stationId } = station;
+    const { stationId, latitude, longitude } = station;
     // It goes into a URL and a key (G5).
     if (!isArsoStationId(stationId)) throw new Error('Slovenian station number is not usable');
-    return this.values.pull('getValues', `arso-${stationId}`, CacheConfig.ttl.measuredReadings, () =>
+    // The parser tests the listed place, so a number that the list has moved is another entry.
+    return this.values.pull('getValues', `arso-${stationId}-${latitude}-${longitude}`, CacheConfig.ttl.measuredReadings, () =>
       // The number ends with the underscore of the file name.
       this.values.read('getValues', `/observationAms_${stationId}latest.xml`, {}, arsoStationParser(station))
     );

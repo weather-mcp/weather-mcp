@@ -72,8 +72,8 @@ export function isArsoStationId(id: unknown): id is string {
   return typeof id === 'string' && /^[A-Z0-9_-]{2,39}_$/.test(id);
 }
 
-/** The `metData` entries of a document, or a fixed error. */
-function entriesOf(body: unknown, maxBytes: number, message: string): Node[] {
+/** The `metData` entries of a document, or a fixed error. Entries with nothing in them count for `maxEntries` too. */
+function entriesOf(body: unknown, maxBytes: number, maxEntries: number, message: string): Node[] {
   if (typeof body !== 'string') throw new Error(message);
   const root = body.indexOf('<data');
   // From the root on: the XML declaration stands above it.
@@ -87,9 +87,11 @@ function entriesOf(body: unknown, maxBytes: number, message: string): Node[] {
   }
   const data = (document as Node).data;
   if (typeof data !== 'object' || data === null) throw new Error(message);
-  const entries = (data as Node).metData;
+  const { metData } = data as Node;
   // One child is an object and several are an array.
-  return (Array.isArray(entries) ? entries : [entries]).filter(
+  const entries: unknown[] = Array.isArray(metData) ? metData : [metData];
+  if (entries.length > maxEntries) throw new Error(message);
+  return entries.filter(
     (entry): entry is Node => typeof entry === 'object' && entry !== null
   );
 }
@@ -107,8 +109,7 @@ function placeOf(entry: Node): { latitude: number; longitude: number } | undefin
  * the body is not the document, or holds too few usable stations or too many entries.
  */
 export function parseArsoStations(body: unknown): StationInfo[] {
-  const entries = entriesOf(body, ARSO_LIST_MAX_RESPONSE_BYTES, ARSO_LIST_UNUSABLE_MESSAGE);
-  if (entries.length > ARSO_MAX_STATIONS) throw new Error(ARSO_LIST_UNUSABLE_MESSAGE);
+  const entries = entriesOf(body, ARSO_LIST_MAX_RESPONSE_BYTES, ARSO_MAX_STATIONS, ARSO_LIST_UNUSABLE_MESSAGE);
   const stations: StationInfo[] = [];
   for (const entry of entries) {
     const { domain_meteosiId: stationId, domain_longTitle: name } = entry;
@@ -138,11 +139,10 @@ function stampMs(text: unknown): number | undefined {
  */
 export function arsoStationParser(station: StationInfo): (body: unknown) => ArsoValues {
   return (body) => {
-    const [entry, ...more] = entriesOf(body, ARSO_STATION_MAX_RESPONSE_BYTES, ARSO_STATION_UNUSABLE_MESSAGE);
+    const [entry] = entriesOf(body, ARSO_STATION_MAX_RESPONSE_BYTES, 1, ARSO_STATION_UNUSABLE_MESSAGE);
     const place = entry === undefined ? undefined : placeOf(entry);
     const observedAtMs = stampMs(entry?.valid_UTC);
     if (
-      more.length > 0 ||
       entry?.domain_meteosiId !== station.stationId ||
       place === undefined ||
       !isSameSite(place, station) ||
