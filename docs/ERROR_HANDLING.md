@@ -209,7 +209,7 @@ cancels it), and an answer with an older level that differs from one read later,
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait
-is asked again after 30 seconds too, but not SLF's avalanche bulletin: the summary does not wait for a level alone. Nothing is asked again when less than 5 seconds are left. A
+is asked again after 30 seconds too, but not an avalanche bulletin of SLF, or of a service in Austria, South Tyrol or Trentino: the summary does not wait for a level alone. Nothing is asked again when less than 5 seconds are left. A
 summary makes no more requests than before when its sources answer; an alert source that keeps failing is asked with two rounds of
 retries, or three when another source hangs as well. A lightning section whose time runs out
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
@@ -1289,6 +1289,37 @@ the whole file again. So for up to 5 minutes the answer stays the same, in the s
 When only one of several levels could not be read, the others are shown with the line `Another level for this region
 could not be read, so the danger may be higher.` The line at the top of the answer says it too. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also
 when SLF has published a level.
+
+### Avalanche Bulletin Errors in Austria, South Tyrol and Trentino
+
+`get_alerts` for a point in one of six Austrian states, in South Tyrol or in Trentino, and the alerts section of
+`get_weather_summary` there, read the bulletin of the point's own avalanche warning service beside the weather warnings.
+A bulletin that cannot be read is not an error result, because the weather warnings stand without it. The section says so:
+
+```
+⚠️ **The avalanche bulletin of the Avalanche Warning Service Tyrol could not be read (timed out), so a warning may be in force. This is not an all-clear.** Look here: https://avalanche.report
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within `API_TIMEOUT_MS`, or not within 6 seconds |
+| `could not connect` | The connection failed |
+| `too large` | The file was over 1 MB |
+| `rate limit` | The service answered 429 |
+| `not available` | Any other status, a 404 too, or any other failure |
+| `unreadable answer` | The answer was not a bulletin, or what it says for the region of the point could not be read. A region without a level is only absent from the file. So when a part of the file could not be read, or it names a region that this server does not know, "absent" proves nothing, and this is the answer for each region that is not in it |
+
+Each of these cases takes the ✅ away. There is no retry, a failed request is not cached, and an older bulletin is never
+shown in its place. A file that was not read whole is not cached either. In the weather summary the server can ask again
+when the request failed, but not when the service gave no answer within the 6 seconds. As for SLF, the later answer is
+shown only when it still has every weather warning in force of the one before it.
+
+On the edge of two states or provinces both bulletins are read. When only one of them could be read and it has a level,
+that level is shown with the line `Another level for this place could not be read, so the danger may be higher.` The line
+is there too when one of several levels of a bulletin could not be read, and beside Vorarlberg, whose bulletin is not
+read. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also when a service has published a level.
 
 ### NVE Landslide Warning Errors
 
