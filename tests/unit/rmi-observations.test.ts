@@ -325,6 +325,7 @@ describeGarnishRead(mockGet, mockCreate, {
   client: 0,
   maxBytes: 1_048_576,
   accept: 'application/json',
+  nowMs: NOW,
   unusable: [['a page', () => '<html></html>'], ['the other table', () => load('stations')], ['the table without the filter', () => load('no-filter')]],
   secrets: SECRETS
 });
@@ -340,6 +341,7 @@ describeGarnishRead(mockGet, mockCreate, {
   client: 1,
   maxBytes: 131_072,
   accept: 'application/json',
+  nowMs: NOW,
   unusable: [
     ['a page', () => '<html></html>'],
     ['the other table', () => load('readings')],

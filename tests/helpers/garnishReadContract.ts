@@ -29,6 +29,8 @@ export interface GarnishRead<S> {
   /** The request cap in milliseconds. Default 5 seconds. */
   timeoutMs?: number;
   accept: string;
+  /** The instant of a dated fixture, for `Date.now`. Default the real time. The breaker's clock is another one. */
+  nowMs?: number;
   /** Bodies that must be refused, by name. The empty body is always among them. */
   unusable: Array<[string, () => unknown]>;
   /** Text that no message or log argument may hold. */
@@ -61,6 +63,7 @@ export function describeGarnishRead<S>(mockGet: Mock, mockCreate: Mock, read: Ga
       setCache(true);
       clock = 1_000;
       vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      if (read.nowMs !== undefined) vi.spyOn(Date, 'now').mockReturnValue(read.nowMs);
       for (const level of ['warn', 'info', 'debug', 'error'] as const) {
         vi.spyOn(logger, level).mockImplementation(() => undefined);
       }

@@ -751,10 +751,14 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     ]);
   });
 
-  it('in imperial units', async () => {
-    const { after } = await show('imperial', [reading]);
+  it('in imperial units: the same section with the listed lines in place of their own, and no other line', async () => {
+    const labelOf = (line: string): string | undefined => /^- \*\*\w+/.exec(line)?.[0];
+    const section = metric.map((line) => imperial.find((other) => labelOf(other) === labelOf(line)) ?? line);
+    expect(imperial.filter((line) => !section.includes(line))).toEqual([]);
+    const { before, after } = await show('imperial', [reading]);
     // Node 22 and 24 print U+202F before PM, Node 26 a plain space (G365).
-    for (const line of imperial) expect(after.replaceAll('\u202f', ' ')).toContain(line);
+    expect(after.slice(before.length).replaceAll('\u202f', ' ')).toBe(`\n${section.join('\n')}\n`);
+    expect(after.startsWith(before)).toBe(true);
   });
 
   it('with no station the report is the old one', async () => {

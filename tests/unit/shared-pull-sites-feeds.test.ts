@@ -67,6 +67,8 @@ const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
 const text = (n: string): string => readFileSync(fixturePath(n), 'utf8');
 const LJUBLJANA_STATION = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
+/** When the Belgian fixtures were recorded. */
+const RMI_RECORDED = Date.UTC(2026, 11, 28, 19, 3);
 const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitude: 59.9423, longitude: 10.72 };
 const json = (n: string): unknown => JSON.parse(text(n));
 const bytes = (n: string): Buffer => readFileSync(fixturePath(n));
@@ -435,14 +437,17 @@ const SITES: Site[] = [
     message: 'Belgian station readings request timed out',
     make: () => new RmiObservationsService(),
     call: s => (s as RmiObservationsService).getRows(),
-    body: () => json('rmi-observations/readings.json')
+    body: () => json('rmi-observations/readings.json'),
+    receivedAt: RMI_RECORDED
   },
   {
     name: 'rmi getStations',
     message: 'Belgian station list request timed out',
     make: () => new RmiObservationsService(),
     call: s => (s as RmiObservationsService).getStations(),
-    body: () => json('rmi-observations/stations.json')
+    body: () => json('rmi-observations/stations.json'),
+    // The list keeps stations by their dates.
+    receivedAt: RMI_RECORDED
   },
   {
     name: 'meteogate getStations',

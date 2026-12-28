@@ -141,6 +141,8 @@ const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitu
 const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 /** The Latvian list keeps stations by their dates, and its fixture was recorded at this instant (G408). */
 const LVGMC_RECORDED = Date.UTC(2026, 11, 28, 0, 38);
+/** The same for the Belgian list. */
+const RMI_RECORDED = Date.UTC(2026, 11, 28, 19, 3);
 /** `read` with `Date.now` held at `nowMs`; the timers of the sockets stay real. */
 async function atClock<T>(nowMs: number, read: () => Promise<T>): Promise<T> {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(nowMs);
@@ -150,6 +152,8 @@ async function atClock<T>(nowMs: number, read: () => Promise<T>): Promise<T> {
     clock.mockRestore();
   }
 }
+/** The rows of a read that gives one or none, so that none is an empty list. */
+const one = (value: unknown): unknown[] => (value === null || value === undefined ? [] : [value]);
 /** Name, the subject of its connection text, a usable body, one read. */
 const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => Promise<unknown>]> = [
   ['Swiss station readings', 'the Swiss station readings service', () => fixture('meteoswiss-current/vqha80.csv'),
@@ -173,32 +177,31 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['Slovenian station list', 'the Slovenian station readings service', () => fixture('arso-observations/list.xml'),
     baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
   ['Slovenian station readings', 'the Slovenian station readings service', () => fixture('arso-observations/ljubljana.xml'),
-    async baseUrl => [await new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)]],
+    async baseUrl => one(await new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA))],
   ['Czech station list', 'the Czech station readings service', () => fixture('chmi-observations/stations.json'),
     baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],
   ['Czech station quantities', 'the Czech station readings service', () => fixture('chmi-observations/quantities.json'),
     baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
   ['Czech station readings', 'the Czech station readings service', () => fixture('chmi-observations/libus-20261227.json'),
-    async baseUrl => [await new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')]],
+    async baseUrl => one(await new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520'))],
   ['Czech river station list', 'the Czech river gauge service', () => fixture('chmi-rivers/stations-cut.json'),
     baseUrl => new ChmiRiversService({ baseUrl }).getStations()],
   ['Czech river readings', 'the Czech river gauge service', () => fixture('chmi-rivers/200600.json'),
-    async baseUrl => [await new ChmiRiversService({ baseUrl }).getReadings('0-203-1-200600')]],
+    async baseUrl => one(await new ChmiRiversService({ baseUrl }).getReadings('0-203-1-200600'))],
   ['Latvian station readings', 'the Latvian station readings service', () => fixture('lvgmc-observations/readings.json'),
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
     baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())],
   ['Belgian station readings', 'the Belgian station readings service', () => fixture('rmi-observations/readings.json'),
-    baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
-  // No station of the recorded list has an end date, so it needs no clock of its own.
+    baseUrl => atClock(RMI_RECORDED, () => new RmiObservationsService({ baseUrl }).getRows())],
   ['Belgian station list', 'the Belgian station readings service', () => fixture('rmi-observations/stations.json'),
-    baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
+    baseUrl => atClock(RMI_RECORDED, () => new RmiObservationsService({ baseUrl }).getStations())],
   ['Dutch station list', 'the Dutch station readings service', () => fixture('meteogate-observations/netherlands.json'),
     baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],
   ['Norwegian station heights', 'the Norwegian station readings service', () => Buffer.from('{"elevation":[90]}'),
     elevationBaseUrl => new MeteoGateObservationsService(HUB_NORWAY, { elevationBaseUrl }).getHeights([BLINDERN])],
   ['Norwegian station readings', 'the Norwegian station readings service', () => fixture('meteogate-observations/blindern.json'),
-    async baseUrl => [await new MeteoGateObservationsService(HUB_NORWAY, { baseUrl }).getValues(BLINDERN)]]
+    async baseUrl => one(await new MeteoGateObservationsService(HUB_NORWAY, { baseUrl }).getValues(BLINDERN))]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {
