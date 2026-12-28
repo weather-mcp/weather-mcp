@@ -16,6 +16,8 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
+import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -135,6 +137,7 @@ describe.each([
 });
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
+const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitude: 59.9423, longitude: 10.72 };
 const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 /** The Latvian list keeps stations by their dates, and its fixture was recorded at this instant (G408). */
 const LVGMC_RECORDED = Date.UTC(2026, 11, 28, 0, 38);
@@ -189,7 +192,13 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
   // No station of the recorded list has an end date, so it needs no clock of its own.
   ['Belgian station list', 'the Belgian station readings service', () => fixture('rmi-observations/stations.json'),
-    baseUrl => new RmiObservationsService({ baseUrl }).getStations()]
+    baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
+  ['Dutch station list', 'the Dutch station readings service', () => fixture('meteogate-observations/netherlands.json'),
+    baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],
+  ['Norwegian station heights', 'the Norwegian station readings service', () => Buffer.from('{"elevation":[90]}'),
+    elevationBaseUrl => new MeteoGateObservationsService(HUB_NORWAY, { elevationBaseUrl }).getHeights([BLINDERN])],
+  ['Norwegian station readings', 'the Norwegian station readings service', () => fixture('meteogate-observations/blindern.json'),
+    async baseUrl => [await new MeteoGateObservationsService(HUB_NORWAY, { baseUrl }).getValues(BLINDERN)]]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {

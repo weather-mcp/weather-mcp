@@ -29,7 +29,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('Aviation Weather Center METAR', ['aviationWeather.ts'], ['aviationweather.gov']),
   entry(
     'Open-Meteo (forecast, air quality, marine, flood, ensemble, seasonal and geocoding hosts)',
-    ['openmeteo.ts', 'geocoding.ts'],
+    ['openmeteo.ts', 'geocoding.ts', 'meteoGateObservations.ts'],
     [
       'api.open-meteo.com',
       'air-quality-api.open-meteo.com',
@@ -115,6 +115,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('CHMI station readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts'], ['opendata.chmi.cz']),
   entry('LVĢMC station readings (Latvia, data.gov.lv)', ['lvgmcObservations.ts'], ['data.gov.lv']),
   entry('RMI station readings (Belgium)', ['rmiObservations.ts'], ['opendata.meteo.be']),
+  entry('EUMETNET MeteoGate station readings (Netherlands, Norway)', ['meteoGateObservations.ts'], ['api.meteogate.eu']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.

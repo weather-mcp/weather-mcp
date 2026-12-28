@@ -40,6 +40,8 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
+import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -563,6 +565,7 @@ describe('upstream response bounds on the real transport', () => {
 
   /** The label in the fixed texts, the byte limit as a literal, one read against the local server. */
   const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
+  const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitude: 59.9423, longitude: 10.72 };
   const STATION_READS: Array<[string, number, (baseUrl: string) => Promise<unknown>]> = [
     ['Swiss station readings', 262_144, baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()],
     ['Swedish station temperatures', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('temperature')],
@@ -584,7 +587,10 @@ describe('upstream response bounds on the real transport', () => {
     ['Latvian station readings', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
     ['Latvian station list', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()],
     ['Belgian station readings', 1_048_576, baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
-    ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()]
+    ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
+    ['Dutch station list', 6_291_456, baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],
+    ['Norwegian station heights', 16_384, elevationBaseUrl => new MeteoGateObservationsService(HUB_NORWAY, { elevationBaseUrl }).getHeights([BLINDERN])],
+    ['Norwegian station readings', 524_288, baseUrl => new MeteoGateObservationsService(HUB_NORWAY, { baseUrl }).getValues(BLINDERN)]
   ];
 
   it.each(STATION_READS)('(measured stations) %s: a body one byte over the cap of %i is refused, once', async (label, cap, read) => {

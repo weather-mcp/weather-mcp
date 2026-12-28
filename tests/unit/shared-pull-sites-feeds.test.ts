@@ -41,6 +41,8 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
+import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -65,6 +67,7 @@ const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
 const text = (n: string): string => readFileSync(fixturePath(n), 'utf8');
 const LJUBLJANA_STATION = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
+const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitude: 59.9423, longitude: 10.72 };
 const json = (n: string): unknown => JSON.parse(text(n));
 const bytes = (n: string): Buffer => readFileSync(fixturePath(n));
 
@@ -440,6 +443,27 @@ const SITES: Site[] = [
     make: () => new RmiObservationsService(),
     call: s => (s as RmiObservationsService).getStations(),
     body: () => json('rmi-observations/stations.json')
+  },
+  {
+    name: 'meteogate getStations',
+    message: 'Dutch station list request timed out',
+    make: () => new MeteoGateObservationsService(HUB_NETHERLANDS),
+    call: s => (s as MeteoGateObservationsService).getStations(),
+    body: () => json('meteogate-observations/netherlands.json')
+  },
+  {
+    name: 'meteogate getHeights',
+    message: 'Norwegian station heights request timed out',
+    make: () => new MeteoGateObservationsService(HUB_NORWAY),
+    call: s => (s as MeteoGateObservationsService).getHeights([BLINDERN]),
+    body: () => ({ elevation: [90] })
+  },
+  {
+    name: 'meteogate getValues',
+    message: 'Norwegian station readings request timed out',
+    make: () => new MeteoGateObservationsService(HUB_NORWAY),
+    call: s => (s as MeteoGateObservationsService).getValues(BLINDERN),
+    body: () => json('meteogate-observations/blindern.json')
   },
   {
     name: 'smhi-current getValues temperature',
