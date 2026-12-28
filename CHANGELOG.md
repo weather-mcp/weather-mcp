@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Weather summary, Norway:** a warning is now kept in more cases when NVE's avalanche danger could be read only on a later try and that try lacks the warning. The summary then shows the warning and says that the avalanche danger could not be read.
+
 ## [1.133.0] - 2026-12-28
 
 ### Added
