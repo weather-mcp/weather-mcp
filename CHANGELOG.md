@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **What is sent.** The three services get no coordinate. ARSO and CHMI get the number of one or two stations near your place.
   - `check_service_status` names the three among the services that it does not check.
 
+### Fixed
+
+- **US current conditions read from a station's raw text: a second copy of the same report no longer counts as the older report that must be close to it.** Copies with other seconds in their time did.
+
 ## [1.132.1] - 2026-12-27
 
 ### Fixed

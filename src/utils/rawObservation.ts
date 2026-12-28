@@ -198,9 +198,14 @@ interface ReadEntry {
 
 const within = (a: number, b: number, limit: number): boolean => Math.abs(a - b) <= limit + FLOAT_MARGIN;
 
-/** Is `other` an older report that is near enough in time and values? */
+const minuteOf = (at: number): number => Math.floor(at / 60_000);
+
+/**
+ * Is `other` an older report that is near enough in time and values? Older by the minute, as the text has it:
+ * a copy of one report with other seconds is no second report.
+ */
 const fits = (shown: ReadEntry, other: ReadEntry): boolean =>
-  other.at < shown.at && shown.at - other.at <= RAW_REPORT_FIT.minutes * 60_000 &&
+  minuteOf(other.at) < minuteOf(shown.at) && shown.at - other.at <= RAW_REPORT_FIT.minutes * 60_000 &&
   within(shown.reading.temperatureC, other.reading.temperatureC, RAW_REPORT_FIT.temperatureC) &&
   within(shown.reading.dewpointC, other.reading.dewpointC, RAW_REPORT_FIT.dewpointC) &&
   within(shown.reading.altimeterInHg, other.reading.altimeterInHg, RAW_REPORT_FIT.altimeterInHg);

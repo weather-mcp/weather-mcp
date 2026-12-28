@@ -253,6 +253,15 @@ describe('observationFromRawReport', () => {
     expect(read([report(5, older), report(65, newest)]) !== null).toBe(fit);
   });
 
+  it('takes a second copy of the same minute with other seconds for no support', () => {
+    const [shown, copy, older] = [report(5), report(5), report(6)];
+    const withSeconds = { ...shown, properties: { ...shown.properties, timestamp: shown.properties.timestamp.replace(':00.000Z', ':40.000Z') } };
+    expect(withSeconds.properties.timestamp).not.toBe(shown.properties.timestamp);
+    expect(read([withSeconds, copy])).toBeNull();
+    // A report of the minute before is another report.
+    expect(read([withSeconds, copy, older])).not.toBeNull();
+  });
+
   it('needs the older report within 130 minutes, and at another time', () => {
     expect(read([report(5), report(135)])).not.toBeNull();
     expect(read([report(5), report(136)])).toBeNull();
