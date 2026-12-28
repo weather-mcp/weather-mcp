@@ -13232,6 +13232,25 @@ area. NVE deletes old versions of its service without notice.
 
 **Status:** active. Related: [G67], [G293]. Not lintable.
 
+## G409 — An NWS report with no decoded values: when its raw text may be read, and what the copy must keep
+
+**Trigger:** taking a value from `rawMessage`, from another copy of a report, or changing what ends the station walk in `get_current_conditions`.
+
+**Rule:**
+1. A core value that is `null` beside other values is probably one that NWS withheld (its flag is `Z`, not `X` or `Q`). Never fill it from `rawMessage`. Only a wholly empty report may be read from its text.
+2. A decoded reading of a neighbour within 25 km goes before the raw text. A station with no readings can already give the caller a heat warning, from that neighbour.
+3. `observations/latest` and the observation list can hold different fields for one report of one station. Keep the body that is shown today, and compare station and time first.
+4. On a copied observation whose temperature, humidity or wind you replace, drop `windChill` and `heatIndex`.
+5. Look for another report header in the text after `RMK` before you ignore the rest.
+
+**Why:** raw text first lost a heat line at Wheeler AFB in 25 of 480 moments. A leftover 0 °C wind chill hid the frostbite line at −25 °C, and a leftover −45 °C put one beside a heat line. At Kahului the list entry had no words and no clouds, and `latest` had both.
+
+**Verify:** replay the whole ordered station list on both builds, not one station. Serve two different bodies for `latest` and the list: a stub with one body for both hides the loss. Test joined copies with the optional `T` group in none, one and both.
+
+**Evidence:** 2026-12-27, us-empty-report-raw-text: plan review `codex-R1` (2026-12-22 21:15Z), diff review `codex-B1` and `codex-B2`, test drive F1 (PHOG, 2026-12-28 00:54Z).
+
+**Status:** active. Related: [G84], [G355]. Not lintable.
+
 ---
 
 ## Graveyard
