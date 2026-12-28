@@ -204,7 +204,7 @@ once more, so one that stays refused costs one more request in each summary; the
 One answer is shown, never a mix. When only one of them has a warning, that one is shown, unless that warning is over: the later one
 read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. In Norway NVE's avalanche level does not count as a warning here:
 an answer that has all warnings of another one and one more is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. But an answer with an older level that differs
-from one read later is not shown for a warning. A short list of MeteoAlarm in place
+from one read later is not shown for a warning, and neither is one for a warning that a later try showed to be over. A short list of MeteoAlarm in place
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait

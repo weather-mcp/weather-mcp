@@ -303,6 +303,18 @@ function holdsAllPrinted(answer: NotedAnswer, other: NotedAnswer): boolean {
   });
 }
 
+/** `answer` without the warnings that one of the `later` tries showed to be over: it read the whole source, and has them no more. */
+function withoutRetired({ note, lookupFailed }: NotedAnswer, later: readonly NotedAnswer[]): NotedAnswer {
+  const parts = (note?.parts ?? []).map(part => {
+    const wholeReads = later.map(({ note: { parts: read = [] } = {} }) => read)
+      .filter(read => read.some(({ name, whole }) => whole && name === part.name))
+      .map(read => heldBy(read, part.name));
+    const stays = part.shown.map((id, index) => wholeReads.every(isHeld => isHeld(id, part.contents?.[index])));
+    return { ...part, shown: part.shown.filter((_, index) => stays[index]), contents: part.contents?.filter((_, index) => stays[index]) };
+  });
+  return { note: { parts }, lookupFailed };
+}
+
 /** Whether `answer` gives, for one day, another level than the newest of the `later` tries that read that day. */
 function hasOlderLevel(answer: NotedAnswer, later: readonly NotedAnswer[]): boolean {
   const daysOf = ({ note }: NotedAnswer): Array<[day: string, words: string | undefined]> =>
@@ -315,7 +327,8 @@ function hasOlderLevel(answer: NotedAnswer, later: readonly NotedAnswer[]): bool
  * The answer to show, from all `tries` of one call and the one that `nextChoice` chose. Another try replaces it only when
  * it has every warning of it that has not certainly ended, and every message that it names, in the same words, and one
  * more warning that can still be in force. So a level can be lost here, and never a warning that the chosen one shows.
- * The answer then says that the level could not be read: an older level never stands for a newer one that differs.
+ * The answer then says that the level could not be read: an older level never stands for a newer one that differs. A
+ * warning that a try after it showed to be over is not one more. Each is judged alone, so a live one beside it still is.
  *
  * Only between two answers that have a part with a level (`isLevel`): everywhere else the chosen one stays.
  */
@@ -328,7 +341,7 @@ export function withLostWarning<T extends NotedAnswer>(chosen: T, tries: readonl
       return best;
     }
     const [warnings, others] = [withoutLevels(best), withoutLevels(other)];
-    return onlyIn(withPrintedInForce(others, nowMs), warnings, nowMs).open &&
+    return onlyIn(withoutRetired(withPrintedInForce(others, nowMs), later), warnings, nowMs).open &&
       holdsAllInForce(others, warnings, nowMs) && holdsAllPrinted(others, warnings) ? other : best;
   }, chosen);
 }

@@ -559,6 +559,18 @@ describe('which of two answers is shown', () => {
       expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
     });
 
+    it.each<{ name: string; tries: NotedAnswer[]; shown: number }>([
+      { name: 'the whole list was read without it: it is over', tries: [first(wind), first(list(true)), last(gap)], shown: 2 },
+      { name: 'the list between them was not read whole', tries: [first(wind), first(gap), last(gap)], shown: 0 },
+      { name: 'the whole list between them has it', tries: [first(wind), first(wind), last(gap)], shown: 1 },
+      { name: 'over, beside a landslide warning that is not: that one is back', tries: [first(wind, nve(0, L)), first(list(true), nve(1)), last(gap, nve(1))], shown: 0 },
+      { name: 'one of two in the list is over: the other one is back', tries: [first(list(true, ['A'], ['B'])), first(list(true, ['B'])), last(gap)], shown: 1 },
+      { name: 'one of two in the list is over, and the other one ends now', tries: [first(list(true, ['A'], ['B', NOW])), first(list(true, ['B', NOW])), last(gap)], shown: 2 },
+      { name: 'a landslide warning that the whole list has no more', tries: [first(gap, nve(0, L)), first(gap, nve(0)), last(gap, nve(1))], shown: 2 }
+    ])('a warning that the try between showed to be over: $name', ({ tries, shown }) => {
+      expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
+    });
+
     it('random tries that collide on purpose: nothing that the released choice prints goes', () => {
       let seed = 11;
       const random = (): number => (seed = (seed * 1_664_525 + 1_013_904_223) % 2 ** 32) / 2 ** 32;
