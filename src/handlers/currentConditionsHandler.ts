@@ -949,8 +949,8 @@ async function formatNOAACurrentConditions(
   const lacksReading = (obs: ObservationResponse): boolean =>
     isObservationCoreEmpty(obs.properties) || (fromOffice && !isUsableOfficeTemperature(obs.properties.temperature));
 
-  // Age of a dated report. Future-dated observations (clock skew) are treated
-  // as current.
+  // Age of a dated report. One dated ahead of the clock is chosen as a current
+  // one; past the allowed skew the text says that it is ahead (`aheadMinutes`).
   const ageInMinutes = (obs: ObservationResponse): number =>
     Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
 
@@ -1216,18 +1216,29 @@ async function formatNOAACurrentConditions(
     ? picked.station.properties.stationIdentifier
     : props.station;
   output += `**Station:** ${stationShown}\n`;
+  // A time past the allowed clock skew gives no age: the report's time or this
+  // computer's clock is wrong, and the server cannot tell which. So only the
+  // words change, never the station or its values.
+  const aheadMinutes = !isUndated && officeReportAge(props.timestamp, now) === 'future'
+    ? Math.round((Date.parse(props.timestamp) - now) / 60000)
+    : null;
+  const aheadText = aheadMinutes === null
+    ? null
+    : `${formatObservationAge(aheadMinutes).replace(/ ago$/, '')} ahead of this computer's clock`;
   // D2a: always show the observation's age beside its timestamp, or say that
   // the report gave no readable time.
   output += picked.ageMinutes === null
     ? `**Time:** not readable in the station's report\n`
-    : `**Time:** ${formatInTimezoneWithZone(props.timestamp, timezone, 'medium', prefs.timeFormat)} (${formatObservationAge(picked.ageMinutes)})\n`;
+    : `**Time:** ${formatInTimezoneWithZone(props.timestamp, timezone, 'medium', prefs.timeFormat)} (${aheadText ?? formatObservationAge(picked.ageMinutes)})\n`;
   if (substitutionNote) {
     output += `\n${substitutionNote}\n`;
   }
   // D2b: warn when even the best available observation is stale, or when its
-  // age is not known.
+  // age is not known (no time, or one ahead of the clock).
   if (picked.ageMinutes === null) {
     output += `\n⚠️ **This observation has no readable time**, so its age is unknown. It may be old.\n`;
+  } else if (aheadText !== null) {
+    output += `\n⚠️ **This observation is dated later than this computer's clock**, so its age is unknown. The report's time or the clock is wrong. The observation may be old.\n`;
   } else if (picked.ageMinutes > staleWarningMinutes) {
     const duration = formatObservationAge(picked.ageMinutes).replace(/ ago$/, '');
     output += `\n⚠️ **This observation is ${duration} old** — the station may have stopped reporting. Conditions may have changed substantially.\n`;
@@ -1319,8 +1330,8 @@ async function formatNOAACurrentConditions(
     // observation's own timestamp (it can be hours old), for the requested
     // point. Overcast is an OVC layer (8 oktas); no layers is unknown, not
     // clear — a station without a ceilometer reports none. With no readable
-    // time the sun is unknown too.
-    const noaaSunUp = isUndated
+    // time, or one ahead of the clock, the sun is unknown too.
+    const noaaSunUp = isUndated || aheadText !== null
       ? null
       : isSunUp(latitude, longitude, new Date(props.timestamp));
     const reportedLayers = (props.cloudLayers ?? []).filter(
