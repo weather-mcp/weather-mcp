@@ -34,6 +34,7 @@ import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
+import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
@@ -53,6 +54,7 @@ import { UsdmService } from '../../src/services/usdm.js';
 import { logger } from '../../src/utils/logger.js';
 import { recordedNve } from '../helpers/avalancheFixture.js';
 import { recordedSlf } from '../helpers/slfFixture.js';
+import { recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
@@ -86,6 +88,10 @@ const LANDSLIDE_TIMED_OUT =
 const SLF_TIMED_OUT =
   "SLF's avalanche bulletin could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
   'Look here: https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/';
+
+const REGIONAL_AVALANCHE_TIMED_OUT =
+  'The avalanche bulletin of the Avalanche Warning Service Tyrol could not be read (timed out), so a warning may be in force. ' +
+  'This is not an all-clear. Look here: https://avalanche.report';
 
 interface Site {
   name: string;
@@ -481,6 +487,13 @@ const SITES: Site[] = [
     make: () => new SlfBulletinService(),
     call: s => (s as SlfBulletinService).getBulletin(),
     body: () => recordedSlf()
+  },
+  {
+    name: 'regional avalanche getBulletin',
+    message: REGIONAL_AVALANCHE_TIMED_OUT,
+    make: () => new RegionalAvalancheService(),
+    call: s => (s as RegionalAvalancheService).getBulletin('AT-07'),
+    body: () => recordedCaaml()
   },
   {
     name: 'nve landslide getFeed',
