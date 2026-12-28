@@ -93,6 +93,27 @@ describe('chmiFileDay', () => {
     expect(chmiFileDay(at(clock))).toBe(day);
   });
 
+  it('is the UTC day on a computer in any zone', () => {
+    const saved = process.env.TZ;
+    const instants: Array<[string, string]> = [['28T01:05:00', '20261227'], ['28T01:15:00', '20261228'], ['29T00:30:00', '20261228']];
+    const differs: string[] = [];
+    try {
+      for (const zone of ['America/Denver', 'Europe/Prague', 'UTC']) {
+        process.env.TZ = zone;
+        for (const [clock, day] of instants) {
+          const then = new Date(at(clock) - 70 * 60_000);
+          if (then.getDate() !== then.getUTCDate()) differs.push(zone);
+          expect(chmiFileDay(at(clock))).toBe(day);
+        }
+      }
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+    // The zone did change, and the local day was another one.
+    expect(new Set(differs)).toEqual(new Set(['America/Denver', 'Europe/Prague']));
+  });
+
   it('goes over the end of the year', () => {
     expect(chmiFileDay(Date.parse('2027-01-01T00:40:00Z'))).toBe('20261231');
   });
@@ -394,6 +415,21 @@ describe('ChmiObservationsService', () => {
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
     expect(files()).toEqual([]);
     expect(mockGet).toHaveBeenCalledTimes(6);
+  });
+
+  it('asks for the second list while the first is still open', async () => {
+    const answer = mockGet.getMockImplementation() as (url: string) => Promise<unknown>;
+    let release!: () => void;
+    const open = new Promise<void>((resolve) => { release = resolve; });
+    mockGet.mockImplementation(async (url: string) => {
+      if (url.includes('meta1')) await open;
+      return answer(url);
+    });
+    const pending = near(PRAGUE);
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    expect(mockGet.mock.calls.map(([url]) => /meta\d/.exec(url as string)?.[0])).toEqual(['meta1', 'meta2']);
+    release();
+    await pending;
   });
 
   it('one list that fails ends the reading, with no unhandled rejection', async () => {
