@@ -1781,12 +1781,13 @@ async function handleMeteoAlarmAlerts(
           flood: landslideAnswer(nveFloods, new Set(), nowMs, 'flood')
         };
         const reason = errorTextForCaller(error);
+        const metNorwayView = (read: MetAlertsList): PartView => metAlertsPartView(read, resolved);
         if (!list || !box) {
           return noteParts(
             renderNveOnly(resolved, countryName, active_only, nve, reason),
             [unreadPart('meteoalarm')],
             [
-              besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved)), avalanchePart(pendingAvalanche),
+              besidePart('metalerts', metNorway, metNorwayView), avalanchePart(pendingAvalanche),
               nvePart('landslide', pendingLandslides, resolved), nvePart('flood', pendingNveFloods, resolved)
             ],
             startedAt
@@ -1806,7 +1807,7 @@ async function handleMeteoAlarmAlerts(
         });
         return noteParts(
           answer,
-          [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(list, resolved))],
+          [unreadPart('meteoalarm'), readPart('metalerts', metNorwayView(list))],
           [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), nvePart('flood', pendingNveFloods, resolved)],
           startedAt
         );
