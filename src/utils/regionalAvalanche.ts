@@ -453,8 +453,14 @@ export function readRegionalBulletin(body: unknown, service: AvalancheServiceId)
 /** One settled read of a service. */
 export type RegionalRead = { ok: true; value: RegionalBulletinList } | { ok: false; error: unknown };
 
+interface SameLevel {
+  region: AvalancheRegion;
+  levels: readonly RegionalLevel[];
+}
+
 type RegionReading =
-  | { state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean }
+  /** `sameLevel`: other regions of the place with the same highest level at other heights or times, those levels alone. */
+  | { state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean; sameLevel: readonly SameLevel[] }
   /** The bulletin has a word in place of a level. */
   | { state: 'wordOnly'; region: AvalancheRegion; bulletin: RegionalWordOnly }
   /** The file names other regions. `validities`: of its bulletins, each once. Never empty. */
@@ -512,7 +518,7 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
   const rated = candidates.filter((one): one is RegionalRated => one.state === 'rated');
   if (rated.length > 0) {
     const bulletin = rated.reduce((best, one) => (highest(one) > highest(best) ? one : best));
-    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher) };
+    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher), sameLevel: [] };
   }
   if (damaged) {
     return { state: 'unread', region };
@@ -546,15 +552,30 @@ function allClearOf(one: RegionReading, nowMs: number): 'keep' | 'rated' | 'unre
 /** Of several regions without a level, after those that take the ✅ away. */
 const STATE_ORDER: ReadonlyArray<RegionReading['state']> = ['unread', 'notRead', 'over', 'wordOnly', 'noLevel'];
 
+const topLevels = ({ levels }: RegionalRated): readonly RegionalLevel[] => levels.filter(({ level }) => level === levels[0].level);
+const heightsAndTimes = (bulletin: RegionalRated): string => topLevels(bulletin).map(({ heights, period }) => `${heightsId(heights)} ${period}`).join();
+
+/** How many metres the highest level covers, for the order of two regions alone. No limit, or one that cannot be read, is all of them. */
+function reach(bulletin: RegionalRated): number {
+  // The tree line of the Alps, roughly.
+  const metres = (limit: HeightLimit): number => (limit === 'treeline' ? 2_000 : limit);
+  return Math.max(...topLevels(bulletin).map(({ heights }) =>
+    typeof heights === 'string' ? MAX_HEIGHT_M : metres(heights.to ?? MAX_HEIGHT_M) - metres(heights.from ?? 0)));
+}
+
 function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {
   const rated = readings.filter((one): one is Extract<RegionReading, { state: 'rated' }> => one.state === 'rated');
   if (rated.length > 0) {
     const best = rated.reduce((first, one) => {
-      const more = highest(one.bulletin) - highest(first.bulletin);
-      return more > 0 || (more === 0 && inForce(one.bulletin, nowMs) && !inForce(first.bulletin, nowMs)) ? one : first;
+      const more = highest(one.bulletin) - highest(first.bulletin) ||
+        Number(inForce(one.bulletin, nowMs)) - Number(inForce(first.bulletin, nowMs)) || reach(one.bulletin) - reach(first.bulletin);
+      return more > 0 ? one : first;
     });
     const isOpen = readings.some(one => one.state === 'unread' || one.state === 'notRead' || (one.state === 'rated' && one.mayBeHigher));
-    return { ...best, mayBeHigher: isOpen };
+    const others = rated.filter(({ bulletin }) =>
+      highest(bulletin) === highest(best.bulletin) && inForce(bulletin, nowMs) === inForce(best.bulletin, nowMs) &&
+      heightsAndTimes(bulletin) !== heightsAndTimes(best.bulletin));
+    return { ...best, mayBeHigher: isOpen, sameLevel: others.map(({ region, bulletin }) => ({ region, levels: topLevels(bulletin) })) };
   }
   const endOf = (one: RegionReading): number => (one.state === 'over' ? one.endMs : 0);
   const keeps = (one: RegionReading): number => Number(allClearOf(one, nowMs) === 'keep');

@@ -111,7 +111,7 @@ function closingText({ bulletin: { problems }, region: { service } }: Rated, det
 }
 
 function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
-  const { region, bulletin, mayBeHigher } = answer;
+  const { region, bulletin, mayBeHigher, sameLevel } = answer;
   const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment } = bulletin;
   const where = (heights: string | undefined, period: keyof typeof PERIOD_TEXT): string =>
     [heights, PERIOD_TEXT[period]].filter(Boolean).join(', ');
@@ -124,6 +124,10 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
     .join('');
   if (mayBeHigher) {
     output += '*Another level for this place could not be read, so the danger may be higher.*\n';
+  }
+  for (const { region: other, levels: same } of sameLevel) {
+    const places = same.map(level => where(levelHeights(level, same, distance), level.period)).join('; ');
+    output += `*This place is also at the edge of ${other.name} (${other.service.area}), which has ${same[0].level} ${same[0].name} too: ${places}.*\n`;
   }
   output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
   output += clockLine([bulletin], nowMs, lookAt(region.service));

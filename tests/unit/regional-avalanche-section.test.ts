@@ -151,6 +151,17 @@ describe('a region with a level', () => {
     }
   });
 
+  it.each(DETAILS)('names the same level of the region beside it, at %s', detail => {
+    // Salzburg has 3 above 2,300 m there and Tyrol 3 above 2,200 m, as recorded.
+    const answer = answerAt({ latitude: 47.1217, longitude: 12.6175 }, { 'AT-05': recordedCaaml('salzburg'), 'AT-07': recordedCaaml() });
+    const { topLine, section } = parts(answer, detail);
+    expect(topLine).toMatch(/^\*\*Avalanche danger \(Tyrol\), [^:]+:\*\* 3 Considerable above 2,200 m,/);
+    expect(section).toContain(
+      '\n*This place is also at the edge of Glockner Group Central (Salzburg), which has 3 Considerable too: above 2,300 m (about 7,500 ft), all day.*\n**Valid:**'
+    );
+    expect(gurgl({}, detail).section).not.toContain('at the edge of');
+  });
+
   it('has the credit of both services on an edge', () => {
     const { footer, section } = parts(answerAt(SALZBURG_TYROL, { 'AT-05': recordedCaaml('salzburg'), 'AT-07': recordedCaaml() }));
     expect(footer).toBe(credit('Land Salzburg, Lawinenwarndienst Salzburg, CC BY 4.0', 'https://lawine.salzburg.at/en') + TYROL_CREDIT);

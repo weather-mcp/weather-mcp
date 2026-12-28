@@ -366,6 +366,37 @@ describe('an edge of two services', () => {
     }
   });
 
+  describe('with the same highest level at other heights', () => {
+    const level = (elevation?: object, validTimePeriod = 'all_day') => ({ mainValue: 'considerable', validTimePeriod, elevation });
+    const of = (salzburg: object, tyrol: object, validTime?: object) => both(
+      readOf('AT-05', changedCaaml({ dangerRatings: [salzburg], ...(validTime && { validTime }) }, 'AT-05-21', 'salzburg')),
+      readOf('AT-07', changedCaaml({ dangerRatings: [tyrol, { mainValue: 'low' }] }, 'AT-07-06'))
+    ).map(rated);
+
+    it.each<[string, object | undefined, object | undefined, string]>([
+      ['a lower limit from below', { lowerBound: '2300' }, { lowerBound: '2200' }, 'AT-07'],
+      ['a lower limit from below, the other way', { lowerBound: '2200' }, { lowerBound: '2300' }, 'AT-05'],
+      ['a limit from above', { upperBound: '1800' }, { upperBound: '2000' }, 'AT-07'],
+      ['no limit', { lowerBound: '100' }, undefined, 'AT-07'],
+      ['a height that cannot be read, which can be every height', { lowerBound: '100' }, { lowerBound: 'x' }, 'AT-07'],
+      ['the tree line', { lowerBound: '2600' }, { lowerBound: 'treeline' }, 'AT-07']
+    ])('has the larger range first: %s', (_, salzburg, tyrol, first) => {
+      for (const answer of of(level(salzburg), level(tyrol))) {
+        expect(answer).toMatchObject({ mayBeHigher: false, region: { service: { id: first } } });
+        expect(answer.sameLevel).toMatchObject([{ region: { service: { id: first === 'AT-07' ? 'AT-05' : 'AT-07' } }, levels: [{ level: 3 }] }]);
+      }
+    });
+
+    it('names the other one for another time of day too, and not for the same heights, a lower level or another clock', () => {
+      const high = { lowerBound: '2200' };
+      for (const { sameLevel } of of(level(high), level(high, 'later'))) expect(sameLevel).toHaveLength(1);
+      for (const { sameLevel } of [
+        ...of(level(high), level(high)), ...of({ mainValue: 'low' }, level(high)),
+        ...of(level({ lowerBound: '100' }), level(high), { startTime: '2026-12-26T16:00:00Z', endTime: '2026-12-27T16:00:00Z' })
+      ]) expect(sameLevel).toEqual([]);
+    });
+  });
+
   it('keeps the level when the other side failed, and may be higher', () => {
     const failed: RegionalRead = { ok: false, error: new Error('x') };
     for (const answer of [
