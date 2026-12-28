@@ -13253,6 +13253,29 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G410 — A national station file can be half-written and still well-formed, and its fields can look like others
+
+**Trigger:** adding a national weather or river station source, or reading ARSO, CHMI or LVĢMC.
+
+**Rule:**
+1. A file that the publisher rewrites in place can be served as a part (ARSO: 25, 26, 27, 83 and 88 of 102 stations, for about 3.5 of 10 minutes). Refuse a small part and hold a large one for minutes only. One minimum count is not enough.
+2. One file can mix stations with 10- and 30-minute intervals. Read the interval before you name a period.
+3. A daily file can be missing for the first hour of the UTC day (CHMI, until about 01:02Z).
+4. `LATITUDE` in a station list can be degrees, minutes and seconds as one number (LVĢMC). Use `GEOGR2` and `GEOGR1`.
+5. An id can already hold the separator that a file name seems to add. Build the path from one recorded pair of id and URL.
+6. A parser that tests the listed place of its caller makes that place part of the cache key. Else a shared or cached read skips the test of the second caller.
+7. A report whose text has minute precision is compared by the minute. Else a copy with other seconds supports itself.
+
+**Why:** the plan refused a list under 80 stations, and the first live look met one with 83 that lacked Koper and would have been kept for 12 hours. The diff review showed 3.8 °C at a place 33 km away from a cached file.
+
+**Verify:** fetch such a list every minute for a quarter of an hour before you choose its limits. Test the second caller at the same time as the first and after it. A recorded station inside the radius can still be outside the reader's shortlist (G247): check that the section is there.
+
+**Evidence:** 2026-12-27, measured-stations-more: `77c6f1aa`, diff review `codex-B1` and `codex-B2`, test drive (lists of 03:45Z and 03:55Z).
+
+**Status:** active. Related: [G247], [G408]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
