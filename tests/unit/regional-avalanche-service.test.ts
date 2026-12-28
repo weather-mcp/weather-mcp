@@ -144,6 +144,7 @@ describe('what is held', () => {
   it.each<[string, () => unknown]>([
     ['a bulletin that cannot be read', () => changedCaaml({ validTime: null })],
     ['a lost region number', () => changedCaaml({ regions: [{ regionID: 'AT-07-21' }, null] })],
+    ['a damaged region number', () => changedCaaml({ regions: [{ regionID: 'AT-07_21' }] })],
     ['a level that cannot be read', () => changedCaaml({ dangerRatings: [{ mainValue: 'low' }, { mainValue: 'extreme' }] })]
   ])('is not a file with %s, which is still an answer', async (_name, damaged) => {
     answer = damaged;

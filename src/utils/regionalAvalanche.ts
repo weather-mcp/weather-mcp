@@ -403,6 +403,16 @@ function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): Re
 
 let knownIds: ReadonlySet<string> | undefined;
 
+const isOf = (id: string, service: AvalancheServiceId): boolean => id === service || id.startsWith(`${service}-`);
+
+/**
+ * Whether a number is that of a region, of this service or another. A file can name regions of its neighbours, and they are left
+ * out. But a damaged number must not pass as one of those: `AT-0721` has the form of a number, so one of Austria, South Tyrol
+ * or Trentino must also belong to a service of the table.
+ */
+const isRegionNumber = (id: string): boolean =>
+  /^[A-Z]{2}(-[A-Z0-9]+)+$/.test(id) && (!/^(AT|IT-32)/.test(id) || AVALANCHE_SERVICES.some(service => isOf(id, service.id)));
+
 /** The file of one service, or undefined when the body holds no bulletin: that is a failure, never "no level". */
 export function readRegionalBulletin(body: unknown, service: AvalancheServiceId): RegionalBulletinList | undefined {
   const rows = list((record(body) as CaamlBulletins).bulletins);
@@ -422,12 +432,12 @@ export function readRegionalBulletin(body: unknown, service: AvalancheServiceId)
       return typeof regionID === 'string' ? regionID.trim().toUpperCase() : '';
     });
     // One lost number can be the region that is asked for, so the file then proves nothing about an absent one.
-    idsRead &&= ids.length > 0 && !ids.includes('');
+    idsRead &&= ids.length > 0 && ids.every(isRegionNumber);
     const endMs = capInstantMs(record(bulletin.validTime).endTime);
     if (endMs !== undefined) {
       boundariesMs.add(endMs);
     }
-    return readBulletin(bulletin, ids.filter(id => id === service || id.startsWith(`${service}-`)));
+    return readBulletin(bulletin, ids.filter(id => isOf(id, service)));
   });
   const named = bulletins.flatMap(({ regionIds }) => regionIds);
   return {

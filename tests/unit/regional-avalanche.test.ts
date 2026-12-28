@@ -275,6 +275,30 @@ describe('what cannot be known', () => {
     );
   });
 
+  it.each(['AT-07_21', 'AT07-21', 'AT-0721', 'AT-7-21', 'AT', '?', 'AT-07-21\u200B', '721'])('is unread when the number of its region is %j', regionID => {
+    const body = withoutGurgl({ regionID });
+    expect(readRegionalBulletin(body, 'AT-07')!.whole).toBe(false);
+    expect(answerAt(OBERGURGL, { 'AT-07': body })).toMatchObject({ state: 'unread', allClear: 'unread' });
+    // The other regions of the same bulletin keep their level, and nothing says that it may be higher.
+    const sibling = body.bulletins.find(({ regions }) => (regions as unknown[]).some(one => (one as { regionID: string }).regionID === regionID))!;
+    const siblings = readRegionalBulletin({ bulletins: [sibling] }, 'AT-07')!.bulletins[0];
+    expect(siblings).toMatchObject({ state: 'rated', levels: [{ level: 3 }, { level: 2 }] });
+    expect(siblings.regionIds.length).toBeGreaterThan(0);
+    expect(rated(answerAt(ST_ANTON, { 'AT-07': body }))).toMatchObject({ mayBeHigher: false, bulletin: { levels: [{ level: 2 }] } });
+  });
+
+  it.each(['IT-32-BZ_08', 'IT-32BZ-08', 'IT-32-BZ08', 'IT-32'])('is unread in South Tyrol when the number of a region is %j', regionID => {
+    const body = recordedCaaml('southTyrol');
+    body.bulletins.push({ ...body.bulletins[0], regions: [{ regionID }] });
+    expect(readRegionalBulletin(body, 'IT-32-BZ')!.whole).toBe(false);
+  });
+
+  it.each(['IT-21-VB-01', 'IT-32-BZ-01', 'CH-7111', 'SI-01', 'DE-BY-10', 'AT-08-03-01'])('leaves out the region %s of another service', regionID => {
+    const body = withoutGurgl({ regionID });
+    expect(readRegionalBulletin(body, 'AT-07')).toMatchObject({ whole: true, unknownRegion: false });
+    expect(answerAt(OBERGURGL, { 'AT-07': body }).state).toBe('noLevel');
+  });
+
   it('is unread when the file names no region of its service', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': recordedCaaml('styria') }).state).toBe('unread');
   });
