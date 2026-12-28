@@ -173,6 +173,24 @@ const rawReportNote = (withDewpoint: boolean): string =>
   (withDewpoint ? ', dew point, humidity' : '') +
   ', wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*';
 
+/** Printed under the header when the report shown is dated later than the clock (`aheadOfClockText`). */
+const AHEAD_OF_CLOCK_WARNING =
+  "\n⚠️ **This observation is dated later than this computer's clock**, so its age is unknown. " +
+  "The report's time or the clock is wrong. The observation may be old.\n";
+
+/**
+ * What stands in place of the age of a report that is dated later than the clock, or `null` when the
+ * report is within the allowed clock skew. Past that, the report's time or this computer's clock is
+ * wrong, and the server cannot tell which. So only the words change, never the station or its values.
+ */
+function aheadOfClockText(timestamp: string, nowMs: number): string | null {
+  if (officeReportAge(timestamp, nowMs) !== 'future') {
+    return null;
+  }
+  const aheadMinutes = Math.round((Date.parse(timestamp) - nowMs) / 60000);
+  return `${formatObservationAge(aheadMinutes).replace(/ ago$/, '')} ahead of this computer's clock`;
+}
+
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
   '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
@@ -950,7 +968,7 @@ async function formatNOAACurrentConditions(
     isObservationCoreEmpty(obs.properties) || (fromOffice && !isUsableOfficeTemperature(obs.properties.temperature));
 
   // Age of a dated report. One dated ahead of the clock is chosen as a current
-  // one; past the allowed skew the text says that it is ahead (`aheadMinutes`).
+  // one; past the allowed skew the text says that it is ahead (`aheadOfClockText`).
   const ageInMinutes = (obs: ObservationResponse): number =>
     Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
 
@@ -1216,15 +1234,7 @@ async function formatNOAACurrentConditions(
     ? picked.station.properties.stationIdentifier
     : props.station;
   output += `**Station:** ${stationShown}\n`;
-  // A time past the allowed clock skew gives no age: the report's time or this
-  // computer's clock is wrong, and the server cannot tell which. So only the
-  // words change, never the station or its values.
-  const aheadMinutes = !isUndated && officeReportAge(props.timestamp, now) === 'future'
-    ? Math.round((Date.parse(props.timestamp) - now) / 60000)
-    : null;
-  const aheadText = aheadMinutes === null
-    ? null
-    : `${formatObservationAge(aheadMinutes).replace(/ ago$/, '')} ahead of this computer's clock`;
+  const aheadText = isUndated ? null : aheadOfClockText(props.timestamp, now);
   // D2a: always show the observation's age beside its timestamp, or say that
   // the report gave no readable time.
   output += picked.ageMinutes === null
@@ -1238,7 +1248,7 @@ async function formatNOAACurrentConditions(
   if (picked.ageMinutes === null) {
     output += `\n⚠️ **This observation has no readable time**, so its age is unknown. It may be old.\n`;
   } else if (aheadText !== null) {
-    output += `\n⚠️ **This observation is dated later than this computer's clock**, so its age is unknown. The report's time or the clock is wrong. The observation may be old.\n`;
+    output += AHEAD_OF_CLOCK_WARNING;
   } else if (picked.ageMinutes > staleWarningMinutes) {
     const duration = formatObservationAge(picked.ageMinutes).replace(/ ago$/, '');
     output += `\n⚠️ **This observation is ${duration} old** — the station may have stopped reporting. Conditions may have changed substantially.\n`;
@@ -2269,6 +2279,9 @@ async function formatMetarCurrentConditions(
     : '';
   output += `of the requested point${elevation}\n`;
 
+  // The picker counts a report ahead of the clock as 0 minutes old, so its
+  // words come from the report's own time, against the clock that chose it.
+  const aheadText = aheadOfClockText(observedIso, now.getTime());
   const age = formatObservationAge(pick.ageMinutes);
   // The METAR path keeps getTimezoneAbbreviation rather than
   // formatInTimezoneWithZone. getTimezoneAbbreviation falls back to ZZZZ where
@@ -2277,7 +2290,7 @@ async function formatMetarCurrentConditions(
   // point's, and the station may be distant.
   const zoneLabel = getTimezoneAbbreviation(timezone, new Date(obs.obsTime * 1000));
   output += `**Observed:** ${formatInTimezone(observedIso, timezone, 'medium', prefs.timeFormat)}`;
-  output += `${zoneLabel ? ` ${zoneLabel}` : ''} (${age})\n`;
+  output += `${zoneLabel ? ` ${zoneLabel}` : ''} (${aheadText ?? age})\n`;
 
   // Caveats, each only when it applies. These are the difference between a
   // number a reader can trust and one they cannot.
@@ -2285,7 +2298,9 @@ async function formatMetarCurrentConditions(
     output += `\n⚠️ **Nearest station is ${distance} away** — conditions at your `;
     output += `exact location may differ substantially.\n`;
   }
-  if (pick.stale) {
+  if (aheadText !== null) {
+    output += AHEAD_OF_CLOCK_WARNING;
+  } else if (pick.stale) {
     output += `\n⚠️ **Observation is ${age}** — no station nearby has reported more recently.\n`;
   }
   if (obs.metarType === 'SPECI') {
@@ -2323,6 +2338,8 @@ async function formatMetarCurrentConditions(
     // point in °C, sustained wind in knots. Sun and sky are the station's at the
     // observation's own time, because the station can be tens of km away and up
     // to an hour old, and the line must agree with the **Observed:** line above.
+    // A report ahead of the clock gives no time that can be trusted, so the sun
+    // is unknown then. The sky is of the same report, so it stays.
     const tempF = celsiusToFahrenheit(obs.temp);
     const windMph = obs.wspd != null && Number.isFinite(obs.wspd) ? knotsToMph(obs.wspd) : null;
     const computedWindChillF = windMph !== null ? calculateWindChillF(tempF, windMph) : null;
@@ -2330,7 +2347,7 @@ async function formatMetarCurrentConditions(
       obs.dewp != null && Number.isFinite(obs.dewp) ? relativeHumidityFromDewpoint(obs.temp, obs.dewp) : null;
     const observedAtMs = obs.obsTime * 1000;
     const metarSunUp =
-      Number.isFinite(observedAtMs) && Number.isFinite(obs.lat) && Number.isFinite(obs.lon)
+      aheadText === null && Number.isFinite(observedAtMs) && Number.isFinite(obs.lat) && Number.isFinite(obs.lon)
         ? isSunUp(obs.lat, obs.lon, new Date(observedAtMs))
         : null;
     const reportedCovers = (obs.clouds ?? [])
