@@ -95,7 +95,14 @@ describe('isUsableObservationMember', () => {
     ['a date-only timestamp', { properties: { timestamp: '2026-11-25' } }],
     ['an ISO-shaped timestamp that does not parse', { properties: { timestamp: '2026-12-09T29:00:00Z' } }],
     ['an offset-free wall clock', { properties: { timestamp: '2026-11-25T17:00:00' } }],
+    ['31 November', { properties: { timestamp: '2026-11-31T18:20:00Z' } }],
+    ['31 November with an offset', { properties: { timestamp: '2026-11-31T18:20:00+02:00' } }],
+    ['29 February in a common year', { properties: { timestamp: '2026-02-29T18:20:00Z' } }],
+    ['29 February in a common year with an offset', { properties: { timestamp: '2026-02-29T18:20:00-05:00' } }],
   ])('is false for %s', (_label, entry) => {
     expect(isUsableObservationMember(entry)).toBe(false);
+  });
+  it.each(['2028-02-29T18:20:00Z', '2026-11-30T18:20:00Z', '2026-12-01T00:20:00+02:00'])('is true for the real date %s', timestamp => {
+    expect(isUsableObservationMember({ properties: { timestamp } })).toBe(true);
   });
 });

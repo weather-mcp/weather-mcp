@@ -1,4 +1,5 @@
 import type { ObservationResponse } from '../types/noaa.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
 
 /** A NWS quantitative value as third-party JSON may deliver it. */
 interface LooseQuantity {
@@ -69,12 +70,17 @@ export function pickUsableObservation(features: unknown): ObservationResponse | 
 const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /**
- * True when an observation-list member is one the NOAA historical readers can
- * read without a guard: a non-null object whose `properties` is a non-null,
- * non-array object with a `timestamp` string that names a zoned instant
- * `Date.parse` reads as finite. Two readers depend on it: the historical
- * loop's per-observation heading and its newest-stamp scan. The service runs
- * it on every member before caching a list (G7). It reads no other field.
+ * True when an observation is one the NOAA readers can read without a guard: a
+ * non-null object whose `properties` is a non-null, non-array object with a
+ * `timestamp` string that names a zoned instant `Date.parse` reads as finite,
+ * on a day that the calendar has. The calendar is asked too, because
+ * `Date.parse` reads 31 November as 1 December (G355); the day is the one as
+ * written, in the report's own offset. This is the one test of "has a readable
+ * time" for every reader: current conditions (the newest report, the station's
+ * list, the walk to other stations, office stations), the raw text and the
+ * hourly amounts, and the historical rows with their newest-stamp scan. The
+ * service runs it on every member before caching a list (G7). It reads no
+ * other field.
  * Absent other fields are guarded by the reader; type checks on other fields
  * (e.g. `unitCode`) live in `readableObservation`, not here.
  */
@@ -89,7 +95,8 @@ export function isUsableObservationMember(entry: unknown): entry is ObservationR
   const timestamp = (properties as { timestamp?: unknown }).timestamp;
   return typeof timestamp === 'string'
     && ZONED_ISO_INSTANT.test(timestamp)
-    && Number.isFinite(Date.parse(timestamp));
+    && Number.isFinite(Date.parse(timestamp))
+    && isCalendarDate(timestamp.slice(0, 10));
 }
 
 /** Quantities whose reader also reads `unitCode`, so a number needs a string unit. */
