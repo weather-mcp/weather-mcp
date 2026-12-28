@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Avalanche danger in Austria, South Tyrol and Trentino.** `get_alerts` and the alerts section of `get_weather_summary` now show the avalanche danger level of the point's own warning service: Tyrol, Carinthia, Salzburg, Styria, Upper Austria and Lower Austria, and South Tyrol and Trentino in Italy. All published levels are shown, the highest first, with their heights and times of day, and with the avalanche problems and the texts on the danger. No key is needed, and no service gets a coordinate.
-  - **Fewer green checks in winter.** A published level takes the ✅ away, level 1 included, and so does a bulletin that could not be read. Vienna, Linz and other places outside all avalanche regions keep it.
+  - **Fewer green checks in winter.** A published level takes the ✅ away, level 1 included, and so does a bulletin that could not be read or is not in force. Vienna, Linz and other places outside all avalanche regions keep it.
   - **Vorarlberg is not read**, because no licence was found for its bulletin. The answer says so, gives the link, and never has a ✅ there.
   - **The rest of Italy is as before.**
 

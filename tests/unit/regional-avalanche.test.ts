@@ -177,8 +177,12 @@ describe('the clock', () => {
   it('is the same for a region that no bulletin names', () => {
     const styria = (nowMs: number) => answerAt(GRAZ_HIGHLANDS, { 'AT-06': recordedCaaml('styria') }, nowMs);
     const validities = [{ startMs: DECEMBER_START, endMs: DECEMBER_END }];
-    for (const nowMs of [DECEMBER_START - HOUR, DECEMBER, DECEMBER_END + HOUR]) {
-      expect(styria(nowMs)).toMatchObject({ state: 'noLevel', region: { name: 'Graz Highlands West' }, validities, allClear: 'keep' });
+    // The ✅ may stay only while the bulletin is in force, to the ms.
+    for (const [nowMs, allClear] of [
+      [DECEMBER_START - HOUR, 'unread'], [DECEMBER_START - 1, 'unread'], [DECEMBER_START, 'keep'], [DECEMBER, 'keep'], [DECEMBER_END - 1, 'keep'],
+      [DECEMBER_END, 'unread'], [DECEMBER_END + HOUR, 'unread'], [DECEMBER_END + 48 * HOUR, 'unread']
+    ] as const) {
+      expect(styria(nowMs)).toMatchObject({ state: 'noLevel', region: { name: 'Graz Highlands West' }, validities, allClear });
     }
     expect(styria(DECEMBER_END + 49 * HOUR)).toMatchObject({ state: 'over', endMs: DECEMBER_END, allClear: 'unread' });
   });
@@ -188,6 +192,9 @@ describe('the other states', () => {
   it('has a word in place of a level, for 48 h too', () => {
     const dangerRatings = [{ mainValue: 'no_snow', validTimePeriod: 'all_day' }];
     expect(gurgl({ dangerRatings })).toMatchObject({ state: 'wordOnly', bulletin: { words: [{ word: 'no snow' }] }, allClear: 'keep', levelIds: [] });
+    for (const nowMs of [DECEMBER_START - 1, DECEMBER_END, DECEMBER_END + 47 * HOUR]) {
+      expect(gurgl({ dangerRatings }, nowMs)).toMatchObject({ state: 'wordOnly', allClear: 'unread' });
+    }
     expect(gurgl({ dangerRatings }, DECEMBER_END + 49 * HOUR).state).toBe('over');
     expect(gurgl({ dangerRatings: [...dangerRatings, { mainValue: 'extreme' }] }).state).toBe('unread');
   });
@@ -378,6 +385,18 @@ describe('an edge of two services', () => {
 
   it('may be higher beside Vorarlberg', () => {
     expect(rated(answerAt(TYROL_VORARLBERG, { 'AT-07': recordedCaaml() }))).toMatchObject({ mayBeHigher: true, region: { id: 'AT-07-07' } });
+  });
+
+  it('without a level keeps the ✅ only when both sides do, in both orders', () => {
+    const [old, recent] = ['2026-12-11T16:00:00Z', '2026-12-27T17:00:00Z'].map(endTime => ({ startTime: '2026-12-10T16:00:00Z', endTime }));
+    const word = [{ mainValue: 'no_snow' }];
+    const salzburg = (validTime: object) => readOf('AT-05', changedCaaml({ dangerRatings: word, validTime }, 'AT-05-21', 'salzburg'));
+    const tyrol = (validTime?: object) => readOf('AT-07', changedCaaml({ dangerRatings: word, ...(validTime && { validTime }) }, 'AT-07-06'));
+    const states = (...reads: [RegionalRead, RegionalRead]) => both(...reads).map(({ state, allClear }) => [state, allClear]);
+    expect(states(salzburg(recent), tyrol())).toEqual([['wordOnly', 'unread'], ['wordOnly', 'unread']]);
+    // The season of one side is over, and the bulletin of the other ended an hour ago.
+    expect(states(salzburg(old), tyrol(recent))).toEqual([['wordOnly', 'unread'], ['wordOnly', 'unread']]);
+    expect(states(salzburg(old), tyrol())).toEqual([['over', 'keep'], ['over', 'keep']]);
   });
 
   it('without a level is unread before any other state, in both orders', () => {

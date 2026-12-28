@@ -26,6 +26,7 @@ import type {
   RegionalLevel,
   RegionalProblem
 } from '../utils/regionalAvalanche.js';
+import type { SlfValidity } from '../utils/slfBulletin.js';
 import { heightsText, withList, type AvalancheParts } from './avalancheSection.js';
 import { PERIOD_TEXT, clockLine } from './slfSection.js';
 
@@ -209,11 +210,22 @@ function otherSection(answer: Exclude<RegionalAnswer, Rated>, nowMs: number): st
   }
 }
 
-/** The sentence after "No active weather alert", for the two states where nothing failed. */
-function quietTextOf(answer: RegionalAnswer): string | undefined {
+/** The sentence after "No active weather alert", where nothing failed and the bulletin says nothing for now. */
+function quietTextOf(answer: RegionalAnswer, nowMs: number): string | undefined {
+  const notNow = (service: AvalancheService, validities: readonly SlfValidity[]): string => {
+    const state = validities.every(({ endMs }) => nowMs >= endMs) ? 'over' : validities.every(({ startMs }) => nowMs < startMs) ? 'not valid yet' : 'not valid now';
+    return `The avalanche bulletin of the ${service.title} is ${state}, so this is not an all-clear.`;
+  };
+  if (answer.allClear !== 'unread') {
+    return undefined;
+  }
   switch (answer.state) {
     case 'over':
-      return `The avalanche bulletin of the ${answer.region.service.title} is over, so this is not an all-clear.`;
+      return notNow(answer.region.service, []);
+    case 'noLevel':
+      return notNow(answer.region.service, answer.validities);
+    case 'wordOnly':
+      return notNow(answer.region.service, [answer.bulletin]);
     case 'notRead':
       return `${answer.region.service.area}'s avalanche bulletin is not read here, so this is not an all-clear.`;
     default:
@@ -241,7 +253,7 @@ export function regionalAvalancheParts(
   distance: DistanceUnit = defaultUnitPreferences.distance
 ): AvalancheParts {
   const isRated = answer.state === 'rated';
-  const quietText = quietTextOf(answer);
+  const quietText = quietTextOf(answer, nowMs);
   return {
     topLine: isRated ? topLine(answer, nowMs) : '',
     section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs)}`,

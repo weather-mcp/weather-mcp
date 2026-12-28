@@ -524,7 +524,26 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
     : { state: 'wordOnly', region, bulletin: word };
 }
 
-/** Of several regions without a level. The order can only take a ✅ away. */
+/**
+ * Whether an empty weather list may keep its ✅ beside this region. A bulletin that is over, or has not begun, says nothing
+ * for now, so it takes the ✅ away as a level does, until the season counts as over.
+ */
+function allClearOf(one: RegionReading, nowMs: number): 'keep' | 'rated' | 'unread' {
+  switch (one.state) {
+    case 'rated':
+      return 'rated';
+    case 'over':
+      return nowMs - one.endMs < GAP_AFTER_END_MS ? 'unread' : 'keep';
+    case 'noLevel':
+      return one.validities.some(validity => inForce(validity, nowMs)) ? 'keep' : 'unread';
+    case 'wordOnly':
+      return inForce(one.bulletin, nowMs) ? 'keep' : 'unread';
+    default:
+      return 'unread';
+  }
+}
+
+/** Of several regions without a level, after those that take the ✅ away. */
 const STATE_ORDER: ReadonlyArray<RegionReading['state']> = ['unread', 'notRead', 'over', 'wordOnly', 'noLevel'];
 
 function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {
@@ -538,7 +557,8 @@ function chosen(readings: readonly RegionReading[], nowMs: number): RegionReadin
     return { ...best, mayBeHigher: isOpen };
   }
   const endOf = (one: RegionReading): number => (one.state === 'over' ? one.endMs : 0);
-  return [...readings].sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || endOf(b) - endOf(a))[0];
+  const keeps = (one: RegionReading): number => Number(allClearOf(one, nowMs) === 'keep');
+  return [...readings].sort((a, b) => keeps(a) - keeps(b) || STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || endOf(b) - endOf(a))[0];
 }
 
 /**
@@ -557,18 +577,16 @@ export function regionalAnswer(
   }
   const answer = chosen(regions.map(region => readingOf(region, reads.get(region.service.id), nowMs)), nowMs);
   const services = [...new Set(regions.map(({ service }) => service))];
-  const rest = { allClear: 'keep', credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [] } as const;
+  const rest = { allClear: allClearOf(answer, nowMs), credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [] };
   switch (answer.state) {
     case 'rated': {
       const { bulletin, region } = answer;
       const levelIds = bulletin.levels.map(({ level, period, heights }) => [region.service.id, bulletin.startMs, level, heightsId(heights), period].join(' '));
-      return { ...answer, ...rest, allClear: 'rated', levelIds };
+      return { ...answer, ...rest, levelIds };
     }
     case 'unread':
     case 'notRead':
-      return { ...answer, ...rest, allClear: 'unread', credited: [] };
-    case 'over':
-      return { ...answer, ...rest, allClear: nowMs - answer.endMs < GAP_AFTER_END_MS ? 'unread' : 'keep' };
+      return { ...answer, ...rest, credited: [] };
     default:
       return { ...answer, ...rest };
   }

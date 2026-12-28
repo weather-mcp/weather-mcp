@@ -189,12 +189,24 @@ describe('every other state', () => {
     `${STYRIA_HEAD}ℹ️ **The bulletin of the Avalanche Warning Service Styria${inForce} has no avalanche danger level for Graz Highlands West.** ${NO_DANGER}${styriaLink}`;
 
   it.each(DETAILS)('no level here: "in force" only while it is, at %s', detail => {
-    const rest = { topLine: '', footer: STYRIA_CREDIT, allClear: 'keep' };
-    expect(parts(graz(DECEMBER), detail)).toEqual({ ...rest, section: noLevel(' in force') });
+    const inForce = { topLine: '', footer: STYRIA_CREDIT, allClear: 'keep' };
+    const notNow = (state: string) =>
+      ({ ...inForce, allClear: 'unread', quietText: `The avalanche bulletin of the Avalanche Warning Service Styria ${state}, so this is not an all-clear.` });
+    expect(parts(graz(DECEMBER), detail)).toEqual({ ...inForce, section: noLevel(' in force') });
     const early = DECEMBER_START - HOUR;
-    expect(parts(graz(early), detail, early)).toEqual({ ...rest, section: noLevel('') + clock('is not valid yet') });
+    expect(parts(graz(early), detail, early)).toEqual({ ...notNow('is not valid yet'), section: noLevel('') + clock('is not valid yet') });
     const late = DECEMBER_END + HOUR;
-    expect(parts(graz(late), detail, late)).toEqual({ ...rest, section: noLevel('') + clock('is no longer valid') });
+    expect(parts(graz(late), detail, late)).toEqual({ ...notNow('is over'), section: noLevel('') + clock('is no longer valid') });
+  });
+
+  it('no level here, between two bulletins of the file: not valid now', () => {
+    const body = recordedCaaml('styria');
+    body.bulletins.forEach((row, at) => {
+      row.validTime = at === 0 ? { startTime: '2026-12-26T16:00:00Z', endTime: '2026-12-27T16:00:00Z' } : { startTime: '2026-12-27T20:00:00Z', endTime: '2026-12-28T16:00:00Z' };
+    });
+    expect(parts(answerAt(GRAZ_HIGHLANDS, { 'AT-06': body }))).toMatchObject({
+      allClear: 'unread', quietText: 'The avalanche bulletin of the Avalanche Warning Service Styria is not valid now, so this is not an all-clear.'
+    });
   });
 
   it.each(DETAILS)('over: the last date and no level, at %s', detail => {
@@ -237,6 +249,9 @@ describe('every other state', () => {
     expect(gurgl({ dangerRatings }, detail, DECEMBER_END).section).toBe(
       `${text}⚠️ *By this computer's clock this bulletin is no longer valid. Look at the service's page: https://avalanche.report*\n\n`
     );
+    expect(gurgl({ dangerRatings }, detail, DECEMBER_END)).toMatchObject({
+      allClear: 'unread', quietText: 'The avalanche bulletin of the Avalanche Warning Service Tyrol is over, so this is not an all-clear.'
+    });
     expect(gurgl({ dangerRatings: [rating('no_rating')] }, detail).section).toContain('its bulletin says "no rating".**');
   });
 

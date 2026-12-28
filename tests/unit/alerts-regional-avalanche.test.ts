@@ -39,6 +39,7 @@ import {
   CANAZEI,
   DECEMBER,
   DECEMBER_END,
+  DECEMBER_START,
   GRAZ_HIGHLANDS,
   HOUR,
   LECH,
@@ -90,6 +91,17 @@ const STATES: Record<string, State> = {
   'three levels in spring': { read: tyrol(recordedCaaml('tyrolApril')), now: APRIL, headline: RATED },
   'a level, over for an hour': { read: tyrol(), now: DECEMBER_END + HOUR, headline: RATED },
   'none for this region': { point: GRAZ_HIGHLANDS, read: giving({ 'AT-06': recordedCaaml('styria') }), headline: PLAIN },
+  'none for this region, over for an hour': {
+    point: GRAZ_HIGHLANDS, read: giving({ 'AT-06': recordedCaaml('styria') }), now: DECEMBER_END + HOUR,
+    headline: without('The avalanche bulletin of the Avalanche Warning Service Styria is over')
+  },
+  'none for this region, not begun': {
+    point: GRAZ_HIGHLANDS, read: giving({ 'AT-06': recordedCaaml('styria') }), now: DECEMBER_START - HOUR,
+    headline: without('The avalanche bulletin of the Avalanche Warning Service Styria is not valid yet')
+  },
+  'no snow, over for an hour': {
+    read: withLevel('no_snow'), now: DECEMBER_END + HOUR, headline: without('The avalanche bulletin of the Avalanche Warning Service Tyrol is over')
+  },
   'over for 13 days': {
     read: tyrol(), now: DECEMBER_END + 13 * DAY, headline: without('The avalanche bulletin of the Avalanche Warning Service Tyrol is over')
   },
