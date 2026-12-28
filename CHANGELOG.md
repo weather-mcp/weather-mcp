@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A measured reading for places in Slovenia, Czechia and Latvia, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of the Slovenian Environment Agency (ARSO), the Czech Hydrometeorological Institute (CHMI) or the Latvian Environment, Geology and Meteorology Centre (LVĢMC): temperature, humidity, wind and precipitation, with the station's distance, elevation and age. The eight places that had this already have the same answers as before.
+  - **Which station.** The nearest one within 25 km that is within 200 m of the elevation of your place. In the mountains and in parts of Latvia there is often none.
+  - **How old.** A Slovenian reading is at most 60 minutes old. CHMI and LVĢMC publish once an hour, so a Czech or Latvian one can be up to 90 minutes old. The answer states the age.
+  - **Wind and rain.** In Latvia the wind is the average of an hour, and the line says so. Some Slovenian stations, two of the three in Koper among them, report wind and rain for half an hour only; they are shown with temperature and humidity alone.
+  - **When there is none.** The answer is as before, and that says nothing about the weather. `get_weather_summary` and `source: "metar"` do not have the section.
+  - **What is sent.** The three services get no coordinate. ARSO and CHMI get the number of one or two stations near your place.
+  - `check_service_status` names the three among the services that it does not check.
+
 ## [1.132.1] - 2026-12-27
 
 ### Fixed

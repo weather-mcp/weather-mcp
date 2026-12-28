@@ -557,7 +557,8 @@ URL. See
 
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
-(SMHI), Switzerland (MeteoSwiss) and Germany (DWD) comes from one request to FMI, or from two to DMI or
+(SMHI), Switzerland (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI) and Latvia
+(LVĢMC) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
 temperatures of all its stations and, when a station with a current one is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
@@ -565,7 +566,10 @@ of all its stations and one each for the station list and the data inventory, wh
 `get_historical_weather` uses too. DWD gets one request for the station list and, when the
 main report has given its elevation, three for the files of one station: temperature with
 humidity, wind, and precipitation. When the newest temperature of that station cannot be
-read or used, the files of a second one follow. The whole section is left out with no message when a
+read or used, the files of a second one follow. ARSO gets one request for the station list and
+CHMI two, for the stations and for what each one measures; then each gets one for the file of one
+station, and one more for a second station in the same case. LVĢMC gets two: the readings of the
+country and the station list. The whole section is left out with no message when a
 request fails, takes too long, or returns an answer that is too large or not usable. One
 exception: when SMHI's wind, direction, humidity or precipitation fails, or DWD's wind or
 precipitation, only that value is missing. A request ends after 5 seconds, one for the two MeteoSwiss lists after 6, and
@@ -575,11 +579,17 @@ seconds after the main report. The first request starts beside the main report. 
 request to GeoSphere Austria that is still on its way when the section is left out goes
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
-within 25 km has a temperature at most 60 minutes old (90 in Sweden and Germany), when none of them stands within
+within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia and Latvia), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
 error is the same as before and no reading is shown.
+
+Two of the sources have gaps of their own. ARSO rewrites its station list in place, so for some minutes at a
+time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of the 102 it is refused as not
+usable. With 80 to 99 it is used and kept for 10 minutes, so for that time a station farther away can stand in for the
+nearest one; the answer names the station and its distance. The Latvian portal answers with status 404
+while it loads new readings, for a minute or two. Ask again a few minutes later.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
 hours, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
@@ -591,7 +601,10 @@ answer that is not usable, is logged once to stderr with the status and the erro
 `MeteoSwiss request failed` (the two lists), or `Swedish station temperatures request
 failed` and the same line for `winds`, `wind directions`, `humidities` and
 `precipitation`, or `German station list request failed` and the same line for
-`temperatures`, `winds` and `precipitation`. Any other failure in the section is logged once
+`temperatures`, `winds` and `precipitation`, `Slovenian station list request failed`,
+`Slovenian station readings request failed`, `Czech station list request failed`, `Czech station
+quantities request failed`, `Czech station readings request failed`, `Latvian station list request
+failed` or `Latvian station readings request failed`. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
 omitted: wait expired`. None of these lines carries a coordinate, station name or URL.
@@ -1678,7 +1691,7 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
 answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
-Sweden, Switzerland and Germany has a limit as well, with the same result, except that an oversize answer
+Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia has a limit as well, with the same result, except that an oversize answer
 of SMHI for wind, direction, humidity or precipitation, or of DWD for wind or precipitation, leaves out
 only that value. The
 MET Malaysia district forecast section does the same

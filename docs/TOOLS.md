@@ -581,8 +581,8 @@ report does not change. See
 [Canadian station readings section](#canadian-station-readings-section).
 
 **Measured station reading in Finland, Denmark, Greenland, the Faroe Islands,
-Austria, Sweden, Switzerland and Germany (automatic, on the Open-Meteo source only).** Near a station of the
-national weather service, the answer ends with a `## Measured nearby (…)` section:
+Austria, Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia (automatic, on the Open-Meteo source
+only).** Near a station of the national weather service, the answer ends with a `## Measured nearby (…)` section:
 the temperature, humidity, wind and precipitation from one station within 25 km and
 within 200 m of your point's elevation, with its distance, elevation and age. There
 is no parameter, and the main report does not change. See
@@ -645,7 +645,7 @@ What's the weather right now in Tokyo?
   an Environment and Climate Change Canada station in Canada (automatic)
 - The [measured station reading](#measured-station-readings-in-europe-and-greenland)
   near a national station in Finland, Denmark, Greenland, the Faroe Islands,
-  Austria, Sweden, Switzerland and Germany (automatic)
+  Austria, Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -3784,11 +3784,13 @@ no-station answer. For example:
 
 ## Measured station readings in Europe and Greenland
 
-In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland and
-Germany, `get_current_conditions` ends with the latest reading of one station of the national
+In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland,
+Germany, Slovenia, Czechia and Latvia, `get_current_conditions` ends with the latest reading of one station of the national
 weather service: the Finnish Meteorological Institute (FMI), the Danish Meteorological
 Institute (DMI, also for Greenland and the Faroe Islands), GeoSphere Austria, SMHI
-(Sweden), MeteoSwiss or the Deutscher Wetterdienst (DWD). The section needs no parameter and no key. It follows the
+(Sweden), MeteoSwiss, the Deutscher Wetterdienst (DWD), the Slovenian Environment
+Agency (ARSO), the Czech Hydrometeorological Institute (CHMI) or the Latvian
+Environment, Geology and Meteorology Centre (LVĢMC). The section needs no parameter and no key. It follows the
 default Open-Meteo report only. With `source="metar"` or `source="noaa"` there is no
 section and no request. For example, for Heiligenblut in Austria with
 `units="metric"`:
@@ -3821,7 +3823,9 @@ section and no request. For example, for Heiligenblut in Austria with
   MeteoSwiss owns. SMHI's lists give an elevation of 0 for a station whose elevation is
   not known. Such a station is not used. In Germany, only stations on DWD's list that
   still report, and only the nearest two that pass the rules for distance and elevation:
-  the second one is used when the first has no usable reading.
+  the second one is used when the first has no usable reading. The same holds in
+  Slovenia and Czechia. Some of the Czech stations belong to partners of CHMI, and the
+  section says so.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
   likely a broken sensor. The next station that passes every rule takes its place, or
@@ -3829,20 +3833,24 @@ section and no request. For example, for Heiligenblut in Austria with
   winter valley the true temperature can be far below the model's.
 - **Age.** Most stations report every 10 minutes, a few only once an hour. A reading
   more than 60 minutes old is not shown. SMHI publishes the reading of each full hour
-  about 40 minutes later, and DWD writes its files every half hour, so in Sweden and
-  Germany the limit is 90 minutes. The newest report of a
+  about 40 minutes later, DWD writes its files every half hour, and CHMI and LVĢMC
+  publish once an hour, so in Sweden, Germany, Czechia and Latvia the limit is 90
+  minutes. The newest report of a
   station decides: when it has no usable temperature, an older one does not take its
   place. The server keeps each answer for 10 minutes, and works out the age again on
   every call.
 - **Wind** is a 10-minute average, and an average that rounds to 0 reads `calm`. The
-  gust is shown only when it is above the average. In Sweden and Germany no gust is
-  shown.
+  gust is shown only when it is above the average. In Sweden, Germany and Latvia no
+  gust is shown. In Latvia the average is of an hour, and the line says `(1-hour
+  average)`. Some Slovenian stations (17 of 102 in December 2026, Bovec, Celje and
+  Portorož among them) give wind and precipitation for half an hour only. They have
+  neither line, but their temperature and humidity are shown.
 - **Precipitation** has its period in the label, with the time at which the period
-  ended. In Austria, Switzerland and Germany it is 10 minutes, and that time is the time of the
-  reading. In the other five places it is a full hour, for example
+  ended. In Austria, Switzerland, Germany, Slovenia and Czechia it is 10 minutes, and
+  that time is the time of the reading. In the other six places it is a full hour, for example
   `Precipitation, hour to 06:00`, and that time can be earlier than the time of the
   temperature. An hour that ended more than 60
-  minutes ago (90 in Sweden) is not shown. A missing line does not mean that it was dry, and
+  minutes ago (90 in Sweden and Latvia) is not shown. A missing line does not mean that it was dry, and
   `0.0 mm` does not mean that no rain or snow falls at your point. When the amount is
   0, the note below the lines says so. DWD also says whether its sensor detected
   precipitation. When it did and the amount prints as 0, the line says that instead, for example
@@ -3851,36 +3859,42 @@ section and no request. For example, for Heiligenblut in Austria with
 - **Raw values.** DMI, GeoSphere Austria and MeteoSwiss say that these values are not
   checked, and the section says so too. From SMHI only values with its mark for checked
   and approved are used. DWD has not finished its quality check of these values, and the
-  section says that. A value outside a plausible range is left out. When
+  section says that. CHMI's check is not complete either, and LVĢMC's values had only a
+  basic check; the section says both. Czech values that CHMI marks as suspect, poor or
+  estimated are not used. A value outside a plausible range is left out. When
   a station's newest temperature is outside it, the station is not used.
 - **What is not shown.** Pressure, dew point, visibility and snow depth. That says
   nothing about snow on the ground.
 - **Units.** As in the Canadian section: your own unit first, with the other one in
   brackets for temperature, distance and elevation. Times are local to the place.
 - **What is sent.** FMI and DMI get a box of about 26 km around the coordinates,
-  rounded to 2 decimal places. GeoSphere Austria, SMHI and MeteoSwiss get no
+  rounded to 2 decimal places. GeoSphere Austria, SMHI, MeteoSwiss and LVĢMC get no
   coordinate: the server asks for all stations of the country at once. The requests are
   made only for points inside boxes drawn around these places, and never for a place
   whose known country is another one. For raw coordinates, the server looks the country
-  up with Nominatim, and only when a station has a reading to show. DWD gets no
-  coordinate either, but its readings come in one file for each station, so it gets the
-  number of one or two stations near the place. Where two boxes
+  up with Nominatim, and only when a station has a reading to show. DWD, ARSO and CHMI
+  get no coordinate either, but their readings come in files for one station, so they get
+  the number of one or two stations near the place. Where two boxes
   overlap, it looks the country up first and then asks only the service of that country.
-  Malmö, inside the boxes around Denmark and Sweden, and Munich, inside those around
-  Austria and Germany, are examples.
+  Malmö, inside the boxes around Denmark and Sweden, Munich, inside those around
+  Austria and Germany, Prague, inside those around Germany and Czechia, and Riga, inside
+  those around Sweden and Latvia, are examples.
 - **When it is absent.** The section is left out with no message when no station
   passes the rules above, when the main report has no elevation, when a request or
   the country lookup fails, or when the section is not ready 6 seconds after the main
   report. There is no retry. GeoSphere Austria is slow at times: an answer that comes
   later, up to 30 seconds after its request, is kept for the next call, so ask again
-  after half a minute. A missing section says nothing about the weather. When the main
+  after half a minute. ARSO's station list and LVĢMC's readings are at times incomplete
+  or missing for some minutes while they are written. A missing section says nothing about the weather. When the main
   report itself fails, the error answer carries no section. See
   [Error handling](ERROR_HANDLING.md).
 - **Not in `get_weather_summary`.** The summary's current-conditions section does
   not include it.
-- **Licence.** All six services publish the data under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the
-  section is the credit.
+- **Licence.** The last line of the section is the credit. ARSO publishes under
+  [its own terms](https://meteo.arso.gov.si/met/sl/about/), which ask for the words `Vir: Agencija
+  Republike Slovenije za okolje`. LVĢMC's data is under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), and that of the other
+  seven services under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Life-threatening alert banner
 

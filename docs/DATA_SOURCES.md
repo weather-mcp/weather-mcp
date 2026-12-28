@@ -38,6 +38,9 @@ Every public source that the server reads, what it provides and where. All free,
 | [Danish Meteorological Institute open data](https://www.dmi.dk/frie-data) | The same section, from DMI's `metObs` observations (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Denmark, Greenland, Faroe Islands |
 | [GeoSphere Austria data hub](https://data.hub.geosphere.at/) | The same section, from the 10-minute station data `tawes-v1-10min` (raw values) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Austria |
 | [Deutscher Wetterdienst open data](https://opendata.dwd.de/climate_environment/CDC/) | The same section, from the 10-minute station values of DWD's Climate Data Center (quality check not complete) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Germany |
+| [Slovenian Environment Agency (ARSO)](https://meteo.arso.gov.si/) | The same section, from the latest values of ARSO's automatic stations. No coordinate is sent, only the number of one or two stations — ARSO's own terms; credit: `Vir: Agencija Republike Slovenije za okolje` | Slovenia |
+| [Czech Hydrometeorological Institute open data](https://opendata.chmi.cz/) | The same section, from the 10-minute station values (quality check not complete; some stations belong to partners). No coordinate is sent, only the number of one or two stations — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Czechia |
+| Latvian Environment, Geology and Meteorology Centre (LVĢMC) via [data.gov.lv](https://data.gov.lv/) | The same section, from the hourly station values (basic check only; the wind is the average of an hour). The server asks for the whole country and sends no coordinate — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Latvia |
 
 ## Official warnings
 
