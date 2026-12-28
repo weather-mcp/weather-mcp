@@ -152,14 +152,15 @@ function rowOf(stationId: string, samples: readonly Sample[]): LvgmcRow | undefi
 
 /**
  * One row for each station with a usable newest temperature. Throws a fixed error when the body is not the
- * table, or no record has a station number and a time.
+ * table, or no record has a station number, a time, a quantity and a value (`null` is one).
  */
 export function parseLvgmcReadings(body: unknown): LvgmcRow[] {
   const byStation = new Map<string, Sample[]>();
   for (const record of recordsOf(body, READINGS_TABLE, LVGMC_READINGS_UNUSABLE_MESSAGE)) {
     const { STATION_ID: stationId, ABBREVIATION: quantity, VALUE: value } = record;
     const atMs = stampMs(record.DATETIME);
-    if (!isStationId(stationId) || atMs === undefined) continue;
+    // A `null` value stays: it decides the newest time. A missing one is another table.
+    if (!isStationId(stationId) || atMs === undefined || typeof quantity !== 'string' || value === undefined) continue;
     const samples = byStation.get(stationId);
     if (samples === undefined) byStation.set(stationId, [{ quantity, atMs, value }]);
     else samples.push({ quantity, atMs, value });

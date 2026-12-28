@@ -317,6 +317,16 @@ describe('LvgmcObservationsService', () => {
     expect(await service.getReadingsNear()).toHaveLength(27);
   });
 
+  it.each([
+    ['quantity', (row: Row): Row => ({ ...row, ABBREVIATION: undefined })],
+    ['value', (row: Row): Row => ({ ...row, VALUE: undefined })]
+  ])('refuses readings that all have no %s, and asks again', async (_name, without) => {
+    const service = new LvgmcObservationsService();
+    mockGet.mockImplementationOnce(async () => ({ status: 200, data: records('readings', (rows) => rows.map(without)) }));
+    await expect(service.getRows()).rejects.toThrow('Latvian station readings returned an unusable response');
+    expect(await service.getRows()).toHaveLength(27);
+  });
+
   it('tests the dates when the list arrives, not at each call', async () => {
     const service = new LvgmcObservationsService();
     mockGet.mockImplementation(async () => ({ status: 200, data: station(RIGA_ID, { END_DATE: '2026-12-28T02:00:00' }) }));
