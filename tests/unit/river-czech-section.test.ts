@@ -549,7 +549,7 @@ describe('one Czech file that hangs or comes late', () => {
     numbers.includes(id.slice(8)) ? never() : after(200, () => fileOf(id));
 
   it('the two limits are the ones of the design', () => {
-    expect([CHMI_RIVER_FIRST_ROUND_MS, CHMI_RIVER_FILES_RESERVE_MS]).toEqual([2_500, 250]);
+    expect([CHMI_RIVER_FIRST_ROUND_MS, CHMI_RIVER_FILES_RESERVE_MS]).toEqual([2_500, 50]);
   });
 
   it.each([0, 900, 2_000, 3_000])('the list after %i ms: three rivers, the hanging one from the next station on it', async listMs => {
@@ -558,10 +558,29 @@ describe('one Czech file that hangs or comes late', () => {
     expect(rivers.asked()).toEqual([...RECORDED, '200900']);
   });
 
-  it('the list after 4,000 ms: the two rivers in hand at 5,750 ms, and the replacement is still asked for', async () => {
+  it('the list after 4,000 ms: the two rivers in hand at 5,950 ms, and the replacement is still asked for', async () => {
     const rivers = fakeRivers(hanging('200700', '200900'), () => after(4_000, () => LIST));
-    await expectAt(5_750, rivers, VLTAVA_MISSING);
+    await expectAt(5_950, rivers, VLTAVA_MISSING);
     expect(rivers.asked()).toEqual([...RECORDED, '200900']);
+  });
+
+  it('one first file is dead and its replacement comes at 5,800 ms: three rivers', async () => {
+    const rivers = fakeRivers(
+      id => after(2_400, () => (id === riverId('200700') ? deadFile(id) : fileOf(id))),
+      () => after(1_000, () => LIST)
+    );
+    await expectAt(5_800, rivers, VLTAVA_REPLACED);
+  });
+
+  it('one first file comes at 5,900 ms: three rivers, and no other station is asked', async () => {
+    const rivers = fakeRivers(id => after(id === riverId('200700') ? 1_900 : 200, () => fileOf(id)), () => after(4_000, () => LIST));
+    await expectAt(5_900, rivers, ALL_FIRST);
+    expect(rivers.asked()).toEqual(RECORDED);
+  });
+
+  it('two first files come at 5,800 ms, the third and its replacement hang: the two rivers at 5,950 ms', async () => {
+    const rivers = fakeRivers(id => (RECORDED.includes(id.slice(8)) && id !== riverId('200700') ? after(1_800, () => fileOf(id)) : never()), () => after(4_000, () => LIST));
+    await expectAt(5_950, rivers, VLTAVA_MISSING);
   });
 
   it('no other station on its river and no other river in reach: the rest at 2,500 ms', async () => {
@@ -571,9 +590,9 @@ describe('one Czech file that hangs or comes late', () => {
     expect(rivers.getReadings).toHaveBeenCalledTimes(2);
   });
 
-  it('the file of the second round hangs too: the rivers of the first at 5,750 ms', async () => {
+  it('the file of the second round hangs too: the rivers of the first at 5,950 ms', async () => {
     const rivers = fakeRivers(hanging('200700', '200900'));
-    await expectAt(5_750, rivers, VLTAVA_MISSING);
+    await expectAt(5_950, rivers, VLTAVA_MISSING);
     expect(rivers.getReadings).toHaveBeenCalledTimes(4);
   });
 
@@ -589,7 +608,7 @@ describe('one Czech file that hangs or comes late', () => {
     expect(rivers.asked()).toEqual(RECORDED);
   });
 
-  it('the first files come after 5,750 ms: they are still shown', async () => {
+  it('the first files all come at 5,900 ms: they are still shown', async () => {
     const rivers = fakeRivers(id => after(1_900, () => fileOf(id)), () => after(4_000, () => LIST));
     await expectAt(5_900, rivers, ALL_FIRST);
     expect(rivers.asked()).toEqual(RECORDED);
@@ -601,7 +620,7 @@ describe('one Czech file that hangs or comes late', () => {
     expect(rivers.getReadings.mock.calls.length).toBeGreaterThan(3);
   });
 
-  it('first files with nothing to show, and replacements that come after 5,750 ms: they are waited for', async () => {
+  it('first files with nothing to show, and replacements that come at 5,800 ms: they are waited for', async () => {
     const rivers = fakeRivers(
       id => after(2_400, () => (RECORDED.includes(id.slice(8)) ? deadFile(id) : fileOf(id))),
       () => after(1_000, () => LIST)

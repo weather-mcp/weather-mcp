@@ -2919,7 +2919,7 @@ One answer asks for at most 6 files, or 12 with `detail: "full"`.
 
 **One slow station file** counts as a failed one for this answer when it has not come after 2.5 seconds. When no file
 at all has come or failed by then, the server waits for the ones it asked for and asks for no other. The section stops
-waiting 5.75 seconds after its start and shows the rivers whose files came. Only when none of them has a reading does
+waiting 5.95 seconds after its start and shows the rivers whose files came. Only when none of them has a reading does
 it wait for the full 6 seconds. No request is stopped, so a file that comes later is still kept for the next call.
 
 For a place known to be in another country, no request is made and there is no section.
