@@ -332,6 +332,23 @@ describe('ArsoObservationsService', () => {
     expect(urls().slice(3)).toContain(LIST_URL);
   });
 
+  it('holds a list with less than 100 stations for 10 minutes only, and with 100 for 12 hours', async () => {
+    // At 02:07Z the list had 83 of 102 stations: those of 02:00Z, without the half-hourly ones, Koper among them.
+    const entries = LIST.match(/<metData>.*<\/metData>\n/g) as string[];
+    const of = (count: number): string => `${LIST.slice(0, LIST.indexOf('<metData>'))}${entries.slice(0, count).join('')}</data>`;
+    const service = new ArsoObservationsService();
+    bodies[LIST_URL] = of(99);
+    expect(await service.getStations()).toHaveLength(99);
+    vi.setSystemTime(NOW + 10 * MINUTE - 1);
+    expect(await service.getStations()).toHaveLength(99);
+    bodies[LIST_URL] = of(100);
+    vi.setSystemTime(NOW + 10 * MINUTE + 1);
+    expect(await service.getStations()).toHaveLength(100);
+    vi.setSystemTime(NOW + 12 * 60 * MINUTE);
+    await service.getStations();
+    expect(urls()).toEqual([LIST_URL, LIST_URL]);
+  });
+
   it('Koper has temperature and humidity only', async () => {
     vi.setSystemTime(Date.parse('2026-12-28T00:33:00Z'));
     expect(await near(45.548, 13.73, Promise.resolve(5))).toEqual([

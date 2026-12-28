@@ -5,8 +5,9 @@
  *
  * Posture (G4, G5, G7, G8, G197, G272, G345, G408):
  * - **The national file can be served while it is being rewritten**: well-formed, with a part of its stations (25
- *   of 102 on 2026-12-28). A list with fewer than `ARSO_MIN_STATIONS` is refused, so a part is never kept for
- *   hours, and no reading is ever taken from it.
+ *   of 102 on 2026-12-28). A list with fewer than `ARSO_MIN_STATIONS` is refused. A larger part was seen too: 83,
+ *   without the half-hourly stations. It is a list with true places, so it is used, but a list with fewer than
+ *   `ARSO_WHOLE_LIST_STATIONS` is held for minutes only. No reading is ever taken from the national file.
  * - **Stations report every 10 or every 30 minutes, in the same format.** Mean wind, gust and precipitation are of
  *   the interval, so they are read only when `validStart` to `validEnd` is the 10 minutes before the reading. A
  *   half-hourly station (17 of 102, Koper among them) keeps its temperature and humidity.
@@ -39,8 +40,10 @@ import {
 export const ARSO_LIST_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Largest station file the service accepts, unpacked (11 kB measured). */
 export const ARSO_STATION_MAX_RESPONSE_BYTES = 128 * 1024;
-/** Fewest usable stations of a whole list (project limit; 102 seen, and 25 in a part). */
+/** Fewest usable stations of a list that is used at all (project limit; 102 seen, and 25 in a part). */
 export const ARSO_MIN_STATIONS = 80;
+/** A list with fewer usable stations is not held for hours: some are missing (project limit; 102 seen, and 83 in a part). */
+export const ARSO_WHOLE_LIST_STATIONS = 100;
 /** Most stations a list may hold. */
 export const ARSO_MAX_STATIONS = 1_000;
 /** Most stations whose file is asked for. */

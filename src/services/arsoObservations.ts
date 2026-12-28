@@ -10,12 +10,13 @@
  * and their keys. `src/utils/arsoObservations.ts` parses.
  *
  * **Why the national file is only the list.** ARSO rewrites it in place, and for some minutes it holds a part of the
- * stations. As a reading it would then hide the nearest station; as a list such a part is refused. So the
+ * stations. As a reading it would then hide the nearest station; as a list a small part is refused and a large one
+ * is held for minutes, not hours. So the
  * station is chosen first, and that needs the elevation of the main answer: the list starts beside the main
  * request, the files wait for the elevation. With none, and when the section has stopped waiting, no file is asked
  * for. When the first station gives no reading, the second one is tried, and no third.
  *
- * **Cache.** The parsed list for 12 hours, a parsed file for 10 minutes. No age, distance or choice is stored.
+ * **Cache.** The parsed list for 12 hours, or 10 minutes when stations are missing from it; a parsed file for 10 minutes. No age, distance or choice is stored.
  * Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
  *
  * No coordinate is sent. The station number in a file name shows ARSO roughly which area was asked about. No
@@ -30,6 +31,7 @@ import {
   ARSO_MAX_STATIONS_TRIED,
   ARSO_STATION_MAX_RESPONSE_BYTES,
   ARSO_STATION_UNUSABLE_MESSAGE,
+  ARSO_WHOLE_LIST_STATIONS,
   arsoReading,
   arsoStationParser,
   isArsoStationId,
@@ -87,7 +89,9 @@ export class ArsoObservationsService implements MeasuredReadingsSource {
 
   /** The stations of the country. */
   async getStations(): Promise<StationInfo[]> {
-    return this.stations.pull('getStations', 'arso-stations', CacheConfig.ttl.measuredStations, () =>
+    const ttlFor = (list: StationInfo[]): number =>
+      list.length < ARSO_WHOLE_LIST_STATIONS ? CacheConfig.ttl.measuredReadings : CacheConfig.ttl.measuredStations;
+    return this.stations.pull('getStations', 'arso-stations', ttlFor, () =>
       this.stations.read('getStations', ARSO_LIST_PATH, {})
     );
   }

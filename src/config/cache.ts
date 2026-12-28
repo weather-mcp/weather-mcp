@@ -519,7 +519,8 @@ export const CacheConfig = {
     measuredReadings: 10 * MINUTE,
     // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two) and LVĢMC, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
-    // a retired number is not known. A failure is never written.
+    // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
+    // failure is never written.
     measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.

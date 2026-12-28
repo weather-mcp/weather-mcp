@@ -92,8 +92,13 @@ export interface GarnishJsonReader<T> {
     params: Record<string, unknown>,
     parse?: (body: unknown) => T
   ): Promise<T>;
-  /** Cache read, then one shared pull of `fetch` that writes the parsed value. */
-  pull(operation: string, cacheKey: string, ttlMs: number, fetch: () => Promise<T>): Promise<T>;
+  /**
+   * Cache read, then one shared pull of `fetch` that writes the parsed value.
+   *
+   * `ttlMs` can depend on the value, for a source whose answer can be incomplete and should then be asked for
+   * again soon.
+   */
+  pull(operation: string, cacheKey: string, ttlMs: number | ((value: T) => number), fetch: () => Promise<T>): Promise<T>;
 }
 
 export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): GarnishJsonReader<T> {
@@ -195,7 +200,12 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     return value;
   }
 
-  function pull(operation: string, cacheKey: string, ttlMs: number, fetch: () => Promise<T>): Promise<T> {
+  function pull(
+    operation: string,
+    cacheKey: string,
+    ttlMs: number | ((value: T) => number),
+    fetch: () => Promise<T>
+  ): Promise<T> {
     const cached = CacheConfig.enabled ? config.cache.get(cacheKey) : undefined;
     if (cached !== undefined) {
       return Promise.resolve(cached);
@@ -208,7 +218,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
       async () => {
         const value = await fetch();
         if (CacheConfig.enabled) {
-          config.cache.set(cacheKey, value, ttlMs);
+          config.cache.set(cacheKey, value, typeof ttlMs === 'function' ? ttlMs(value) : ttlMs);
         }
         return value;
       },
