@@ -1,0 +1,253 @@
+/**
+ * The texts on avalanche danger in the Austrian answers of `get_alerts` (`src/services/regionalAvalanche.ts`). Pure: the
+ * one result of `regionalAnswer` and the clock after the last wait go in, and the parts of the answer come out, in the
+ * form of the Norwegian and Swiss ones.
+ *
+ * **Contract, seven states with seven texts:** a level; none for this region while others have one; the bulletin is
+ * over; outside all regions; "no snow" or "no rating" in place of a level; could not be read; Vorarlberg, which is not
+ * read. Each of the last six says that it is not an all-clear. Level 1 is explained as the lowest rating and not as "no
+ * danger". A failure is a stated line and no error result, because the weather answer beside it stands.
+ *
+ * All levels are shown, the highest first, each with its height and its time of day. A bulletin that is over for up to
+ * 48 hours is shown with a line that says so, and "in force" is then not said. Heights are as published, with feet after
+ * the metres where the server's distances are in miles. No word, colour or advice of this server is put to a level.
+ *
+ * Upstream text is one line, behind a label of ours. A list line that could open a block of its own gets a word of
+ * ours in front (`withList`, G203).
+ */
+
+import { defaultUnitPreferences, type DistanceUnit } from '../config/units.js';
+import { RegionalAvalancheError, type RegionalAvalancheFailureReason } from '../services/regionalAvalanche.js';
+import { SectionWaitExpiredError } from '../utils/boundedSection.js';
+import type {
+  AvalancheService,
+  RegionalAnswer,
+  RegionalHeights,
+  RegionalLevel,
+  RegionalProblem
+} from '../utils/regionalAvalanche.js';
+import { heightsText, withList, type AvalancheParts } from './avalancheSection.js';
+import { PERIOD_TEXT, clockLine } from './slfSection.js';
+
+type Detail = 'summary' | 'standard' | 'full';
+type Rated = Extract<RegionalAnswer, { state: 'rated' }>;
+
+const NO_ALL_CLEAR = 'This is not an all-clear.';
+const NOT_GIVEN = 'not given here';
+const ALL_SLOPES = 8;
+
+/** Austria and Italy have the same time. */
+const LOCAL_TIME = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Europe/Vienna',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23'
+});
+
+/** "2026-12-27" and "17:00", in Austria. */
+function localParts(ms: number): { date: string; time: string } {
+  const parts = LOCAL_TIME.formatToParts(ms);
+  const part = (type: string): string => parts.find(one => one.type === type)?.value ?? '';
+  return { date: `${part('year')}-${part('month')}-${part('day')}`, time: `${part('hour')}:${part('minute')}` };
+}
+
+function localTime(ms: number): string {
+  const { date, time } = localParts(ms);
+  return `${date} ${time}`;
+}
+
+const lookAt = ({ link }: AvalancheService): string => `Look at the service's page: ${link}`;
+
+/** `undefined` when the bulletin gives none. */
+function heightsOf(heights: RegionalHeights, distance: DistanceUnit): string | undefined {
+  if (heights === 'none') {
+    return undefined;
+  }
+  if (heights === 'unreadable') {
+    return NOT_GIVEN;
+  }
+  const { from, to } = heights;
+  if (from !== 'treeline' && to !== 'treeline') {
+    return heightsText({ from, to }, distance);
+  }
+  const limit = (word: string, value: number | 'treeline' | undefined): string | undefined =>
+    value === undefined ? undefined
+      : value === 'treeline' ? `${word} the tree line`
+        : heightsText(word === 'above' ? { from: value } : { to: value }, distance);
+  return [limit('above', from), limit('below', to)].filter(Boolean).join(' and ');
+}
+
+/** The heights of a level. One without any says so only when another level of the same time of day is beside it. */
+function levelHeights(level: RegionalLevel, levels: readonly RegionalLevel[], distance: DistanceUnit): string | undefined {
+  const isAlone = !levels.some(other => other !== level && other.period === level.period);
+  const text = heightsOf(level.heights, distance) ?? (isAlone ? undefined : NOT_GIVEN);
+  return text === NOT_GIVEN ? `heights: ${NOT_GIVEN}` : text;
+}
+
+function problemLine({ name, period, levelWord, slopes, heights }: RegionalProblem, distance: DistanceUnit): string {
+  const facing = slopes === undefined ? NOT_GIVEN : slopes.length === ALL_SLOPES ? 'all directions' : slopes.join(', ');
+  return (
+    `${name ?? 'Avalanche problem'}, ${PERIOD_TEXT[period]}${levelWord === undefined ? '' : `, level ${levelWord}`}. ` +
+    `Slopes facing: ${facing}. Heights: ${heightsOf(heights, distance) ?? NOT_GIVEN}.`
+  );
+}
+
+function closingText({ bulletin: { problems }, region: { service } }: Rated, detail: Detail): string {
+  const scale = 'The scale runs from 1 Low to 5 Very high. Level 1 is the lowest rating, not "no danger".';
+  if (detail === 'summary') {
+    return `*${scale} Not all of the bulletin is shown here (only the levels). The whole bulletin: ${service.link}*\n\n`;
+  }
+  const none = problems.items.length + problems.leftOut === 0
+    ? ' No avalanche problem is listed above, which does not mean that there is no danger.'
+    : '';
+  return (
+    `*${scale} Other slopes than those named can be dangerous too. Not all of the bulletin is shown here ` +
+    `(its snowpack, weather and outlook texts are missing).${none} The whole bulletin: ${service.link}*\n\n`
+  );
+}
+
+function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
+  const { region, bulletin, mayBeHigher } = answer;
+  const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment } = bulletin;
+  const where = (heights: string | undefined, period: keyof typeof PERIOD_TEXT): string =>
+    [heights, PERIOD_TEXT[period]].filter(Boolean).join(', ');
+  let output = `**Region:** ${region.name}. The level is for the whole region, not for your exact point or for one slope.\n\n`;
+  output += levels
+    .map(level => `**Danger level: ${level.level} ${level.name}**, ${where(levelHeights(level, levels, distance), level.period)}\n`)
+    .join('');
+  output += words
+    .map(({ word, period, heights }) => `**The bulletin also says "${word}"**, ${where(heightsOf(heights, distance), period)}\n`)
+    .join('');
+  if (mayBeHigher) {
+    output += '*Another level for this place could not be read, so the danger may be higher.*\n';
+  }
+  output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
+  output += clockLine([bulletin], nowMs, lookAt(region.service));
+  if (detail !== 'summary') {
+    output = withList(output, 'Avalanche problems', 'Problem', {
+      items: problems.items.map(problem => problemLine(problem, distance)),
+      leftOut: problems.leftOut
+    });
+    output += highlights === undefined ? '' : `**In short:** ${highlights}\n`;
+    output += comment === undefined ? '' : `**Danger description:** ${comment}\n`;
+    output += publishedMs === undefined ? '' : `**Published:** ${localTime(publishedMs)} local time\n`;
+  }
+  return `${output.trimEnd()}\n\n${closingText(answer, detail)}`;
+}
+
+function topLine({ region, bulletin, mayBeHigher }: Rated, nowMs: number): string {
+  const { levels } = bulletin;
+  const allDay = levels.every(({ period }) => period === 'all_day');
+  const texts = levels.map(level => {
+    // Metres only: the feet stand in the section.
+    const heights = levelHeights(level, levels, 'km');
+    const place = heights === undefined ? '' : heights.endsWith(NOT_GIVEN) ? ` (${heights.replace(':', '')})` : ` ${heights}`;
+    return `${level.level} ${level.name}${place}${allDay ? '' : ` ${PERIOD_TEXT[level.period]}`}`;
+  });
+  const higher = mayBeHigher ? ' (another level could not be read, so the danger may be higher)' : '';
+  const note = clockLine([bulletin], nowMs) === '' ? '' : ' (see the note below)';
+  return `**Avalanche danger (${region.service.area}), ${region.name}:** ${texts.join(', ')}${higher}, valid until ${localTime(bulletin.endMs)} local time${note}. Details below.\n\n`;
+}
+
+/** Never from the text of the error. Without a failed read the file came, and could not be understood for the region. */
+function reasonOf(failure: { error: unknown } | undefined): RegionalAvalancheFailureReason {
+  if (failure === undefined) {
+    return 'unreadable answer';
+  }
+  if (failure.error instanceof RegionalAvalancheError) {
+    return failure.error.reason;
+  }
+  return failure.error instanceof SectionWaitExpiredError ? 'timed out' : 'not available';
+}
+
+function otherSection(answer: Exclude<RegionalAnswer, Rated>, nowMs: number): string {
+  if (answer.state === 'outside') {
+    return (
+      'ℹ️ **This point is outside all regions of the Austrian avalanche warning services, so there is no level for it.** ' +
+      `${NO_ALL_CLEAR} The services: https://www.avalanches.org\n\n`
+    );
+  }
+  const { region } = answer;
+  const { service } = region;
+  const bulletinHere = `${NO_ALL_CLEAR} Bulletin: ${service.link}\n\n`;
+  const withClock = (clock: string): string => (clock === '' ? '' : `${clock}\n`);
+  switch (answer.state) {
+    case 'noLevel': {
+      const clock = clockLine(answer.validities, nowMs, lookAt(service));
+      return (
+        `ℹ️ **The bulletin of the ${service.title}${clock === '' ? ' in force' : ''} has no avalanche danger level for ${region.name}.** ` +
+        `This does not mean that there is no danger. ${bulletinHere}${withClock(clock)}`
+      );
+    }
+    case 'over': {
+      const [of, now] = answer.othersNewer ? [` for ${region.name}`, 'for it now'] : ['', 'now'];
+      return (
+        `ℹ️ **The last avalanche bulletin of the ${service.title}${of} ended on ${localParts(answer.endMs).date}, and none is in force ${now}.** ` +
+        `This does not mean that there is no danger. ${bulletinHere}`
+      );
+    }
+    case 'wordOnly': {
+      const said = [...new Set(answer.bulletin.words.map(({ word }) => `"${word}"`))].join(' and ');
+      return (
+        `ℹ️ **The ${service.title} gives no avalanche danger level for ${region.name}: its bulletin says ${said}.** ` +
+        `${bulletinHere}${withClock(clockLine([answer.bulletin], nowMs, lookAt(service)))}`
+      );
+    }
+    case 'notRead':
+      return (
+        `⚠️ **This place is in ${service.area} (${region.name}). This server does not read ${service.area}'s avalanche bulletin, ` +
+        `so a warning may be in force. ${NO_ALL_CLEAR}** Look here: ${service.link}\n\n`
+      );
+    case 'unread':
+      return (
+        `⚠️ **The avalanche bulletin of the ${service.title} could not be read (${reasonOf(answer.failure)}), so a warning may be in force. ` +
+        `${NO_ALL_CLEAR}** Look here: ${service.link}\n\n`
+      );
+  }
+}
+
+/** The sentence after "No active weather alert", for the two states where nothing failed. */
+function quietTextOf(answer: RegionalAnswer): string | undefined {
+  switch (answer.state) {
+    case 'over':
+      return `The avalanche bulletin of the ${answer.region.service.title} is over, so this is not an all-clear.`;
+    case 'notRead':
+      return `${answer.region.service.area}'s avalanche bulletin is not read here, so this is not an all-clear.`;
+    default:
+      return undefined;
+  }
+}
+
+function headingName(answer: RegionalAnswer): string {
+  if (answer.state === 'outside') {
+    return 'Austria';
+  }
+  const { service } = answer.region;
+  return answer.state === 'notRead' ? service.area : service.title;
+}
+
+const creditLine = ({ credit, link }: AvalancheService): string =>
+  `*Avalanche danger: ${credit}, ${link} (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Not all fields shown; ` +
+  'this server picks the region and takes out the HTML marks. Not an official publication of the service.*\n';
+
+/** The parts of the answer. `distance` decides only on the feet. */
+export function regionalAvalancheParts(
+  answer: RegionalAnswer,
+  detail: Detail,
+  nowMs: number,
+  distance: DistanceUnit = defaultUnitPreferences.distance
+): AvalancheParts {
+  const isRated = answer.state === 'rated';
+  const quietText = quietTextOf(answer);
+  return {
+    topLine: isRated ? topLine(answer, nowMs) : '',
+    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs)}`,
+    footer: answer.credited.map(creditLine).join(''),
+    allClear: answer.allClear,
+    ...(answer.state === 'unread' ? { unreadText: `The avalanche bulletin of the ${answer.region.service.title}` } : {}),
+    ...(quietText === undefined ? {} : { quietText })
+  };
+}

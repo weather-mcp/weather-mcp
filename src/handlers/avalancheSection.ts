@@ -48,6 +48,8 @@ export interface AvalancheParts {
   allClear: 'keep' | 'rated' | 'unread';
   /** Whose bulletin could not be read, for the headline of an empty weather list. Left out, it is NVE's avalanche forecast. */
   unreadText?: string;
+  /** The whole sentence that follows an empty weather list at `unread`, where "could not be read" is not what happened. */
+  quietText?: string;
 }
 
 const HEADING = '## Avalanche danger (NVE)\n\n';
@@ -82,7 +84,7 @@ const lowerFeet = (metres: number): string => NUMBER.format(Math.floor(metres * 
 const upperFeet = (metres: number): string => NUMBER.format(Math.ceil(metres * 100 / 3048) * 100);
 
 /** Metres as published, with feet after them where the server's distances are in miles. */
-function heightsText({ from, to }: ProblemHeights, distance: DistanceUnit): string {
+export function heightsText({ from, to }: ProblemHeights, distance: DistanceUnit): string {
   const feet = (text: string): string => (distance === 'mi' ? ` (about ${text} ft)` : '');
   if (from !== undefined && to !== undefined) {
     return `between ${NUMBER.format(from)} and ${NUMBER.format(to)} m${feet(`${lowerFeet(from)} to ${upperFeet(to)}`)}`;

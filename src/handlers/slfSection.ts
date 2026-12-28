@@ -34,7 +34,7 @@ const FOOTER = `*${SLF_ATTRIBUTION}*\n`;
 const UNREAD_TEXT = "SLF's avalanche bulletin";
 const NO_ALL_CLEAR = `This is not an all-clear. SLF's bulletin: ${SLF_BULLETIN_LINK}`;
 
-const PERIOD_TEXT: Record<SlfPeriod, string> = {
+export const PERIOD_TEXT: Record<SlfPeriod, string> = {
   all_day: 'all day',
   earlier: 'earlier in the day',
   later: 'as the day progresses',
@@ -61,8 +61,8 @@ function swissTime(ms: number): string {
 /** "3 Considerable (3-)". */
 const levelText = ({ level, name, subLevel }: SlfLevel): string => `${level} ${name}${subLevel === undefined ? '' : ` (${subLevel})`}`;
 
-/** The line when none of the validities holds now, because all are over or have not begun; else ''. */
-function clockLine(validities: readonly SlfValidity[], nowMs: number): string {
+/** The line when none of the validities holds now, because all are over or have not begun; else ''. `look`: where to look. */
+export function clockLine(validities: readonly SlfValidity[], nowMs: number, look = "Look at SLF's page."): string {
   const state = validities.some(({ startMs, endMs }) => nowMs >= startMs && nowMs < endMs)
     ? undefined
     : validities.every(({ endMs }) => nowMs >= endMs)
@@ -70,7 +70,7 @@ function clockLine(validities: readonly SlfValidity[], nowMs: number): string {
       : validities.every(({ startMs }) => nowMs < startMs)
         ? 'is not valid yet'
         : 'is not valid now';
-  return state === undefined ? '' : `⚠️ *By this computer's clock this bulletin ${state}. Look at SLF's page.*\n`;
+  return state === undefined ? '' : `⚠️ *By this computer's clock this bulletin ${state}. ${look}*\n`;
 }
 
 function problemLine({ name, period, levelWord, coreZone }: SlfProblemText): string {
