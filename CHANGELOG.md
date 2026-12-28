@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.135.0] - 2026-12-28
+
 ### Added
 
 - **Measured river gauges in Czechia.** For a place in Czechia, `get_river_conditions` now has a section `## Measured River Gauges (Czechia)` below the modelled answer: water level and discharge from the stations of the Czech Hydrometeorological Institute (ČHMÚ). It needs no key and no parameter.
@@ -5428,7 +5430,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...HEAD
+[1.135.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...v1.135.0
 [1.134.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...v1.134.0
 [1.133.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...v1.133.1
 [1.133.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...v1.133.0
