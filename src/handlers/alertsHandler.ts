@@ -184,7 +184,7 @@ import { holdsWarning, landslideParts, type LandslideParts } from './landslideSe
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { capMessageSignature } from '../utils/capActiveFilter.js';
 import { warningIds, withAlertNote, type AlertPart, type WarningContent } from '../utils/unreadParts.js';
-import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList } from '../utils/metAlertsMatch.js';
+import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
@@ -933,6 +933,8 @@ interface PartView {
   refused?: number;
   whole?: boolean;
   printed?: AlertPart['printed'];
+  over?: readonly string[];
+  firstDay?: string;
 }
 
 /**
@@ -954,8 +956,9 @@ const contentsOf = <T extends { identifier: string; sender?: string; sent?: stri
 /** A source that failed, or was not read for another reason. */
 const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
 
-const readPart = (name: string, { shown, contents, asStated, printed, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
-  name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(printed && { printed }), ...(refused > 0 && { refused })
+const readPart = (name: string, { shown, contents, asStated, printed, over = [], firstDay, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(printed && { printed }), ...(over.length > 0 && { over }),
+  ...(firstDay !== undefined && { firstDay }), ...(refused > 0 && { refused })
 });
 
 /**
@@ -1016,6 +1019,12 @@ const floodPart = (read: Promise<Settled<EaFloodList>> | undefined): Promise<Bes
     whole: list.unreadable === 0
   }));
 
+/** The mark of a warning that an answer places away from the point: `nearKm` where that answer has a margin. */
+function awayMark(warning: WarningOutline, { latitude, longitude }: ResolvedLocation, nearKm?: number): { isAway?: true } {
+  const isAway = placeOf(warning, latitude, longitude) === 'elsewhere' && !(nearKm !== undefined && isWithinKm(warning, latitude, longitude, nearKm));
+  return isAway ? { isAway } : {};
+}
+
 /**
  * MET Norway's warnings in force. Beside MeteoAlarm's list (`listed`) only those that it does not have: by the identifier
  * alone, and one without an identifier always stays.
@@ -1027,15 +1036,19 @@ function metAlertsInForce(list: MetAlertsList, listed: readonly MeteoAlarmWarnin
 
 /**
  * `listed`: MeteoAlarm's warnings, in the answer that has them. That answer prints a warning in another form than one made
- * without them (a block or a line, a line or only a count), so its words never stand for those of the other.
+ * without them (a block or a line, a line or only a count), so its words never stand for those of the other. It alone has
+ * the margin `nearKm`; the other one has a warning beside the point in a line on those elsewhere.
  */
-function metAlertsPartView(list: MetAlertsList, listed?: readonly MeteoAlarmWarning[]): PartView {
+function metAlertsPartView(list: MetAlertsList, resolved: ResolvedLocation, listed?: readonly MeteoAlarmWarning[], nearKm?: number): PartView {
   const idsOf = (entries: readonly MetAlertsEntry[]): string[] => warningIds(entries, ({ id }) => id);
   const printed = metAlertsInForce(list, listed);
   const ids = idsOf(printed);
   return {
     shown: idsOf(metAlertsInForce(list)),
-    printed: printed.map((entry, index) => ({ id: ids[index], words: JSON.stringify([listed !== undefined, entry]) })),
+    printed: printed.map((entry, index) => ({
+      id: ids[index], words: JSON.stringify([listed !== undefined, entry]), endsMs: capInstantMs(entry.expires), ...awayMark(entry, resolved, nearKm)
+    })),
+    over: list.entries.flatMap(({ id, state }) => (state === 'inForce' ? [] : id ?? [])),
     whole: !list.trimmed
   };
 }
@@ -1047,6 +1060,7 @@ async function avalanchePart(read: Promise<Settled<AvalancheForecast>> | undefin
     return {
       shown: days.flatMap(day => (day.state === 'none' || day.state === 'unreadable' ? [] : `avalanche ${day.date}`)),
       printed: days.flatMap(day => (day.state === 'unreadable' ? [] : { id: day.date, words: JSON.stringify(day) })),
+      firstDay: days[0]?.date,
       whole: days.every(day => day.state !== 'unreadable')
     };
   });
@@ -1073,7 +1087,8 @@ function nveEndMs({ allExpires }: LandslideWarning): number | undefined {
 /** NVE's landslide or flood warnings. A message that could not be read is one more to ask for. */
 const nvePart = (
   hazard: NveHazard,
-  read: Promise<Settled<LandslideList>> | undefined
+  read: Promise<Settled<LandslideList>> | undefined,
+  resolved: ResolvedLocation
 ): Promise<BesidePart | undefined> =>
   besidePart(`nve-${hazard}`, read, list => {
     const current = currentLandslides(list.warnings, Date.now());
@@ -1081,9 +1096,12 @@ const nvePart = (
     return {
       shown: warningIds(current, ({ identifier }) => identifier),
       printed: [
-        ...current.map(warning => ({ id: warning.identifier, words: JSON.stringify(warning), endsMs: nveEndMs(warning) })),
+        ...current.map(warning => ({
+          id: warning.identifier, words: JSON.stringify(warning), endsMs: nveEndMs(warning), ...awayMark(warning, resolved, NEAR_OUTLINE_KM)
+        })),
         ...list.unread.map(({ title }, index) => ({ id: unreadIds[index], title: singleLineText(title) }))
       ],
+      over: list.notCounted.flatMap(({ identifier }) => identifier ?? []),
       missing: list.unread.length > 0 ? 1 : 0
     };
   });
@@ -1766,8 +1784,8 @@ async function handleMeteoAlarmAlerts(
             renderNveOnly(resolved, countryName, active_only, nve, reason),
             [unreadPart('meteoalarm')],
             [
-              besidePart('metalerts', metNorway, list => metAlertsPartView(list)), avalanchePart(pendingAvalanche),
-              nvePart('landslide', pendingLandslides), nvePart('flood', pendingNveFloods)
+              besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved)), avalanchePart(pendingAvalanche),
+              nvePart('landslide', pendingLandslides, resolved), nvePart('flood', pendingNveFloods, resolved)
             ],
             startedAt
           );
@@ -1786,8 +1804,8 @@ async function handleMeteoAlarmAlerts(
         });
         return noteParts(
           answer,
-          [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(list))],
-          [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides), nvePart('flood', pendingNveFloods)],
+          [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(list, resolved))],
+          [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), nvePart('flood', pendingNveFloods, resolved)],
           startedAt
         );
       }
@@ -1817,8 +1835,8 @@ async function handleMeteoAlarmAlerts(
       });
       return noteParts(
         answer,
-        [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(outcome.value))],
-        [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides)],
+        [unreadPart('meteoalarm'), readPart('metalerts', metAlertsPartView(outcome.value, resolved))],
+        [avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved)],
         startedAt
       );
     }
@@ -2042,7 +2060,11 @@ async function handleMeteoAlarmAlerts(
           JSON.stringify([meteoAlarmCopySignature(warning), warning.headline, warning.description]),
           ({ rings, outlineComplete, instruction, urgency, certainty, senderName }) =>
             [rings, outlineComplete, instruction, urgency, certainty, senderName]
-        ),
+        ).map((content, index) => ({ ...content, ...awayMark(listed[index], resolved, nearKm) })),
+        over: [
+          ...(warnings.ended ?? []),
+          ...warnings.filter(isMeteoAlarmNonWarning).flatMap(({ identifier, references }) => [identifier, ...references])
+        ],
         ...warnings.askAgain,
         whole: allRead
       }),
@@ -2050,8 +2072,8 @@ async function handleMeteoAlarmAlerts(
       ...(floodService ? [readPart('nve-flood', { shown: [], whole: allRead })] : [])
     ],
     [
-      floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, listed)),
-      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides), slfPart(pendingSlf)
+      floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved, listed, nearKm)),
+      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), slfPart(pendingSlf)
     ],
     startedAt
   );
@@ -2188,7 +2210,7 @@ async function handleMetAlerts(
     around: `around ${place.name}`,
     avalanche: await avalancheAnswer(pendingAvalanche, detail)
   });
-  return noteParts(answer, [readPart('metalerts', metAlertsPartView(list))], [avalanchePart(pendingAvalanche)], startedAt);
+  return noteParts(answer, [readPart('metalerts', metAlertsPartView(list, resolved))], [avalanchePart(pendingAvalanche)], startedAt);
 }
 
 /**

@@ -25,6 +25,8 @@ export interface WarningContent {
    * sender. Read only when another answer than that of v1.127.0 would be shown (`nextChoice`).
    */
   alsoShown?: unknown;
+  /** The answer places it away from the point. Read by `withLostWarning` alone, as in `AlertPart.printed`. */
+  isAway?: true;
 }
 
 export interface AlertPart {
@@ -55,12 +57,16 @@ export interface AlertPart {
   isAddition?: true;
   /** What it shows is a level, not a warning (NVE's avalanche danger). `withLostWarning` can leave it out for a warning. */
   isLevel?: true;
+  /** For a level: the first day that was asked for, also when that day could not be read. */
+  firstDay?: string;
+  /** The messages that the source itself says are over: cancelled, green or a test. Read by `withLostWarning` alone. */
+  over?: readonly string[];
   /**
    * For a source without `contents`, what the answer prints of it: each warning with its words (that can be fewer than
    * `shown` has) and its certain end, and each message that it names but could not read, with no words. For a level, each
    * day that was read, with what it says, also when that is no rating. Read by `withLostWarning` alone.
    */
-  printed?: ReadonlyArray<{ id: string; words?: string; title?: string; endsMs?: number }>;
+  printed?: ReadonlyArray<{ id: string; words?: string; title?: string; endsMs?: number; isAway?: true }>;
 }
 
 export interface AlertNote {
@@ -280,10 +286,14 @@ const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({
   note: note && { ...note, parts: note.parts.filter(part => !part.isLevel) }, lookupFailed
 });
 
-/** `answer`, where each source without `contents` has in `shown` only the warnings that it prints and that have not ended. */
-function withPrintedInForce({ note, lookupFailed }: NotedAnswer, nowMs: number): NotedAnswer {
-  const parts = (note?.parts ?? []).map(part => part.printed === undefined ? part : {
-    ...part, shown: part.printed.flatMap(({ id, words, endsMs = Infinity }) => (words !== undefined && endsMs > nowMs ? id : []))
+/** `answer` with only those warnings for which a level may go: not those that it places away from the point, and of a source without `contents` only what it prints and has not ended. */
+function withReasons({ note, lookupFailed }: NotedAnswer, nowMs: number): NotedAnswer {
+  const parts = (note?.parts ?? []).map(part => part.printed !== undefined ? {
+    ...part, shown: part.printed.flatMap(({ id, words, isAway, endsMs = Infinity }) => (words !== undefined && !isAway && endsMs > nowMs ? id : []))
+  } : {
+    ...part,
+    shown: part.shown.filter((_, index) => !part.contents?.[index]?.isAway),
+    contents: part.contents?.filter(({ isAway }) => !isAway)
   });
   return { note: { parts }, lookupFailed };
 }
@@ -303,20 +313,34 @@ function holdsAllPrinted(answer: NotedAnswer, other: NotedAnswer): boolean {
   });
 }
 
-/** `answer` without the warnings that one of the `later` tries showed to be over: it read the whole source, and has them no more. */
+/**
+ * `answer` without the warnings that one of the `later` tries showed to be over: it has them no more, and read the whole
+ * source, or a message in one of its lists says so.
+ */
 function withoutRetired({ note, lookupFailed }: NotedAnswer, later: readonly NotedAnswer[]): NotedAnswer {
   const parts = (note?.parts ?? []).map(part => {
-    const wholeReads = later.map(({ note: { parts: read = [] } = {} }) => read)
-      .filter(read => read.some(({ name, whole }) => whole && name === part.name))
-      .map(read => heldBy(read, part.name));
-    const stays = part.shown.map((id, index) => wholeReads.every(isHeld => isHeld(id, part.contents?.[index])));
+    const reads = later.map(({ note: { parts: read = [] } = {} }) => ({
+      isHeld: heldBy(read, part.name),
+      isWhole: read.some(({ name, whole }) => whole && name === part.name),
+      over: new Set(read.flatMap(({ over = [] }) => over))
+    }));
+    const stays = part.shown.map((id, index) =>
+      reads.every(({ isHeld, isWhole, over }) => (!isWhole && !over.has(id)) || isHeld(id, part.contents?.[index])));
     return { ...part, shown: part.shown.filter((_, index) => stays[index]), contents: part.contents?.filter((_, index) => stays[index]) };
   });
   return { note: { parts }, lookupFailed };
 }
 
-/** Whether `answer` gives, for one day, another level than the newest of the `later` tries that read that day. */
+/**
+ * Whether `answer` gives, for one day, another level than the newest of the `later` tries that read that day, or has the
+ * levels of days that began earlier than those that a later try read: over midnight its "today" is over.
+ */
 function hasOlderLevel(answer: NotedAnswer, later: readonly NotedAnswer[]): boolean {
+  const firstDays = ({ note }: NotedAnswer): string[] =>
+    (note?.parts ?? []).flatMap(({ isLevel, firstDay, printed = [] }) => (isLevel && firstDay !== undefined && printed.length > 0 ? firstDay : []));
+  if (firstDays(answer).some(own => later.flatMap(firstDays).some(day => day > own))) {
+    return true;
+  }
   const daysOf = ({ note }: NotedAnswer): Array<[day: string, words: string | undefined]> =>
     (note?.parts ?? []).flatMap(part => (part.isLevel ? part.printed ?? [] : [])).map(({ id, words }) => [id, words]);
   const newest = new Map(later.flatMap(daysOf));
@@ -326,7 +350,8 @@ function hasOlderLevel(answer: NotedAnswer, later: readonly NotedAnswer[]): bool
 /**
  * The answer to show, from all `tries` of one call and the one that `nextChoice` chose. Another try replaces it only when
  * it has every warning of it that has not certainly ended, and every message that it names, in the same words, and one
- * more warning that can still be in force. So a level can be lost here, and never a warning that the chosen one shows.
+ * more warning that can still be in force and that it does not place away from the point. So a level can be lost here,
+ * for a warning that matters at the point, and never a warning that the chosen one shows, near or far.
  * The answer then says that the level could not be read: an older level never stands for a newer one that differs. A
  * warning that a try after it showed to be over is not one more. Each is judged alone, so a live one beside it still is.
  *
@@ -341,7 +366,7 @@ export function withLostWarning<T extends NotedAnswer>(chosen: T, tries: readonl
       return best;
     }
     const [warnings, others] = [withoutLevels(best), withoutLevels(other)];
-    return onlyIn(withoutRetired(withPrintedInForce(others, nowMs), later), warnings, nowMs).open &&
+    return onlyIn(withoutRetired(withReasons(others, nowMs), later), warnings, nowMs).open &&
       holdsAllInForce(others, warnings, nowMs) && holdsAllPrinted(others, warnings) ? other : best;
   }, chosen);
 }

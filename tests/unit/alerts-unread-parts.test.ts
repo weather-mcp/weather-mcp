@@ -308,6 +308,62 @@ describe('which warnings are noted, by source', () => {
       ]);
     });
 
+    describe('what is away from the point, what is over, and the first day of the level', () => {
+      /** A square, 1 degree high, whose south edge is at `south`. The point is at 60.39° N, 5.32° E. */
+      const drawn = (south: number) =>
+        ({ rings: [[[south, 5], [south, 6], [south + 1, 6], [south + 1, 5], [south, 5]]] as Array<Array<[number, number]>>, outlineComplete: true });
+      const PLACES = { over: drawn(60), near: drawn(60.42), far: drawn(63), unknown: { rings: [], outlineComplete: false }, partly: { ...drawn(63), outlineComplete: false } };
+      const names = Object.keys(PLACES) as Array<keyof typeof PLACES>;
+      const awayIn = (part: AlertPart | undefined): string[] =>
+        (part?.printed ?? part?.contents ?? []).flatMap(({ isAway }, index) => (isAway ? part?.shown[index] ?? [] : []));
+
+      it('MeteoAlarm and MET Norway, beside each other', async () => {
+        const answer = await ask(...BERGEN, norway({
+          meteoAlarm: ok(warningList(names.map(name => ({ ...madeWarning({ identifier: `ma ${name}` }), ...PLACES[name] })))),
+          metAlerts: metList(...names.map(name => ({ ...met(`met ${name}`), ...PLACES[name] })))
+        }));
+        expect(awayIn(partOf(answer, 'meteoalarm'))).toEqual(['ma far']);
+        expect(awayIn(partOf(answer, 'metalerts'))).toEqual(['met far']);
+      });
+
+      it("MET Norway without MeteoAlarm's list: that answer places also the one beside the point elsewhere", async () => {
+        const answer = await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, metAlerts: metList(...names.map(name => ({ ...met(name), ...PLACES[name] }))) }));
+        expect(awayIn(partOf(answer, 'metalerts'))).toEqual(['near', 'far']);
+      });
+
+      it('NVE, in both lists', async () => {
+        const list = ok({ ...NVE_LIST, warnings: names.map((name, nth) => ({ ...nveWarning(nth), ...PLACES[name] })) });
+        const answer = await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, landslides: list, nveFloods: list }));
+        expect(awayIn(partOf(answer, 'nve-landslide'))).toEqual([nveWarning(2).identifier]);
+        expect(awayIn(partOf(answer, 'nve-flood'))).toEqual([nveWarning(2).identifier]);
+      });
+
+      it('the end of a warning of MET Norway, only when it is certain', async () => {
+        const answer = await ask(...BERGEN, norway({ metAlerts: metList({ ...met('x'), expires: '2099-01-01T00:00:00+00:00' }, { ...met('y'), expires: 'soon' }) }));
+        expect(partOf(answer, 'metalerts')?.printed?.map(({ endsMs }) => endsMs)).toEqual([Date.UTC(2099, 0, 1), undefined]);
+      });
+
+      it('the messages that say that a warning is over', async () => {
+        const green = madeWarning({ identifier: 'green', colour: 'green', references: ['old', 'older'] });
+        const notCounted = [{ identifier: 'n1', title: 'Cancelled' }, { title: 'No number' }];
+        const lists = { landslides: ok({ ...NVE_LIST, notCounted }), nveFloods: ok({ ...NVE_LIST, warnings: [nveWarning(1)], notCounted }) };
+        const answer = await ask(...BERGEN, norway({
+          meteoAlarm: ok(Object.assign(warningList([green, wind]), { ended: ['cancelled'] })),
+          metAlerts: metList(met('x'), { ...met('g'), state: 'ended' }, { ...met('t'), state: 'test' }, { ...met(undefined), state: 'ended' }), ...lists
+        }));
+        expect(partOf(answer, 'meteoalarm')?.over).toEqual(['cancelled', 'green', 'old', 'older']);
+        expect(partOf(answer, 'metalerts')?.over).toEqual(['g', 't']);
+        expect(partOf(answer, 'nve-landslide')?.over).toEqual(['n1']);
+        expect(partOf(await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, ...lists })), 'nve-flood')?.over).toEqual(['n1']);
+      });
+
+      it('the first day of the level, also when that day was not read', async () => {
+        const days = readDays(recordedNve().nordenskioldLand.slice(1), 3003, DECEMBER);
+        const avalanche = ok({ state: 'region', region: { id: 3003, name: 'Region', type: 'A' }, days });
+        expect(partOf(await ask(...BERGEN, norway({ avalanche })), 'avalanche')?.firstDay).toBe(DECEMBER[0]);
+      });
+    });
+
     describe('two tries, the avalanche danger read at the second one only', () => {
       /** The text of the shown try, and which one it is. */
       const shownOf = async (first: Reads, second: Reads): Promise<{ nth: number; text: string }> => {
@@ -569,6 +625,50 @@ describe('which of two answers is shown', () => {
       { name: 'a landslide warning that the whole list has no more', tries: [first(gap, nve(0, L)), first(gap, nve(0)), last(gap, nve(1))], shown: 2 }
     ])('a warning that the try between showed to be over: $name', ({ tries, shown }) => {
       expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
+    });
+
+    /** `part` with this mark on each warning that it has. */
+    const marked = (part: AlertPart): AlertPart => ({
+      ...part, ...(part.contents && { contents: part.contents.map(content => ({ ...content, isAway: true })) }),
+      ...(part.printed && { printed: part.printed.map(entry => ({ ...entry, isAway: true })) })
+    });
+    const over = (part: AlertPart, ...ids: string[]): AlertPart => ({ ...part, over: ids });
+    const from = (firstDay: string, days: Record<string, string>, ...parts: AlertPart[]): NotedAnswer => {
+      const { note, lookupFailed } = says(days, ...parts);
+      return { note: { parts: note!.parts.map((part, nth) => (nth === 0 ? { ...part, firstDay } : part)) }, lookupFailed };
+    };
+
+    it.each<{ name: string; tries: NotedAnswer[]; shown: number }>([
+      { name: 'a warning away from the point is no reason', tries: [first(marked(wind)), last(gap)], shown: 1 },
+      { name: 'one of NVE neither', tries: [first(gap, marked(nve(0, L))), last(gap, nve(1))], shown: 1 },
+      { name: 'one away beside one for the point: that one is a reason', tries: [first(wind, marked(nve(0, L))), last(gap, nve(1))], shown: 0 },
+      { name: 'the chosen one has one away that the other one lacks: it stays', tries: [first(wind, nve(1)), last(gap, marked(nve(0, L)))], shown: 1 },
+      { name: 'a later list, not read whole, says that it is over', tries: [first(wind), last(over(gap, 'A'))], shown: 1 },
+      { name: 'the list of another source says so', tries: [first(wind, nve(0)), last(gap, over(nve(1), 'A'))], shown: 1 },
+      { name: 'the list of a try between them says so', tries: [first(wind), first(over(gap, 'A')), last(gap)], shown: 2 },
+      { name: 'only an earlier list says so: it is new', tries: [first(over(gap, 'A')), first(wind), last(gap)], shown: 1 },
+      { name: 'another warning is over', tries: [first(wind), last(over(gap, 'B'))], shown: 0 },
+      { name: 'over in one list, and still in another one of that try', tries: [first(wind, nve(0)), first(over(list(false, ['A']), 'A')), last(gap, nve(0))], shown: 1 },
+      { name: 'the same, where only the first try can be shown', tries: [first(wind), answer([over(list(false, ['A']), 'A')]), last(gap)], shown: 0 },
+      {
+        name: 'one is away, and the other one ends now',
+        tries: [first({ ...list(true, ['A'], ['B', NOW]), contents: [{ text: 'A', areas: ['n'], isAway: true }, { text: 'B', areas: ['n'], endsMs: NOW }] }), last(gap)],
+        shown: 1
+      },
+      { name: 'the days of the level begin later now, with none in common', tries: [from('26', { 26: '1' }, wind), from('27', { 28: '1' }, gap)], shown: 1 },
+      { name: 'the same first day', tries: [from('26', { 26: '1' }, wind), from('26', { 27: '1' }, gap)], shown: 0 },
+      { name: 'a later first day, and nothing was read of the level then', tries: [from('26', { 26: '1' }, wind), from('27', {}, gap)], shown: 0 },
+      { name: 'a later first day, and the older try read no level', tries: [from('26', {}, wind), from('27', { 27: '1' }, gap)], shown: 0 }
+    ])('what is a reason: $name', ({ tries, shown }) => {
+      expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
+    });
+
+    it('nothing of this has a say in the released choice', () => {
+      const plain = [first(wind), first(list(true)), last(gap)];
+      const withMarks = [first(marked(wind)), first(over(list(true), 'A')), last(over(gap, 'A'))];
+      const chosenOf = (tries: NotedAnswer[]): number => tries.indexOf(
+        tries.slice(1).reduce((choice, next) => nextChoice(choice, next, NOW), { asBefore: tries[0], shown: tries[0], isFinal: false }).shown);
+      expect(chosenOf(withMarks)).toBe(chosenOf(plain));
     });
 
     it('random tries that collide on purpose: nothing that the released choice prints goes', () => {

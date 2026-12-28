@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Weather summary, Norway:** a warning is now kept in more cases when NVE's avalanche danger could be read only on a later try and that try lacks the warning. The summary then shows the warning and says that the avalanche danger could not be read.
+- **Weather summary, Norway:** a warning for your point is now kept in more cases when NVE's avalanche danger could be read only on a later try and that try could not read the warning. This is for a warning drawn over your point or within 5 km of it, or with no clear area. The summary then shows the warning and says that the avalanche danger could not be read. A warning elsewhere in Norway does not replace the avalanche danger.
 
 ## [1.133.0] - 2026-12-28
 
