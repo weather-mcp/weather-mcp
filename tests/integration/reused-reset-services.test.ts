@@ -135,6 +135,17 @@ describe.each([
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
 const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
+/** The Latvian list keeps stations by their dates, and its fixture was recorded at this instant (G408). */
+const LVGMC_RECORDED = Date.UTC(2026, 11, 28, 0, 38);
+/** `read` with `Date.now` held at `nowMs`; the timers of the sockets stay real. */
+async function atClock<T>(nowMs: number, read: () => Promise<T>): Promise<T> {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+  try {
+    return await read();
+  } finally {
+    clock.mockRestore();
+  }
+}
 /** Name, the subject of its connection text, a usable body, one read. */
 const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => Promise<unknown>]> = [
   ['Swiss station readings', 'the Swiss station readings service', () => fixture('meteoswiss-current/vqha80.csv'),
@@ -172,7 +183,7 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['Latvian station readings', 'the Latvian station readings service', () => fixture('lvgmc-observations/readings.json'),
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
-    baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()]
+    baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {
