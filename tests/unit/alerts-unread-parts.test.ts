@@ -516,6 +516,7 @@ describe('which of two answers is shown', () => {
       { name: 'the landslide warning that it would bring back ends now', tries: landslideEnds(NOW), shown: 1 },
       { name: 'that one ends in 1 ms', tries: landslideEnds(NOW + 1), shown: 0 },
       { name: 'that one has no certain end', tries: landslideEnds(), shown: 0 },
+      { name: 'one that the first one does not print from that source', tries: [first(list(true), { ...nve(0), shown: ['x'] }), last(list(true), nve(1))], shown: 1 },
       { name: 'a message with a title there and none before', tries: titled({}, { title: 'Title' }), shown: 1 },
       { name: 'a message with another title before', tries: titled({ title: 'Other' }, { title: 'Title' }), shown: 1 },
       { name: 'a message with the same title', tries: titled({ title: 'Title' }, { title: 'Title' }), shown: 0 },
@@ -551,8 +552,7 @@ describe('which of two answers is shown', () => {
           made.prints.push(...printed.filter(isLive).map(({ text }) => `${name} ${text}`));
           const named = part.missing > 0 ? own.filter(warning => !read.includes(warning)).map(({ id }) => ({ id, title: pick(['T', 'U', undefined]) })) : [];
           made.names.push(...named.map(message => ({ source: name, ...message })));
-          const ends = (endsMs?: number): Partial<Printed> => (name === 'metalerts' ? {} : { endsMs });
-          return { ...part, printed: [...printed.map(({ id, text, endsMs }) => ({ id, words: text, ...ends(endsMs) })), ...named] };
+          return { ...part, printed: [...printed.map(({ id, text, endsMs }) => ({ id, words: text, endsMs })), ...named] };
         });
         return { ...made, note: { parts: [...parts, level(made.level)] } };
       };
@@ -560,8 +560,10 @@ describe('which of two answers is shown', () => {
       for (let run = 0; run < 5_000; run++) {
         const pool = Array.from({ length: 1 + Math.floor(random() * 5) }, (): Warning => {
           const id = pick(['v', 'w']);
-          const endsMs = pick([400, 1_000, 1_001, 9_000, undefined]);
-          return { source: pick(SOURCES), id, text: [id, pick(['rain', 'wind']), endsMs].join(), endsMs };
+          const source = pick(SOURCES);
+          // MET Norway's list says itself what is in force, so no end is noted
+          const endsMs = source === 'metalerts' ? undefined : pick([400, 1_000, 1_001, 9_000, undefined]);
+          return { source, id, text: [id, pick(['rain', 'wind']), endsMs].join(), endsMs };
         });
         const tries = [tryOf(pool), tryOf(pool), tryOf(pool)];
         const released = tries.slice(1).reduce((choice, next) => nextChoice(choice, next, NOW), { asBefore: tries[0], shown: tries[0], isFinal: false }).shown;
@@ -572,11 +574,8 @@ describe('which of two answers is shown', () => {
           !shown.note?.parts.some(part => part.name === source && part.printed?.some(entry => entry.id === id && entry.words !== undefined)) &&
           !shown.names.some(other => other.source === source && other.id === id && (title === undefined || other.title === title))
         )).toEqual([]);
-        // Each time for a live warning: one that has ended, or a level, is no reason
-        const shownThere = new Set(released.note?.parts.flatMap(part => part.shown.map(id => `${part.name} ${id}`)));
-        const isMore = shown.prints.some(warning => !released.prints.includes(warning)) ||
-          shown.note?.parts.some(part => part.name === 'metalerts' && part.shown.some(id => !shownThere.has(`${part.name} ${id}`)));
-        expect(isMore).toBe(true);
+        // Each time for a live warning that is printed: one that has ended, or a level, is no reason
+        expect(shown.prints.some(warning => !released.prints.includes(warning))).toBe(true);
         kept += 1;
       }
       expect(kept).toBeGreaterThan(100);

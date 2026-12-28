@@ -280,11 +280,10 @@ const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({
   note: note && { ...note, parts: note.parts.filter(part => !part.isLevel) }, lookupFailed
 });
 
-/** `answer` without the warnings of its sources without `contents` that have ended. */
-function withoutEnded({ note, lookupFailed }: NotedAnswer, nowMs: number): NotedAnswer {
-  const parts = (note?.parts ?? []).map(part => {
-    const ended = new Set((part.printed ?? []).flatMap(({ id, endsMs = Infinity }) => (endsMs <= nowMs ? id : [])));
-    return ended.size > 0 ? { ...part, shown: part.shown.filter(id => !ended.has(id)) } : part;
+/** `answer`, where each source without `contents` has in `shown` only the warnings that it prints and that have not ended. */
+function withPrintedInForce({ note, lookupFailed }: NotedAnswer, nowMs: number): NotedAnswer {
+  const parts = (note?.parts ?? []).map(part => part.printed === undefined ? part : {
+    ...part, shown: part.printed.flatMap(({ id, words, endsMs = Infinity }) => (words !== undefined && endsMs > nowMs ? id : []))
   });
   return { note: { parts }, lookupFailed };
 }
@@ -319,7 +318,7 @@ export function withLostWarning<T extends NotedAnswer>(chosen: T, tries: readonl
       return best;
     }
     const [warnings, others] = [withoutLevels(best), withoutLevels(other)];
-    return onlyIn(withoutEnded(others, nowMs), warnings, nowMs).open &&
+    return onlyIn(withPrintedInForce(others, nowMs), warnings, nowMs).open &&
       holdsAllInForce(others, warnings, nowMs) && holdsAllPrinted(others, warnings) ? other : best;
   }, chosen);
 }
