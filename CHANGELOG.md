@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured river gauges in Czechia.** For a place in Czechia, `get_river_conditions` now has a section `## Measured River Gauges (Czechia)` below the modelled answer: water level and discharge from the stations of the Czech Hydrometeorological Institute (ČHMÚ). It needs no key and no parameter.
+  - **What it shows.** One station on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`), each value with its age. When the values of the last hour differ, their lowest and highest stand below the reading, because a single raw value can be badly wrong. Forecasts in the same source are never shown.
+  - **What it does not say.** It gives no flood level, so a reading is not a flood warning or an all-clear. The section is left out with no message when the service cannot be reached or is slow, so a missing section says nothing about the river.
+  - **What is as before.** The modelled answer above it, a forced `source`, and the answers for all other countries.
+
 ## [1.134.0] - 2026-12-28
 
 ### Added
@@ -15,10 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Fewer green checks in winter.** A published level takes the ✅ away, level 1 included, and so does a bulletin that could not be read or is not in force. Vienna, Linz and other places outside all avalanche regions keep it.
   - **Vorarlberg is not read**, because no licence was found for its bulletin. The answer says so, gives the link, and never has a ✅ there.
   - **The rest of Italy is as before.**
-- **Measured river gauges in Czechia.** For a place in Czechia, `get_river_conditions` now has a section `## Measured River Gauges (Czechia)` below the modelled answer: water level and discharge from the stations of the Czech Hydrometeorological Institute (ČHMÚ). It needs no key and no parameter.
-  - **What it shows.** One station on each of the nearest 3 rivers within 25 km (6 with `detail: "full"`), each value with its age. When the values of the last hour differ, their lowest and highest stand below the reading, because a single raw value can be badly wrong. Forecasts in the same source are never shown.
-  - **What it does not say.** It gives no flood level, so a reading is not a flood warning or an all-clear. The section is left out with no message when the service cannot be reached or is slow, so a missing section says nothing about the river.
-  - **What is as before.** The modelled answer above it, a forced `source`, and the answers for all other countries.
 
 ### Fixed
 
