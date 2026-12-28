@@ -13386,6 +13386,30 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G417 — A data hub can hide the instrument behind a parameter name, and an empty window can be a 404
+
+**Trigger:** reading EUMETNET MeteoGate, or adding a source that joins the stations of many owners, or a WFS table of observations.
+
+**Rule:**
+1. Read the title of the series, not only the parameter name. KNMI's temperature 10 cm above the grass is served as `air_temperature:2.0:point:PT0S`; the one at 1.5 m is `PT1M`. In Norway `PT0S` is the right one.
+2. A hub that states no averaging period for wind gives no wind line. Do not take the period of the national service.
+3. `-32766` is a fill value in the hub. A range test drops it; a null test does not.
+4. The hub answers a window with nothing in it with status 404 and `Requested data not found.` That is a failure in the log, not a lost station. The next station is tried.
+5. A batch answer has no ids (Open-Meteo elevation). Sort the request, use that one order for the key, the request and the parser, and hold each height with its station number. A key in one order and an answer in another gives a station the height of its neighbour.
+6. A WFS table with millions of rows (RMI) needs a time filter in every request. Make the start time a required argument of the only function that builds the query. Without it an answer took 19 seconds.
+7. Prove an amount's period with wet hours before you name it: six 10-minute amounts that end at the hour against the hourly amount.
+8. Before the cache write refuse a list with a next page or counts that contradict what came: a first page can pass the minimum count and still lack the only station near the user. Count a value as readable only when it is a finite number or an explicit null.
+
+**Why:** the grass temperature is about 1 °C low on a clear night and looks like any other value. In the rain check 33 of 38 wet hours agreed, and only 6 of 33 when shifted by ten minutes.
+
+**Verify:** compare one airport with its METAR (Schiphol 8.2 °C against 08, Eindhoven 6.5 °C against 06, 2026-12-28 20:00Z).
+
+**Evidence:** 2026-12-28, measured-stations-1228 (diff review `codex-B2`, `codex-B3`): `a39cb3f9`, `3dc29da0`, `8c30c809`.
+
+**Status:** active. Related: [G4], [G197], [G208], [G410]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
