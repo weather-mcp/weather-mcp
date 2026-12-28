@@ -656,8 +656,9 @@ for that station, the distance is left out.
 NWS sometimes answers for a station with an observation that has no value for
 temperature, dew point, wind speed or barometric pressure. `get_current_conditions`
 and `get_weather_summary` first look in that station's recent observations for a
-reading. If none has one, the report shows the empty observation with this note
-under the header: `ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".`
+reading. If none has one, it looks at other stations near you, then at the raw text
+of the reports. If that gives nothing either, the report shows the empty observation
+with this note under the header: `ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".`
 The note gives no reason, because NWS gives none. Before it settles for that note,
 the server looks at the next stations on the list. It uses only stations within
 25 km (15.5 mi) of the requested point, and it reads at most three stations in
@@ -671,11 +672,23 @@ instead.*` When the nearest station failed, so the empty report came
 from a later one: `*A nearer station (KBBB) gave no temperature, dew point, wind
 speed or pressure; showing Charlie Field (KCCC), 12.4 mi from the requested point,
 instead.*` In metric, the distance reads like `12.0 km`. If no station in range has
-a reading, the empty observation and the note above stay. A fresh report with no
+a reading, the server reads the raw METAR text that NWS sends with the same reports:
+first that of the station with the empty report, then that of the nearest station it
+looked at. This needs no request. The report then shows the values with this line:
+`*NWS gives no decoded values for this station report. The temperature, dew point, humidity, wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*`
+When temperature and dew point are more than 35 °C apart, the humidity sensor is taken
+for broken. Dew point and humidity are then left out, and the line reads:
+`*NWS gives no decoded values for this station report. The temperature, wind and pressure below are read from the raw text of the same report; NWS may not have checked them.*`
+The text is used only when wind, temperature, dew point and pressure can all be read in
+it, and an older report of the same station, at most 130 minutes earlier, is close to it
+(4 °C, 5 °C dew point and 0.10 inHg; limits of this project). It is never used for a
+report in which NWS decoded even one of the four values, because NWS may have left out
+the others on purpose. When no text can be used, the empty observation and the note
+above stay. A fresh report with no
 readings is shown before an old report with readings, because an old reading shown
 as current is the worse error. An observation with even one of the four values has
-no note. To get a reading, call `get_current_conditions` with `source: "metar"`, or
-ask again later. `get_weather_summary` does not accept `source: "metar"`.
+no note. When the note is shown, call `get_current_conditions` with
+`source: "metar"` to get a reading, or ask again later. `get_weather_summary` does not accept `source: "metar"`.
 
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability

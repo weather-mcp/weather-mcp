@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Current conditions in Hawaii and Puerto Rico: a reading where there was none.** NWS often publishes a station report there with no decoded temperature, dew point, wind speed or pressure. When no station within 25 km had any either, the answer had no reading. `get_current_conditions` and `get_weather_summary` now read the values from the raw text of the same station report, and one line says so and that NWS may not have checked them. Heat and frostbite lines are worked out from these values too. The same holds in Guam and the US Virgin Islands with `source: "noaa"`; without it, the answer there is still from a weather model.
+  - **When the text is not used.** It is read in full or not at all, and an older report of the same station must be close to it. A report in which NWS decoded even one of these values is never read this way, because NWS may have left out the others on purpose.
+  - **What is as before.** Every answer that has a decoded reading, also one from another station within 25 km.
+
 ## [1.132.0] - 2026-12-27
 
 ### Changed
