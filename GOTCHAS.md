@@ -11002,6 +11002,8 @@ It is not added (G370).
 
 **Update 2026-12-26 (dominican-warnings):** the Dominican feed was added with no ✅ at all. Two warnings that INDOMET seems to have forgotten to cancel make most of its gap (656 of 777 hours). In 104 of 709 warnings the area differs from the place in the headline, so neither decides that a warning is elsewhere.
 
+**Update 2026-12-28 (summary-language-feeds):** a weather summary keeps the raw list of each edition for the length of the call, marks what it shows of it, and still counts the edition as unread.
+
 **Status:** active. Related: [G4], [G8], [G255], [G256].
 
 ---
@@ -13364,6 +13366,23 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-28, small-gaps-1228, plan review `codex-R4`.
 
 **Status:** active. Not lintable.
+
+## G416 — What is added to an alerts answer can change the schedule of the tries, or push a printed warning into a count
+
+**Trigger:** adding warnings to an answer of `get_alerts`, or to its private note (`unreadParts.ts`), when `get_weather_summary` chooses between several tries.
+
+**Rule:**
+1. The choice that sets the times of the tries must not see the addition. Give the added part an explicit, empty `asStated`.
+2. Compare what the answers print at the requested detail, not what their data hold. Keep apart a warning with a block of its own, a translation of which only the headline or text stands under another one, and a warning that is only counted.
+3. Test with the summary's real schedule under a tool budget. A driver that asks again by `lacksSomething` alone cannot see a wrong schedule.
+
+**Why:** with the earlier warnings in `asStated` a third try started and a live warning was lost (plan review `codex-R1`). Later an answer that held every warning won, but ten older ones filled the display limit, so a live one stood only in "…and 1 more" (test drive, diff review `codex-B1`), and in the Turks and Caicos Islands a full entry shrank to a line under another warning (`codex-B2`).
+
+**Verify:** make `printsAllOf` return true, or leave `asStated` out of the earlier part: rows of `npx vitest run tests/unit/weather-summary-language-feeds.test.ts` go red.
+
+**Evidence:** 2026-12-28, summary-language-feeds.
+
+**Status:** active. Related: [G279], [G403], [G406]. Not lintable.
 
 ---
 
