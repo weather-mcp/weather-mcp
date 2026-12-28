@@ -13185,13 +13185,13 @@ area. NVE deletes old versions of its service without notice.
 
 **Trigger:** changing the rule that picks one of several answers of an alerts source, or adding a source whose failure starts another try.
 
-**Rule:** run the released rule beside the new one through all tries. Show another answer only when it has every warning of the old choice that has not certainly ended, with the same printed words. A new source has no say in the old choice: its own success or failure must not count there. Group the note of an answer by the feed that was read, not by the language that a document states.
+**Rule:** run the released rule beside the new one through all tries. Show another answer only when it has every warning of the old choice that has not certainly ended, with the same printed words. A new source has no say in the old choice: its own success or failure must not count there. Group the note of an answer by the feed that was read, not by the language that a document states. A step after the released choice that asks for all of its warnings is safe only if the note holds what each renderer prints (after its cross-source filter, in the form of that answer, with the title of an unread message and the certain end), and if it looks at every try after the one it would show. The gain needs its own tests: for the point, not ended, not cancelled in a list that was only partly read, and no level from before midnight.
 
-**Why:** three designs in a row passed their own tests and still lost a live warning: one for a warning whose document named another language, one at a third try, and one only after two finished branches were joined. In the last case a failed avalanche bulletin started a second try, the level counted as a gain, and the answer without the weather warning won.
+**Why:** three designs in a row passed their own tests and still lost a live warning: one for a warning whose document named another language, one at a third try, and one only after two finished branches were joined. In the last case a failed avalanche bulletin started a second try, the level counted as a gain, and the answer without the weather warning won. A first version of Norway's cure had no tests for the gain: it brought cancelled warnings back and gave up a level 5 for a warning far away.
 
-**Verify:** `npx vitest run tests/unit/alerts-unread-parts.test.ts tests/unit/weather-summary-concurrency.test.ts`. For a new rule also compare random answers, made to collide, with the released code.
+**Verify:** `npx vitest run tests/unit/alerts-unread-parts.test.ts tests/unit/weather-summary-concurrency.test.ts`. For a new rule also compare random answers, made to collide, with the released code. Include a warning on a middle try only, two real answers with and without MeteoAlarm's list, and three tries with an old level, no level and a new level.
 
-**Evidence:** 2026-12-27, summary-leftovers and avalanche-switzerland (v1.130.0). 0 live warnings lost in 255,689 random choices; the joined code before the cure lost some in 2,338 of 64,218. Norway's NVE section still has the last case.
+**Evidence:** 2026-12-27, summary-leftovers and avalanche-switzerland (v1.130.0). 0 live warnings lost in 255,689 random choices; the joined code before the cure lost some in 2,338 of 64,218. Norway's NVE section was cured by a step after the released choice (summary-norway-warnings, 0 new losses in 1,200,000 random calls).
 
 **Status:** active. Related: [G239], [G279], [G403]. Not lintable.
 
