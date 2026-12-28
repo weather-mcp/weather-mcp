@@ -53,6 +53,14 @@ export interface AlertPart {
    * shows can take a warning of another source away.
    */
   isAddition?: true;
+  /** What it shows is a level, not a warning (NVE's avalanche danger). `withLostWarning` can leave it out for a warning. */
+  isLevel?: true;
+  /**
+   * For a source without `contents`, what the answer prints of it: each warning with its words (that can be fewer than
+   * `shown` has) and its certain end, and each message that it names but could not read, with no words. Read by
+   * `withLostWarning` alone.
+   */
+  printed?: ReadonlyArray<{ id: string; words?: string; title?: string; endsMs?: number }>;
 }
 
 export interface AlertNote {
@@ -266,4 +274,52 @@ export function nextChoice<T extends NotedAnswer>({ asBefore, shown, isFinal }: 
   const candidate = isBetter(shown, () => keepsEarlier(shown, last, nowMs)) ? shown : last;
   const atLeast = isFinal ? shown : before;
   return { asBefore: before, shown: holdsAllInForce(candidate, atLeast, nowMs) ? candidate : atLeast, isFinal };
+}
+
+const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({
+  note: note && { ...note, parts: note.parts.filter(part => !part.isLevel) }, lookupFailed
+});
+
+/** `answer` without the warnings of its sources without `contents` that have ended. */
+function withoutEnded({ note, lookupFailed }: NotedAnswer, nowMs: number): NotedAnswer {
+  const parts = (note?.parts ?? []).map(part => {
+    const ended = new Set((part.printed ?? []).flatMap(({ id, endsMs = Infinity }) => (endsMs <= nowMs ? id : [])));
+    return ended.size > 0 ? { ...part, shown: part.shown.filter(id => !ended.has(id)) } : part;
+  });
+  return { note: { parts }, lookupFailed };
+}
+
+/**
+ * Whether `answer` prints all that `other` prints of its sources without `contents`, in the same words. A message with no
+ * words is there too when `answer` read it, or names it with the same title; one with no title needs its identifier alone.
+ */
+function holdsAllPrinted(answer: NotedAnswer, other: NotedAnswer): boolean {
+  return (other.note?.parts ?? []).every(({ name, printed = [] }) => {
+    const held = (answer.note?.parts ?? []).flatMap(part => (part.name === name ? part.printed ?? [] : []));
+    return printed.every(({ id, words, title }) =>
+      held.some(entry => entry.id === id && (
+        words === undefined ? entry.words !== undefined || title === undefined || entry.title === title : entry.words === words
+      ))
+    );
+  });
+}
+
+/**
+ * The answer to show, from all `tries` of one call and the one that `nextChoice` chose. Another try replaces it only when
+ * it has every warning of it that has not certainly ended, and every message that it names, in the same words, and one
+ * more warning that can still be in force. So a level can be lost here, and never a warning that the chosen one shows.
+ *
+ * Only between two answers that have a part with a level (`isLevel`): everywhere else the chosen one stays.
+ */
+export function withLostWarning<T extends NotedAnswer>(chosen: T, tries: readonly T[], nowMs: number): T {
+  const hasLevelPart = ({ note }: T): boolean => (note?.parts ?? []).some(part => part.isLevel);
+  // From the newest, so that it is the one shown of two that are equally good
+  return tries.reduceRight((best, other) => {
+    if (other === best || !hasLevelPart(best) || !hasLevelPart(other)) {
+      return best;
+    }
+    const [warnings, others] = [withoutLevels(best), withoutLevels(other)];
+    return onlyIn(withoutEnded(others, nowMs), warnings, nowMs).open &&
+      holdsAllInForce(others, warnings, nowMs) && holdsAllPrinted(others, warnings) ? other : best;
+  }, chosen);
 }

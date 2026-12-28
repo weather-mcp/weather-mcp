@@ -9,7 +9,7 @@ import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
 import { logger } from '../../src/utils/logger.js';
 import {
-  alertNoteOf, keepsEarlier, lacksSomething, missingOf, nextChoice, withAlertNote, withoutAdditions, type AlertPart, type NotedAnswer
+  alertNoteOf, keepsEarlier, lacksSomething, missingOf, nextChoice, withAlertNote, withLostWarning, withoutAdditions, type AlertPart, type NotedAnswer
 } from '../../src/utils/unreadParts.js';
 import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
 import { DOCUMENT_FOLDER, INDEX_PATH, SAVED_AT, documentFolder, exchange, madeReplies, shortList } from '../helpers/meteoAlarmShortList.js';
@@ -367,6 +367,110 @@ describe('which of two answers is shown', () => {
       expect(nextChoice({ asBefore: level, shown: level, isFinal: false }, same, 1_000).asBefore).toBe(same);
       const more = answer([list(false, 1, 'A', 'B'), slf()]);
       expect(nextChoice({ asBefore: level, shown: level, isFinal: true }, more, 1_000).shown).toBe(more);
+    });
+  });
+
+  describe('beside a level that is no warning (NVE, Norway)', () => {
+    const NOW = 1_000;
+    type Printed = NonNullable<AlertPart['printed']>[number];
+    const level = (read: boolean): AlertPart =>
+      ({ name: 'avalanche', missing: read ? 0 : 1, whole: read, shown: read ? ['avalanche 1'] : [], isLevel: true });
+    const list = (whole: boolean, ...warnings: Array<[text: string, endsMs?: number]>): AlertPart => ({
+      name: 'a', missing: 0, whole, shown: warnings.map(([text]) => text), contents: warnings.map(([text, endsMs]) => ({ text, areas: ['n'], endsMs }))
+    });
+    const nve = (missing: number, ...printed: Printed[]): AlertPart => ({
+      name: 'nve', missing, whole: missing === 0, shown: printed.flatMap(({ id, words }) => (words === undefined ? [] : id)), printed
+    });
+    const L = { id: 'L', words: 'landslide' };
+    /** The first try could not read the level, the last one did. */
+    const first = (...parts: AlertPart[]): NotedAnswer => answer([level(false), ...parts]);
+    const last = (...parts: AlertPart[]): NotedAnswer => answer([level(true), ...parts]);
+    const A = first(list(true, ['A']), nve(0));
+    /** Both tries name the message `L`, and could not read it. */
+    const titled = (before: Omit<Printed, 'id'>, chosen: Omit<Printed, 'id'>): NotedAnswer[] =>
+      [first(list(true, ['A']), nve(1, { id: 'L', ...before })), last(list(false), nve(1, { id: 'L', ...chosen }))];
+    /** Only the first try read the landslide warning, and it has this end. */
+    const landslideEnds = (endsMs?: number): NotedAnswer[] => [first(list(true), nve(0, { ...L, endsMs })), last(list(true), nve(1))];
+
+    it.each<{ name: string; tries: NotedAnswer[]; shown: number }>([
+      { name: 'the level cost the warning: the warning is shown', tries: [A, last(list(false), nve(0))], shown: 0 },
+      { name: 'the list was read whole: the warning is over', tries: [A, last(list(true), nve(0))], shown: 1 },
+      { name: 'the warning ends now', tries: [first(list(true, ['A', NOW]), nve(0)), last(list(false), nve(0))], shown: 1 },
+      { name: 'a new warning of the same source stays', tries: [A, last(list(false, ['B']), nve(0))], shown: 1 },
+      { name: 'a new landslide warning stays', tries: [A, last(list(false), nve(0, L))], shown: 1 },
+      { name: 'a landslide message that is only named stays', tries: [A, last(list(false), nve(1, { id: 'L' }))], shown: 1 },
+      { name: 'the named message was read before', tries: [first(list(true, ['A']), nve(0, L)), last(list(false), nve(1, { id: 'L', title: 'Title' }))], shown: 0 },
+      { name: 'the same number in other words stays', tries: [first(list(true, ['A']), nve(0, L)), last(list(false), nve(0, { id: 'L', words: 'new' }))], shown: 1 },
+      { name: 'no part with a level: as before', tries: [answer([list(true, ['A']), failed('b')]), answer([list(false), { name: 'b' }])], shown: 1 },
+      { name: 'the newest of two equal ones', tries: [A, first(list(true, ['A']), nve(0)), last(list(false), nve(0))], shown: 1 },
+      { name: 'only the last one has a part with a level (another route)', tries: [answer([list(true, ['A']), nve(0)]), last(list(false), nve(0))], shown: 1 },
+      { name: 'the landslide warning that it would bring back ends now', tries: landslideEnds(NOW), shown: 1 },
+      { name: 'that one ends in 1 ms', tries: landslideEnds(NOW + 1), shown: 0 },
+      { name: 'that one has no certain end', tries: landslideEnds(), shown: 0 },
+      { name: 'a message with a title there and none before', tries: titled({}, { title: 'Title' }), shown: 1 },
+      { name: 'a message with another title before', tries: titled({ title: 'Other' }, { title: 'Title' }), shown: 1 },
+      { name: 'a message with the same title', tries: titled({ title: 'Title' }, { title: 'Title' }), shown: 0 },
+      { name: 'a message with no title there', tries: titled({ title: 'Title' }, {}), shown: 0 }
+    ])('$name', ({ tries, shown }) => {
+      expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
+    });
+
+    it('random tries that collide on purpose: nothing that the released choice prints goes', () => {
+      let seed = 11;
+      const random = (): number => (seed = (seed * 1_664_525 + 1_013_904_223) % 2 ** 32) / 2 ** 32;
+      const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)];
+      const SOURCES = ['meteoalarm', 'metalerts', 'nve-landslide', 'nve-flood'];
+      type Warning = { source: string; id: string; text: string; endsMs?: number };
+      /** `prints`: each live warning in its words. `names`: each message with no words. `level`: whether that was read. */
+      type Try = NotedAnswer & { error?: unknown; prints: string[]; names: Array<Printed & { source: string }>; level: boolean };
+      const isLive = ({ endsMs = Infinity }: Warning): boolean => endsMs > NOW;
+      const tryOf = (pool: Warning[]): Try => {
+        const made: Try = { note: undefined, lookupFailed: false, prints: [], names: [], level: random() < 0.5 };
+        if (random() < 0.05) return { ...made, error: new Error('down') };
+        const parts = SOURCES.map((name): AlertPart => {
+          const state = pick(['failed', 'gap', 'gap', 'whole', 'whole']);
+          if (state === 'failed') return { name, missing: 1, whole: false, shown: [] };
+          const own = pool.filter(({ source }) => source === name);
+          const read = own.filter(() => random() < (state === 'whole' ? 0.8 : 0.5));
+          const part = { name, missing: state === 'gap' && name.startsWith('nve') ? 1 : 0, whole: state === 'whole', shown: read.map(({ id }) => id) };
+          if (name === 'meteoalarm') {
+            made.prints.push(...read.filter(isLive).map(({ text }) => `${name} ${text}`));
+            return { ...part, contents: read.map(({ text, endsMs }) => ({ text, areas: ['n'], endsMs })) };
+          }
+          // MET Norway's warnings that MeteoAlarm's list has too are not printed from this source
+          const printed = name === 'metalerts' ? read.filter(() => random() < 0.7) : read;
+          made.prints.push(...printed.filter(isLive).map(({ text }) => `${name} ${text}`));
+          const named = part.missing > 0 ? own.filter(warning => !read.includes(warning)).map(({ id }) => ({ id, title: pick(['T', 'U', undefined]) })) : [];
+          made.names.push(...named.map(message => ({ source: name, ...message })));
+          const ends = (endsMs?: number): Partial<Printed> => (name === 'metalerts' ? {} : { endsMs });
+          return { ...part, printed: [...printed.map(({ id, text, endsMs }) => ({ id, words: text, ...ends(endsMs) })), ...named] };
+        });
+        return { ...made, note: { parts: [...parts, level(made.level)] } };
+      };
+      let kept = 0;
+      for (let run = 0; run < 5_000; run++) {
+        const pool = Array.from({ length: 1 + Math.floor(random() * 5) }, (): Warning => {
+          const id = pick(['v', 'w']);
+          const endsMs = pick([400, 1_000, 1_001, 9_000, undefined]);
+          return { source: pick(SOURCES), id, text: [id, pick(['rain', 'wind']), endsMs].join(), endsMs };
+        });
+        const tries = [tryOf(pool), tryOf(pool), tryOf(pool)];
+        const released = tries.slice(1).reduce((choice, next) => nextChoice(choice, next, NOW), { asBefore: tries[0], shown: tries[0], isFinal: false }).shown;
+        const shown = withLostWarning(released, tries, NOW);
+        if (shown === released) continue;
+        expect(released.prints.filter(warning => !shown.prints.includes(warning))).toEqual([]);
+        expect(released.names.filter(({ source, id, title }) =>
+          !shown.note?.parts.some(part => part.name === source && part.printed?.some(entry => entry.id === id && entry.words !== undefined)) &&
+          !shown.names.some(other => other.source === source && other.id === id && (title === undefined || other.title === title))
+        )).toEqual([]);
+        // Each time for a live warning: one that has ended, or a level, is no reason
+        const shownThere = new Set(released.note?.parts.flatMap(part => part.shown.map(id => `${part.name} ${id}`)));
+        const isMore = shown.prints.some(warning => !released.prints.includes(warning)) ||
+          shown.note?.parts.some(part => part.name === 'metalerts' && part.shown.some(id => !shownThere.has(`${part.name} ${id}`)));
+        expect(isMore).toBe(true);
+        kept += 1;
+      }
+      expect(kept).toBeGreaterThan(100);
     });
   });
 
