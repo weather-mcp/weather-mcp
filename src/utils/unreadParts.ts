@@ -55,6 +55,8 @@ export interface AlertPart {
    * shows can take a warning of another source away.
    */
   isAddition?: true;
+  /** The source failed at this try, and what it shows is from an earlier try of the same call. Read by `withoutEarlier` alone. */
+  isEarlier?: true;
   /** What it shows is a level, not a warning (NVE's avalanche danger). `withLostWarning` can leave it out for a warning. */
   isLevel?: true;
   /** For a level: the first day that was asked for, also when that day could not be read. */
@@ -71,6 +73,12 @@ export interface AlertPart {
 
 export interface AlertNote {
   parts: readonly AlertPart[];
+  /**
+   * For a source with one feed per language: the warnings that the answer prints, not those that it only counts beyond its
+   * display limit. `isHeadline`: a translation, of which only the headline is printed. `isEarlier`: in a block of an
+   * earlier try. Read by `printsAllOf` alone.
+   */
+  listed?: ReadonlyArray<{ text: string; endsMs?: number; isHeadline?: true; isEarlier?: true }>;
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
@@ -283,6 +291,26 @@ export function nextChoice<T extends NotedAnswer>({ asBefore, shown, isFinal }: 
   const candidate = isBetter(shown, () => keepsEarlier(shown, last, nowMs)) ? shown : last;
   const atLeast = isFinal ? shown : before;
   return { asBefore: before, shown: holdsAllInForce(candidate, atLeast, nowMs) ? candidate : atLeast, isFinal };
+}
+
+/** `answer` as it is noted without what a source gave to an earlier try; the same object when it has none of that. */
+export function withoutEarlier<T extends NotedAnswer>(answer: T): T {
+  const { note } = answer;
+  if (!note?.parts.some(part => part.isEarlier)) {
+    return answer;
+  }
+  const parts = note.parts.map(part => (part.isEarlier ? { ...part, shown: [], contents: [] } : part));
+  return { ...answer, note: { ...note, parts, listed: note.listed?.filter(entry => !entry.isEarlier) } };
+}
+
+/**
+ * Whether `answer` can stand for `other`, the choice that is made without the warnings of earlier tries: it shows all that
+ * is in force there, and what `other` prints of it, it prints too. A warning over the display limit is only counted.
+ */
+export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
+  const listed = answer.note?.listed ?? [];
+  return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(({ text, endsMs = Infinity, isHeadline }) =>
+    endsMs <= nowMs || listed.some(entry => entry.text === text && (isHeadline || !entry.isHeadline)));
 }
 
 const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({

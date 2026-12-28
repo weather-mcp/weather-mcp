@@ -2848,6 +2848,9 @@ async function handleNationalCapAlerts(
     // Above everything that says what this feed holds, so that no line below reads as a denial.
     output += googleListsTooLine(beside.google.value.alerts.length, publisher, warnings.length > 0);
   }
+  // What is printed, not only counted, for the private note of a feed with several languages.
+  const printedBlocks: NationalCapWarning[] = [];
+  const printedEarlier: NationalCapWarning[] = [];
   // Set where the line about corrected times is printed; the footer reads it.
   let saysTimesCorrected = false;
 
@@ -3101,6 +3104,7 @@ async function handleNationalCapAlerts(
           : undefined;
       // Counted over the blocks printed below, never over the remainder, whose times are not shown.
       const shown = [...shownMatched, ...shownCountryLevel, ...shownNaming, ...shownNear];
+      printedBlocks.push(...shown);
       // A warning that names the place in its description keeps it at standard in every block but the matched one,
       // where it is over the point whatever its text says.
       const describes = (warning: NationalCapWarning): boolean =>
@@ -3207,6 +3211,7 @@ async function handleNationalCapAlerts(
       continue;
     }
     const { shown, remainder } = splitAtLimits(sorted, detail);
+    printedEarlier.push(...shown);
     for (const warning of shown) {
       output += renderNationalCapWarning(warning, detail, true, {
         language: warning.editionLanguage === language ? undefined : singleLineText(warning.editionLanguage),
@@ -3255,8 +3260,10 @@ async function handleNationalCapAlerts(
   // times of the tries (`asStated`) stays empty, so they are the same as without the earlier warnings (G406).
   const notedEarlier = (name: string): Partial<AlertPart> | undefined => {
     const earlier = earlierRead.find(({ language }) => language === name);
-    return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] } };
+    return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
+  const listedOf = (list: readonly NationalCapWarning[]): Array<{ text: string; endsMs?: number }> =>
+    (noted(list).contents ?? []).map(({ text, endsMs }) => ({ text, endsMs }));
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3278,6 +3285,14 @@ async function handleNationalCapAlerts(
         ),
         ...(beside ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
       ],
+      ...(hasEditions && {
+        listed: [
+          ...listedOf(printedBlocks),
+          ...listedOf(printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []))
+            .map(entry => (detail === 'full' ? entry : { ...entry, isHeadline: true as const })),
+          ...listedOf(printedEarlier).map(entry => ({ ...entry, isEarlier: true as const }))
+        ]
+      }),
       ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
     }
   );

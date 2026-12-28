@@ -49,7 +49,8 @@ import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import {
-  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, withLostWarning, withoutAdditions,
+  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, printsAllOf, withLostWarning,
+  withoutAdditions, withoutEarlier,
   type AlertNote, type AlertsChoice
 } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
@@ -277,7 +278,8 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts. For a country with
  * one feed per language, a later answer can hold, in a marked block, what an edition that now failed gave to an earlier
- * try (`keepEarlierLists`).
+ * try (`keepEarlierLists`). It is shown only when it prints every live warning that the choice without those blocks
+ * prints (`printsAllOf`); else that choice is.
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -305,6 +307,9 @@ async function askAlertsAgainAfter(
   let last = await ask();
   const tries = [last];
   let choice: AlertsChoice<AlertsTry> = { asBefore: last, shown: last, isFinal: !wouldAskAgain(last, lacksSomething) };
+  // The same choice without what a try shows of an earlier one, and each try as that choice sees it
+  const plainTries = [withoutEarlier(last)];
+  let plainChoice: AlertsChoice<AlertsTry> = { asBefore: plainTries[0], shown: plainTries[0], isFinal: choice.isFinal };
   const askAgainAt = async (atMs: number): Promise<void> => {
     const waitMs = atMs - elapsed();
     if (waitMs > 0) {
@@ -324,7 +329,11 @@ async function askAlertsAgainAfter(
     }
     last = await ask();
     tries.push(last);
-    choice = nextChoice(choice, last, Date.now());
+    const nowMs = Date.now();
+    choice = nextChoice(choice, last, nowMs);
+    const plain = withoutEarlier(last);
+    plainTries.push(plain);
+    plainChoice = nextChoice(plainChoice, plain, nowMs);
   };
 
   if (earlier.length > 0 && (!choice.isFinal || lacksAddition(last))) {
@@ -337,13 +346,16 @@ async function askAlertsAgainAfter(
       await askAgainAt(0);
       // Whether to ask once more does not depend on a warning that ended meanwhile
       choice.isFinal ||= !wouldAskAgain(choice.asBefore, lacksMoreThanRefused);
+      plainChoice.isFinal = choice.isFinal;
     }
     if (!choice.isFinal || lacksAddition(choice.shown)) {
       await askAgainAt(Math.min(Math.max(sumMs, requestOverMs), lastMs));
     }
   }
 
-  const shown = withLostWarning(choice.shown, tries, Date.now());
+  const plainShown = tries[plainTries.indexOf(plainChoice.shown)];
+  const chosen = choice.shown === plainShown || printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
+  const shown = withLostWarning(chosen, tries, Date.now());
   if ('error' in shown) {
     throw shown.error;
   }

@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
-import { alertNoteOf, type AlertPart } from '../../src/utils/unreadParts.js';
+import { alertNoteOf, printsAllOf, withoutEarlier, type AlertPart, type NotedAnswer } from '../../src/utils/unreadParts.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
@@ -283,5 +283,46 @@ describe('the private note', () => {
       expect(alertNoteOf(empty)?.parts).toEqual(alertNoteOf(without)?.parts);
       expect(alertNoteOf(without)?.parts[1]).toEqual({ name: 'bh Arabic', missing: 1, whole: false, shown: [] });
     }
+  });
+
+  const many = (count: number, edition: string, prefix: string): NationalCapWarning[] =>
+    Array.from({ length: count }, (_, nth) => warning(`${prefix}${nth}`, edition, { severity: 'Severe' }));
+
+  it.each([{ detail: 'summary', listed: 0 }, { detail: 'standard', listed: 20 }, { detail: 'full', listed: 24 }] as const)(
+    'at $detail it lists the $listed warnings that are printed, new and earlier',
+    async ({ detail, listed }) => {
+      const result = read(many(12, 'English', 'n'), ['Arabic'], [{ language: 'Arabic', warnings: many(12, 'Arabic', 'o') }]);
+      const answer = await answerOf('bh', result, detail);
+      expect(alertNoteOf(answer)?.listed).toHaveLength(listed);
+      expect(headlines(answer.content[0].text)).toHaveLength(listed);
+    }
+  );
+
+  it('a warning that is only counted, or printed as a translation, does not stand for a printed one until that one has ended', async () => {
+    const noted = async (result: NationalCapResult, detail: Detail = 'standard'): Promise<NotedAnswer> => ({
+      note: alertNoteOf(await answerOf('bh', result, detail)), lookupFailed: false
+    });
+    const alone = await noted(read([OLD], []));
+    const translated = await noted(read([NEW, OLD], []));
+    const counted = await noted(read([...many(10, 'Arabic', 's'), OLD], []));
+    const now = Date.parse('2026-12-28T09:00:00+03:00');
+    const over = Date.parse('2027-06-01T00:00:00Z');
+    expect(printsAllOf(alone, alone, now)).toBe(true);
+    for (const answer of [translated, counted]) {
+      expect(printsAllOf(answer, alone, now)).toBe(false);
+      expect(printsAllOf(answer, alone, over)).toBe(true);
+      expect(printsAllOf(answer, answer, now)).toBe(true);
+    }
+    // At full a translation has its whole text
+    expect(printsAllOf(await noted(read([NEW, OLD], []), 'full'), await noted(read([OLD], []), 'full'), now)).toBe(true);
+  });
+
+  it('without the earlier list, the note is the one of an answer that has none', async () => {
+    const earlier: Earlier = [{ language: 'Arabic', warnings: [OLD] }];
+    const without: NotedAnswer = { note: alertNoteOf(await answerOf('bh', read([NEW], ['Arabic']))), lookupFailed: false };
+    const plain = withoutEarlier({ note: alertNoteOf(await answerOf('bh', read([NEW], ['Arabic'], earlier))), lookupFailed: false });
+    expect(plain.note?.listed).toEqual(without.note?.listed);
+    expect(plain.note?.parts.flatMap(part => part.shown)).toEqual(['new']);
+    expect(withoutEarlier(without)).toBe(without);
   });
 });

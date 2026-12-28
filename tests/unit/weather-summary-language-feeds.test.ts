@@ -61,6 +61,8 @@ interface Doc {
   states?: string;
   /** Its document cannot be read. */
   isDown?: boolean;
+  /** Moderate when absent. */
+  severity?: string;
 }
 /** What one edition gives: its documents, or nothing because its index is refused. */
 type Edition = Doc[] | 'down';
@@ -76,14 +78,14 @@ const TWO = { current: 10_000, forecast: 0 };
 const THREE = { current: 30_000, forecast: 30_000 };
 
 const stamp = (ms: number): string => new Date(ms).toISOString().replace('.000Z', '+00:00');
-const capOf = ({ id, endsMs = 86_400_000, cancels }: Doc, language: string): string =>
+const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate' }: Doc, language: string): string =>
   `<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier>` +
   `<sender>x@example.invalid</sender><sent>${stamp(NOW - 3_600_000)}</sent><status>Actual</status>` +
   `<msgType>${cancels ? 'Cancel' : 'Alert'}</msgType><scope>Public</scope>` +
   (cancels ? `<references>x@example.invalid,${cancels},${stamp(NOW - 3_600_000)}</references>` : '') +
   `<info><language>${language}</language><category>Met</category><event>event ${id}</event><urgency>Expected</urgency>` +
   // No two have the same onset, so none is the translation of another one
-  `<severity>Moderate</severity><certainty>Likely</certainty><onset>${stamp(NOW - 1_800_000 - 1_000 * [...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6)}</onset>` +
+  `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(NOW - 1_800_000 - 1_000 * [...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6)}</onset>` +
   `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${id}</headline><description>DESC-${id}</description>` +
   '<area><areaDesc>Land</areaDesc></area></info></alert>';
 
@@ -307,6 +309,32 @@ describe('three tries', () => {
     const text = await finish(() => summary('bh', new NationalCapService(), THREE));
     expect(askedAt()).toEqual([[0, 30_000], [0, 30_000]]);
     expect(shown(text)).toEqual(['A']);
+  });
+});
+
+describe('the display limit', () => {
+  const severe = (count: number): Doc[] => Array.from({ length: count }, (_, nth) => ({ id: `S${nth}`, severity: 'Severe' }));
+
+  it.each([{ detail: 'standard', limit: 10 }, { detail: 'full', limit: 25 }])(
+    'a warning that the answer without the earlier list prints is not only counted ($detail)',
+    async ({ detail, limit }) => {
+      const phases: Phase[] = [
+        [0, 'down', [A]],
+        [15_000, [...severe(limit), E], 'down'],
+        [40_000, [E, { id: 'G', isDown: true }], [A]]
+      ];
+      world('bh', phases);
+      const today = await finish(() => summary('bh', withoutLists(new NationalCapService()), THREE, detail));
+      expect(shown(today)).toEqual(['A', 'E']);
+      vi.setSystemTime(NOW);
+      world('bh', phases);
+      expect(shown(await finish(() => summary('bh', new NationalCapService(), THREE, detail)))).toEqual(['A', 'E']);
+    }
+  );
+
+  it('within the limit, the answer with more warnings is shown', async () => {
+    world('bh', [[0, 'down', [A]], [15_000, [...severe(9), E], 'down'], [40_000, [E, { id: 'G', isDown: true }], [A]]]);
+    expect(shown(await finish(() => summary('bh', new NationalCapService(), THREE)))).toHaveLength(11);
   });
 });
 
