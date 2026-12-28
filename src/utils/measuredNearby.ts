@@ -94,6 +94,12 @@ interface RequestBox {
   readonly maxLon: number;
 }
 
+/**
+ * The box around Czechia: the measured station readings and the river gauges of CHMI are asked for inside it only.
+ * A request filter, never a claim: it holds parts of all four neighbours (G53).
+ */
+export const CHMI_BOX: RequestBox = { minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 };
+
 interface ProviderFacts {
   /** Where the provider is asked at all. Routing only (G53). Boxes of two providers can overlap. */
   readonly boxes: readonly RequestBox[];
@@ -180,7 +186,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     checkNote: ''
   },
   chmi: {
-    boxes: [{ minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 }],
+    boxes: [CHMI_BOX],
     countryCodes: new Set(['cz']),
     name: 'Czech Hydrometeorological Institute',
     credit: `Source: Czech Hydrometeorological Institute (ČHMÚ), ${CC_BY}.`,
