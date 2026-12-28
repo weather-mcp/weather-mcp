@@ -3289,7 +3289,7 @@ async function handleNationalCapAlerts(
         listed: [
           ...listedOf(printedBlocks),
           ...listedOf(printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []))
-            .map(entry => (detail === 'full' ? entry : { ...entry, isHeadline: true as const })),
+            .map(entry => ({ ...entry, isTranslation: true as const })),
           ...listedOf(printedEarlier).map(entry => ({ ...entry, isEarlier: true as const }))
         ]
       }),

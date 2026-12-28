@@ -84,7 +84,7 @@ const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate' }: Doc,
   `<msgType>${cancels ? 'Cancel' : 'Alert'}</msgType><scope>Public</scope>` +
   (cancels ? `<references>x@example.invalid,${cancels},${stamp(NOW - 3_600_000)}</references>` : '') +
   `<info><language>${language}</language><category>Met</category><event>event ${id}</event><urgency>Expected</urgency>` +
-  // No two have the same onset, so none is the translation of another one
+  // Two have the same onset, so that one can be the translation of the other, only when their names end in BB and Aa
   `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(NOW - 1_800_000 - 1_000 * [...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6)}</onset>` +
   `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${id}</headline><description>DESC-${id}</description>` +
   '<area><areaDesc>Land</areaDesc></area></info></alert>';
@@ -156,6 +156,8 @@ function withoutLists(service: NationalCapService): NationalCapService {
 }
 
 const shown = (text: string): string[] => [...new Set([...text.matchAll(/HL-(\w+)/g)].map(match => match[1]))].sort();
+/** The entry of a warning, up to the next one; empty when it has none of its own, as a translation under another warning. */
+const entryOf = (text: string, id: string): string => text.split('**Headline:** ').find(part => part.startsWith(`HL-${id}\n`)) ?? '';
 const again = (language: string): string => `⚠️ *The ${language} edition of the`;
 const BLOCK = '**Read shortly before, from the ';
 const setCache = (enabled: boolean): void => void ((CacheConfig as { enabled: boolean }).enabled = enabled);
@@ -332,6 +334,25 @@ describe('the display limit', () => {
     }
   );
 
+  it.each([
+    { detail: 'standard', others: 9 }, { detail: 'standard', others: 10 }, { detail: 'full', others: 24 }, { detail: 'full', others: 25 }
+  ])('a warning after $others others has its description at $detail', async ({ detail, others }) => {
+    const before = Array.from({ length: others }, (_, nth): Doc => ({ id: `F${nth}` }));
+    world('bh', [[0, 'down', [B]], [15_000, [...before, A], 'down'], [40_000, [A, { id: 'Z', isDown: true }], [B]]]);
+    const text = await finish(() => summary('bh', new NationalCapService(), THREE, detail));
+    for (const id of ['A', 'B']) expect(entryOf(text, id)).toContain(`DESC-${id}`);
+  });
+
+  it.each(['standard', 'full'])('a warning with an entry of its own does not become a translation under another one (%s)', async detail => {
+    // BB and Aa have the same times, so the second try prints Aa as the translation of BB
+    world('tc', [
+      [0, 'down', 'down', [B]], [15_000, [{ id: 'BB' }], [{ id: 'Aa' }], 'down'],
+      [40_000, [{ id: 'Z', isDown: true }], [{ id: 'Aa' }], [B]]
+    ]);
+    const text = await finish(() => summary('tc', new NationalCapService(), THREE, detail));
+    for (const id of ['Aa', 'B']) expect(entryOf(text, id)).toContain(`DESC-${id}`);
+  });
+
   it('within the limit, the answer with more warnings is shown', async () => {
     world('bh', [[0, 'down', [A]], [15_000, [...severe(9), E], 'down'], [40_000, [E, { id: 'G', isDown: true }], [A]]]);
     expect(shown(await finish(() => summary('bh', new NationalCapService(), THREE)))).toHaveLength(11);
@@ -387,13 +408,23 @@ describe('random calls, beside the same calls without the earlier lists', () => 
         /** The warnings that their own feed neither removed nor cancelled. */
         const standing = (docs: Doc[]): Doc[] => docs.filter(({ id, cancels }) => !cancels && !docs.some(other => other.cancels === id));
         const standingFrom: Array<[fromMs: number, docs: Doc[]]> = [];
+        const { detail, limit } = random() < 0.5 ? { detail: 'standard', limit: 10 } : { detail: 'full', limit: 25 };
         const phases = [0, 15_000, 40_000].map((fromMs, nth): Phase => {
+          // Two warnings with the same times in two editions: one can be printed as the translation of the other
+          if (random() < 0.3) {
+            const first = Math.floor(random() * languages.length);
+            const pair = nextId++;
+            [`W${pair}BB`, `W${pair}Aa`].forEach((id, second) => lists[(first + second) % languages.length].push({ id }));
+          }
           const given = lists.map((docs, edition): Edition => {
             const live = standing(docs);
             if (live.length > 0 && random() < 0.12) {
               const { id } = live[Math.floor(random() * live.length)];
               lists[edition] = random() < 0.5 ? docs.filter(doc => doc.id !== id) : [...docs, { id: `C${nextId++}`, cancels: id }];
             }
+            // Now and then a list that comes near the display limit or goes over it
+            const others = random() < 0.06 ? limit - 3 + Math.floor(random() * 6) : 0;
+            lists[edition] = [...lists[edition], ...Array.from({ length: others }, () => ({ id: `F${nextId++}` }))];
             if (random() < (nth > 0 ? 0.3 : 0.6)) {
               lists[edition] = [...lists[edition], {
                 id: `W${nextId++}`,
@@ -410,7 +441,7 @@ describe('random calls, beside the same calls without the earlier lists', () => 
         const run = async (wrap: (service: NationalCapService) => NationalCapService) => {
           vi.setSystemTime(NOW);
           const { requests } = world(country, phases);
-          return { text: await finish(() => summary(country, wrap(new NationalCapService()), times, 'full')), requests };
+          return { text: await finish(() => summary(country, wrap(new NationalCapService()), times, detail)), requests };
         };
         const today = await run(withoutLists);
         const kept = await run(service => service);
@@ -420,7 +451,9 @@ describe('random calls, beside the same calls without the earlier lists', () => 
         const lastTryMs = Math.max(...kept.requests.map(({ atMs }) => atMs));
         const [, inForce] = lastFrom(standingFrom, lastTryMs);
         const live = inForce.filter(({ endsMs = Infinity }) => endsMs > lastTryMs).map(({ id }) => id);
-        const lost = shown(today.text).filter(id => live.includes(id) && !shown(kept.text).includes(id));
+        // An entry of its own, with its description, stays one; a translation stays at least that
+        const lost = shown(today.text).filter(id => live.includes(id) &&
+          (entryOf(today.text, id) ? !entryOf(kept.text, id).includes(`DESC-${id}`) : !shown(kept.text).includes(id)));
         expect({ call, lost }).toEqual({ call, lost: [] });
       }
       expect(withEarlier).toBeGreaterThanOrEqual(atLeast);

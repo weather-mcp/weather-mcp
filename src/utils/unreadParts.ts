@@ -75,10 +75,10 @@ export interface AlertNote {
   parts: readonly AlertPart[];
   /**
    * For a source with one feed per language: the warnings that the answer prints, not those that it only counts beyond its
-   * display limit. `isHeadline`: a translation, of which only the headline is printed. `isEarlier`: in a block of an
-   * earlier try. Read by `printsAllOf` alone.
+   * display limit. `isTranslation`: printed under another warning, without its own area (at `standard` only its headline).
+   * `isEarlier`: in a block of an earlier try. Read by `printsAllOf` alone.
    */
-  listed?: ReadonlyArray<{ text: string; endsMs?: number; isHeadline?: true; isEarlier?: true }>;
+  listed?: ReadonlyArray<{ text: string; endsMs?: number; isTranslation?: true; isEarlier?: true }>;
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
@@ -309,8 +309,8 @@ export function withoutEarlier<T extends NotedAnswer>(answer: T): T {
  */
 export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
   const listed = answer.note?.listed ?? [];
-  return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(({ text, endsMs = Infinity, isHeadline }) =>
-    endsMs <= nowMs || listed.some(entry => entry.text === text && (isHeadline || !entry.isHeadline)));
+  return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(({ text, endsMs = Infinity, isTranslation }) =>
+    endsMs <= nowMs || listed.some(entry => entry.text === text && (isTranslation || !entry.isTranslation)));
 }
 
 const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({

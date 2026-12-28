@@ -313,8 +313,8 @@ describe('the private note', () => {
       expect(printsAllOf(answer, alone, over)).toBe(true);
       expect(printsAllOf(answer, answer, now)).toBe(true);
     }
-    // At full a translation has its whole text
-    expect(printsAllOf(await noted(read([NEW, OLD], []), 'full'), await noted(read([OLD], []), 'full'), now)).toBe(true);
+    // At full a translation has its whole text, but still not its area
+    expect(printsAllOf(await noted(read([NEW, OLD], []), 'full'), await noted(read([OLD], []), 'full'), now)).toBe(false);
   });
 
   it('without the earlier list, the note is the one of an answer that has none', async () => {
