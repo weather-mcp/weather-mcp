@@ -152,6 +152,18 @@ describe('the clock', () => {
     expect(tyrol(DECEMBER_END + 49 * HOUR)).toMatchObject({ state: 'over', endMs: DECEMBER_END, othersNewer: false, allClear: 'unread', levelIds: [] });
   });
 
+  it('has the level to the last ms of the 48 h', () => {
+    expect(tyrol(DECEMBER_END + 172_799_999).state).toBe('rated');
+    expect(tyrol(DECEMBER_END + 172_800_000).state).toBe('rated');
+    expect(tyrol(DECEMBER_END + 172_800_001).state).toBe('over');
+  });
+
+  it('is a gap to the last ms before the 14 days', () => {
+    expect(tyrol(DECEMBER_END + 1_209_599_999).allClear).toBe('unread');
+    expect(tyrol(DECEMBER_END + 1_209_600_000)).toMatchObject({ state: 'over', allClear: 'keep' });
+    expect(tyrol(DECEMBER_END + 1_209_600_001).allClear).toBe('keep');
+  });
+
   it('is a gap for 14 days, and then the season is over', () => {
     expect(tyrol(DECEMBER_END + 13 * DAY).allClear).toBe('unread');
     expect(tyrol(DECEMBER_END + 15 * DAY)).toMatchObject({ state: 'over', allClear: 'keep', credited: [{ id: 'AT-07' }] });

@@ -141,6 +141,15 @@ describe('what is held', () => {
     expect(requests()).toBe(3);
   });
 
+  it('is nothing from a read with the cache off, when it is on again', async () => {
+    const service = new RegionalAvalancheService();
+    setCaching(false);
+    await tyrol(service);
+    setCaching(true);
+    await tyrol(service);
+    expect(requests()).toBe(2);
+  });
+
   it.each<[string, () => unknown]>([
     ['a bulletin that cannot be read', () => changedCaaml({ validTime: null })],
     ['a lost region number', () => changedCaaml({ regions: [{ regionID: 'AT-07-21' }, null] })],

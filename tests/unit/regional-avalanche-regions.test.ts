@@ -110,6 +110,8 @@ describe('the region of a point', () => {
   // of longitude at 47.6426 N.
   it.each<[string, number, number, string[]]>([
     ['0.3 km north', 48.171598, 15.7333, ['AT-03-03-02']],
+    ['0.499 km north', 48.173387, 15.7333, ['AT-03-03-02']],
+    ['0.501 km north', 48.173406, 15.7333, []],
     ['0.6 km north', 48.174296, 15.7333, []],
     ['0.3 km east', 47.6426, 16.376404, ['AT-03-05-02']],
     // Outside a box that is widened by the degrees of latitude in both directions.
