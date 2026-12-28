@@ -5,7 +5,7 @@
  * says so. The limits are written as literals (G160).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { ObservationResponse } from '../../src/types/noaa.js';
 import { observationFromRawReport, readRawReport } from '../../src/utils/rawObservation.js';
 
@@ -78,6 +78,10 @@ describe('readRawReport', () => {
     ['no temperature', () => change('26/14 ', '')],
     ['M for the temperature', () => change('26/14', 'M')],
     ['another group between temperature and altimeter', () => change('26/14 A3024', '26/14 NOSIG A3024')],
+    ['a wind with one digit missing, whose direction would still be a multiple of 10', () => change('03012G26KT', '3014G21KT')],
+    ['a second wind with a damaged unit', () => change('10SM', '27045G60K^ 10SM')],
+    ['a second, damaged temperature', () => change('10SM', '05/01^ 10SM')],
+    ['a second, damaged altimeter', () => change('A3024', 'A3024 A29X0')],
     ['a second, damaged wind', () => change('10SM', '3012G26KT 10SM')],
     ['a second temperature', () => change('10SM', '25/14 10SM')],
     ['a second altimeter', () => change('A3024', 'A3024 A3014')],
@@ -105,6 +109,47 @@ describe('readRawReport', () => {
   ])('refuses %s', (_label, text) => {
     expect(readRawReport(PHNL_2253, 'PHNL', PHNL_2253_AT)).not.toBeNull();
     expect(readRawReport(text(), 'PHNL', PHNL_2253_AT)).toBeNull();
+  });
+
+  it('reads the same wind with all its digits', () => {
+    expect(readRawReport(change('03012G26KT', '03014G21KT'), 'PHNL', PHNL_2253_AT)).toMatchObject({ directionDeg: 30, windKt: 14, gustKt: 21 });
+  });
+
+  it('reads runway range and a fraction of a mile, which hold a slash too (made up)', () => {
+    expect(readRawReport(change('10SM', '1 1/2SM R08L/2600V4000FT'), 'PHNL', PHNL_2253_AT)).toEqual(PHNL_READING);
+    expect(readRawReport(change('10SM', 'M1/4SM'), 'PHNL', PHNL_2253_AT)).toEqual(PHNL_READING);
+  });
+
+  describe('a second report in the remarks (made up)', () => {
+    const plain = PHNL_2253.replace(' T02560144 $', '');
+    const tenths = ' T02560144';
+    const other = plain.replace('03012G26KT', '27045G60KT');
+    it.each([
+      ['no tenths', plain, other],
+      ['tenths in the first', plain + tenths, other],
+      ['tenths in the second', plain, other + tenths],
+      ['tenths in both', plain + tenths, other + tenths],
+      ['the same values', plain, plain],
+    ])('refuses one that is joined to the text, with %s', (_label, one, two) => {
+      expect(readRawReport(one, 'PHNL', PHNL_2253_AT)).not.toBeNull();
+      expect(readRawReport(one + two, 'PHNL', PHNL_2253_AT)).toBeNull();
+    });
+
+    it('refuses the report of another station after it', () => {
+      expect(readRawReport(`${plain} ${other.replace('PHNL', 'PHHI')}`, 'PHNL', PHNL_2253_AT)).toBeNull();
+      expect(readRawReport(`${plain} METAR ${other.replace('PHNL', 'PHHI')}`, 'PHNL', PHNL_2253_AT)).toBeNull();
+    });
+  });
+
+  it.each([
+    ['57/26', ' T05700260', 57], ['M65/M70', ' T16501700', -65], ['57/26', '', 57], ['58/26', ' T05750260', null],
+    ['57/26', ' T05710260', null], ['57/26', ' T05750260', null], ['M65/M70', ' T16511700', null], ['M66/M70', '', null],
+  ])('holds the temperature that is used to -65…57 °C: %s%s', (whole, tenths, value) => {
+    const text = change('26/14', whole).replace(' T02560144', tenths);
+    const bare = text.replace(tenths || '\n', '');
+    expect(readRawReport(text, 'PHNL', PHNL_2253_AT)?.temperatureC ?? null).toBe(value);
+    // Tenths in the second copy only
+    expect(readRawReport(`${bare} ${text}`, 'PHNL', PHNL_2253_AT)?.temperatureC ?? null).toBe(value);
   });
 
   it('reads three copies, a long text up to 2,000 characters, and a dew point 1 °C above in whole degrees', () => {
@@ -219,6 +264,21 @@ describe('observationFromRawReport', () => {
     expect(read([report(65), report(5)])).toBeNull();
   });
 
+  it.each([[10, 70, 130], [10, 130, 70], [70, 10, 130], [70, 130, 10], [130, 10, 70], [130, 70, 10]])(
+    'reads three reports only when they come newest first: %i, %i, %i minutes', (...ages) => {
+      const inOrder = ages.join() === '10,70,130';
+      expect(read(ages.map(age => report(age))) !== null).toBe(inOrder);
+    }
+  );
+
+  it('leaves out a wind chill and a heat index that the empty report still had', () => {
+    const left = { windChill: { unitCode: 'wmoUnit:degC', value: 0 }, heatIndex: { unitCode: 'wmoUnit:degC', value: 40 } };
+    const found = read([report(5, {}, left), report(65)]);
+    expect(found?.properties.temperature?.value).toBe(20);
+    expect(found?.properties.windChill).toBeUndefined();
+    expect(found?.properties.heatIndex).toBeUndefined();
+  });
+
   it('does not search for an older pair when the newest that reads does not fit', () => {
     // KFSE 250001Z, -1 °C, beside made-up older texts near the -10 °C that the station reported then
     const kfse = [
@@ -280,9 +340,19 @@ describe('observationFromRawReport', () => {
     expect(read([newest, entryAt('2026-11-31T00:53:00+00:00', text)], at)).toBeNull();
   });
 
-  it('passes over an entry with no zoned time', () => {
-    const [newest, older] = [report(5), report(65)];
-    const zoneFree = { ...older, properties: { ...older.properties, timestamp: older.properties.timestamp.replace('Z', '') } };
-    expect(read([newest, zoneFree])).toBeNull();
+  describe('with the clock of the computer in UTC', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('passes over an entry with no zoned time', () => {
+      vi.stubEnv('TZ', 'UTC');
+      const [newest, older] = [report(5), report(65)];
+      const zoneFree = older.properties.timestamp.replace('Z', '');
+      // Off UTC the hour in the text would refuse the entry first
+      expect(Date.parse(zoneFree)).toBe(Date.parse(older.properties.timestamp));
+      expect(read([newest, older])).not.toBeNull();
+      expect(read([newest, { ...older, properties: { ...older.properties, timestamp: zoneFree } }])).toBeNull();
+    });
   });
 });

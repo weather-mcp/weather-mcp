@@ -888,9 +888,12 @@ async function formatNOAACurrentConditions(
             { station: stationId }
           );
         } else if (nulled && !fromOffice) {
-          // A field that this server removed is not one that NWS left empty, so such an entry is left out
+          // A field that this server removed is not one that NWS left empty, so such an entry is left out,
+          // and so is one that names another station
           raw = observationFromRawReport(
-            entries.filter(entry => entry.unreadable.length === 0).map(entry => entry.observation),
+            entries
+              .filter(entry => entry.unreadable.length === 0 && isReportOfStation(entry.observation.properties, stationId))
+              .map(entry => entry.observation),
             stationId, now, staleAcceptanceMinutes
           );
         }
@@ -1194,8 +1197,8 @@ async function formatNOAACurrentConditions(
   // Format current conditions
   let output = `# Current Weather Conditions\n\n`;
   // A station field that could not be read is named from the station list.
-  // So is an office station whose report names none.
-  const stationShown = picked.unreadable.includes('station') || (fromOffice && !singleLineText(props.station))
+  // So is an office station, or one read from its raw text, whose report names none.
+  const stationShown = picked.unreadable.includes('station') || ((fromOffice || picked.fromRaw) && !singleLineText(props.station))
     ? picked.station.properties.stationIdentifier
     : props.station;
   output += `**Station:** ${stationShown}\n`;

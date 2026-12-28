@@ -296,6 +296,23 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
     ]);
   });
 
+  it('reads with a partner that is 6 hours old, and not a minute older', async () => {
+    const latest = observation('KAAA', minutesAgo(5));
+    const list = (older: number) => alpha(rawList('KAAA', MILD, [300, older]), { latest });
+    const text = await render(buildNoaaFake([list(360)]));
+    expect(text).toContain('(5 hours ago)');
+    expect(text).toContain('⚠️ **This observation is 5 hours old**');
+    expect(count(text, RAW_NOTE)).toBe(1);
+    expect(count(await render(buildNoaaFake([list(361)])), NO_CORE_NOTE)).toBe(1);
+  });
+
+  it('names the station asked when the report names none', async () => {
+    const list = rawList('KAAA', MILD).map(entry => ({ ...entry, properties: { ...entry.properties, station: undefined } }));
+    const text = await render(buildNoaaFake([alpha(list as unknown as ObservationResponse[])]));
+    expect(count(text, '**Station:** KAAA')).toBe(1);
+    expect(count(text, RAW_NOTE)).toBe(1);
+  });
+
   describe('the answer stays the one without raw text', () => {
     const same = async (fixture: StationFixture): Promise<void> => {
       const text = await render(buildNoaaFake([fixture]));
@@ -309,12 +326,31 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
     it('when the list request fails', () => same(alpha(rawList('KAAA', MILD), { listFails: true })));
     it('when the raw reports are over 6 hours old', () =>
       same(alpha(rawList('KAAA', MILD, [361, 420]), { latest: observation('KAAA', minutesAgo(5)) })));
+    it('when the station field of the reports names another station', () =>
+      same(alpha(rawList('KAAA', MILD).map(entry => ({
+        ...entry, properties: { ...entry.properties, station: 'https://api.weather.gov/stations/KBBB' },
+      })))));
     it('when only one report reads', () => same(alpha([observation('KAAA', minutesAgo(5)), ...rawList('KAAA', MILD, [65])])));
     it('when the server removed a badly typed temperature from the report', () =>
       same(alpha([20, 80].map(age => rawAt('KAAA', minutesAgo(age), MILD, { temperature: quantity('degC', '25.6') })))));
   });
 
   describe('safety lines', () => {
+    const cold = '31025KT 10SM CLR M25/M30 A2990 RMK AO2 T12501300';
+    const hot = '18005KT 10SM CLR 35/26 A2990 RMK AO2 T03500260';
+    it.each<[string, string, object]>([
+      ['a wind chill of 0 °C at -25 °C', cold, { windChill: quantity('degC', 0) }],
+      ['a wind chill of -45 °C at 35 °C', hot, { windChill: quantity('degC', -45) }],
+      ['a heat index of 60 °C at 35 °C', hot, { heatIndex: quantity('degC', 60) }],
+    ])('are worked out from the raw values only, not from %s that the report still had', async (_label, groups, left) => {
+      const list = [rawAt('KAAA', minutesAgo(10), groups, left), rawAt('KAAA', minutesAgo(70), groups)];
+      for (const [handler, extra] of [[handleGetCurrentConditions, {}], [handleGetWeatherSummary, { include: ['current'] }]] as const) {
+        const text = await render(buildNoaaFake([alpha(list)]), extra, handler);
+        expect(text).toMatch(groups === cold ? /^🥶 \*\*Frostbite risk \(/m : /^🥵 \*\*Heat stress \(/m);
+        expect(text).toBe(await render(buildNoaaFake([alpha(rawList('KAAA', groups, [10, 70]))]), extra, handler));
+      }
+    });
+
     it('gives a heat line from a hot and humid text', async () => {
       const list = rawList('KAAA', '18005KT 10SM CLR 35/26 A2990 RMK AO2 T03500260');
       expect(await render(buildNoaaFake([alpha(list)]))).toMatch(/^🥵 \*\*Heat stress \(/m);

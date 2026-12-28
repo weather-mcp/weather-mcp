@@ -49,6 +49,10 @@ function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
     return null;
   }
   const text = ` ${copy.slice(start[0].length)} `;
+  // The header of another report, also one with no space before it: its values could differ from these
+  if (/[A-Z][A-Z0-9]{3} ?\d{6}Z/.test(text)) {
+    return null;
+  }
   const remarksAt = text.indexOf(' RMK ');
   const body = remarksAt < 0 ? text : text.slice(0, remarksAt + 1);
   const remarks = remarksAt < 0 ? '' : text.slice(remarksAt);
@@ -60,7 +64,12 @@ function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
   const values = [...body.matchAll(/ (M?)(\d{2})\/(M?)(\d{2}) A(\d{4})(?= )/g)];
   const tenthsGroups = [...remarks.matchAll(/ T([01])(\d{3})([01])(\d{3})(?= )/g)];
   // A second group of one kind, also a damaged one, leaves open which of them is right
-  const isStatedOnce = [/ \S*KT(?= )/g, / M?\d{2}\/M?\d{2}(?= )/g, / A\d{4}(?= )/g]
+  const isStatedOnce = [
+    / (?:\S*KT|\d{5}|VRB\d)\S*(?= )/g,
+    // Visibility (`1/2SM`) and runway range (`R08L/2600FT`) hold a slash too
+    / (?!\S*SM |R\d{2})\S*\/\S*(?= )/g,
+    / A\S*\d\S*(?= )/g
+  ]
     .every(group => body.match(group)?.length === 1);
   if (!isStatedOnce || winds.length !== 1 || values.length !== 1 || tenthsGroups.length > 1) {
     return null;
@@ -78,7 +87,7 @@ function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
     // 000 is the direction of calm air only
     (directionDeg === 0 && (windKt !== 0 || gustKt !== null)) ||
     (gustKt !== null && (gustKt <= windKt || gustKt > 200)) ||
-    temperatureC < -65 || temperatureC > 57 || altimeterInHg < 25 || altimeterInHg > 32.5
+    altimeterInHg < 25 || altimeterInHg > 32.5
   ) {
     return null;
   }
@@ -97,6 +106,11 @@ function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
     }
   } else if (dewpointC > temperatureC + 1) {
     // Each whole degree is rounded, so 1 °C is possible
+    return null;
+  }
+  // The limits hold for the value that is used, so for the tenths where they are stated
+  const usedC = tenths?.temperatureC ?? temperatureC;
+  if (usedC < -65 || usedC > 57) {
     return null;
   }
   return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg, tenths };
@@ -173,8 +187,9 @@ const fits = (shown: ReadEntry, other: ReadEntry): boolean =>
 
 /**
  * The newest report of `entries` (newest first, all of them with an empty core) that can be read from
- * its raw text, when an older one fits it, as a copy with the values filled in; else `null`. The values
- * have NWS's own units and rounding.
+ * its raw text, when an older one fits it, as a copy with the values filled in; else `null`, also when
+ * the ones that read are in another order. The values have NWS's own units and rounding. The caller
+ * passes reports of this station only.
  */
 export function observationFromRawReport(
   entries: readonly ObservationResponse[],
@@ -193,7 +208,8 @@ export function observationFromRawReport(
   });
   // Only the newest one that reads may be shown: an older pair that agrees must not hide a change
   const [shown, ...others] = read;
-  if (shown === undefined || !others.some(other => fits(shown, other))) {
+  const isNewestFirst = read.every((one, index) => index === 0 || one.at <= read[index - 1].at);
+  if (shown === undefined || !isNewestFirst || !others.some(other => fits(shown, other))) {
     return null;
   }
   const { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg } = shown.reading;
@@ -209,7 +225,10 @@ export function observationFromRawReport(
       windDirection: quantity(directionDeg, 'degree_(angle)'),
       windSpeed: quantity(kmh(windKt), 'km_h-1'),
       windGust: quantity(gustKt === null ? null : kmh(gustKt), 'km_h-1'),
-      barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa')
+      barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa'),
+      // Worked out by NWS from values that this report does not have, so they can contradict the ones above
+      windChill: undefined,
+      heatIndex: undefined
     }
   };
 }
