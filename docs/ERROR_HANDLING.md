@@ -1720,7 +1720,10 @@ section also has its own limit and is left out on an oversize answer
 limit for each of its two requests, and an oversize answer to either leaves the section out
 (see [French River Gauge Section Failures](#french-river-gauge-section-failures)). The Swedish flow section
 has its own limit, with the same result
-(see [Swedish River Flow Section Failures](#swedish-river-flow-section-failures)). Each NEA Singapore
+(see [Swedish River Flow Section Failures](#swedish-river-flow-section-failures)). The Czech gauge section
+has one limit for its station list and one for a station's file: a list that is too large leaves the section
+out, a file that is too large leaves out only that station
+(see [Czech River Gauge Section Failures](#czech-river-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
@@ -2882,6 +2885,44 @@ class and code. An expired 6-second wait is logged as one info line, `Swedish ri
 expired`. None of these lines carries a coordinate, a station or a basin. A failed answer is not cached, so the
 next call asks again, unless SMHI is resting: that is one more line, `Optional source resting after repeated
 failures`. A good file is kept for 10 minutes for every place, also when it arrives after the wait. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
+
+### Czech River Gauge Section Failures
+
+`get_river_conditions`'s `## Measured River Gauges (Czechia)` section (CHMI, below the modeled answer) is garnish.
+It never fails the call and never makes it an error result, and no request is retried. It needs the national
+station list and then one file for each station it tries. **The section is omitted silently** when:
+
+- the station list fails, takes longer than its limit of 5 seconds (`API_TIMEOUT_MS` when that is lower), is too
+  large or is not usable;
+- every station file that was asked for fails in one of those ways;
+- the country lookup fails. Raw coordinates need this lookup, but only when a listed station is within 25 km; a
+  saved place or a `city_name` normally carries its country already;
+- the section is not ready within 6 seconds, the country lookup included. It runs beside the model request;
+- CHMI's river service is resting. After three failed requests in a row the server sends this service nothing for
+  a minute or more, and then tries one request.
+
+**One failed station file** leaves out only that station. The server then tries another station, on the same river
+when there is one in range, once. So a nearer station can be missing, and the text below the readings always says so.
+One answer asks for at most 6 files, or 12 with `detail: "full"`.
+
+For a place known to be in another country, no request is made and there is no section.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence says
+nothing about the river. It is also absent, with no failure, where no station that was tried has a reading that can
+be shown. A level or a discharge is left out when its newest value is over 6 hours old, has no number or no readable
+time, is outside the range that a river can have, is marked by CHMI as influenced, or is in conflict with another
+value for the same time. No older value is put in its place. When the model request itself fails, the call fails with
+the model's error and no gauges are shown.
+
+`stale, older than 3 hours` in the section is normal output, not a failure: the reading is shown with its age.
+
+A failed request is logged once to stderr by the client, with the status and error code only. A failure the client did
+not log is logged once as `Czech river gauge section omitted`, with the error class and code. An expired 6-second wait
+is logged as one info line, `Czech river gauge section omitted: wait expired`. None of these lines carries a
+coordinate, a station or a river. A failed answer is not cached, so the next call asks again, unless the service is
+resting: that is one more line, `Optional source resting after repeated failures`. The station list is kept for 12
+hours and a station's file for 10 minutes, also when they arrive after the wait. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected
