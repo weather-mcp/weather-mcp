@@ -278,8 +278,8 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts. For a country with
  * one feed per language, a later answer can hold, in a marked block, what an edition that now failed gave to an earlier
- * try (`keepEarlierLists`). It is shown only when it prints every live warning that the choice without those blocks
- * prints (`printsAllOf`); else that choice is.
+ * try (`keepEarlierLists`). It is shown only when it has such a block and prints every live warning that the choice
+ * without those blocks prints (`printsAllOf`); else that choice is.
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -354,7 +354,8 @@ async function askAlertsAgainAfter(
   }
 
   const plainShown = tries[plainTries.indexOf(plainChoice.shown)];
-  const chosen = choice.shown === plainShown || printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
+  const hasEarlier = withoutEarlier(choice.shown) !== choice.shown;
+  const chosen = hasEarlier && printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
   const shown = withLostWarning(chosen, tries, Date.now());
   if ('error' in shown) {
     throw shown.error;

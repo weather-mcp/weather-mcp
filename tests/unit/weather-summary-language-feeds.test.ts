@@ -59,10 +59,14 @@ interface Doc {
   cancels?: string;
   /** The language it states, when that is not the one of its feed. */
   states?: string;
-  /** Its document cannot be read. */
-  isDown?: boolean;
+  /** Its document cannot be read: refused (404), or with this status. */
+  isDown?: boolean | number;
   /** Moderate when absent. */
   severity?: string;
+  /** `Land` when absent. */
+  area?: string;
+  /** Its identifier, when another document has the same one. */
+  sameAs?: string;
 }
 /** What one edition gives: its documents, or nothing because its index is refused. */
 type Edition = Doc[] | 'down';
@@ -78,16 +82,16 @@ const TWO = { current: 10_000, forecast: 0 };
 const THREE = { current: 30_000, forecast: 30_000 };
 
 const stamp = (ms: number): string => new Date(ms).toISOString().replace('.000Z', '+00:00');
-const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate' }: Doc, language: string): string =>
-  `<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier>` +
+const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate', area = 'Land', sameAs = id }: Doc, language: string): string =>
+  `<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${sameAs}</identifier>` +
   `<sender>x@example.invalid</sender><sent>${stamp(NOW - 3_600_000)}</sent><status>Actual</status>` +
   `<msgType>${cancels ? 'Cancel' : 'Alert'}</msgType><scope>Public</scope>` +
   (cancels ? `<references>x@example.invalid,${cancels},${stamp(NOW - 3_600_000)}</references>` : '') +
-  `<info><language>${language}</language><category>Met</category><event>event ${id}</event><urgency>Expected</urgency>` +
+  `<info><language>${language}</language><category>Met</category><event>event ${sameAs}</event><urgency>Expected</urgency>` +
   // Two have the same onset, so that one can be the translation of the other, only when their names end in BB and Aa
-  `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(NOW - 1_800_000 - 1_000 * [...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6)}</onset>` +
-  `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${id}</headline><description>DESC-${id}</description>` +
-  '<area><areaDesc>Land</areaDesc></area></info></alert>';
+  `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(NOW - 1_800_000 - 1_000 * [...sameAs].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6)}</onset>` +
+  `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${sameAs}</headline><description>DESC-${sameAs}</description>` +
+  `<area><areaDesc>${area}</areaDesc></area></info></alert>`;
 
 /** The feeds of `country` on the stubbed transport; `requests` has each URL with its time. */
 function world(country: string, phases: Phase[], delayMs = 0) {
@@ -112,7 +116,7 @@ function world(country: string, phases: Phase[], delayMs = 0) {
       return { status: 200, data: `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><link>${BUCKET}${folder}rss.xml</link><description>d</description>${items.join('')}</channel></rss>` };
     }
     const doc = docs.find(({ id }) => url.endsWith(`/${id}.xml`));
-    if (!doc || doc.isDown) throw refusal;
+    if (!doc || doc.isDown) throw typeof doc?.isDown === 'number' ? { response: { status: doc.isDown } } : refusal;
     return { status: 200, data: capOf(doc, doc.states ?? language) };
   });
   return {
@@ -314,6 +318,21 @@ describe('three tries', () => {
   });
 });
 
+describe('no block in the answer', () => {
+  it('a warning that ended meanwhile does not come back from an earlier try', async () => {
+    const phases: Phase[] = [
+      [0, [E], [{ id: 'D', endsMs: 13_000 }, { id: 'W', severity: 'Severe' }, { id: 'Z', isDown: 503 }]],
+      [40_000, 'down', []]
+    ];
+    world('bh', phases);
+    const today = await finish(() => summary('bh', withoutLists(new NationalCapService()), THREE));
+    expect(shown(today)).toEqual(['E', 'W']);
+    vi.setSystemTime(NOW);
+    world('bh', phases);
+    expect(await finish(() => summary('bh', new NationalCapService(), THREE))).toBe(today);
+  });
+});
+
 describe('the display limit', () => {
   const severe = (count: number): Doc[] => Array.from({ length: count }, (_, nth) => ({ id: `S${nth}`, severity: 'Severe' }));
 
@@ -351,6 +370,17 @@ describe('the display limit', () => {
     ]);
     const text = await finish(() => summary('tc', new NationalCapService(), THREE, detail));
     for (const id of ['Aa', 'B']) expect(entryOf(text, id)).toContain(`DESC-${id}`);
+  });
+
+  it('two copies of one message with different areas: neither area is only counted', async () => {
+    const north: Doc = { id: 'X1', sameAs: 'X', states: 'en', area: 'North' };
+    const south: Doc = { ...north, id: 'X2', area: 'South' };
+    world('tc', [
+      [0, 'down', 'down', [{ ...B, severity: 'Severe' }]], [15_000, [...severe(9), north], [south], 'down'],
+      [40_000, [north, { id: 'Z', isDown: true }], [south], [{ ...B, severity: 'Severe' }]]
+    ]);
+    const text = await finish(() => summary('tc', new NationalCapService(), THREE));
+    for (const area of ['North', 'South']) expect(text).toContain(area);
   });
 
   it('within the limit, the answer with more warnings is shown', async () => {

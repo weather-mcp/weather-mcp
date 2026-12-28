@@ -3263,7 +3263,7 @@ async function handleNationalCapAlerts(
     return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
   const listedOf = (list: readonly NationalCapWarning[]): Array<{ text: string; endsMs?: number }> =>
-    (noted(list).contents ?? []).map(({ text, endsMs }) => ({ text, endsMs }));
+    (noted(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text: JSON.stringify([text, areas]), endsMs }));
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
