@@ -13,6 +13,7 @@
 import { Cache } from './cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import type { StationInfo, StationReading } from '../types/measuredStation.js';
 import { createCircuitBreaker } from './circuitBreaker.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from './garnishJsonReader.js';
 
@@ -73,4 +74,29 @@ export function createMeasuredReader<T>(config: MeasuredReadConfig<T>): GarnishJ
         }
       : {})
   });
+}
+
+/**
+ * The reading of the first of the chosen stations that gives one, as a list, or `[]`: for a provider with one file
+ * for each station. The stations are read one after the other, and none once `isOver` is true. A station whose read
+ * fails, or that has no reading to show, brings in the next. When none gives a reading and one could not be read,
+ * the first failure is thrown, logged already by its reader: that is not "none".
+ */
+export async function firstStationReading(
+  chosen: readonly StationInfo[],
+  isOver: (() => boolean) | undefined,
+  read: (station: StationInfo) => Promise<StationReading | undefined>
+): Promise<StationReading[]> {
+  let failure: { reason: unknown } | undefined;
+  for (const station of chosen) {
+    if (isOver?.()) return [];
+    try {
+      const reading = await read(station);
+      if (reading !== undefined) return [reading];
+    } catch (reason) {
+      failure ??= { reason };
+    }
+  }
+  if (failure !== undefined) throw failure.reason;
+  return [];
 }

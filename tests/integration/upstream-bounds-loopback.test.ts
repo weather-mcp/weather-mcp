@@ -35,6 +35,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -557,6 +558,7 @@ describe('upstream response bounds on the real transport', () => {
   });
 
   /** The label in the fixed texts, the byte limit as a literal, one read against the local server. */
+  const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
   const STATION_READS: Array<[string, number, (baseUrl: string) => Promise<unknown>]> = [
     ['Swiss station readings', 262_144, baseUrl => new MeteoSwissCurrentService(new MeteoSwissService({ baseUrl }), { baseUrl }).getRows()],
     ['Swedish station temperatures', 1_048_576, baseUrl => new SmhiCurrentService({ baseUrl }).getValues('temperature')],
@@ -567,7 +569,9 @@ describe('upstream response bounds on the real transport', () => {
     ['German station list', 4_194_304, baseUrl => new DwdObservationsService({ baseUrl }).getStations()],
     ['German station temperatures', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('temperature', '00433')],
     ['German station winds', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
-    ['German station precipitation', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')]
+    ['German station precipitation', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')],
+    ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
+    ['Slovenian station readings', 131_072, baseUrl => new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)]
   ];
 
   it.each(STATION_READS)('(measured stations) %s: a body one byte over the cap of %i is refused, once', async (label, cap, read) => {

@@ -35,6 +35,7 @@ import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast
 import { NhcService } from '../../src/services/nhc.js';
 import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -57,6 +58,7 @@ import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
 const text = (n: string): string => readFileSync(fixturePath(n), 'utf8');
+const LJUBLJANA_STATION = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 const json = (n: string): unknown => JSON.parse(text(n));
 const bytes = (n: string): Buffer => readFileSync(fixturePath(n));
 
@@ -349,6 +351,20 @@ const SITES: Site[] = [
     make: () => new DwdObservationsService(),
     call: s => (s as DwdObservationsService).getFile('precipitation', '00433'),
     body: () => bytes('dwd-observations/rr_00433.zip')
+  },
+  {
+    name: 'arso getStations',
+    message: 'Slovenian station list request timed out',
+    make: () => new ArsoObservationsService(),
+    call: s => (s as ArsoObservationsService).getStations(),
+    body: () => text('arso-observations/list.xml')
+  },
+  {
+    name: 'arso getValues',
+    message: 'Slovenian station readings request timed out',
+    make: () => new ArsoObservationsService(),
+    call: s => (s as ArsoObservationsService).getValues(LJUBLJANA_STATION),
+    body: () => text('arso-observations/ljubljana.xml')
   },
   {
     name: 'smhi-current getValues temperature',

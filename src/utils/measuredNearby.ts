@@ -384,7 +384,8 @@ export interface MeasuredReading extends StationReading {
   ageMinutes: number;
 }
 
-function isCurrent(instantMs: number, nowMs: number, maxAgeMs: number): boolean {
+/** Whether an instant is at most `maxAgeMs` before the clock and at most `MEASURED_FUTURE_SKEW_MS` after it. A NaN is neither. */
+export function isCurrent(instantMs: number, nowMs: number, maxAgeMs: number): boolean {
   const elapsedMs = nowMs - instantMs;
   return elapsedMs <= maxAgeMs && -elapsedMs <= MEASURED_FUTURE_SKEW_MS;
 }

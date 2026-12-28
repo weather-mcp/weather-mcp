@@ -1,0 +1,120 @@
+/**
+ * Service for the station values of the Slovenian Environment Agency (ARSO): the national file as the station list,
+ * and the file of one station for its reading.
+ *
+ * **Garnish, not contract.** The section is an addition to the primary answer, so a failure here never fails
+ * the tool call. The request, the failure mapping, the log line and the shared pull are the shared reader's
+ * (`src/utils/garnishJsonReader.ts`, built by `measuredStationReader.ts`). No retry.
+ *
+ * **Three-layer split.** This module names the source: the base URL, the timeout, the fixed messages, the caches
+ * and their keys. `src/utils/arsoObservations.ts` parses.
+ *
+ * **Why the national file is only the list.** ARSO rewrites it in place, and for some minutes it holds a part of the
+ * stations. As a reading it would then hide the nearest station; as a list such a part is refused. So the
+ * station is chosen first, and that needs the elevation of the main answer: the list starts beside the main
+ * request, the files wait for the elevation. With none, and when the section has stopped waiting, no file is asked
+ * for. When the first station gives no reading, the second one is tried, and no third.
+ *
+ * **Cache.** The parsed list for 12 hours, a parsed file for 10 minutes. No age, distance or choice is stored.
+ * Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
+ *
+ * No coordinate is sent. The station number in a file name shows ARSO roughly which area was asked about. No
+ * message or log argument carries a URL, a coordinate or a station.
+ */
+
+import { CacheConfig } from '../config/cache.js';
+import type { MeasuredReadingsSource, StationInfo, StationReading } from '../types/measuredStation.js';
+import {
+  ARSO_LIST_MAX_RESPONSE_BYTES,
+  ARSO_LIST_UNUSABLE_MESSAGE,
+  ARSO_MAX_STATIONS_TRIED,
+  ARSO_STATION_MAX_RESPONSE_BYTES,
+  ARSO_STATION_UNUSABLE_MESSAGE,
+  arsoReading,
+  arsoStationParser,
+  isArsoStationId,
+  parseArsoStations,
+  type ArsoValues
+} from '../utils/arsoObservations.js';
+import type { GarnishJsonReader } from '../utils/garnishJsonReader.js';
+import { nearestStations } from '../utils/measuredNearby.js';
+import { createMeasuredReader, firstStationReading } from '../utils/measuredStationReader.js';
+
+/** The folder of the station values. */
+const ARSO_BASE_URL = 'https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl';
+const ARSO_LIST_PATH = '/observationAms_si_latest.xml';
+
+/** Per-request cap. A stated failure; applied as the smaller of this and the client timeout. */
+export const ARSO_REQUEST_TIMEOUT_MS = 5_000;
+
+export interface ArsoObservationsServiceConfig {
+  timeout?: number;
+  /** Base URL override, so tests can point at a fixture host. */
+  baseUrl?: string;
+}
+
+export class ArsoObservationsService implements MeasuredReadingsSource {
+  private stations: GarnishJsonReader<StationInfo[]>;
+  private values: GarnishJsonReader<ArsoValues>;
+
+  constructor(config: ArsoObservationsServiceConfig = {}) {
+    const { timeout = Math.min(CacheConfig.apiTimeoutMs, ARSO_REQUEST_TIMEOUT_MS), baseUrl = ARSO_BASE_URL } = config;
+    const common = {
+      service: 'ARSO',
+      contact: 'the Slovenian station readings service',
+      baseUrl,
+      timeoutMs: timeout,
+      accept: 'application/xml'
+    } as const;
+    this.stations = createMeasuredReader({
+      ...common,
+      label: 'Slovenian station list',
+      maxBytes: ARSO_LIST_MAX_RESPONSE_BYTES,
+      unusableMessage: ARSO_LIST_UNUSABLE_MESSAGE,
+      parse: parseArsoStations
+    });
+    this.values = createMeasuredReader<ArsoValues>({
+      ...common,
+      label: 'Slovenian station readings',
+      maxBytes: ARSO_STATION_MAX_RESPONSE_BYTES,
+      unusableMessage: ARSO_STATION_UNUSABLE_MESSAGE,
+      // Every read brings the parser of its own station.
+      parse: () => {
+        throw new Error(ARSO_STATION_UNUSABLE_MESSAGE);
+      }
+    });
+  }
+
+  /** The stations of the country. */
+  async getStations(): Promise<StationInfo[]> {
+    return this.stations.pull('getStations', 'arso-stations', CacheConfig.ttl.measuredStations, () =>
+      this.stations.read('getStations', ARSO_LIST_PATH, {})
+    );
+  }
+
+  /** The newest values of one listed station. */
+  async getValues(station: StationInfo): Promise<ArsoValues> {
+    const { stationId } = station;
+    // It goes into a URL and a key (G5).
+    if (!isArsoStationId(stationId)) throw new Error('Slovenian station number is not usable');
+    return this.values.pull('getValues', `arso-${stationId}`, CacheConfig.ttl.measuredReadings, () =>
+      // The number ends with the underscore of the file name.
+      this.values.read('getValues', `/observationAms_${stationId}latest.xml`, {}, arsoStationParser(station))
+    );
+  }
+
+  /** The reading of the nearest suitable station, or of the second one, or `[]`. */
+  async getReadingsNear(
+    latitude: number,
+    longitude: number,
+    isOver?: () => boolean,
+    elevation?: Promise<unknown>
+  ): Promise<StationReading[]> {
+    const stations = await this.getStations();
+    // It may never settle, for example when the caller gave up. Then nothing more is asked.
+    const chosen = nearestStations(stations, latitude, longitude, await elevation, ARSO_MAX_STATIONS_TRIED);
+    return firstStationReading(chosen, isOver, async (station) =>
+      arsoReading(station, await this.getValues(station), Date.now())
+    );
+  }
+}

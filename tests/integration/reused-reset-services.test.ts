@@ -11,6 +11,7 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -130,6 +131,7 @@ describe.each([
 });
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
+const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 /** Name, the subject of its connection text, a usable body, one read. */
 const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => Promise<unknown>]> = [
   ['Swiss station readings', 'the Swiss station readings service', () => fixture('meteoswiss-current/vqha80.csv'),
@@ -149,7 +151,11 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['German station winds', 'the German station readings service', () => fixture('dwd-observations/ff_00433.zip'),
     baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
   ['German station precipitation', 'the German station readings service', () => fixture('dwd-observations/rr_00433.zip'),
-    baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')]
+    baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')],
+  ['Slovenian station list', 'the Slovenian station readings service', () => fixture('arso-observations/list.xml'),
+    baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
+  ['Slovenian station readings', 'the Slovenian station readings service', () => fixture('arso-observations/ljubljana.xml'),
+    async baseUrl => [await new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)]]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {
