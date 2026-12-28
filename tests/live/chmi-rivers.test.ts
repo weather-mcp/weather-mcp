@@ -2,7 +2,8 @@
  * Live CHMI river gauges (never in `npm test`), by its path only. Read with `--reporter=verbose --silent=false` (G175).
  *
  * Two requests through the service, so the test asserts what production parses: the national list, then the file of one
- * station. The station is Praha - Nusle, and it may be silent: only the shape of its file is expected, no value.
+ * station. The station is Praha - Nusle, and it may be silent: a
+ * file with no level or no discharge is honest and only reported. A series that is there must have readable times.
  *
  * It skips only on the service's own fixed transport messages (G9). No retry of the test (G234): the requests are
  * counted.
@@ -10,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { skipUnverified } from '../helpers/liveSkip.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
-import { hasChmiReading, type ChmiRiverFile, type ChmiRiverStation } from '../../src/utils/chmiRivers.js';
+import { CHMI_RIVER_MIN_STATIONS, hasChmiReading, type ChmiRiverFile, type ChmiRiverStation } from '../../src/utils/chmiRivers.js';
 
 const TRANSPORT =
   /^(?:Czech river (?:station list|readings) (?:request timed out|rate limit exceeded|server error \(status 5\d\d\))|Unable to connect to the Czech river gauge service)$/;
@@ -34,9 +35,14 @@ describe('Live CHMI river gauges', () => {
         `with no river name; the file has ${Object.keys(file).join(' and ')}, a reading to show: ${hasChmiReading(file, Date.now())}, ` +
         `newest level ${JSON.stringify(file.level?.rows.at(-1))}`
     );
-    expect(stations.length).toBeGreaterThan(100);
+    if (!hasChmiReading(file, Date.now())) console.log('CHMI river gauges: the station is quiet, so no reading was proved');
+    // The parser accepts 100 stations; about 550 were listed on 2026-12-28.
+    expect(stations.length).toBeGreaterThanOrEqual(CHMI_RIVER_MIN_STATIONS);
     expect(stations.some(({ id }) => id === '0-203-1-200600')).toBe(true);
-    expect(file.level?.timeUnreadable).toBe(false);
-    expect(file.level?.rows.length).toBeGreaterThan(0);
+    for (const series of [file.level, file.discharge]) {
+      if (series === undefined) continue;
+      expect(series.timeUnreadable).toBe(false);
+      expect(series.rows.length).toBeGreaterThan(0);
+    }
   });
 });

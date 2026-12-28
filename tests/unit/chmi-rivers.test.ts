@@ -303,6 +303,28 @@ describe('readChmiSeries', () => {
     });
   });
 
+  it('a value over 6 hours old is not in the range either, and the file that is kept stays whole', () => {
+    const file = recorded('449000');
+    // The last 43 cm and the last higher flow are of 00:20Z, the newest row of 01:00Z.
+    const old = Date.parse('2026-12-28T00:20:00Z') + 6 * HOUR;
+    const ranges = (nowMs: number, prefs: UnitPreferences): string[] =>
+      section(at('449000'), new Map([[riverId('449000'), file]]), { prefs, nowMs }).split('\n').filter(line => line.includes('between'));
+    const metric = [
+      '- **Level in the values of the hour up to that reading:** between 0.42 m and 0.43 m',
+      '- **Discharge in the values of the hour up to that reading:** between 2.4 m³/s and 2.6 m³/s'
+    ];
+    expect(ranges(old, METRIC_PREFERENCES)).toEqual(metric);
+    expect(ranges(old, IMPERIAL_PREFERENCES)).toHaveLength(2);
+    for (const nowMs of [old + 1, Date.parse('2026-12-28T07:00:00Z')]) {
+      for (const prefs of [METRIC_PREFERENCES, IMPERIAL_PREFERENCES]) {
+        expect(ranges(nowMs, prefs)).toEqual([]);
+        expect(section(at('449000'), new Map([[riverId('449000'), file]]), { prefs, nowMs })).toContain('station Brno - Poříčí');
+      }
+    }
+    expect(file).toEqual(recorded('449000'));
+    expect(ranges(NOW, METRIC_PREFERENCES)).toEqual(metric);
+  });
+
   it('no series, no row and no clock: nothing', () => {
     expect(readChmiSeries(undefined, 'level', NOW)).toBeUndefined();
     expect(read('level', [])).toBeUndefined();
@@ -497,6 +519,31 @@ describe('parseChmiRiverStations', () => {
     expect(withCopies(row => withCell(row, 4, null))).toBe(0);
   });
 
+  it.each<[string, (row: unknown[]) => unknown[]]>([
+    ['one field short', row => row.slice(0, -1)],
+    ['one field long', row => [...row, 0]]
+  ])('a copy that is %s takes its station out, before or after the good row', (_name, damage) => {
+    const id = riverId('200600');
+    for (const add of ['push', 'unshift'] as const) {
+      const body = listBody();
+      const { values } = body.data.data;
+      values[add](damage(values.find(row => row[0] === id)!));
+      const parsed = parseChmiRiverStations(body);
+      expect(parsed.some(station => station.id === id)).toBe(false);
+      expect(parsed).toHaveLength(LIST.length - 1);
+    }
+  });
+
+  it('a station that such a copy takes out does not count for the 100', () => {
+    const body = listBody();
+    const table = body.data.data;
+    const ids = new Set(LIST.slice(0, 100).map(({ id }) => id));
+    table.values = table.values.filter(row => ids.has(row[0] as string));
+    expect(parseChmiRiverStations(body)).toHaveLength(100);
+    table.values.push(table.values[0]!.slice(0, -1));
+    expect(() => parseChmiRiverStations(body)).toThrow(LIST_ERROR);
+  });
+
   it.each<[unknown, boolean]>([
     ['0-203-1-200600', true], ['0-203-1-CB110900', true], ['0-203-1-200600/..', false], ['0-203-1-200600\n', false],
     ['x0-203-1-200600', false], ['0-203-1-20060', false], ['0-203-1-XX110900', false], [200600, false], [null, false]
@@ -541,6 +588,32 @@ describe('parseChmiRiverFile', () => {
     // The getters do count.
     void others[0]!.tsData;
     expect(reads).toBe(1);
+  });
+
+  it.each<[string, string[], string[]]>([
+    ['the level', ['H'], ['discharge']], ['the discharge', ['Q'], ['level']], ['both', ['H', 'Q'], []]
+  ])('no forecast takes the place of %s when it is missing', (_name, missing, left) => {
+    const body = riverFixture('098000') as { objList: Array<{ tsList: RawSeries[] }> };
+    const object = body.objList[0]!;
+    object.tsList = object.tsList.filter(({ tsConID }) => !missing.includes(tsConID));
+    const forecasts = object.tsList.filter(({ tsConID }) => tsConID.endsWith('_F'));
+    expect(forecasts.map(({ tsConID }) => tsConID).sort()).toEqual(['H_F', 'Q_F']);
+    let reads = 0;
+    for (const series of forecasts) {
+      const { unit, tsData } = series;
+      Object.defineProperty(series, 'unit', { get: () => { reads++; return unit; } });
+      Object.defineProperty(series, 'tsData', { get: () => { reads++; return tsData; } });
+    }
+    expect(Object.keys(parseChmiRiverFile(body, riverId('098000')))).toEqual(left);
+    expect(reads).toBe(0);
+  });
+
+  it('keeps a row 3,600 seconds behind the newest one, and none that is 3,601 behind', () => {
+    const rows = [3_601, 3_600, 0].map(seconds => rawRow(NOW - seconds * 1_000, 5));
+    expect(parse(H(rows), Q(rows))).toEqual({
+      level: { rows: parsedRows([NOW - HOUR, 5, 0], [NOW, 5, 0]), timeUnreadable: false },
+      discharge: { rows: parsedRows([NOW - HOUR, 5, 0], [NOW, 5, 0]), timeUnreadable: false }
+    });
   });
 
   it('an absent or an empty series is honest', () => {

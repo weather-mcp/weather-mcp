@@ -126,7 +126,7 @@ export interface ChmiRiverReading {
   /** Whole minutes, floored, never below 0. */
   ageMinutes: number;
   stale: boolean;
-  /** The lowest and highest shown value of the hour up to the newest one, that one included. */
+  /** The lowest and highest shown value of the hour up to the newest one, that one included, none over the age limit. */
   lowest: number;
   highest: number;
 }
@@ -194,7 +194,8 @@ function parseStation(id: string, cells: readonly unknown[]): ChmiRiverStation |
 /**
  * Parse the national station list by column name. Throws the fixed error on a body without the table, on a header in
  * which a needed name is not there exactly once, on more than `CHMI_RIVER_MAX_STATIONS` rows and on fewer than
- * `CHMI_RIVER_MIN_STATIONS` readable stations. A row that cannot be read is skipped. Equal copies of one number are one
+ * `CHMI_RIVER_MIN_STATIONS` readable stations. A row that cannot be read is skipped, and when its
+ * number can be read, that station is dropped, a good copy too. Equal copies of one number are one
  * station; when any copy differs, the number is dropped, because the order in the list must not decide.
  */
 export function parseChmiRiverStations(body: unknown): ChmiRiverStation[] {
@@ -216,11 +217,12 @@ export function parseChmiRiverStations(body: unknown): ChmiRiverStation[] {
   const byId = new Map<string, ChmiRiverStation | null>();
   const inConflict = new Set<string>();
   for (const row of table.values as unknown[]) {
-    if (!Array.isArray(row) || row.length !== names.length) continue;
+    if (!Array.isArray(row)) continue;
     const cells = indexes.map((index) => (row as unknown[])[index]);
     const id = cells[0];
     if (!isChmiRiverStationId(id)) continue;
-    const station = parseStation(id, cells);
+    // In a row of another length no cell is sure, but its number still speaks against a good copy.
+    const station = row.length === names.length ? parseStation(id, cells) : null;
     const held = byId.get(id);
     if (held === undefined) byId.set(id, station);
     else if (JSON.stringify(held) !== JSON.stringify(station)) inConflict.add(id);
@@ -316,8 +318,9 @@ export function readChmiSeries(
   const value = shownValue(newest, quantity);
   if (value === null) return undefined;
 
+  // The age limit holds for each value of the range, at this clock.
   const span = rows
-    .filter(({ atMs }) => newestAt - atMs <= CHMI_RIVER_SPAN_MS)
+    .filter(({ atMs }) => newestAt - atMs <= CHMI_RIVER_SPAN_MS && nowMs - atMs <= CHMI_RIVER_MAX_AGE_MS)
     .map((row) => shownValue(row, quantity))
     .filter((shown) => shown !== null);
   return {

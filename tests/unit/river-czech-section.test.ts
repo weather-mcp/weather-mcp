@@ -323,6 +323,26 @@ describe('buildCzechGaugeSection: the files', () => {
     expect(await pending).toBe(PRAGUE_SECTION);
   });
 
+  it('the files of the second round are all open at the same time too', async () => {
+    const releases: Array<() => void> = [];
+    const rivers = fakeRivers(async id => {
+      if (id === riverId('200600') || id === riverId('200700')) return deadFile(id);
+      if (id !== riverId('201000')) await new Promise<void>(resolve => { releases.push(resolve); });
+      return fileOf(id);
+    });
+    const pending = build(rivers, PRAGUE, 'cz');
+    await settled();
+    const open = releases.length;
+    // A round that reads one after the other needs a release for each.
+    while (releases.length > 0) {
+      releases.shift()!();
+      await settled();
+    }
+    expect(headings(await pending)).toHaveLength(3);
+    expect(open).toBe(2);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(5);
+  });
+
   it('a station whose row is 6 minutes ahead becomes showable later: still one block for its river', async () => {
     const rivers = fakeRivers(async id =>
       id === riverId('200700') ? parseChmiRiverFile(levelFile('200700', 89, -6), id) : fileOf(id));
@@ -368,7 +388,8 @@ describe('the wait of the Czech section', () => {
     };
     const lookup = nominatimWithMock(async () => { pass('country'); return 'cz'; });
     const rivers = fakeRivers(
-      async id => { pass(id.slice(8)); return id === riverId('200700') ? deadFile(id) : fileOf(id); },
+      // The clock moves as the file arrives, when the whole round has started.
+      async id => { await Promise.resolve(); pass(id.slice(8)); return id === riverId('200700') ? deadFile(id) : fileOf(id); },
       async () => { pass('list'); return LIST; }
     );
     const parts = await fetchCzechGaugeSection(rivers.service, lookup.service, ...PRAGUE, undefined, 'standard');
@@ -388,6 +409,45 @@ describe('the wait of the Czech section', () => {
     expect(await fetchCzechGaugeSection(rivers.service, undefined, ...PRAGUE, 'cz', 'standard')).toBeNull();
     expect(rivers.getReadings).toHaveBeenCalledTimes(3);
     expect(info.mock.calls).toEqual([EXPIRED]);
+  });
+
+  // The search for a reading runs with no wait in it, so no answer from the network shows that the limit went by.
+  it.each<[number, boolean, number, boolean]>([
+    [5_999, false, 6, true],
+    [6_000, false, 3, false],
+    [5_999, true, 3, true],
+    [6_000, true, 3, false]
+  ])('the clock reaches %i ms while the files are looked through (a reading in them: %s): %i files, section %s', async (limit, usable, files, shown) => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const rivers = fakeRivers(async () => ({
+      level: {
+        timeUnreadable: false,
+        get rows() {
+          now = limit;
+          return usable ? [{ atMs: NOW, value: 42, affected: 0 }] : [];
+        }
+      }
+    }));
+    const parts = await fetchCzechGaugeSection(rivers.service, undefined, ...PRAGUE, 'cz', 'standard');
+    expect(parts !== null).toBe(shown);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(files);
+    expect(info.mock.calls).toEqual(shown ? [] : [EXPIRED]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([[1, 1], [2, 4]])('the limit passes as the first file of round %i is asked for: %i files, no more', async (_round, files) => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    let asked = 0;
+    const rivers = fakeRivers(id => {
+      if (++asked === files) now = 6_000;
+      return Promise.resolve(deadFile(id));
+    });
+    expect(await fetchCzechGaugeSection(rivers.service, undefined, ...PRAGUE, 'cz', 'standard')).toBeNull();
+    expect(rivers.getReadings).toHaveBeenCalledTimes(files);
+    expect(info.mock.calls).toEqual([EXPIRED]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it.each(['list', 'country', 'file'])('a %s that fails after the wait is handled and adds no line of this section', async step => {

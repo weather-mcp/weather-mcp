@@ -22,7 +22,7 @@
  *    as had nothing to show. A file that failed counts as one with nothing to show. Never a third round.
  *
  * **The wait.** Steps 3 to 5 run under `runBoundedSection` with `CHMI_RIVER_SECTION_WAIT_MS`. After the limit no step
- * begins and nothing is shown, also when the last file came in just past it (G293); a late file still fills the cache.
+ * and no request begins and nothing is shown, also when the last file or the search in it ended just past it (G293); a late file still fills the cache.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a failure
  * nobody logged, with class and code only. No coordinate, station or river in any log line.
@@ -95,6 +95,8 @@ async function czechGaugeWork(
   const readFiles = async (round: readonly ChmiRiverStation[]): Promise<void> => {
     await Promise.all(
       round.map(async ({ id }) => {
+        // Also after the synchronous search that chose this round.
+        if (state.isOver()) return;
         try {
           files.set(id, await service.getReadings(id));
         } catch (error) {
@@ -115,8 +117,8 @@ async function czechGaugeWork(
   );
   if (empty.size > 0) {
     await readFiles(nextStations(stations, latitude, longitude, max, empty).filter(({ id }) => !asked.has(id)));
-    if (state.isOver()) return null;
   }
+  if (state.isOver()) return null;
   if (files.size === 0) throw failure;
   return { stations, files };
 }
