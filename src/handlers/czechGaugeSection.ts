@@ -20,8 +20,8 @@
  *    shares, so that one failure is one request and one warning, the resolver's own (G401).
  * 5. The files of the nearest station on each of the nearest rivers, all at the same time; then once more, only as many
  *    as had nothing to show. A file that failed, or has not come after `CHMI_RIVER_FIRST_ROUND_MS`, counts as one with
- *    nothing to show. When nothing at all has come or failed by then, the service is slow and not one file, so there is
- *    no second round. Never a third round.
+ *    nothing to show. When nothing at all has come or failed by then, the service is slow and not one file, so
+ *    these files are waited for first, and the second round starts only in the time that is left. Never a third round.
  *
  * **The wait.** Steps 3 to 5 run under `runBoundedSection` with `CHMI_RIVER_SECTION_WAIT_MS`. After the limit no step
  * and no request begins and nothing is shown, also when the last file or the search in it ended just past it (G293).
@@ -133,10 +133,12 @@ async function czechGaugeWork(
   const waitOn = async (round: Promise<void>): Promise<void> => {
     if (!cut || leftMs() > 0) await endedWithin(leftMs(), round);
   };
-  if (files.size === 0 && failure === undefined) {
-    // Nothing came and nothing failed: more requests would not help a slow service.
+  const slow = files.size === 0 && failure === undefined;
+  if (slow) {
+    // Nothing came and nothing failed: the service is slow, so no more requests while these are on their way.
     await waitOn(first);
-  } else {
+  }
+  if (!slow || leftMs() > 0) {
     const nowMs = Date.now();
     const asked = new Set(firstRound.map(({ id }) => id));
     const empty = new Set(

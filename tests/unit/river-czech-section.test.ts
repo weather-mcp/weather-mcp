@@ -614,6 +614,21 @@ describe('one Czech file that hangs or comes late', () => {
     expect(rivers.asked()).toEqual(RECORDED);
   });
 
+  it.each<[string, (id: string) => ChmiRiverFile]>([
+    ['dead', deadFile],
+    ['failed', () => { throw loggedFailure(); }]
+  ])('all first files come after 2,600 ms and are %s: other stations are still asked, three rivers at 2,800 ms', async (_, value) => {
+    const rivers = fakeRivers(id => (RECORDED.includes(id.slice(8)) ? after(2_600, () => value(id)) : after(200, () => fileOf(id))));
+    const run = start(rivers);
+    await vi.advanceTimersByTimeAsync(2_799);
+    expect(run).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.tookMs).toBe(2_800);
+    expect(run.rivers).toHaveLength(3);
+    expect(rivers.getReadings).toHaveBeenCalledTimes(6);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('one file fails and the others hang: no section at 6,000 ms, and one line', async () => {
     const rivers = fakeRivers(id => (id === riverId('200600') ? Promise.reject(loggedFailure()) : never()));
     await expectAt(6_000, rivers, null);
