@@ -1,10 +1,12 @@
 /**
  * Measured station readings near a point in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden,
- * Switzerland, Germany, Slovenia, Czechia and Latvia: pure, zero-I/O middle layer of the `## Measured nearby (…)` section of `get_current_conditions`.
+ * Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway: pure, zero-I/O middle layer of
+ * the `## Measured nearby (…)` section of `get_current_conditions`.
  *
  * Small readers (`fmiObservations.ts`, `dmiObservations.ts`, `geosphereObservations.ts`, `smhiCurrent.ts`,
  * `meteoSwissCurrent.ts`, `dwdObservations.ts`, `arsoObservations.ts`, `chmiObservations.ts`,
- * `lvgmcObservations.ts`) turn their provider's answer into `StationReading[]`. Everything after that is here, once: the limits, the request
+ * `lvgmcObservations.ts`, `rmiObservations.ts`, `meteoGateObservations.ts`) turn their provider's answer into
+ * `StationReading[]`. Everything after that is here, once: the limits, the request
  * boxes and country codes of each provider, the choice of one station and the text. The readers, the
  * services and the section import these constants, never the reverse.
  *
@@ -20,6 +22,7 @@
  * - A station whose temperature is far from the one in the main answer is not used: the values are raw, and a
  *   broken sensor inside the plausible range would stand there under an official name. The limit is this
  *   project's own.
+ * - A height from a terrain model is named as one in the text.
  * - An hourly amount of precipitation has its own age. A too old one is left out here, not in the
  *   formatter.
  * - Age, distance and choice are made for each call and never cached.
@@ -61,7 +64,7 @@ export const MEASURED_MAX_AGE_MS = 60 * MINUTE_MS;
  * already 23 to 83 min old when SMHI serves it (measured over one full hour on 2026-12-27), and this server's cache
  * adds up to 10. DWD's files are written every 30 min and end 30 min earlier. With 60 min the section would come and go within each hour with no reason in the weather.
  * CHMI writes its files once an hour and LVĢMC's hourly value is up to 79 min old at the portal, so with the cache a
- * reading can be 83 and 89 min old.
+ * reading can be 83 and 89 min old. A third of the Norwegian stations report once an hour and were 61 min old in the hub.
  */
 export const MEASURED_SLOW_MAX_AGE_MS = 90 * MINUTE_MS;
 /** A stamp this far ahead of the clock reads as just now; one millisecond more is not a reading. */
@@ -116,6 +119,8 @@ interface ProviderFacts {
 }
 
 const RAW_VALUES = ' The values are raw and not checked.';
+/** For the values of EUMETNET's hub, which has no quality flag. */
+const NO_CHECK_STATED = ' The service states no quality check for the values.';
 
 const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
   fmi: {
@@ -203,6 +208,38 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
       'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).',
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     checkNote: ' The values had only a basic check.'
+  },
+  rmi: {
+    // Holds Luxembourg, Lille and Aachen too.
+    boxes: [{ minLat: 49.4, maxLat: 51.6, minLon: 2.5, maxLon: 6.5 }],
+    countryCodes: new Set(['be']),
+    name: 'Royal Meteorological Institute of Belgium',
+    // RMI's terms ask to be named as the official source of the raw data. They name no CC licence for these values.
+    credit:
+      'Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/).',
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: ' The values are not validated yet.'
+  },
+  knmi: {
+    boxes: [{ minLat: 50.7, maxLat: 53.7, minLon: 3.3, maxLon: 7.3 }],
+    // The European part. Nominatim answers `nl` in the Caribbean too, which the box leaves out.
+    countryCodes: new Set(['nl']),
+    name: 'Royal Netherlands Meteorological Institute',
+    credit: `Source: Royal Netherlands Meteorological Institute (KNMI), through EUMETNET MeteoGate, ${CC_BY}.`,
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+    checkNote: NO_CHECK_STATED
+  },
+  metno: {
+    boxes: [
+      { minLat: 57.9, maxLat: 71.3, minLon: 4.0, maxLon: 31.2 }, // The mainland
+      { minLat: 76.0, maxLat: 81.0, minLon: 10.0, maxLon: 34.0 } // Svalbard
+    ],
+    // Nominatim answers `no` in Svalbard; another geocoder can give the code of its own.
+    countryCodes: new Set(['no', 'sj']),
+    name: 'Norwegian Meteorological Institute',
+    credit: `Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, ${CC_BY}.`,
+    maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
+    checkNote: NO_CHECK_STATED
   }
 };
 

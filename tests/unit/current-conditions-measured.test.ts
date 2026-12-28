@@ -1,6 +1,7 @@
 /**
  * The `## Measured nearby (…)` section of `get_current_conditions` for Finland, Denmark, Greenland, the Faroe
- * Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia, through `handleGetCurrentConditions` and through the real MCP dispatch.
+ * Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and
+ * Norway, through `handleGetCurrentConditions` and through the real MCP dispatch.
  *
  * The section is appended once, last, as `\n${section}\n`, so every report must equal the report without
  * the sources plus that exact suffix (G96). The sources are the 15th argument. Austria's readings are the
@@ -41,6 +42,8 @@ import { GeosphereObservationsService } from '../../src/services/geosphereObserv
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
+import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
@@ -142,7 +145,10 @@ function sourcesWith(read: () => Promise<StationReading[]> = async () => AUSTRIA
     dwd: { getReadingsNear: vi.fn(read) },
     arso: { getReadingsNear: vi.fn(read) },
     chmi: { getReadingsNear: vi.fn(read) },
-    lvgmc: { getReadingsNear: vi.fn(read) }
+    lvgmc: { getReadingsNear: vi.fn(read) },
+    rmi: { getReadingsNear: vi.fn(read) },
+    knmi: { getReadingsNear: vi.fn(read) },
+    metno: { getReadingsNear: vi.fn(read) }
   };
 }
 const requests = (s: Sources): number =>
@@ -414,6 +420,44 @@ const RIGA: StationReading = {
   windDirectionDeg: 203,
   precipitation: { mm: 0, periodMinutes: 60, endMs: Date.parse('2026-12-28T01:00:00Z') }
 };
+/** Values of the recorded answers of 2026-12-28, 18:50Z and 19:00Z, by hand. */
+const STABROEK: StationReading = {
+  stationId: '6438',
+  name: 'STABROEK',
+  latitude: 51.325,
+  longitude: 4.364,
+  elevationM: 4,
+  observedAtMs: Date.parse('2026-12-28T18:50:00Z'),
+  temperatureC: 8.757064,
+  humidityPct: 85.000522,
+  windKmh: 4.49432 * 3.6,
+  windDirectionDeg: 262.755953,
+  gustKmh: 7.217867 * 3.6,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-28T18:50:00Z') }
+};
+const SCHIPHOL: StationReading = {
+  stationId: '0-20000-0-06240',
+  name: 'Schiphol Airport',
+  latitude: 52.3172,
+  longitude: 4.7897,
+  elevationM: -3,
+  elevationSource: 'terrain',
+  observedAtMs: Date.parse('2026-12-28T18:50:00Z'),
+  temperatureC: 8.6,
+  humidityPct: 76
+};
+const BLINDERN: StationReading = {
+  stationId: '0-20000-0-01492',
+  name: 'OSLO - BLINDERN',
+  latitude: 59.9423,
+  longitude: 10.72,
+  elevationM: 90,
+  elevationSource: 'terrain',
+  observedAtMs: Date.parse('2026-12-28T19:00:00Z'),
+  temperatureC: 1.5,
+  humidityPct: 89,
+  precipitation: { mm: 0, periodMinutes: 10, endMs: Date.parse('2026-12-28T19:00:00Z') }
+};
 const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the station and converted the units.*';
 const DRY = 'It can differ from conditions at your point: a precipitation of 0 at the station does not mean that it is dry at your point.*';
 
@@ -599,6 +643,88 @@ const NEW_COUNTRIES: Array<[string, NewCountry]> = [
       '- **Wind:** 7 mph from the SSW (1-hour average)',
       '- **Precipitation, hour to 3:00 AM:** 0.00 in (0.0 mm)'
     ]
+  }],
+  ['Antwerp', {
+    provider: 'rmi',
+    code: 'BE',
+    point: { latitude: 51.22, longitude: 4.4 },
+    elevation: 8,
+    nowMs: Date.parse('2026-12-28T19:03:00Z'),
+    reading: STABROEK,
+    metric: [
+      '## Measured nearby (Royal Meteorological Institute of Belgium)',
+      '',
+      '- **Station:** STABROEK, 11.9 km (7.4 mi) away, elevation 4 m (13 ft)',
+      '- **Observed:** Dec 28, 2026, 19:50 GMT+1 (13 minutes ago)',
+      '- **Temperature:** 8.8°C (47.8°F)',
+      '- **Humidity:** 85%',
+      '- **Wind:** 16 km/h from the W (10-minute average), gusting to 26 km/h',
+      '- **Precipitation, 10 minutes to 19:50:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The values are not validated yet. ${DRY}`,
+      '',
+      '*Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/). This server chose the station and converted the units.*'
+    ],
+    imperial: [
+      '- **Station:** STABROEK, 7.4 mi (11.9 km) away, elevation 13 ft (4 m)',
+      '- **Observed:** Dec 28, 2026, 7:50 PM GMT+1 (13 minutes ago)',
+      '- **Temperature:** 47.8°F (8.8°C)',
+      '- **Wind:** 10 mph from the W (10-minute average), gusting to 16 mph',
+      '- **Precipitation, 10 minutes to 7:50 PM:** 0.00 in (0.0 mm)'
+    ]
+  }],
+  ['Amsterdam', {
+    provider: 'knmi',
+    code: 'NL',
+    point: { latitude: 52.37, longitude: 4.9 },
+    elevation: 12,
+    nowMs: Date.parse('2026-12-28T19:01:00Z'),
+    reading: SCHIPHOL,
+    // No wind line: the hub states no averaging period. No amount: the hub has none for the Netherlands.
+    metric: [
+      '## Measured nearby (Royal Netherlands Meteorological Institute)',
+      '',
+      '- **Station:** Schiphol Airport, 9.5 km (5.9 mi) away, ground elevation about -3 m (-10 ft), from a terrain model',
+      '- **Observed:** Dec 28, 2026, 19:50 GMT+1 (11 minutes ago)',
+      '- **Temperature:** 8.6°C (47.5°F)',
+      '- **Humidity:** 76%',
+      '',
+      "*One station's automatic reading, separate from the main report above. The service states no quality check for the values. It can differ from conditions at your point.*",
+      '',
+      `*Source: Royal Netherlands Meteorological Institute (KNMI), through EUMETNET MeteoGate, ${LICENCE}`
+    ],
+    imperial: [
+      '- **Station:** Schiphol Airport, 5.9 mi (9.5 km) away, ground elevation about -10 ft (-3 m), from a terrain model',
+      '- **Observed:** Dec 28, 2026, 7:50 PM GMT+1 (11 minutes ago)',
+      '- **Temperature:** 47.5°F (8.6°C)'
+    ]
+  }],
+  ['Oslo', {
+    provider: 'metno',
+    code: 'NO',
+    point: { latitude: 59.91, longitude: 10.75 },
+    elevation: 26,
+    nowMs: Date.parse('2026-12-28T19:01:00Z'),
+    reading: BLINDERN,
+    metric: [
+      '## Measured nearby (Norwegian Meteorological Institute)',
+      '',
+      '- **Station:** OSLO - BLINDERN, 4.0 km (2.5 mi) away, ground elevation about 90 m (295 ft), from a terrain model',
+      '- **Observed:** Dec 28, 2026, 20:00 GMT+1 (1 minute ago)',
+      '- **Temperature:** 1.5°C (34.7°F)',
+      '- **Humidity:** 89%',
+      '- **Precipitation, 10 minutes to 20:00:** 0.0 mm',
+      '',
+      `*One station's automatic reading, separate from the main report above. The service states no quality check for the values. ${DRY}`,
+      '',
+      `*Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, ${LICENCE}`
+    ],
+    imperial: [
+      '- **Station:** OSLO - BLINDERN, 2.5 mi (4.0 km) away, ground elevation about 295 ft (90 m), from a terrain model',
+      '- **Observed:** Dec 28, 2026, 8:00 PM GMT+1 (1 minute ago)',
+      '- **Temperature:** 34.7°F (1.5°C)',
+      '- **Precipitation, 10 minutes to 8:00 PM:** 0.00 in (0.0 mm)'
+    ]
   }]
 ];
 
@@ -621,7 +747,7 @@ describe.each(NEW_COUNTRIES)('a saved place in %s', (_name, { provider, code, po
     expect(after).toBe(`${before}\n${metric.join('\n')}\n`);
     expect(requests(sources)).toBe(1);
     expect(sources[provider].getReadingsNear.mock.calls).toEqual([
-      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi'].includes(provider) ? [expect.any(Promise)] : [])]
+      [point.latitude, point.longitude, expect.any(Function), ...(['dwd', 'arso', 'chmi', 'knmi', 'metno'].includes(provider) ? [expect.any(Promise)] : [])]
     ]);
   });
 
@@ -743,7 +869,10 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
       vi.spyOn(DwdObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(ArsoObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
       vi.spyOn(ChmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
-      vi.spyOn(LvgmcObservationsService.prototype, 'getReadingsNear').mockResolvedValue([])
+      vi.spyOn(LvgmcObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      vi.spyOn(RmiObservationsService.prototype, 'getReadingsNear').mockResolvedValue([]),
+      // One class for two countries: the test tells them apart by the instance.
+      vi.spyOn(MeteoGateObservationsService.prototype, 'getReadingsNear').mockResolvedValue([])
     ];
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({ locationStore: new LocationStore(join(tempDir, 'locations.json')) });
@@ -767,23 +896,33 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
   it('each place asks its own provider', async () => {
     const text = await call('get_current_conditions', { ...VIENNA, units: 'metric' });
     expect(text).toContain(`${FOOTER}\n${HEADING}\n\n- **Station:** WIEN-INNERE STADT`);
-    expect(counts()).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // In two boxes, so the country is looked up first.
+    vi.mocked(NominatimService.prototype.reverseCountry).mockResolvedValueOnce('fi');
     await call('get_current_conditions', { latitude: 60.17, longitude: 24.94 });
-    expect(counts()).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 62.01, longitude: -6.77 });
-    expect(counts()).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0]);
-    await call('get_current_conditions', { latitude: 59.33, longitude: 18.07 });
-    expect(counts()).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    await call('get_current_conditions', { latitude: 57.63, longitude: 18.3 });
+    expect(counts()).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 46.2, longitude: 6.14 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 52.52, longitude: 13.405 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 46.05, longitude: 14.51 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 49.2, longitude: 16.61 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]);
     await call('get_current_conditions', { latitude: 55.87, longitude: 26.54 });
-    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    await call('get_current_conditions', { latitude: 50.63, longitude: 5.57 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    await call('get_current_conditions', { latitude: 52.37, longitude: 4.9 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    await call('get_current_conditions', { latitude: 59.91, longitude: 10.75 });
+    expect(counts()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
+    const hub = spies[10].mock.contexts.map((service) => (service as { country: { service: string } }).country.service);
+    expect(hub).toEqual(['KNMI', 'MetNoStations']);
     // Nothing reached the offline guard.
     expect(logger.warn).not.toHaveBeenCalled();
   });
@@ -794,10 +933,11 @@ describe('dispatch: get_current_conditions passes the sources, the summary never
     expect(summary).not.toContain('## Measured nearby');
     for (const point of [
       { latitude: 59.33, longitude: 18.07 }, { latitude: 46.2, longitude: 6.14 }, { latitude: 52.52, longitude: 13.405 },
-      { latitude: 46.05, longitude: 14.51 }, { latitude: 49.2, longitude: 16.61 }, { latitude: 55.87, longitude: 26.54 }
+      { latitude: 46.05, longitude: 14.51 }, { latitude: 49.2, longitude: 16.61 }, { latitude: 55.87, longitude: 26.54 },
+      { latitude: 50.63, longitude: 5.57 }, { latitude: 52.37, longitude: 4.9 }, { latitude: 59.91, longitude: 10.75 }
     ]) {
       expect(await call('get_weather_summary', { ...point, include: ['current'] })).not.toContain('## Measured nearby');
     }
-    expect(counts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(counts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });

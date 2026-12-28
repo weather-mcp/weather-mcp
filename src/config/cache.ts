@@ -511,16 +511,17 @@ export const CacheConfig = {
     // hourly. Age and selection are computed at read time; a failure is never written.
     swobReadings: 10 * MINUTE,
     // Measured station readings of the Measured nearby section: the parsed readings or rows near one 2 dp point
-    // (FMI, DMI), of the whole country (GeoSphere, MeteoSwiss and LVĢMC under one key, SMHI under one for each
-    // quantity) or of one station (DWD, one key for each quantity and number; ARSO, one for each station; CHMI, one
-    // for each station and day), an empty list included. The stations report every 10 minutes, those of SMHI and
+    // (FMI, DMI), of the whole country (GeoSphere, MeteoSwiss, LVĢMC and RMI under one key, SMHI under one for each
+    // quantity) or of one station (DWD, one key for each quantity and number; ARSO, KNMI and MET Norway, one for each
+    // station; CHMI, one for each station and day), an empty list included. The stations report every 10 minutes, those of SMHI and
     // LVĢMC every hour. Age, choice and elevation are applied at read time; a failure
     // is never written. CHMI's river gauges share it: the level and discharge of one station, one key for each.
     measuredReadings: 10 * MINUTE,
-    // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two) and LVĢMC, one key each: number, name, place and height, never a
+    // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI and MET Norway, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
     // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
-    // failure is never written. CHMI's list of river stations shares it.
+    // failure is never written. CHMI's list of river stations shares it, and so do the terrain heights at the KNMI and
+    // MET Norway stations near a point, keyed by those stations.
     measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.

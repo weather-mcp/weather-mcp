@@ -57,6 +57,8 @@ import { ArsoObservationsService } from '../services/arsoObservations.js';
 import { ChmiObservationsService } from '../services/chmiObservations.js';
 import { ChmiRiversService } from '../services/chmiRivers.js';
 import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
+import { MeteoGateObservationsService } from '../services/meteoGateObservations.js';
+import { RmiObservationsService } from '../services/rmiObservations.js';
 import { DwdObservationsService } from '../services/dwdObservations.js';
 import { SmhiCurrentService } from '../services/smhiCurrent.js';
 import { MeteoSwissService } from '../services/meteoSwiss.js';
@@ -97,6 +99,7 @@ import { SmhiHydroService } from '../services/smhiHydro.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
+import { HUB_NETHERLANDS, HUB_NORWAY } from '../utils/meteoGateObservations.js';
 import { runWithToolBudget, toolBudgetMs } from '../utils/toolBudget.js';
 import { runWithCallerAudience } from '../utils/callerAudience.js';
 import { CacheConfig } from '../config/cache.js';
@@ -398,10 +401,11 @@ const smhiService = new SmhiService();
 // summary. Its two station lists also serve the current values below. No coordinate is sent, only
 // a station code.
 const meteoSwissService = new MeteoSwissService();
-// Measured station readings of nine national services (keyless; CC BY 4.0, but ARSO under its own terms and
-// LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
-// path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI and LVĢMC get no coordinate;
-// DWD, ARSO and CHMI get a station number.
+// Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
+// and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
+// path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
+// EUMETNET's MeteoGate hub (KNMI, MET Norway) get no coordinate; DWD, ARSO, CHMI and the hub get a station number, and
+// Open-Meteo gets the places of the hub's stations, for their terrain heights.
 const measuredSources = {
   fmi: new FmiObservationsService(),
   dmi: new DmiObservationsService(),
@@ -411,7 +415,10 @@ const measuredSources = {
   dwd: new DwdObservationsService(),
   arso: new ArsoObservationsService(),
   chmi: new ChmiObservationsService(),
-  lvgmc: new LvgmcObservationsService()
+  lvgmc: new LvgmcObservationsService(),
+  rmi: new RmiObservationsService(),
+  knmi: new MeteoGateObservationsService(HUB_NETHERLANDS),
+  metno: new MeteoGateObservationsService(HUB_NORWAY)
 };
 // Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
 // get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate

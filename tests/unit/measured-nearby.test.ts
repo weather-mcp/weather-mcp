@@ -25,6 +25,7 @@ import {
   windKmhFromMps,
   type MeasuredReading
 } from '../../src/utils/measuredNearby.js';
+import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { windLine } from '../../src/utils/stationReadingText.js';
 
 // Station places, heights and values are those of the recorded answers of 2026-12-27, 02:05Z (G67).
@@ -106,10 +107,10 @@ function pick(
 describe('measuredProvidersAt', () => {
   // Points in several boxes list all of them; the country decides which one is asked.
   const POINTS: Array<[string, number, number, MeasuredProvider[]]> = [
-    ['Helsinki', 60.17, 24.94, ['fmi']],
-    ['Kilpisjärvi', 69.05, 20.79, ['fmi', 'smhi']],
-    ['Tornio', 65.85, 24.15, ['fmi', 'smhi']],
-    ['Mariehamn', 60.1, 19.94, ['fmi', 'smhi']],
+    ['Helsinki', 60.17, 24.94, ['fmi', 'metno']],
+    ['Kilpisjärvi', 69.05, 20.79, ['fmi', 'smhi', 'metno']],
+    ['Tornio', 65.85, 24.15, ['fmi', 'smhi', 'metno']],
+    ['Mariehamn', 60.1, 19.94, ['fmi', 'smhi', 'metno']],
     ['Copenhagen', 55.68, 12.57, ['dmi', 'smhi']],
     ['Malmö', 55.6, 13.0, ['dmi', 'smhi']],
     ['Bornholm', 55.1, 14.9, ['dmi', 'dwd']],
@@ -122,7 +123,7 @@ describe('measuredProvidersAt', () => {
     ['Munich', 48.14, 11.58, ['geosphere', 'dwd']],
     ['Berlin', 52.52, 13.41, ['dwd']],
     ['Flensburg', 54.79, 9.45, ['dmi', 'dwd']],
-    ['Stockholm', 59.33, 18.07, ['smhi']],
+    ['Stockholm', 59.33, 18.07, ['smhi', 'metno']],
     ['Göteborg', 57.71, 11.97, ['dmi', 'smhi']],
     ['Zurich', 47.38, 8.54, ['meteoswiss', 'dwd']],
     ['Geneva', 46.2, 6.14, ['meteoswiss']],
@@ -140,7 +141,27 @@ describe('measuredProvidersAt', () => {
     ['Dresden', 51.05, 13.74, ['dwd', 'chmi']],
     ['Passau', 48.57, 13.46, ['geosphere', 'dwd', 'chmi']],
     ['Riga', 56.95, 24.11, ['smhi', 'lvgmc']],
-    ['Daugavpils', 55.87, 26.54, ['lvgmc']]
+    ['Daugavpils', 55.87, 26.54, ['lvgmc']],
+    ['Oslo', 59.91, 10.75, ['metno']],
+    ['Bergen', 60.39, 5.32, ['metno']],
+    ['Tromsø', 69.65, 18.96, ['metno']],
+    ['Longyearbyen', 78.22, 15.64, ['metno']],
+    ['Kautokeino', 69.01, 23.04, ['fmi', 'smhi', 'metno']],
+    ['Kirkenes', 69.73, 30.05, ['fmi', 'metno']],
+    ['Tallinn', 59.44, 24.75, ['metno']],
+    ['Visby', 57.63, 18.3, ['smhi']],
+    ['Brussels', 50.85, 4.35, ['rmi', 'knmi']],
+    ['Antwerp', 51.22, 4.4, ['rmi', 'knmi']],
+    ['Eindhoven', 51.44, 5.48, ['rmi', 'knmi']],
+    ['Maastricht', 50.85, 5.69, ['rmi', 'knmi']],
+    ['Liège', 50.63, 5.57, ['rmi']],
+    ['Lille', 50.63, 3.06, ['rmi']],
+    ['De Haan', 51.27, 3.03, ['rmi']],
+    ['Luxembourg', 49.61, 6.13, ['dwd', 'rmi']],
+    ['Amsterdam', 52.37, 4.9, ['knmi']],
+    ['Groningen', 53.22, 6.57, ['dwd', 'knmi']],
+    ['Cologne', 50.94, 6.96, ['dwd', 'knmi']],
+    ['Aachen', 50.78, 6.08, ['dwd', 'rmi', 'knmi']]
   ];
 
   it.each(POINTS)('%s', (_name, latitude, longitude, expected) => {
@@ -151,7 +172,10 @@ describe('measuredProvidersAt', () => {
     ['Denver', 39.74, -104.99],
     ['Toronto', 43.65, -79.38],
     ['Singapore', 1.29, 103.85],
-    ['Oslo', 59.91, 10.75],
+    ['Paris', 48.86, 2.35],
+    ['Murmansk', 68.97, 33.08],
+    ['Bjørnøya, between the two Norwegian boxes', 74.5, 19.0],
+    ['Kralendijk, in the Caribbean Netherlands', 12.15, -68.27],
     ['no number', Number.NaN, 16.37]
   ])('no provider at %s', (_name, latitude, longitude) => {
     expect(measuredProvidersAt(latitude, longitude)).toEqual([]);
@@ -159,7 +183,7 @@ describe('measuredProvidersAt', () => {
 
   it('a known code gives one provider at most, at every point', () => {
     for (const [, latitude, longitude] of POINTS) {
-      for (const code of ['fi', 'ax', 'dk', 'gl', 'fo', 'at', 'se', 'ch', 'li', 'de', 'no', 'cz', 'it', 'si', 'lv', 'pl', 'hr', 'lt', 'sk', 'ee']) {
+      for (const code of ['fi', 'ax', 'dk', 'gl', 'fo', 'at', 'se', 'ch', 'li', 'de', 'no', 'cz', 'it', 'si', 'lv', 'pl', 'hr', 'lt', 'sk', 'ee', 'be', 'nl', 'sj', 'lu', 'fr']) {
         const own = measuredProvidersAt(latitude, longitude).filter((provider) => isCodeOfProvider(code, provider));
         expect(own.length).toBeLessThanOrEqual(1);
       }
@@ -180,7 +204,13 @@ describe('measuredProvidersAt', () => {
       dwd: [[47.2, 55.1, 5.8, 15.1]],
       arso: [[45.4, 46.9, 13.3, 16.7]],
       chmi: [[48.5, 51.1, 12.0, 18.9]],
-      lvgmc: [[55.6, 58.1, 20.9, 28.3]]
+      lvgmc: [[55.6, 58.1, 20.9, 28.3]],
+      rmi: [[49.4, 51.6, 2.5, 6.5]],
+      knmi: [[50.7, 53.7, 3.3, 7.3]],
+      metno: [
+        [57.9, 71.3, 4.0, 31.2],
+        [76.0, 81.0, 10.0, 34.0]
+      ]
     };
     expect(Object.keys(corners).sort()).toEqual([...MEASURED_PROVIDERS].sort());
     for (const [provider, boxes] of Object.entries(corners)) {
@@ -230,7 +260,11 @@ describe('the three new providers', () => {
     ['dwd', 'de', ['at', 'dk', 'pl', 'cz', 'fr', 'nl', 'ch']],
     ['arso', 'si', ['at', 'it', 'hr', 'hu']],
     ['chmi', 'cz', ['de', 'at', 'pl', 'sk']],
-    ['lvgmc', 'lv', ['lt', 'ee', 'se', 'by', 'ru']]
+    ['lvgmc', 'lv', ['lt', 'ee', 'se', 'by', 'ru']],
+    ['rmi', 'be', ['nl', 'fr', 'lu', 'de']],
+    ['knmi', 'nl', ['be', 'de', 'aw', 'bq']],
+    ['metno', 'no', ['se', 'fi', 'ru', 'ee', 'dk']],
+    ['metno', 'sj', ['se', 'fi', 'ru', 'ee', 'dk']]
   ] as const)('%s accepts %s only', (provider, code, others) => {
     expect(isCodeOfProvider(code, provider)).toBe(true);
     expect(isCodeOfProvider(code.toUpperCase(), provider)).toBe(true);
@@ -393,6 +427,13 @@ describe('selectMeasuredReading', () => {
     expect(pick([station({ observedAtMs: Number.NaN })])).toBeNull();
   });
 
+  it.each([
+    ['knmi', HUB_NETHERLANDS],
+    ['metno', HUB_NORWAY]
+  ] as const)('%s has the age limit that its reader uses', (provider, country) => {
+    expect(measuredMaxAgeMs(provider)).toBe(country.maxAgeMs);
+  });
+
   it('takes a longer age only when it is given: 75 minutes, 90 and 1 ms more', () => {
     const at = (ageMs: number, maxAgeMs?: number): number | undefined =>
       selectMeasuredReading([KALS], 47.004722, 12.646389, 1352, REPORT + ageMs, undefined, maxAgeMs)?.ageMinutes;
@@ -422,7 +463,10 @@ describe('selectMeasuredReading', () => {
     ['dwd', 5_400_000],
     ['arso', 3_600_000],
     ['chmi', 5_400_000],
-    ['lvgmc', 5_400_000]
+    ['lvgmc', 5_400_000],
+    ['rmi', 3_600_000],
+    ['knmi', 3_600_000],
+    ['metno', 5_400_000]
   ] as const)('the age limit of %s is %i ms', (provider, expected) => {
     expect(measuredMaxAgeMs(provider)).toBe(expected);
   });
@@ -659,7 +703,13 @@ describe('formatMeasuredSection', () => {
       ' The quality check of the values is not complete, and some stations belong to partners of the institute.',
       'Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
     ['lvgmc', 'Latvian Environment, Geology and Meteorology Centre', ' The values had only a basic check.',
-      'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).']
+      'Source: Latvian Environment, Geology and Meteorology Centre (LVĢMC), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).'],
+    ['rmi', 'Royal Meteorological Institute of Belgium', ' The values are not validated yet.',
+      'Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/).'],
+    ['knmi', 'Royal Netherlands Meteorological Institute', ' The service states no quality check for the values.',
+      'Source: Royal Netherlands Meteorological Institute (KNMI), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'],
+    ['metno', 'Norwegian Meteorological Institute', ' The service states no quality check for the values.',
+      'Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).']
   ])('names %s, its check and its licence', (provider, name, note, credit) => {
     const lines = formatMeasuredSection(provider, { ...KALS, distanceKm: 1, ageMinutes: 7 }, METRIC_24H, 'UTC').split('\n');
     expect(lines[0]).toBe(`## Measured nearby (${name})`);
