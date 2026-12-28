@@ -2580,6 +2580,9 @@ function joinedWarningsLine(counts: readonly number[]): string {
 const COUNTS_ONLY_LINE =
   '*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n';
 
+/** For counts beside those of an earlier read (`NationalCapResult.earlierRead`), which are never joined as translations. */
+const EARLIER_COUNTED_APART = 'Each earlier message counts separately, so the same warning can appear more than once.';
+
 /** What detail="full" adds to a national CAP answer; descriptions only when they are not printed already. */
 function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean): string {
   return descriptionsShown
@@ -2641,6 +2644,9 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
  * its own headline. The sort, the display cap and every count then work on
  * blocks. Without it each message is an entry of its own with its language,
  * because equal times can mean two warnings at that publisher.
+ * `earlierRead` is there only in a summary, for an edition that was read in an earlier try of that call and failed in
+ * this one: its warnings stand in a marked block at the end, each edition with a display limit of its own. They never
+ * lead to a ✅, because that edition is still in `unreadLanguages`.
  * Every other feed skips all of this.
  *
  * Times print as published, in the offset they were published with. The one exception is a warning
@@ -2701,7 +2707,8 @@ async function handleNationalCapAlerts(
     uncertainEndCount = 0,
     indexTrimmed,
     documentOutcomes,
-    unreadLanguages = []
+    unreadLanguages = [],
+    earlierRead = []
   } = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
 
   // The language editions of this feed in display order; empty for a feed read in one language.
@@ -2848,9 +2855,15 @@ async function handleNationalCapAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
-  if (unreadLanguages.length > 0) {
-    output += `⚠️ *The ${editionsPhrase(unreadLanguages)} of the ${publisher} feed could not be read. `;
-    output += `A warning sent only in ${unreadLanguages.length > 1 ? 'those languages' : 'that language'} is not shown — this is not an all-clear.*\n\n`;
+  for (const { language, warnings: { length: count } } of earlierRead) {
+    output += `⚠️ *The ${language} edition of the ${publisher} feed could not be read again. `;
+    output += `${count} warning message${count > 1 ? 's' : ''} from a read of it shortly before ${count > 1 ? 'stand' : 'stands'} at the end: `;
+    output += `${count > 1 ? 'they' : 'it'} can have been withdrawn since, and another one can be missing — this is not an all-clear.*\n\n`;
+  }
+  const notShownLanguages = unreadLanguages.filter(name => !earlierRead.some(({ language }) => language === name));
+  if (notShownLanguages.length > 0) {
+    output += `⚠️ *The ${editionsPhrase(notShownLanguages)} of the ${publisher} feed could not be read. `;
+    output += `A warning sent only in ${notShownLanguages.length > 1 ? 'those languages' : 'that language'} is not shown — this is not an all-clear.*\n\n`;
   }
   if (indexTrimmed) {
     if (hasEditions) {
@@ -2908,7 +2921,11 @@ async function handleNationalCapAlerts(
     }
   };
 
-  if (
+  if (warnings.length === 0 && earlierRead.length > 0) {
+    // Nothing of the new read is in force. "No alert in force" would contradict the block at the end.
+    const count = earlierRead.reduce((sum, entry) => sum + entry.warnings.length, 0);
+    output += `⚠️ **${count} active warning message${count > 1 ? 's' : ''} from a read shortly before**\n\n`;
+  } else if (
     warnings.length === 0 &&
     (unavailableCount > 0 ? (documentOutcomes?.loaded ?? 0) > 0 : unreadLanguages.length > 0)
   ) {
@@ -3046,8 +3063,11 @@ async function handleNationalCapAlerts(
         output += `${renderNationalCapCounts(`Drawn within ${NEAR_OUTLINE_KM} km, not over your point`, near)}`;
       }
       if (hasEditions) {
+        const joinedCounts = earlierRead.length > 0
+          ? `Matching translations count as one within the new read. ${EARLIER_COUNTED_APART}`
+          : 'A warning and its translations count as one where their times and severity agree; otherwise each is counted.';
         output += joinsTranslations
-          ? `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`
+          ? `\n*${joinedCounts}*\n`
           : `\n*Each language's message is counted on its own, so one warning can be counted more than once.*\n`;
       }
       if (feed?.nameAreasNotShown === true) {
@@ -3176,6 +3196,33 @@ async function handleNationalCapAlerts(
     }
   }
 
+  // What an edition that failed now gave to an earlier read of the same call. Each edition has a display limit of its
+  // own, so it takes no place from a new warning, and nothing here is joined with one as its translation.
+  for (const { language, warnings: earlier } of earlierRead) {
+    output += `**Read shortly before, from the ${language} edition** — *it could not be read again, so these can have been withdrawn since; `;
+    output += `matched at country level, so they may not affect your exact location:*\n\n`;
+    const sorted = [...earlier].sort(compareBySeverityThenExpiry);
+    if (detail === 'summary') {
+      output += `${renderNationalCapCounts('Read shortly before', sorted)}\n`;
+      continue;
+    }
+    const { shown, remainder } = splitAtLimits(sorted, detail);
+    for (const warning of shown) {
+      output += renderNationalCapWarning(warning, detail, true, {
+        language: warning.editionLanguage === language ? undefined : singleLineText(warning.editionLanguage),
+        translations: []
+      });
+    }
+    if (remainder.length > 0) {
+      output += remainderNote(remainder, 'warning', detail, capSeverityRank);
+    }
+  }
+  if (detail === 'summary' && warnings.length === 0 && earlierRead.length > 0) {
+    // With a new warning, both lines stand above already.
+    output += earlierRead.length > 1 ? `*${EARLIER_COUNTED_APART}*\n\n` : '';
+    output += COUNTS_ONLY_LINE;
+  }
+
   output += `---\n`;
   const accessed = feed?.appendAccessDate === true
     ? `, accessed ${new Date().toISOString().slice(0, 10)} (UTC)`
@@ -3203,6 +3250,13 @@ async function handleNationalCapAlerts(
       ({ polygons, polygonUnavailable, senderName, web, issued }) => [polygons, polygonUnavailable, senderName, web, issued]
     )
   });
+  // Such an edition is still unread, but with what the answer shows of it. Nothing marks a warning as earlier in
+  // `alsoShown`: the answer that had it new would then hold one that this answer lacks, and win. The view that sets the
+  // times of the tries (`asStated`) stays empty, so they are the same as without the earlier warnings (G406).
+  const notedEarlier = (name: string): Partial<AlertPart> | undefined => {
+    const earlier = earlierRead.find(({ language }) => language === name);
+    return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] } };
+  };
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3211,7 +3265,7 @@ async function handleNationalCapAlerts(
       parts: [
         ...editions.map((language, index) =>
           language !== undefined && unreadLanguages.includes(language)
-            ? unreadPart(`${countryCode} ${language}`)
+            ? { ...unreadPart(`${countryCode} ${language}`), ...notedEarlier(language) }
             : readPart(`${countryCode} ${language ?? ''}`, {
                 ...noted(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language)),
                 ...(language !== undefined && {
