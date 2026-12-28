@@ -1,5 +1,5 @@
 /**
- * get_alerts and get_weather_summary in Austria, South Tyrol and Trentino with the avalanche danger of its warning services (plan-avalanche-austria
+ * get_alerts and get_weather_summary in Austria and Italy with the avalanche danger of its warning services (plan-avalanche-austria
  * D3, D4, D10 to D12). Real handlers and real outlines, the weather list and the services' files planted, the bulletins
  * recorded. The answer without the service is the measure: every line of it must still be there, in its order, and no ✅
  * may be there that it lacks.
@@ -29,7 +29,7 @@ import { LocationStore } from '../../src/services/locationStore.js';
 import { MeteoAlarmRequestError, MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
-import { RegionalAvalancheError, RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
+import { RegionalAvalancheError, RegionalAvalancheService, type ReadAvalancheServiceId } from '../../src/services/regionalAvalanche.js';
 import { logger } from '../../src/utils/logger.js';
 import { readRegionalBulletin, type AvalancheServiceId, type RegionalBulletinList } from '../../src/utils/regionalAvalanche.js';
 import { madeWarning, warningList, type ListFacts } from '../helpers/meteoAlarmAnswer.js';
@@ -256,7 +256,6 @@ describe('get_alerts', () => {
     ['Oslo', { latitude: 59.91, longitude: 10.75 }, 'no'],
     ['Munich', { latitude: 48.14, longitude: 11.58 }, 'de'],
     ['Vaduz', { latitude: 47.14, longitude: 9.52 }, 'li'],
-    ['Obergurgl as Italy', OBERGURGL, 'it'],
     ['Obergurgl with no country', OBERGURGL, null]
   ])('does not ask for %s, and the answer is the same', async (_, point, country) => {
     const read = vi.fn<Read>(tyrol());
@@ -278,19 +277,45 @@ describe('get_alerts', () => {
     expect(text).not.toContain('✅');
   });
 
+  it('asks three services on the corner of three areas', async () => {
+    const read = vi.fn<Read>(giving({ 'IT-32-BZ': recordedCaaml('southTyrol'), 'IT-32-TN': recordedCaaml('trentino') }));
+    const text = await ask({ point: { latitude: 46.5088, longitude: 11.8281 }, country: 'it', read });
+    expect(read.mock.calls.flat().sort()).toEqual(['IT-32-BZ', 'IT-32-TN', 'IT-34']);
+    // Veneto was not planted, so it counts as failed.
+    expect(text).toContain('the danger may be higher');
+    expect(text).not.toContain('✅');
+  });
+
+  it.each<[string, Point, string[]]>([
+    ["Cortina d'Ampezzo", { latitude: 46.537, longitude: 12.137 }, ['IT-34']],
+    ['a place 0.3 km outside both provinces', { latitude: 46.5088, longitude: 11.832 }, ['IT-34']],
+    ['a place 0.4 km outside Trentino', { latitude: 46.1889, longitude: 11.9674 }, ['IT-34']],
+    ['the Tonale Pass', { latitude: 46.258, longitude: 10.58 }, ['IT-25', 'IT-32-TN']],
+    ['Tarvisio', { latitude: 46.505, longitude: 13.579 }, ['IT-36']]
+  ])('asks AINEVA for %s, and a failure takes the ✅ away', async (_, point, services) => {
+    const read = vi.fn<Read>(async service => { throw new RegionalAvalancheError(service as ReadAvalancheServiceId, 'not available'); });
+    const text = await ask({ point, country: 'it', read });
+    expect(read.mock.calls.flat().sort()).toEqual(services);
+    expect(text).toContain('could not be read');
+    expect(text).not.toContain('✅');
+  });
+
   it.each<[string, Point]>([
     ['Rome', { latitude: 41.89, longitude: 12.49 }],
     ['Aosta', { latitude: 45.737, longitude: 7.32 }],
-    ["Cortina d'Ampezzo", { latitude: 46.537, longitude: 12.137 }],
-    ['a place 0.3 km outside both provinces', { latitude: 46.5088, longitude: 11.832 }],
-    ['a place 0.4 km outside Trentino', { latitude: 46.1889, longitude: 11.9674 }]
-  ])('does not ask for %s in Italy, and the answer is the same', async (_, point) => {
+    ['Bolognola in Marche', { latitude: 42.993, longitude: 13.227 }],
+    ['Obergurgl as Italy', OBERGURGL]
+  ])('asks nobody for %s in Italy, and only the line on the services is new', async (_, point) => {
     for (const meteoAlarm of [alarm(), alarm(2)]) {
       const read = vi.fn<Read>(failing(new Error('asked')));
+      const before = await ask({ point, country: 'it', meteoAlarm });
       const text = await ask({ point, country: 'it', meteoAlarm, read });
       expect(read).not.toHaveBeenCalled();
-      expect(text).toBe(await ask({ point, country: 'it', meteoAlarm }));
-      expect(text).not.toContain('valanche');
+      expect(lostLines(before, text)).toEqual([]);
+      expect(text.includes('✅')).toBe(before.includes('✅'));
+      expect(before).not.toContain('valanche');
+      expect(text.split('valanche')).toHaveLength(3);
+      expect(text).toContain(`${HEADING}Italy)\n\nℹ️ **This point is outside all regions `);
     }
   });
 

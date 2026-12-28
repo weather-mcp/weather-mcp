@@ -1,5 +1,5 @@
 /**
- * An avalanche bulletin file in CAAML v6 (JSON), as the warning services of Austria, South Tyrol and Trentino publish
+ * An avalanche bulletin file in CAAML v6 (JSON), as the warning services of Austria and the Italian Alps publish
  * it. Only the fields that are read.
  *
  * Third-party JSON, so every field is optional and `unknown`, and `src/utils/regionalAvalanche.ts` tests each value
@@ -14,9 +14,9 @@ export interface CaamlBulletins {
 /** One bulletin is for many regions, also of other services. A region with no level is in no bulletin. */
 export interface CaamlBulletin {
   publicationTime?: unknown;
-  /** `{ startTime, endTime }`, UTC with `Z`, 16:00 to 16:00. */
+  /** `{ startTime, endTime }`, UTC with `Z`: 16:00 to 16:00, and in AINEVA's files from midnight to midnight in Italy. */
   validTime?: unknown;
-  /** `{ name, regionID: "AT-07-21" }` each. */
+  /** `{ name, regionID: "AT-07-21" }` each. The names in AINEVA's files are not those of the numbers, so `name` is not read. */
   regions?: unknown;
   dangerRatings?: unknown;
   avalancheProblems?: unknown;

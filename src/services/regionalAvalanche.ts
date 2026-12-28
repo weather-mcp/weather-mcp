@@ -1,5 +1,5 @@
 /**
- * Service for the avalanche bulletins of the warning services of Austria, South Tyrol and Trentino, keyless, each
+ * Service for the avalanche bulletins of the warning services of Austria and the Italian Alps, keyless, each
  * published under CC BY 4.0. `get_alerts` shows them for those places.
  *
  * **Contract.** A failure is a `RegionalAvalancheError` with one of six fixed reasons. It is never an empty answer,
@@ -11,7 +11,8 @@
  *
  * **Terms** (read 2026-12-27): `avalanche.report` permits direct requests "within the scope of customary use and normal
  * user interaction", with a "unique User-Agent", and recommends "retrieving the current version before any further use".
- * So a file is held for 5 minutes only, and not at all with CACHE_ENABLED=false.
+ * So a file is held for 5 minutes only, and not at all with CACHE_ENABLED=false. AINEVA's open-data page
+ * (https://bollettini.aineva.it/content/more/open-data/en.html) names no limit and no key.
  *
  * Seen 2026-12-27: 7 to 22 KB, under 0.4 s, published daily at 16:00 UTC. The published `static.avalanche.report`
  * answers 301 to `avalanche.report`, so that one is asked (no redirect is followed).
@@ -45,7 +46,12 @@ const BULLETIN_URLS: Readonly<Record<Exclude<AvalancheServiceId, 'AT-08'>, strin
   'AT-06': 'https://static.at-06.lawinen-warnung.eu/bulletins/latest/AT-06_en_CAAMLv6.json',
   'AT-07': 'https://avalanche.report/bulletins/latest/AT-07_en_CAAMLv6.json',
   'IT-32-BZ': 'https://avalanche.report/bulletins/latest/IT-32-BZ_en_CAAMLv6.json',
-  'IT-32-TN': 'https://avalanche.report/bulletins/latest/IT-32-TN_en_CAAMLv6.json'
+  'IT-32-TN': 'https://avalanche.report/bulletins/latest/IT-32-TN_en_CAAMLv6.json',
+  'IT-21': 'https://bollettini.aineva.it/albina_files/latest/IT-21_en_CAAMLv6.json',
+  'IT-23': 'https://bollettini.aineva.it/albina_files/latest/IT-23_en_CAAMLv6.json',
+  'IT-25': 'https://bollettini.aineva.it/albina_files/latest/IT-25_en_CAAMLv6.json',
+  'IT-34': 'https://bollettini.aineva.it/albina_files/latest/IT-34_en_CAAMLv6.json',
+  'IT-36': 'https://bollettini.aineva.it/albina_files/latest/IT-36_en_CAAMLv6.json'
 };
 
 /** The services that are asked. */

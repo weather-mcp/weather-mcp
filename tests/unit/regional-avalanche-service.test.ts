@@ -60,7 +60,12 @@ describe('the request', () => {
     ['AT-06', 'https://static.at-06.lawinen-warnung.eu/bulletins/latest/AT-06_en_CAAMLv6.json'],
     ['AT-07', 'https://avalanche.report/bulletins/latest/AT-07_en_CAAMLv6.json'],
     ['IT-32-BZ', 'https://avalanche.report/bulletins/latest/IT-32-BZ_en_CAAMLv6.json'],
-    ['IT-32-TN', 'https://avalanche.report/bulletins/latest/IT-32-TN_en_CAAMLv6.json']
+    ['IT-32-TN', 'https://avalanche.report/bulletins/latest/IT-32-TN_en_CAAMLv6.json'],
+    ['IT-21', 'https://bollettini.aineva.it/albina_files/latest/IT-21_en_CAAMLv6.json'],
+    ['IT-23', 'https://bollettini.aineva.it/albina_files/latest/IT-23_en_CAAMLv6.json'],
+    ['IT-25', 'https://bollettini.aineva.it/albina_files/latest/IT-25_en_CAAMLv6.json'],
+    ['IT-34', 'https://bollettini.aineva.it/albina_files/latest/IT-34_en_CAAMLv6.json'],
+    ['IT-36', 'https://bollettini.aineva.it/albina_files/latest/IT-36_en_CAAMLv6.json']
   ])('for %s is its one file, with nothing of the point', async (id, url) => {
     await new RegionalAvalancheService().getBulletin(id);
     expect(mockGet.mock.calls).toEqual([[url]]);
@@ -70,7 +75,7 @@ describe('the request', () => {
     const service = new RegionalAvalancheService();
     for (const { id } of AVALANCHE_SERVICES.filter(isReadService)) await service.getBulletin(id as ReadAvalancheServiceId);
     expect(mockGet.mock.calls.every(([url]) => typeof url === 'string')).toBe(true);
-    expect(requests()).toBe(8);
+    expect(requests()).toBe(13);
   });
 
   it('is bounded, follows no redirect, and names the program', () => {

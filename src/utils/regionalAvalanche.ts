@@ -1,5 +1,5 @@
 /**
- * The avalanche warning services of Austria, South Tyrol and Trentino: which one, and which of its regions, holds a point, and what its bulletin
+ * The avalanche warning services of Austria and the Italian Alps: which one, and which of its regions, holds a point, and what its bulletin
  * says for that region (pure, no I/O, no clock of its own).
  *
  * The outlines are a committed file, so the place can never fail and never needs a request. It is a static import on
@@ -26,7 +26,8 @@ import { isWithinKm, placeOf } from './metAlertsMatch.js';
 import { KM_PER_DEGREE, type Ring } from './pointInPolygon.js';
 import { LEVEL_WORDS, PERIODS, plainName, plainText, readPeriod, type SlfPeriod, type SlfValidity } from './slfBulletin.js';
 
-export type AvalancheServiceId = 'AT-02' | 'AT-03' | 'AT-04' | 'AT-05' | 'AT-06' | 'AT-07' | 'AT-08' | 'IT-32-BZ' | 'IT-32-TN';
+export type AvalancheServiceId = 'AT-02' | 'AT-03' | 'AT-04' | 'AT-05' | 'AT-06' | 'AT-07' | 'AT-08' |
+  'IT-32-BZ' | 'IT-32-TN' | 'IT-21' | 'IT-23' | 'IT-25' | 'IT-34' | 'IT-36';
 
 export interface AvalancheService {
   id: AvalancheServiceId;
@@ -41,7 +42,22 @@ export interface AvalancheService {
   credit?: string;
 }
 
-/** The credits are licence texts, as each service asks (read 2026-12-27). Do not reword. */
+/** One of AINEVA's areas. `owner` is the owner of the data, as AINEVA's open-data page lists it (read 2026-12-27). */
+const ainevaService = (id: AvalancheServiceId, area: string, owner: string): AvalancheService => ({
+  id,
+  title: `AINEVA avalanche service ${area}`,
+  area,
+  country: 'it',
+  link: 'https://bollettini-en.aineva.it',
+  credit: `${owner}, AINEVA`
+});
+
+/**
+ * The credits are licence texts, as each service asks (read 2026-12-27). Do not reword.
+ *
+ * Marche (`IT-57`) is not here: its bulletin and the outlines give one number to two areas, so its level could stand for
+ * the wrong mountains.
+ */
 export const AVALANCHE_SERVICES: readonly AvalancheService[] = [
   {
     id: 'AT-02',
@@ -110,14 +126,19 @@ export const AVALANCHE_SERVICES: readonly AvalancheService[] = [
     country: 'it',
     link: 'https://avalanche.report',
     credit: 'Avalanche Warning Service of the Autonomous Province of Trento'
-  }
+  },
+  ainevaService('IT-21', 'Piedmont', 'Agenzia Regionale per la Protezione Ambientale del Piemonte'),
+  ainevaService('IT-23', 'Aosta Valley', "Regione Autonoma Valle d'Aosta"),
+  ainevaService('IT-25', 'Lombardy', 'Centro Nivometeorologico (CNM) di ARPA Lombardia'),
+  ainevaService('IT-34', 'Veneto', 'Agenzia Regionale per la Prevenzione e Protezione Ambientale del Veneto'),
+  ainevaService('IT-36', 'Friuli Venezia Giulia', 'Protezione Civile della Regione Autonoma Friuli Venezia Giulia')
 ];
 
 /** Whether the bulletin of a service may be read, and is. */
 export const isReadService = (service: AvalancheService): service is AvalancheService & { id: Exclude<AvalancheServiceId, 'AT-08'> } =>
   service.credit !== undefined;
 
-/** Between two services the outlines leave narrow gaps. The widest one found needs 0.3 km. */
+/** Between two services the outlines leave narrow gaps (the widest one found needs 0.3 km), and they miss the border of Italy by up to 0.22 km. */
 export const AVALANCHE_MARGIN_KM = 0.5;
 
 export interface AvalancheRegion {
@@ -126,9 +147,13 @@ export interface AvalancheRegion {
   service: AvalancheService;
 }
 
-/** The regions of a point, more than one on an edge or in a gap. Empty: outside all of them, in Austria only. */
+/** The regions of a point, more than one on an edge or in a gap. Empty: outside all of them. */
 export interface AvalanchePlace {
   regions: readonly AvalancheRegion[];
+  /** In Italy: no outline holds the point, and these are the regions within the margin. */
+  inMargin?: true;
+  /** Outside all regions, in Italy. */
+  inItaly?: true;
 }
 
 interface Outline extends AvalancheRegion {
@@ -174,16 +199,13 @@ function outlines(): readonly Outline[] {
 }
 
 /**
- * The avalanche regions of a point, or `undefined` in a country that has none here. The country goes first, because the
- * outlines and the map behind the country do not agree to the metre on the border.
+ * The avalanche regions of a point, or `undefined` in a country that has none here. **The country goes first**, because
+ * the outlines and the map behind the country do not agree to the metre on the border: a place in Switzerland, France,
+ * Austria or Slovenia never gets the level of an Italian region, and no service of one country is asked for the other.
  *
- * An edge is inside, tested with the slack for rounding of `placeOf`. In Austria a point in no region gets those within
- * `AVALANCHE_MARGIN_KM`.
- *
- * In Italy only two provinces have a service here, so a point in neither of them is `undefined`: nothing is asked and
- * nothing is said. The margin would give a place outside both a level near their outer corners. It counts only for South
- * Tyrol, and only when an Austrian outline holds the point: then the point is on the border line itself. No Austrian
- * service is ever asked for Italy.
+ * An edge is inside, tested with the slack for rounding of `placeOf`. A point in no region gets every region of its
+ * country within `AVALANCHE_MARGIN_KM`: between two services there are gaps, and on the border of Italy the outlines miss
+ * summits like the Matterhorn. In Italy the place then says so (`inMargin`).
  */
 export function avalanchePlaceAt(latitude: number, longitude: number, country: string | undefined): AvalanchePlace | undefined {
   if (country !== 'at' && country !== 'it') {
@@ -193,20 +215,18 @@ export function avalanchePlaceAt(latitude: number, longitude: number, country: s
   const latMargin = AVALANCHE_MARGIN_KM / KM_PER_DEGREE;
   const lonMargin = latMargin / Math.cos((latitude * Math.PI) / 180);
   const near = outlines().filter(
-    ({ box }) =>
+    ({ box, service }) =>
+      service.country === country &&
       latitude >= box.minLat - latMargin && latitude <= box.maxLat + latMargin &&
       longitude >= box.minLon - lonMargin && longitude <= box.maxLon + lonMargin
   );
-  const own = near.filter(({ service }) => service.country === country);
-  const holds = ({ rings }: Outline): boolean => placeOf({ rings, outlineComplete: true }, latitude, longitude) === 'over';
-  let found = own.filter(holds);
-  if (found.length === 0 && (country === 'at' || near.some(holds))) {
-    found = own.filter(outline => outline.service.id !== 'IT-32-TN' && isWithinKm(outline, latitude, longitude, AVALANCHE_MARGIN_KM));
+  const holding = near.filter(({ rings }) => placeOf({ rings, outlineComplete: true }, latitude, longitude) === 'over');
+  const found = holding.length > 0 ? holding : near.filter(outline => isWithinKm(outline, latitude, longitude, AVALANCHE_MARGIN_KM));
+  const regions = found.map(({ id, name, service }) => ({ id, name, service }));
+  if (country === 'at') {
+    return { regions };
   }
-  if (found.length === 0 && country === 'it') {
-    return undefined;
-  }
-  return { regions: found.map(({ id, name, service }) => ({ id, name, service })) };
+  return { regions, ...(regions.length === 0 ? { inItaly: true } : holding.length === 0 ? { inMargin: true } : {}) };
 }
 
 /** The longest file had 6 bulletins, and 40 regions in one. A cut list does not count as whole. */
@@ -407,11 +427,11 @@ const isOf = (id: string, service: AvalancheServiceId): boolean => id === servic
 
 /**
  * Whether a number is that of a region, of this service or another. A file can name regions of its neighbours, and they are left
- * out. But a damaged number must not pass as one of those: `AT-0721` has the form of a number, so one of Austria, South Tyrol
- * or Trentino must also belong to a service of the table.
+ * out. But a damaged number must not pass as one of those: `AT-0721` and `IT-345` have the form of a number, so one of Austria,
+ * or of Italy with a digit, must also belong to a service of the table. `IT-MeteoMont-01` is a number of another publisher.
  */
 const isRegionNumber = (id: string): boolean =>
-  /^[A-Z]{2}(-[A-Z0-9]+)+$/.test(id) && (!/^(AT|IT-32)/.test(id) || AVALANCHE_SERVICES.some(service => isOf(id, service.id)));
+  /^[A-Z]{2}(-[A-Z0-9]+)+$/.test(id) && (!/^(AT|IT-\d)/.test(id) || AVALANCHE_SERVICES.some(service => isOf(id, service.id)));
 
 /** The file of one service, or undefined when the body holds no bulletin: that is a failure, never "no level". */
 export function readRegionalBulletin(body: unknown, service: AvalancheServiceId): RegionalBulletinList | undefined {
@@ -472,7 +492,9 @@ type RegionReading =
   /** Vorarlberg. */
   | { state: 'notRead'; region: AvalancheRegion };
 
-export type RegionalAnswer = (RegionReading | { state: 'outside' }) & {
+export type RegionalAnswer = (RegionReading | { state: 'outside'; inItaly?: true }) & {
+  /** The point is in no outline, and the region is within the margin. In Italy only. */
+  inMargin?: true;
   /** Whether an empty weather list may keep its ✅. Never a reason to add one. */
   allClear: 'keep' | 'rated' | 'unread';
   /** The services whose file was read, for the credit. */
@@ -589,16 +611,16 @@ function chosen(readings: readonly RegionReading[], nowMs: number): RegionReadin
  * On an edge the region with the highest level counts, and one beside it that is not known makes that level a least one.
  */
 export function regionalAnswer(
-  { regions }: AvalanchePlace,
+  { regions, inMargin, inItaly }: AvalanchePlace,
   reads: ReadonlyMap<AvalancheServiceId, RegionalRead>,
   nowMs: number
 ): RegionalAnswer {
   if (regions.length === 0) {
-    return { state: 'outside', allClear: 'keep', credited: [], levelIds: [] };
+    return { state: 'outside', ...(inItaly && { inItaly }), allClear: 'keep', credited: [], levelIds: [] };
   }
   const answer = chosen(regions.map(region => readingOf(region, reads.get(region.service.id), nowMs)), nowMs);
   const services = [...new Set(regions.map(({ service }) => service))];
-  const rest = { allClear: allClearOf(answer, nowMs), credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [] };
+  const rest = { allClear: allClearOf(answer, nowMs), credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [], ...(inMargin && { inMargin }) };
   switch (answer.state) {
     case 'rated': {
       const { bulletin, region } = answer;

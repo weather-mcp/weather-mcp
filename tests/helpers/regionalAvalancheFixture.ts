@@ -72,8 +72,8 @@ export const LECH: Point = { latitude: 47.208, longitude: 10.142 };
 export const CANAZEI: Point = { latitude: 46.477, longitude: 11.771 };
 /** IT-32-BZ-08-03, Sarntal Alps South. */
 export const BOLZANO: Point = { latitude: 46.498, longitude: 11.354 };
-/** A corner of IT-32-BZ-18-02 in South Tyrol and IT-32-TN-16 in Trentino, and of the outside of both. */
-export const SOUTH_TYROL_TRENTINO: Point = { latitude: 46.5088, longitude: 11.8281 };
+/** A corner of IT-32-BZ-18-02 in South Tyrol and IT-32-TN-16 in Trentino. Every other region is over 0.5 km away. */
+export const SOUTH_TYROL_TRENTINO: Point = { latitude: 46.5229, longitude: 11.8234 };
 export const VIENNA: Point = { latitude: 48.208, longitude: 16.373 };
 /** A corner of AT-05-21 in Salzburg and AT-07-06 in Tyrol. */
 export const SALZBURG_TYROL: Point = { latitude: 47.6055, longitude: 12.5739 };

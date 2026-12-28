@@ -1,5 +1,5 @@
 /**
- * The texts on avalanche danger in the answers of `get_alerts` for Austria, South Tyrol and Trentino
+ * The texts on avalanche danger in the answers of `get_alerts` for Austria and Italy
  * (`src/services/regionalAvalanche.ts`). Pure: the one result of `regionalAnswer` and the clock after the last wait go in,
  * and the parts of the answer come out, in the form of the Norwegian and Swiss ones.
  *
@@ -36,6 +36,7 @@ type Rated = Extract<RegionalAnswer, { state: 'rated' }>;
 const NO_ALL_CLEAR = 'This is not an all-clear.';
 const NOT_GIVEN = 'not given here';
 const ALL_SLOPES = 8;
+const IN_MARGIN = 'This point is just outside the outline of this region (0.5 km at most)';
 
 /** Austria and Italy have the same time. */
 const LOCAL_TIME = new Intl.DateTimeFormat('en-US', {
@@ -131,6 +132,7 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
   }
   output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
   output += clockLine([bulletin], nowMs, lookAt(region.service));
+  output += answer.inMargin ? `*${IN_MARGIN}, so the level of the region is shown.*\n` : '';
   if (detail !== 'summary') {
     output = withList(output, 'Avalanche problems', 'Problem', {
       items: problems.items.map(problem => problemLine(problem, distance)),
@@ -170,6 +172,12 @@ function reasonOf(failure: { error: unknown } | undefined): RegionalAvalancheFai
 
 function otherSection(answer: Exclude<RegionalAnswer, Rated>, nowMs: number): string {
   if (answer.state === 'outside') {
+    if (answer.inItaly) {
+      return (
+        'ℹ️ **This point is outside all regions of the avalanche warning services that this server reads in Italy (the Alps), ' +
+        `so there is no level for it.** ${NO_ALL_CLEAR} For the Apennines and Sicily look here: https://meteomont.carabinieri.it\n\n`
+      );
+    }
     return (
       'ℹ️ **This point is outside all regions of the Austrian avalanche warning services, so there is no level for it.** ' +
       `${NO_ALL_CLEAR} The services: https://www.avalanches.org\n\n`
@@ -239,7 +247,7 @@ function quietTextOf(answer: RegionalAnswer, nowMs: number): string | undefined 
 
 function headingName(answer: RegionalAnswer): string {
   if (answer.state === 'outside') {
-    return 'Austria';
+    return answer.inItaly ? 'Italy' : 'Austria';
   }
   const { service } = answer.region;
   return answer.state === 'notRead' ? service.area : service.title;
@@ -260,7 +268,7 @@ export function regionalAvalancheParts(
   const quietText = quietTextOf(answer, nowMs);
   return {
     topLine: isRated ? topLine(answer, nowMs) : '',
-    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs)}`,
+    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs) + (answer.inMargin ? `*${IN_MARGIN}.*\n\n` : '')}`,
     footer: answer.credited.map(creditLine).join(''),
     allClear: answer.allClear,
     ...(answer.state === 'unread' ? { unreadText: `The avalanche bulletin of the ${answer.region.service.title}` } : {}),

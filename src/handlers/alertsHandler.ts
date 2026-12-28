@@ -1096,7 +1096,7 @@ async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<B
   })));
 }
 
-/** The avalanche danger in Austria, South Tyrol and Trentino. It lacks something when a read failed, or when nothing can be known for the place. */
+/** The avalanche danger in Austria and Italy. It lacks something when a read failed, or when nothing can be known for the place. */
 async function regionalAvalanchePart(read: RegionalOutcome | undefined): Promise<BesidePart | undefined> {
   const failures = [...(read?.reads.values() ?? [])].flatMap(one => (one.ok ? [] : one.error));
   return asAddition(read && {
@@ -1603,7 +1603,7 @@ function startSlfRead(
   return service && settle(withinSectionWait(AVALANCHE_WAIT_MS, () => service.getBulletinAt(latitude, longitude)));
 }
 
-/** What this file reads of the avalanche services of Austria, South Tyrol and Trentino. */
+/** What this file reads of the avalanche services of Austria and Italy. */
 type RegionalAvalancheReader = Pick<RegionalAvalancheService, 'getBulletin'>;
 type RegionalReads = ReadonlyMap<AvalancheServiceId, RegionalRead>;
 interface RegionalOutcome {
@@ -1616,7 +1616,7 @@ const REGIONAL_AVALANCHE_WAIT_MS = 6_000;
 
 /**
  * Find the avalanche region of the point, and start one read for each of its services before the main request is awaited,
- * as `startAvalancheRead` does. Undefined where there is no such service in the country, or for a place in Italy.
+ * as `startAvalancheRead` does. Undefined where there is no such service in the country.
  */
 function startRegionalReads(
   service: RegionalAvalancheReader | undefined,
@@ -1780,7 +1780,7 @@ async function landslideOutcome(
  * With `regionalAvalancheService` (passed for `at` and `it` only) the bulletin of the point's own avalanche warning service is read
  * in the same way (`regionalAvalancheSection.ts`), with a wait of 6 seconds: one file for the state, two on the edge of
  * two states. The outlines here find the state, so no service gets a place. Outside all regions and in Vorarlberg nothing
- * is asked, and the answer says so. In Italy only South Tyrol and Trentino have it; elsewhere nothing is asked or said. **The ✅ goes** also there, and when a bulletin ended less than 14 days ago.
+ * is asked, and the answer says so. **The ✅ goes** also in Vorarlberg, and when a bulletin ended less than 14 days ago.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,

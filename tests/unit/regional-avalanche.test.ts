@@ -318,6 +318,18 @@ describe('what cannot be known', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': body }).state).toBe('noLevel');
   });
 
+  it.each(['IT-345', 'IT-3', 'IT-34BL-02', 'IT-32-TN16', 'IT-57-AP-01'])('is unread in Trentino when the number of a region is %j', regionID => {
+    const body = recordedCaaml('trentino');
+    body.bulletins.push({ ...body.bulletins[0], regions: [{ regionID }] });
+    expect(readRegionalBulletin(body, 'IT-32-TN')!.whole).toBe(false);
+  });
+
+  it.each(['IT-34-BL-02', 'IT-MeteoMont-01-1'])('leaves out the region %s of another publisher in Trentino', regionID => {
+    const body = recordedCaaml('trentino');
+    body.bulletins.push({ ...body.bulletins[0], regions: [{ regionID }] });
+    expect(readRegionalBulletin(body, 'IT-32-TN')).toMatchObject({ whole: true, unknownRegion: false });
+  });
+
   it('is unread when the file names no region of its service', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': recordedCaaml('styria') }).state).toBe('unread');
   });

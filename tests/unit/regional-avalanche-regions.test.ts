@@ -1,5 +1,5 @@
 /**
- * The avalanche regions of Austria, South Tyrol and Trentino: the committed file, and the region of a point (`avalanchePlaceAt`). Offline.
+ * The avalanche regions of Austria and the Italian Alps: the committed file, and the region of a point (`avalanchePlaceAt`). Offline.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -15,7 +15,7 @@ describe('the committed file', () => {
     const count = (service: string) => AVALANCHE_REGIONS.filter(({ id }) => id.startsWith(`${service}-`)).length;
     expect(AVALANCHE_SERVICES.map(({ id }) => [id, count(id)])).toEqual([
       ['AT-02', 28], ['AT-03', 9], ['AT-04', 9], ['AT-05', 21], ['AT-06', 28], ['AT-07', 40], ['AT-08', 9],
-      ['IT-32-BZ', 29], ['IT-32-TN', 21]
+      ['IT-32-BZ', 29], ['IT-32-TN', 21], ['IT-21', 14], ['IT-23', 26], ['IT-25', 12], ['IT-34', 8], ['IT-36', 7]
     ]);
     expect(AVALANCHE_REGIONS).toHaveLength(261);
     expect(new Set(AVALANCHE_REGIONS.map(({ id }) => id)).size).toBe(261);
@@ -54,16 +54,60 @@ describe('the region of a point in Italy', () => {
   });
 
   it('has both provinces on a corner that they share', () => {
-    expect(idsAt(46.5088, 11.8281, 'it')).toEqual(['IT-32-BZ-18-02', 'IT-32-TN-16']);
+    expect(idsAt(46.5229, 11.8234, 'it')).toEqual(['IT-32-BZ-18-02', 'IT-32-TN-16']);
+  });
+
+  it('has three regions of three services on a corner that they share', () => {
+    expect(idsAt(46.5088, 11.8281, 'it')).toEqual(['IT-32-BZ-18-02', 'IT-32-TN-16', 'IT-34-BL-01']);
+  });
+
+  it.each<[string, number, number, string, string]>([
+    ["Cortina d'Ampezzo", 46.537, 12.137, 'IT-34-BL-02', 'Ampezzo Dolomites'],
+    ['Arabba', 46.497, 11.875, 'IT-34-BL-01', 'Agordo and Zoldano Dolomites'],
+    ['Belluno', 46.14, 12.217, 'IT-34-BL-06', 'Bellunesi Prealps'],
+    ['Asiago', 45.876, 11.51, 'IT-34-VI-01', 'Vicentine Prealps'],
+    ['Courmayeur', 45.797, 6.969, 'IT-23-AO-14', 'Ferret Valley'],
+    ['Cervinia', 45.936, 7.63, 'IT-23-AO-20', 'Cervinia and Upper Valpelline Valley'],
+    ['Cogne', 45.608, 7.357, 'IT-23-AO-12', 'Cogne Valley'],
+    ['Gressoney', 45.83, 7.825, 'IT-23-AO-08', 'Middle Lys Valley'],
+    ['Macugnaga', 45.968, 7.966, 'IT-21-VB-01', 'Border Pennine Alps'],
+    ['Sestriere', 44.957, 6.879, 'IT-21-TO-03', 'Upper Susa and Chisone Valleys'],
+    ['Limone Piemonte', 44.2, 7.577, 'IT-21-CN-02', 'Gesso and Vermenagna Valleys'],
+    ['Livigno', 46.538, 10.135, 'IT-25-SO-03', 'Eastern Retiche Alps'],
+    ['Bormio', 46.468, 10.372, 'IT-25-SO-03', 'Eastern Retiche Alps'],
+    ['Madesimo', 46.436, 9.358, 'IT-25-SO-01', 'Western Retiche Alps'],
+    ['Foppolo', 46.043, 9.757, 'IT-25-BG-01', 'Bergamasche Orobie Alps'],
+    ['Tarvisio', 46.505, 13.579, 'IT-36-UD-03', 'Julian Alps without Canin'],
+    ['Sella Nevea', 46.39, 13.476, 'IT-36-UD-04', 'Canin'],
+    ['Sappada', 46.567, 12.684, 'IT-36-UD-01', 'Western Carniche Alps'],
+    // The margin of Austria would add a province to each of these two.
+    ['0.3 km outside both provinces', 46.5088, 11.832, 'IT-34-BL-01', 'Agordo and Zoldano Dolomites'],
+    ['0.4 km outside Trentino', 46.1889, 11.9674, 'IT-34-BL-01', 'Agordo and Zoldano Dolomites']
+  ])('%s has the region of its own service', (_, latitude, longitude, id, name) => {
+    const place = avalanchePlaceAt(latitude, longitude, 'it')!;
+    expect(place.regions.map(one => [one.id, one.name])).toEqual([[id, name]]);
+    expect(id.startsWith(place.regions[0].service.id)).toBe(true);
+    expect(place).not.toHaveProperty('inMargin');
   });
 
   it.each([
-    ['Rome', 41.89, 12.49], ['Aosta', 45.737, 7.32], ["Cortina d'Ampezzo", 46.537, 12.137], ['St. Anton', 47.128, 10.264],
-    // The margin of Austria would give each of the next three a level.
-    ['0.3 km outside both provinces', 46.5088, 11.832], ['0.4 km outside Trentino, in Veneto', 46.1889, 11.9674],
-    ['the outer corner near Switzerland', 46.85373, 10.46608]
-  ])('%s has none, not even "outside"', (_, latitude, longitude) => {
-    expect(avalanchePlaceAt(latitude, longitude, 'it')).toBeUndefined();
+    ['Rome', 41.89, 12.49], ['the city of Aosta', 45.737, 7.32], ['Milan', 45.464, 9.19], ["L'Aquila", 42.35, 13.4], ['Turin', 45.07, 7.687],
+    ['Verona', 45.438, 10.992], ['Bolognola in Marche, which is not read', 42.993, 13.227], ['St. Anton', 47.128, 10.264]
+  ])('%s is outside all regions of Italy', (_, latitude, longitude) => {
+    expect(avalanchePlaceAt(latitude, longitude, 'it')).toEqual({ regions: [], inItaly: true });
+  });
+
+  it.each<[string, number, number, string[]]>([
+    ['the Matterhorn', 45.9763, 7.6586, ['IT-23-AO-20']],
+    ['the Dufourspitze', 45.9369, 7.8668, ['IT-21-VB-01']],
+    ['the Tenda Pass', 44.1497, 7.5622, ['IT-21-CN-02']],
+    ['the Tonale Pass, between two services', 46.258, 10.58, ['IT-32-TN-19', 'IT-25-BS-01', 'IT-25-SO-03']],
+    ['the outer corner near Switzerland', 46.85373, 10.46608, ['IT-32-BZ-01-01']]
+  ])('%s is in no outline, and has what is within the margin, in Italy only', (_, latitude, longitude, ids) => {
+    const place = avalanchePlaceAt(latitude, longitude, 'it')!;
+    expect(place.regions.map(({ id }) => id)).toEqual(ids);
+    expect(place).toMatchObject({ inMargin: true });
+    for (const country of ['ch', 'fr', 'si', undefined]) expect(avalanchePlaceAt(latitude, longitude, country)).toBeUndefined();
   });
 
   it('has South Tyrol alone on the border line, 15 m inside the outline of Tyrol', () => {
@@ -125,7 +169,24 @@ describe('the region of a point', () => {
     expect(idsAt(46.85373, 10.46608)).toEqual(['AT-07-19']);
   });
 
-  it.each(['ch', 'de', 'li', 'it', 'AT', '', undefined])('gives nothing for the country %s, not even "outside"', country => {
+  // The westernmost and the southernmost corner of the outlines of Italy (45.1029, 6.6266 and 44.0596, 7.7282).
+  it.each<[string, number, number, string[]]>([
+    ['0.3 km west', 45.1029, 6.622778, ['IT-21-TO-03']],
+    // Outside a box that is widened by the degrees of latitude in both directions.
+    ['0.48 km west', 45.1029, 6.620484, ['IT-21-TO-03']],
+    ['0.6 km west', 45.1029, 6.618955, []],
+    ['0.3 km south', 44.056902, 7.7282, ['IT-21-CN-01']],
+    ['0.6 km south', 44.054204, 7.7282, []]
+  ])('%s of the last corner in Italy', (_, latitude, longitude, ids) => {
+    expect(idsAt(latitude, longitude, 'it')).toEqual(ids);
+  });
+
+  it('says nothing of the margin in Austria', () => {
+    expect(avalanchePlaceAt(48.171598, 15.7333, 'at')).toEqual({ regions: [expect.objectContaining({ id: 'AT-03-03-02' })] });
+    expect(avalanchePlaceAt(48.208, 16.373, 'at')).toEqual({ regions: [] });
+  });
+
+  it.each(['ch', 'de', 'li', 'AT', '', undefined])('gives nothing for the country %s, not even "outside"', country => {
     expect(avalanchePlaceAt(47.128, 10.264, country)).toBeUndefined();
   });
 });

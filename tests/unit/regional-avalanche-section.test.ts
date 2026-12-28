@@ -251,6 +251,27 @@ describe('every other state', () => {
     });
   });
 
+  it.each(DETAILS)('outside all regions in Italy, at %s', detail => {
+    expect(parts(answerAt({ latitude: 41.89, longitude: 12.49 }, {}, DECEMBER, 'it'), detail)).toEqual({
+      topLine: '',
+      section:
+        '## Avalanche danger (Italy)\n\nℹ️ **This point is outside all regions of the avalanche warning services that this server reads in Italy ' +
+        '(the Alps), so there is no level for it.** This is not an all-clear. For the Apennines and Sicily look here: https://meteomont.carabinieri.it\n\n',
+      footer: '',
+      allClear: 'keep'
+    });
+  });
+
+  it.each(DETAILS)('just outside an outline of Italy: the line stands with a level and without one, at %s', detail => {
+    // 0.2 km outside the outline of South Tyrol, beside Switzerland.
+    const corner = { latitude: 46.85373, longitude: 10.46608 };
+    const line = 'This point is just outside the outline of this region (0.5 km at most)';
+    const level = parts(answerAt(corner, { 'IT-32-BZ': recordedCaaml('southTyrol') }, DECEMBER, 'it'), detail);
+    expect(level.section).toContain(`local time\n*${line}, so the level of the region is shown.*\n`);
+    expect(parts(answerAt(corner, {}, DECEMBER, 'it'), detail).section).toMatch(new RegExp(`https://avalanche\\.report\\n\\n\\*${line.replace(/[().]/g, '\\$&')}\\.\\*\\n\\n$`));
+    expect(parts(answerAt(BOLZANO, { 'IT-32-BZ': recordedCaaml('southTyrol') }, DECEMBER, 'it'), detail).section).not.toContain('outline');
+  });
+
   it.each(DETAILS)('a word in place of a level, at %s', detail => {
     const dangerRatings = [rating('no_snow'), rating('no_snow')];
     const text =
