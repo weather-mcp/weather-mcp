@@ -32,8 +32,10 @@ export interface StationReading {
   observedAtMs: number;
   temperatureC: number;
   humidityPct?: number;
-  /** The 10-minute mean, km/h. */
+  /** The mean wind, km/h: of the 10 minutes before the row, or of `windPeriodMinutes`. */
   windKmh?: number;
+  /** Set when the mean is of the hour that ends at `observedAtMs`. Absent: a 10-minute mean. */
+  windPeriodMinutes?: 60;
   windDirectionDeg?: number;
   /** km/h. */
   gustKmh?: number;

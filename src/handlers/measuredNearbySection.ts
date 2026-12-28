@@ -75,6 +75,9 @@ export interface MeasuredInHand {
   mainTemperatureC: unknown;
 }
 
+/** The providers whose reader chooses its station before it asks for readings, so it gets the elevation. */
+const NEEDS_ELEVATION: ReadonlySet<MeasuredProvider> = new Set(['dwd']);
+
 /** The `service` log field, as the services write it. */
 const LOG_SERVICE: Readonly<Record<MeasuredProvider, string>> = {
   fmi: 'FMI',
@@ -167,8 +170,8 @@ export function startMeasuredNearby(
       provider = own;
       knownCode = countryCode;
     }
-    return provider === 'dwd'
-      ? sources.dwd.getReadingsNear(latitude, longitude, () => isOver(), elevation)
+    return NEEDS_ELEVATION.has(provider)
+      ? sources[provider].getReadingsNear(latitude, longitude, () => isOver(), elevation)
       : sources[provider].getReadingsNear(latitude, longitude, () => isOver());
   })();
   // A main request that fails abandons this one, so its rejection is handled from the start.

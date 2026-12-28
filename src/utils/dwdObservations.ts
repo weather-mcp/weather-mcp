@@ -26,17 +26,15 @@
  */
 
 import type { StationInfo, StationReading } from '../types/measuredStation.js';
-import { calculateDistance } from './distance.js';
 import { readFirstZipEntry } from './kmz.js';
 import {
-  MEASURED_ELEVATION_DIFFERENCE_M,
   MEASURED_ELEVATION_RANGE_M,
   MEASURED_FUTURE_SKEW_MS,
-  MEASURED_RADIUS_KM,
   MEASURED_RANGES,
   MEASURED_SLOW_MAX_AGE_MS,
   decimalOf,
   isPlausiblePosition,
+  nearestStations,
   uniqueStations,
   utcMinuteStampMs,
   valueInRange,
@@ -190,9 +188,8 @@ export function dwdFileParser(quantity: DwdQuantity, stationId: string): (body: 
 }
 
 /**
- * The stations whose files are worth asking for: within `MEASURED_RADIUS_KM` of the true point and
- * `MEASURED_ELEVATION_DIFFERENCE_M` of its elevation, the nearest first, then by number, and
- * `DWD_MAX_STATIONS_TRIED` at most. Both limits come before the cut.
+ * The stations whose files are worth asking for: `nearestStations` over the numbers that can be asked for,
+ * `DWD_MAX_STATIONS_TRIED` at most.
  *
  * @param elevation The elevation of the main answer, untrusted. Without a finite number there is no choice.
  */
@@ -202,22 +199,8 @@ export function chooseDwdStations(
   longitude: number,
   elevation: unknown
 ): StationInfo[] {
-  if (typeof elevation !== 'number' || !Number.isFinite(elevation)) return [];
-  return stations
-    .map((station) => ({
-      station,
-      distanceKm: calculateDistance(latitude, longitude, station.latitude, station.longitude)
-    }))
-    .filter(
-      ({ station, distanceKm }) =>
-        distanceKm <= MEASURED_RADIUS_KM &&
-        station.elevationM !== undefined &&
-        Math.abs(station.elevationM - elevation) <= MEASURED_ELEVATION_DIFFERENCE_M &&
-        isDwdStationId(station.stationId)
-    )
-    .sort((a, b) => a.distanceKm - b.distanceKm || Number(a.station.stationId) - Number(b.station.stationId))
-    .slice(0, DWD_MAX_STATIONS_TRIED)
-    .map(({ station }) => station);
+  const usable = stations.filter((station) => isDwdStationId(station.stationId));
+  return nearestStations(usable, latitude, longitude, elevation, DWD_MAX_STATIONS_TRIED);
 }
 
 /**

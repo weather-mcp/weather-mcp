@@ -26,8 +26,10 @@ import { metersToFeet, windDirectionFromDegrees } from './units.js';
 
 /** The three wind values of a reading. Each is absent when the station gave no usable one. */
 export interface StationWind {
-  /** The 10-minute mean, km/h. */
+  /** The mean, km/h. */
   windKmh?: number;
+  /** The period of the mean when it is an hour. Absent: 10 minutes. */
+  windPeriodMinutes?: 60;
   windDirectionDeg?: number;
   /** The gust, km/h. */
   gustKmh?: number;
@@ -86,17 +88,18 @@ function windDisplay(kmh: number, prefs: UnitPreferences): { value: number; text
   return { value: displayValue(raw, decimals), text: `${fixed(raw, decimals)} ${windSpeedLabel(prefs)}` };
 }
 
-/** The wind line's text, or `undefined` when the 10-minute mean is not usable. */
+/** The wind line's text with the period of the mean, or `undefined` when the mean is not usable. */
 export function windLine(reading: StationWind, prefs: UnitPreferences): string | undefined {
   if (reading.windKmh === undefined) return undefined;
   const mean = windDisplay(reading.windKmh, prefs);
+  const period = reading.windPeriodMinutes === 60 ? '(1-hour average)' : '(10-minute average)';
   let text: string;
   if (mean.value === 0) {
-    text = 'calm (10-minute average)';
+    text = `calm ${period}`;
   } else if (reading.windDirectionDeg === undefined) {
-    text = `${mean.text} (10-minute average)`;
+    text = `${mean.text} ${period}`;
   } else {
-    text = `${mean.text} from the ${windDirectionFromDegrees(reading.windDirectionDeg)} (10-minute average)`;
+    text = `${mean.text} from the ${windDirectionFromDegrees(reading.windDirectionDeg)} ${period}`;
   }
   if (reading.gustKmh !== undefined) {
     const gust = windDisplay(reading.gustKmh, prefs);

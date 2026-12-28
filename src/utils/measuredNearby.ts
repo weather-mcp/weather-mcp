@@ -82,7 +82,7 @@ export const MEASURED_RANGES = SWOB_RANGES;
 /** Plausible station heights, in metres, inclusive. */
 export const MEASURED_ELEVATION_RANGE_M = SWOB_ELEVATION_RANGE_M;
 
-const LICENCE = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
+const CC_BY = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
 
 interface RequestBox {
   readonly minLat: number;
@@ -98,7 +98,7 @@ interface ProviderFacts {
   readonly countryCodes: ReadonlySet<string>;
   /** The name in the heading. */
   readonly name: string;
-  /** The name in the credit line. */
+  /** The whole first sentence of the credit line, with the licence. */
   readonly credit: string;
   /** The oldest reading shown, in milliseconds (inclusive). An hourly amount has the same limit. */
   readonly maxAgeMs: number;
@@ -114,7 +114,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     // `ax` is Åland. Nominatim answers `fi` there; another geocoder can give the code of its own.
     countryCodes: new Set(['fi', 'ax']),
     name: 'Finnish Meteorological Institute',
-    credit: 'Finnish Meteorological Institute',
+    credit: `Source: Finnish Meteorological Institute, ${CC_BY}.`,
     maxAgeMs: MEASURED_MAX_AGE_MS,
     // FMI says nothing on the pages read.
     checkNote: ''
@@ -127,7 +127,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     ],
     countryCodes: new Set(['dk', 'gl', 'fo']),
     name: 'Danish Meteorological Institute',
-    credit: 'Danish Meteorological Institute (DMI)',
+    credit: `Source: Danish Meteorological Institute (DMI), ${CC_BY}.`,
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
   },
@@ -135,7 +135,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     boxes: [{ minLat: 46.3, maxLat: 49.1, minLon: 9.4, maxLon: 17.3 }],
     countryCodes: new Set(['at']),
     name: 'GeoSphere Austria',
-    credit: 'GeoSphere Austria',
+    credit: `Source: GeoSphere Austria, ${CC_BY}.`,
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
   },
@@ -144,7 +144,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     boxes: [{ minLat: 55.3, maxLat: 69.1, minLon: 10.9, maxLon: 24.2 }],
     countryCodes: new Set(['se']),
     name: 'SMHI',
-    credit: 'SMHI',
+    credit: `Source: SMHI, ${CC_BY}.`,
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     // Only values that SMHI marks as good are read.
     checkNote: ''
@@ -154,7 +154,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     // Liechtenstein is another country, and no station was checked there.
     countryCodes: new Set(['ch']),
     name: 'MeteoSwiss',
-    credit: 'MeteoSwiss',
+    credit: `Source: MeteoSwiss, ${CC_BY}.`,
     maxAgeMs: MEASURED_MAX_AGE_MS,
     checkNote: RAW_VALUES
   },
@@ -162,7 +162,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     boxes: [{ minLat: 47.2, maxLat: 55.1, minLon: 5.8, maxLon: 15.1 }],
     countryCodes: new Set(['de']),
     name: 'Deutscher Wetterdienst',
-    credit: 'Deutscher Wetterdienst (DWD)',
+    credit: `Source: Deutscher Wetterdienst (DWD), ${CC_BY}.`,
     maxAgeMs: MEASURED_SLOW_MAX_AGE_MS,
     checkNote: ' The quality check of the values is not complete.'
   }
@@ -340,6 +340,44 @@ export function joinStations(
 // Selection
 // ---------------------------------------------------------------------------
 
+function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
+ * The stations whose files are worth asking for, for a provider with one file for each station: within
+ * `MEASURED_RADIUS_KM` of the true point and `MEASURED_ELEVATION_DIFFERENCE_M` of its elevation, the nearest
+ * first, then by number, and `max` at most. Both limits come before the cut, so a summit never uses up a place.
+ * A station with no height never counts.
+ *
+ * @param elevation The elevation of the main answer, untrusted. Without a finite number there is no choice.
+ */
+export function nearestStations(
+  stations: readonly StationInfo[],
+  latitude: number,
+  longitude: number,
+  elevation: unknown,
+  max: number
+): StationInfo[] {
+  if (typeof elevation !== 'number' || !Number.isFinite(elevation)) return [];
+  return stations
+    .map((station) => ({
+      station,
+      distanceKm: calculateDistance(latitude, longitude, station.latitude, station.longitude)
+    }))
+    .filter(
+      ({ station, distanceKm }) =>
+        distanceKm <= MEASURED_RADIUS_KM &&
+        station.elevationM !== undefined &&
+        Math.abs(station.elevationM - elevation) <= MEASURED_ELEVATION_DIFFERENCE_M
+    )
+    .sort((a, b) => a.distanceKm - b.distanceKm || compareText(a.station.stationId, b.station.stationId))
+    .slice(0, max)
+    .map(({ station }) => station);
+}
+
 export interface MeasuredReading extends StationReading {
   distanceKm: number;
   /** Whole minutes, floored, never below 0. */
@@ -349,12 +387,6 @@ export interface MeasuredReading extends StationReading {
 function isCurrent(instantMs: number, nowMs: number, maxAgeMs: number): boolean {
   const elapsedMs = nowMs - instantMs;
   return elapsedMs <= maxAgeMs && -elapsedMs <= MEASURED_FUTURE_SKEW_MS;
-}
-
-function compareText(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
 }
 
 /** An hourly amount has its own end; a 10-minute one belongs to the row of the temperature. */
@@ -485,6 +517,6 @@ export function formatMeasuredSection(
     `## Measured nearby (${facts.name})`,
     lines.join('\n'),
     `*One station's automatic reading, separate from the main report above.${facts.checkNote} It can differ from conditions at your point${zero}.*`,
-    `*Source: ${facts.credit}, ${LICENCE}. This server chose the station and converted the units.*`
+    `*${facts.credit} This server chose the station and converted the units.*`
   ].join('\n\n');
 }

@@ -18,12 +18,14 @@ import {
   measuredMaxAgeMs,
   measuredPoint,
   measuredProvidersAt,
+  nearestStations,
   selectMeasuredReading,
   uniqueStations,
   valueInRange,
   windKmhFromMps,
   type MeasuredReading
 } from '../../src/utils/measuredNearby.js';
+import { windLine } from '../../src/utils/stationReadingText.js';
 
 // Station places, heights and values are those of the recorded answers of 2026-12-27, 02:05Z (G67).
 const NOW = Date.parse('2026-12-27T02:07:00Z');
@@ -470,6 +472,77 @@ describe('selectMeasuredReading', () => {
     const input = Object.freeze(station({ precipitation: { mm: 1, periodMinutes: 60, endMs: 0 } }));
     pick([input]);
     expect(input.precipitation).toEqual({ mm: 1, periodMinutes: 60, endMs: 0 });
+  });
+});
+
+describe('nearestStations', () => {
+  const at = (stationId: string, longitude: number, elevationM?: number): StationInfo => ({
+    stationId,
+    name: stationId,
+    latitude: 55.605,
+    longitude,
+    ...(elevationM === undefined ? {} : { elevationM })
+  });
+  const ids = (stations: StationInfo[], elevation: unknown = 48, max = 2): string[] =>
+    nearestStations(stations, 55.605, 13, elevation, max).map((entry) => entry.stationId);
+
+  it.each([
+    ['east, inside', 13.39, 24.5, 1],
+    ['east, outside', 13.4, 25.1, 0],
+    ['west, inside', 12.61, 24.5, 1],
+    ['west, outside', 12.6, 25.1, 0]
+  ])('at the same latitude, %s', (_name, longitude, km, count) => {
+    expect(calculateDistance(55.605, 13, 55.605, longitude)).toBeCloseTo(km, 1);
+    expect(ids([at('A', longitude, 48)])).toHaveLength(count);
+  });
+
+  it('holds the height to 200 m, on both sides, and never takes a station without one', () => {
+    expect(ids([at('A', 13, 248), at('B', 13, -152)])).toEqual(['A', 'B']);
+    expect(ids([at('A', 13, 249), at('B', 13, -153)])).toEqual([]);
+    expect(ids([at('A', 13)], 0)).toEqual([]);
+    expect(ids([at('A', 13, 0)], 0)).toEqual(['A']);
+  });
+
+  it('a nearer station outside the height limit does not use up a place', () => {
+    const stations = [at('D', 13.3, 48), at('SUMMIT', 13.01, 900), at('C', 13.2, 48), at('B', 13.1, 48)];
+    expect(ids(stations)).toEqual(['B', 'C']);
+    expect(ids(stations, 48, 1)).toEqual(['B']);
+    expect(ids(stations, 48, 9)).toEqual(['B', 'C', 'D']);
+  });
+
+  it('breaks a tie by number as text, whatever the order', () => {
+    expect(ids([at('B', 13.1, 48), at('A', 13.1, 48), at('C', 13.1, 48)])).toEqual(['A', 'B']);
+    expect(ids([at('C', 13.1, 48), at('B', 13.1, 48), at('A', 13.1, 48)])).toEqual(['A', 'B']);
+  });
+
+  it('has no choice without a finite elevation', () => {
+    for (const bad of [undefined, null, Number.NaN, '48', Number.POSITIVE_INFINITY]) {
+      expect(nearestStations([at('A', 13, 48)], 55.605, 13, bad, 2)).toEqual([]);
+    }
+  });
+});
+
+describe('the period of the mean wind', () => {
+  const wind = { windKmh: 10.8, windDirectionDeg: 203, gustKmh: 30 };
+  const MS: UnitPreferences = { ...METRIC_12H, windSpeed: 'ms' };
+
+  it('is 10 minutes when the reading names none', () => {
+    expect(windLine(wind, METRIC_12H)).toBe('11 km/h from the SSW (10-minute average), gusting to 30 km/h');
+    expect(windLine({ windKmh: 0 }, METRIC_12H)).toBe('calm (10-minute average)');
+    expect(windLine({ windKmh: 10.8 }, MS)).toBe('3.0 m/s (10-minute average)');
+  });
+
+  it('is an hour when the reading says so, in all three forms', () => {
+    const hourly = { windPeriodMinutes: 60 } as const;
+    expect(windLine({ ...wind, ...hourly, gustKmh: undefined }, METRIC_12H)).toBe('11 km/h from the SSW (1-hour average)');
+    expect(windLine({ windKmh: 0, ...hourly }, METRIC_12H)).toBe('calm (1-hour average)');
+    expect(windLine({ windKmh: 10.8, ...hourly }, MS)).toBe('3.0 m/s (1-hour average)');
+    expect(windLine({ ...hourly }, MS)).toBeUndefined();
+  });
+
+  it('reaches the section', () => {
+    const reading: MeasuredReading = { ...station({ windKmh: 10.8, windPeriodMinutes: 60 }), distanceKm: 1, ageMinutes: 7 };
+    expect(formatMeasuredSection('fmi', reading, METRIC_12H, 'UTC')).toContain('- **Wind:** 11 km/h (1-hour average)\n');
   });
 });
 
