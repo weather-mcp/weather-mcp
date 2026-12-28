@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.135.1] - 2026-12-28
+
 ### Fixed
 
 - **Current conditions in the US:** a station report that is dated more than five minutes later than your computer's clock no longer reads "just now". The answer says how far ahead the report is, that its age is unknown, and that the report's time or the clock is wrong. The station, its values and a heat or frostbite line stay. That heat line no longer says that the sun was down, because the time is not certain. The summary has the same text.
@@ -5435,7 +5437,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.1...HEAD
+[1.135.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...v1.135.1
 [1.135.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...v1.135.0
 [1.134.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...v1.134.0
 [1.133.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...v1.133.1
