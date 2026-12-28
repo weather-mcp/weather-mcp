@@ -13335,6 +13335,36 @@ area. NVE deletes old versions of its service without notice.
 
 **Status:** active. Related: [G180], [G410]. Not lintable.
 
+## G414 — A section that stops early must ask "is there anything to show?", and its reserve is lost time
+
+**Trigger:** a section of an answer that waits for several requests, stops before all of them have come, and shows the ones in hand.
+
+**Rule:**
+1. Before the last wait is left out, test that something in hand can be shown, not that something has come. An answer that is too old counts as nothing.
+2. Keep the time between the end of the requests and the end of the section as short as the work needs. A good answer that comes in that time is lost.
+
+**Why:** Czech river files that had come but were too old stopped the last wait, and the whole section was lost (plan review `codex-R2`). A reserve of 250 ms then lost a file that `main` showed (diff review `codex-B1`); 50 ms is enough for a choice in memory.
+
+**Verify:** in `czechGaugeSection.ts` test `files.size === 0` in place of `hasChmiReading`, or set `CHMI_RIVER_FILES_RESERVE_MS` to 250: rows of `npx vitest run tests/unit/river-czech-section.test.ts` go red.
+
+**Evidence:** 2026-12-28, small-gaps-1228.
+
+**Status:** active. Related: [G200], [G202]. Not lintable.
+
+## G415 — A 0 ms timer set inside a Vitest fake tick fires one millisecond later
+
+**Trigger:** a second wait that starts when a first one has used up the same end time, tested with fake timers.
+
+**Rule:** do not start a wait with no time left. Test the time that is left first.
+
+**Why:** the section ended at 5,751 ms in the test and not at 5,750 ms, so a literal from the design stayed red.
+
+**Verify:** in `czechGaugeSection.ts` replace `if (!cut || leftMs() > 0) await` by `await`: "the list after 4,000 ms" goes red.
+
+**Evidence:** 2026-12-28, small-gaps-1228, plan review `codex-R4`.
+
+**Status:** active. Not lintable.
+
 ---
 
 ## Graveyard
