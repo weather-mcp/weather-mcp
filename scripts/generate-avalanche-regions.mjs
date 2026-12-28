@@ -19,7 +19,7 @@ const OUTPUT_PATH = resolve(ROOT, 'src', 'data', 'avalancheRegions.ts');
 
 const BASE_URL = 'https://regions.avalanches.org';
 /** Vorarlberg (AT-08) is here for its outlines only: its bulletin is not read. */
-const SERVICES = ['AT-02', 'AT-03', 'AT-04', 'AT-05', 'AT-06', 'AT-07', 'AT-08'];
+const SERVICES = ['AT-02', 'AT-03', 'AT-04', 'AT-05', 'AT-06', 'AT-07', 'AT-08', 'IT-32-BZ', 'IT-32-TN'];
 const REQUEST_TIMEOUT_MS = 60_000;
 
 async function fetchJson(path) {

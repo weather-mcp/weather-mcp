@@ -1,6 +1,6 @@
 /**
- * An avalanche bulletin file in CAAML v6 (JSON), as the Austrian warning services publish it. Only the fields that are
- * read.
+ * An avalanche bulletin file in CAAML v6 (JSON), as the warning services of Austria, South Tyrol and Trentino publish
+ * it. Only the fields that are read.
  *
  * Third-party JSON, so every field is optional and `unknown`, and `src/utils/regionalAvalanche.ts` tests each value
  * before it uses it. Shapes recorded 2026-12-27, for five moments of 2026.

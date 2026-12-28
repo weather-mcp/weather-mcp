@@ -1,7 +1,7 @@
 /**
- * The texts on avalanche danger in the Austrian answers of `get_alerts` (`src/services/regionalAvalanche.ts`). Pure: the
- * one result of `regionalAnswer` and the clock after the last wait go in, and the parts of the answer come out, in the
- * form of the Norwegian and Swiss ones.
+ * The texts on avalanche danger in the answers of `get_alerts` for Austria, South Tyrol and Trentino
+ * (`src/services/regionalAvalanche.ts`). Pure: the one result of `regionalAnswer` and the clock after the last wait go in,
+ * and the parts of the answer come out, in the form of the Norwegian and Swiss ones.
  *
  * **Contract, seven states with seven texts:** a level; none for this region while others have one; the bulletin is
  * over; outside all regions; "no snow" or "no rating" in place of a level; could not be read; Vorarlberg, which is not

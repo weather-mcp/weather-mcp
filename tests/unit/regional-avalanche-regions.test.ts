@@ -1,5 +1,5 @@
 /**
- * The avalanche regions of Austria: the committed file, and the region of a point (`avalanchePlaceAt`). Offline.
+ * The avalanche regions of Austria, South Tyrol and Trentino: the committed file, and the region of a point (`avalanchePlaceAt`). Offline.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -14,20 +14,22 @@ describe('the committed file', () => {
   it('has the regions of each service, each with a name', () => {
     const count = (service: string) => AVALANCHE_REGIONS.filter(({ id }) => id.startsWith(`${service}-`)).length;
     expect(AVALANCHE_SERVICES.map(({ id }) => [id, count(id)])).toEqual([
-      ['AT-02', 28], ['AT-03', 9], ['AT-04', 9], ['AT-05', 21], ['AT-06', 28], ['AT-07', 40], ['AT-08', 9]
+      ['AT-02', 28], ['AT-03', 9], ['AT-04', 9], ['AT-05', 21], ['AT-06', 28], ['AT-07', 40], ['AT-08', 9],
+      ['IT-32-BZ', 29], ['IT-32-TN', 21]
     ]);
-    expect(AVALANCHE_REGIONS).toHaveLength(144);
-    expect(new Set(AVALANCHE_REGIONS.map(({ id }) => id)).size).toBe(144);
+    expect(AVALANCHE_REGIONS).toHaveLength(194);
+    expect(new Set(AVALANCHE_REGIONS.map(({ id }) => id)).size).toBe(194);
     expect(AVALANCHE_REGIONS.filter(({ name }) => name === '' || name !== name.trim() || /[*_`\n]/.test(name))).toEqual([]);
   });
 
-  it('has rings of three positions or more, in Austria', () => {
+  it('has rings of three positions or more, each in its country', () => {
     for (const { id, rings } of AVALANCHE_REGIONS) {
       expect(rings.length, id).toBeGreaterThan(0);
       for (const ring of rings) {
         expect(ring.length % 2, id).toBe(0);
         expect(ring.length, id).toBeGreaterThanOrEqual(6);
-        expect(ring[0] > 463_000 && ring[0] < 482_000 && ring[1] > 95_000 && ring[1] < 164_000, id).toBe(true);
+        const [south, north, west, east] = id.startsWith('AT-') ? [463_000, 482_000, 95_000, 164_000] : [456_000, 471_000, 103_000, 125_000];
+        expect(ring[0] > south && ring[0] < north && ring[1] > west && ring[1] < east, id).toBe(true);
       }
     }
   });
@@ -38,6 +40,35 @@ describe('the committed file', () => {
 
   it('reads every service but Vorarlberg', () => {
     expect(AVALANCHE_SERVICES.filter(service => !isReadService(service)).map(({ area }) => area)).toEqual(['Vorarlberg']);
+  });
+});
+
+describe('the region of a point in Italy', () => {
+  it.each<[string, number, number, string, string, string]>([
+    ['Canazei', 46.477, 11.771, 'IT-32-TN-16', 'Fassa Valley', 'Trentino'],
+    ['Trento', 46.07, 11.121, 'IT-32-TN-03', 'Bondone and Stivo', 'Trentino'],
+    ['Bolzano', 46.498, 11.354, 'IT-32-BZ-08-03', 'Sarntal Alps South', 'South Tyrol']
+  ])('%s', (_, latitude, longitude, id, name, area) => {
+    expect(avalanchePlaceAt(latitude, longitude, 'it')!.regions.map(one => [one.id, one.name, one.service.area])).toEqual([[id, name, area]]);
+    expect(idsAt(latitude, longitude, 'at')).toEqual([]);
+  });
+
+  it('has both provinces on a corner that they share', () => {
+    expect(idsAt(46.5088, 11.8281, 'it')).toEqual(['IT-32-BZ-18-02', 'IT-32-TN-16']);
+  });
+
+  it.each([
+    ['Rome', 41.89, 12.49], ['Aosta', 45.737, 7.32], ["Cortina d'Ampezzo", 46.537, 12.137], ['St. Anton', 47.128, 10.264],
+    // The margin of Austria would give each of the next three a level.
+    ['0.3 km outside both provinces', 46.5088, 11.832], ['0.4 km outside Trentino, in Veneto', 46.1889, 11.9674],
+    ['the outer corner near Switzerland', 46.85373, 10.46608]
+  ])('%s has none, not even "outside"', (_, latitude, longitude) => {
+    expect(avalanchePlaceAt(latitude, longitude, 'it')).toBeUndefined();
+  });
+
+  it('has South Tyrol alone on the border line, 15 m inside the outline of Tyrol', () => {
+    expect(idsAt(47.0064, 11.507, 'at')).toEqual(['AT-07-22']);
+    expect(avalanchePlaceAt(47.0064, 11.507, 'it')?.regions.map(({ service }) => service.id)).toEqual(['IT-32-BZ', 'IT-32-BZ']);
   });
 });
 

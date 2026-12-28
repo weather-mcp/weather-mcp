@@ -1,13 +1,13 @@
 /**
- * Service for the avalanche bulletins of the Austrian warning services, keyless, each published under CC BY 4.0.
- * `get_alerts` shows them for Austria.
+ * Service for the avalanche bulletins of the warning services of Austria, South Tyrol and Trentino, keyless, each
+ * published under CC BY 4.0. `get_alerts` shows them for those places.
  *
  * **Contract.** A failure is a `RegionalAvalancheError` with one of six fixed reasons. It is never an empty answer,
  * never cached and never answered from an older file. There is no retry here. A 404 is a failure too: whether a service
  * takes its file away in summer is not known.
  *
  * **One file for each service, no coordinate and no region sent.** The place is found on this computer
- * (`src/utils/regionalAvalanche.ts`), so a service learns only that somebody asked for its state.
+ * (`src/utils/regionalAvalanche.ts`), so a service learns only that somebody asked for its state or province.
  *
  * **Terms** (read 2026-12-27): `avalanche.report` permits direct requests "within the scope of customary use and normal
  * user interaction", with a "unique User-Agent", and recommends "retrieving the current version before any further use".
@@ -43,7 +43,9 @@ const BULLETIN_URLS: Readonly<Record<Exclude<AvalancheServiceId, 'AT-08'>, strin
   'AT-04': 'https://static.at-04.lawinen-warnung.eu/bulletins/latest/AT-04_en_CAAMLv6.json',
   'AT-05': 'https://static.at-05.lawinen-warnung.eu/bulletins/latest/AT-05_en_CAAMLv6.json',
   'AT-06': 'https://static.at-06.lawinen-warnung.eu/bulletins/latest/AT-06_en_CAAMLv6.json',
-  'AT-07': 'https://avalanche.report/bulletins/latest/AT-07_en_CAAMLv6.json'
+  'AT-07': 'https://avalanche.report/bulletins/latest/AT-07_en_CAAMLv6.json',
+  'IT-32-BZ': 'https://avalanche.report/bulletins/latest/IT-32-BZ_en_CAAMLv6.json',
+  'IT-32-TN': 'https://avalanche.report/bulletins/latest/IT-32-TN_en_CAAMLv6.json'
 };
 
 /** The services that are asked. */

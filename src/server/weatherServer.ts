@@ -327,7 +327,7 @@ const metAlertsService = new MetAlertsService();
 const avalancheForecastService = new AvalancheForecastService();
 /** SLF's avalanche danger for Switzerland: passed to get_alerts and to the summary (G19). */
 const slfBulletinService = new SlfBulletinService();
-/** The avalanche danger of the Austrian warning services: passed to get_alerts and to the summary (G19). */
+/** The avalanche danger of the warning services of Austria, South Tyrol and Trentino: passed to get_alerts and to the summary (G19). */
 const regionalAvalancheService = new RegionalAvalancheService();
 
 /** NVE's landslide warnings for mainland Norway: passed to get_alerts and to the summary (G19). */

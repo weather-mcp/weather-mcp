@@ -262,7 +262,7 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
- * An avalanche bulletin of SLF or of an Austrian service alone (an addition, `unreadParts.ts`) is a reason to ask again
+ * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
  * answer before it. When it was left at the end of its wait it is no reason: the summary would stand still until its
  * request is over.
@@ -399,8 +399,8 @@ export async function handleGetWeatherSummary(
   // Threaded *down* to `handleGetAlerts`: SLF's avalanche danger in Switzerland. Left out here, the summary would
   // keep a ✅ that `get_alerts` does not give (G19).
   slfService?: Pick<SlfBulletinService, 'getBulletinAt'>,
-  // Threaded *down* to `handleGetAlerts`: the avalanche danger in Austria. Left out here, the summary would
-  // keep a ✅ that `get_alerts` does not give (G19).
+  // Threaded *down* to `handleGetAlerts`: the avalanche danger in Austria, South Tyrol and Trentino. Left out here,
+  // the summary would keep a ✅ that `get_alerts` does not give (G19).
   regionalAvalancheService?: Pick<RegionalAvalancheService, 'getBulletin'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;

@@ -254,7 +254,8 @@ describe('what cannot be known', () => {
   it('reads each recorded file whole, with no new number', () => {
     for (const [file, id] of [
       ['tyrol', 'AT-07'], ['styria', 'AT-06'], ['lowerAustria', 'AT-03'], ['salzburg', 'AT-05'], ['tyrolApril', 'AT-07'],
-      ['salzburgApril', 'AT-05'], ['carinthiaDecember24', 'AT-02']
+      ['salzburgApril', 'AT-05'], ['carinthiaDecember24', 'AT-02'],
+      ['southTyrol', 'IT-32-BZ'], ['trentino', 'IT-32-TN']
     ] as const) {
       expect(readRegionalBulletin(recordedCaaml(file), id), file).toMatchObject({ whole: true, trimmed: false, unknownRegion: false });
     }

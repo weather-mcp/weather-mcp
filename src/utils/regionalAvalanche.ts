@@ -1,5 +1,5 @@
 /**
- * The avalanche warning services of Austria: which one, and which of its regions, holds a point, and what its bulletin
+ * The avalanche warning services of Austria, South Tyrol and Trentino: which one, and which of its regions, holds a point, and what its bulletin
  * says for that region (pure, no I/O, no clock of its own).
  *
  * The outlines are a committed file, so the place can never fail and never needs a request. It is a static import on
@@ -23,7 +23,7 @@ import { isWithinKm, placeOf } from './metAlertsMatch.js';
 import { KM_PER_DEGREE, type Ring } from './pointInPolygon.js';
 import { LEVEL_WORDS, PERIODS, plainName, plainText, readPeriod, type SlfPeriod, type SlfValidity } from './slfBulletin.js';
 
-export type AvalancheServiceId = 'AT-02' | 'AT-03' | 'AT-04' | 'AT-05' | 'AT-06' | 'AT-07' | 'AT-08';
+export type AvalancheServiceId = 'AT-02' | 'AT-03' | 'AT-04' | 'AT-05' | 'AT-06' | 'AT-07' | 'AT-08' | 'IT-32-BZ' | 'IT-32-TN';
 
 export interface AvalancheService {
   id: AvalancheServiceId;
@@ -31,7 +31,7 @@ export interface AvalancheService {
   title: string;
   /** "Tyrol". */
   area: string;
-  country: 'at';
+  country: 'at' | 'it';
   /** The page of its bulletin, for people. */
   link: string;
   /** The name that it asks for, word for word. Absent for a service that is not read. */
@@ -91,7 +91,23 @@ export const AVALANCHE_SERVICES: readonly AvalancheService[] = [
     credit: 'Avalanche Warning Service of the Province of Tyrol'
   },
   // No licence was found for its bulletin, so it is never asked. Its outlines are here so that the answer can say that.
-  { id: 'AT-08', title: 'Avalanche Warning Service Vorarlberg', area: 'Vorarlberg', country: 'at', link: 'https://warnung.vorarlberg.at' }
+  { id: 'AT-08', title: 'Avalanche Warning Service Vorarlberg', area: 'Vorarlberg', country: 'at', link: 'https://warnung.vorarlberg.at' },
+  {
+    id: 'IT-32-BZ',
+    title: 'Avalanche Warning Service South Tyrol',
+    area: 'South Tyrol',
+    country: 'it',
+    link: 'https://avalanche.report',
+    credit: 'Avalanche Warning Service of the Autonomous Province of Bolzano'
+  },
+  {
+    id: 'IT-32-TN',
+    title: 'Avalanche Warning Service Trentino',
+    area: 'Trentino',
+    country: 'it',
+    link: 'https://avalanche.report',
+    credit: 'Avalanche Warning Service of the Autonomous Province of Trento'
+  }
 ];
 
 /** Whether the bulletin of a service may be read, and is. */
@@ -107,7 +123,7 @@ export interface AvalancheRegion {
   service: AvalancheService;
 }
 
-/** The regions of a point, more than one on an edge or in a gap. Empty: outside all of them. */
+/** The regions of a point, more than one on an edge or in a gap. Empty: outside all of them, in Austria only. */
 export interface AvalanchePlace {
   regions: readonly AvalancheRegion[];
 }
@@ -158,24 +174,35 @@ function outlines(): readonly Outline[] {
  * The avalanche regions of a point, or `undefined` in a country that has none here. The country goes first, because the
  * outlines and the map behind the country do not agree to the metre on the border.
  *
- * An edge is inside, tested with the slack for rounding of `placeOf`. A point in no region gets those within
+ * An edge is inside, tested with the slack for rounding of `placeOf`. In Austria a point in no region gets those within
  * `AVALANCHE_MARGIN_KM`.
+ *
+ * In Italy only two provinces have a service here, so a point in neither of them is `undefined`: nothing is asked and
+ * nothing is said. The margin would give a place outside both a level near their outer corners. It counts only for South
+ * Tyrol, and only when an Austrian outline holds the point: then the point is on the border line itself. No Austrian
+ * service is ever asked for Italy.
  */
 export function avalanchePlaceAt(latitude: number, longitude: number, country: string | undefined): AvalanchePlace | undefined {
-  if (country !== 'at') {
+  if (country !== 'at' && country !== 'it') {
     return undefined;
   }
   // The box is wider by the margin, and a degree of longitude is shorter than one of latitude (G344).
   const latMargin = AVALANCHE_MARGIN_KM / KM_PER_DEGREE;
   const lonMargin = latMargin / Math.cos((latitude * Math.PI) / 180);
   const near = outlines().filter(
-    ({ service, box }) =>
-      service.country === country &&
+    ({ box }) =>
       latitude >= box.minLat - latMargin && latitude <= box.maxLat + latMargin &&
       longitude >= box.minLon - lonMargin && longitude <= box.maxLon + lonMargin
   );
-  const holding = near.filter(({ rings }) => placeOf({ rings, outlineComplete: true }, latitude, longitude) === 'over');
-  const found = holding.length > 0 ? holding : near.filter(outline => isWithinKm(outline, latitude, longitude, AVALANCHE_MARGIN_KM));
+  const own = near.filter(({ service }) => service.country === country);
+  const holds = ({ rings }: Outline): boolean => placeOf({ rings, outlineComplete: true }, latitude, longitude) === 'over';
+  let found = own.filter(holds);
+  if (found.length === 0 && (country === 'at' || near.some(holds))) {
+    found = own.filter(outline => outline.service.id !== 'IT-32-TN' && isWithinKm(outline, latitude, longitude, AVALANCHE_MARGIN_KM));
+  }
+  if (found.length === 0 && country === 'it') {
+    return undefined;
+  }
   return { regions: found.map(({ id, name, service }) => ({ id, name, service })) };
 }
 

@@ -12,7 +12,8 @@ import { SectionWaitExpiredError } from '../../src/utils/boundedSection.js';
 import { avalanchePlaceAt, regionalAnswer, type RegionalAnswer, type RegionalRead } from '../../src/utils/regionalAvalanche.js';
 import { walkMarkdown } from '../helpers/markdownFences.js';
 import {
-  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, LECH, OBERGURGL, SALZBURG_TYROL, SCHLADMING, VIENNA,
+  APRIL, BOLZANO, CANAZEI, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, LECH, OBERGURGL, SALZBURG_TYROL, SCHLADMING,
+  SOUTH_TYROL_TRENTINO, VIENNA,
   answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
 
@@ -154,6 +155,28 @@ describe('a region with a level', () => {
     const { footer, section } = parts(answerAt(SALZBURG_TYROL, { 'AT-05': recordedCaaml('salzburg'), 'AT-07': recordedCaaml() }));
     expect(footer).toBe(credit('Land Salzburg, Lawinenwarndienst Salzburg, CC BY 4.0', 'https://lawine.salzburg.at/en') + TYROL_CREDIT);
     expect(section.split('## ')).toHaveLength(2);
+  });
+});
+
+describe('South Tyrol and Trentino', () => {
+  const [SOUTH_TYROL_CREDIT, TRENTINO_CREDIT] = ['Bolzano', 'Trento'].map(name =>
+    credit(`Avalanche Warning Service of the Autonomous Province of ${name}`, 'https://avalanche.report'));
+  const bodies = { 'IT-32-BZ': recordedCaaml('southTyrol'), 'IT-32-TN': recordedCaaml('trentino') } as const;
+
+  it('each have their own name and credit', () => {
+    const bolzano = parts(answerAt(BOLZANO, bodies, DECEMBER, 'it'));
+    expect(bolzano.topLine).toBe('**Avalanche danger (South Tyrol), Sarntal Alps South:** 1 Low, valid until 2026-12-28 17:00 local time. Details below.\n\n');
+    expect(bolzano.section).toMatch(/^## Avalanche danger \(Avalanche Warning Service South Tyrol\)\n\n\*\*Region:\*\* Sarntal Alps South\./);
+    const canazei = parts(answerAt(CANAZEI, { 'IT-32-TN': bodies['IT-32-TN'] }, DECEMBER, 'it'));
+    expect(canazei.topLine).toContain('**Avalanche danger (Trentino), Fassa Valley:** 3 Considerable above the tree line, 2 Moderate below the tree line,');
+    expect(canazei.section).toMatch(/^## Avalanche danger \(Avalanche Warning Service Trentino\)\n\n/);
+    expect(canazei.footer).toBe(TRENTINO_CREDIT);
+  });
+
+  it('have the higher level and both credits on the corner that they share', () => {
+    const corner = parts(answerAt(SOUTH_TYROL_TRENTINO, bodies, DECEMBER, 'it'));
+    expect(corner.topLine).toContain('**Avalanche danger (Trentino), Fassa Valley:** 3 Considerable');
+    expect(corner.footer).toBe(SOUTH_TYROL_CREDIT + TRENTINO_CREDIT);
   });
 });
 

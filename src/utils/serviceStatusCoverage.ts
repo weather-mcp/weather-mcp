@@ -46,7 +46,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NVE avalanche, landslide and flood warnings', ['avalancheForecast.ts', 'landslideWarnings.ts'], ['api01.nve.no']),
   entry('SLF avalanche bulletin', ['slfBulletin.ts'], ['aws.slf.ch']),
   entry(
-    'Avalanche bulletins of Austria',
+    'Avalanche bulletins of Austria, South Tyrol and Trentino',
     ['regionalAvalanche.ts'],
     [
       'avalanche.report',
