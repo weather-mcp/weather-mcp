@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.135.2] - 2026-12-28
+
 ### Fixed
 
 - **Weather summary, countries with one feed for each language** (Bahrain, Qatar, Tanzania, Cameroon, Egypt, and the Turks and Caicos Islands): when one language could be read only on the first try and another one only on the second, the summary now shows the warnings of both. Before, those of the first try were lost, mostly with the cache off. They now stand in a block of their own at the end, which says that they can have been withdrawn since. As before, such an answer has no ✅. `get_alerts` is unchanged.
@@ -5441,7 +5443,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.2...HEAD
+[1.135.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.1...v1.135.2
 [1.135.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...v1.135.1
 [1.135.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...v1.135.0
 [1.134.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...v1.134.0
