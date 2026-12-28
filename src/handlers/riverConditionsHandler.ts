@@ -7,7 +7,7 @@ import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
+import { resolveCountryCode, resolveLocationAsync, prependLocationLine, type CountryLookup } from '../utils/locationResolver.js';
 import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
 import { formatInTimezone, formatObservationAge, localDateOf, zoneAtInstant, zoneNameFromCoords } from '../utils/timezone.js';
@@ -94,6 +94,8 @@ import type { PegelonlineService } from '../services/pegelonline.js';
 import { buildGermanGaugeSection } from './germanGaugeSection.js';
 import type { HubeauService } from '../services/hubeau.js';
 import type { SmhiHydroService } from '../services/smhiHydro.js';
+import type { ChmiRiversService } from '../services/chmiRivers.js';
+import { czechGaugeSectionText, fetchCzechGaugeSection, type CzechGaugeParts } from './czechGaugeSection.js';
 import { fetchFrenchGaugeSection, frenchGaugeSectionText, type FrenchGaugeParts } from './frenchGaugeSection.js';
 import { fetchSwedishFlowSection, swedishFlowSectionText } from './swedishFlowSection.js';
 import type { SmhiFlowStation } from '../utils/smhiFlow.js';
@@ -335,10 +337,15 @@ type RenderOutcome = { text: string; failed: boolean };
  * and after a failed lookup, or one that found no country, the section does not start. Its data are fetched beside
  * the model request and its text is made after the last wait, with one clock (G385).
  *
- * **The Swedish flow section is the same kind of supplement,** last, on `auto` only (`smhiHydroService`, the last
- * parameter; without it nothing changes). It reads one national file, with no coordinate, before it asks for a
+ * **The Swedish flow section is the same kind of supplement,** below the French one, on `auto` only
+ * (`smhiHydroService`; without it nothing changes). It reads one national file, with no coordinate, before it asks for a
  * country, so a point with no known country and no station in reach costs no lookup. Each section needs its own
  * country, so no answer has two.
+ *
+ * **The Czech gauge section is the same kind of supplement,** last, on `auto` only (`chmiRiversService`, the last
+ * parameter; without it nothing changes). It reads a national station list, then the country, then the files of a few
+ * stations. Its box shares ground with the German one (Prague, Dresden), so both sections take the country from one
+ * lookup of this call: one request and one warning when it fails (G401).
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -351,7 +358,8 @@ export async function handleGetRiverConditions(
   ecccService?: EcccHydrometricService,
   pegelService?: PegelonlineService,
   hubeauService?: HubeauService,
-  smhiHydroService?: SmhiHydroService
+  smhiHydroService?: SmhiHydroService,
+  chmiRiversService?: ChmiRiversService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -456,8 +464,12 @@ export async function handleGetRiverConditions(
     let germanGauges: Promise<string> | undefined;
     let frenchGauges: Promise<FrenchGaugeParts | null> | undefined;
     let swedishFlow: Promise<SmhiFlowStation[] | null> | undefined;
+    let czechGauges: Promise<CzechGaugeParts | null> | undefined;
     let sectionPrefs: UnitPreferences | undefined;
-    if (requestedSource === 'auto' && openMeteoService && (pegelService || hubeauService || smhiHydroService)) {
+    if (
+      requestedSource === 'auto' && openMeteoService &&
+      (pegelService || hubeauService || smhiHydroService || chmiRiversService)
+    ) {
       // The renderer's own checks, in its order, so a call it is about to refuse
       // starts no gauge request and throws the same error.
       const forecastDays = (args as RiverConditionsArgs)?.forecast_days;
@@ -465,10 +477,14 @@ export async function handleGetRiverConditions(
         validatePositiveInteger(forecastDays, 'forecast_days', 1, 210);
       }
       sectionPrefs = resolveUnitPreferences(args as UnitArgs);
+      // Asked for at the first section's country step, and remembered whatever it gave.
+      let country: ReturnType<CountryLookup> | undefined;
+      const lookupCountry: CountryLookup = () =>
+        (country ??= resolveCountryCode(resolved.country_code, latitude, longitude, nominatimService));
       // None rejects, so all may be left unawaited when the model rejects below.
       if (pegelService) {
         germanGauges = buildGermanGaugeSection(
-          pegelService, nominatimService, latitude, longitude, resolved.country_code, sectionPrefs, detail
+          pegelService, nominatimService, latitude, longitude, resolved.country_code, sectionPrefs, detail, lookupCountry
         );
       }
       // A null country from the Great Britain arm is a failed lookup or a point in no country: not France.
@@ -480,6 +496,11 @@ export async function handleGetRiverConditions(
       if (smhiHydroService) {
         swedishFlow = fetchSwedishFlowSection(
           smhiHydroService, nominatimService, latitude, longitude, resolved.country_code
+        );
+      }
+      if (chmiRiversService) {
+        czechGauges = fetchCzechGaugeSection(
+          chmiRiversService, nominatimService, latitude, longitude, resolved.country_code, detail, lookupCountry
         );
       }
     }
@@ -506,6 +527,16 @@ export async function handleGetRiverConditions(
       );
       if (swedishSection) {
         output += `\n${swedishSection}\n`;
+      }
+    }
+    const czechParts = await czechGauges;
+    if (czechParts && sectionPrefs) {
+      // After the last wait, as above (G385).
+      const czechSection = czechGaugeSectionText(
+        czechParts, latitude, longitude, sectionPrefs, detail, Date.now()
+      );
+      if (czechSection) {
+        output += `\n${czechSection}\n`;
       }
     }
   }

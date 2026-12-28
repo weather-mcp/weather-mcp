@@ -20,7 +20,8 @@
  *    short-circuits the lookup and step 1 already passed, so the code always
  *    carries the geography (G99). No Nominatim service and no code, a failed
  *    lookup or any other answer: no section. The resolver logs a failed lookup
- *    itself.
+ *    itself. A point in the Czech box can have both sections waiting for the
+ *    country, so the handler hands both one lookup (G401).
  * 6. `formatPegelSection`.
  *
  * **The wait.** Steps 3-6 run under `runBoundedSection` with `PEGEL_SECTION_WAIT_MS`, started after the steps before
@@ -44,7 +45,7 @@ import {
   selectPegelGauges,
 } from '../utils/pegelGauges.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
-import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode, type CountryLookup } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -60,13 +61,12 @@ function warnOmitted(error: unknown): void {
 
 async function germanGaugeWork(
   service: PegelonlineService,
-  nominatimService: NominatimService | undefined,
   latitude: number,
   longitude: number,
-  resolvedCountryCode: string | undefined,
   prefs: UnitPreferences,
   detail: string,
-  state: WaitState
+  state: WaitState,
+  lookupCountry: CountryLookup
 ): Promise<string> {
   // 3. The station list; a failure nobody logged earns one warn.
   let stations;
@@ -84,7 +84,7 @@ async function germanGaugeWork(
   if (gauges.length === 0) return '';
 
   // 5. Country is `de`, a positive test. The resolver warns on a failed lookup itself.
-  const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
+  const { countryCode } = await lookupCountry();
   if (countryCode?.toLowerCase() !== 'de') return '';
 
   // 6. Render.
@@ -97,6 +97,8 @@ async function germanGaugeWork(
  *
  * @param resolvedCountryCode The place's country code when the resolver already
  *   knows it (saved or geocoded location), in any casing.
+ * @param lookupCountry The handler's one lookup for this answer, shared with the Czech
+ *   section. Without it the section asks for itself.
  */
 export async function buildGermanGaugeSection(
   service: PegelonlineService,
@@ -105,7 +107,8 @@ export async function buildGermanGaugeSection(
   longitude: number,
   resolvedCountryCode: string | undefined,
   prefs: UnitPreferences,
-  detail: string
+  detail: string,
+  lookupCountry: CountryLookup = () => resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService)
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInPegelDomain(latitude, longitude)) return '';
@@ -114,7 +117,7 @@ export async function buildGermanGaugeSection(
 
   return runBoundedSection(
     PEGEL_SECTION_WAIT_MS,
-    (state) => germanGaugeWork(service, nominatimService, latitude, longitude, resolvedCountryCode, prefs, detail, state),
+    (state) => germanGaugeWork(service, latitude, longitude, prefs, detail, state, lookupCountry),
     (error) => {
       if (!wasLogged(error)) warnOmitted(error);
     },

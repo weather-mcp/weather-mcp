@@ -653,6 +653,9 @@ export async function resolveCountryCode(
   return { countryCode, lookupFailed };
 }
 
+/** The country of one point, for sections of one answer that share a single `resolveCountryCode`. */
+export type CountryLookup = () => ReturnType<typeof resolveCountryCode>;
+
 /**
  * True only when a supplied country code names a country other than `expected` (lowercase), in any
  * casing. Such a place needs no request to a source of `expected`.

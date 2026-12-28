@@ -55,6 +55,7 @@ import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
 import { ArsoObservationsService } from '../services/arsoObservations.js';
 import { ChmiObservationsService } from '../services/chmiObservations.js';
+import { ChmiRiversService } from '../services/chmiRivers.js';
 import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
 import { DwdObservationsService } from '../services/dwdObservations.js';
 import { SmhiCurrentService } from '../services/smhiCurrent.js';
@@ -215,6 +216,12 @@ const hubeauService = new HubeauService();
  * No API key required - CC BY 4.0, keyless
  */
 const smhiHydroService = new SmhiHydroService();
+
+/**
+ * Initialize the CHMI river gauge service for the measured river gauges in Czechia in get_river_conditions.
+ * No API key required - CC BY 4.0, keyless. No coordinate is sent, only station numbers
+ */
+const chmiRiversService = new ChmiRiversService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1348,7 +1355,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService, smhiHydroService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService, smhiHydroService, chmiRiversService)
             );
 
           case 'get_wildfire_info':
