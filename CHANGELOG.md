@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A measured reading for places in Belgium, the Netherlands and Norway, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of the Royal Meteorological Institute of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI) or the Norwegian Meteorological Institute (MET Norway), Svalbard included, with the station's distance, elevation and age. The eleven places that had this already have the same answers as before.
+  - **What it shows.** Temperature and humidity in all three. Belgium also has wind, gust and precipitation, where the station measures them. Norway has precipitation at the stations that report it for the time of the reading. The source of the Dutch and Norwegian values does not say what time its wind values cover, so there is no wind line for them.
+  - **How old.** At most 60 minutes in Belgium and the Netherlands, and 90 in Norway, where many stations report once an hour. The answer states the age.
+  - **Elevation.** The Dutch and Norwegian values come with no station elevation. The server takes the height of the ground at the station from Open-Meteo's terrain model, and the answer says so.
+  - **What to know.** RMI has not validated its values yet, and the service behind the Dutch and Norwegian ones states no quality check; the answer says both. In a Norwegian town the nearest station can stand beside a road.
+  - **When there is none.** With no suitable station, for example in Liège or on a high summit, or when a service is slow or down, the section is left out with no message.
+- **`check_service_status` names the two new sources** in its list of services that it does not check.
+
 ## [1.135.2] - 2026-12-28
 
 ### Fixed

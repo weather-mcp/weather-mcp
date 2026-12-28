@@ -571,8 +571,8 @@ URL. See
 
 The `## Measured nearby (…)` section on `get_current_conditions` for Finland (FMI),
 Denmark, Greenland and the Faroe Islands (DMI), Austria (GeoSphere Austria), Sweden
-(SMHI), Switzerland (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI) and Latvia
-(LVĢMC) comes from one request to FMI, or from two to DMI or
+(SMHI), Switzerland (MeteoSwiss), Germany (DWD), Slovenia (ARSO), Czechia (CHMI), Latvia
+(LVĢMC), Belgium (RMI), the Netherlands (KNMI) and Norway (MET Norway) comes from one request to FMI, or from two to DMI or
 GeoSphere Austria: the readings and the station list. SMHI gets one request for the
 temperatures of all its stations and, when a station with a current one is near, one each for wind speed,
 wind direction, humidity and precipitation. MeteoSwiss gets one request for the readings
@@ -582,8 +582,10 @@ main report has given its elevation, three for the files of one station: tempera
 humidity, wind, and precipitation. When the newest temperature of that station cannot be
 read or used, the files of a second one follow. ARSO gets one request for the station list and
 CHMI two, for the stations and for what each one measures; then each gets one for the file of one
-station, and one more for a second station in the same case. LVĢMC gets two: the readings of the
-country and the station list. The whole section is left out with no message when a
+station, and one more for a second station in the same case. LVĢMC and RMI get two each: the readings of the
+country and the station list. For the Netherlands and Norway, EUMETNET's MeteoGate gets one request for the
+station list of the country, Open-Meteo then gets one for the terrain heights at the nearest
+stations, and MeteoGate one for the values of one station, and one more for a second station in the same case as above. The whole section is left out with no message when a
 request fails, takes too long, or returns an answer that is too large or not usable. One
 exception: when SMHI's wind, direction, humidity or precipitation fails, or DWD's wind or
 precipitation, only that value is missing. A request ends after 5 seconds, one for the two MeteoSwiss lists after 6, and
@@ -593,7 +595,7 @@ seconds after the main report. The first request starts beside the main report. 
 request to GeoSphere Austria that is still on its way when the section is left out goes
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
-within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia and Latvia), when none of them stands within
+within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia, Latvia and Norway), when none of them stands within
 200 m of the point's elevation, when the temperature of each one that does is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
@@ -603,10 +605,11 @@ Two of the sources have gaps of their own. ARSO rewrites its station list in pla
 time, often about four in each ten, the list holds only a part of the stations. With fewer than 80 of the 102 it is refused as not
 usable. With 80 to 99 it is used and kept for 10 minutes, so for that time a station farther away can stand in for the
 nearest one; the answer names the station and its distance. The Latvian portal answers with status 404
-while it loads new readings, for a minute or two. Ask again a few minutes later.
+while it loads new readings, for a minute or two. Ask again a few minutes later. MeteoGate answers with status 404
+for a station that has nothing in the time asked for. That is logged as a failed request, and the second station is tried.
 
 There is no retry. Good readings are cached for 10 minutes and a station list for 12
-hours, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
+hours, as are the terrain heights, the two MeteoSwiss lists for 24; a failed answer is not cached, so the next call requests it again, until three
 requests of the same kind in a row have failed (see below). A failed request, or an
 answer that is not usable, is logged once to stderr with the status and the error code:
 `Finnish station readings request failed`, `Danish station readings request failed`,
@@ -618,7 +621,9 @@ failed` and the same line for `winds`, `wind directions`, `humidities` and
 `temperatures`, `winds` and `precipitation`, `Slovenian station list request failed`,
 `Slovenian station readings request failed`, `Czech station list request failed`, `Czech station
 quantities request failed`, `Czech station readings request failed`, `Latvian station list request
-failed` or `Latvian station readings request failed`. Any other failure in the section is logged once
+failed`, `Latvian station readings request failed`, `Belgian station list request failed`, `Belgian station
+readings request failed`, `Dutch station list request failed` and the same line for `heights` and
+`readings`, or `Norwegian station list request failed` and the same for those two. Any other failure in the section is logged once
 as `Measured station section omitted`, with the error class and code. A failed country
 lookup logs its own warning. An expired wait is one info line, `Measured station section
 omitted: wait expired`. None of these lines carries a coordinate, station name or URL.
@@ -1749,7 +1754,7 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
 answer behind the measured station section for Finland, Denmark, Greenland, the Faroe Islands, Austria,
-Sweden, Switzerland, Germany, Slovenia, Czechia and Latvia has a limit as well, with the same result, except that an oversize answer
+Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway has a limit as well, with the same result, except that an oversize answer
 of SMHI for wind, direction, humidity or precipitation, or of DWD for wind or precipitation, leaves out
 only that value. The
 MET Malaysia district forecast section does the same
