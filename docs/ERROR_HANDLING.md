@@ -596,7 +596,8 @@ request to GeoSphere Austria that is still on its way when the section is left o
 on, and its answer serves the next call. None of these is an error result, and the main
 report is unaffected. The section is also absent, with no failure, when no station
 within 25 km has a temperature at most 60 minutes old (90 in Sweden, Germany, Czechia, Latvia and Norway), when none of them stands within
-200 m of the point's elevation, when the temperature of each one that does is more than
+200 m of the point's elevation, when the temperature of each one that does (in Germany, Slovenia,
+Czechia, the Netherlands and Norway: of the one that was read) is more than
 25 °C from the one in the main report, or when the main report has no elevation. A
 missing section says nothing about the weather. When the main report itself fails, the
 error is the same as before and no reading is shown.

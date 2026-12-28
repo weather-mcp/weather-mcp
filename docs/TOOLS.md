@@ -3918,7 +3918,8 @@ section and no request. For example, for Heiligenblut in Austria with
   MeteoSwiss owns. SMHI's lists give an elevation of 0 for a station whose elevation is
   not known. Such a station is not used. In Germany, only stations on DWD's list that
   still report, and only the nearest two that pass the rules for distance and elevation:
-  the second one is used when the first has no usable reading. The same holds in
+  the second one is used when the first gives no usable reading (a temperature that does not
+  fit, see below, brings in no second one). The same holds in
   Slovenia and Czechia. Some of the Czech stations belong to partners of CHMI, and the
   section says so. In the Netherlands and Norway, only the ten nearest stations that
   gave a temperature in the last three hours, and of them the nearest two that pass the rule for
@@ -3926,8 +3927,10 @@ section and no request. For example, for Heiligenblut in Austria with
   the reading can come from the side of a road.
 - **A temperature that does not fit.** A station whose temperature is more than 25 °C
   away from the temperature in the main report is not used, because that is most
-  likely a broken sensor. The next station that passes every rule takes its place, or
-  there is no section. The limit is this project's own. It is wide on purpose: in a
+  likely a broken sensor. Where the service gives all its stations in one answer, the
+  next station that passes every rule takes its place. In Germany, Slovenia, Czechia,
+  the Netherlands and Norway the server reads one station at a time and makes this test
+  last, so there is no section then. The limit is this project's own. It is wide on purpose: in a
   winter valley the true temperature can be far below the model's.
 - **Age.** Most stations report every 10 minutes, a few only once an hour. A reading
   more than 60 minutes old is not shown. SMHI publishes the reading of each full hour
