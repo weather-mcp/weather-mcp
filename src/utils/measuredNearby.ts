@@ -332,7 +332,7 @@ export function isSameSite(row: MeasuredPoint, listed: MeasuredPoint): boolean {
 }
 
 /** A reading of a provider whose rows name the station by its number only. */
-export type StationRow = Omit<StationReading, 'name' | 'elevationM'>;
+export type StationRow = Omit<StationReading, 'name' | 'elevationM' | 'elevationSource'>;
 
 /**
  * The stations of a list by number. A number that stands there twice with the same content counts once;
@@ -368,7 +368,8 @@ export function joinStations(
     readings.push({
       ...row,
       name: station.name,
-      ...(station.elevationM === undefined ? {} : { elevationM: station.elevationM })
+      ...(station.elevationM === undefined ? {} : { elevationM: station.elevationM }),
+      ...(station.elevationSource === undefined ? {} : { elevationSource: station.elevationSource })
     });
   }
   return readings;
@@ -516,6 +517,15 @@ function detectedText(mm: number): string {
     : ', but the station detected precipitation too light to measure';
 }
 
+/** The end of the station line. A height from a terrain model is named as one: it is not the station's own. */
+function heightText(reading: MeasuredReading, prefs: UnitPreferences): string {
+  if (reading.elevationM === undefined) return '';
+  const height = elevationText(reading.elevationM, prefs);
+  return reading.elevationSource === 'terrain'
+    ? `, ground elevation about ${height}, from a terrain model`
+    : `, elevation ${height}`;
+}
+
 /**
  * The section text, with no blank line at either end. Every line is a list item (G233), and the station
  * name goes through `singleLineText` after a server-owned label (G203). A value that the station did not
@@ -533,10 +543,8 @@ export function formatMeasuredSection(
 ): string {
   const facts = PROVIDERS[provider];
   const name = singleLineText(reading.name) ?? 'unnamed station';
-  const elevation =
-    reading.elevationM === undefined ? '' : `, elevation ${elevationText(reading.elevationM, prefs)}`;
   const lines = [
-    `- **Station:** ${name}, ${distanceText(reading.distanceKm, prefs)}${elevation}`,
+    `- **Station:** ${name}, ${distanceText(reading.distanceKm, prefs)}${heightText(reading, prefs)}`,
     `- **Observed:** ${observedText(reading, prefs, timezone)}`,
     `- **Temperature:** ${temperatureText(reading.temperatureC, prefs)}`
   ];

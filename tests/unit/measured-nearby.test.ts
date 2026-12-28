@@ -332,6 +332,13 @@ describe('stations and rows', () => {
     expect(joinStations([row], [listed({ elevationM: undefined })], NOW)[0]).not.toHaveProperty('elevationM');
   });
 
+  it('a height from a terrain model stays named as one, and a stated one gets no such word', () => {
+    expect(joinStations([row], [listed({ elevationSource: 'terrain' })], NOW)).toEqual([
+      { ...row, name: 'Nuuk', elevationM: 79.65, elevationSource: 'terrain' }
+    ]);
+    expect(joinStations([row], [listed()], NOW)[0]).not.toHaveProperty('elevationSource');
+  });
+
   it('drops a row whose station is not listed, has moved, or is listed from a later instant', () => {
     expect(joinStations([row], [], NOW)).toEqual([]);
     expect(joinStations([row], [listed({ stationId: '4250' })], NOW)).toEqual([]);
@@ -658,6 +665,18 @@ describe('formatMeasuredSection', () => {
     expect(lines[0]).toBe(`## Measured nearby (${name})`);
     expect(lines.at(-1)).toBe(`*${credit} This server chose the station and converted the units.*`);
     expect(lines.at(-3)).toContain(`separate from the main report above.${note} It can differ`);
+  });
+
+  it.each([
+    [26, 'ground elevation about 26 m (85 ft), from a terrain model', 'ground elevation about 85 ft (26 m), from a terrain model'],
+    [-3, 'ground elevation about -3 m (-10 ft), from a terrain model', 'ground elevation about -10 ft (-3 m), from a terrain model'],
+    [0, 'ground elevation about 0 m (0 ft), from a terrain model', 'ground elevation about 0 ft (0 m), from a terrain model']
+  ])('says that a height of %i m is the ground of a terrain model', (elevationM, metric, imperial) => {
+    const terrain = station({ elevationM, elevationSource: 'terrain' });
+    const line = (prefs: UnitPreferences): string | undefined =>
+      text('geosphere', terrain, prefs).split('\n').find((entry) => entry.startsWith('- **Station:**'));
+    expect(line(METRIC_12H)).toBe(`- **Station:** KALS, 15.2 km (9.4 mi) away, ${metric}`);
+    expect(line(IMPERIAL)).toBe(`- **Station:** KALS, 9.4 mi (15.2 km) away, ${imperial}`);
   });
 
   it('names the end of an hourly amount by its own clock, not by the time of the temperature', () => {

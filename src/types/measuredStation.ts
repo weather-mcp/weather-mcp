@@ -29,6 +29,8 @@ export interface StationReading {
   longitude: number;
   /** Metres. Absent when the provider gives none that is plausible; such a station is never chosen. */
   elevationM?: number;
+  /** Set when `elevationM` is the ground height of a terrain model. Absent: a height that the provider states. */
+  elevationSource?: 'terrain';
   /** The instant of the row, milliseconds since the epoch. */
   observedAtMs: number;
   temperatureC: number;
@@ -50,6 +52,8 @@ export interface StationInfo {
   latitude: number;
   longitude: number;
   elevationM?: number;
+  /** Set when `elevationM` is the ground height of a terrain model. Absent: a height that the provider states. */
+  elevationSource?: 'terrain';
   /** The instant from which the entry holds, milliseconds since the epoch, when the list gives one. */
   validFromMs?: number;
 }
