@@ -223,7 +223,9 @@ describe('an edition that was read and then fails', () => {
     serve('ht', [{ id: 'old' }]);
     await service.getWarnings('tc', lists);
     const before = new Map(lists);
-    for (const lang of LANGS) fail(lang);
+    fail('en');
+    fail('ht', () => Promise.reject({ code: 'ENOTFOUND' }));
+    fail('es', () => Promise.reject({ response: { status: 403 } }));
     await expect(service.getWarnings('tc', lists)).rejects.toThrow(`${PUBLISHER} alert feed returned status 404`);
     expect([...lists]).toEqual([...before]);
     fail('ht');
