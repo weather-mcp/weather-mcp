@@ -37,6 +37,7 @@ import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import type { AvalancheForecastService } from '../services/avalancheForecast.js';
 import type { SlfBulletinService } from '../services/slfBulletin.js';
+import type { RegionalAvalancheService } from '../services/regionalAvalanche.js';
 import type { LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -261,9 +262,10 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
- * SLF's bulletin alone (an addition, `unreadParts.ts`) is a reason to ask again too when its read failed, but not a
- * reason to let a warning go: that try is shown only when it has every warning of the answer before it. When it was
- * left at the end of its wait it is no reason: the summary would stand still until its request is over.
+ * An avalanche bulletin of SLF or of an Austrian service alone (an addition, `unreadParts.ts`) is a reason to ask again
+ * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
+ * answer before it. When it was left at the end of its wait it is no reason: the summary would stand still until its
+ * request is over.
  *
  * In Norway NVE's avalanche level can be left out for a warning that only another try has (`withLostWarning`). That
  * step comes after the last try and moves none.
@@ -396,7 +398,10 @@ export async function handleGetWeatherSummary(
   floodService?: Pick<LandslideWarningsService, 'getWarnings'>,
   // Threaded *down* to `handleGetAlerts`: SLF's avalanche danger in Switzerland. Left out here, the summary would
   // keep a ✅ that `get_alerts` does not give (G19).
-  slfService?: Pick<SlfBulletinService, 'getBulletinAt'>
+  slfService?: Pick<SlfBulletinService, 'getBulletinAt'>,
+  // Threaded *down* to `handleGetAlerts`: the avalanche danger in Austria. Left out here, the summary would
+  // keep a ✅ that `get_alerts` does not give (G19).
+  regionalAvalancheService?: Pick<RegionalAvalancheService, 'getBulletin'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -628,7 +633,8 @@ export async function handleGetWeatherSummary(
                 subArgs, alertsNoaa, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatim, googleWeatherService,
                 nationalCapService, jmaService, alertsKnownCountry,
-                environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService
+                environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService,
+                regionalAvalancheService
               );
               return { result, note: alertNoteOf(result), lookupFailed };
             } catch (error) {

@@ -95,7 +95,8 @@ export const AVALANCHE_SERVICES: readonly AvalancheService[] = [
 ];
 
 /** Whether the bulletin of a service may be read, and is. */
-export const isReadService = (service: AvalancheService): boolean => service.credit !== undefined;
+export const isReadService = (service: AvalancheService): service is AvalancheService & { id: Exclude<AvalancheServiceId, 'AT-08'> } =>
+  service.credit !== undefined;
 
 /** Between two services the outlines leave narrow gaps. The widest one found needs 0.3 km. */
 export const AVALANCHE_MARGIN_KM = 0.5;

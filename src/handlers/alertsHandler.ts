@@ -176,6 +176,18 @@ import {
 import { avalancheParts, type AvalancheParts } from './avalancheSection.js';
 import { SlfBulletinError, type SlfBulletinService } from '../services/slfBulletin.js';
 import type { SlfAnswer } from '../utils/slfBulletin.js';
+import { RegionalAvalancheError, type ReadAvalancheServiceId, type RegionalAvalancheService } from '../services/regionalAvalanche.js';
+import {
+  avalanchePlaceAt,
+  isReadService,
+  regionalAnswer,
+  type AvalanchePlace,
+  type AvalancheServiceId,
+  type RegionalAnswer,
+  type RegionalBulletinList,
+  type RegionalRead
+} from '../utils/regionalAvalanche.js';
+import { regionalAvalancheParts } from './regionalAvalancheSection.js';
 import { slfParts } from './slfSection.js';
 import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { LandslideList, LandslideWarning } from '../types/landslide.js';
@@ -369,7 +381,12 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // Switzerland, for the section on avalanche danger, and threaded through
   // `get_weather_summary` (G19).
-  slfService?: SlfReader
+  slfService?: SlfReader,
+  // Trailing and optional, so every pre-existing 17-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only in
+  // Austria, for the section on avalanche danger, and threaded through
+  // `get_weather_summary` (G19).
+  regionalAvalancheService?: RegionalAvalancheReader
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -464,7 +481,8 @@ export async function handleGetAlerts(
       countryCode === 'no' ? avalancheService : undefined,
       countryCode === 'no' ? landslideService : undefined,
       countryCode === 'no' ? floodService : undefined,
-      countryCode === 'ch' ? slfService : undefined
+      countryCode === 'ch' ? slfService : undefined,
+      countryCode === 'at' ? regionalAvalancheService : undefined
     );
   }
 
@@ -1067,15 +1085,24 @@ async function avalanchePart(read: Promise<Settled<AvalancheForecast>> | undefin
   return beside && { ...beside, part: { ...beside.part, isLevel: true } };
 }
 
-/**
- * SLF's avalanche danger. An answer that cannot be known for the place is a failed read. An addition: a level that only
- * a later try has must not cost a MeteoAlarm warning that only an earlier one has.
- */
+/** `beside` as an addition: a level that only a later try has must not cost a MeteoAlarm warning that only an earlier one has. */
+const asAddition = (beside: BesidePart | undefined): BesidePart | undefined =>
+  beside && { ...beside, part: { ...beside.part, isAddition: true } };
+
+/** SLF's avalanche danger. An answer that cannot be known for the place is a failed read. */
 async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<BesidePart | undefined> {
-  const beside = await besidePart('slf-avalanche', read, answer => ({
+  return asAddition(await besidePart('slf-avalanche', read, answer => ({
     shown: answer.state === 'rated' ? answer.levels.map(({ level }) => `slf ${answer.startMs} ${level}`) : []
-  }));
-  return beside && { ...beside, part: { ...beside.part, isAddition: true } };
+  })));
+}
+
+/** The avalanche danger in Austria. It lacks something when a read failed, or when nothing can be known for the place. */
+async function regionalAvalanchePart(read: RegionalOutcome | undefined): Promise<BesidePart | undefined> {
+  const failures = [...(read?.reads.values() ?? [])].flatMap(one => (one.ok ? [] : one.error));
+  return asAddition(read && {
+    part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: failures.length > 0 || read.answer.state === 'unread' ? 1 : 0 }),
+    busy: failures.some(error => error instanceof SectionWaitExpiredError)
+  });
 }
 
 /** When a warning of NVE ends in every language; undefined when one of those ends is not certain. */
@@ -1576,6 +1603,44 @@ function startSlfRead(
   return service && settle(withinSectionWait(AVALANCHE_WAIT_MS, () => service.getBulletinAt(latitude, longitude)));
 }
 
+/** What this file reads of the avalanche services of Austria. */
+type RegionalAvalancheReader = Pick<RegionalAvalancheService, 'getBulletin'>;
+type RegionalReads = ReadonlyMap<AvalancheServiceId, RegionalRead>;
+interface RegionalOutcome {
+  reads: RegionalReads;
+  answer: RegionalAnswer;
+}
+
+/** How long an answer waits for each of these services, from its start beside the main request. */
+const REGIONAL_AVALANCHE_WAIT_MS = 6_000;
+
+/**
+ * Find the avalanche region of the point, and start one read for each of its services before the main request is awaited,
+ * as `startAvalancheRead` does. Undefined where there is no such service in the country.
+ */
+function startRegionalReads(
+  service: RegionalAvalancheReader | undefined,
+  { latitude, longitude }: ResolvedLocation,
+  country: string
+): { place: AvalanchePlace; reads: Promise<RegionalReads> } | undefined {
+  const place = service && avalanchePlaceAt(latitude, longitude, country);
+  if (!service || !place) {
+    return undefined;
+  }
+  const ids = new Set(place.regions.map(region => region.service).filter(isReadService).map(({ id }) => id));
+  const read = async (id: ReadAvalancheServiceId): Promise<[AvalancheServiceId, Settled<RegionalBulletinList>]> => {
+    const outcome = await settle(withinSectionWait(REGIONAL_AVALANCHE_WAIT_MS, () => service.getBulletin(id)));
+    // The service has logged each of its own failures.
+    if (!outcome.ok && outcome.error instanceof SectionWaitExpiredError) {
+      logger.warn('Regional avalanche bulletin not ready in time', { service: id, limitMs: REGIONAL_AVALANCHE_WAIT_MS });
+    } else if (!outcome.ok && !(outcome.error instanceof RegionalAvalancheError)) {
+      logger.warn('Regional avalanche bulletin unavailable', { service: id, ...describeErrorForLogging(outcome.error) });
+    }
+    return [id, outcome];
+  };
+  return { place, reads: Promise.all([...ids].map(read)).then(outcomes => new Map(outcomes)) };
+}
+
 /** The result of a started read. The texts are made later, at the clock after the last wait (`slfParts`). */
 async function slfOutcome(pending: Promise<Settled<SlfAnswer>> | undefined): Promise<Settled<SlfAnswer> | undefined> {
   const outcome = await pending;
@@ -1711,6 +1776,11 @@ async function landslideOutcome(
  * country has one avalanche source at most, so it takes the three places and the rule for the ✅ of NVE's: the ✅ goes
  * for any published level, level 1 included, and for a failed read, and nothing brings one back. That clock also decides
  * whether the bulletin is still valid. When MeteoAlarm fails, its error stands and does not wait for SLF.
+ *
+ * With `regionalAvalancheService` (passed for `at` only) the bulletin of the point's own avalanche warning service is read
+ * in the same way (`regionalAvalancheSection.ts`), with a wait of 6 seconds: one file for the state, two on the edge of
+ * two states. The outlines here find the state, so no service gets a place. Outside all regions and in Vorarlberg nothing
+ * is asked, and the answer says so. **The ✅ goes** also there, and when a bulletin ended less than 14 days ago.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -1723,7 +1793,8 @@ async function handleMeteoAlarmAlerts(
   avalancheService?: AvalancheReader,
   landslideService?: LandslideReader,
   floodService?: LandslideReader,
-  slfService?: SlfReader
+  slfService?: SlfReader,
+  regionalAvalancheService?: RegionalAvalancheReader
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -1743,6 +1814,7 @@ async function handleMeteoAlarmAlerts(
   const pendingAvalanche = startAvalancheRead(avalancheService, resolved);
   const pendingLandslides = startLandslideRead(landslideService);
   const pendingSlf = startSlfRead(slfService, resolved);
+  const pendingRegional = startRegionalReads(regionalAvalancheService, resolved, countryCode);
   const landslideAnswer = (
     outcome: Settled<LandslideList> | undefined,
     alsoListed: ReadonlySet<string>,
@@ -1870,9 +1942,13 @@ async function handleMeteoAlarmAlerts(
   const nveAvalanche = await avalancheAnswer(pendingAvalanche, detail);
   const landslides = await landslideOutcome(pendingLandslides);
   const slf = await slfOutcome(pendingSlf);
+  const regionalReads = await pendingRegional?.reads;
   // Read after the last wait, so that nothing ends or grows old between the clock and the text.
   const nowMs = Date.now();
-  const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs));
+  const regional = pendingRegional && regionalReads
+    ? { reads: regionalReads, answer: regionalAnswer(pendingRegional.place, regionalReads, nowMs) }
+    : undefined;
+  const avalanche = nveAvalanche ?? (slf && slfParts(slf, detail, nowMs)) ?? (regional && regionalAvalancheParts(regional.answer, detail, nowMs));
   const met = metOutcome && metNorwayParts(metOutcome, listed, resolved, detail, nearKm, nowMs);
   const landslide = landslideAnswer(
     landslides,
@@ -1949,7 +2025,7 @@ async function handleMeteoAlarmAlerts(
       const quiet = `${noneListed}.`;
       output += avalanche.allClear === 'rated'
         ? `ℹ️ **${quiet}** For avalanche danger see below.\n\n`
-        : `ℹ️ **${quiet} ${avalanche.unreadText ?? "NVE's avalanche forecast"} could not be read, so this is not an all-clear.**\n\n`;
+        : `ℹ️ **${quiet} ${avalanche.quietText ?? `${avalanche.unreadText ?? "NVE's avalanche forecast"} could not be read, so this is not an all-clear.`}**\n\n`;
     } else if (met && unreadableCount > 0) {
       // MET Norway's warnings can follow, so the line speaks of MeteoAlarm's list alone.
       const noneRead = `No active weather alert for ${countryName} among the entries of MeteoAlarm's list that could be read`;
@@ -2076,7 +2152,8 @@ async function handleMeteoAlarmAlerts(
     ],
     [
       floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, resolved, listed, nearKm)),
-      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), slfPart(pendingSlf)
+      avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides, resolved), slfPart(pendingSlf),
+      regionalAvalanchePart(regional)
     ],
     startedAt
   );

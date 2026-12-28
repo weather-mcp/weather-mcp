@@ -92,6 +92,7 @@ import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
 import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
 import { TROMSO, recordedNve } from '../helpers/avalancheFixture.js';
 import { landslideXml } from '../helpers/landslideFixture.js';
+import { DECEMBER_START, HOUR, ST_ANTON, readOf, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 import { DAVOS, recordedSlf } from '../helpers/slfFixture.js';
 import { bulletinAt, readBulletin } from '../../src/utils/slfBulletin.js';
 
@@ -1118,6 +1119,108 @@ describe('the real services over a stubbed transport', () => {
         expect(text).toContain('Wind A');
         expect(text).toContain('Wind B');
         expect(askedAt).toEqual([0, 10_000]);
+      });
+    });
+
+    describe('St. Anton, beside the avalanche danger of Tyrol', () => {
+      const LEVEL = '**Danger level: ';
+      const UNREAD = 'The avalanche bulletin of the Avalanche Warning Service Tyrol could not be read';
+      const AUSTRIA = { slug: 'austria', code: 'AT' };
+      // The recorded file, moved so that these tests stand two hours after its start
+      const body = recordedCaaml();
+      const moved = (time: unknown): string => new Date(Date.parse(time as string) + NOW - 2 * HOUR - DECEMBER_START).toISOString();
+      for (const row of body.bulletins) {
+        const { startTime, endTime } = row.validTime as { startTime: string; endTime: string };
+        Object.assign(row, { publicationTime: moved(row.publicationTime), validTime: { startTime: moved(startTime), endTime: moved(endTime) } });
+      }
+      const listOf = (...events: string[]): Reply => ({
+        data: {
+          warnings: events.map(event => {
+            const { alert } = FEED.warnings[0];
+            return event === 'unreadable' ? { uuid: 'x' } : { alert: { ...alert, identifier: `AT.${event}`, info: [{ ...alert.info[0], event }] } };
+          })
+        }
+      });
+      const isFeed = (url: string): boolean => url.endsWith('/feeds-austria');
+      let asked: string[];
+      let endedAt: number;
+      beforeEach(() => {
+        asked = [];
+        endedAt = Infinity;
+      });
+      /** `tyrol`: whether the service answers at each try, or hangs. `feed`: the full list at each try. */
+      const anton = (tyrol: Array<boolean | 'hang'>, feed: Array<Reply | 'hang'>, rest: Route = () => undefined, onFirst = (): void => undefined): Promise<string> => {
+        const getBulletin = async (service: 'AT-07'): Promise<unknown> => {
+          const nth = asked.push(service) - 1;
+          if (tyrol[nth] === 'hang') return new Promise(() => undefined);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          if (nth === 0) onFirst();
+          const read = readOf(service, body);
+          if (!tyrol[nth] || !read.ok) throw new Error('down');
+          return read.value;
+        };
+        return shownFor({
+          at: ST_ANTON,
+          country: 'at',
+          reads: (url, nth) => (isFeed(url) ? feed[Math.min(nth, feed.length) - 1] : rest(url, nth)),
+          beside: [undefined, undefined, undefined, undefined, undefined, { getBulletin }],
+          onEnd: ms => { endedAt = ms; }
+        });
+      };
+
+      it.each([true, false])('it comes back and the list is the same: the warning and the level (cache: %s)', async cache => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await anton([false, true], [listOf('Wind A')]);
+        expect(text).toContain('Wind A');
+        expect(text).toContain(LEVEL);
+        expect(text).not.toContain(UNREAD);
+      });
+
+      it.each([
+        { name: 'cache off', cache: false, jumpMs: 0 },
+        { name: 'cache on, and the 5 minutes of the list end between the tries', cache: true, jumpMs: 301_000 }
+      ])('it comes back and the warning is unreadable then: the warning stays ($name)', async ({ cache, jumpMs }) => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await anton([false, true], [listOf('Wind A'), listOf('unreadable')], undefined, () => void vi.setSystemTime(Date.now() + jumpMs));
+        expect(count(isFeed)).toBe(2);
+        expect(text).toContain('Wind A');
+        expect(text).toContain(UNREAD);
+        expect(text).not.toContain('✅');
+      });
+
+      it('it comes back, and the short list stands in without the document of one warning: both warnings stay', async () => {
+        (CacheConfig as { enabled: boolean }).enabled = false;
+        const text = await anton([false, true], [listOf('Wind A', 'Wind B'), 'hang'], url => {
+          if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), AUSTRIA) };
+          return url.endsWith('/A') ? { status: 503, data: '' } : url.endsWith('/B') ? { data: capDocument('B') } : undefined;
+        });
+        expect(count(url => url.includes('legacy-atom'))).toBeGreaterThan(0);
+        expect(text).toContain('Wind A');
+        expect(text).toContain('Wind B');
+        expect(text).toContain(UNREAD);
+      });
+
+      it.each([true, false])('it fails at the second try, which has one more warning: the warning, and the level as not read (cache: %s)', async cache => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const text = await anton([true, false], [{ code: 'ECONNABORTED' }], url => {
+          if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), AUSTRIA) };
+          if (url.endsWith('/B') && early()) return { status: 503, data: '' };
+          const name = /feeds-austria\/(\w)$/.exec(url)?.[1];
+          return name ? { data: capDocument(name) } : undefined;
+        });
+        expect(text).toContain('Wind A');
+        expect(text).toContain('Wind B');
+        expect(text).toContain(UNREAD);
+        expect(text).not.toContain(LEVEL);
+        expect(text).not.toContain('✅');
+      });
+
+      it('it does not answer: it is asked once, and the summary ends with the wait for it', async () => {
+        const text = await anton(['hang'], [listOf('Wind A')]);
+        expect(text).toContain('Wind A');
+        expect(text).toContain(`${UNREAD} (timed out)`);
+        expect(asked).toEqual(['AT-07']);
+        expect(endedAt).toBeLessThanOrEqual(7_000);
       });
     });
 
