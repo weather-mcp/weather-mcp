@@ -44,7 +44,7 @@ const MAX_TEXT_LENGTH = 2_000;
 const MAX_NAME_LENGTH = 80;
 
 /** A list and not an object, so that a word such as "constructor" finds nothing (G117). */
-const LEVEL_WORDS: ReadonlyArray<readonly [word: string, level: number, name: string]> = [
+export const LEVEL_WORDS: ReadonlyArray<readonly [word: string, level: number, name: string]> = [
   ['low', 1, 'Low'],
   ['moderate', 2, 'Moderate'],
   ['considerable', 3, 'Considerable'],
@@ -56,7 +56,7 @@ const SUBDIVISIONS: ReadonlyArray<readonly [word: string, mark: string]> = [['mi
 /** Of the day. `unknown` is a value that is missing or that SLF does not describe. */
 export type SlfPeriod = 'all_day' | 'earlier' | 'later' | 'unknown';
 /** The order of equal levels. */
-const PERIODS: readonly SlfPeriod[] = ['all_day', 'earlier', 'later', 'unknown'];
+export const PERIODS: readonly SlfPeriod[] = ['all_day', 'earlier', 'later', 'unknown'];
 
 export interface SlfLevel {
   level: number;
@@ -146,7 +146,7 @@ function record(value: unknown): Record<string, unknown> {
 const swissData = (value: unknown): Record<string, unknown> => record(record(value).CH);
 
 /** One line with the HTML marks taken out and no other change, cut at the limit. */
-function plainText(value: unknown): string | undefined {
+export function plainText(value: unknown): string | undefined {
   const text = typeof value === 'string' ? singleLineText(value.replace(/<\/?[a-z!][^<>]*>/gi, ' ')) : undefined;
   return text !== undefined && text.length > MAX_TEXT_LENGTH
     ? `${text.slice(0, MAX_TEXT_LENGTH).replace(/[\uD800-\uDBFF]$/, '').trimEnd()} …`
@@ -154,7 +154,7 @@ function plainText(value: unknown): string | undefined {
 }
 
 /** A name for use inside bold text. */
-function plainName(value: unknown): string | undefined {
+export function plainName(value: unknown): string | undefined {
   return singleLineText(plainText(value)?.replace(/[*_`]/g, '').slice(0, MAX_NAME_LENGTH).replace(/[\uD800-\uDBFF]$/, ''));
 }
 
@@ -192,7 +192,7 @@ function readOutline(geometry: unknown): readonly Ring[] | undefined {
   return rings.length > 0 && rings.length === outlines.length ? rings : undefined;
 }
 
-const readPeriod = (value: unknown): SlfPeriod => PERIODS.find(period => period === value) ?? 'unknown';
+export const readPeriod = (value: unknown): SlfPeriod => PERIODS.find(period => period === value) ?? 'unknown';
 
 function readRating(value: unknown): SlfLevel | SlfWord | undefined {
   const rating = record(value) as SlfRating;
@@ -360,6 +360,6 @@ export function bulletinAt(list: SlfBulletinList, latitude: number, longitude: n
  * Until when a list that was asked for at `startedMs` may be used again: `holdMs`, but never past the first end of
  * validity or time of the next update after that start.
  */
-export function freshUntil({ boundariesMs }: SlfBulletinList, startedMs: number, holdMs: number): number {
+export function freshUntil({ boundariesMs }: Pick<SlfBulletinList, 'boundariesMs'>, startedMs: number, holdMs: number): number {
   return boundariesMs.reduce((until, ms) => (ms > startedMs ? Math.min(until, ms) : until), startedMs + holdMs);
 }

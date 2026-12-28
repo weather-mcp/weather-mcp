@@ -1,14 +1,27 @@
 /**
- * The avalanche warning services of Austria: which one, and which of its regions, holds a point (pure, no I/O, no clock
- * of its own).
+ * The avalanche warning services of Austria: which one, and which of its regions, holds a point, and what its bulletin
+ * says for that region (pure, no I/O, no clock of its own).
  *
- * The outlines are a committed file, so this can never fail and never needs a request. It is a static import on
+ * The outlines are a committed file, so the place can never fail and never needs a request. It is a static import on
  * purpose: a lazy one could fail.
+ *
+ * Contract data. **A region without a level is only absent from its file, so "absent" is said only of a file that was
+ * read whole** and that names no region which the outlines lack. A new number means that the outlines are older than the
+ * bulletin, and then the point can lie in a region that is not known here. Anything between that and a usable level
+ * could not be read. A level is shown also when another bulletin of the file is damaged.
+ *
+ * All levels of a region are kept, the highest first: the first one of a file is often not the highest (12 April 2026,
+ * "low" with no height after "considerable below 3,000 m"). One that cannot be read never drops the others, and then the
+ * danger may be higher. A height that cannot be read never drops its level.
  */
 
 import { AVALANCHE_REGIONS } from '../data/avalancheRegions.js';
+import type { CaamlBulletin, CaamlBulletins, CaamlProblem, CaamlRating } from '../types/caamlBulletin.js';
+import type { Shortened } from './avalancheForecast.js';
+import { capInstantMs } from './capTime.js';
 import { isWithinKm, placeOf } from './metAlertsMatch.js';
 import { KM_PER_DEGREE, type Ring } from './pointInPolygon.js';
+import { LEVEL_WORDS, PERIODS, plainName, plainText, readPeriod, type SlfPeriod, type SlfValidity } from './slfBulletin.js';
 
 export type AvalancheServiceId = 'AT-02' | 'AT-03' | 'AT-04' | 'AT-05' | 'AT-06' | 'AT-07' | 'AT-08';
 
@@ -164,3 +177,359 @@ export function avalanchePlaceAt(latitude: number, longitude: number, country: s
   const found = holding.length > 0 ? holding : near.filter(outline => isWithinKm(outline, latitude, longitude, AVALANCHE_MARGIN_KM));
   return { regions: found.map(({ id, name, service }) => ({ id, name, service })) };
 }
+
+/** The longest file had 6 bulletins, and 40 regions in one. A cut list does not count as whole. */
+export const REGIONAL_MAX_BULLETINS = 100;
+const MAX_REGIONS = 200;
+/** Three levels at most were seen for one region. */
+const MAX_LEVELS = 6;
+const MAX_PROBLEMS = 10;
+/** Above every mountain of the Alps. */
+const MAX_HEIGHT_M = 9_000;
+
+const HOUR_MS = 3_600_000;
+/** A bulletin is shown for this long after its end, with a line that says so. After it, its level could mislead. */
+const SHOWN_AFTER_END_MS = 48 * HOUR_MS;
+/** A service whose last bulletin ended less than this ago has a gap; after it, its season is over. */
+const GAP_AFTER_END_MS = 14 * 24 * HOUR_MS;
+
+export type HeightLimit = number | 'treeline';
+/** In metres. `none`: the bulletin gives no height. `unreadable`: it gives something that is not one. */
+export type RegionalHeights = { from?: HeightLimit; to?: HeightLimit } | 'none' | 'unreadable';
+
+export interface RegionalLevel {
+  level: number;
+  /** "Considerable". */
+  name: string;
+  period: SlfPeriod;
+  heights: RegionalHeights;
+}
+
+/** What the bulletin has in place of a level. */
+export interface RegionalWord {
+  word: 'no rating' | 'no snow';
+  period: SlfPeriod;
+  heights: RegionalHeights;
+}
+
+export interface RegionalProblem {
+  /** "Wind slab". Absent when it cannot be read. */
+  name?: string;
+  period: SlfPeriod;
+  /** "considerable". */
+  levelWord?: string;
+  /** Clockwise from north. Absent when not given, or when one of them cannot be read. */
+  slopes?: readonly string[];
+  heights: RegionalHeights;
+}
+
+interface BulletinBase {
+  /** Its regions of this service, those of other services left out. */
+  regionIds: readonly string[];
+}
+
+export interface RegionalRated extends BulletinBase, SlfValidity {
+  state: 'rated';
+  /** Never empty, the highest first. */
+  levels: readonly RegionalLevel[];
+  words: readonly RegionalWord[];
+  /** Another level could not be read, or was cut. */
+  mayBeHigher: boolean;
+  problems: Shortened<RegionalProblem>;
+  /** The two texts on the danger. */
+  highlights?: string;
+  comment?: string;
+  publishedMs?: number;
+}
+
+export interface RegionalWordOnly extends BulletinBase, SlfValidity {
+  state: 'wordOnly';
+  /** Never empty. */
+  words: readonly RegionalWord[];
+}
+
+export type RegionalBulletin = RegionalRated | RegionalWordOnly | (BulletinBase & { state: 'unreadable' });
+
+export interface RegionalBulletinList {
+  /** Never empty. */
+  bulletins: readonly RegionalBulletin[];
+  /** False when a bulletin or the number of a region could not be read, when a list was cut, or when no region of the service is named. */
+  whole: boolean;
+  /** More bulletins, or more regions in one, came than are read. */
+  trimmed: boolean;
+  /** A region of this service is named that the outlines do not have. */
+  unknownRegion: boolean;
+  /** The ends of validity that could be read, in ms, for `freshUntil`. */
+  boundariesMs: readonly number[];
+}
+
+const SLOPES: readonly unknown[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
+
+/** Undefined when it is no limit. 0 has a meaning only as a lower one. */
+function readLimit(value: unknown, least: number): HeightLimit | undefined {
+  if (value === 'treeline') {
+    return value;
+  }
+  const metres = typeof value === 'string' && /^\d{1,5}$/.test(value) ? Number(value) : -1;
+  return metres >= least && metres <= MAX_HEIGHT_M ? metres : undefined;
+}
+
+function readHeights(value: unknown): RegionalHeights {
+  if (value === undefined) {
+    return 'none';
+  }
+  const { lowerBound, upperBound } = record(value);
+  if (lowerBound === undefined && upperBound === undefined) {
+    const isEmpty = typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
+    return isEmpty ? 'none' : 'unreadable';
+  }
+  const [from, to] = [readLimit(lowerBound, 0), readLimit(upperBound, 1)];
+  const isDamaged = (lowerBound !== undefined && from === undefined) || (upperBound !== undefined && to === undefined);
+  const isContradiction = from !== undefined && to !== undefined && (from === to || (from !== 'treeline' && to !== 'treeline' && from > to));
+  return isDamaged || isContradiction ? 'unreadable' : { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) };
+}
+
+function readRating(value: unknown): RegionalLevel | RegionalWord | undefined {
+  const { mainValue, elevation, validTimePeriod } = record(value) as CaamlRating;
+  const where = { period: readPeriod(validTimePeriod), heights: readHeights(elevation) };
+  if (mainValue === 'no_rating' || mainValue === 'no_snow') {
+    return { word: mainValue === 'no_snow' ? 'no snow' : 'no rating', ...where };
+  }
+  const known = LEVEL_WORDS.find(([word]) => word === mainValue);
+  return known === undefined ? undefined : { level: known[1], name: known[2], ...where };
+}
+
+/** Undefined when there is nothing in it to show. */
+function readProblem(value: unknown): RegionalProblem | undefined {
+  const { problemType, elevation, validTimePeriod, dangerRatingValue, aspects } = record(value) as CaamlProblem;
+  const type = typeof problemType === 'string' ? plainName(problemType.replaceAll('_', ' ')) : undefined;
+  const heights = readHeights(elevation);
+  const levelWord = LEVEL_WORDS.find(([word]) => word === dangerRatingValue)?.[2].toLowerCase();
+  const sides = list(aspects);
+  const slopes = sides.length > 0 && sides.every(side => SLOPES.includes(side)) ? (SLOPES as readonly string[]).filter(side => sides.includes(side)) : undefined;
+  if (type === undefined && slopes === undefined && levelWord === undefined && typeof heights === 'string') {
+    return undefined;
+  }
+  return {
+    ...(type === undefined ? {} : { name: type.charAt(0).toUpperCase() + type.slice(1) }),
+    period: readPeriod(validTimePeriod),
+    ...(levelWord === undefined ? {} : { levelWord }),
+    ...(slopes === undefined ? {} : { slopes }),
+    heights
+  };
+}
+
+/** The first problems. One with nothing readable, and a value that is no list, count as left out. */
+function readProblems(value: unknown): Shortened<RegionalProblem> {
+  if (value === undefined || value === null) {
+    return { items: [], leftOut: 0 };
+  }
+  if (!Array.isArray(value)) {
+    return { items: [], leftOut: 1 };
+  }
+  const items = (value as unknown[])
+    .slice(0, MAX_PROBLEMS)
+    .map(readProblem)
+    .filter((problem): problem is RegionalProblem => problem !== undefined);
+  return { items, leftOut: value.length - items.length };
+}
+
+function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): RegionalBulletin {
+  const { startTime, endTime } = record(bulletin.validTime);
+  const [startMs, endMs] = [capInstantMs(startTime), capInstantMs(endTime)];
+  if (startMs === undefined || endMs === undefined || endMs <= startMs) {
+    return { state: 'unreadable', regionIds };
+  }
+  const ratings = list(bulletin.dangerRatings).map(readRating);
+  const levels = ratings
+    .filter((rating): rating is RegionalLevel => rating !== undefined && 'level' in rating)
+    .sort((a, b) => b.level - a.level || PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period));
+  const words = ratings.filter((rating): rating is RegionalWord => rating !== undefined && 'word' in rating).slice(0, MAX_LEVELS);
+  const mayBeHigher = ratings.includes(undefined) || levels.length > MAX_LEVELS;
+  const base = { regionIds, startMs, endMs, words };
+  if (levels.length === 0) {
+    return words.length > 0 && !mayBeHigher ? { state: 'wordOnly', ...base } : { state: 'unreadable', regionIds };
+  }
+  const activity = record(bulletin.avalancheActivity);
+  const [highlights, comment, publishedMs] = [plainText(activity.highlights), plainText(activity.comment), capInstantMs(bulletin.publicationTime)];
+  return {
+    state: 'rated',
+    ...base,
+    levels: levels.slice(0, MAX_LEVELS),
+    mayBeHigher,
+    problems: readProblems(bulletin.avalancheProblems),
+    ...(highlights === undefined ? {} : { highlights }),
+    ...(comment === undefined ? {} : { comment }),
+    ...(publishedMs === undefined ? {} : { publishedMs })
+  };
+}
+
+let knownIds: ReadonlySet<string> | undefined;
+
+/** The file of one service, or undefined when the body holds no bulletin: that is a failure, never "no level". */
+export function readRegionalBulletin(body: unknown, service: AvalancheServiceId): RegionalBulletinList | undefined {
+  const rows = list((record(body) as CaamlBulletins).bulletins);
+  if (rows.length === 0) {
+    return undefined;
+  }
+  knownIds ??= new Set(AVALANCHE_REGIONS.map(({ id }) => id));
+  let trimmed = rows.length > REGIONAL_MAX_BULLETINS;
+  let idsRead = true;
+  const boundariesMs = new Set<number>();
+  const bulletins = rows.slice(0, REGIONAL_MAX_BULLETINS).map(row => {
+    const bulletin = record(row) as CaamlBulletin;
+    const regions = list(bulletin.regions);
+    trimmed ||= regions.length > MAX_REGIONS;
+    const ids = regions.slice(0, MAX_REGIONS).map(region => {
+      const { regionID } = record(region);
+      return typeof regionID === 'string' ? regionID.trim().toUpperCase() : '';
+    });
+    // One lost number can be the region that is asked for, so the file then proves nothing about an absent one.
+    idsRead &&= ids.length > 0 && !ids.includes('');
+    const endMs = capInstantMs(record(bulletin.validTime).endTime);
+    if (endMs !== undefined) {
+      boundariesMs.add(endMs);
+    }
+    return readBulletin(bulletin, ids.filter(id => id === service || id.startsWith(`${service}-`)));
+  });
+  const named = bulletins.flatMap(({ regionIds }) => regionIds);
+  return {
+    bulletins,
+    // A file that names no region of its own service is not the one that was asked for.
+    whole: !trimmed && idsRead && named.length > 0 && bulletins.every(({ state }) => state !== 'unreadable'),
+    trimmed,
+    unknownRegion: named.some(id => !knownIds?.has(id)),
+    boundariesMs: [...boundariesMs]
+  };
+}
+
+/** One settled read of a service. */
+export type RegionalRead = { ok: true; value: RegionalBulletinList } | { ok: false; error: unknown };
+
+type RegionReading =
+  | { state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean }
+  /** The bulletin has a word in place of a level. */
+  | { state: 'wordOnly'; region: AvalancheRegion; bulletin: RegionalWordOnly }
+  /** The file names other regions. `validities`: of its bulletins, each once. Never empty. */
+  | { state: 'noLevel'; region: AvalancheRegion; validities: readonly SlfValidity[] }
+  /** Over for more than 48 hours. `othersNewer`: other regions of the file have a later bulletin. */
+  | { state: 'over'; region: AvalancheRegion; endMs: number; othersNewer: boolean }
+  /** `failure` is the failed read; without it the file came, and what it says for the region cannot be known. */
+  | { state: 'unread'; region: AvalancheRegion; failure?: { error: unknown } }
+  /** Vorarlberg. */
+  | { state: 'notRead'; region: AvalancheRegion };
+
+export type RegionalAnswer = (RegionReading | { state: 'outside' }) & {
+  /** Whether an empty weather list may keep its ✅. Never a reason to add one. */
+  allClear: 'keep' | 'rated' | 'unread';
+  /** The services whose file was read, for the credit. */
+  credited: readonly AvalancheService[];
+  /** One text for each shown level, the same for the same level in another answer. */
+  levelIds: readonly string[];
+};
+
+const inForce = ({ startMs, endMs }: SlfValidity, nowMs: number): boolean => nowMs >= startMs && nowMs < endMs;
+const highest = ({ levels }: RegionalRated): number => levels[0].level;
+
+function distinct(validities: readonly SlfValidity[]): readonly SlfValidity[] {
+  return [...new Map(validities.map(({ startMs, endMs }) => [`${startMs} ${endMs}`, { startMs, endMs }])).values()];
+}
+
+function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowMs: number): RegionReading {
+  if (!isReadService(region.service)) {
+    return { state: 'notRead', region };
+  }
+  if (read?.ok !== true) {
+    return { state: 'unread', region, failure: { error: read?.error } };
+  }
+  const { bulletins, whole, unknownRegion } = read.value;
+  const readable = bulletins.filter(one => one.state !== 'unreadable');
+  const lastEnd = (of: readonly SlfValidity[]): number => of.reduce((last, { endMs }) => Math.max(last, endMs), -Infinity);
+  const isOver = (endMs: number): boolean => nowMs - endMs > SHOWN_AFTER_END_MS;
+
+  const mine = readable.filter(({ regionIds }) => regionIds.includes(region.id));
+  const damaged = bulletins.some(({ state, regionIds }) => state === 'unreadable' && regionIds.includes(region.id));
+  if (mine.length === 0) {
+    if (damaged || !whole || unknownRegion) {
+      return { state: 'unread', region };
+    }
+    const endMs = lastEnd(readable);
+    return isOver(endMs) ? { state: 'over', region, endMs, othersNewer: false } : { state: 'noLevel', region, validities: distinct(readable) };
+  }
+
+  const recent = mine.filter(({ endMs }) => !isOver(endMs));
+  // A region in two bulletins was never seen. Those in force go first.
+  const current = recent.filter(one => inForce(one, nowMs));
+  const candidates = current.length > 0 ? current : recent;
+  const rated = candidates.filter((one): one is RegionalRated => one.state === 'rated');
+  if (rated.length > 0) {
+    const bulletin = rated.reduce((best, one) => (highest(one) > highest(best) ? one : best));
+    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher) };
+  }
+  if (damaged) {
+    return { state: 'unread', region };
+  }
+  const word = candidates.find((one): one is RegionalWordOnly => one.state === 'wordOnly');
+  const endMs = lastEnd(mine);
+  return word === undefined
+    ? { state: 'over', region, endMs, othersNewer: lastEnd(readable) > endMs }
+    : { state: 'wordOnly', region, bulletin: word };
+}
+
+/** Of several regions without a level. The order can only take a ✅ away. */
+const STATE_ORDER: ReadonlyArray<RegionReading['state']> = ['unread', 'notRead', 'over', 'wordOnly', 'noLevel'];
+
+function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {
+  const rated = readings.filter((one): one is Extract<RegionReading, { state: 'rated' }> => one.state === 'rated');
+  if (rated.length > 0) {
+    const best = rated.reduce((first, one) => {
+      const more = highest(one.bulletin) - highest(first.bulletin);
+      return more > 0 || (more === 0 && inForce(one.bulletin, nowMs) && !inForce(first.bulletin, nowMs)) ? one : first;
+    });
+    const isOpen = readings.some(one => one.state === 'unread' || one.state === 'notRead' || (one.state === 'rated' && one.mayBeHigher));
+    return { ...best, mayBeHigher: isOpen };
+  }
+  const endOf = (one: RegionReading): number => (one.state === 'over' ? one.endMs : 0);
+  return [...readings].sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || endOf(b) - endOf(a))[0];
+}
+
+/**
+ * What the bulletins say for a place. `reads` has the settled read of each service of the place that is read, and
+ * `nowMs` is the clock after the last wait. The section, the headline and the summary all use this one result.
+ *
+ * On an edge the region with the highest level counts, and one beside it that is not known makes that level a least one.
+ */
+export function regionalAnswer(
+  { regions }: AvalanchePlace,
+  reads: ReadonlyMap<AvalancheServiceId, RegionalRead>,
+  nowMs: number
+): RegionalAnswer {
+  if (regions.length === 0) {
+    return { state: 'outside', allClear: 'keep', credited: [], levelIds: [] };
+  }
+  const answer = chosen(regions.map(region => readingOf(region, reads.get(region.service.id), nowMs)), nowMs);
+  const services = [...new Set(regions.map(({ service }) => service))];
+  const rest = { allClear: 'keep', credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [] } as const;
+  switch (answer.state) {
+    case 'rated': {
+      const { bulletin, region } = answer;
+      const levelIds = bulletin.levels.map(({ level, period, heights }) => [region.service.id, bulletin.startMs, level, heightsId(heights), period].join(' '));
+      return { ...answer, ...rest, allClear: 'rated', levelIds };
+    }
+    case 'unread':
+    case 'notRead':
+      return { ...answer, ...rest, allClear: 'unread', credited: [] };
+    case 'over':
+      return { ...answer, ...rest, allClear: nowMs - answer.endMs < GAP_AFTER_END_MS ? 'unread' : 'keep' };
+    default:
+      return { ...answer, ...rest };
+  }
+}
+
+const heightsId = (heights: RegionalHeights): string => (typeof heights === 'string' ? heights : `${heights.from ?? ''}-${heights.to ?? ''}`);
