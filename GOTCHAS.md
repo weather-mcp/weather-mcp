@@ -13276,6 +13276,46 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G411 — In a CAAML file a region without a level is only absent, and a filter by prefix hides a damaged number
+
+**Trigger:** reading an avalanche bulletin of Austria, South Tyrol or Trentino, or another CAAML file that lists only regions with a level.
+
+**Rule:**
+1. Say "no level" only of a file that was read whole and names no region that the committed outlines lack. Run `npm run generate:avalanche-regions` each November.
+2. Test the form of a region number and the known services first. A filter by prefix takes a damaged number for a foreign one.
+3. A cut list casts doubt on a region that was found too, not only on one that is absent: a higher level can be in the lost part.
+4. The first level of a region is often not the highest. Sort them.
+5. `static.avalanche.report` answers 301 to `avalanche.report`, and no client here follows a redirect.
+
+**Why:** the diff review cut recorded files, and a region whose higher level was lost kept the lower one with no line about it.
+
+**Verify:** `npx vitest run` on the avalanche test files of the branch. Cut and damage recorded files at every place, and compare each level and each ✅ with those of the whole file.
+
+**Evidence:** 2026-12-28, avalanche-austria: diff review, and test drive (88,000 damaged files, no fault after the fixes).
+
+**Status:** active. Related: [G407], [G169]. Not lintable.
+
+---
+
+## G412 — Two outlines can meet at an outer corner, so a margin around both reaches a place outside both
+
+**Trigger:** finding the warning region of a point with a margin for coarse outlines, or joining the outlines of two publishers.
+
+**Rule:**
+1. A margin around each outline gives a point outside both a level where they meet at an outer corner (46.5088, 11.8320 and 46.85373, 10.46608). Decide which outline must hold the point before the margin counts.
+2. For Italy the margin counts only when an Austrian outline holds the point.
+3. On an edge look at every region in reach. Of two with the same highest level show the one that covers more metres and name the other.
+
+**Why:** a place in Belluno and one in Switzerland would have got a level from a service that does not cover them.
+
+**Verify:** test points on each state edge and in the 0.5 km gap, with equal, higher and lower levels and with one side unread or over.
+
+**Evidence:** 2026-12-28, avalanche-austria: test drive (12,630 places with two or more regions).
+
+**Status:** active. Related: [G407], [G53]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
