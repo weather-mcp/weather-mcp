@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.132.1] - 2026-12-27
+
 ### Fixed
 
 - **Current conditions in Hawaii and Puerto Rico: a reading where there was none.** NWS often publishes a station report there with no decoded temperature, dew point, wind speed or pressure. When no station within 25 km had any either, the answer had no reading. `get_current_conditions` and `get_weather_summary` now read the values from the raw text of the same station report, and one line says so and that NWS may not have checked them. Heat and frostbite lines are worked out from these values too. The same holds in Guam and the US Virgin Islands with `source: "noaa"`; without it, the answer there is still from a weather model.
@@ -5384,7 +5386,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...HEAD
+[1.132.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...v1.132.1
 [1.132.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...v1.132.0
 [1.131.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...v1.131.1
 [1.131.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.130.0...v1.131.0
