@@ -20,6 +20,10 @@
 
 set -euo pipefail
 
+# Two workers unless the caller names a number: without a limit vitest starts
+# about one process for each core, and a release collects the count several times.
+export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"
+
 cd "$(dirname "$0")/../.."
 
 TMP=$(mktemp --suffix=.json)
