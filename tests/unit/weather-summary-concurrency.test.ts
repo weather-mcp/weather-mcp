@@ -1449,8 +1449,11 @@ describe('the real services over a stubbed transport', () => {
           }
         });
         expect(text).toContain('Headline flood');
-        // The first answer without a cache; with one, the kept Arabic list makes the second answer whole
-        expect(text.includes('The English edition of the')).toBe(!cache);
+        // The second answer: without a cache, with what the Arabic edition gave to the first try, marked; with one, the
+        // kept Arabic list makes it whole
+        expect(text.includes('The Arabic edition of the')).toBe(!cache);
+        expect(text.includes('could not be read again')).toBe(!cache);
+        expect(text).not.toContain('The English edition of the');
         expect(text).not.toContain('✅');
       });
     });

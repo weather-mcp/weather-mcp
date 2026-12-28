@@ -17,7 +17,7 @@ import { MeteoAlarmService } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
-import { NationalCapService } from '../services/nationalCap.js';
+import { NATIONAL_CAP_FEEDS, NationalCapService, type EarlierLists } from '../services/nationalCap.js';
 import { resolveLocationAsync, formatLocationLine } from '../utils/locationResolver.js';
 import {
   validateDetail,
@@ -225,6 +225,21 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
   return shared;
 }
 
+/**
+ * The national CAP client of one summary: a stand-in with one map of the lists that each language edition gave to a try of
+ * the alerts, so that a later try in which an edition fails can still show, marked, what it gave before. The map goes with
+ * the call. It saves no request and moves no try. A country with one feed is asked as before, with one argument.
+ */
+function keepEarlierLists(nationalCapService: NationalCapService): NationalCapService {
+  const lists: EarlierLists = new Map();
+  const own = Object.create(nationalCapService) as NationalCapService;
+  own.getWarnings = countryCode =>
+    NATIONAL_CAP_FEEDS[countryCode]?.languageFeeds
+      ? nationalCapService.getWarnings(countryCode, lists)
+      : nationalCapService.getWarnings(countryCode);
+  return own;
+}
+
 type SectionResult = { content: Array<{ type: string; text: string }> };
 
 /** One try of the alerts section. */
@@ -260,7 +275,9 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  *
  * An answer after a failed country lookup is incomplete: it can say "not available here" for a place that has
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
- * between two answers: a warning that only one of them has decides, not the number of missing parts.
+ * between two answers: a warning that only one of them has decides, not the number of missing parts. For a country with
+ * one feed per language, a later answer can hold, in a marked block, what an edition that now failed gave to an earlier
+ * try (`keepEarlierLists`).
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -559,6 +576,8 @@ export async function handleGetWeatherSummary(
         }
       }
     : nominatimService;
+  // Made once for all tries of the alerts
+  const alertsNationalCap = nationalCapService && keepEarlierLists(nationalCapService);
   const alertsKnownCountry =
     headStartOutcome?.kind === 'code' ? headStartOutcome.code : resolved.country_code;
 
@@ -632,7 +651,7 @@ export async function handleGetWeatherSummary(
               const result = await handleGetAlerts(
                 subArgs, alertsNoaa, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatim, googleWeatherService,
-                nationalCapService, jmaService, alertsKnownCountry,
+                alertsNationalCap, jmaService, alertsKnownCountry,
                 environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService,
                 regionalAvalancheService
               );
