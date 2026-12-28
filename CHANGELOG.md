@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.133.0] - 2026-12-28
+
 ### Added
 
 - **A measured reading for places in Slovenia, Czechia and Latvia, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of the Slovenian Environment Agency (ARSO), the Czech Hydrometeorological Institute (CHMI) or the Latvian Environment, Geology and Meteorology Centre (LVĢMC): temperature, humidity, wind and precipitation, with the station's distance, elevation and age. The eight places that had this already have the same answers as before.
@@ -5400,7 +5402,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...HEAD
+[1.133.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...v1.133.0
 [1.132.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...v1.132.1
 [1.132.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...v1.132.0
 [1.131.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.0...v1.131.1
