@@ -162,6 +162,37 @@ describe('hubListParser', () => {
   );
 });
 
+/** What an answer can say of itself when it is only a part; `count` is the number of entries it holds. */
+const PARTS: Array<[string, (count: number) => Node]> = [
+  ['a next page', () => ({ links: [{ rel: 'self' }, { rel: 'next', href: 'https://example.invalid/next' }] })],
+  ['a next page with counts that agree', (count) => ({ numberMatched: count, numberReturned: count, links: [{ rel: 'next' }] })],
+  ['more matched than came', (count) => ({ numberMatched: count + 1, numberReturned: count })],
+  ['more returned than came', (count) => ({ numberReturned: count + 1 })],
+  ['fewer matched than came', (count) => ({ numberMatched: count - 1 })]
+];
+/** What a whole answer can say of itself. */
+const WHOLE: Array<[string, (count: number) => Node]> = [
+  ['nothing', () => ({})],
+  ['counts that agree and no next page', (count) => ({ numberMatched: count, numberReturned: count, links: [{ rel: 'self' }, null] })],
+  ['counts that are not known', () => ({ numberMatched: null, numberReturned: 'unknown', links: null })]
+];
+
+describe('an answer that says it is only a part', () => {
+  const dutchList = (extra: (count: number) => Node): unknown => ({ ...list('netherlands'), ...extra(55) });
+  const blindern = (extra: (count: number) => Node): unknown => {
+    const body = all('blindern');
+    return { ...body, ...extra(body.coverages.length) };
+  };
+  it.each(PARTS)('is refused: %s', (_name, extra) => {
+    expect(() => hubListParser(HUB_NETHERLANDS)(dutchList(extra))).toThrow(/^Dutch station list returned an unusable response$/);
+    expect(() => hubStationParser(HUB_NORWAY, BLINDERN)(blindern(extra))).toThrow(/^Norwegian station readings returned an unusable response$/);
+  });
+  it.each(WHOLE)('is read when it says %s', (_name, extra) => {
+    expect(hubListParser(HUB_NETHERLANDS)(dutchList(extra))).toHaveLength(40);
+    expect(hubStationParser(HUB_NORWAY, BLINDERN)(blindern(extra))).toEqual(hubStationParser(HUB_NORWAY, BLINDERN)(all('blindern')));
+  });
+});
+
 describe('hubStationParser', () => {
   it('reads Schiphol by hand: 18:50Z, 8.6 °C and 76 %, not the 7.7 °C above the grass, and nothing else', () => {
     const body = all('schiphol-all');
@@ -304,6 +335,14 @@ describe('hubShortlist', () => {
     expect(hubShortlist([place(25.05)], 60, 10)).toEqual([]);
     expect(hubShortlist([place(1, 'b'), place(1, 'a')], 60, 10).map((s) => s.stationId)).toEqual(['a', 'b']);
   });
+
+  it('holds 25 km to the east and the west too (G269)', () => {
+    // On one latitude: 0.449 of a degree at 60° N is 24.963 km, and 0.451 is 25.074 km.
+    const eastOf = (longitude: number): StationInfo[] =>
+      hubShortlist([{ stationId: 'a', name: 'x', latitude: 60, longitude }], 60, 10);
+    for (const longitude of [10.449, 9.551]) expect(eastOf(longitude)).toHaveLength(1);
+    for (const longitude of [10.451, 9.549]) expect(eastOf(longitude)).toEqual([]);
+  });
 });
 
 describe('hubHeightsParser', () => {
@@ -435,6 +474,19 @@ describe('MeteoGateObservationsService', () => {
     vi.setSystemTime(NOW + 12 * HOUR + 1);
     await amsterdam(undefined, undefined, service);
     expect(urls().slice(4)).toEqual([HUB, ELEVATION, `${HUB}/0-20000-0-06240`]);
+  });
+
+  it('a list without Schiphol that names a next page is not kept: the next call has the station', async () => {
+    const whole = list('netherlands');
+    const features = whole.features.filter((f) => f.id !== '0-20000-0-06240');
+    const links = [{ rel: 'next', href: 'https://example.invalid/next' }];
+    const service = dutch();
+    mockGet.mockImplementationOnce(async () => ({ status: 200, data: { ...whole, features, numberMatched: 55, numberReturned: 54, links } }));
+    await expect(amsterdam(undefined, undefined, service)).rejects.toThrow('Dutch station list returned an unusable response');
+    // The link is not followed.
+    expect(urls()).toEqual([HUB]);
+    expect(await amsterdam(undefined, undefined, service)).toMatchObject([{ stationId: '0-20000-0-06240', temperatureC: 8.6 }]);
+    expect(urls()).toEqual([HUB, HUB, ELEVATION, `${HUB}/0-20000-0-06240`]);
   });
 
   it('Oslo asks for ten heights and one station with the exact queries, and has no wind', async () => {

@@ -113,7 +113,7 @@ function isOpen(properties: Node, atMs: number): boolean {
 
 /**
  * The stations that are open at `receivedAtMs`: number, name, place and height, never a reading. Throws a fixed
- * error when the body is not the whole list or holds no usable station.
+ * error when the body is not the whole list or holds no usable station with a height: without one none is ever chosen.
  */
 export function parseRmiStations(body: unknown, receivedAtMs: number): StationInfo[] {
   const stations: StationInfo[] = [];
@@ -134,7 +134,7 @@ export function parseRmiStations(body: unknown, receivedAtMs: number): StationIn
     });
   }
   const unique = uniqueStations(stations);
-  if (unique.length === 0) throw new Error(RMI_LIST_UNUSABLE_MESSAGE);
+  if (!unique.some(({ elevationM }) => elevationM !== undefined)) throw new Error(RMI_LIST_UNUSABLE_MESSAGE);
   return unique;
 }
 
@@ -161,8 +161,8 @@ function readingOf(stationId: string, observedAtMs: number, properties: Node): R
 
 /**
  * One row for each station that has a usable temperature. Two rows of one station and time that differ are none.
- * Throws a fixed error when the body is not the whole answer, or no row has a number, a time and a temperature
- * (`null` is one: the station gave none).
+ * Throws a fixed error when the body is not the whole answer, or no row has a number, a time and a temperature that
+ * is a number or `null` (the station gave none).
  */
 export function parseRmiReadings(body: unknown): RmiRow[] {
   /** By station, then by time; `null` marks a time whose rows differ. */
@@ -172,8 +172,9 @@ export function parseRmiReadings(body: unknown): RmiRow[] {
     if (!isNode(properties)) continue;
     const stationId = stationIdOf(properties.code);
     const atMs = stampMs(properties.timestamp);
-    // A missing field is another table, not a missing value.
-    if (stationId === undefined || atMs === undefined || properties.temp_dry_shelter_avg === undefined) continue;
+    const temperature = properties.temp_dry_shelter_avg;
+    // A missing field is another table and a text is another format, not a missing value.
+    if (stationId === undefined || atMs === undefined || !(temperature === null || Number.isFinite(temperature))) continue;
     readable += 1;
     const row = readingOf(stationId, atMs, properties);
     if (row === undefined) continue;

@@ -105,6 +105,17 @@ describe('parseRmiStations', () => {
     for (const none of [0, null, '4', 9_000]) expect(infoOf(station({ altitude: none }))).not.toHaveProperty('elevationM');
   });
 
+  it('needs one open station with a height', () => {
+    const heights = (of: (f: Feature) => unknown): Body =>
+      withFeatures('stations', (all) => all.map((f) => change(f, { altitude: of(f) })));
+    expect(parseRmiStations(heights((f) => (f.properties.code === 6438 ? 4 : 0)), NOW)).toHaveLength(14);
+    for (const altitude of [0, null, '4']) expect(() => parseRmiStations(heights(() => altitude), NOW)).toThrow('unusable');
+    // The only one with a height is closed.
+    const closed = heights((f) => (f.properties.code === 6438 ? 4 : 0));
+    for (const f of closed.features) if (f.properties.code === 6438) f.properties.date_end = '2020-01-01T00:00:00Z';
+    expect(() => parseRmiStations(closed, NOW)).toThrow('unusable');
+  });
+
   it('leaves out a bad entry, and a number with two places', () => {
     for (const bad of [{ code: '6438' }, { code: 6438.5 }, { code: -1 }, { code: null }, { name: '' }, { name: null }]) {
       expect(parseRmiStations(station(bad), NOW)).toHaveLength(13);
@@ -195,6 +206,17 @@ describe('parseRmiReadings', () => {
     expect(parseRmiReadings(withFeatures('readings', (all) => all.map((f) => change(f, { temp_dry_shelter_avg: null }))))).toEqual([]);
   });
 
+  it('one row whose temperature is a number or null makes an answer usable, and no other kind does', () => {
+    const only = (value: unknown): Body =>
+      withFeatures('readings', (all) => all.map((f, i) => change(f, { temp_dry_shelter_avg: i === 0 ? value : 'none' })));
+    expect(parseRmiReadings(only(null))).toEqual([]);
+    expect(parseRmiReadings(only(999))).toEqual([]);
+    expect(parseRmiReadings(only(5))).toHaveLength(1);
+    for (const value of [undefined, '5', '', true, {}, [5], Number.NaN]) {
+      expect(() => parseRmiReadings(only(value))).toThrow('Belgian station readings returned an unusable response');
+    }
+  });
+
   it('reads the stamp as UTC in every zone of the server', () => {
     const saved = process.env.TZ;
     try {
@@ -214,6 +236,15 @@ describe.each([
   ['Belgian station list', 'stations', (body: unknown) => parseRmiStations(body, NOW)],
   ['Belgian station readings', 'readings', (body: unknown) => parseRmiReadings(body)]
 ] as const)('the envelope of the %s', (label, name, parse) => {
+  /** A whole answer with `count` features, each of a station of its own. */
+  const full = (count: number): Body =>
+    withFeatures(name, (all) => Array.from({ length: count }, (_, i) => change(all[i % all.length], { code: 10_000 + i })));
+
+  it('reads a whole answer of exactly 200 features', () => {
+    expect(full(200)).toMatchObject({ numberMatched: 200, numberReturned: 200 });
+    expect(parse(full(200))).toHaveLength(200);
+  });
+
   it.each<[string, () => unknown]>([
     ['nothing', () => ''],
     ['a list', () => [load(name)]],
@@ -226,6 +257,7 @@ describe.each([
     ['counts below the features that came', () => ({ ...load(name), numberMatched: 1, numberReturned: 1 })],
     ['a count of returned features that is another one', () => ({ ...load(name), numberReturned: 15 })],
     ['counts that are no numbers', () => ({ ...load(name), numberMatched: 'unknown', numberReturned: 'unknown' })],
+    ['a list that is cut at the 200 features asked for, with no next page', () => ({ ...full(200), numberMatched: 300 })],
     ['a next page', () => ({ ...load(name), links: [{ rel: 'self' }, { rel: 'next' }] })],
     ['over 200 features', () => withFeatures(name, (all) => Array.from({ length: 201 }, () => all[0]))]
   ])('refuses %s', (_name, body) => {
@@ -267,6 +299,10 @@ describe('the join and the choice', () => {
     // North of Zeebrugge along its meridian: 1 km is 1 / 111.195 of a degree.
     expect(nearest(51.348 + 24.95 / 111.195, 3.202, 0)).toBe('ZEEBRUGGE');
     expect(nearest(51.348 + 25.05 / 111.195, 3.202, 0)).toBeUndefined();
+    // East of it on its latitude, 24.863 and 25.211 km. The other stations are nearer there, so it stands alone.
+    const alone = readings.filter((entry) => entry.name === 'ZEEBRUGGE');
+    expect(selectMeasuredReading(alone, 51.348, 3.56, 0, NOW)?.name).toBe('ZEEBRUGGE');
+    expect(selectMeasuredReading(alone, 51.348, 3.565, 0, NOW)).toBeNull();
   });
 
   it('is shown at 60 minutes, and not 1 ms later', () => {
@@ -378,6 +414,36 @@ describe('RmiObservationsService', () => {
       return { status: 200, data: load('readings') };
     });
     await expect(new RmiObservationsService().getReadingsNear()).rejects.toThrow('Belgian station list server error (status 503)');
+  });
+
+  it.each<[string, string, () => Body]>([
+    ['temperatures that are no values', READINGS, () =>
+      withFeatures('readings', (all) => all.map((f) => change(f, { temp_dry_shelter_avg: { bad: true } })))],
+    ['a list with no height', LIST, () => withFeatures('stations', (all) => all.map((f) => change(f, { altitude: 0 })))]
+  ])('%s are not kept: the next call of the same service has its station', async (_name, table, damaged) => {
+    let broken = true;
+    mockGet.mockImplementation(async (_url: string, config: unknown) => {
+      if (broken && tableOf(config) === table) return { status: 200, data: damaged() };
+      return { status: 200, data: load(tableOf(config) === READINGS ? 'readings' : 'stations') };
+    });
+    const service = new RmiObservationsService();
+    await expect(service.getReadingsNear()).rejects.toThrow('returned an unusable response');
+    broken = false;
+    expect((await service.getReadingsNear()).find((entry) => entry.stationId === STABROEK_ID)).toEqual(STABROEK);
+    expect(mockGet.mock.calls.filter(([, config]) => tableOf(config) === table)).toHaveLength(2);
+  });
+
+  it('stations that all have no temperature are an empty answer, and it is kept', async () => {
+    mockGet.mockImplementation(async (_url: string, config: unknown) => ({
+      status: 200,
+      data: tableOf(config) === LIST
+        ? load('stations')
+        : withFeatures('readings', (all) => all.map((f) => change(f, { temp_dry_shelter_avg: null })))
+    }));
+    const service = new RmiObservationsService();
+    expect(await service.getReadingsNear()).toEqual([]);
+    expect(await service.getReadingsNear()).toEqual([]);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('tests the dates when the list arrives, not at each call', async () => {

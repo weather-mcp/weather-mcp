@@ -129,6 +129,15 @@ function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Whether an answer says itself that it is only a part: another page, or a count of another size than what came.
+ * The hub sent neither on 2026-12-28, and an answer without them is taken as whole. The link is never followed.
+ */
+function isPart({ links, numberMatched, numberReturned }: Node, received: number): boolean {
+  if (Array.isArray(links) && links.some((link) => isNode(link) && link.rel === 'next')) return true;
+  return [numberMatched, numberReturned].some((count) => typeof count === 'number' && count !== received);
+}
+
 /** A station number of the country's own service. It goes into a URL and a key, so it is tested before both (G5). */
 export function isHubStationId(country: HubCountry, id: unknown): id is string {
   return typeof id === 'string' && country.stationId.test(id);
@@ -136,12 +145,14 @@ export function isHubStationId(country: HubCountry, id: unknown): id is string {
 
 /**
  * The parser of a country's list: number, name and place, never a reading and no height. It throws a fixed error
- * when the body is no list, or holds too many entries or too few usable stations.
+ * when the body is no list or only a part of one, or holds too many entries or too few usable stations.
  */
 export function hubListParser(country: HubCountry): (body: unknown) => StationInfo[] {
   return (body) => {
     const features = isNode(body) && body.type === 'FeatureCollection' ? body.features : undefined;
-    if (!Array.isArray(features) || features.length > HUB_MAX_STATIONS) throw new Error(hubListUnusable(country));
+    if (!Array.isArray(features) || features.length > HUB_MAX_STATIONS || isPart(body as Node, features.length)) {
+      throw new Error(hubListUnusable(country));
+    }
     const stations: StationInfo[] = [];
     for (const feature of features as unknown[]) {
       if (!isNode(feature) || !isNode(feature.properties) || !isNode(feature.geometry)) continue;
@@ -244,7 +255,7 @@ type Series = Map<number, number | null>;
 
 /**
  * The parser of the answer for one listed station: its newest temperature with what has the same time, or `null`
- * when it gave none. It throws one fixed error when the body is no coverage, a coverage is of another station or
+ * when it gave none. It throws one fixed error when the body is no coverage or only a part, a coverage is of another station or
  * more than 1 km from the listed place, or a list of values is not as long as its list of times.
  */
 export function hubStationParser(country: HubCountry, station: StationInfo): (body: unknown) => HubValues | null {
@@ -254,7 +265,7 @@ export function hubStationParser(country: HubCountry, station: StationInfo): (bo
   return (body) => {
     if (!isNode(body)) return refuse();
     const coverages = body.type === 'CoverageCollection' ? body.coverages : body.type === 'Coverage' ? [body] : undefined;
-    if (!Array.isArray(coverages) || coverages.length === 0) return refuse();
+    if (!Array.isArray(coverages) || coverages.length === 0 || isPart(body, coverages.length)) return refuse();
 
     const ranges: ReadonlyArray<readonly [string | undefined, ValueRange]> = [
       [country.temperature, MEASURED_RANGES.temperature],
