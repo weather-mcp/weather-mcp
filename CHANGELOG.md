@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.136.0] - 2026-12-28
+
 ### Added
 
 - **A measured reading for places in Belgium, the Netherlands and Norway, with no key.** `get_current_conditions` gave model values only there. The default answer now ends with the latest reading of one nearby station of the Royal Meteorological Institute of Belgium (RMI), the Royal Netherlands Meteorological Institute (KNMI) or the Norwegian Meteorological Institute (MET Norway), Svalbard included, with the station's distance, elevation and age. The eleven places that had this already have the same answers as before.
@@ -5453,7 +5455,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.0...HEAD
+[1.136.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.2...v1.136.0
 [1.135.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.1...v1.135.2
 [1.135.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...v1.135.1
 [1.135.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...v1.135.0
