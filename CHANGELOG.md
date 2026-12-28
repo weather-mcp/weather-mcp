@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.136.1] - 2026-12-28
+
 ### Fixed
 
 - **Measured readings in Germany, Slovenia, Czechia, the Netherlands and Norway:** when the temperature of the nearest station is more than 25 °C from the model's, which is most likely a broken sensor, the server now tries the second nearest suitable station. Before, the section was left out.
@@ -5459,7 +5461,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.1...HEAD
+[1.136.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.0...v1.136.1
 [1.136.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.2...v1.136.0
 [1.135.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.1...v1.135.2
 [1.135.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.0...v1.135.1
