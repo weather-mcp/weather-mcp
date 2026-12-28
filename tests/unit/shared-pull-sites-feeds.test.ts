@@ -40,6 +40,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -425,6 +426,20 @@ const SITES: Site[] = [
     body: () => json('lvgmc-observations/stations.json'),
     // The list keeps stations by their dates, and the fixture was recorded at this instant.
     receivedAt: Date.UTC(2026, 11, 28, 0, 38)
+  },
+  {
+    name: 'rmi getRows',
+    message: 'Belgian station readings request timed out',
+    make: () => new RmiObservationsService(),
+    call: s => (s as RmiObservationsService).getRows(),
+    body: () => json('rmi-observations/readings.json')
+  },
+  {
+    name: 'rmi getStations',
+    message: 'Belgian station list request timed out',
+    make: () => new RmiObservationsService(),
+    call: s => (s as RmiObservationsService).getStations(),
+    body: () => json('rmi-observations/stations.json')
   },
   {
     name: 'smhi-current getValues temperature',

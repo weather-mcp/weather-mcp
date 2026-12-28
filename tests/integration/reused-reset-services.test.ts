@@ -15,6 +15,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -183,7 +184,12 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['Latvian station readings', 'the Latvian station readings service', () => fixture('lvgmc-observations/readings.json'),
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
-    baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())]
+    baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())],
+  ['Belgian station readings', 'the Belgian station readings service', () => fixture('rmi-observations/readings.json'),
+    baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
+  // No station of the recorded list has an end date, so it needs no clock of its own.
+  ['Belgian station list', 'the Belgian station readings service', () => fixture('rmi-observations/stations.json'),
+    baseUrl => new RmiObservationsService({ baseUrl }).getStations()]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {
