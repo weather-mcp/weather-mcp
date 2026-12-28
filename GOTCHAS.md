@@ -13105,13 +13105,15 @@ area. NVE deletes old versions of its service without notice.
 
 **Trigger:** adding a section that asks for the same lookup as another section of the same answer (a county, a country, a station list), each with its own failure line in the log.
 
-**Rule:** choose one section to own the warning, and write the choice in the header of the other. Do not rely on `wasLogged` alone: a service marks only the failures that it logged itself.
+**Rule:**
+1. Choose one section to own the warning, and write the choice in the header of the other. Do not rely on `wasLogged` alone: a service marks only the failures that it logged itself.
+2. When the lookup itself writes the line, as `resolveCountryCode` does, share one lazy promise of it for each answer (`CountryLookup`). A shared request under it is not enough: every caller still gets a line of its own, and a caller that comes after a failure sends the request again.
 
 **Why:** `getCountyFips` (`src/services/usdm.ts`) marks a failed request, but it parses the answer outside that catch. An answer that cannot be read therefore reaches both drought lines as an unmarked error, and each would write its own warning.
 
 **Verify:** `npx vitest run tests/unit/current-conditions-drought-outlook.test.ts -t "cannot be read"`.
 
-**Evidence:** 2026-12-27, drought-outlook: plan triage R4, confirmed by a red test. `src/handlers/droughtOutlookLine.ts` writes nothing about a failed county.
+**Evidence:** 2026-12-27, drought-outlook: plan triage R4, confirmed by a red test. `src/handlers/droughtOutlookLine.ts` writes nothing about a failed county. 2026-12-28, river-gauges-czechia: plan review R2, before any code; the German and the Czech river section share one lookup (`tests/unit/river-czech-section.test.ts`, "one lookup for both sections").
 
 **Status:** active.
 
@@ -13313,6 +13315,25 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-28, avalanche-austria: test drive (12,630 places with two or more regions).
 
 **Status:** active. Related: [G407], [G53]. Not lintable.
+
+---
+
+## G413 — A file of measured values can hold a forecast beside them, and a publisher can call a flood normal
+
+**Trigger:** reading CHMI's river files, or another hydrological file with several series.
+
+**Rule:**
+1. Pick a series by its exact name. `H_F` and `Q_F` in CHMI's file are forecasts, so "the newest row" without the name is a value from the future. Never fall back to them when `H` or `Q` is missing.
+2. Do not work out a flood degree from the thresholds, and do not print the publisher's state unless the data give it. At Římov the discharge went from 0.23 m³/s (file, 01:10Z) to 298 m³/s (the publisher's page, 01:20Z), three times the limit of the highest degree, and the page called the station normal.
+3. In a range over the last hour test the age of every value at the clock of the answer, not only that of the newest one.
+
+**Why:** 158 of CHMI's stations are marked for a forecast, up to two days ahead. A degree of our own would have been the highest one at Římov, against the publisher. The diff review found expired values in the range of the hour, and it showed by a mutation that no test would have seen a fallback to the forecast.
+
+**Verify:** remove `H` and `Q` from a recorded file that keeps its forecasts: no read of a forecast, no section. Read one held file again at 6 h and one millisecond later (`npx vitest run tests/unit/chmi-rivers.test.ts`).
+
+**Evidence:** 2026-12-28, river-gauges-czechia: design D4, D5 and D7, diff review B1 and M3.
+
+**Status:** active. Related: [G180], [G410]. Not lintable.
 
 ---
 
