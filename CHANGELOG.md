@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.134.0] - 2026-12-28
+
 ### Added
 
 - **Avalanche danger in Austria, South Tyrol and Trentino.** `get_alerts` and the alerts section of `get_weather_summary` now show the avalanche danger level of the point's own warning service: Tyrol, Carinthia, Salzburg, Styria, Upper Austria and Lower Austria, and South Tyrol and Trentino in Italy. All published levels are shown, the highest first, with their heights and times of day, and with the avalanche problems and the texts on the danger. No key is needed, and no service gets a coordinate.
@@ -5419,7 +5421,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.134.0...HEAD
+[1.134.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...v1.134.0
 [1.133.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...v1.133.1
 [1.133.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...v1.133.0
 [1.132.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...v1.132.1
