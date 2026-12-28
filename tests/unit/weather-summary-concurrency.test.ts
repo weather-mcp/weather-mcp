@@ -1123,6 +1123,32 @@ describe('the real services over a stubbed transport', () => {
         // MET Norway's terms ask for a hold of its list, so the second try makes no request for it
         expect(Object.values(urls).map(count)).toEqual([2, 2, 1, 2, 0, 1]);
       });
+
+      it.each([
+        { name: 'level 5 is read at the second try, after level 1: level 5 is shown', later: '5 Very high', hasWind: false },
+        { name: 'the level is the same at both: the warning is shown with it', later: '1 Low', hasWind: true }
+      ])('the warning is unreadable at the second try, made for the landslides: $name', async ({ later, hasWind }) => {
+        (CacheConfig as { enabled: boolean }).enabled = false;
+        const newer = days.map((row, nth) => (nth === 0 ? { ...row, DangerLevel: later[0], DangerLevelName: later } : row));
+        const text = await shownFor({
+          at: TROMSO,
+          country: 'no',
+          reads: (url, nth) => {
+            if (urls.meteoAlarm(url)) return { data: { warnings: [nth === 1 ? wind : unreadable] } };
+            if (urls.regions(url)) return { data: regions };
+            if (urls.days(url)) return { data: nth === 1 ? days : newer };
+            if (urls.landslides(url)) return nth === 1 ? { status: 403, data: '' } : { data: landslideXml('feed-quiet') };
+            return urls.metNorway(url) ? { data: { features: [], lastChange: new Date(NOW).toISOString() } } : undefined;
+          },
+          beside: [
+            new MetAlertsService(), new AvalancheForecastService(), new LandslideWarningsService(), new LandslideWarningsService({ hazard: 'flood' })
+          ]
+        });
+        expect(count(urls.days)).toBe(2);
+        expect(text).toContain(`${LEVEL}today ${later}`);
+        expect(text.includes('Headline M.A')).toBe(hasWind);
+        expect(text).not.toContain('✅');
+      });
     });
 
     it('the Netherlands: one document of the short list: only the list and that document are asked for again', async () => {

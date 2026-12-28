@@ -262,6 +262,19 @@ describe('which warnings are noted, by source', () => {
       }
     });
 
+    it('the avalanche danger: what each day says, also one with no rating, and nothing of a day that was not read', async () => {
+      // 26 to 28 December: rated, rated, no rating
+      const printedOf = async (rows: unknown[]): Promise<AlertPart['printed']> => partOf(await ask(...BERGEN, norway({
+        avalanche: ok({ state: 'region', region: { id: 3003, name: 'Region', type: 'A' }, days: readDays(rows, 3003, DECEMBER) })
+      })), 'avalanche')?.printed;
+      const rows = recordedNve().nordenskioldLand;
+      const printed = await printedOf(rows);
+      expect(printed?.map(({ id }) => id)).toEqual(DECEMBER);
+      expect(printed?.map(({ words }) => (JSON.parse(words!) as { state: string }).state)).toEqual(['rated', 'rated', 'none']);
+      expect((await printedOf(rows.slice(1)))?.map(({ id }) => id)).toEqual(DECEMBER.slice(1));
+      expect(partOf(await ask(...BERGEN, norway({ avalanche: down })), 'avalanche')?.printed).toBeUndefined();
+    });
+
     it("MET Norway's list: the words of each warning that is printed, and beside MeteoAlarm's list not of one that it has too", async () => {
       const entries = [met('x'), met(undefined), met('y'), { ...met('z'), state: 'ended' }];
       const both = warningList([madeWarning({ identifier: 'x', event: 'Other words' })]);
@@ -522,6 +535,27 @@ describe('which of two answers is shown', () => {
       { name: 'a message with the same title', tries: titled({ title: 'Title' }, { title: 'Title' }), shown: 0 },
       { name: 'a message with no title there', tries: titled({ title: 'Title' }, {}), shown: 0 }
     ])('$name', ({ tries, shown }) => {
+      expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
+    });
+
+    /** The level that a try read for each day; a day that it could not read is left out. */
+    const says = (days: Record<string, string>, ...parts: AlertPart[]): NotedAnswer => answer([
+      { ...level(true), printed: Object.entries(days).map(([id, words]) => ({ id, words })) }, ...parts
+    ]);
+    const wind = list(true, ['A']);
+    const gap = list(false);
+
+    it.each<{ name: string; tries: NotedAnswer[]; shown: number }>([
+      { name: 'the same level in both: the warning is back', tries: [says({ today: '1' }, wind), says({ today: '1' }, gap)], shown: 0 },
+      { name: 'another level was read later: it stays', tries: [says({ today: '1' }, wind), says({ today: '5' }, gap)], shown: 1 },
+      { name: 'a level where there was no rating before: it stays', tries: [says({ today: 'none' }, wind), says({ today: '5' }, gap)], shown: 1 },
+      { name: 'another level on the second day alone: it stays', tries: [says({ today: '1', next: '1' }, wind), says({ today: '1', next: '4' }, gap)], shown: 1 },
+      { name: 'the day with the new level was not read before', tries: [says({ next: '1' }, wind), says({ today: '5', next: '1' }, gap)], shown: 0 },
+      { name: 'the second day, which was read before, was not read later', tries: [says({ today: '1', next: '1' }, wind), says({ today: '1' }, gap)], shown: 0 },
+      { name: 'a try between them that has the warning and no level', tries: [says({ today: '1' }, wind), first(wind), says({ today: '5' }, gap)], shown: 1 },
+      { name: 'an older level does not come back by way of a try with no level', tries: [says({ today: '1' }, list(true, ['A'], ['B'])), first(list(false, ['A'])), says({ today: '5' }, gap)], shown: 1 },
+      { name: 'the newest level is the first one again', tries: [says({ today: '1' }, wind), says({ today: '5' }, gap), says({ today: '1' }, gap)], shown: 0 }
+    ])('the level changes: $name', ({ tries, shown }) => {
       expect(tries.indexOf(withLostWarning(tries[tries.length - 1], tries, NOW))).toBe(shown);
     });
 

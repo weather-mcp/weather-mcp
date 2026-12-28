@@ -57,8 +57,8 @@ export interface AlertPart {
   isLevel?: true;
   /**
    * For a source without `contents`, what the answer prints of it: each warning with its words (that can be fewer than
-   * `shown` has) and its certain end, and each message that it names but could not read, with no words. Read by
-   * `withLostWarning` alone.
+   * `shown` has) and its certain end, and each message that it names but could not read, with no words. For a level, each
+   * day that was read, with what it says, also when that is no rating. Read by `withLostWarning` alone.
    */
   printed?: ReadonlyArray<{ id: string; words?: string; title?: string; endsMs?: number }>;
 }
@@ -303,18 +303,28 @@ function holdsAllPrinted(answer: NotedAnswer, other: NotedAnswer): boolean {
   });
 }
 
+/** Whether `answer` gives, for one day, another level than the newest of the `later` tries that read that day. */
+function hasOlderLevel(answer: NotedAnswer, later: readonly NotedAnswer[]): boolean {
+  const daysOf = ({ note }: NotedAnswer): Array<[day: string, words: string | undefined]> =>
+    (note?.parts ?? []).flatMap(part => (part.isLevel ? part.printed ?? [] : [])).map(({ id, words }) => [id, words]);
+  const newest = new Map(later.flatMap(daysOf));
+  return daysOf(answer).some(([day, words]) => newest.has(day) && newest.get(day) !== words);
+}
+
 /**
  * The answer to show, from all `tries` of one call and the one that `nextChoice` chose. Another try replaces it only when
  * it has every warning of it that has not certainly ended, and every message that it names, in the same words, and one
  * more warning that can still be in force. So a level can be lost here, and never a warning that the chosen one shows.
+ * The answer then says that the level could not be read: an older level never stands for a newer one that differs.
  *
  * Only between two answers that have a part with a level (`isLevel`): everywhere else the chosen one stays.
  */
 export function withLostWarning<T extends NotedAnswer>(chosen: T, tries: readonly T[], nowMs: number): T {
   const hasLevelPart = ({ note }: T): boolean => (note?.parts ?? []).some(part => part.isLevel);
   // From the newest, so that it is the one shown of two that are equally good
-  return tries.reduceRight((best, other) => {
-    if (other === best || !hasLevelPart(best) || !hasLevelPart(other)) {
+  return tries.reduceRight((best, other, index) => {
+    const later = tries.slice(index + 1);
+    if (other === best || !hasLevelPart(best) || !hasLevelPart(other) || hasOlderLevel(other, later)) {
       return best;
     }
     const [warnings, others] = [withoutLevels(best), withoutLevels(other)];

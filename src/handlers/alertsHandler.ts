@@ -1046,6 +1046,7 @@ async function avalanchePart(read: Promise<Settled<AvalancheForecast>> | undefin
     const days = forecast.state === 'region' ? forecast.days : [];
     return {
       shown: days.flatMap(day => (day.state === 'none' || day.state === 'unreadable' ? [] : `avalanche ${day.date}`)),
+      printed: days.flatMap(day => (day.state === 'unreadable' ? [] : { id: day.date, words: JSON.stringify(day) })),
       whole: days.every(day => day.state !== 'unreadable')
     };
   });
