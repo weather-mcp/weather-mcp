@@ -77,7 +77,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('a 2 km lightning request, through the real service', () => {
+// Each test imports the server's modules anew: about 1 s, and over the default 5 s on a busy machine.
+describe('a 2 km lightning request, through the real service', { timeout: 30_000 }, () => {
   it('subscribes to the tiles of 50 km and to none finer, and reports a strike 3 km away', async () => {
     const { client, report } = await arrange();
     await report(COAST, { radius: 2 });
