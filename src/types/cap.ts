@@ -544,4 +544,9 @@ export interface NationalCapResult {
    * edition was read, and always absent for a feed without `languageFeeds`.
    */
   unreadLanguages?: string[];
+  /**
+   * For `get_weather_summary` alone: the warnings in force that an edition of `unreadLanguages` gave to an earlier
+   * read of the same call. Not in `warnings`, nor in any count. Absent when there is none.
+   */
+  earlierRead?: Array<{ language: string; warnings: NationalCapWarning[] }>;
 }

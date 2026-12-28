@@ -1050,6 +1050,15 @@ function statedEditionLanguage(warning: NationalCapWarning, edition: FeedEdition
   return other?.languageName ?? warning.language ?? edition.languageName;
 }
 
+/** Copies of the warnings read from one edition, marked with the language they state and the feed they came from. */
+function copiesOfEdition(warnings: readonly NationalCapWarning[], edition: FeedEdition, editions: readonly FeedEdition[]): NationalCapWarning[] {
+  return warnings.map(warning => ({
+    ...warning,
+    editionLanguage: statedEditionLanguage(warning, edition, editions),
+    sourceEdition: edition.languageName
+  }));
+}
+
 /** Concurrent in-flight document/polygon fetches per refresh, for a feed that sets no fan-out. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
 /**
@@ -1235,7 +1244,7 @@ export class NationalCapService {
    * purpose: the publisher counts every request from this address together.
    */
   private lastRefusal = new Map<string, number>();
-  private inFlight = new Map<string, Promise<NationalCapResult>>();
+  private inFlight = new Map<string, Promise<EditionRead>>();
   /**
    * The state of the refresh in flight per country, so a caller whose tool budget ends before the
    * refresh does can be answered with the view so far (`capBudgetSpent`). Not a promise map.
@@ -1755,32 +1764,39 @@ export class NationalCapService {
    *   from a feed whose envelope failed its quiet check is not an all-clear (`refusesEmptyView`).
    *   For a feed with `languageFeeds`, only when every edition failed, and then with the main feed's
    *   error; an edition that failed beside one that was read is named in `unreadLanguages`.
+   *
+   * `earlierLists` is for a caller that asks more than once in one call (`get_weather_summary`): the last list of each
+   * language edition, filled here. What is still in force of the list of an edition that now failed is in `earlierRead`.
+   * It is no cache: it is read only after the feed was asked and failed, and it saves no request. A feed read in one
+   * language ignores it.
    */
-  async getWarnings(countryCode: string): Promise<NationalCapResult> {
+  async getWarnings(countryCode: string, earlierLists?: EarlierLists): Promise<NationalCapResult> {
     const feed = this.feeds[countryCode];
     if (!feed) {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
     if (!feed.languageFeeds?.length) {
-      return this.readEdition(countryCode, feed);
+      return (await this.readEdition(countryCode, feed)).result;
     }
     const editions = feedEditions(countryCode, feed);
     // All are started in one synchronous run, and joined only when all have settled.
     const outcomes = await Promise.allSettled(
       editions.map(edition => this.readEdition(edition.key, edition.feed))
     );
-    return this.joinEditions(editions, outcomes);
+    const joined = this.joinEditions(editions, outcomes);
+    const earlierRead = earlierLists ? this.earlierWarnings(editions, outcomes, earlierLists) : [];
+    return earlierRead.length > 0 ? { ...joined, earlierRead } : joined;
   }
 
   /**
    * Join the settled reads of a feed's language editions, in edition order. Nothing is filtered here:
    * each edition's lifecycle filter has run over its own messages only, so an `Update` or `Cancel`
    * cannot retire a message of another language. Each warning is a copy, so `editionLanguage` never
-   * reaches a cached record.
+   * reaches a cached record. What an edition gave to an earlier read is not joined here (`earlierWarnings`).
    */
   private joinEditions(
     editions: FeedEdition[],
-    outcomes: PromiseSettledResult<NationalCapResult>[]
+    outcomes: PromiseSettledResult<EditionRead>[]
   ): NationalCapResult {
     const [main] = outcomes;
     if (main.status === 'rejected' && outcomes.every(outcome => outcome.status === 'rejected')) {
@@ -1808,14 +1824,8 @@ export class NationalCapService {
         });
         return;
       }
-      const result = outcome.value;
-      warnings.push(
-        ...result.warnings.map(warning => ({
-          ...warning,
-          editionLanguage: statedEditionLanguage(warning, editions[index], editions),
-          sourceEdition: languageName
-        }))
-      );
+      const { result } = outcome.value;
+      warnings.push(...copiesOfEdition(result.warnings, editions[index], editions));
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;
@@ -1839,6 +1849,31 @@ export class NationalCapService {
       ...(uncertainEndCount > 0 ? { uncertainEndCount } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
+  }
+
+  /**
+   * Keep the list of each edition that was read, and give what is in force now of the kept list of one that was not.
+   * The last read of an edition counts, also when it had fewer warnings than the one before. The kept list is the
+   * unfiltered one, so an end, a `Cancel` or an `Update` inside it is judged at this instant (G6). Each caller fills its
+   * own map after its own wait, never the shared refresh (G43, G195).
+   */
+  private earlierWarnings(
+    editions: FeedEdition[],
+    outcomes: PromiseSettledResult<EditionRead>[],
+    earlierLists: EarlierLists
+  ): NonNullable<NationalCapResult['earlierRead']> {
+    return editions.flatMap((edition, index) => {
+      const outcome = outcomes[index];
+      if (outcome.status === 'fulfilled') {
+        earlierLists.set(edition.key, outcome.value.list);
+        return [];
+      }
+      const list = earlierLists.get(edition.key);
+      const inForce = list ? filterActiveCapWarnings(list.warnings, this.now()) : [];
+      return inForce.length > 0
+        ? [{ language: edition.languageName, warnings: copiesOfEdition(inForce, edition, editions) }]
+        : [];
+    });
   }
 
   /**
@@ -1871,7 +1906,7 @@ export class NationalCapService {
    * or by joining or starting its shared refresh. `countryCode` is the key (`editionKey`), which is
    * the plain country code for a main feed.
    */
-  private async readEdition(countryCode: string, feed: NationalCapFeed): Promise<NationalCapResult> {
+  private async readEdition(countryCode: string, feed: NationalCapFeed): Promise<EditionRead> {
     const listKey = Cache.generateKey('nationalcap', 'list', countryCode);
     if (CacheConfig.enabled) {
       const cached = this.cache.get(listKey) as CachedList | undefined;
@@ -1916,7 +1951,7 @@ export class NationalCapService {
    * disclosed), or, before the index is read, the feed's timed-out error. The same answer the
    * refresh's own deadline gives. Never cached; the warnings are copies the refresh cannot change.
    */
-  private capBudgetSpent(countryCode: string, feed: NationalCapFeed): NationalCapResult {
+  private capBudgetSpent(countryCode: string, feed: NationalCapFeed): EditionRead {
     const progress = this.progress.get(countryCode);
     if (!progress || !progress.indexRead) {
       throw new Error(`${feed.publisher} alert feed request timed out`);
@@ -1939,7 +1974,7 @@ export class NationalCapService {
    * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in `active`, so
    * they never decide the refusal or the caching of an empty view.
    */
-  private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
+  private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): EditionRead {
     const active = filterActiveCapWarnings(cached.warnings, now);
     const unavailableCount = unavailableAt(cached, now, feed);
     if (refusesEmptyView(cached, active, unavailableCount)) {
@@ -2004,7 +2039,7 @@ export class NationalCapService {
         ? { ...warning, polygonUnavailable: true }
         : warning
     );
-    return {
+    const result: NationalCapResult = {
       warnings,
       unavailableCount,
       indexTrimmed: cached.indexTrimmed,
@@ -2017,10 +2052,11 @@ export class NationalCapService {
       ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {}),
       ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
     };
+    return { result, list: cached };
   }
 
   /** One full refresh: index → documents → polygons for the current view. */
-  private async refresh(countryCode: string, feed: NationalCapFeed): Promise<NationalCapResult> {
+  private async refresh(countryCode: string, feed: NationalCapFeed): Promise<EditionRead> {
     const controller = new AbortController();
     let deadlinePassed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -2665,6 +2701,15 @@ interface CachedList {
   /** Only when another request can bring a document that is missing (`askAgainForDocuments`). */
   keptIndex?: KeptIndex;
 }
+
+/** One read of an edition: the view at that instant, and the list it was made from. */
+interface EditionRead {
+  result: NationalCapResult;
+  list: CachedList;
+}
+
+/** The last list of each language edition within one summary, by edition key: made there, filled and read here. */
+export type EarlierLists = Map<string, CachedList>;
 
 /** A parsed linked-polygon document, as cached. */
 interface PolygonCacheEntry {
