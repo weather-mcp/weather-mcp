@@ -66,6 +66,8 @@ export interface LandslideList {
   unread: readonly LandslideMessage[];
   /** Cancelled, green and test messages. Never seen; named, and never counted as a warning. */
   notCounted: readonly LandslideMessage[];
+  /** The numbers that the cancelled and green ones of these name as replaced, so what was sent under them is over. Absent when there is none. */
+  withdrawn?: readonly string[];
   /** The feed had more items than are read. The others are in `unread`. */
   trimmed: boolean;
 }

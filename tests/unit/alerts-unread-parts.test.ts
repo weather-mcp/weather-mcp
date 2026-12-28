@@ -357,6 +357,16 @@ describe('which warnings are noted, by source', () => {
         expect(partOf(await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, ...lists })), 'nve-flood')?.over).toEqual(['n1']);
       });
 
+      it('the numbers that a message of NVE withdraws, but none that its list still has', async () => {
+        const [listed, unread] = [nveWarning(1), nveWarning(2)].map(({ identifier }) => identifier as string);
+        const list = ok({
+          ...NVE_LIST, warnings: [nveWarning(1)], unread: [{ identifier: unread, title: 'Unread' }, { title: 'No number' }],
+          notCounted: [{ identifier: 'n1', title: 'Cancelled' }], withdrawn: ['gone', listed, unread]
+        });
+        const answer = await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, landslides: list, nveFloods: list }));
+        for (const name of ['nve-landslide', 'nve-flood']) expect(partOf(answer, name)?.over).toEqual(['n1', 'gone']);
+      });
+
       it('the first day of the level, also when that day was not read', async () => {
         const days = readDays(recordedNve().nordenskioldLand.slice(1), 3003, DECEMBER);
         const avalanche = ok({ state: 'region', region: { id: 3003, name: 'Region', type: 'A' }, days });
@@ -402,7 +412,18 @@ describe('which warnings are noted, by source', () => {
           name: "both without MeteoAlarm's list: the lost flood warning is back", nth: 0, keeps: 'Slide 1',
           first: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('near', 60.42)), nveFloods: ok({ ...NVE_LIST, warnings: [nveWarning(1)] }) },
           second: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('near', 60.42)), nveFloods: down }
-        }
+        },
+        ...(['landslides', 'nveFloods'] as const).flatMap(source => [
+          { name: `${source}: withdrawn under a new number, with another document unread: the level stays`, nth: 1, keeps: 'Wind A', withdrawn: [String(nveWarning(1).identifier)] },
+          { name: `${source}: a message that is over names no other: the lost warning is back`, nth: 0, keeps: 'Slide 1' }
+        ].map(({ withdrawn, ...row }) => ({
+          ...row,
+          first: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('Wind A')), [source]: ok({ ...NVE_LIST, unread: [{ identifier: 'n2', title: 'Unread' }], warnings: [nveWarning(1)] }) },
+          second: {
+            meteoAlarm: meteoAlarmDown, metAlerts: metList(met('Wind A')),
+            [source]: ok({ ...NVE_LIST, unread: [{ identifier: 'n2', title: 'Unread' }], notCounted: [{ identifier: 'n1', title: 'Cancelled' }], ...(withdrawn && { withdrawn }) })
+          }
+        })))
       ])('$name', async ({ first, second, nth, keeps }) => {
         const shown = await shownOf(first, second);
         expect(shown.text).toContain(keeps);

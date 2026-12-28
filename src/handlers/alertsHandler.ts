@@ -1093,6 +1093,8 @@ const nvePart = (
   besidePart(`nve-${hazard}`, read, list => {
     const current = currentLandslides(list.warnings, Date.now());
     const unreadIds = warningIds(list.unread, ({ identifier }) => identifier);
+    // A number that the list still has is not over, whatever another message says of it.
+    const standing = new Set([...list.warnings, ...list.unread].map(({ identifier }) => identifier));
     return {
       shown: warningIds(current, ({ identifier }) => identifier),
       printed: [
@@ -1101,7 +1103,7 @@ const nvePart = (
         })),
         ...list.unread.map(({ title }, index) => ({ id: unreadIds[index], title: singleLineText(title) }))
       ],
-      over: list.notCounted.flatMap(({ identifier }) => identifier ?? []),
+      over: [...list.notCounted.flatMap(({ identifier }) => identifier ?? []), ...(list.withdrawn ?? []).filter(number => !standing.has(number))],
       missing: list.unread.length > 0 ? 1 : 0
     };
   });

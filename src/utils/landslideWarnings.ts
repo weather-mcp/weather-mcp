@@ -50,6 +50,14 @@ export const LANDSLIDE_MAX_ITEMS = 40;
 /** WMO number of NVE, the time of issue (`yyMMddHHmmss`) and NVE's own number of the warning. */
 const IDENTIFIER = /^2\.49\.0\.[01]\.578\.1\.\d{12}\.\d{1,9}$/;
 
+/**
+ * The numbers in the `references` of a document, each once. NVE writes pairs of number and time and leaves out the sender
+ * that CAP asks for, so a number is known by its form and not by its place. Anything else names nothing.
+ */
+export function nveReferences(references: string | undefined): string[] {
+  return [...new Set((references ?? '').split(/[\s,]+/).filter(part => IDENTIFIER.test(part)))];
+}
+
 const CHANNEL_MEMBERS: ReadonlySet<string> = new Set(['title', 'link', 'description', 'lastBuildDate', 'item']);
 const CHANNEL_TEXTS = ['title', 'description', 'lastBuildDate'];
 

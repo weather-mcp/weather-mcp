@@ -41,7 +41,7 @@ import { readCapStatus } from '../utils/capStatus.js';
 import { capInstantMs } from '../utils/capTime.js';
 import { nveFailureReason, type NveFailureReason } from '../utils/nveFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
-import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, readLandslideFeed, type NveHazard } from '../utils/landslideWarnings.js';
+import { LANDSLIDE_LINK, LANDSLIDE_MAX_ITEMS, landslideDates, nveReferences, readLandslideFeed, type NveHazard } from '../utils/landslideWarnings.js';
 import { drawsMore, parseAwarenessColour, readOutline, selectEnglishInfo } from './meteoalarm.js';
 
 const NVE_ORIGIN = 'https://api01.nve.no';
@@ -78,13 +78,19 @@ export interface LandslideWarningsServiceConfig {
 /** What a document says: a warning, or a message that is cancelled, green or a test. */
 export type LandslideDocument = LandslideWarning | 'notCounted';
 
+/** A document as it is held, with the older numbers that it withdraws. */
+interface HeldDocument {
+  document: LandslideDocument;
+  withdrawn: readonly string[];
+}
+
 export class LandslideWarningsService {
   private feedClient: AxiosInstance;
   private documentClient: AxiosInstance;
   private base: string;
   private readonly hazard: NveHazard;
   private feedCache: Cache<LandslideFeed>;
-  private documentCache: Cache<LandslideDocument>;
+  private documentCache: Cache<HeldDocument>;
   private inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: LandslideWarningsServiceConfig = {}) {
@@ -133,7 +139,7 @@ export class LandslideWarningsService {
       while (wanted.length > 0 && !isOver()) {
         const [{ item, index }] = wanted.splice(0, 1);
         // The service has logged the failure; here it is only one more message that nobody read.
-        const result = await this.getDocument(item).catch(() => undefined);
+        const result = await this.readDocument(item).catch(() => undefined);
         if (!isOver()) {
           results[index] = result;
         }
@@ -147,20 +153,28 @@ export class LandslideWarningsService {
     const warnings: LandslideWarning[] = [];
     const notCounted: LandslideMessage[] = [];
     const unread: LandslideMessage[] = [];
+    const withdrawn = new Set<string>();
     items.forEach((item, index) => {
       const result = results[index];
       if (result === undefined) {
         unread.push(item);
-      } else if (result === 'notCounted') {
+      } else if (result.document === 'notCounted') {
         notCounted.push(item);
+        result.withdrawn.forEach(number => withdrawn.add(number));
       } else {
-        warnings.push(result);
+        warnings.push(result.document);
       }
     });
     if (unread.length > 0) {
       logger.warn(`NVE ${this.hazard} warnings could not be read`, { service: 'NVE', count: unread.length, total: items.length });
     }
-    return { warnings, unread: [...unread, ...overLimit], notCounted, trimmed: overLimit.length > 0 };
+    return {
+      warnings,
+      unread: [...unread, ...overLimit],
+      notCounted,
+      ...(withdrawn.size > 0 ? { withdrawn: [...withdrawn] } : {}),
+      trimmed: overLimit.length > 0
+    };
   }
 
   /** The items of the feed for these dates. One request. */
@@ -181,6 +195,10 @@ export class LandslideWarningsService {
 
   /** One warning by its number, which `readLandslideFeed` has checked. One request. Rejects when it cannot be read. */
   async getDocument(item: LandslideFeedItem & { identifier: string }): Promise<LandslideDocument> {
+    return (await this.readDocument(item)).document;
+  }
+
+  private async readDocument(item: LandslideFeedItem & { identifier: string }): Promise<HeldDocument> {
     const held = this.heldDocument(item.identifier);
     if (held) {
       return held;
@@ -194,7 +212,7 @@ export class LandslideWarningsService {
     );
   }
 
-  private heldDocument(identifier: string): LandslideDocument | undefined {
+  private heldDocument(identifier: string): HeldDocument | undefined {
     return CacheConfig.enabled ? this.documentCache.get(this.documentKey(identifier)) : undefined;
   }
 
@@ -227,22 +245,24 @@ export class LandslideWarningsService {
     return feed;
   }
 
-  private async pullDocument(cacheKey: string, item: LandslideFeedItem & { identifier: string }): Promise<LandslideDocument> {
+  private async pullDocument(cacheKey: string, item: LandslideFeedItem & { identifier: string }): Promise<HeldDocument> {
     let response;
     try {
       response = await this.documentClient.get<unknown>(`${this.base}/Cap/Id/${item.identifier}`);
     } catch (error) {
       this.failRequest(error);
     }
-    const document = readLandslideDocument(response.data, item);
+    const withdrawn: string[] = [];
+    const document = readLandslideDocument(response.data, item, withdrawn);
     if (document === 'unread') {
       this.failBody(response.status);
     }
+    const read = { document, withdrawn };
     if (CacheConfig.enabled) {
       // A changed warning gets a new number. Whether it has ended is never held (G6).
-      this.documentCache.set(cacheKey, document, CacheConfig.ttl.capDocument);
+      this.documentCache.set(cacheKey, read, CacheConfig.ttl.capDocument);
     }
-    return document;
+    return read;
   }
 
   /** An answer came and is not what was asked for. */
@@ -330,12 +350,16 @@ const areaText = ({ area = [] }: CapAlertInfo): string | undefined =>
  * as ended or as green, and may apply to every point. A document that has not both an English block and one that names
  * another language has lost a language without a trace: that text can end later, so the end is then unknown too. The level and the outline
  * stay as they are, because every recorded document has equal ones in both languages, and an outline that counts as
- * unknown would put each such warning at every point in Norway. What `references` names is not read: the feed has only
- * the latest version of a warning.
+ * unknown would put each such warning at every point in Norway.
+ *
+ * The feed has only the latest version of a warning, so a warning has no use for its `references`. Those of a real
+ * cancellation or an all-green message go into `withdrawn`: what was sent under these numbers is over. Those of a test or of
+ * a live warning never do.
  */
 export function readLandslideDocument(
   xml: unknown,
-  { identifier, title }: LandslideFeedItem & { identifier: string }
+  { identifier, title }: LandslideFeedItem & { identifier: string },
+  withdrawn: string[] = []
 ): LandslideDocument | 'unread' {
   if (typeof xml !== 'string') {
     return 'unread';
@@ -356,6 +380,9 @@ export function readLandslideDocument(
   const isEmpty = info === undefined || !hasContent(info);
   // The marking counts without a text too: CAP lets a cancellation stand alone, but then it must name what it cancels.
   if (status === 'not-actual' || (document.msgType === 'Cancel' && (!isEmpty || parseReferences(document.references).length > 0))) {
+    if (status === 'actual') {
+      withdrawn.push(...nveReferences(document.references));
+    }
     return 'notCounted';
   }
   if (isEmpty) {
@@ -365,6 +392,7 @@ export function readLandslideDocument(
   const colours = [...blocks.map(colourOf), ...Array<undefined>(damaged)];
   // After the question whether there is a text, because every level of no text is green.
   if (colours.every(colour => colour === 'green')) {
+    withdrawn.push(...nveReferences(document.references));
     return 'notCounted';
   }
 
