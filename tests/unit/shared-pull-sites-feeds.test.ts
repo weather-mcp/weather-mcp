@@ -37,6 +37,7 @@ import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -387,6 +388,22 @@ const SITES: Site[] = [
     make: () => new ChmiObservationsService(),
     call: s => (s as ChmiObservationsService).getValues('0-20000-0-11520'),
     body: () => json('chmi-observations/libus-20261227.json')
+  },
+  {
+    name: 'lvgmc getRows',
+    message: 'Latvian station readings request timed out',
+    make: () => new LvgmcObservationsService(),
+    call: s => (s as LvgmcObservationsService).getRows(),
+    body: () => json('lvgmc-observations/readings.json')
+  },
+  {
+    name: 'lvgmc getStations',
+    message: 'Latvian station list request timed out',
+    make: () => new LvgmcObservationsService(),
+    call: s => (s as LvgmcObservationsService).getStations(),
+    body: () => json('lvgmc-observations/stations.json'),
+    // The list keeps stations by their dates, and the fixture was recorded at this instant.
+    receivedAt: Date.UTC(2026, 11, 28, 0, 38)
   },
   {
     name: 'smhi-current getValues temperature',

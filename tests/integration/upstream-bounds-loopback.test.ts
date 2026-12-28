@@ -37,6 +37,7 @@ import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -575,7 +576,9 @@ describe('upstream response bounds on the real transport', () => {
     ['Slovenian station readings', 131_072, baseUrl => new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)],
     ['Czech station list', 1_048_576, baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],
     ['Czech station quantities', 4_194_304, baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
-    ['Czech station readings', 2_097_152, baseUrl => new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')]
+    ['Czech station readings', 2_097_152, baseUrl => new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')],
+    ['Latvian station readings', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
+    ['Latvian station list', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()]
   ];
 
   it.each(STATION_READS)('(measured stations) %s: a body one byte over the cap of %i is refused, once', async (label, cap, read) => {

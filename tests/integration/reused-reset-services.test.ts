@@ -13,6 +13,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
+import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -162,7 +163,11 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
   ['Czech station quantities', 'the Czech station readings service', () => fixture('chmi-observations/quantities.json'),
     baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
   ['Czech station readings', 'the Czech station readings service', () => fixture('chmi-observations/libus-20261227.json'),
-    async baseUrl => [await new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')]]
+    async baseUrl => [await new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')]],
+  ['Latvian station readings', 'the Latvian station readings service', () => fixture('lvgmc-observations/readings.json'),
+    baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
+  ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
+    baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()]
 ];
 
 describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, read) => {

@@ -511,6 +511,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   // The flood warnings, which the same class reads from another path, have no definition.
   { file: 'landslideWarnings.ts', state: 'partial' },
   { file: 'locationStore.ts', state: 'no-upstream' },
+  { file: 'lvgmcObservations.ts', state: 'none' },
   { file: 'metAlerts.ts', state: 'none' },
   { file: 'metMalaysia.ts', state: 'none' },
   { file: 'meteoalarm.ts', state: 'none' },
