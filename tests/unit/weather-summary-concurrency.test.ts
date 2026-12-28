@@ -74,6 +74,9 @@ import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { LocationStore } from '../../src/services/locationStore.js';
+import { AvalancheForecastService } from '../../src/services/avalancheForecast.js';
+import { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
+import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { MetnoService } from '../../src/services/metno.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
@@ -87,6 +90,8 @@ import { logger } from '../../src/utils/logger.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
 import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
+import { TROMSO, recordedNve } from '../helpers/avalancheFixture.js';
+import { landslideXml } from '../helpers/landslideFixture.js';
 import { DAVOS, recordedSlf } from '../helpers/slfFixture.js';
 import { bulletinAt, readBulletin } from '../../src/utils/slfBulletin.js';
 
@@ -369,6 +374,22 @@ describe('when the alerts are asked again', () => {
     ])('$name', async ({ slow, note, asked }) => {
       expect((await run(DEFAULT, slow, () => ({ note }))).asked).toEqual(asked);
     });
+  });
+
+  it('a warning that only the middle one of three tries has goes before an avalanche level (NVE)', async () => {
+    const noted = (read: boolean, shown: string[]): AlertNote => ({
+      parts: [
+        { name: 'source', missing: 0, whole: false, shown, contents: shown.map(text => ({ text, areas: [] })) },
+        { name: 'avalanche', missing: read ? 0 : 1, whole: read, shown: read ? ['avalanche'] : [], isLevel: true }
+      ]
+    });
+    const { asked, text } = await run(DEFAULT, { current: 30_000, forecast: 30_000 }, (_, nth) => [
+      { text: 'NOTHING', note: noted(false, []) },
+      { text: 'WARNING A', note: noted(false, ['A']) },
+      { text: 'LEVEL', note: noted(true, []) }
+    ][nth - 1]);
+    expect(asked).toEqual([0, 30_000, 47_000]);
+    expect(text.match(/NOTHING|WARNING A|LEVEL/g)).toEqual(['WARNING A']);
   });
 
   it('a whole answer, or no section before them: asked once', async () => {
@@ -1055,6 +1076,52 @@ describe('the real services over a stubbed transport', () => {
         expect(text).toContain(UNREAD);
         expect(text).not.toContain(LEVEL);
         expect(text).not.toContain('✅');
+      });
+    });
+
+    describe('Tromsø, where NVE refuses the avalanche regions once', () => {
+      const LEVEL = '**Avalanche danger (NVE), Tromsø:** ';
+      const UNREAD = "NVE's avalanche forecast could not be read";
+      const { regions, tromso } = recordedNve();
+      // The recorded days, moved to the clock of these tests
+      const days = tromso.map((row, nth) => ({ ...row, ValidFrom: `2026-12-0${2 + nth}T00:00:00`, ValidTo: `2026-12-0${2 + nth}T23:59:59` }));
+      const { alert } = FEED.warnings[0];
+      const wind = { alert: { ...alert, identifier: 'M.A', info: [{ ...alert.info[0], event: 'Wind', headline: 'Headline M.A' }] } };
+      const unreadable = { uuid: 'x' };
+      const urls = {
+        meteoAlarm: (url: string) => url.endsWith('/feeds-norway'),
+        regions: (url: string) => url.endsWith('/Region/0'),
+        days: (url: string) => url.includes('/avalanche/') && !url.endsWith('/Region/0'),
+        landslides: (url: string) => url.includes('/landslide/'),
+        floods: (url: string) => url.includes('/flood/'),
+        metNorway: (url: string) => url.includes('/metalerts/')
+      };
+
+      it.each([
+        { name: 'the warning is unreadable at the second try: it stays, and the level is not shown', second: [unreadable], hasLevel: false },
+        { name: 'both tries have the warning: it is shown with the level', second: [wind, unreadable], hasLevel: true }
+      ])('$name', async ({ second, hasLevel }) => {
+        (CacheConfig as { enabled: boolean }).enabled = false;
+        const text = await shownFor({
+          at: TROMSO,
+          country: 'no',
+          reads: (url, nth) => {
+            if (urls.meteoAlarm(url)) return { data: { warnings: nth === 1 ? [wind] : second } };
+            if (urls.regions(url)) return nth === 1 ? { status: 403, data: '' } : { data: regions };
+            if (urls.days(url)) return { data: days };
+            if (urls.landslides(url)) return { data: landslideXml('feed-quiet') };
+            return urls.metNorway(url) ? { data: { features: [], lastChange: new Date(NOW).toISOString() } } : undefined;
+          },
+          beside: [
+            new MetAlertsService(), new AvalancheForecastService(), new LandslideWarningsService(), new LandslideWarningsService({ hazard: 'flood' })
+          ]
+        });
+        expect(text).toContain('Headline M.A');
+        expect(text.includes(LEVEL)).toBe(hasLevel);
+        expect(text.includes(UNREAD)).toBe(!hasLevel);
+        expect(text).not.toContain('✅');
+        // MET Norway's terms ask for a hold of its list, so the second try makes no request for it
+        expect(Object.values(urls).map(count)).toEqual([2, 2, 1, 2, 0, 1]);
       });
     });
 

@@ -7,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheConfig } from '../../src/config/cache.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmRequestError } from '../../src/services/meteoalarm.js';
+import { readDays } from '../../src/utils/avalancheForecast.js';
 import { logger } from '../../src/utils/logger.js';
 import {
   alertNoteOf, keepsEarlier, lacksSomething, missingOf, nextChoice, withAlertNote, withLostWarning, withoutAdditions, type AlertPart, type NotedAnswer
 } from '../../src/utils/unreadParts.js';
+import { DECEMBER, recordedNve } from '../helpers/avalancheFixture.js';
 import { madeWarning, warningList } from '../helpers/meteoAlarmAnswer.js';
 import { DOCUMENT_FOLDER, INDEX_PATH, SAVED_AT, documentFolder, exchange, madeReplies, shortList } from '../helpers/meteoAlarmShortList.js';
 
@@ -232,6 +234,113 @@ describe('which warnings are noted, by source', () => {
       const areas = (senderName: string, ...areaDesc: string[]) => ({ ...wind, senderName, areaDesc });
       const split = await bahrain({ warnings: [areas('A', 'North'), areas('B', 'South')], unreadLanguages: ['Arabic'], ...gaps });
       expect(shown(await bahrain({ warnings: [areas('A', 'North', 'South'), ended], ...gaps }), split)).not.toBe(split);
+    });
+  });
+
+  describe('Norway: a level, and what is printed of the lists without contents', () => {
+    const level = ok({
+      state: 'region', region: { id: 3003, name: 'Region', type: 'A' }, days: readDays(recordedNve().nordenskioldLand, 3003, DECEMBER)
+    });
+    const metList = (...entries: object[]) => async (): Promise<unknown> => ({ entries, trimmed: false, updated: new Date().toISOString() });
+    /** A warning of MET Norway drawn from `south` to 61° N. The point is at 60.39° N. */
+    const met = (id: string | undefined, south = 60): Record<string, unknown> => ({
+      ...NORWAY_WARNING, id, title: `Title ${id}`, instruction: `Do ${id}`,
+      rings: [[[south, 5], [south, 6], [61, 6], [61, 5], [south, 5]]]
+    });
+    const nveWarning = (number: number, allExpires: Array<string | undefined> = [undefined]): Record<string, unknown> => ({
+      identifier: `2.49.0.1.578.1.261202102018.${number}`, colour: 'orange', headline: `Slide ${number}`, allExpires,
+      norwegianOnly: false, rings: [], outlineComplete: false
+    });
+    const wind = madeWarning({ identifier: 'A', event: 'Wind A' });
+    const unreadable = { unreadableCount: 1 };
+    const meteoAlarmDown = async (): Promise<never> => { throw new MeteoAlarmRequestError('down', true); };
+
+    it('the avalanche danger alone is a level, read and failed', async () => {
+      for (const avalanche of [level, down]) {
+        const { parts } = alertNoteOf(await ask(...BERGEN, norway({ avalanche })))!;
+        expect(parts.filter(part => part.isLevel).map(({ name }) => name)).toEqual(['avalanche']);
+      }
+    });
+
+    it("MET Norway's list: the words of each warning that is printed, and beside MeteoAlarm's list not of one that it has too", async () => {
+      const entries = [met('x'), met(undefined), met('y'), { ...met('z'), state: 'ended' }];
+      const both = warningList([madeWarning({ identifier: 'x', event: 'Other words' })]);
+      const beside = partOf(await ask(...BERGEN, norway({ meteoAlarm: ok(both), metAlerts: metList(...entries) })), 'metalerts');
+      const alone = partOf(await ask(...BERGEN, norway({ meteoAlarm: meteoAlarmDown, metAlerts: metList(...entries) })), 'metalerts');
+      const idless = JSON.stringify(entries[1]);
+      expect(beside?.shown).toEqual(['x', idless, 'y']);
+      expect(beside?.printed?.map(({ id }) => id)).toEqual([idless, 'y']);
+      expect(alone?.printed?.map(({ id }) => id)).toEqual(['x', idless, 'y']);
+      expect(alone?.printed?.[0].words).toContain('Do x');
+    });
+
+    it.each(['landslide', 'flood'])('NVE, %s: the words and the certain end of a warning, and the title of a message that was not read', async hazard => {
+      const ends = ['2099-01-01T00:00:00Z', '2099-01-02T00:00:00Z'];
+      const list = ok({
+        ...NVE_LIST,
+        warnings: [nveWarning(1, ends), nveWarning(2, [ends[0], undefined]), nveWarning(3, []), nveWarning(4, ['2020-01-01T00:00:00Z'])],
+        unread: [{ identifier: '5', title: ' Title  5 ' }, { identifier: '6', title: ' ' }, { title: 'No number' }]
+      });
+      const reads = norway(hazard === 'flood' ? { meteoAlarm: meteoAlarmDown, nveFloods: list } : { landslides: list });
+      const part = partOf(await ask(...BERGEN, reads), `nve-${hazard}`);
+      const ids = [1, 2, 3].map(number => nveWarning(number).identifier);
+      expect(part?.shown).toEqual(ids);
+      expect(part?.printed).toEqual([
+        { id: ids[0], words: expect.stringContaining('Slide 1') as string, endsMs: Date.UTC(2099, 0, 2) },
+        { id: ids[1], words: expect.stringContaining('Slide 2') as string },
+        { id: ids[2], words: expect.stringContaining('Slide 3') as string },
+        { id: '5', title: 'Title 5' },
+        { id: '6' },
+        { id: JSON.stringify({ title: 'No number' }), title: 'No number' }
+      ]);
+    });
+
+    describe('two tries, the avalanche danger read at the second one only', () => {
+      /** The text of the shown try, and which one it is. */
+      const shownOf = async (first: Reads, second: Reads): Promise<{ nth: number; text: string }> => {
+        const tries = await Promise.all([{ ...first, avalanche: down }, { ...second, avalanche: level }].map(async reads => {
+          const result = await ask(...BERGEN, norway(reads));
+          return { note: alertNoteOf(result), lookupFailed: false, text: result.content[0].text };
+        }));
+        const released = nextChoice({ asBefore: tries[0], shown: tries[0], isFinal: false }, tries[1], Date.now()).shown;
+        expect(released).toBe(tries[1]);
+        const shown = withLostWarning(released, tries, Date.now());
+        return { nth: tries.indexOf(shown), text: shown.text };
+      };
+
+      it.each<{ name: string; first: Reads; second: Reads; nth: number; keeps: string }>([
+        {
+          name: "MET Norway's warning is in neither list of MeteoAlarm: the lost warning is back", nth: 0, keeps: 'Wind A',
+          first: { meteoAlarm: ok(warningList([wind])), metAlerts: metList(met('x')) },
+          second: { meteoAlarm: ok(warningList([], unreadable)), metAlerts: metList(met('x')) }
+        },
+        {
+          name: "the first try has MET Norway's warning in the words of MeteoAlarm", nth: 1, keeps: 'Do x',
+          first: { meteoAlarm: ok(warningList([madeWarning({ identifier: 'x', event: 'Other words' }), wind])), metAlerts: metList(met('x')) },
+          second: { meteoAlarm: ok(warningList([], unreadable)), metAlerts: metList(met('x')) }
+        },
+        {
+          name: "beside MeteoAlarm's list a warning away from the point is only counted", nth: 1, keeps: 'Title far',
+          first: { meteoAlarm: ok(warningList([wind])), metAlerts: metList(met('far', 60.6)) },
+          second: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('far', 60.6)) }
+        },
+        {
+          name: "without MeteoAlarm's list a warning beside the point is one line", nth: 1, keeps: 'Do near',
+          first: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('near', 60.42)), nveFloods: ok({ ...NVE_LIST, warnings: [nveWarning(1)] }) },
+          second: { meteoAlarm: ok(warningList([], unreadable)), metAlerts: metList(met('near', 60.42)) }
+        },
+        {
+          name: "both without MeteoAlarm's list: the lost flood warning is back", nth: 0, keeps: 'Slide 1',
+          first: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('near', 60.42)), nveFloods: ok({ ...NVE_LIST, warnings: [nveWarning(1)] }) },
+          second: { meteoAlarm: meteoAlarmDown, metAlerts: metList(met('near', 60.42)), nveFloods: down }
+        }
+      ])('$name', async ({ first, second, nth, keeps }) => {
+        const shown = await shownOf(first, second);
+        expect(shown.text).toContain(keeps);
+        expect(shown.nth).toBe(nth);
+        expect(shown.text.includes("NVE's avalanche forecast could not be read")).toBe(nth === 0);
+        expect(shown.text).not.toContain('✅');
+      });
     });
   });
 

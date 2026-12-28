@@ -178,7 +178,7 @@ import { SlfBulletinError, type SlfBulletinService } from '../services/slfBullet
 import type { SlfAnswer } from '../utils/slfBulletin.js';
 import { slfParts } from './slfSection.js';
 import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
-import type { LandslideList } from '../types/landslide.js';
+import type { LandslideList, LandslideWarning } from '../types/landslide.js';
 import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js';
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
@@ -932,6 +932,7 @@ interface PartView {
   missing?: number;
   refused?: number;
   whole?: boolean;
+  printed?: AlertPart['printed'];
 }
 
 /**
@@ -953,8 +954,8 @@ const contentsOf = <T extends { identifier: string; sender?: string; sent?: stri
 /** A source that failed, or was not read for another reason. */
 const unreadPart = (name: string): AlertPart => ({ name, missing: 1, whole: false, shown: [] });
 
-const readPart = (name: string, { shown, contents, asStated, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
-  name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(refused > 0 && { refused })
+const readPart = (name: string, { shown, contents, asStated, printed, missing = 0, refused = 0, whole = missing + refused === 0 }: PartView): AlertPart => ({
+  name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(printed && { printed }), ...(refused > 0 && { refused })
 });
 
 /**
@@ -1015,19 +1016,41 @@ const floodPart = (read: Promise<Settled<EaFloodList>> | undefined): Promise<Bes
     whole: list.unreadable === 0
   }));
 
-const metAlertsPartView = (list: MetAlertsList): PartView => ({
-  shown: warningIds(list.entries.filter(({ state }) => state === 'inForce'), ({ id }) => id),
-  whole: !list.trimmed
-});
+/**
+ * MET Norway's warnings in force. Beside MeteoAlarm's list (`listed`) only those that it does not have: by the identifier
+ * alone, and one without an identifier always stays.
+ */
+function metAlertsInForce(list: MetAlertsList, listed: readonly MeteoAlarmWarning[] = []): MetAlertsEntry[] {
+  const known = new Set(listed.map(({ identifier }) => identifier));
+  return list.entries.filter(({ id, state }) => state === 'inForce' && (id === undefined || !known.has(id)));
+}
 
-const avalanchePart = (read: Promise<Settled<AvalancheForecast>> | undefined): Promise<BesidePart | undefined> =>
-  besidePart('avalanche', read, forecast => {
+/**
+ * `listed`: MeteoAlarm's warnings, in the answer that has them. That answer prints a warning in another form than one made
+ * without them (a block or a line, a line or only a count), so its words never stand for those of the other.
+ */
+function metAlertsPartView(list: MetAlertsList, listed?: readonly MeteoAlarmWarning[]): PartView {
+  const idsOf = (entries: readonly MetAlertsEntry[]): string[] => warningIds(entries, ({ id }) => id);
+  const printed = metAlertsInForce(list, listed);
+  const ids = idsOf(printed);
+  return {
+    shown: idsOf(metAlertsInForce(list)),
+    printed: printed.map((entry, index) => ({ id: ids[index], words: JSON.stringify([listed !== undefined, entry]) })),
+    whole: !list.trimmed
+  };
+}
+
+/** NVE's avalanche danger: a level and not a warning, also when it could not be read. */
+async function avalanchePart(read: Promise<Settled<AvalancheForecast>> | undefined): Promise<BesidePart | undefined> {
+  const beside = await besidePart('avalanche', read, forecast => {
     const days = forecast.state === 'region' ? forecast.days : [];
     return {
       shown: days.flatMap(day => (day.state === 'none' || day.state === 'unreadable' ? [] : `avalanche ${day.date}`)),
       whole: days.every(day => day.state !== 'unreadable')
     };
   });
+  return beside && { ...beside, part: { ...beside.part, isLevel: true } };
+}
 
 /**
  * SLF's avalanche danger. An answer that cannot be known for the place is a failed read. An addition: a level that only
@@ -1040,15 +1063,29 @@ async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<B
   return beside && { ...beside, part: { ...beside.part, isAddition: true } };
 }
 
+/** When a warning of NVE ends in every language; undefined when one of those ends is not certain. */
+function nveEndMs({ allExpires }: LandslideWarning): number | undefined {
+  const ends = allExpires.map(capInstantMs).filter(end => end !== undefined);
+  return ends.length > 0 && ends.length === allExpires.length ? Math.max(...ends) : undefined;
+}
+
 /** NVE's landslide or flood warnings. A message that could not be read is one more to ask for. */
 const nvePart = (
   hazard: NveHazard,
   read: Promise<Settled<LandslideList>> | undefined
 ): Promise<BesidePart | undefined> =>
-  besidePart(`nve-${hazard}`, read, list => ({
-    shown: warningIds(currentLandslides(list.warnings, Date.now()), ({ identifier }) => identifier),
-    missing: list.unread.length > 0 ? 1 : 0
-  }));
+  besidePart(`nve-${hazard}`, read, list => {
+    const current = currentLandslides(list.warnings, Date.now());
+    const unreadIds = warningIds(list.unread, ({ identifier }) => identifier);
+    return {
+      shown: warningIds(current, ({ identifier }) => identifier),
+      printed: [
+        ...current.map(warning => ({ id: warning.identifier, words: JSON.stringify(warning), endsMs: nveEndMs(warning) })),
+        ...list.unread.map(({ title }, index) => ({ id: unreadIds[index], title: singleLineText(title) }))
+      ],
+      missing: list.unread.length > 0 ? 1 : 0
+    };
+  });
 
 /** The Environment Canada marine read, started through `settle` before any main read is awaited. */
 type PendingMarine = Promise<Settled<GeoMetMarineFeature[]>>;
@@ -1416,11 +1453,8 @@ function metNorwayParts(
   }
 
   const list = outcome.value;
-  const known = new Set(listed.map(({ identifier }) => identifier));
-  // `filter` makes a new array, so the sort never touches the list that is held for the next call.
-  const missing = list.entries
-    .filter(({ id, state }) => state === 'inForce' && (id === undefined || !known.has(id)))
-    .sort(compareByColourThenSeverity);
+  // A new array, so the sort never touches the list that is held for the next call.
+  const missing = metAlertsInForce(list, listed).sort(compareByColourThenSeverity);
   const forPoint: MetAlertsEntry[] = [];
   const uncertain: MetAlertsEntry[] = [];
   const elsewhere: MetAlertsEntry[] = [];
@@ -1731,7 +1765,7 @@ async function handleMeteoAlarmAlerts(
             renderNveOnly(resolved, countryName, active_only, nve, reason),
             [unreadPart('meteoalarm')],
             [
-              besidePart('metalerts', metNorway, metAlertsPartView), avalanchePart(pendingAvalanche),
+              besidePart('metalerts', metNorway, list => metAlertsPartView(list)), avalanchePart(pendingAvalanche),
               nvePart('landslide', pendingLandslides), nvePart('flood', pendingNveFloods)
             ],
             startedAt
@@ -2015,7 +2049,7 @@ async function handleMeteoAlarmAlerts(
       ...(floodService ? [readPart('nve-flood', { shown: [], whole: allRead })] : [])
     ],
     [
-      floodPart(floods), besidePart('metalerts', metNorway, metAlertsPartView),
+      floodPart(floods), besidePart('metalerts', metNorway, list => metAlertsPartView(list, listed)),
       avalanchePart(pendingAvalanche), nvePart('landslide', pendingLandslides), slfPart(pendingSlf)
     ],
     startedAt

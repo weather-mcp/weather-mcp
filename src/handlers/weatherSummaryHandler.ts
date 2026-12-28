@@ -48,8 +48,8 @@ import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import {
-  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, withoutAdditions, type AlertNote,
-  type AlertsChoice
+  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, withLostWarning, withoutAdditions,
+  type AlertNote, type AlertsChoice
 } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
@@ -264,6 +264,9 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * SLF's bulletin alone (an addition, `unreadParts.ts`) is a reason to ask again too, but not a reason to let a
  * warning go: that try is shown only when it has every warning of the answer before it.
  *
+ * In Norway NVE's avalanche level can be left out for a warning that only another try has (`withLostWarning`). That
+ * step comes after the last try and moves none.
+ *
  * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
  * or when less than `MIN_RETRY_ATTEMPT_MS` of the budget is left.
  */
@@ -280,6 +283,7 @@ async function askAlertsAgainAfter(
   );
 
   let last = await ask();
+  const tries = [last];
   let choice: AlertsChoice<AlertsTry> = { asBefore: last, shown: last, isFinal: !wouldAskAgain(last, lacksSomething) };
   const askAgainAt = async (atMs: number): Promise<void> => {
     const waitMs = atMs - elapsed();
@@ -299,6 +303,7 @@ async function askAlertsAgainAfter(
       last.note?.prepareAgain?.();
     }
     last = await ask();
+    tries.push(last);
     choice = nextChoice(choice, last, Date.now());
   };
 
@@ -320,10 +325,11 @@ async function askAlertsAgainAfter(
     }
   }
 
-  if ('error' in choice.shown) {
-    throw choice.shown.error;
+  const shown = withLostWarning(choice.shown, tries, Date.now());
+  if ('error' in shown) {
+    throw shown.error;
   }
-  return choice.shown.result;
+  return shown.result;
 }
 
 export async function handleGetWeatherSummary(
