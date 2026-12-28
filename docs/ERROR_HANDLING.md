@@ -152,6 +152,16 @@ With no warning in force in the feeds that were read, the answer then says:
 Checked against TCI Emergency Alerts service's public CAP feeds in English and Spanish. The Haitian Creole edition was not read, so this is not a full all-clear.
 ```
 
+A summary can ask for the alerts more than once (see below). When a feed was read at one try and fails at a later one, its
+warnings that are still in force stand at the end of the answer, under **Read shortly before, from the Arabic edition**. The line is then:
+
+```
+⚠️ The Arabic edition of the Bahrain Meteorological Directorate feed could not be read again. 1 warning message from a read of it shortly before stands at the end: it can have been withdrawn since, and another one can be missing — this is not an all-clear.
+```
+
+With no other warning in force, the headline is `⚠️ 1 active warning message from a read shortly before`. One warning can stand there twice, once in each
+language. `get_alerts` alone never has this block.
+
 The next call tries the missing feed again. Only when every feed of the country fails is the call an error,
 with the message for the main feed (French in Cameroon, English in the other five), for example
 `TCI Emergency Alerts service alert feed returned status 404`.
@@ -201,7 +211,8 @@ the warnings of a second agency for the same place; a failed lookup of the count
 part is a document of a warning list that could not be reached, or that a Dutch list left unread because its time was over: only the
 documents that are missing are asked for again, and for the Netherlands the short list too. A document that was refused or came empty is asked for
 once more, so one that stays refused costs one more request in each summary; the feeds of Indonesia and Argentina are not asked again for it.
-One answer is shown, never a mix. When only one of them has a warning, that one is shown, unless that warning is over: the later one
+One answer is shown, never a mix. There is one exception, and the answer marks it: for a country with one feed for each language, the block with the
+warnings that a feed gave shortly before. When only one of them has a warning, that one is shown, unless that warning is over: the later one
 read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. In Norway NVE's avalanche level does not count as a warning here:
 an answer that has all warnings of another one, and one more for the point, is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. "For the point" is a warning that the answer
 places over it, within 5 km of it, or in no clear area; one that it lists or counts as elsewhere is no reason. Neither is one that has ended or that a later try showed to be over (its source was read whole without it, or has a message that
