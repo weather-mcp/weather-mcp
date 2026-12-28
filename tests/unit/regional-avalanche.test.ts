@@ -247,6 +247,34 @@ describe('what cannot be known', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': wide }).state).toBe('unread');
   });
 
+  describe('when the file is cut', () => {
+    const { validTime } = recordedCaaml().bulletins[0];
+    const over = { startTime: '2026-12-20T16:00:00Z', endTime: '2026-12-21T16:00:00Z' };
+    const row = (mainValue: string, change: CaamlRow = {}): CaamlRow =>
+      ({ validTime, regions: [{ regionID: GURGL }], dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }], ...change });
+    const others = (count: number) => Array.from({ length: count }, () => ({ regionID: 'AT-07-07' }));
+    /** `first`, and "very high" in the bulletin at `place`. */
+    const byBulletin = (first: CaamlRow, place: number): CaamlBody =>
+      ({ bulletins: [first, ...Array.from({ length: place - 2 }, () => row('low', { regions: others(1) })), row('very_high')] });
+    /** `first`, and "very high" in the second bulletin, which has the region at `place`. */
+    const byRegion = (first: CaamlRow, place: number): CaamlBody =>
+      ({ bulletins: [first, row('very_high', { regions: [...others(place - 1), { regionID: GURGL }] })] });
+
+    it.each<[string, (first: CaamlRow, place: number) => CaamlBody, number]>([['bulletin', byBulletin, 100], ['region', byRegion, 200]])(
+      'at the last %s that is read, what was kept never stands for a higher level behind it',
+      (_, body, last) => {
+        const at = (first: CaamlRow, place: number) => answerAt(OBERGURGL, { 'AT-07': body(first, place) });
+        for (const first of [row('low'), row('no_snow'), row('no_rating'), row('low', { validTime: over })]) {
+          expect(rated(at(first, last))).toMatchObject({ mayBeHigher: false, bulletin: { levels: [{ level: 5 }] } });
+        }
+        expect(rated(at(row('low'), last + 1))).toMatchObject({ mayBeHigher: true, bulletin: { levels: [{ level: 1 }] } });
+        for (const first of [row('no_snow'), row('no_rating'), row('low', { validTime: over })]) {
+          expect(at(first, last + 1)).toMatchObject({ state: 'unread', allClear: 'unread' });
+        }
+      }
+    );
+  });
+
   it('is unread when the file names no region of its service', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': recordedCaaml('styria') }).state).toBe('unread');
   });

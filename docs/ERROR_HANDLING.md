@@ -1309,7 +1309,7 @@ The words in brackets are one of these:
 | `too large` | The file was over 1 MB |
 | `rate limit` | The service answered 429 |
 | `not available` | Any other status, a 404 too, or any other failure |
-| `unreadable answer` | The answer was not a bulletin, or what it says for the region of the point could not be read. A region without a level is only absent from the file. So when a part of the file could not be read, or it names a region that this server does not know, "absent" proves nothing, and this is the answer for each region that is not in it |
+| `unreadable answer` | The answer was not a bulletin, or what it says for the region of the point could not be read. A region without a level is only absent from the file. So when a part of the file could not be read, or it names a region that this server does not know, "absent" proves nothing, and this is the answer for each region that is not in it. A file with more than 100 bulletins, or more than 200 regions in one, is cut, and the part that is gone can have a higher level. So this is the answer there too when the part that was read has no level in force or just ended for the region |
 
 Each of these cases takes the ✅ away. There is no retry, a failed request is not cached, and an older bulletin is never
 shown in its place. A file that was not read whole is not cached either. In the weather summary the server can ask again
@@ -1318,7 +1318,7 @@ shown only when it still has every weather warning in force of the one before it
 
 On the edge of two states or provinces both bulletins are read. When only one of them could be read and it has a level,
 that level is shown with the line `Another level for this place could not be read, so the danger may be higher.` The line
-is there too when one of several levels of a bulletin could not be read, and beside Vorarlberg, whose bulletin is not
+is there too when one of several levels of a bulletin could not be read, when the file was cut, and beside Vorarlberg, whose bulletin is not
 read. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also when a service has published a level.
 
 ### NVE Landslide Warning Errors

@@ -10,6 +10,9 @@
  * bulletin, and then the point can lie in a region that is not known here. Anything between that and a usable level
  * could not be read. A level is shown also when another bulletin of the file is damaged.
  *
+ * A file that was cut is stricter, because the part that is gone can name the region again, with a higher level: a level that
+ * was kept is then a least one, and a word or a bulletin that is over proves nothing.
+ *
  * All levels of a region are kept, the highest first: the first one of a file is often not the highest (12 April 2026,
  * "low" with no height after "considerable below 3,000 m"). One that cannot be read never drops the others, and then the
  * danger may be higher. A height that cannot be read never drops its level.
@@ -476,13 +479,14 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
   if (read?.ok !== true) {
     return { state: 'unread', region, failure: { error: read?.error } };
   }
-  const { bulletins, whole, unknownRegion } = read.value;
+  const { bulletins, whole, trimmed, unknownRegion } = read.value;
   const readable = bulletins.filter(one => one.state !== 'unreadable');
   const lastEnd = (of: readonly SlfValidity[]): number => of.reduce((last, { endMs }) => Math.max(last, endMs), -Infinity);
   const isOver = (endMs: number): boolean => nowMs - endMs > SHOWN_AFTER_END_MS;
 
   const mine = readable.filter(({ regionIds }) => regionIds.includes(region.id));
-  const damaged = bulletins.some(({ state, regionIds }) => state === 'unreadable' && regionIds.includes(region.id));
+  // Whether another bulletin can have a level for this region that is not known.
+  const damaged = trimmed || bulletins.some(({ state, regionIds }) => state === 'unreadable' && regionIds.includes(region.id));
   if (mine.length === 0) {
     if (damaged || !whole || unknownRegion) {
       return { state: 'unread', region };
