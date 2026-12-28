@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.133.1] - 2026-12-28
+
 ### Fixed
 
 - **Weather summary, Norway:** a warning for your point is now kept in more cases when NVE's avalanche danger could be read only on a later try and that try could not read the warning. This is for a warning drawn over your point or within 5 km of it, or with no clear area. The summary then shows the warning and says that the avalanche danger could not be read. A warning elsewhere in Norway does not replace the avalanche danger.
@@ -5406,7 +5408,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.1...HEAD
+[1.133.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.133.0...v1.133.1
 [1.133.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.1...v1.133.0
 [1.132.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.132.0...v1.132.1
 [1.132.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.131.1...v1.132.0
