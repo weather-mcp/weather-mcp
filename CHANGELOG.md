@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Current conditions in the US:** a station report that is dated more than five minutes later than your computer's clock no longer reads "just now". The answer says how far ahead the report is, that its age is unknown, and that the report's time or the clock is wrong. The station, its values and a heat or frostbite line stay. That heat line no longer says that the sun was down, because the time is not certain. The summary has the same text.
+- **River gauges in Czechia:** one station file that hangs no longer costs the whole `## Measured River Gauges (Czechia)` section. After 2.5 seconds the server asks for another station in its place, and then shows the rivers whose files came. When no file comes, the section is still left out with no message.
+
 ## [1.135.0] - 2026-12-28
 
 ### Added

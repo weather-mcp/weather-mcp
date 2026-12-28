@@ -654,6 +654,16 @@ age is unknown. It may be old.`
 Parts that need the date, such as climate normals and the seasonal fire rating,
 are left out.
 
+When the report shown is dated more than five minutes later than the computer's
+clock, the time line says how far ahead it is, for example `(20 minutes ahead of
+this computer's clock)`, and a warning follows: `This observation is dated later
+than this computer's clock, so its age is unknown. The report's time or the clock
+is wrong. The observation may be old.` The server cannot tell which of the two is
+wrong, so the values and a heat or frostbite line stay, and the date alone starts
+no search for another station. The usual search for decoded values still applies.
+The heat line does not say that the sun was down. If you see this warning often,
+check the clock of the computer that runs the server.
+
 Two more cases have a note like this:
 
 - **The nearest station's newest report is over 6 hours old.** The note says
@@ -2896,15 +2906,21 @@ station list and then one file for each station it tries. **The section is omitt
 - the station list fails, takes longer than its limit of 5 seconds (`API_TIMEOUT_MS` when that is lower), is too
   large or is not usable;
 - every station file that was asked for fails in one of those ways;
+- no station file with a reading that can be shown has come within 6 seconds, the time for the list and the country
+  lookup included. The section runs beside the model request;
 - the country lookup fails. Raw coordinates need this lookup, but only when a listed station is within 25 km; a
   saved place or a `city_name` normally carries its country already;
-- the section is not ready within 6 seconds, the country lookup included. It runs beside the model request;
 - CHMI's river service is resting. After three failed requests in a row the server sends this service nothing for
   a minute or more, and then tries one request.
 
 **One failed station file** leaves out only that station. The server then tries another station, on the same river
 when there is one in range, once. So a nearer station can be missing, and the text below the readings always says so.
 One answer asks for at most 6 files, or 12 with `detail: "full"`.
+
+**One slow station file** counts as a failed one for this answer when it has not come after 2.5 seconds. When no file
+at all has come or failed by then, the server waits for the ones it asked for and asks for no other. The section stops
+waiting 5.75 seconds after its start and shows the rivers whose files came. Only when none of them has a reading does
+it wait for the full 6 seconds. No request is stopped, so a file that comes later is still kept for the next call.
 
 For a place known to be in another country, no request is made and there is no section.
 
