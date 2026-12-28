@@ -368,8 +368,8 @@ describe('when the alerts are asked again', () => {
     const gap = { name: 'slf', missing: 1, whole: false, shown: [], isAddition: true as const };
     const noted = (missing: number, more: Partial<AlertNote> = {}): AlertNote => ({ parts: [...lacking(missing).parts, gap], ...more });
     it.each<{ name: string; slow: Partial<Record<Section, number>>; note: AlertNote; asked: number[] }>([
-      { name: 'alone: asked again when its own request is over', slow: { current: 1_000 }, note: noted(0, { additionBusyUntil: 30_000 }), asked: [0, 30_500] },
-      { name: 'beside another gap: it does not move the try for that one', slow: { current: 1_000 }, note: noted(1, { additionBusyUntil: 30_000 }), asked: [0, 1_000] },
+      { name: 'alone, and its request still runs: not asked again', slow: { current: 1_000 }, note: noted(0, { additionBusy: true }), asked: [0] },
+      { name: 'beside another gap: it does not move the try for that one', slow: { current: 1_000 }, note: noted(1, { additionBusy: true }), asked: [0, 1_000] },
       { name: 'alone, with a sum past the end of the call', slow: { current: 30_000, forecast: 30_000 }, note: noted(0), asked: [0, 30_000, 47_000] }
     ])('$name', async ({ slow, note, asked }) => {
       expect((await run(DEFAULT, slow, () => ({ note }))).asked).toEqual(asked);
@@ -956,10 +956,12 @@ describe('the real services over a stubbed transport', () => {
       national?: NationalCapService;
       /** NVE and MET Norway: the readers from `metAlertsService` on. */
       beside?: unknown[];
+      /** Told when the summary ends, in ms after its start. */
+      onEnd?: (ms: number) => void;
     }
     const early = (): boolean => Date.now() - NOW < 4_000;
 
-    async function shownFor({ at, country, reads, lookupDown = false, national, beside = [] }: Place): Promise<string> {
+    async function shownFor({ at, country, reads, lookupDown = false, national, beside = [], onEnd }: Place): Promise<string> {
       route = (url, nth) => {
         if (url.includes('/reverse')) {
           return lookupDown && early() ? { status: 503, data: {} } : { data: { address: { country_code: country } } };
@@ -975,7 +977,10 @@ describe('the real services over a stubbed transport', () => {
           new MeteoAlarmService(), undefined, new NominatimService(), undefined, national, undefined, true, undefined,
           undefined, ...beside
         )
-      ).then(result => Object.assign(state, { text: textOf(result) }));
+      ).then(result => {
+        Object.assign(state, { text: textOf(result) });
+        onEnd?.(Date.now() - NOW);
+      });
       await pass(BUDGET);
       return state.text ?? '';
     }
@@ -1076,6 +1081,43 @@ describe('the real services over a stubbed transport', () => {
         expect(text).toContain(UNREAD);
         expect(text).not.toContain(LEVEL);
         expect(text).not.toContain('✅');
+      });
+    });
+
+    describe('Davos, where SLF does not answer', () => {
+      const run = async (reads: Route): Promise<{ text: string; endedAt: number; askedAt: number[] }> => {
+        const askedAt: number[] = [];
+        let endedAt = Infinity;
+        const getBulletinAt = (): Promise<never> => {
+          askedAt.push(Date.now() - NOW);
+          return new Promise(() => undefined);
+        };
+        const text = await shownFor({
+          at: DAVOS, country: 'ch', reads, beside: [undefined, undefined, undefined, undefined, { getBulletinAt }], onEnd: ms => { endedAt = ms; }
+        });
+        return { text, endedAt, askedAt };
+      };
+
+      it('the summary ends with the wait for SLF, has the warning, and says that SLF was not read', async () => {
+        const { text, endedAt, askedAt } = await run(url => (url.endsWith('/feeds-switzerland') ? { data: FEED } : undefined));
+        expect(text).toContain('Sentinel storm');
+        expect(text).toContain("SLF's avalanche bulletin could not be read (timed out)");
+        expect(text).not.toContain('✅');
+        expect(askedAt).toEqual([0]);
+        expect(endedAt).toBeLessThanOrEqual(11_000);
+      });
+
+      it('a warning that MeteoAlarm could not give at first is still asked for again, and no later than before', async () => {
+        const { text, askedAt } = await run(url => {
+          if (url.endsWith('/feeds-switzerland')) return { code: 'ECONNABORTED' };
+          if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), { slug: 'switzerland', code: 'CH' }) };
+          if (url.endsWith('/B') && early()) return { status: 503, data: '' };
+          const name = /feeds-switzerland\/(\w)$/.exec(url)?.[1];
+          return name ? { data: capDocument(name) } : undefined;
+        });
+        expect(text).toContain('Wind A');
+        expect(text).toContain('Wind B');
+        expect(askedAt).toEqual([0, 10_000]);
       });
     });
 

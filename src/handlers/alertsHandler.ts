@@ -977,7 +977,7 @@ async function noteParts(
   return withAlertNote(answer, {
     parts: [...main, ...parts.map(({ part }) => part)],
     ...(parts.some(({ part, busy }) => busy && !part.isAddition) ? { busyUntil: startedAt + CacheConfig.apiTimeoutMs } : {}),
-    ...(parts.some(({ part, busy }) => busy && part.isAddition) ? { additionBusyUntil: startedAt + CacheConfig.apiTimeoutMs } : {})
+    ...(parts.some(({ part, busy }) => busy && part.isAddition) ? { additionBusy: true as const } : {})
   });
 }
 

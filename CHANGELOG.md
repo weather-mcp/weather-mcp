@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Weather summary, Norway:** a warning for your point is now kept in more cases when NVE's avalanche danger could be read only on a later try and that try could not read the warning. This is for a warning drawn over your point or within 5 km of it, or with no clear area. The summary then shows the warning and says that the avalanche danger could not be read. A warning elsewhere in Norway does not replace the avalanche danger.
+- **Weather summary, Switzerland:** when SLF's avalanche service does not answer, the summary now ends after about 10 seconds. It took about 40 seconds before, because it asked SLF once more. The answer still has the weather warnings and says that the avalanche bulletin could not be read. The price: a level that SLF sends only later is not shown, and the weather warnings are not read a second time for this reason alone.
 
 ## [1.133.0] - 2026-12-28
 

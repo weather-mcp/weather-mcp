@@ -209,7 +209,7 @@ cancels it), and an answer with an older level that differs from one read later,
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait
-is asked again after 30 seconds too. Nothing is asked again when less than 5 seconds are left. A
+is asked again after 30 seconds too, but not SLF's avalanche bulletin: the summary does not wait for a level alone. Nothing is asked again when less than 5 seconds are left. A
 summary makes no more requests than before when its sources answer; an alert source that keeps failing is asked with two rounds of
 retries, or three when another source hangs as well. A lightning section whose time runs out
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
@@ -1278,7 +1278,7 @@ The words in brackets are one of these:
 | `unreadable answer` | The answer was not a bulletin, or the level or the region of the point could not be read from it. When the outline of any region is broken, this is the answer for every place without a level, because the place could be in that region |
 
 Each of these cases takes the ✅ away. There is no retry, a failed request is not cached, and an older bulletin is
-never shown in its place. In the weather summary the server can ask again while other sections still run. When SLF
+never shown in its place. In the weather summary the server can ask again when the request failed, but not when SLF gave no answer within the 10 seconds. When SLF
 was the only reason to ask, the later answer is shown only when it still has every weather warning in force of the one
 before it. Otherwise that one stays, with the warnings and the line above, also when SLF has answered meanwhile.
 

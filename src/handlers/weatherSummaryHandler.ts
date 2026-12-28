@@ -261,8 +261,9 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * warnings (Germany). Two answers are never mixed. An answer goes before an error, and `nextChoice` chooses
  * between two answers: a warning that only one of them has decides, not the number of missing parts.
  *
- * SLF's bulletin alone (an addition, `unreadParts.ts`) is a reason to ask again too, but not a reason to let a
- * warning go: that try is shown only when it has every warning of the answer before it.
+ * SLF's bulletin alone (an addition, `unreadParts.ts`) is a reason to ask again too when its read failed, but not a
+ * reason to let a warning go: that try is shown only when it has every warning of the answer before it. When it was
+ * left at the end of its wait it is no reason: the summary would stand still until its request is over.
  *
  * In Norway NVE's avalanche level can be left out for a warning that only another try has (`withLostWarning`). That
  * step comes after the last try and moves none.
@@ -310,9 +311,7 @@ async function askAlertsAgainAfter(
   if (earlier.length > 0 && (!choice.isFinal || lacksAddition(last))) {
     const sumMs = await inARow;
     const note = 'result' in last ? last.note : undefined;
-    // An addition does not move a try that v1.127.0 made too
-    const busyUntil = choice.isFinal ? note?.additionBusyUntil : note?.busyUntil;
-    const requestOverMs = busyUntil === undefined ? 0 : busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
+    const requestOverMs = note?.busyUntil === undefined ? 0 : note.busyUntil + REQUEST_OVER_MARGIN_MS - startedAt;
     const lastMs = elapsed() + (remainingToolBudgetMs() ?? Infinity) - LAST_ALERTS_TRY_MS;
     const asksEarly = sumMs > lastMs && requestOverMs < elapsed() && elapsed() < lastMs;
     if (asksEarly) {

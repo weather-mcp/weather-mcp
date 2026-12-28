@@ -76,8 +76,11 @@ export interface AlertNote {
    * behind it is over. Until then another try joins that same request, so it can only fail again.
    */
   busyUntil?: number;
-  /** The same for an addition. It counts only when nothing else is a reason to ask again. */
-  additionBusyUntil?: number;
+  /**
+   * Set when an addition was left because its wait ended. Its request still runs, so another try can only wait for it
+   * again. An addition is not worth that time: it is then no reason to ask again (`lacksAddition`).
+   */
+  additionBusy?: true;
   /** To call just before another try: without it, a cache would give the same answer with the same gap. */
   prepareAgain?: () => void;
 }
@@ -129,9 +132,9 @@ export function withoutAdditions({ note, lookupFailed }: NotedAnswer): NotedAnsw
   return { note: note && { ...note, parts: note.parts.filter(part => !part.isAddition) }, lookupFailed };
 }
 
-/** Whether an addition of `answer` could not be read. */
+/** Whether an addition of `answer` failed, so that another try could read it. Not when one of them still runs. */
 export function lacksAddition({ note }: NotedAnswer): boolean {
-  return (note?.parts ?? []).some(part => part.isAddition && part.missing > 0);
+  return !note?.additionBusy && (note?.parts ?? []).some(part => part.isAddition && part.missing > 0);
 }
 
 /**
@@ -262,7 +265,7 @@ export interface AlertsChoice<T> {
   asBefore: T;
   /** What is shown. */
   shown: T;
-  /** v1.127.0 would not ask again: a further try is for an addition alone (`lacksAddition`). */
+  /** v1.127.0 would not ask again: a further try is for an addition alone, one that failed (`lacksAddition`). */
   isFinal: boolean;
 }
 
