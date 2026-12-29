@@ -290,7 +290,8 @@ export function nextChoice<T extends NotedAnswer>({ asBefore, shown, isFinal }: 
     isFinal || isBetter(asBefore, () => keepsEarlier(withoutAdditions(asBefore), withoutAdditions(last))) ? asBefore : last;
   const candidate = isBetter(shown, () => keepsEarlier(shown, last, nowMs)) ? shown : last;
   const atLeast = isFinal ? shown : before;
-  return { asBefore: before, shown: holdsAllInForce(candidate, atLeast, nowMs) ? candidate : atLeast, isFinal };
+  // A last try that lacks a warning of `atLeast` does not undo a choice that has them all
+  return { asBefore: before, shown: [candidate, shown].find(one => holdsAllInForce(one, atLeast, nowMs)) ?? atLeast, isFinal };
 }
 
 /** `answer` as it is noted without what a source gave to an earlier try; the same object when it has none of that. */

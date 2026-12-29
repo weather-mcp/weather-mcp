@@ -553,6 +553,17 @@ describe('which of two answers is shown', () => {
       expect(shownOf(first, second, third)).toBe(third);
     });
 
+    it('a third try that has lost the warning does not bring back the first one, with its older level', () => {
+      const older = answer([list(false, 1, 'A'), slf('level 3')]);
+      const second = answer([list(false, 2, 'A'), slf('level 5')]);
+      const third = answer([list(false, 1), slf('level 5', 'level 1 beside it')]);
+      expect(shownOf(older, second)).toBe(second);
+      expect(shownOf(older, second, third)).toBe(second);
+      // One that has the warning is shown
+      const whole = answer([list(false, 1, 'A'), slf('level 5', 'level 1 beside it')]);
+      expect(shownOf(older, second, whole)).toBe(whole);
+    });
+
     it('a warning that only the second try has goes before the level that only the first one has', () => {
       const level = answer([list(false, 1, 'A'), slf('level 2')]);
       for (const missing of [0, 1, 2]) {
