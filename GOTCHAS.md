@@ -10497,7 +10497,7 @@ warning names.
 
 **Verify:** `get_alerts` at Providenciales while a warning is in force: it is listed at country level.
 
-**Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the
+**Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the 2026-12-29, Algeria: 62 of 63 towns inside, one 0.5 km outside in two bulletins, so `'none'`; the list was also rewritten between its usual times (06:16Z).
 whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name. 2026-12-14, the
 Philippines: 47 of 62 archived documents fail, with 260 of 3,567 town tests more than 5 km outside (Vigan 9.4 km,
 Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline of 4 to 59 points. Without the
@@ -10959,7 +10959,7 @@ counts in `national-cap-service`, `national-cap-index-error-publisher`, `nationa
 
 **Verify:** `git grep -n "National warning feeds with no definition" tests/`.
 
-**Evidence:** 2026-12-16, plan review of cap-shared-bucket-first-six, before the build.
+**Evidence:** 2026-12-16, plan review of cap-shared-bucket-first-six, before the build. 2026-12-29, Algeria: a feed count can also be a sentence (README "27 more") or an exclusion in a test (`code !== 'ph'`).
 
 **Status:** active.
 
@@ -10982,7 +10982,7 @@ fixture.
 
 **Verify:** `sweep.mjs` in the probes folder of plan-cap-shared-bucket-next-group, on fresh downloads.
 
-**Evidence:** 2026-12-16, documents of 2025 and 2026. By send time, Qatar had 0 of 71 Arabic warnings with no English partner and Bahrain 1 of 191,
+**Evidence:** 2026-12-16, documents of 2025 and 2026. By send time, Qatar had 0 of 71 Arabic warnings with no English partner and Bahrain 1 of 191, 2026-12-29: South Korea's index of 150 messages holds about 3.5 days, and its messages have no `expires` (not built).
 and both were added (`8bf69782`). The diff review replayed them: Qatar 15 gaps (31.5 h), Bahrain 5 (37.7 h), Tanzania 2 (25.3 h), so all three were
 taken out again. Libya and Paraguay: none. The Dominican Republic's index holds exactly 50
 items, and up to 64 messages were in force. **Closed for the Turks and Caicos Islands 2026-12-20 (`6f9008e5` and the commits before it):**
