@@ -1724,6 +1724,128 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   12 seconds is kept, so a second call half a minute later can show the section. See
   [Error handling](ERROR_HANDLING.md#austrian-station-history-section-failures).
 
+**Measured station history (automatic, Belgium):** For a place in Belgium, the response ends with daily
+values measured at stations of the Royal Meteorological Institute of Belgium (RMI). The section needs no
+parameter and no key. For example, Brussels from 22 to 27 December 2026, in metric units:
+
+```
+## Measured by RMI stations (Belgium)
+
+*High, low and precipitation: UCCLE, 5.5 km from the point, elevation 101m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-22 | 7°C | 6°C | 4.3 mm |
+| 2026-12-23 | 10°C | 5°C | 0.5 mm |
+| 2026-12-24 | 13°C | 9°C | 1.7 mm |
+| 2026-12-25 | 11°C | 9°C | 0.9 mm |
+| 2026-12-26 | 10°C | 7°C | 1.4 mm |
+| 2026-12-27 | 9°C | 4°C | 0.0 mm |
+
+**Totals:** precipitation 8.7 mm · warmest high 13°C (Dec 24) · coldest low 4°C (Dec 27)
+
+*High and low are the highest and lowest 10-minute averages from 00:00 to 24:00 UTC of the date, and precipitation covers the same hours. These are not local calendar days.*
+
+*Some of these values are not validated yet and can still change.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** RMI publishes 14 stations, with values from 27 February 2000 on. For the high and low, and
+  for precipitation, the server takes the nearest one with a value on at least 80 % of the days that are
+  due. RMI's list gives only the present place of a station. For a range that starts before this year the
+  section says so.
+- **Hours.** All values cover the 24 hours of the date in UTC. The high and low are the highest and lowest
+  10-minute averages, so a short peak between them can be missing.
+- **`trace`.** A measured amount that prints as zero in your unit, for example 0.03 mm. It is in the total.
+- **Values that are not validated yet.** RMI validates its values some days or weeks later. When a value in
+  the section is not validated, it says so.
+- **Zeros that cannot be right.** A blocked gauge can read 0 for days while it rains in the whole country,
+  and RMI has marked such zeros as validated. When a station reads exactly 0 on 7 or more days in a row, and
+  on at least 5 of them at least 9 other stations had 0.1 mm or more, the amounts of those days read
+  `no value`. This is a limit of this project, not of RMI. It never adds an amount.
+- **Recent days.** Yesterday's values are shown from 01:00 UTC on, today's never.
+- **What is sent.** RMI receives two dates, and no coordinate or station: one request brings the values of
+  the whole country, with 14 more days on each side. For raw coordinates in a box drawn around Belgium, the
+  server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when stations are missing from it.
+  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. Liège, Charleroi, Mons and Bastogne have no station near enough. See
+  [Error handling](ERROR_HANDLING.md#belgian-station-history-section-failures).
+- **Licence.** RMI's own terms: free use with the source named. The last line of the section is the credit.
+
+**Measured station history (automatic, Czechia):** For a place in Czechia, the response ends with daily
+values measured at stations of the Czech Hydrometeorological Institute (ČHMÚ, CHMI). The section needs no
+parameter and no key. For example, the south of Prague from 15 to 26 December 2026, in metric units:
+
+```
+## Measured by CHMI stations (Czechia)
+
+*High, low and precipitation: Praha, Libuš, 1.4 km from the point, elevation 302m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-15 | 8°C | 4°C | trace |
+| 2026-12-16 | 9°C | 3°C | 0.0 mm |
+| 2026-12-17 | 3°C | 1°C | 0.0 mm |
+| 2026-12-18 | 3°C† | 0°C† | 0.0 mm |
+| 2026-12-19 | 2°C | 0°C | 0.0 mm |
+| 2026-12-20 | 3°C | 0°C | 10.1 mm |
+| 2026-12-21 | 4°C | 1°C | 0.0 mm |
+| 2026-12-22 | 3°C | 1°C | 0.0 mm |
+| 2026-12-23 | 6°C | 2°C | 2.5 mm |
+| 2026-12-24 | 8°C | 4°C | 2.8 mm |
+| 2026-12-25 | 8°C | 4°C | 0.3 mm |
+| 2026-12-26 | 10°C† | 5°C† | 0.0 mm |
+
+**Totals:** precipitation 15.7 mm · warmest high 10°C† (Dec 26) · coldest low 0°C (Dec 20)
+
+*High and low cover 20:00 UTC on the day before to 20:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days. CHMI's files give only the two clock times; which day they belong to was checked against its 10-minute and hourly values of December 2026.*
+
+*trace: precipitation too small to measure.*
+
+*† estimated by CHMI, not measured.*
+
+*Some of the stations belong to partners of the institute.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server tries the nearest two stations that measure the high and low, and the nearest two
+  that measure precipitation. The name, place and elevation are those of the days shown, from CHMI's list of
+  all places of its stations.
+- **Hours.** The high and low cover the 24 hours to 20:00 UTC on the date, and precipitation covers the 24
+  hours from 06:00 UTC. CHMI's files give only these two clock times. This project checked which day they
+  belong to against CHMI's own 10-minute and hourly values.
+- **`†`.** CHMI estimated the value and did not measure it. A total or an extreme that uses such a value has
+  the mark too. About one high in four at Prague-Libuš since 2015 is estimated. Values that CHMI marks as
+  suspect or poor read `no value`.
+- **`trace`.** There was precipitation, but too little to measure.
+- **Recent days.** CHMI's values come one to two days late, so yesterday normally reads `no value`, and for
+  some hours the day before can too.
+- **Long ranges.** The values of this year are in one file for each month, those of earlier years in one file
+  for each quantity. The server reads 8 files at most. A range that needs more, such as nine months of this
+  year, has no section. When more than three months are needed, precipitation comes from the station of the
+  high and low.
+- **What is sent.** CHMI receives station numbers and months, and no coordinate. For raw coordinates in a box
+  drawn around Czechia, the server looks the country up with Nominatim first.
+- **Caching.** The lists are kept for 12 hours, or for 10 minutes when entries are missing from them. The
+  files of the running and the last month are kept for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#czech-station-history-section-failures).
+- **Licence.** The data is from CHMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
+  line of the section is the credit.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

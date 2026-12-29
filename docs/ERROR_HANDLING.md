@@ -1793,7 +1793,12 @@ section, an oversize list or index leaves the section out, and an oversize stati
 try the next station
 (see [German Station History Section Failures](#german-station-history-section-failures)). An oversize
 answer of GeoSphere Austria leaves the Austrian section out
-(see [Austrian Station History Section Failures](#austrian-station-history-section-failures)). The Environment
+(see [Austrian Station History Section Failures](#austrian-station-history-section-failures)). For the
+Belgian section, an oversize station list or answer leaves the section out
+(see [Belgian Station History Section Failures](#belgian-station-history-section-failures)). For the Czech
+section, an oversize list or folder page leaves the section out, and an oversize station file only makes the
+server try the next station
+(see [Czech Station History Section Failures](#czech-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2213,6 +2218,43 @@ GeoSphere Austria allows 240 requests an hour for one address, and the measured 
 The log lines are `Austrian daily station list request failed`, `Austrian daily station values request
 failed`, `Austrian station history section omitted` and
 `Austrian station history section omitted: wait expired`, with the same content as the German ones.
+
+### Belgian Station History Section Failures
+
+`get_historical_weather`'s `## Measured by RMI stations (Belgium)` section follows the same rules as the
+German one, with two requests: the station list (6 seconds at most), and the values of the whole country for
+the range (10 seconds at most). When either fails, the whole section is left out. An answer of RMI that says
+itself that it holds only a part of the rows is refused, never read as "no value".
+
+A range that ends before 27 February 2000 makes no request, because RMI has no values for it.
+
+The log lines are `Belgian daily station list request failed`, `Belgian daily station values request failed`,
+`Belgian station history section omitted` and `Belgian station history section omitted: wait expired`, with
+the same content as the German ones.
+
+### Czech Station History Section Failures
+
+`get_historical_weather`'s `## Measured by CHMI stations (Czechia)` section follows the same rules as the
+German one:
+
+- **The table of station places, the page of the temperature files or the page of the precipitation files
+  fails.** The whole section is left out.
+- **A station file fails.** The server tries the next station, two at most for the high and low and two for
+  precipitation.
+- **A month file is not there (HTTP 404).** CHMI has no such file, so its days read `no value`. This is not a
+  failure of the station. When too few days are left, the server tries the next station.
+- **The page of the month files fails.** It is read only on the first three days of a month. The server then
+  looks for the file of the last month in the folder of that month.
+
+A call asks for at most eight station files, failed ones included, besides the three lists and that page. The
+requests go one after the other. When a range needs more than eight files, none is asked for and there is no
+section. Lists and month files are capped at 6 seconds each, the files of past years at 10.
+
+The log lines are `Czech daily station places request failed`, `Czech daily temperature file list request
+failed`, `Czech daily precipitation file list request failed`, `Czech daily month file list request failed`,
+`Czech daily history file request failed`, `Czech daily month file request failed` (also for a 404),
+`Czech station history section omitted` and `Czech station history section omitted: wait expired`, with the
+same content as the German ones.
 
 ### English Rain Section Failures
 

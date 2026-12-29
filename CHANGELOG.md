@@ -37,10 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **`trace` and `no value`.** `trace` means that there was precipitation, but too little to measure. `no value` is a day with no usable value. Neither is shown as a dry day.
   - **Values that can still change.** The section says when a value has not passed the service's full check.
   - **When there is none.** With no suitable station, for example in some mountain villages, or when a service is slow or down, the section is left out with no message.
+- **Measured daily values for past dates in Belgium and Czechia, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Royal Meteorological Institute of Belgium (RMI) or the Czech Hydrometeorological Institute (CHMI), as it does in Germany and Austria. The model values above the section are unchanged.
+  - **Belgium.** Values go back to 27 February 2000. The section says when a value is not validated yet. A blocked gauge can read 0 for days while it rains everywhere else: such days read `no value`, not zero.
+  - **Czechia.** Values come one to two days late, so yesterday normally reads `no value`. A dagger (†) marks a value that CHMI estimated and did not measure. A range that needs more than eight of CHMI's files, such as nine months of this year, has no section.
+  - **When there is none.** Some places have no station near enough, for example Liège and Charleroi. The section is then left out with no message.
 
 ### Changed
 
-- **`check_service_status`** names the station history of DWD and GeoSphere Austria in its list of services that it does not check.
+- **`check_service_status`** names the station history of DWD, GeoSphere Austria, RMI and CHMI in its list of services that it does not check.
 
 ## [1.137.0] - 2026-12-28
 
