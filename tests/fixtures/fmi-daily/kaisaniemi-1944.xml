@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wfs:FeatureCollection
+  timeStamp="2026-12-29T05:45:36Z"
+  numberMatched="1"
+  numberReturned="1"
+  xmlns:wfs="http://www.opengis.net/wfs/2.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:om="http://www.opengis.net/om/2.0"
+  xmlns:ompr="http://inspire.ec.europa.eu/schemas/ompr/3.0"
+  xmlns:omso="http://inspire.ec.europa.eu/schemas/omso/3.0"
+  xmlns:gml="http://www.opengis.net/gml/3.2"
+  xmlns:gmd="http://www.isotc211.org/2005/gmd"
+  xmlns:gco="http://www.isotc211.org/2005/gco"
+  xmlns:swe="http://www.opengis.net/swe/2.0"
+  xmlns:gmlcov="http://www.opengis.net/gmlcov/1.0"
+  xmlns:sam="http://www.opengis.net/sampling/2.0"
+  xmlns:sams="http://www.opengis.net/samplingSpatial/2.0"
+  xmlns:target="http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1"
+  xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd
+  http://www.opengis.net/gmlcov/1.0 http://schemas.opengis.net/gmlcov/1.0/gmlcovAll.xsd
+  http://www.opengis.net/sampling/2.0 http://schemas.opengis.net/sampling/2.0/samplingFeature.xsd
+  http://www.opengis.net/samplingSpatial/2.0 http://schemas.opengis.net/samplingSpatial/2.0/spatialSamplingFeature.xsd
+  http://www.opengis.net/swe/2.0 http://schemas.opengis.net/sweCommon/2.0/swe.xsd
+  http://inspire.ec.europa.eu/schemas/ompr/3.0 https://inspire.ec.europa.eu/schemas/ompr/3.0/Processes.xsd
+  http://inspire.ec.europa.eu/schemas/omso/3.0 https://inspire.ec.europa.eu/schemas/omso/3.0/SpecialisedObservations.xsd
+  http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1 https://xml.fmi.fi/schema/om/atmosphericfeatures/1.1/atmosphericfeatures.xsd">
+
+  <wfs:member>
+    <omso:GridSeriesObservation gml:id="WFS-o9v25EkjQq4vVDHhHnYjPrUMzxyJTowtYWbbpdOt.Lnl5dsPTTv3c3Trvlw9NGXk6dZMOnZ5dOtvXZ008N.nd0x7.2Xlhz5YWliy59O6pp25bXHkKxyMbHy51qRaFOO6dNGTVwzsu7JU07ctrnyFCqGdm26eenJzkrzijM7Xl899_LJU6NeXz338sl_f2y8u_LT0w4tmWJmbMPTLz6RMzZvx4dmWtTNpvxpK7r0zOGttw.Imnn0w7seWlauhAaW3D4i8N.PRznBVHMb23L0y76GHlh25emXlzrI6bcPisjpt07qyuXLJh81pZdmXth6ad.5rbdPPnp3Z6mXx0rGnYZza3dds_NT6Yemnfu5zhNbj1w7NPTzJ3Zt8TW59MPTTv3VPPDLW5v4Zd2TD0w38mHTs8tzn038suTj1y8vN_TkrrCzbdLp1vxc8vLth6ad.7m6dd8uHpoy8nTrJh07PLp1t67Omnhv07umPf2y8sOfK0Omnblp9MvCZodNO3La37stY1WpDAA--">
+
+                 <om:phenomenonTime>
+        <gml:TimePeriod gml:id="time1-1-1">
+          <gml:beginPosition>1944-12-25T00:00:00Z</gml:beginPosition>
+          <gml:endPosition>1945-01-10T00:00:00Z</gml:endPosition>
+        </gml:TimePeriod>
+      </om:phenomenonTime>
+      <om:resultTime>
+        <gml:TimeInstant gml:id="time2-1-1">
+          <gml:timePosition>1945-01-10T00:00:00Z</gml:timePosition>
+        </gml:TimeInstant>
+      </om:resultTime>
+
+     <om:procedure xlink:href="http://xml.fmi.fi/inspire/process/opendata_daily"/>
+                 <om:parameter>
+                <om:NamedValue>
+                    <om:name xlink:href="https://inspire.ec.europa.eu/codeList/ProcessParameterValue/value/groundObservation/observationIntent"/>
+                    <om:value>
+			atmosphere
+                    </om:value>
+                </om:NamedValue>
+            </om:parameter>
+
+     <om:observedProperty  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmax,tmin,rrday,elevation&amp;language=eng"/>
+     	<om:featureOfInterest>
+        <sams:SF_SpatialSamplingFeature gml:id="sampling-feature-1-1-fmisid">
+
+          <sam:sampledFeature>
+		<target:LocationCollection gml:id="sampled-target-1-1">
+		    <target:member>
+		    <target:Location gml:id="obsloc-fmisid-100971-pos">
+		        <gml:identifier codeSpace="http://xml.fmi.fi/namespace/stationcode/fmisid">100971</gml:identifier>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/name">Helsinki Kaisaniemi</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/geoid">-16000150</gml:name>
+			<gml:name codeSpace="http://xml.fmi.fi/namespace/locationcode/wmo">2978</gml:name>
+			<target:representativePoint xlink:href="#point-100971"/>					
+			
+			
+			<target:region codeSpace="http://xml.fmi.fi/namespace/location/region">Helsinki</target:region>	   			
+			
+		    </target:Location></target:member>
+		</target:LocationCollection>
+ 	   </sam:sampledFeature>
+          <sams:shape>
+            <gml:MultiPoint gml:id="mp-1-1-fmisid">
+              <gml:pointMember>
+              <gml:Point gml:id="point-100971" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Kaisaniemi</gml:name>
+                <gml:pos>60.17325 24.94703 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+	    </gml:MultiPoint>
+          </sams:shape>
+        </sams:SF_SpatialSamplingFeature>
+      </om:featureOfInterest>
+
+           <om:result>
+        <gmlcov:MultiPointCoverage gml:id="mpcv1-1-1">
+          <gml:domainSet>
+            <gmlcov:SimpleMultiPoint gml:id="mp1-1-1" srsName="http://xml.fmi.fi/gml/crs/compoundCRS.php?crs=4258&amp;time=unixtime" srsDimension="3">
+              <gmlcov:positions>
+                60.17325 24.94703  -789523200
+                60.17325 24.94703  -789436800
+                60.17325 24.94703  -789350400
+                60.17325 24.94703  -789264000
+                60.17325 24.94703  -789177600
+                60.17325 24.94703  -789091200
+                60.17325 24.94703  -789004800
+                60.17325 24.94703  -788918400
+                60.17325 24.94703  -788832000
+                60.17325 24.94703  -788745600
+                60.17325 24.94703  -788659200
+                60.17325 24.94703  -788572800
+                60.17325 24.94703  -788486400
+                60.17325 24.94703  -788400000
+                60.17325 24.94703  -788313600
+                60.17325 24.94703  -788227200
+                60.17325 24.94703  -788140800
+                </gmlcov:positions>
+            </gmlcov:SimpleMultiPoint>
+          </gml:domainSet>
+          <gml:rangeSet>
+            <gml:DataBlock>
+              <gml:rangeParameters/>
+              <gml:doubleOrNilReasonTupleList>
+                2.9 -0.8 1.2 9.0 
+                3.6 -0.6 0.0 9.0 
+                4.3 -0.9 0.0 9.0 
+                4.4 0.5 0.0 9.0 
+                1.4 -1.9 0.0 9.0 
+                4.0 2.2 2.5 9.0 
+                3.3 -2.1 -1.0 9.0 
+                -2.2 -8.1 0.6 9.0 
+                1.4 -6.0 0.3 9.0 
+                1.4 -2.9 2.5 9.0 
+                3.3 0.2 1.6 9.0 
+                2.3 0.1 3.1 9.0 
+                1.3 -2.3 -1.0 9.0 
+                1.1 -2.4 0.0 9.0 
+                -0.2 -3.4 13.7 9.0 
+                0.0 -1.8 0.4 9.0 
+                -1.7 -6.0 1.8 9.0 
+                </gml:doubleOrNilReasonTupleList>
+            </gml:DataBlock>
+          </gml:rangeSet>
+          <gml:coverageFunction>
+            <gml:CoverageMappingRule>
+              <gml:ruleDefinition>Linear</gml:ruleDefinition>
+            </gml:CoverageMappingRule>
+          </gml:coverageFunction>
+          <gmlcov:rangeType>
+            <swe:DataRecord>
+              <swe:field name="tmax"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmax&amp;language=eng"/>
+              <swe:field name="tmin"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmin&amp;language=eng"/>
+              <swe:field name="rrday"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=rrday&amp;language=eng"/>
+              <swe:field name="elevation"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=elevation&amp;language=eng"/>
+              </swe:DataRecord>
+          </gmlcov:rangeType>
+        </gmlcov:MultiPointCoverage>
+      </om:result>
+
+    </omso:GridSeriesObservation>
+  </wfs:member>
+</wfs:FeatureCollection>

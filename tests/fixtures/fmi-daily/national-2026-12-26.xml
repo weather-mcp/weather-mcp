@@ -1,0 +1,2027 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wfs:FeatureCollection
+  timeStamp="2026-12-29T05:46:08Z"
+  numberMatched="1"
+  numberReturned="1"
+  xmlns:wfs="http://www.opengis.net/wfs/2.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:om="http://www.opengis.net/om/2.0"
+  xmlns:ompr="http://inspire.ec.europa.eu/schemas/ompr/3.0"
+  xmlns:omso="http://inspire.ec.europa.eu/schemas/omso/3.0"
+  xmlns:gml="http://www.opengis.net/gml/3.2"
+  xmlns:gmd="http://www.isotc211.org/2005/gmd"
+  xmlns:gco="http://www.isotc211.org/2005/gco"
+  xmlns:swe="http://www.opengis.net/swe/2.0"
+  xmlns:gmlcov="http://www.opengis.net/gmlcov/1.0"
+  xmlns:sam="http://www.opengis.net/sampling/2.0"
+  xmlns:sams="http://www.opengis.net/samplingSpatial/2.0"
+  xmlns:target="http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1"
+  xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd
+  http://www.opengis.net/gmlcov/1.0 http://schemas.opengis.net/gmlcov/1.0/gmlcovAll.xsd
+  http://www.opengis.net/sampling/2.0 http://schemas.opengis.net/sampling/2.0/samplingFeature.xsd
+  http://www.opengis.net/samplingSpatial/2.0 http://schemas.opengis.net/samplingSpatial/2.0/spatialSamplingFeature.xsd
+  http://www.opengis.net/swe/2.0 http://schemas.opengis.net/sweCommon/2.0/swe.xsd
+  http://inspire.ec.europa.eu/schemas/ompr/3.0 https://inspire.ec.europa.eu/schemas/ompr/3.0/Processes.xsd
+  http://inspire.ec.europa.eu/schemas/omso/3.0 https://inspire.ec.europa.eu/schemas/omso/3.0/SpecialisedObservations.xsd
+  http://xml.fmi.fi/namespace/om/atmosphericfeatures/1.1 https://xml.fmi.fi/schema/om/atmosphericfeatures/1.1/atmosphericfeatures.xsd">
+
+  <wfs:member>
+    <omso:GridSeriesObservation gml:id="WFS-TKobAcnVpjQ2xGmmLOVqK_TLBGCJTowtYWbbpdOt.Lnl5dsPTTv3c3Trvlw9NGXk6dZMOnZ5dOtvXZ008N.nd0x7.2Xlhz5YWliy59O6pp25bVX8Kx0NbFv67smndnhb_GMZoFgE1AyAgXAUUAxsfLnWpFoU47p00ZNXDOy7slTTty2qv4VjoZ2vL577.WSp0a8vnvv5ZL._tl5d.WnphxbMsTM2YemXn0iZmzfjw7MtambTfjSV3XpmcNbbh8RNPPph3Y8tK1dCA0tuHxF4b8ejnOCqOY3tuXpl30MPLDty9MvLnWR024fFZHTbp3VlcuWTD5rSy7MvbD0079zW26efPTuz1MvjpWNOwzm1u67Z.an0w9NO_dznCa3Hrh2aenmTuzb4mtz6YemnfuqeeGWtzfwy7smHphv5MOnZ5bnPpv5ZcnHrl5eb.nJXWFm26XTrfi55eXbD00793N0675cPTRl5OnWTDp2eXTrb12dNPDfp3dMe_tl5Yc.VodNO3LT6ZeEzQ6aduW1v3ZaxqtSGAA--">
+
+                 <om:phenomenonTime>
+        <gml:TimePeriod gml:id="time1-1-1">
+          <gml:beginPosition>2026-12-26T00:00:00Z</gml:beginPosition>
+          <gml:endPosition>2026-12-26T00:00:00Z</gml:endPosition>
+        </gml:TimePeriod>
+      </om:phenomenonTime>
+      <om:resultTime>
+        <gml:TimeInstant gml:id="time2-1-1">
+          <gml:timePosition>2026-12-26T00:00:00Z</gml:timePosition>
+        </gml:TimeInstant>
+      </om:resultTime>
+
+     <om:procedure xlink:href="http://xml.fmi.fi/inspire/process/opendata_daily"/>
+                 <om:parameter>
+                <om:NamedValue>
+                    <om:name xlink:href="https://inspire.ec.europa.eu/codeList/ProcessParameterValue/value/groundObservation/observationIntent"/>
+                    <om:value>
+			atmosphere
+                    </om:value>
+                </om:NamedValue>
+            </om:parameter>
+
+     <om:observedProperty  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmax,tmin,rrday,elevation&amp;language=eng"/>
+     	<om:featureOfInterest>
+        <sams:SF_SpatialSamplingFeature gml:id="sampling-feature-1-1-fmisid">
+
+          <sams:shape>
+            <gml:MultiPoint gml:id="mp-1-1-fmisid">
+              <gml:pointMember>
+              <gml:Point gml:id="point-100683" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Porvoo Kilpilahti satama</gml:name>
+                <gml:pos>60.30373 25.54916 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100907" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Maarianhamina lentoasema</gml:name>
+                <gml:pos>60.12735 19.90038 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100908" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Parainen Utö</gml:name>
+                <gml:pos>59.77909 21.37479 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100909" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lemland Nyhamn</gml:name>
+                <gml:pos>59.95911 19.95374 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100917" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Jomala Jomalaby</gml:name>
+                <gml:pos>60.17824 19.98686 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100919" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hammarland Märket</gml:name>
+                <gml:pos>60.30098 19.13142 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100924" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Parainen Fagerholm</gml:name>
+                <gml:pos>60.11163 21.69828 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100928" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kumlinge kirkonkylä</gml:name>
+                <gml:pos>60.25823 20.74698 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100932" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hanko Russarö</gml:name>
+                <gml:pos>59.77363 22.94868 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100934" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kaarina Yltöinen</gml:name>
+                <gml:pos>60.38690 22.55183 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100945" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kemiönsaari Vänö</gml:name>
+                <gml:pos>59.86949 22.19343 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100946" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hanko Tulliniemi</gml:name>
+                <gml:pos>59.80864 22.91246 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100947" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Turku Rajakari</gml:name>
+                <gml:pos>60.37788 22.09640 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100949" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Turku Artukainen</gml:name>
+                <gml:pos>60.45439 22.17870 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100953" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hanko Tvärminne</gml:name>
+                <gml:pos>59.84383 23.24859 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100955" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salo Kärkkä</gml:name>
+                <gml:pos>60.37475 23.11661 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100963" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lohja Leppäkorpi</gml:name>
+                <gml:pos>60.49137 23.76629 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100967" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salo Kiikala lentokenttä</gml:name>
+                <gml:pos>60.46415 23.64976 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100968" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki-Vantaa lentoasema</gml:name>
+                <gml:pos>60.32937 24.97274 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100969" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inkoo Bågaskär</gml:name>
+                <gml:pos>59.93114 24.01408 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100971" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Kaisaniemi</gml:name>
+                <gml:pos>60.17523 24.94459 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100974" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lohja Porla</gml:name>
+                <gml:pos>60.24446 24.04951 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100976" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vihti Maasoja</gml:name>
+                <gml:pos>60.41875 24.39862 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100996" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Harmaja</gml:name>
+                <gml:pos>60.10512 24.97539 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-100997" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kirkkonummi Mäkiluoto</gml:name>
+                <gml:pos>59.91982 24.35023 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101004" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Helsinki Kumpula</gml:name>
+                <gml:pos>60.20307 24.96131 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101022" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Porvoo Kalbådagrund</gml:name>
+                <gml:pos>59.98568 25.59879 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101023" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Porvoo Emäsalo</gml:name>
+                <gml:pos>60.20382 25.62546 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101028" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Porvoo Harabacka</gml:name>
+                <gml:pos>60.39172 25.60730 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101030" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kotka Rankki</gml:name>
+                <gml:pos>60.37538 26.95893 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101039" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Loviisa Orrengrund</gml:name>
+                <gml:pos>60.27476 26.44759 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101042" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kotka Haapasaari</gml:name>
+                <gml:pos>60.28676 27.18482 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101044" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pori lentoasema</gml:name>
+                <gml:pos>61.46011 21.80839 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101049" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Uusikaupunki Itätulli</gml:name>
+                <gml:pos>60.80183 21.42478 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101059" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kustavi Isokari</gml:name>
+                <gml:pos>60.72220 21.02681 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101061" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rauma Kylmäpihlaja</gml:name>
+                <gml:pos>61.14475 21.30273 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101065" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Turku lentoasema</gml:name>
+                <gml:pos>60.51565 22.27916 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101068" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kokemäki Rausenkulma</gml:name>
+                <gml:pos>61.26002 22.22752 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101075" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Huittinen Sallila</gml:name>
+                <gml:pos>61.02353 22.69863 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101093" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pöytyä Yläne</gml:name>
+                <gml:pos>60.87047 22.38611 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101103" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kokemäki Tulkkila</gml:name>
+                <gml:pos>61.25294 22.34613 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101104" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Jokioinen Ilmala</gml:name>
+                <gml:pos>60.81397 23.49825 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101116" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Nokia Tottijärvi</gml:name>
+                <gml:pos>61.39648 23.33637 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101118" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tampere-Pirkkala lentoasema</gml:name>
+                <gml:pos>61.41940 23.62256 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101124" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tampere Härmälä</gml:name>
+                <gml:pos>61.46561 23.74678 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101130" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hyvinkää Hyvinkäänkylä</gml:name>
+                <gml:pos>60.59589 24.80297 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101135" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vihti Hiiskula</gml:name>
+                <gml:pos>60.51583 24.52403 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101143" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hämeenlinna Pirttikoski</gml:name>
+                <gml:pos>61.00665 23.92006 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101149" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Nurmijärvi Röykkä</gml:name>
+                <gml:pos>60.50872 24.65375 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101150" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hämeenlinna Katinen</gml:name>
+                <gml:pos>60.99920 24.49163 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101151" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hattula Lepaa</gml:name>
+                <gml:pos>61.11454 24.32449 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101154" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hämeenlinna Lammi Pappila</gml:name>
+                <gml:pos>61.05408 25.03844 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101191" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Utti lentoasema</gml:name>
+                <gml:pos>60.89839 26.94882 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101194" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kouvola Anjala</gml:name>
+                <gml:pos>60.69650 26.81106 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101196" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Heinola Asemantaus</gml:name>
+                <gml:pos>61.20008 26.04967 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101211" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kouvola Voikoski</gml:name>
+                <gml:pos>61.25137 26.77904 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101231" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Virolahti Koivuniemi</gml:name>
+                <gml:pos>60.52720 27.67274 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101237" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lappeenranta lentoasema</gml:name>
+                <gml:pos>61.04030 28.12916 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101246" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lappeenranta Konnunsuo</gml:name>
+                <gml:pos>61.03879 28.56395 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101252" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lappeenranta Hiekkapakka</gml:name>
+                <gml:pos>61.19820 28.47308 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101254" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Parikkala Koitsanlahti</gml:name>
+                <gml:pos>61.44467 29.46108 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101256" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kaskinen Sälgrund</gml:name>
+                <gml:pos>62.33382 21.19081 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101257" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Merikarvia Tuorila</gml:name>
+                <gml:pos>61.84847 21.65092 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101258" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Isojoki Kärjenkoski</gml:name>
+                <gml:pos>62.13028 21.69872 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101262" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Teuva Kauppilankylä</gml:name>
+                <gml:pos>62.49206 21.75847 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101267" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pori Tahkoluoto satama</gml:name>
+                <gml:pos>61.63042 21.37620 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101272" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Karvia Alkkia</gml:name>
+                <gml:pos>62.18329 22.79983 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101285" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kurikka Hirvijärvi</gml:name>
+                <gml:pos>62.47295 22.90971 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101289" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kauhajoki Kuja-Kokko</gml:name>
+                <gml:pos>62.41345 22.18372 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101291" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kankaanpää Niinisalo lentokenttä</gml:name>
+                <gml:pos>61.83864 22.46368 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101305" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Alavus Sulkavankylä</gml:name>
+                <gml:pos>62.44881 23.55334 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101310" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Virrat Äijänneva</gml:name>
+                <gml:pos>62.32783 23.54228 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101311" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tampere Siilinkari</gml:name>
+                <gml:pos>61.51757 23.75388 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101315" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Halli lentoasema</gml:name>
+                <gml:pos>61.85551 24.80459 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101317" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Juupajoki Hyytiälä</gml:name>
+                <gml:pos>61.84591 24.28696 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101342" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sysmä Joutsjärvi</gml:name>
+                <gml:pos>61.48528 25.83736 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101352" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Jyväskylä Muuratjärvi</gml:name>
+                <gml:pos>62.15685 25.42166 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101362" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Luhanka Judinsalo</gml:name>
+                <gml:pos>61.70448 25.50529 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101363" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Multia Pirttiperä</gml:name>
+                <gml:pos>62.41044 25.05035 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101367" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Joutsa Savenaho</gml:name>
+                <gml:pos>61.87942 26.09478 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101385" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kangasniemi kirkonkylä</gml:name>
+                <gml:pos>61.97842 26.63353 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101418" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Juva Partala</gml:name>
+                <gml:pos>61.89230 27.88528 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101421" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Varkaus Kosulanniemi</gml:name>
+                <gml:pos>62.32221 27.90785 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101423" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savonlinna Laukansaari</gml:name>
+                <gml:pos>61.79607 28.84608 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101430" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savonlinna lentoasema</gml:name>
+                <gml:pos>61.94638 28.93238 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101436" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rantasalmi Rukkasluoto</gml:name>
+                <gml:pos>62.06302 28.56618 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101441" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savonlinna Punkaharju Laukansaari</gml:name>
+                <gml:pos>61.80186 29.31506 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101446" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enonkoski Simanala</gml:name>
+                <gml:pos>62.05222 29.04213 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101448" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savonlinna Savonranta</gml:name>
+                <gml:pos>62.16897 29.27713 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101450" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rääkkylä kirkonkylä</gml:name>
+                <gml:pos>62.31142 29.62954 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101459" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tohmajärvi Kemie</gml:name>
+                <gml:pos>62.23539 30.34662 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101460" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Joensuu Huhtilampi</gml:name>
+                <gml:pos>62.42668 30.40736 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101462" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vaasa lentoasema</gml:name>
+                <gml:pos>63.05858 21.75460 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101464" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Mustasaari Valassaaret</gml:name>
+                <gml:pos>63.43508 21.06856 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101474" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Mustasaari Riimala</gml:name>
+                <gml:pos>62.97003 21.78056 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101478" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kurikka Pyörni</gml:name>
+                <gml:pos>62.73372 21.96011 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101479" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Korsnäs Bredskäret</gml:name>
+                <gml:pos>62.93488 21.18485 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101481" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Maalahti Strömmingsbådan</gml:name>
+                <gml:pos>62.97839 20.74008 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101485" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vaasa Klemettilä</gml:name>
+                <gml:pos>63.09871 21.63938 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101486" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Seinäjoki Pelmaa</gml:name>
+                <gml:pos>62.93808 22.48878 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101503" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kauhava lentokenttä</gml:name>
+                <gml:pos>63.12033 23.04364 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101520" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ähtäri Inha</gml:name>
+                <gml:pos>62.55461 24.14239 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101528" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Halsua Purola</gml:name>
+                <gml:pos>63.44564 24.44422 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101533" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Alajärvi Möksy</gml:name>
+                <gml:pos>63.08898 24.26084 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101536" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Multia Karhila</gml:name>
+                <gml:pos>62.51044 24.80764 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101537" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Viitasaari Haapaniemi</gml:name>
+                <gml:pos>63.08225 25.85862 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101541" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Äänekoski Kalaniemi</gml:name>
+                <gml:pos>62.87574 25.86171 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101555" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vesanto kirkonkylä</gml:name>
+                <gml:pos>62.92178 26.42470 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101569" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pielavesi Venetmäki</gml:name>
+                <gml:pos>63.31518 26.97915 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101570" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuopio lentoasema</gml:name>
+                <gml:pos>62.99842 27.80817 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101572" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuopio Maaninka</gml:name>
+                <gml:pos>63.14343 27.31317 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101577" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lapinlahti Lamminkäyrä</gml:name>
+                <gml:pos>63.38453 27.37450 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101578" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Suonenjoki Iisvesi</gml:name>
+                <gml:pos>62.66600 27.04383 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101579" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuopio Karttula</gml:name>
+                <gml:pos>62.85198 27.27107 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101580" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuopio Ritoniemi</gml:name>
+                <gml:pos>62.79892 27.90495 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101586" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuopio Savilahti</gml:name>
+                <gml:pos>62.89256 27.63331 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101589" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Heinävesi Palokki</gml:name>
+                <gml:pos>62.57053 28.59248 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101590" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Outokumpu Viuruniemi</gml:name>
+                <gml:pos>62.61751 28.94241 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101599" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rautavaara Ala-Luosta</gml:name>
+                <gml:pos>63.27192 28.47033 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101603" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rautavaara Ylä-Luosta</gml:name>
+                <gml:pos>63.37806 28.66166 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101608" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Joensuu lentoasema</gml:name>
+                <gml:pos>62.65695 29.63608 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101609" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Juuka Niemelä</gml:name>
+                <gml:pos>63.23236 29.23397 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101616" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lieksa Koli</gml:name>
+                <gml:pos>63.10839 29.76161 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101628" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Liperi Tuiskavanluoto</gml:name>
+                <gml:pos>62.54601 29.66818 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101632" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Joensuu Linnunlahti</gml:name>
+                <gml:pos>62.60179 29.72713 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101636" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lieksa Lampela</gml:name>
+                <gml:pos>63.32108 30.04578 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101651" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ilomantsi Mekrijärvi</gml:name>
+                <gml:pos>62.76942 30.97467 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101660" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pietarsaari Kallan</gml:name>
+                <gml:pos>63.75144 22.52282 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101661" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kokkola Tankar</gml:name>
+                <gml:pos>63.95114 22.84537 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101662" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kokkola-Pietarsaari lentoasema</gml:name>
+                <gml:pos>63.72655 23.14359 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101673" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kalajoki Ulkokalla</gml:name>
+                <gml:pos>64.33073 23.44627 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101675" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kokkola Santahaka</gml:name>
+                <gml:pos>63.83882 23.09715 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101683" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kalajoki Pitkäsenkylä</gml:name>
+                <gml:pos>64.23103 24.01631 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101685" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kalajoki Mehtäkylä</gml:name>
+                <gml:pos>64.27381 24.20831 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101689" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Toholampi Laitala</gml:name>
+                <gml:pos>63.82133 24.16323 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101690" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ylivieska lentokenttä</gml:name>
+                <gml:pos>64.05029 24.72468 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101695" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Haapavesi Mustikkamäki</gml:name>
+                <gml:pos>64.14263 25.42335 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101705" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pyhäjärvi Ojakylä</gml:name>
+                <gml:pos>63.73589 25.70573 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101712" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kiuruvesi Korpijoki</gml:name>
+                <gml:pos>63.72868 26.36981 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101717" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Siikalatva Kestilä</gml:name>
+                <gml:pos>64.35544 26.30033 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101725" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kajaani lentoasema</gml:name>
+                <gml:pos>64.28290 27.67114 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101726" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vieremä Kaarakkala</gml:name>
+                <gml:pos>63.84090 27.22061 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101742" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kajaani Paltaniemi</gml:name>
+                <gml:pos>64.29154 27.63681 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101743" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Nurmes Valtimo</gml:name>
+                <gml:pos>63.66730 28.82927 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101753" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ristijärvi Mustavaara</gml:name>
+                <gml:pos>64.47667 28.61739 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101756" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sotkamo Kuolaniemi</gml:name>
+                <gml:pos>64.11197 28.33639 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101763" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Nurmes Mujejärvi</gml:name>
+                <gml:pos>63.82481 29.45480 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101771" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuhmo Apaja</gml:name>
+                <gml:pos>64.06864 29.21975 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101773" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuhmo Kalliojoki</gml:name>
+                <gml:pos>64.29756 30.17068 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101775" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Raahe Nahkiainen</gml:name>
+                <gml:pos>64.61178 23.89674 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101776" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hailuoto Keskikylä</gml:name>
+                <gml:pos>65.01967 24.72758 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101783" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kemi I majakka</gml:name>
+                <gml:pos>65.38508 24.09568 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101784" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Hailuoto Marjaniemi</gml:name>
+                <gml:pos>65.03975 24.56118 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101785" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Raahe Lapaluoto satama</gml:name>
+                <gml:pos>64.66589 24.40695 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101786" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Oulu lentoasema</gml:name>
+                <gml:pos>64.93503 25.33920 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101787" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Siikajoki Ruukki</gml:name>
+                <gml:pos>64.68421 25.08919 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101794" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Oulu Vihreäsaari satama</gml:name>
+                <gml:pos>65.00637 25.39325 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101800" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Vaala Pelso</gml:name>
+                <gml:pos>64.50144 26.42386 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101805" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pudasjärvi lentokenttä</gml:name>
+                <gml:pos>65.40014 26.96311 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101809" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Utajärvi Särkijärvi</gml:name>
+                <gml:pos>64.92252 27.25125 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101826" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Suomussalmi Pesiö</gml:name>
+                <gml:pos>64.93125 28.74672 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101830" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Puolanka Kotila</gml:name>
+                <gml:pos>64.66594 28.02947 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101831" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Puolanka Paljakka</gml:name>
+                <gml:pos>64.66392 28.05670 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101840" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kemi-Tornio lentoasema</gml:name>
+                <gml:pos>65.78944 24.58278 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101846" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kemi Ajos</gml:name>
+                <gml:pos>65.67318 24.51519 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101851" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tornio Kaakkuri</gml:name>
+                <gml:pos>65.86893 24.17936 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101873" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ranua lentokenttä</gml:name>
+                <gml:pos>65.97717 26.36757 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101877" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pudasjärvi Sarakylä</gml:name>
+                <gml:pos>65.79614 27.33961 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101881" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Posio Raistakka</gml:name>
+                <gml:pos>65.97886 28.17124 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101885" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Taivalkoski kirkonkylä</gml:name>
+                <gml:pos>65.57489 28.21766 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101886" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuusamo lentoasema</gml:name>
+                <gml:pos>65.99334 29.22715 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101887" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuusamo Kiutaköngäs</gml:name>
+                <gml:pos>66.36999 29.31188 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101897" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuusamo Rukatunturi</gml:name>
+                <gml:pos>66.16614 29.15177 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101899" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kuusamo Juuma</gml:name>
+                <gml:pos>66.32027 29.39967 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101908" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ylitornio Meltosjärvi</gml:name>
+                <gml:pos>66.52952 24.64960 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101913" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kolari Kattilamaa</gml:name>
+                <gml:pos>67.38423 24.01188 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101914" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pello kirkonkylä</gml:name>
+                <gml:pos>66.77278 23.96303 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101928" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rovaniemi rautatieasema</gml:name>
+                <gml:pos>66.49832 25.70880 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101932" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sodankylä Tähtelä</gml:name>
+                <gml:pos>67.36663 26.62901 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101933" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rovaniemi Apukka</gml:name>
+                <gml:pos>66.57944 26.01094 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101939" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sodankylä Luosto</gml:name>
+                <gml:pos>67.13910 26.89692 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101947" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pelkosenniemi kirkonkylä</gml:name>
+                <gml:pos>67.10025 27.50995 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101950" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kemijärvi lentokenttä</gml:name>
+                <gml:pos>66.71556 27.15906 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101952" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savukoski kirkonkylä</gml:name>
+                <gml:pos>67.28296 28.17860 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101956" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salla Kelloselkä</gml:name>
+                <gml:pos>66.94435 28.97693 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101959" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salla kirkonkylä</gml:name>
+                <gml:pos>66.81660 28.68829 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101966" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salla Naruska</gml:name>
+                <gml:pos>67.16226 29.17766 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101968" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö Kaaresuvanto</gml:name>
+                <gml:pos>68.44298 22.50613 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101976" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö lentoasema</gml:name>
+                <gml:pos>68.36140 23.42755 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101980" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Pulju</gml:name>
+                <gml:pos>68.23014 24.83291 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101982" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Muonio Laukukero</gml:name>
+                <gml:pos>68.06284 24.03335 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101983" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Muonio Sammaltunturi</gml:name>
+                <gml:pos>67.97328 24.11559 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101985" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Matorova</gml:name>
+                <gml:pos>67.99996 24.24016 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101986" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä lentoasema</gml:name>
+                <gml:pos>67.69168 24.85538 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101987" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Kenttärova</gml:name>
+                <gml:pos>67.98721 24.24301 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101990" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Pakatti</gml:name>
+                <gml:pos>67.66924 24.92927 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-101994" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Pokka</gml:name>
+                <gml:pos>68.16961 25.78316 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102000" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sodankylä Lokka</gml:name>
+                <gml:pos>67.82147 27.74597 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102001" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sodankylä Vuotso</gml:name>
+                <gml:pos>68.08422 27.18501 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102005" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Saariselkä matkailukeskus</gml:name>
+                <gml:pos>68.41507 27.41323 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102006" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Saariselkä Kaunispää</gml:name>
+                <gml:pos>68.43399 27.44515 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102008" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Raja-Jooseppi Kontiojärvi</gml:name>
+                <gml:pos>68.47055 28.31572 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102012" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Salla Värriötunturi</gml:name>
+                <gml:pos>67.74858 29.61132 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102016" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö Kilpisjärvi kyläkeskus</gml:name>
+                <gml:pos>69.03905 20.81379 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102017" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö Kilpisjärvi Saana</gml:name>
+                <gml:pos>69.04277 20.85091 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102019" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö Näkkälä</gml:name>
+                <gml:pos>68.60301 23.57595 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102026" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Angeli Lintupuoliselkä</gml:name>
+                <gml:pos>68.90296 25.73646 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102033" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ivalo lentoasema</gml:name>
+                <gml:pos>68.61336 27.41890 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102035" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Utsjoki Kevo</gml:name>
+                <gml:pos>69.75637 27.00678 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102036" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Utsjoki Nuorgam</gml:name>
+                <gml:pos>70.08203 27.89650 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102047" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Kaamanen</gml:name>
+                <gml:pos>69.14089 27.26567 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102052" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Nellim</gml:name>
+                <gml:pos>68.84928 28.29911 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-102055" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Kirakkajärvi</gml:name>
+                <gml:pos>69.58250 28.89409 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-103794" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Mäntsälä Hirvihaara</gml:name>
+                <gml:pos>60.62773 25.19342 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-104590" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Oripää lentokenttä</gml:name>
+                <gml:pos>60.87100 22.74776 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-104796" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lahti Sopenkorpi</gml:name>
+                <gml:pos>60.97465 25.62020 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-105302" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Siuntio Sjundby</gml:name>
+                <gml:pos>60.14333 24.26238 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-105392" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sipoo Itätoukki</gml:name>
+                <gml:pos>60.10121 25.19439 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-105427" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rauma Pyynpää</gml:name>
+                <gml:pos>61.13658 21.51518 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-106435" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Muonio Oustajärvi</gml:name>
+                <gml:pos>67.94823 23.70782 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-107029" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Pyhtää lentokenttä</gml:name>
+                <gml:pos>60.48597 26.59145 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-107113" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Sotkamo Tuhkakylä</gml:name>
+                <gml:pos>63.99618 28.05972 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-107201" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Tervola Loue</gml:name>
+                <gml:pos>66.15352 24.99031 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-107565" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Savukoski Tulppio</gml:name>
+                <gml:pos>67.76870 29.21102 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-107590" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Mikkeli Pitkäaho</gml:name>
+                <gml:pos>61.95922 27.26489 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-108020" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inkoo Jakobramsjö</gml:name>
+                <gml:pos>59.99464 23.99560 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-108040" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Oulu Kaukovainio</gml:name>
+                <gml:pos>64.99685 25.52233 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-108133" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Ranua Aho</gml:name>
+                <gml:pos>66.15021 26.10784 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-108346" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Enontekiö Goddejávri</gml:name>
+                <gml:pos>69.17555 21.09750 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-126737" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Utsjoki Kevo Kevojärvi</gml:name>
+                <gml:pos>69.75700 27.01200 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-129963" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Inari Seitalaassa</gml:name>
+                <gml:pos>69.04853 27.75700 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-137188" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Seinäjoki lentoasema</gml:name>
+                <gml:pos>62.68571 22.84272 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-137190" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Rovaniemi lentoasema</gml:name>
+                <gml:pos>66.57276 25.84848 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-137208" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Jyväskylä lentoasema</gml:name>
+                <gml:pos>62.39332 25.68862 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-150168" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Puumala kirkonkylä</gml:name>
+                <gml:pos>61.52242 28.18491 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-151029" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Maarianhamina Länsisatama</gml:name>
+                <gml:pos>60.09136 19.92910 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-151048" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Lumparland Långnäs satama</gml:name>
+                <gml:pos>60.11584 20.29765 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-778135" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Kittilä Lompolonvuoma</gml:name>
+                <gml:pos>67.99746 24.20955 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-852678" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Espoo Nuuksio</gml:name>
+                <gml:pos>60.29128 24.56782 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-855522" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Mikkeli lentoasema</gml:name>
+                <gml:pos>61.68751 27.20671 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+              <gml:pointMember>
+              <gml:Point gml:id="point-874863" srsName="http://www.opengis.net/def/crs/EPSG/0/4258" srsDimension="2">
+                <gml:name>Espoo Tapiola</gml:name>
+                <gml:pos>60.17797 24.78743 </gml:pos>
+            </gml:Point>
+	    </gml:pointMember>
+	    </gml:MultiPoint>
+          </sams:shape>
+        </sams:SF_SpatialSamplingFeature>
+      </om:featureOfInterest>
+
+           <om:result>
+        <gmlcov:MultiPointCoverage gml:id="mpcv1-1-1">
+          <gml:domainSet>
+            <gmlcov:SimpleMultiPoint gml:id="mp1-1-1" srsName="http://xml.fmi.fi/gml/crs/compoundCRS.php?crs=4258&amp;time=unixtime" srsDimension="3">
+              <gmlcov:positions>
+                60.30373 25.54916  1798243200
+                60.12735 19.90038  1798243200
+                59.77909 21.37479  1798243200
+                59.95911 19.95374  1798243200
+                60.17824 19.98686  1798243200
+                60.30098 19.13142  1798243200
+                60.11163 21.69828  1798243200
+                60.25823 20.74698  1798243200
+                59.77363 22.94868  1798243200
+                60.38690 22.55183  1798243200
+                59.86949 22.19343  1798243200
+                59.80864 22.91246  1798243200
+                60.37788 22.09640  1798243200
+                60.45439 22.17870  1798243200
+                59.84383 23.24859  1798243200
+                60.37475 23.11661  1798243200
+                60.49137 23.76629  1798243200
+                60.46415 23.64976  1798243200
+                60.32937 24.97274  1798243200
+                59.93114 24.01408  1798243200
+                60.17523 24.94459  1798243200
+                60.24446 24.04951  1798243200
+                60.41875 24.39862  1798243200
+                60.10512 24.97539  1798243200
+                59.91982 24.35023  1798243200
+                60.20307 24.96131  1798243200
+                59.98568 25.59879  1798243200
+                60.20382 25.62546  1798243200
+                60.39172 25.60730  1798243200
+                60.37538 26.95893  1798243200
+                60.27476 26.44759  1798243200
+                60.28676 27.18482  1798243200
+                61.46011 21.80839  1798243200
+                60.80183 21.42478  1798243200
+                60.72220 21.02681  1798243200
+                61.14475 21.30273  1798243200
+                60.51565 22.27916  1798243200
+                61.26002 22.22752  1798243200
+                61.02353 22.69863  1798243200
+                60.87047 22.38611  1798243200
+                61.25294 22.34613  1798243200
+                60.81397 23.49825  1798243200
+                61.39648 23.33637  1798243200
+                61.41940 23.62256  1798243200
+                61.46561 23.74678  1798243200
+                60.59589 24.80297  1798243200
+                60.51583 24.52403  1798243200
+                61.00665 23.92006  1798243200
+                60.50872 24.65375  1798243200
+                60.99920 24.49163  1798243200
+                61.11454 24.32449  1798243200
+                61.05408 25.03844  1798243200
+                60.89839 26.94882  1798243200
+                60.69650 26.81106  1798243200
+                61.20008 26.04967  1798243200
+                61.25137 26.77904  1798243200
+                60.52720 27.67274  1798243200
+                61.04030 28.12916  1798243200
+                61.03879 28.56395  1798243200
+                61.19820 28.47308  1798243200
+                61.44467 29.46108  1798243200
+                62.33382 21.19081  1798243200
+                61.84847 21.65092  1798243200
+                62.13028 21.69872  1798243200
+                62.49206 21.75847  1798243200
+                61.63042 21.37620  1798243200
+                62.18329 22.79983  1798243200
+                62.47295 22.90971  1798243200
+                62.41345 22.18372  1798243200
+                61.83864 22.46368  1798243200
+                62.44881 23.55334  1798243200
+                62.32783 23.54228  1798243200
+                61.51757 23.75388  1798243200
+                61.85551 24.80459  1798243200
+                61.84591 24.28696  1798243200
+                61.48528 25.83736  1798243200
+                62.15685 25.42166  1798243200
+                61.70448 25.50529  1798243200
+                62.41044 25.05035  1798243200
+                61.87942 26.09478  1798243200
+                61.97842 26.63353  1798243200
+                61.89230 27.88528  1798243200
+                62.32221 27.90785  1798243200
+                61.79607 28.84608  1798243200
+                61.94638 28.93238  1798243200
+                62.06302 28.56618  1798243200
+                61.80186 29.31506  1798243200
+                62.05222 29.04213  1798243200
+                62.16897 29.27713  1798243200
+                62.31142 29.62954  1798243200
+                62.23539 30.34662  1798243200
+                62.42668 30.40736  1798243200
+                63.05858 21.75460  1798243200
+                63.43508 21.06856  1798243200
+                62.97003 21.78056  1798243200
+                62.73372 21.96011  1798243200
+                62.93488 21.18485  1798243200
+                62.97839 20.74008  1798243200
+                63.09871 21.63938  1798243200
+                62.93808 22.48878  1798243200
+                63.12033 23.04364  1798243200
+                62.55461 24.14239  1798243200
+                63.44564 24.44422  1798243200
+                63.08898 24.26084  1798243200
+                62.51044 24.80764  1798243200
+                63.08225 25.85862  1798243200
+                62.87574 25.86171  1798243200
+                62.92178 26.42470  1798243200
+                63.31518 26.97915  1798243200
+                62.99842 27.80817  1798243200
+                63.14343 27.31317  1798243200
+                63.38453 27.37450  1798243200
+                62.66600 27.04383  1798243200
+                62.85198 27.27107  1798243200
+                62.79892 27.90495  1798243200
+                62.89256 27.63331  1798243200
+                62.57053 28.59248  1798243200
+                62.61751 28.94241  1798243200
+                63.27192 28.47033  1798243200
+                63.37806 28.66166  1798243200
+                62.65695 29.63608  1798243200
+                63.23236 29.23397  1798243200
+                63.10839 29.76161  1798243200
+                62.54601 29.66818  1798243200
+                62.60179 29.72713  1798243200
+                63.32108 30.04578  1798243200
+                62.76942 30.97467  1798243200
+                63.75144 22.52282  1798243200
+                63.95114 22.84537  1798243200
+                63.72655 23.14359  1798243200
+                64.33073 23.44627  1798243200
+                63.83882 23.09715  1798243200
+                64.23103 24.01631  1798243200
+                64.27381 24.20831  1798243200
+                63.82133 24.16323  1798243200
+                64.05029 24.72468  1798243200
+                64.14263 25.42335  1798243200
+                63.73589 25.70573  1798243200
+                63.72868 26.36981  1798243200
+                64.35544 26.30033  1798243200
+                64.28290 27.67114  1798243200
+                63.84090 27.22061  1798243200
+                64.29154 27.63681  1798243200
+                63.66730 28.82927  1798243200
+                64.47667 28.61739  1798243200
+                64.11197 28.33639  1798243200
+                63.82481 29.45480  1798243200
+                64.06864 29.21975  1798243200
+                64.29756 30.17068  1798243200
+                64.61178 23.89674  1798243200
+                65.01967 24.72758  1798243200
+                65.38508 24.09568  1798243200
+                65.03975 24.56118  1798243200
+                64.66589 24.40695  1798243200
+                64.93503 25.33920  1798243200
+                64.68421 25.08919  1798243200
+                65.00637 25.39325  1798243200
+                64.50144 26.42386  1798243200
+                65.40014 26.96311  1798243200
+                64.92252 27.25125  1798243200
+                64.93125 28.74672  1798243200
+                64.66594 28.02947  1798243200
+                64.66392 28.05670  1798243200
+                65.78944 24.58278  1798243200
+                65.67318 24.51519  1798243200
+                65.86893 24.17936  1798243200
+                65.97717 26.36757  1798243200
+                65.79614 27.33961  1798243200
+                65.97886 28.17124  1798243200
+                65.57489 28.21766  1798243200
+                65.99334 29.22715  1798243200
+                66.36999 29.31188  1798243200
+                66.16614 29.15177  1798243200
+                66.32027 29.39967  1798243200
+                66.52952 24.64960  1798243200
+                67.38423 24.01188  1798243200
+                66.77278 23.96303  1798243200
+                66.49832 25.70880  1798243200
+                67.36663 26.62901  1798243200
+                66.57944 26.01094  1798243200
+                67.13910 26.89692  1798243200
+                67.10025 27.50995  1798243200
+                66.71556 27.15906  1798243200
+                67.28296 28.17860  1798243200
+                66.94435 28.97693  1798243200
+                66.81660 28.68829  1798243200
+                67.16226 29.17766  1798243200
+                68.44298 22.50613  1798243200
+                68.36140 23.42755  1798243200
+                68.23014 24.83291  1798243200
+                68.06284 24.03335  1798243200
+                67.97328 24.11559  1798243200
+                67.99996 24.24016  1798243200
+                67.69168 24.85538  1798243200
+                67.98721 24.24301  1798243200
+                67.66924 24.92927  1798243200
+                68.16961 25.78316  1798243200
+                67.82147 27.74597  1798243200
+                68.08422 27.18501  1798243200
+                68.41507 27.41323  1798243200
+                68.43399 27.44515  1798243200
+                68.47055 28.31572  1798243200
+                67.74858 29.61132  1798243200
+                69.03905 20.81379  1798243200
+                69.04277 20.85091  1798243200
+                68.60301 23.57595  1798243200
+                68.90296 25.73646  1798243200
+                68.61336 27.41890  1798243200
+                69.75637 27.00678  1798243200
+                70.08203 27.89650  1798243200
+                69.14089 27.26567  1798243200
+                68.84928 28.29911  1798243200
+                69.58250 28.89409  1798243200
+                60.62773 25.19342  1798243200
+                60.87100 22.74776  1798243200
+                60.97465 25.62020  1798243200
+                60.14333 24.26238  1798243200
+                60.10121 25.19439  1798243200
+                61.13658 21.51518  1798243200
+                67.94823 23.70782  1798243200
+                60.48597 26.59145  1798243200
+                63.99618 28.05972  1798243200
+                66.15352 24.99031  1798243200
+                67.76870 29.21102  1798243200
+                61.95922 27.26489  1798243200
+                59.99464 23.99560  1798243200
+                64.99685 25.52233  1798243200
+                66.15021 26.10784  1798243200
+                69.17555 21.09750  1798243200
+                69.75700 27.01200  1798243200
+                69.04853 27.75700  1798243200
+                62.68571 22.84272  1798243200
+                66.57276 25.84848  1798243200
+                62.39332 25.68862  1798243200
+                61.52242 28.18491  1798243200
+                60.09136 19.92910  1798243200
+                60.11584 20.29765  1798243200
+                67.99746 24.20955  1798243200
+                60.29128 24.56782  1798243200
+                61.68751 27.20671  1798243200
+                60.17797 24.78743  1798243200
+                </gmlcov:positions>
+            </gmlcov:SimpleMultiPoint>
+          </gml:domainSet>
+          <gml:rangeSet>
+            <gml:DataBlock>
+              <gml:rangeParameters/>
+              <gml:doubleOrNilReasonTupleList>
+                5.5 3.8 NaN 3.0 
+                5.1 3.7 NaN 2.0 
+                6.0 4.9 1.0 5.0 
+                5.2 4.0 NaN 8.0 
+                5.3 3.6 0.3 11.0 
+                6.1 3.7 NaN 3.0 
+                5.6 4.2 NaN 4.0 
+                5.4 3.6 NaN 23.0 
+                5.9 4.9 1.9 5.0 
+                5.2 3.5 1.8 6.0 
+                6.1 5.1 NaN 10.0 
+                5.7 4.7 NaN 10.0 
+                5.3 3.6 NaN 3.0 
+                5.7 4.0 1.1 8.0 
+                5.8 4.5 2.7 3.0 
+                5.8 4.3 1.4 2.0 
+                NaN NaN 1.6 96.0 
+                5.1 3.3 1.9 117.0 
+                5.6 3.4 3.2 52.0 
+                5.6 4.3 NaN 13.0 
+                5.6 4.3 0.7 9.0 
+                5.7 3.3 1.3 35.0 
+                5.7 3.4 NaN 39.0 
+                5.3 4.3 NaN 6.0 
+                5.7 4.3 NaN 4.0 
+                5.4 4.0 0.4 24.0 
+                5.3 4.1 NaN 0.0 
+                5.1 3.8 NaN 19.0 
+                5.4 3.5 2.5 22.0 
+                4.7 3.5 1.6 11.0 
+                4.9 3.6 NaN 5.0 
+                5.2 4.0 NaN 4.0 
+                5.3 2.4 3.5 12.0 
+                NaN NaN 2.7 7.0 
+                4.7 3.3 1.9 5.0 
+                4.5 2.8 NaN 4.0 
+                5.5 3.7 NaN 45.0 
+                NaN NaN 2.0 38.0 
+                NaN NaN 2.4 67.0 
+                NaN NaN 2.0 57.0 
+                5.3 3.0 2.1 38.0 
+                5.2 3.2 1.7 104.0 
+                NaN NaN 1.4 100.0 
+                4.7 2.5 NaN 112.0 
+                4.6 2.5 1.4 85.0 
+                5.0 3.0 0.9 86.0 
+                NaN NaN 1.7 100.0 
+                NaN NaN 4.4 127.0 
+                4.9 2.8 1.0 110.0 
+                5.1 3.0 0.6 87.0 
+                4.8 2.6 0.3 87.0 
+                4.5 2.3 0.8 124.0 
+                4.4 2.1 3.6 101.0 
+                4.9 2.7 2.5 31.0 
+                4.6 1.9 1.4 93.0 
+                NaN NaN 3.6 90.0 
+                5.0 3.3 4.0 5.0 
+                4.2 1.7 3.2 105.0 
+                4.3 1.6 NaN 46.0 
+                3.7 1.5 NaN 77.0 
+                2.9 0.1 3.1 74.0 
+                3.4 2.5 6.2 6.0 
+                NaN NaN 7.1 39.0 
+                NaN NaN 14.6 58.0 
+                NaN NaN 9.2 60.0 
+                3.9 2.5 NaN 3.0 
+                2.6 0.3 8.2 162.0 
+                NaN NaN 4.6 103.0 
+                3.3 0.5 6.7 94.0 
+                3.5 0.9 3.6 123.0 
+                NaN NaN 4.8 124.0 
+                2.0 0.5 NaN 138.0 
+                4.6 2.6 NaN 96.0 
+                3.1 1.1 3.1 144.0 
+                3.1 0.7 1.9 154.0 
+                NaN NaN 2.5 91.0 
+                NaN NaN 5.2 123.0 
+                3.9 2.2 NaN 80.0 
+                NaN NaN 6.8 181.0 
+                2.5 0.4 4.3 145.0 
+                NaN NaN 4.7 112.0 
+                2.6 0.9 NaN 110.0 
+                1.9 0.6 5.0 83.0 
+                NaN NaN 4.1 94.0 
+                2.7 0.5 NaN 95.0 
+                2.6 0.7 NaN 79.0 
+                2.5 0.3 3.9 79.0 
+                NaN NaN 7.1 113.0 
+                NaN NaN 5.5 90.0 
+                NaN NaN 3.8 97.0 
+                2.1 0.3 4.9 91.0 
+                NaN NaN 6.9 140.0 
+                3.4 1.8 NaN 4.0 
+                3.5 1.5 NaN 4.0 
+                NaN NaN 4.5 15.0 
+                NaN NaN 4.0 72.0 
+                4.2 1.3 NaN 1.0 
+                4.1 2.8 NaN 2.0 
+                3.3 1.8 4.8 8.0 
+                2.3 0.9 4.5 26.0 
+                1.9 0.8 5.3 41.0 
+                1.7 0.3 5.1 159.0 
+                1.4 -0.2 8.7 153.0 
+                1.2 0.0 5.8 171.0 
+                1.2 0.1 5.2 227.0 
+                1.1 0.0 5.5 130.0 
+                NaN NaN 5.3 107.0 
+                1.4 0.4 7.4 121.0 
+                NaN NaN 9.0 189.0 
+                1.5 0.3 NaN 94.0 
+                1.2 0.3 6.9 91.0 
+                NaN NaN 8.1 95.0 
+                NaN NaN 5.6 103.0 
+                NaN NaN 7.3 131.0 
+                1.6 0.5 NaN 86.0 
+                1.7 0.6 5.8 87.0 
+                NaN NaN 5.9 103.0 
+                NaN NaN 7.5 113.0 
+                NaN NaN 7.1 111.0 
+                0.4 -0.3 6.9 164.0 
+                1.5 -0.2 NaN 118.0 
+                1.0 0.1 4.9 120.0 
+                NaN NaN 7.8 165.0 
+                1.6 0.0 NaN 78.0 
+                1.6 0.1 5.9 81.0 
+                1.3 0.1 6.3 99.0 
+                1.1 0.3 4.5 155.0 
+                3.2 1.0 NaN 2.0 
+                2.6 0.9 NaN 7.0 
+                2.0 0.5 NaN 25.0 
+                2.9 1.0 NaN 3.0 
+                2.4 0.7 8.3 6.0 
+                NaN NaN 7.5 18.0 
+                NaN NaN 5.4 40.0 
+                1.6 0.0 6.6 83.0 
+                1.7 -0.2 9.6 76.0 
+                1.1 -0.3 7.0 112.0 
+                0.9 -0.6 7.9 152.0 
+                NaN NaN 7.9 110.0 
+                NaN NaN 0.0 90.0 
+                0.9 -0.8 NaN 132.0 
+                0.0 -1.2 7.8 206.0 
+                NaN NaN 6.6 134.0 
+                0.9 -0.1 5.3 114.0 
+                NaN NaN 7.9 268.0 
+                0.5 -0.9 4.7 160.0 
+                NaN NaN 6.8 256.0 
+                NaN NaN 6.6 223.0 
+                0.4 -1.3 5.5 196.0 
+                2.8 0.5 NaN 0.0 
+                2.0 0.0 5.7 6.0 
+                2.9 1.0 NaN 0.0 
+                1.7 -0.1 NaN 7.0 
+                1.9 0.3 NaN 2.0 
+                1.8 0.1 NaN 12.0 
+                1.6 0.0 5.5 48.0 
+                1.7 0.1 NaN 3.0 
+                1.0 -0.6 6.2 113.0 
+                0.7 -0.6 3.8 120.0 
+                NaN NaN 5.9 130.0 
+                0.0 -1.4 6.2 223.0 
+                NaN NaN 6.2 280.0 
+                -0.7 -2.1 8.2 341.0 
+                1.5 0.2 NaN 11.0 
+                1.8 0.3 NaN 3.0 
+                1.5 -0.2 5.1 6.0 
+                0.2 -0.4 3.9 161.0 
+                NaN NaN 5.0 160.0 
+                NaN NaN 3.5 260.0 
+                0.3 -1.1 5.3 203.0 
+                0.1 -1.7 2.5 264.0 
+                0.6 -1.3 1.5 167.0 
+                -1.1 -2.7 NaN 497.0 
+                -0.1 -1.7 NaN 298.0 
+                0.5 -0.8 4.0 96.0 
+                NaN NaN 5.5 173.0 
+                0.7 -1.1 3.8 84.0 
+                1.2 -0.3 NaN 85.0 
+                0.3 -2.6 0.3 179.0 
+                0.6 -0.3 3.5 105.0 
+                -1.8 -3.2 NaN 532.0 
+                NaN NaN 2.5 155.0 
+                0.1 -1.4 1.9 208.0 
+                0.2 -1.9 0.3 180.0 
+                NaN NaN 0.0 202.0 
+                0.2 -1.1 0.3 213.0 
+                0.1 -1.8 0.5 213.0 
+                NaN NaN 0.2 320.0 
+                -0.1 -6.0 NaN 306.0 
+                NaN NaN 1.5 278.0 
+                -2.9 -5.7 NaN 760.0 
+                -1.9 -5.8 NaN 555.0 
+                -0.6 -4.8 0.9 339.0 
+                0.0 -3.3 NaN 196.0 
+                -0.6 -4.9 NaN 347.0 
+                0.2 -3.1 1.5 181.0 
+                -0.2 -4.8 0.7 275.0 
+                -0.4 -3.1 0.5 240.0 
+                -0.3 -4.4 0.1 247.0 
+                -0.7 -4.2 0.7 304.0 
+                -1.6 -4.9 NaN 430.0 
+                0.3 -7.3 -1.0 185.0 
+                -1.2 -4.1 -1.0 360.0 
+                -1.2 -13.7 -1.0 480.0 
+                -4.6 -6.7 NaN 1001.0 
+                -0.9 -6.6 0.1 375.0 
+                -0.2 -7.0 -1.0 285.0 
+                1.0 -4.8 NaN 145.0 
+                0.1 -13.4 0.1 107.0 
+                0.7 -9.3 -1.0 25.0 
+                -0.2 -7.9 0.2 156.0 
+                0.8 -5.9 -1.0 121.0 
+                -0.4 -7.5 0.2 106.0 
+                5.2 3.0 0.4 83.0 
+                5.3 2.9 2.0 100.0 
+                4.6 2.3 2.3 100.0 
+                NaN NaN 1.1 26.0 
+                5.3 4.3 NaN 8.0 
+                5.7 2.8 2.3 15.0 
+                0.1 -4.2 0.7 240.0 
+                4.8 3.0 2.2 21.0 
+                0.4 -1.2 5.6 211.0 
+                1.2 0.1 NaN 38.0 
+                -0.5 -2.9 -1.0 217.0 
+                NaN NaN 4.0 133.0 
+                5.8 4.2 NaN 0.0 
+                1.5 0.0 5.4 13.0 
+                NaN NaN 3.7 223.0 
+                -3.3 -7.8 NaN 998.0 
+                0.4 -16.3 NaN 76.0 
+                0.1 -9.7 NaN 121.0 
+                2.1 0.9 NaN 87.0 
+                0.0 -1.1 4.3 193.0 
+                2.0 0.3 5.6 124.0 
+                3.4 1.1 4.0 98.0 
+                5.0 3.8 NaN 2.0 
+                5.5 3.7 0.3 10.0 
+                0.1 -5.3 0.4 270.0 
+                4.9 2.7 2.0 90.0 
+                3.0 0.6 4.5 101.0 
+                5.8 3.7 0.9 6.0 
+                </gml:doubleOrNilReasonTupleList>
+            </gml:DataBlock>
+          </gml:rangeSet>
+          <gml:coverageFunction>
+            <gml:CoverageMappingRule>
+              <gml:ruleDefinition>Linear</gml:ruleDefinition>
+            </gml:CoverageMappingRule>
+          </gml:coverageFunction>
+          <gmlcov:rangeType>
+            <swe:DataRecord>
+              <swe:field name="tmax"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmax&amp;language=eng"/>
+              <swe:field name="tmin"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=tmin&amp;language=eng"/>
+              <swe:field name="rrday"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=rrday&amp;language=eng"/>
+              <swe:field name="elevation"  xlink:href="https://opendata.fmi.fi/meta?observableProperty=observation&amp;param=elevation&amp;language=eng"/>
+              </swe:DataRecord>
+          </gmlcov:rangeType>
+        </gmlcov:MultiPointCoverage>
+      </om:result>
+
+    </omso:GridSeriesObservation>
+  </wfs:member>
+</wfs:FeatureCollection>
