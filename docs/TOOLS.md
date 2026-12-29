@@ -1885,7 +1885,7 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   dates.
 - **Precipitation.** Only from stations that measure temperature too. FMI's stations that measure only rain
   have the mark for "no precipitation" on some wet days as well. For the same reason a day with this mark
-  and no temperature reads `no value`. Ivalo, for example, has no precipitation in its section.
+  and no temperature reads `no value`. Ivalo, for example, has no precipitation in its section, and in some years, such as 2010, many towns have none.
 - **How far back.** To 1940 near Helsinki and Sodankylä. In the early 1960s most of the larger towns have a
   station; Jyväskylä, Lahti and Hämeenlinna, for example, do not.
 - **Hours.** The high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24

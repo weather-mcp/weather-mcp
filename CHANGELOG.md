@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Measured daily values for past dates in Finland, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Finnish Meteorological Institute (FMI), Åland included. The model values above the section are unchanged.
-  - **How far back.** To 1940 at Helsinki and Sodankylä, and to the early 1960s in most of the larger towns. Only stations that still work are used, so some towns, such as Jyväskylä and Lahti, have a section for recent years only.
+  - **How far back.** To 1940 at Helsinki and Sodankylä, and to the early 1960s in most of the larger towns. Only stations that still work are used, so some towns, such as Tampere, Jyväskylä and Lahti, have a section for recent years only.
   - **Trace.** `trace` means less than 0.1 mm, as FMI marks it. It is not shown as a dry day. For days before 1 July 1958 a line says that this server could not check these marks.
-  - **Precipitation.** Some places, such as Ivalo, have only high and low. Stations that measure only rain are not used, because their mark for a dry day also stands on some wet days.
+  - **Precipitation.** Some places, such as Ivalo, have only high and low. For some years, for example 2010, this is so in many towns, such as Oulu and Vaasa. Stations that measure only rain are not used, because their mark for a dry day also stands on some wet days.
 
 ### Changed
 

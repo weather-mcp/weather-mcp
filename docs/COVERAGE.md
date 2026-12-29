@@ -278,13 +278,13 @@ It is left out silently in the same cases as the German one.
 
 ### Measured values in Finland
 
-The measured Finnish values on historical weather come from **stations of the Finnish Meteorological Institute (FMI), not the requested point**, with the same limits of 25 km and 200 m. Åland is included. The high and low come from one station, and precipitation from its own nearest one that also measures temperature. Some places, such as Ivalo, have no such station, so the section has no precipitation there.
+The measured Finnish values on historical weather come from **stations of the Finnish Meteorological Institute (FMI), not the requested point**, with the same limits of 25 km and 200 m. Åland is included. The high and low come from one station, and precipitation from its own nearest one that also measures temperature. Some places, such as Ivalo, have no such station, so the section has no precipitation there. For some years, for example 2010, this is so in many towns, such as Oulu and Vaasa.
 
-**Values go back to 1940 in few places.** For that year only Helsinki and Sodankylä have a station with temperatures. In the early 1960s most of the larger towns have one. Only stations that still work are used, so Jyväskylä and Lahti, for example, have a section for recent years only.
+**Values go back to 1940 in few places.** For that year only Helsinki and Sodankylä have a station with temperatures. In the early 1960s most of the larger towns have one. Only stations that still work are used, so Tampere, Jyväskylä and Lahti, for example, have a section for recent years only.
 
 The days are not local calendar days: the high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24 hours from 06:00 UTC. So yesterday's precipitation arrives after 06:00 UTC, and until then it reads `no value`.
 
-`trace` means less than 0.1 mm. FMI explains this mark, and the one for a day with no precipitation, on its present data. They were compared with a second file for July 1958 to June 1959 and for ten days of June 1995. The section says so when it shows such a day from before 1 July 1958.
+`trace` means less than 0.1 mm. FMI explains this mark, and the one for a day with no precipitation, on its present data. They were compared with a second file for July 1958 to June 1959 and for ten days of June 1995. The section says so when it shows such a day from before 1 July 1958. The hours that the section names were compared for 2026 only.
 
 **A dry day needs a temperature beside it.** FMI's stations that measure only rain have the mark for "no precipitation" on some wet days too, so they are not used.
 
