@@ -11,6 +11,8 @@
  *   different number of positions and value rows is refused, and so are more rows than the caller allows,
  *   `numberMatched` or `numberReturned` above the members sent, more than one member, and a field that
  *   is missing, repeated or not one that was asked for.
+ * - **The two lists have no CDATA.** `parseXml` trims the pieces of a value that CDATA splits before it joins them, so
+ *   `3 <![CDATA[8]]>` would read `38` (G345). A list with CDATA is refused, whatever the lengths. In a name it is let through.
  * - A question that no station answers is an HTTP 200 answer with no member and `numberMatched="0"`: no rows.
  *   A row list in which no row can be read is refused, so `rows` is empty for that honest answer only.
  * - A row belongs to the station with the same latitude and longitude text. A place that two stations
@@ -27,6 +29,10 @@
 import { parseXml } from './capParse.js';
 import { isPlausiblePosition } from './measuredNearby.js';
 import { singleLineText } from './upstreamText.js';
+
+/** The start tag of one of the two numeric lists and, before the next end tag, CDATA. */
+const SPLIT_LIST =
+  /<(?:[^\s<>/:]+:)?(?:positions|doubleOrNilReasonTupleList)(?:\s[^>]*)?>[^<]*(?:<(?!\/|!\[CDATA\[)[^<]*)*<!\[CDATA\[/;
 
 /** What the caller asked for, and its limits. */
 export interface FmiCoverageSpec<F extends string> {
@@ -155,6 +161,8 @@ export function parseFmiCoverage<F extends string>(body: unknown, spec: FmiCover
     nodeAt(observation, 'featureOfInterest', 'SF_SpatialSamplingFeature', 'shape', 'MultiPoint', 'pointMember')
   );
   const result = nodeAt(observation, 'result', 'MultiPointCoverage');
+
+  if (SPLIT_LIST.test(body)) throw unusable();
 
   // The fields in the order of the value rows. Exactly the ones asked for, each once.
   const names = asList(nodeAt(result, 'rangeType', 'DataRecord', 'field')).map((field) => nodeAt(field, '@_name'));
