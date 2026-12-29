@@ -112,7 +112,7 @@ describe('the values', () => {
     const readings = read(rows, idsOf(rows));
     const gauges = joinNationalGauges(parseFoenStations(foenList()), readings);
     expect(selectNationalGauges(gauges, 'ch', ...ZURICH, 3, Date.parse('2026-12-29T01:51:26Z')).map(({ water, level, flow }) => [water, level?.value, flow?.value]))
-      .toEqual([['Sihl', expect.any(Number), expect.any(Number)], ['Limmat', expect.any(Number), expect.any(Number)], ['Zürichsee', expect.any(Number), undefined]]);
+      .toEqual([['Sihl', undefined, expect.any(Number)], ['Limmat', undefined, expect.any(Number)], ['Zürichsee', expect.any(Number), undefined]]);
   });
 
   it.each<[string, () => unknown]>([

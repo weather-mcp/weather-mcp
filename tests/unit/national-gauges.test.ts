@@ -64,7 +64,7 @@ const lines = (text: string, start: string): string[] => text.split('\n').filter
 const headings = (text: string): string[] => lines(text, '### ');
 
 const SWISS_FOOTER = (shown: string): string =>
-  `*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers and lakes within 25 km (${shown}). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. Dams and power stations can change a reading within minutes. The values are raw and not checked. No flood level is given here, so a reading is not a flood warning or an all-clear. The office's own flood information is at https://www.hydrodaten.admin.ch/.*
+  `*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers and lakes within 25 km (${shown}). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. At a station that measures discharge no level is shown, because some of these levels differ from those on the office's own pages. Dams and power stations can change a reading within minutes. The values are raw and not checked. No flood level is given here, so a reading is not a flood warning or an all-clear. The office's own flood information is at https://www.hydrodaten.admin.ch/.*
 
 *Source: Federal Office for the Environment FOEN (BAFU), "Hydrologische Beobachtungen", https://data.bafu.admin.ch/dataproduct-water-observations. This server chose the stations and converted the units.*`;
 const LATVIAN_FOOTER = (shown: string): string =>
@@ -79,43 +79,36 @@ describe('the section in Switzerland', () => {
 
 ### Aare, station Bern, Schönau
 - **Distance:** 1.7 km (1.0 mi)
-- **Water level:** 501.97 m above sea level (10-minute mean, observed 1.4 hours ago)
 - **Discharge:** 74.8 m³/s (10-minute mean, observed 1.4 hours ago)
 - **Discharge in the values of the hour up to that reading:** between 74.7 m³/s and 74.8 m³/s
 
 ### Worble, station Ittigen
 - **Distance:** 3.7 km (2.3 mi)
-- **Water level:** 517.83 m above sea level (10-minute mean, observed 1.4 hours ago)
-- **Level in the values of the hour up to that reading:** between 517.83 m and 517.84 m
 - **Discharge:** 0.55 m³/s (10-minute mean, observed 1.4 hours ago)
 - **Discharge in the values of the hour up to that reading:** between 0.55 m³/s and 0.56 m³/s
 
 ### Gürbe, station Belp, Mülimatt
 - **Distance:** 8.1 km (5.0 mi)
-- **Water level:** 519.15 m above sea level (10-minute mean, observed 1.4 hours ago)
 - **Discharge:** 1.6 m³/s (10-minute mean, observed 1.4 hours ago)
 
 ${SWISS_FOOTER(THREE)}`);
   });
 
-  it('Bern, imperial: the Worble has no level range, because both ends print as 1698.93 ft', () => {
+  it('Bern, imperial', () => {
     expect(section(SWISS_GAUGES, 'ch', BERN, SWISS_NOW, IMPERIAL_PREFERENCES)).toBe(`## Measured Rivers and Lakes (Switzerland)
 
 ### Aare, station Bern, Schönau
 - **Distance:** 1.7 km (1.0 mi)
-- **Water level:** 1646.87 ft above sea level (10-minute mean, observed 1.4 hours ago)
 - **Discharge:** 74.8 m³/s (2,642 ft³/s) (10-minute mean, observed 1.4 hours ago)
 - **Discharge in the values of the hour up to that reading:** between 74.7 m³/s (2,638 ft³/s) and 74.8 m³/s (2,642 ft³/s)
 
 ### Worble, station Ittigen
 - **Distance:** 3.7 km (2.3 mi)
-- **Water level:** 1698.93 ft above sea level (10-minute mean, observed 1.4 hours ago)
 - **Discharge:** 0.55 m³/s (19.5 ft³/s) (10-minute mean, observed 1.4 hours ago)
 - **Discharge in the values of the hour up to that reading:** between 0.55 m³/s (19.5 ft³/s) and 0.56 m³/s (19.6 ft³/s)
 
 ### Gürbe, station Belp, Mülimatt
 - **Distance:** 8.1 km (5.0 mi)
-- **Water level:** 1703.25 ft above sea level (10-minute mean, observed 1.4 hours ago)
 - **Discharge:** 1.6 m³/s (55.4 ft³/s) (10-minute mean, observed 1.4 hours ago)
 
 ${SWISS_FOOTER(THREE)}`);
@@ -346,13 +339,28 @@ describe('the words', () => {
     expect(section(SWISS_GAUGES, 'ch', [46.0207, 7.7491], SWISS_NOW)).toBe('');
   });
 
-  it('the canal of Sugiez shows its level and not its discharge, the Simplon gauge nothing', () => {
-    const canal = gaugeOf('2447');
-    const text = section([canal, gaugeOf('2384')], 'ch', [canal.latitude, canal.longitude], SWISS_NOW);
-    expect(text).toContain('- **Water level:** 429.07 m above sea level');
-    expect(text).not.toContain('**Discharge');
-    const simplon = gaugeOf('2384');
-    expect(section([simplon], 'ch', [simplon.latitude, simplon.longitude], SWISS_NOW)).toBe('');
+  it('the canal of Sugiez, whose discharge is negative, and the Simplon gauge show nothing', () => {
+    for (const id of ['2447', '2384']) {
+      const { latitude, longitude } = gaugeOf(id);
+      expect(section([gaugeOf(id)], 'ch', [latitude, longitude], SWISS_NOW)).toBe('');
+    }
+  });
+
+  it.each<[string, NationalSeries, string | null]>([
+    ['a discharge', rows([10, 74.7]), '- **Discharge:** 74.7'],
+    ['a discharge that is too old', rows([361, 74.7]), null],
+    ['a discharge with no value', rows([10, null]), null]
+  ])('a Swiss station with %s never shows its level, whose zero can be wrong', (_name, flow, line) => {
+    const text = one('ch', { level: rows([10, 939.05]), flow });
+    expect(text).not.toContain('**Water level');
+    expect(text).not.toContain('**Level in');
+    if (line === null) expect(text).toBe('');
+    else expect(text).toContain(line);
+  });
+
+  it('a Swiss station with no discharge series keeps its level, and a Latvian one beside a discharge too', () => {
+    expect(one('ch', { level: rows([10, 405.85]) })).toContain('- **Water level:** 405.85 m above sea level');
+    expect(one('lv', { level: rows([10, 239]), flow: rows([10, 5]) })).toContain("- **Water level:** 2.39 m on the station's own scale");
   });
 });
 

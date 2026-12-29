@@ -153,6 +153,8 @@ interface NationalGaugeRow {
   levelUnitsPerMetre: number;
   /** Stands after a level, and says from what it is counted. */
   levelScale: string;
+  /** Whether a level is shown for a station that also measures discharge. */
+  levelBesideDischarge: boolean;
   /** What a value stands for, with its age. */
   period: (age: string) => string;
   /** Whether the lowest and highest value of the hour are shown. */
@@ -178,12 +180,16 @@ export const NATIONAL_GAUGES: Readonly<Record<NationalGaugeCountry, NationalGaug
     levelRange: { min: 190, max: 4_000 },
     levelUnitsPerMetre: 1,
     levelScale: ' above sea level',
+    // On 2026-12-29 the 10-minute level of station 2635 stood 4.81 m, and that of Bern 0.07 m, above the office's own
+    // page, while the discharges agreed. Nothing in the data shows which stations have this fault. The one lake compared agreed.
+    levelBesideDischarge: false,
     period: (age) => `10-minute mean, observed ${age}`,
     showsHour: true,
     byWater: true,
     chosen: 'the nearest with a recent reading on each of the nearest rivers and lakes',
     notes:
       "A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. " +
+      'At a station that measures discharge no level is shown, because some of these levels differ from those on the office\'s own pages. ' +
       'Dams and power stations can change a reading within minutes. ' +
       'The values are raw and not checked. ' +
       'No flood level is given here, so a reading is not a flood warning or an all-clear. ' +
@@ -200,6 +206,7 @@ export const NATIONAL_GAUGES: Readonly<Record<NationalGaugeCountry, NationalGaug
     levelRange: { min: -300, max: 2_000 },
     levelUnitsPerMetre: 100,
     levelScale: " on the station's own scale",
+    levelBesideDischarge: true,
     period: (age) => `mean of the hour that ended ${age}`,
     showsHour: false,
     byWater: false,
@@ -327,7 +334,8 @@ export function nationalStationsToAsk(stations: readonly NationalStation[], lati
 
 /**
  * The gauges to show, the nearest first: only stations with a value at `nowMs`, so that a dead one never takes the
- * place of a farther good one (G262); then, where the service names the water, the nearest on each; then `max` of them.
+ * place of a farther good one (G262). Where `levelBesideDischarge` is false, a station with a discharge series has no
+ * level, also when that discharge cannot be shown: a level with a wrong zero must not come back then. Then, where the service names the water, the nearest on each; then `max` of them.
  */
 export function selectNationalGauges(
   gauges: readonly NationalGauge[],
@@ -337,10 +345,11 @@ export function selectNationalGauges(
   max: number,
   nowMs: number
 ): ShownGauge[] {
-  const { byWater, levelRange } = NATIONAL_GAUGES[country];
+  const { byWater, levelRange, levelBesideDischarge } = NATIONAL_GAUGES[country];
   const showable = nationalStationsInReach(gauges, latitude, longitude).flatMap((gauge) => {
     const { id, name, water, distanceKm } = gauge;
-    const level = readNationalSeries(gauge.level, levelRange, nowMs);
+    const hasLevel = levelBesideDischarge || gauge.flow === undefined;
+    const level = hasLevel ? readNationalSeries(gauge.level, levelRange, nowMs) : undefined;
     const flow = readNationalSeries(gauge.flow, NATIONAL_GAUGE_DISCHARGE_RANGE_CMS, nowMs);
     if (level === undefined && flow === undefined) return [];
     return [{ id, name, water, distanceKm, ...(level && { level }), ...(flow && { flow }) }];
