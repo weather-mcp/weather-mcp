@@ -5,18 +5,29 @@
  * Real handler, real parsers over the recordings of 2026-12-28 and 29 and over bodies that say that they are made, faked
  * services. The baseline of each comparison is the call without the new service.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setImmediate as realHop } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.ANALYTICS_SALT = 'historical-belgium-czechia-test';
+});
 import axios, { type AxiosInstance } from 'axios';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import { clearServiceCaches, createWeatherServer } from '../../src/server/weatherServer.js';
 import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import type { DwdDailyService } from '../../src/services/dwdDaily.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { LocationStore } from '../../src/services/locationStore.js';
+import { LocationStore } from '../../src/services/locationStore.js';
 import type { NOAAService } from '../../src/services/noaa.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
-import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { NominatimService } from '../../src/services/nominatim.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 import { expectedDates } from '../../src/utils/acisObserved.js';
@@ -998,5 +1009,54 @@ describe('Czechia: an answer that does not change', () => {
       czechAnswering({ csv: (id, element) => csvOf(id, element, madeCells('1995-01-01', '1995-12-31', 2)) }));
     expect(section).toContain('Cheb, 2.1 km from the point, elevation 471m.');
     expect(placeRow(CHEB, 1, 1)[0]).toBe(CHEB);
+  });
+});
+
+describe('through the dispatch', () => {
+  /** The answer of the real server to a call at the point, with the services spied. */
+  async function called(place: Place, country: string, range: Range): Promise<string> {
+    clearServiceCaches();
+    const dir = mkdtempSync(join(tmpdir(), 'weather-mcp-historical-be-cz-'));
+    vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue(country);
+    vi.spyOn(OpenMeteoService.prototype, 'getHistoricalWeather').mockImplementation(
+      async (_latitude, _longitude, start, end, useHourly) => modelAnswer(place, start, end, useHourly === true)
+    );
+    const client = new Client({ name: 'historical-be-cz-test', version: '0.0.0' });
+    try {
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const server = createWeatherServer({ locationStore: new LocationStore(join(dir, 'locations.json')) });
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const result = await client.callTool({
+        name: 'get_historical_weather',
+        arguments: { latitude: place.latitude, longitude: place.longitude, ...range }
+      });
+      expect(result.isError).toBeUndefined();
+      return (result.content as Array<{ text: string }>)[0]!.text;
+    } finally {
+      await client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('get_historical_weather at Brussels shows the Belgian section', async () => {
+    const { calls, service } = belgianAnswering();
+    vi.spyOn(RmiDailyService.prototype, 'getStations').mockImplementation(service.getStations);
+    vi.spyOn(RmiDailyService.prototype, 'getDays').mockImplementation(service.getDays);
+    const text = await called(BRUSSELS, 'be', WEEK);
+    expect(text).toContain(BELGIAN);
+    expect(text.lastIndexOf('\n## ')).toBe(text.indexOf(BELGIAN) - 1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('get_historical_weather at Prague shows the Czech section', async () => {
+    const { calls, service } = czechAnswering(recorded);
+    for (const name of ['getPlaces', 'getTemperatureStations', 'getPrecipitationStations', 'getMonthFiles', 'getHistory', 'getMonth'] as const) {
+      vi.spyOn(ChmiDailyService.prototype, name).mockImplementation(service[name] as never);
+    }
+    const text = await called(PRAGUE, 'cz', DECEMBER);
+    expect(text).toContain(CZECH);
+    expect(text.lastIndexOf('\n## ')).toBe(text.indexOf(CZECH) - 1);
+    expect(calls).toEqual(['places', 'temperature', 'precipitation', `${LIBUS} 202612`]);
   });
 });

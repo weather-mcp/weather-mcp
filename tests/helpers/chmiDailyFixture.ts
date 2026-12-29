@@ -57,7 +57,8 @@ export function precipitationPage(count = 1_440, extra: readonly string[] = []):
 export const monthPage = (extra: readonly string[] = []): string =>
   withLines(text('month-page.html'), extra.map((name) => link(`dly-${name}.json`)));
 
-export const libusCsv = (element: 'TMA' | 'TMI' | 'SRA'): string => text(`libus-${element}.csv`);
+/** With LF, also from a checkout that writes CRLF. */
+export const libusCsv = (element: 'TMA' | 'TMI' | 'SRA'): string => text(`libus-${element}.csv`).replaceAll('\r\n', '\n');
 export const libusMonth = (): unknown => JSON.parse(text('libus-202612.json'));
 
 export type Element = 'TMA' | 'TMI' | 'SRA';
