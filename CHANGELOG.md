@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.141.1] - 2026-12-29
+
 ### Fixed
 
 - **`get_weather_summary`, countries with a national warning feed:** a warning could be lost when the summary asked for the alerts more than once. Its text was read on the first try and could not be read on a later one, while the feed still listed it. The answer then only counted it as "could not be loaded". It is now usually shown again, as any other warning, and is no longer in that count. This mostly happened with `CACHE_ENABLED=false`. There is no new "✅ No active weather alerts" and no further request, and `get_alerts` is unchanged.
@@ -5562,7 +5564,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.1...HEAD
+[1.141.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.0...v1.141.1
 [1.141.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.140.0...v1.141.0
 [1.140.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...v1.140.0
 [1.139.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.0...v1.139.1
