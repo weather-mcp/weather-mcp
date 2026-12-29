@@ -736,8 +736,11 @@ The text is used only when wind, temperature, dew point and pressure can all be 
 it, and an older report of the same station, at most 130 minutes earlier, is close to it
 (4 °C, 5 °C dew point and 0.10 inHg; limits of this project). It is never used for a
 report in which NWS decoded even one of the four values, because NWS may have left out
-the others on purpose. When no text can be used, the empty observation and the note
-above stay. A fresh report with no
+the others on purpose. The one exception is a wind gust: NWS often leaves it out beside a
+wind that it did decode. The gust is then read from the raw text of the same report, when
+the text can be read in full and states the same wind, and the wind line ends with
+`(gust read from the raw text of the same report)`. When no text can be used, the empty
+observation and the note above stay. A fresh report with no
 readings is shown before an old report with readings, because an old reading shown
 as current is the worse error. An observation with even one of the four values has
 no note. When the note is shown, call `get_current_conditions` with
