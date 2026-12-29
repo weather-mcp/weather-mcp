@@ -184,7 +184,8 @@ export const NATIONAL_GAUGES: Readonly<Record<NationalGaugeCountry, NationalGaug
     levelScale: ' above sea level',
     // On 2026-12-29 the 10-minute level of station 2635 stood 4.81 m, and that of Bern 0.07 m, above the office's own
     // page, while the discharges agreed. Nothing in the data shows which river stations have this fault, and a missing
-    // discharge proves nothing: its rows can be late. The recorded levels of 30 lakes agreed within 0.05 m.
+    // discharge proves nothing: its rows can be late. Lake Zurich agreed with its page. The levels of 30 lakes were within
+    // 0.06 m of FOEN's other table (`data_live`, another time), from which 2635 differed by 4.81 m too.
     levelOnLakesOnly: true,
     period: (age) => `10-minute mean, observed ${age}`,
     showsHour: true,
