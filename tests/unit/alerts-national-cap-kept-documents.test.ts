@@ -175,8 +175,8 @@ describe('a kept warning takes no place from a printed one', () => {
     expect(second?.text).toContain(line);
     expect(second?.text).toContain('check the states it names');
     expect(second?.text).toMatch(/(Matched to your location|not over your point|no usable geometry\)):\*\* Moderate: 1/);
-    // The lines are not counted a second time, and the hint on counts stands above them
-    expect(second?.text).not.toContain('**In force, not drawn over this point:**');
+    // The count stays above the lines, as v1.137.0 has it, because the lines have a limit
+    expect(second?.text).toContain('**In force, not drawn over this point:** Moderate: 10');
     expect(second?.text.indexOf('*Counts only at')).toBeLessThan(second?.text.indexOf('**Also in force in Mexico') ?? 0);
     expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
     expect(hasMoreForPlace(second as Answer, first, NOW)).toBe(true);
@@ -185,6 +185,13 @@ describe('a kept warning takes no place from a printed one', () => {
     expect(counted.text).toContain('**In force, not drawn over this point:** Moderate: 10');
     expect(lines(counted.text)).toBe(0);
     expect(printsAllOf(counted, first, NOW)).toBe(false);
+  });
+
+  it('says how severe the Mexican warnings are that its limit of lines leaves out', async () => {
+    const plain = [...many(10, 'n', { polygons: [FAR] }), ...many(4, 'z', { polygons: [FAR], severity: 'Severe' })];
+    const { second } = await answerOf('mx', completed(plain, [warning('A', { polygons: [OVER] })]), 'summary');
+    expect(second?.text).toMatch(/\*\*In force, not drawn over this point:\*\* Severe: 4 \| Moderate: 10/);
+    expect(second?.text).toContain('3 more warnings in force in Mexico not listed here');
   });
 
   it.each(LIMITS)('the block of an edition that failed, at $detail', async ({ detail, limit }) => {

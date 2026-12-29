@@ -3083,10 +3083,10 @@ async function handleNationalCapAlerts(
         output += `\n${renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming)}`;
         output += joinedLine === '' ? '' : `\n${joinedLine.trimEnd()}\n`;
       }
-      // With nothing for the place, "summary" prints these as lines. A kept warning for the place must not make a count
-      // of them, so an answer with kept ones has the lines, below its counts.
+      // With nothing for the place, "summary" prints these as lines. A kept warning for the place must not leave only a
+      // count of them, so an answer with kept ones has the lines too. The count stays, because the lines have a limit.
       const listsUndrawn = showUndrawn && moreShown > 0;
-      if (showUndrawn && !listsUndrawn) {
+      if (showUndrawn) {
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
       if (near.length > 0) {
