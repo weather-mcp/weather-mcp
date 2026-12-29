@@ -116,7 +116,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('CHMI station readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts'], ['opendata.chmi.cz']),
   entry('LVĢMC station readings and river levels (Latvia, data.gov.lv)', ['lvgmcObservations.ts', 'lvgmcRivers.ts'], ['data.gov.lv']),
   entry('FOEN river and lake gauges (Switzerland)', ['foenRivers.ts'], ['data.bafu.admin.ch']),
-  entry('RMI station readings (Belgium)', ['rmiObservations.ts'], ['opendata.meteo.be']),
+  entry('RMI station history and readings (Belgium)', ['rmiObservations.ts', 'rmiDaily.ts'], ['opendata.meteo.be']),
   entry('EUMETNET MeteoGate station readings (Netherlands, Norway)', ['meteoGateObservations.ts'], ['api.meteogate.eu']),
 ]);
 

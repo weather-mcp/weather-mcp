@@ -43,7 +43,8 @@ export const RMI_READINGS_UNUSABLE_MESSAGE = 'Belgian station readings returned 
 /** The age limit of the section and one row more. */
 const WINDOW_MS = 70 * 60_000;
 
-const COMMON_PARAMS = {
+/** What every query of this feature service has. */
+export const RMI_WFS_PARAMS = {
   service: 'WFS',
   version: '2.0.0',
   request: 'GetFeature',
@@ -52,7 +53,7 @@ const COMMON_PARAMS = {
 
 /** The query for the station list. */
 export const RMI_STATIONS_PARAMS: Readonly<Record<string, string | number>> = {
-  ...COMMON_PARAMS,
+  ...RMI_WFS_PARAMS,
   typeNames: 'aws:aws_station'
 };
 
@@ -60,7 +61,7 @@ export const RMI_STATIONS_PARAMS: Readonly<Record<string, string | number>> = {
 export function rmiReadingsParams(nowMs: number): Record<string, string | number> {
   const since = `${new Date(nowMs - WINDOW_MS).toISOString().slice(0, 16)}:00Z`;
   return {
-    ...COMMON_PARAMS,
+    ...RMI_WFS_PARAMS,
     typeNames: 'aws:aws_10min',
     count: RMI_MAX_ROWS,
     propertyName:
@@ -78,12 +79,12 @@ function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The features of a whole answer, or a fixed error. */
-function featuresOf(body: unknown, message: string): Node[] {
+/** The features of a whole answer, or an error with `message`. The daily values are read with it too. */
+export function rmiFeaturesOf(body: unknown, message: string, maxRows = RMI_MAX_ROWS): Node[] {
   if (!isNode(body) || !Array.isArray(body.features)) throw new Error(message);
   const { features, numberMatched, numberReturned, links } = body;
   // Both counts against what came, so a cut list and a list with a row missing are refused.
-  if (features.length > RMI_MAX_ROWS || numberReturned !== features.length || numberMatched !== features.length) {
+  if (features.length > maxRows || numberReturned !== features.length || numberMatched !== features.length) {
     throw new Error(message);
   }
   if (Array.isArray(links) && links.some((link) => isNode(link) && link.rel === 'next')) throw new Error(message);
@@ -91,7 +92,7 @@ function featuresOf(body: unknown, message: string): Node[] {
 }
 
 /** A station number as text. Numbers of five and of eight digits were seen. */
-function stationIdOf(code: unknown): string | undefined {
+export function rmiStationIdOf(code: unknown): string | undefined {
   return typeof code === 'number' && Number.isSafeInteger(code) && code > 0 ? String(code) : undefined;
 }
 
@@ -117,9 +118,9 @@ function isOpen(properties: Node, atMs: number): boolean {
  */
 export function parseRmiStations(body: unknown, receivedAtMs: number): StationInfo[] {
   const stations: StationInfo[] = [];
-  for (const { properties, geometry } of featuresOf(body, RMI_LIST_UNUSABLE_MESSAGE)) {
+  for (const { properties, geometry } of rmiFeaturesOf(body, RMI_LIST_UNUSABLE_MESSAGE)) {
     if (!isNode(properties) || !isNode(geometry) || !Array.isArray(geometry.coordinates)) continue;
-    const stationId = stationIdOf(properties.code);
+    const stationId = rmiStationIdOf(properties.code);
     const { name, altitude } = properties;
     const [longitude, latitude] = geometry.coordinates as unknown[];
     if (stationId === undefined || typeof name !== 'string' || name === '') continue;
@@ -168,9 +169,9 @@ export function parseRmiReadings(body: unknown): RmiRow[] {
   /** By station, then by time; `null` marks a time whose rows differ. */
   const byStation = new Map<string, Map<number, RmiRow | null>>();
   let readable = 0;
-  for (const { properties } of featuresOf(body, RMI_READINGS_UNUSABLE_MESSAGE)) {
+  for (const { properties } of rmiFeaturesOf(body, RMI_READINGS_UNUSABLE_MESSAGE)) {
     if (!isNode(properties)) continue;
-    const stationId = stationIdOf(properties.code);
+    const stationId = rmiStationIdOf(properties.code);
     const atMs = stampMs(properties.timestamp);
     const temperature = properties.temp_dry_shelter_avg;
     // A missing field is another table and a text is another format, not a missing value.

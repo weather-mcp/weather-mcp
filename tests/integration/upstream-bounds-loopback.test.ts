@@ -42,6 +42,7 @@ import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
+import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -587,6 +588,8 @@ describe('upstream response bounds on the real transport', () => {
     ['German daily station file (historical)', 16_777_216, baseUrl => new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })],
     ['Austrian daily station list', 4_194_304, baseUrl => new GeosphereDailyService({ baseUrl }).getStations()],
     ['Austrian daily station values', 1_048_576, baseUrl => new GeosphereDailyService({ baseUrl }).getDays(['5904'], '2025-01-01', '2025-01-10')],
+    ['Belgian daily station list', 131_072, baseUrl => new RmiDailyService({ baseUrl }).getStations()],
+    ['Belgian daily station values', 33_554_432, baseUrl => new RmiDailyService({ baseUrl }).getDays('2026-12-22', '2026-12-27')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
     ['Slovenian station readings', 131_072, baseUrl => new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)],
     ['Czech station list', 1_048_576, baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],

@@ -42,6 +42,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
+import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -67,6 +68,7 @@ import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
+import { rmiDecember, rmiStationList } from '../helpers/rmiDailyFixture.js';
 
 const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
@@ -333,6 +335,22 @@ const SITES: Site[] = [
     make: () => new DwdDailyService(),
     call: s => (s as DwdDailyService).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 }),
     body: () => recordedZip('historical-00433')
+  },
+  {
+    name: 'rmi daily getStations',
+    message: 'Belgian daily station list request timed out',
+    make: () => new RmiDailyService(),
+    call: s => (s as RmiDailyService).getStations(),
+    body: () => rmiStationList(),
+    receivedAt: RMI_RECORDED
+  },
+  {
+    name: 'rmi daily getDays',
+    message: 'Belgian daily station values request timed out',
+    make: () => new RmiDailyService(),
+    call: s => (s as RmiDailyService).getDays('2026-12-22', '2026-12-27'),
+    body: () => rmiDecember(),
+    receivedAt: RMI_RECORDED
   },
   {
     name: 'metalerts getWarnings',

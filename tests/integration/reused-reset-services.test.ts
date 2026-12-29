@@ -18,6 +18,7 @@ import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
+import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -188,6 +189,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     async baseUrl => [...(await new DwdDailyService({ baseUrl }).getRecent('00433')).days]],
   ['German checked daily values', 'the German station history service', () => recordedZip('historical-00433'),
     async baseUrl => [...(await new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })).days]],
+  ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
+    baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
+  ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),
+    baseUrl => atClock(RMI_RECORDED, async () => [...await new RmiDailyService({ baseUrl }).getDays('2026-12-22', '2026-12-27')])],
   ['Slovenian station list', 'the Slovenian station readings service', () => fixture('arso-observations/list.xml'),
     baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
   ['Slovenian station readings', 'the Slovenian station readings service', () => fixture('arso-observations/ljubljana.xml'),
