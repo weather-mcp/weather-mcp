@@ -17,7 +17,7 @@
  *   caller then does what it did before.
  * - **A useless certificate changes nothing.** Outside its dates it is left out, because OpenSSL looks in the
  *   store before it looks at what the server sent: an expired copy would hide a good one from a repaired
- *   server. When the context cannot be built, the host is asked without it, with one warning. Nothing here
+ *   server. Then, and when the context cannot be built, the host is asked without it, with one warning. Nothing here
  *   runs before the first request to a listed host, so nothing here can stop the start.
  *
  * Remove an entry when its host sends the right chain. Until then a repaired server also works with it.
@@ -45,6 +45,9 @@ interface CompletedContext {
   validFrom: number;
   validTo: number;
 }
+
+/** The PEMs whose dates have been warned about, once each. */
+const datesWarned = new Set<string>();
 
 /** One context for each PEM, built on first use; `null` for one that could not be built. */
 const contexts = new Map<string, CompletedContext | null>();
@@ -83,5 +86,16 @@ export function completedContextFor(host: string, now: number = Date.now()): tls
     built = buildContext(host, pem);
     contexts.set(pem, built);
   }
-  return built !== null && now >= built.validFrom && now <= built.validTo ? built.context : undefined;
+  if (built === null) {
+    return undefined;
+  }
+  if (now >= built.validFrom && now <= built.validTo) {
+    return built.context;
+  }
+  // The dates are read on every call, so a clock that is set right brings the certificate back.
+  if (!datesWarned.has(pem)) {
+    datesWarned.add(pem);
+    logger.warn('Extra intermediate certificate is not usable outside its dates; asking the host without it', { host });
+  }
+  return undefined;
 }

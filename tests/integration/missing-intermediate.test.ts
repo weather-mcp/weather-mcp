@@ -136,11 +136,16 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(() => {
-  for (const { connections } of [wrongChain, rightChain, otherIssuer, otherName, rogue]) {
-    for (const socket of connections) socket.destroy();
+  // A failed setup leaves some of these undefined; what did start is still closed.
+  const started: Array<TestServer | undefined> = [wrongChain, rightChain, otherIssuer, otherName, rogue];
+  try {
+    for (const server of started) {
+      for (const socket of server?.connections ?? []) socket.destroy();
+    }
+    for (const server of servers) server.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  for (const server of servers) server.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -272,8 +277,8 @@ describe('a listed host that sends the wrong intermediate certificate', { timeou
   it.each([
     ['damaged', { pem: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' }, 1],
     ['not a certificate', { pem: 'x' }, 1],
-    ['past its dates', { now: Date.UTC(2090, 0) }, 0],
-    ['before its dates', { now: Date.UTC(2020, 0) }, 0]
+    ['past its dates', { now: Date.UTC(2090, 0) }, 1],
+    ['before its dates', { now: Date.UTC(2020, 0) }, 1]
   ])('M7: an extra certificate that is %s changes nothing', async (_name, options, warnings) => {
     const { answers, log } = await run([at(wrongChain), at(wrongChain), at(rightChain)], options);
     expect(answers).toEqual([expect.objectContaining(NO_CHAIN), expect.objectContaining(NO_CHAIN), READ]);

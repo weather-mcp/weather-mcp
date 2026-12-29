@@ -52,6 +52,24 @@ describe('completedContextFor', () => {
     expect(completedContextFor(HOST, Date.UTC(2029, 5, 23, 0, 0, 1))).toBeUndefined();
   });
 
+  it('warns once when a kept context passes its last date, and gives it again when the clock is set right', async () => {
+    vi.resetModules();
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warnings = (): number => stderr.mock.calls.filter(([line]) => String(line).includes('outside its dates')).length;
+    try {
+      const fresh = await import('../../src/utils/missingIntermediate.js');
+      const context = fresh.completedContextFor(HOST, IN_FORCE);
+      expect(context).toBeDefined();
+      expect(warnings()).toBe(0);
+      expect(fresh.completedContextFor(HOST, Date.UTC(2030, 0))).toBeUndefined();
+      expect(fresh.completedContextFor(HOST, Date.UTC(2030, 0))).toBeUndefined();
+      expect(warnings()).toBe(1);
+      expect(fresh.completedContextFor(HOST, IN_FORCE)).toBe(context);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
   it('gives none, and does not throw, when the runtime cannot add a certificate', async () => {
     vi.resetModules();
     const spy = vi.spyOn(tls, 'createSecureContext').mockReturnValue({ context: {} });
