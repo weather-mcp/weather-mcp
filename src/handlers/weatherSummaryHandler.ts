@@ -17,7 +17,9 @@ import { MeteoAlarmService } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
-import { NATIONAL_CAP_FEEDS, NationalCapService, type EarlierLists } from '../services/nationalCap.js';
+import {
+  NATIONAL_CAP_FEEDS, NationalCapService, withKeptDocuments, type EarlierLists, type KeptDocuments
+} from '../services/nationalCap.js';
 import { resolveLocationAsync, formatLocationLine } from '../utils/locationResolver.js';
 import {
   validateDetail,
@@ -49,7 +51,7 @@ import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import {
-  alertNoteOf, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, printsAllOf, withLostWarning,
+  alertNoteOf, hasMoreForPlace, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, printsAllOf, withLostWarning,
   withoutAdditions, withoutEarlier,
   type AlertNote, type AlertsChoice
 } from '../utils/unreadParts.js';
@@ -230,14 +232,21 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
  * The national CAP client of one summary: a stand-in with one map of the lists that each language edition gave to a try of
  * the alerts, so that a later try in which an edition fails can still show, marked, what it gave before. The map goes with
  * the call. It saves no request and moves no try. A country with one feed is asked as before, with one argument.
+ *
+ * A second map has the documents that each try read. When a later try cannot read one that its list still names, with the
+ * same date and link, the answer brings a completed one beside it (`withKeptDocuments`). Each summary fills its own maps.
  */
 function keepEarlierLists(nationalCapService: NationalCapService): NationalCapService {
   const lists: EarlierLists = new Map();
   const own = Object.create(nationalCapService) as NationalCapService;
-  own.getWarnings = countryCode =>
-    NATIONAL_CAP_FEEDS[countryCode]?.languageFeeds
-      ? nationalCapService.getWarnings(countryCode, lists)
-      : nationalCapService.getWarnings(countryCode);
+  const documents: KeptDocuments = new Map();
+  own.getWarnings = async countryCode =>
+    withKeptDocuments(
+      await (NATIONAL_CAP_FEEDS[countryCode]?.languageFeeds
+        ? nationalCapService.getWarnings(countryCode, lists)
+        : nationalCapService.getWarnings(countryCode)),
+      documents
+    );
   return own;
 }
 
@@ -280,6 +289,12 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * one feed per language, a later answer can hold, in a marked block, what an edition that now failed gave to an earlier
  * try (`keepEarlierLists`). It is shown only when it has such a block and prints every live warning that the choice
  * without those blocks prints (`printsAllOf`); else that choice is.
+ *
+ * The one other exception is a national warning whose own document failed at a later try, while the list of that try still
+ * names it with the same date and link. The newest answer then has a completed one in its note. After the choice, which
+ * never sees it, it is shown when it has a warning for this place that the chosen answer lacks and prints every live
+ * warning that the chosen one prints. The kept warning has no mark: with the cache on, the same document would be shown
+ * without a request. An older completed answer is not looked at, because a later list can have dropped its warning.
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -356,6 +371,16 @@ async function askAlertsAgainAfter(
   const plainShown = tries[plainTries.indexOf(plainChoice.shown)];
   const hasEarlier = withoutEarlier(choice.shown) !== choice.shown;
   const chosen = hasEarlier && printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
+  const newest = tries.filter(tried => 'result' in tried).at(-1);
+  const completed = newest?.note?.withKept;
+  if (newest && completed && 'result' in chosen) {
+    const candidate = { note: alertNoteOf(completed), lookupFailed: newest.lookupFailed };
+    const nowMs = Date.now();
+    if (hasMoreForPlace(candidate, chosen, nowMs) && printsAllOf(candidate, chosen, nowMs)) {
+      // No national answer has a level, so `withLostWarning` has nothing to add
+      return completed;
+    }
+  }
   const shown = withLostWarning(chosen, tries, Date.now());
   if ('error' in shown) {
     throw shown.error;
