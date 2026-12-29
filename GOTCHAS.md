@@ -13497,6 +13497,8 @@ area. NVE deletes old versions of its service without notice.
 
 **Evidence:** 2026-12-29, warnings-malaysia.
 
+**Status:** active. Related: [G162], [G420]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
@@ -14129,5 +14131,3 @@ no longer fails on a successful publish. Related: [G28] (a probe that fails
 reports as a clean negative), [G4] (never trust the status alone — here the
 status is red and the outcome is success), [G47] (a control that proves the
 measurement happened at all).
-
-**Status:** active. Related: [G162], [G420]. Not lintable.
