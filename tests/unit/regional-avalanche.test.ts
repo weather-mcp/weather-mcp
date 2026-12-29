@@ -6,11 +6,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   avalanchePlaceAt, readRegionalBulletin, regionalAnswer,
-  type AvalancheServiceId, type RegionalAnswer, type RegionalLevel, type RegionalRated, type RegionalRead
+  type RegionalAnswer, type RegionalLevel, type RegionalRated, type RegionalRead
 } from '../../src/utils/regionalAvalanche.js';
 import { freshUntil } from '../../src/utils/slfBulletin.js';
 import {
-  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, ITALY_MIDNIGHT, LECCO, LECCO_VALTELLINA, LECH, LIVIGNO, CORTINA, ROME, TARVISIO,
+  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, ITALY_MIDNIGHT, LECCO, LECCO_VALTELLINA, LECH, LIVIGNO, CORTINA, ROME, TARVISIO, ITALIAN_DAY, answerInItaly, friuli, withNext, withoutToday,
   OBERGURGL, SALZBURG_TYROL, SCHLADMING, ST_ANTON,
   TYROL_VORARLBERG, VIENNA, answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlBody, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
@@ -414,13 +414,7 @@ describe('a region in two bulletins of the recorded file of Lombardy', () => {
 });
 
 describe('the file of today with the next one', () => {
-  type Point = { latitude: number; longitude: number };
-  const withNext = (service: AvalancheServiceId, today: unknown, next: unknown): RegionalRead =>
-    ({ ok: true, value: { ...readRegionalBulletin(today, service)!, next: readRegionalBulletin(next, service)! } });
-  const withoutToday = (service: AvalancheServiceId, latest: unknown): RegionalRead =>
-    ({ ok: true, value: { ...readRegionalBulletin(latest, service)!, todayUnread: 'not available' } });
-  const at = (point: Point, reads: Partial<Record<AvalancheServiceId, RegionalRead>>, nowMs = ITALY_EVENING) =>
-    regionalAnswer(avalanchePlaceAt(point.latitude, point.longitude, 'it')!, new Map(Object.entries(reads) as Array<[AvalancheServiceId, RegionalRead]>), nowMs);
+  const at = answerInItaly;
   const veneto = withNext('IT-34', recordedCaaml('venetoDecember28'), recordedCaaml('venetoLatest'));
   const tomorrow = 24 * HOUR + ITALY_MIDNIGHT;
 
@@ -447,17 +441,6 @@ describe('the file of today with the next one', () => {
     expect(at(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }, ITALY_MIDNIGHT)).not.toHaveProperty('todayUnread');
   });
 
-  // The recorded file of Friuli has one bulletin. These are edited copies of it: moved to today, with a region or without.
-  const DAY_OF: Record<'today' | 'next', object> = {
-    today: { startTime: '2026-12-27T23:00:00Z', endTime: '2026-12-28T23:00:00Z' },
-    next: { startTime: '2026-12-28T23:00:00Z', endTime: '2026-12-29T23:00:00Z' }
-  };
-  const friuli = (day: 'today' | 'next', region: 'absent' | CaamlRow = 'absent'): CaamlBody => {
-    const [row] = recordedCaaml('friuliLatest').bulletins;
-    const TARVIS = 'IT-36-UD-03';
-    const others = { ...row, validTime: DAY_OF[day], regions: (row.regions as Array<{ regionID: string }>).filter(({ regionID }) => regionID !== TARVIS) };
-    return { bulletins: region === 'absent' ? [others] : [others, { ...others, regions: [{ regionID: TARVIS }], ...region }] };
-  };
   const tarvisio = (today: CaamlBody, next: CaamlBody) => at(TARVISIO, { 'IT-36': withNext('IT-36', today, next) });
   const level = (mainValue: string) => ({ dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }] });
 
@@ -518,7 +501,7 @@ describe('the file of today with the next one', () => {
       ({ bulletins: [{ validTime, regions: [{ regionID: service }], ...level(mainValue) }] });
     const province = { startTime: '2026-12-28T16:00:00Z', endTime: '2026-12-29T16:00:00Z' };
     const three = (today: string, next: string, trentino: string | undefined) => at(corner, {
-      'IT-34': withNext('IT-34', rows('IT-34-BL-01', today, DAY_OF.today), rows('IT-34-BL-01', next, DAY_OF.next)),
+      'IT-34': withNext('IT-34', rows('IT-34-BL-01', today, ITALIAN_DAY.today), rows('IT-34-BL-01', next, ITALIAN_DAY.next)),
       'IT-32-BZ': readOf('IT-32-BZ', rows('IT-32-BZ-18-02', 'low', province)),
       ...(trentino && { 'IT-32-TN': readOf('IT-32-TN', rows('IT-32-TN-16', trentino, province)) })
     });
@@ -542,7 +525,7 @@ describe('the file of today with the next one', () => {
 
     it("may be higher when today's file of another service was not read, and only then", () => {
       const answer = rated(at(corner, {
-        'IT-34': withoutToday('IT-34', rows('IT-34-BL-01', 'low', DAY_OF.next)),
+        'IT-34': withoutToday('IT-34', rows('IT-34-BL-01', 'low', ITALIAN_DAY.next)),
         'IT-32-BZ': readOf('IT-32-BZ', rows('IT-32-BZ-18-02', 'low', province)),
         'IT-32-TN': readOf('IT-32-TN', rows('IT-32-TN-16', 'moderate', province))
       }));

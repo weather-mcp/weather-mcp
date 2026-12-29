@@ -121,3 +121,28 @@ export function answerAt(point: Point, bodies: Partial<Record<AvalancheServiceId
   const reads = new Map((Object.keys(bodies) as AvalancheServiceId[]).map(id => [id, readOf(id, bodies[id])]));
   return regionalAnswer(avalanchePlaceAt(point.latitude, point.longitude, country)!, reads, nowMs);
 }
+
+/** The read of an evening: today's file, and the latest one after it. */
+export const withNext = (service: AvalancheServiceId, today: unknown, next: unknown): RegionalRead =>
+  ({ ok: true, value: { ...readRegionalBulletin(today, service)!, next: readRegionalBulletin(next, service)! } });
+/** The read of an evening on which today's file could not be read. */
+export const withoutToday = (service: AvalancheServiceId, latest: unknown): RegionalRead =>
+  ({ ok: true, value: { ...readRegionalBulletin(latest, service)!, todayUnread: 'not available' } });
+
+export function answerInItaly(point: Point, reads: Partial<Record<AvalancheServiceId, RegionalRead>>, nowMs = ITALY_EVENING): RegionalAnswer {
+  const byService = new Map(Object.entries(reads) as Array<[AvalancheServiceId, RegionalRead]>);
+  return regionalAnswer(avalanchePlaceAt(point.latitude, point.longitude, 'it')!, byService, nowMs);
+}
+
+export const ITALIAN_DAY = {
+  today: { startTime: '2026-12-27T23:00:00Z', endTime: '2026-12-28T23:00:00Z' },
+  next: { startTime: '2026-12-28T23:00:00Z', endTime: '2026-12-29T23:00:00Z' }
+} as const;
+
+/** An **edited copy** of the recorded file of Friuli, which has one bulletin: for one of two days, and Tarvisio's region taken out or with a bulletin of its own. */
+export function friuli(day: keyof typeof ITALIAN_DAY, region: 'absent' | CaamlRow = 'absent'): CaamlBody {
+  const TARVIS = 'IT-36-UD-03';
+  const [row] = recordedCaaml('friuliLatest').bulletins;
+  const others = { ...row, validTime: ITALIAN_DAY[day], regions: (row.regions as Array<{ regionID: string }>).filter(({ regionID }) => regionID !== TARVIS) };
+  return { bulletins: region === 'absent' ? [others] : [others, { ...others, regions: [{ regionID: TARVIS }], ...region }] };
+}

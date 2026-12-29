@@ -1096,11 +1096,14 @@ async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<B
   })));
 }
 
-/** The avalanche danger in Austria and Italy. It lacks something when a read failed, or when nothing can be known for the place. */
+/**
+ * The avalanche danger in Austria and Italy. It lacks something when a read failed, today's file of AINEVA too, or when
+ * nothing can be known for the place.
+ */
 async function regionalAvalanchePart(read: RegionalOutcome | undefined): Promise<BesidePart | undefined> {
   const failures = [...(read?.reads.values() ?? [])].flatMap(one => (one.ok ? [] : one.error));
   return asAddition(read && {
-    part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: failures.length > 0 || read.answer.state === 'unread' ? 1 : 0 }),
+    part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: failures.length > 0 || read.answer.state === 'unread' || read.answer.todayUnread ? 1 : 0 }),
     busy: failures.some(error => error instanceof SectionWaitExpiredError)
   });
 }

@@ -18,9 +18,15 @@ vi.mock('axios', async importOriginal => {
   return { ...actual, default: Object.assign(Object.create(null), actual.default, { create }) };
 });
 
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import { MeteoAlarmRequestError, type MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import type { NOAAService } from '../../src/services/noaa.js';
 import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
 import { logger } from '../../src/utils/logger.js';
-import { ITALY_EVENING, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
+import { warningList } from '../helpers/meteoAlarmAnswer.js';
+import { CORTINA, ITALY_EVENING, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 
 const never = () => new Promise<never>(() => undefined);
 const isLatest = (url: string): boolean => url.includes('/latest/');
@@ -55,5 +61,39 @@ describe('a file that hangs', () => {
     await vi.advanceTimersByTimeAsync(1);
     await pending;
     expect(failure).toMatchObject({ reason: 'timed out' });
+  });
+});
+
+describe('get_alerts for Cortina', () => {
+  const ask = async (getWarnings: MeteoAlarmService['getWarnings'], withAvalanche = true): Promise<string> => {
+    const result = await handleGetAlerts(
+      { ...CORTINA, detail: 'summary' }, {} as NOAAService, {} as LocationStore, {} as GeocodingService, { getWarnings } as MeteoAlarmService, undefined,
+      { reverseCountry: async () => 'it' },
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      withAvalanche ? new RegionalAvalancheService() : undefined
+    );
+    return result.content.map(({ text }) => text).join('');
+  };
+
+  it("has tomorrow's level and the reason, when today's file hangs", async () => {
+    transport.answer = async url => (isLatest(url) ? recordedCaaml('venetoLatest') : never());
+    let text = '';
+    const pending = ask(async () => warningList([])).then(answer => { text = answer; });
+    await vi.advanceTimersByTimeAsync(3_000);
+    await pending;
+    expect(text).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-30 00:00 local time (see the note below).');
+    expect(text).toContain('⚠️ **The bulletin for today could not be read (timed out), so a warning may be in force now. This is not an all-clear.**');
+    expect(text).not.toContain('✅');
+  });
+
+  it('is the error of MeteoAlarm at once, when both files hang', async () => {
+    transport.answer = never;
+    const down = async () => Promise.reject(new MeteoAlarmRequestError('MeteoAlarm API server error (status 503)', true));
+    const failure = async (withAvalanche: boolean) => ask(down, withAvalanche).then(() => 'answered', (error: unknown) => (error as Error).message);
+    const today = await failure(false);
+    expect(today).toContain('This is not an all-clear.');
+    // No timer is advanced: a wait for the files would hang here.
+    expect(await failure(true)).toBe(today);
+    await vi.advanceTimersByTimeAsync(30_000);
   });
 });

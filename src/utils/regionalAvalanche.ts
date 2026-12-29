@@ -295,6 +295,8 @@ export interface RegionalRated extends BulletinBase, SlfValidity {
   /** The two texts on the danger. */
   highlights?: string;
   comment?: string;
+  /** Those of the two that hold only an error of the publisher's text generator, and are left out. */
+  unusableTexts?: ReadonlyArray<'highlights' | 'comment'>;
   publishedMs?: number;
 }
 
@@ -401,6 +403,9 @@ function readProblems(value: unknown): Shortened<RegionalProblem> {
   return { items, leftOut: value.length - items.length };
 }
 
+/** What the text generator of the services leaves in a file when it fails (Lombardy, 28 and 29 December 2026). No other text is judged. */
+const GENERATOR_ERROR = /Error: Incomplete joker sentence/i;
+
 function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): RegionalBulletin {
   const { startTime, endTime } = record(bulletin.validTime);
   const [startMs, endMs] = [capInstantMs(startTime), capInstantMs(endTime)];
@@ -418,7 +423,10 @@ function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): Re
     return words.length > 0 && !mayBeHigher ? { state: 'wordOnly', ...base } : { state: 'unreadable', regionIds, startMs, endMs };
   }
   const activity = record(bulletin.avalancheActivity);
-  const [highlights, comment, publishedMs] = [plainText(activity.highlights), plainText(activity.comment), capInstantMs(bulletin.publicationTime)];
+  const texts = { highlights: plainText(activity.highlights), comment: plainText(activity.comment) };
+  const unusableTexts = (['highlights', 'comment'] as const).filter(name => GENERATOR_ERROR.test(texts[name] ?? ''));
+  const usable = (name: 'highlights' | 'comment'): string | undefined => (unusableTexts.includes(name) ? undefined : texts[name]);
+  const [highlights, comment, publishedMs] = [usable('highlights'), usable('comment'), capInstantMs(bulletin.publicationTime)];
   return {
     state: 'rated',
     ...base,
@@ -427,6 +435,7 @@ function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): Re
     problems: readProblems(bulletin.avalancheProblems),
     ...(highlights === undefined ? {} : { highlights }),
     ...(comment === undefined ? {} : { comment }),
+    ...(unusableTexts.length === 0 ? {} : { unusableTexts }),
     ...(publishedMs === undefined ? {} : { publishedMs })
   };
 }

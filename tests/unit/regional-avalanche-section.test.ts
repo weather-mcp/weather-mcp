@@ -13,7 +13,8 @@ import { avalanchePlaceAt, regionalAnswer, type RegionalAnswer, type RegionalRea
 import { walkMarkdown } from '../helpers/markdownFences.js';
 import {
   APRIL, BOLZANO, CANAZEI, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, LECH, LIVIGNO, OBERGURGL, SALZBURG_TYROL, SCHLADMING,
-  SOUTH_TYROL_TRENTINO, VIENNA,
+  SOUTH_TYROL_TRENTINO, VIENNA, COGNE, CORTINA, ITALIAN_DAY, ITALY_APRIL, ITALY_MIDNIGHT, LECCO_VALTELLINA, MATTERHORN, TARVISIO,
+  answerInItaly, friuli, withNext, withoutToday,
   answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
 
@@ -208,6 +209,173 @@ describe('a region in two bulletins of one file', () => {
   });
 });
 
+describe('AINEVA in the evening', () => {
+  const AINEVA = 'https://bollettini-en.aineva.it';
+  const VENETO_HEAD = '## Avalanche danger (AINEVA avalanche service Veneto)\n\n**Region:** Ampezzo Dolomites. The level is for the whole region, not for your exact point or for one slope.\n\n';
+  const veneto = { 'IT-34': withNext('IT-34', recordedCaaml('venetoDecember28'), recordedCaaml('venetoLatest')) };
+  const lombardy = { 'IT-25': withNext('IT-25', recordedCaaml('lombardyDecember28'), recordedCaaml('lombardyLatest')) };
+  const evening = (answer: RegionalAnswer, detail: Detail = 'summary', distance: 'mi' | 'km' = 'km') => parts(answer, detail, ITALY_EVENING, distance);
+  const SHORT_END = `*${SCALE} Not all of the bulletin is shown here (only the levels). The whole bulletin: ${AINEVA}*\n\n`;
+
+  it("has today's levels and those of the next bulletin for Cortina, word for word", () => {
+    const { topLine, section, footer, allClear } = evening(answerInItaly(CORTINA, veneto), 'standard', 'mi');
+    expect(topLine).toBe(
+      '**Avalanche danger (Veneto), Ampezzo Dolomites:** 3 Considerable above the tree line, 2 Moderate below the tree line, valid until ' +
+      '2026-12-29 00:00 local time; from then 3 Considerable above 2,200 m, 2 Moderate below 2,200 m. Details below.\n\n'
+    );
+    const { highlights, comment } = bulletinOf(recordedCaaml('venetoDecember28'), 'IT-34-BL-02').avalancheActivity as { highlights: string; comment: string };
+    expect(section).toBe(
+      `${VENETO_HEAD}**Danger level: 3 Considerable**, above the tree line, all day\n**Danger level: 2 Moderate**, below the tree line, all day\n` +
+      '**Valid:** 2026-12-28 00:00 to 2026-12-29 00:00 local time\n' +
+      '**Next bulletin, valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time:** 3 Considerable above 2,200 m (about 7,200 ft), ' +
+      '2 Moderate below 2,200 m (about 7,300 ft). Its texts are not shown here.\n\n' +
+      '**Avalanche problems:**\n' +
+      '- Wind slab, all day. Slopes facing: all directions. Heights: above the tree line.\n' +
+      '- Persistent weak layers, all day. Slopes facing: N, NE, E, W, NW. Heights: above 1,800 m (about 5,900 ft).\n' +
+      '- Wet snow, all day. Slopes facing: E, SE, S, SW, W. Heights: above the tree line.\n\n' +
+      `**In short:** ${highlights}\n**Danger description:** ${comment}\n**Published:** 2026-12-28 16:04 local time\n\n` +
+      `*${SCALE} Other slopes than those named can be dangerous too. Not all of the bulletin is shown here (its snowpack, weather and ` +
+      `outlook texts are missing). The whole bulletin: ${AINEVA}*\n\n`
+    );
+    expect(footer).toBe(credit('Agenzia Regionale per la Prevenzione e Protezione Ambientale del Veneto, AINEVA', AINEVA));
+    expect(allClear).toBe('rated');
+  });
+
+  it.each(DETAILS)('has the line on the next bulletin at %s', detail => {
+    expect(evening(answerInItaly(CORTINA, veneto), detail).section).toContain('local time\n**Next bulletin, valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time:** 3 ');
+  });
+
+  it("says that today's could not be read, word for word", () => {
+    const { topLine, section, allClear } = evening(answerInItaly(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }));
+    expect(topLine).toContain('valid until 2026-12-30 00:00 local time (see the note below). Details below.');
+    expect(section).toBe(
+      `${VENETO_HEAD}**Danger level: 3 Considerable**, above 2,200 m, all day\n**Danger level: 2 Moderate**, below 2,200 m, all day\n` +
+      '**Valid:** 2026-12-29 00:00 to 2026-12-30 00:00 local time\n' +
+      `⚠️ *By this computer's clock this bulletin is not valid yet. Look at the service's page: ${AINEVA}*\n` +
+      '⚠️ **The bulletin for today could not be read (not available), so a warning may be in force now. This is not an all-clear.** ' +
+      `Look here: ${AINEVA}\n\n${SHORT_END}`
+    );
+    expect(allClear).toBe('rated');
+  });
+
+  it('names the region of the next bulletin when it is another one', () => {
+    const { topLine, section } = evening(answerInItaly(LECCO_VALTELLINA, lombardy));
+    expect(topLine).toBe(
+      '**Avalanche danger (Lombardy), Lariane Prealps:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-29 00:00 local time; ' +
+      'from then 3 Considerable above 2,200 m, 1 Low below 2,200 m in Valtellina Orobie Alps. Details below.\n\n'
+    );
+    expect(section).toContain(
+      '**Next bulletin, for Valtellina Orobie Alps (Lombardy), at the edge of which this place also is, valid from 2026-12-29 00:00 to 2026-12-30 00:00 ' +
+      'local time:** 3 Considerable above 2,200 m, 1 Low below 2,200 m. Its texts are not shown here.\n*The same file has a second bulletin '
+    );
+  });
+
+  it('says in both places that the next one may be higher, that it has a second bulletin, and when it begins', () => {
+    const next = recordedCaaml('venetoLatest');
+    const row = bulletinOf(next, 'IT-34-BL-02');
+    row.dangerRatings = [rating('high', 'later'), rating('low', 'earlier'), rating('?')];
+    row.validTime = { startTime: '2026-12-29T01:00:00Z', endTime: '2026-12-29T23:00:00Z' };
+    next.bulletins.push({ ...row, dangerRatings: [rating('low', 'all_day')] });
+    const { topLine, section } = evening(answerInItaly(CORTINA, { 'IT-34': withNext('IT-34', recordedCaaml('venetoDecember28'), next) }));
+    const levels = '4 High as the day progresses, 1 Low earlier in the day (another level could not be read, so the danger may be higher)';
+    expect(topLine).toContain(`valid until 2026-12-29 00:00 local time; from 2026-12-29 02:00 ${levels}. Details below.`);
+    expect(section).toContain(
+      `${levels}. Its texts are not shown here. The file has a second bulletin for this region with other levels; the more cautious one is given.\n`
+    );
+  });
+
+  // A corner of Veneto with South Tyrol and Trentino, whose bulletins run on until 17:00.
+  const corner = { latitude: 46.5088, longitude: 11.8281 };
+  const PROVINCE = { startTime: '2026-12-28T16:00:00Z', endTime: '2026-12-29T16:00:00Z' };
+  const one = (regionID: string, mainValue: string, validTime: object) => ({ bulletins: [{ validTime, regions: [{ regionID }], dangerRatings: [rating(mainValue, 'all_day')] }] });
+  const provinces = {
+    'IT-32-BZ': readOf('IT-32-BZ', one('IT-32-BZ-18-02', 'low', PROVINCE)), 'IT-32-TN': readOf('IT-32-TN', one('IT-32-TN-16', 'moderate', PROVINCE))
+  };
+
+  it('names a region beside it that has a higher level after midnight too', () => {
+    const veneto34 = withNext('IT-34', one('IT-34-BL-01', 'considerable', ITALIAN_DAY.today), one('IT-34-BL-01', 'low', ITALIAN_DAY.next));
+    const { topLine, section } = evening(answerInItaly(corner, { 'IT-34': veneto34, ...provinces }));
+    expect(topLine).toContain('; from then 1 Low (Fassa Valley, at the edge too, has 2 Moderate until 2026-12-29 17:00). Details below.');
+    expect(section).toContain('1 Low. Its texts are not shown here. This place is also at the edge of Fassa Valley (Trentino), which has 2 Moderate until 2026-12-29 17:00.\n');
+  });
+
+  it("names the service whose bulletin for today could not be read when it is another one's level", () => {
+    const veneto34 = withoutToday('IT-34', one('IT-34-BL-01', 'low', ITALIAN_DAY.next));
+    expect(evening(answerInItaly(corner, { 'IT-34': veneto34, ...provinces })).section).toContain(
+      '⚠️ **The bulletin of the AINEVA avalanche service Veneto for today could not be read (not available), so a warning may be in force now. This is not an all-clear.**'
+    );
+  });
+
+  describe('without a level for the region today', () => {
+    const FRIULI = 'AINEVA avalanche service Friuli Venezia Giulia';
+    const tarvisio = (today: ReturnType<typeof friuli>, next: ReturnType<typeof friuli>) =>
+      evening(answerInItaly(TARVISIO, { 'IT-36': withNext('IT-36', today, next) }), 'standard');
+    const none = `ℹ️ **The bulletin of the ${FRIULI} in force has no avalanche danger level for Julian Alps without Canin.** This does not mean that there is no danger. ` +
+      `This is not an all-clear. Bulletin: ${AINEVA}\n\n`;
+    const noNext = `*The next bulletin is out, but no level for this region could be read from it. This is not an all-clear. Look at the service's page: ${AINEVA}*\n\n`;
+    const level = (mainValue: string) => ({ dangerRatings: [rating(mainValue, 'all_day')] });
+
+    it('has the line on the next bulletin after its text, and no line at the top', () => {
+      expect(tarvisio(friuli('today'), friuli('next'))).toEqual({
+        topLine: '', section: `## Avalanche danger (${FRIULI})\n\n${none}${noNext}`, allClear: 'keep',
+        footer: credit('Protezione Civile della Regione Autonoma Friuli Venezia Giulia, AINEVA', AINEVA)
+      });
+      const { topLine, section, allClear } = tarvisio(friuli('today'), friuli('next', level('moderate')));
+      expect([topLine, allClear]).toEqual(['', 'rated']);
+      expect(section).toBe(
+        `## Avalanche danger (${FRIULI})\n\n${none}**Next bulletin, valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time:** 2 Moderate. Its texts are not shown here.\n\n`
+      );
+    });
+
+    it('says in the headline that the next one could not be read', () => {
+      const { section, allClear, quietText } = tarvisio(friuli('today'), friuli('next', level('?')));
+      expect(section).toContain(none + noNext);
+      expect([allClear, quietText]).toEqual(['unread', `The next avalanche bulletin of the ${FRIULI} could not be read, so this is not an all-clear.`]);
+    });
+
+    it("has the present sentence when today's could not be read", () => {
+      const { section, quietText } = evening(answerInItaly(TARVISIO, { 'IT-36': withoutToday('IT-36', friuli('next')) }));
+      expect(quietText).toBe(`The avalanche bulletin of the ${FRIULI} is not valid yet, so this is not an all-clear.`);
+      expect(section).toContain('is not valid yet.');
+      expect(section).toContain('⚠️ **The bulletin for today could not be read (not available), so a warning may be in force now.');
+    });
+  });
+
+  it('is only the next bulletin after midnight', () => {
+    const { topLine, section } = parts(answerInItaly(CORTINA, veneto, ITALY_MIDNIGHT), 'summary', ITALY_MIDNIGHT);
+    expect(topLine).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-30 00:00 local time. Details below.');
+    expect(section).not.toMatch(/Next bulletin|⚠️/);
+  });
+
+  it('has the times of day of 12 April, in the margin at the Matterhorn and in the valley of Cogne', () => {
+    const file = { 'IT-23': readOf('IT-23', recordedCaaml('aostaValleyApril')) };
+    const matterhorn = parts(answerInItaly(MATTERHORN, file, ITALY_APRIL), 'summary', ITALY_APRIL, 'km');
+    expect(matterhorn.section).toBe(
+      '## Avalanche danger (AINEVA avalanche service Aosta Valley)\n\n' +
+      '**Region:** Cervinia and Upper Valpelline Valley. The level is for the whole region, not for your exact point or for one slope.\n\n' +
+      '**Danger level: 2 Moderate**, earlier in the day\n**Danger level: 2 Moderate**, as the day progresses\n' +
+      '**Valid:** 2026-04-12 00:00 to 2026-04-13 00:00 local time\n' +
+      `*This point is just outside the outline of this region (0.5 km at most), so the level of the region is shown.*\n\n${SHORT_END}`
+    );
+    expect(parts(answerInItaly(COGNE, file, ITALY_APRIL), 'summary', ITALY_APRIL).topLine).toContain(
+      ':** 2 Moderate above 2,400 m earlier in the day, 2 Moderate as the day progresses, 1 Low below 2,400 m earlier in the day, valid until 2026-04-13 00:00 '
+    );
+  });
+});
+
+describe('an error of the text generator', () => {
+  const varese = { latitude: 45.9, longitude: 8.8 };
+  it.each(DETAILS)('is not shown, and a line says so, at %s', detail => {
+    const recorded = parts(answerInItaly(varese, { 'IT-25': readOf('IT-25', recordedCaaml('lombardyDecember28')) }), detail, ITALY_EVENING);
+    const { section: made } = gurgl({ avalancheActivity: { highlights: '⚠ ERROR: incomplete joker sentence', comment: 'A real text.' } }, detail);
+    expect(recorded.section + made).not.toMatch(/joker/i);
+    const hasTexts = detail !== 'summary';
+    expect(recorded.section.includes("**Danger description:** not usable in the service's English file.\n")).toBe(hasTexts);
+    expect(recorded.section.includes('**In short:** In these regions only a little snow is now lying.\n')).toBe(hasTexts);
+    expect(made.includes("**In short:** not usable in the service's English file.\n**Danger description:** A real text.\n")).toBe(hasTexts);
+  });
+});
+
 describe('every other state', () => {
   const NO_DANGER = 'This does not mean that there is no danger. ';
   const styriaLink = 'This is not an all-clear. Bulletin: https://lawine-steiermark.at\n\n';
@@ -345,7 +513,11 @@ it('no state has a ✅ at any detail', () => {
       [answerAt(OBERGURGL, { 'AT-07': changedCaaml({ dangerRatings: [rating('low')] }) }), DECEMBER],
       [answerAt(OBERGURGL, { 'AT-07': recordedCaaml() }, over), over],
       [answerAt(GRAZ_HIGHLANDS, { 'AT-06': recordedCaaml('styria') }), DECEMBER],
-      [answerAt(VIENNA, {}), DECEMBER], [answerAt(LECH, {}), DECEMBER], [answerAt(OBERGURGL, {}), DECEMBER]
+      [answerAt(VIENNA, {}), DECEMBER], [answerAt(LECH, {}), DECEMBER], [answerAt(OBERGURGL, {}), DECEMBER],
+      [answerAt({ latitude: 41.89, longitude: 12.49 }, {}, DECEMBER, 'it'), DECEMBER],
+      [answerInItaly(CORTINA, { 'IT-34': withNext('IT-34', recordedCaaml('venetoDecember28'), recordedCaaml('venetoLatest')) }), ITALY_EVENING],
+      [answerInItaly(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }), ITALY_EVENING],
+      [answerInItaly(TARVISIO, { 'IT-36': withNext('IT-36', friuli('today'), friuli('next')) }), ITALY_EVENING]
     ] as const) {
       expect(JSON.stringify(parts(answer, detail, nowMs))).not.toContain('✅');
     }
@@ -368,4 +540,13 @@ it('no upstream text opens a block', () => {
       else expect(line).toMatch(/^\*(?:\*(?:Avalanche|Region|Danger|Valid|Published|In short)|The scale|Avalanche|1 more entry)/);
     }
   }
+});
+
+it('no text of the next bulletin is shown, so none can open a block', () => {
+  const next = recordedCaaml('venetoLatest');
+  Object.assign(bulletinOf(next, 'IT-34-BL-02'), { avalancheProblems: [{ problemType: '## x' }], avalancheActivity: { highlights: '# secret', comment: '```' } });
+  const answer = answerInItaly(CORTINA, { 'IT-34': withNext('IT-34', recordedCaaml('venetoDecember28'), next) });
+  const { topLine, section } = parts(answer, 'full', ITALY_EVENING);
+  expect(topLine + section).not.toMatch(/secret|```|## x/i);
+  expect(walkMarkdown(separateLines(topLine + section)).lines.filter(({ text }) => text.startsWith('#'))).toHaveLength(1);
 });

@@ -8,6 +8,10 @@
  * read. Each of the last six says that it is not an all-clear. Level 1 is explained as the lowest rating and not as "no
  * danger". A failure is a stated line and no error result, because the weather answer beside it stands.
  *
+ * In the evening AINEVA's latest bulletin is for tomorrow. Then today's level is the answer, and one line and a part of the
+ * line at the top give that of the next bulletin, with its region when that is another one. When today's bulletin could
+ * not be read, a line says so. These lines stand in every state and at every detail.
+ *
  * All levels are shown, the highest first, each with its height and its time of day. A bulletin that is over for up to
  * 48 hours is shown with a line that says so, and "in force" is then not said. Heights are as published, with feet after
  * the metres where the server's distances are in miles. No word, colour or advice of this server is put to a level.
@@ -21,6 +25,7 @@ import { RegionalAvalancheError, type RegionalAvalancheFailureReason } from '../
 import { SectionWaitExpiredError } from '../utils/boundedSection.js';
 import type {
   AvalancheService,
+  NextBulletin,
   RegionalAnswer,
   RegionalHeights,
   RegionalLevel,
@@ -32,10 +37,14 @@ import { PERIOD_TEXT, clockLine } from './slfSection.js';
 
 type Detail = 'summary' | 'standard' | 'full';
 type Rated = Extract<RegionalAnswer, { state: 'rated' }>;
+type NextRated = Extract<NextBulletin, { state: 'rated' }>;
+type OnRegions = Exclude<RegionalAnswer, { state: 'outside' }>;
 
 const NO_ALL_CLEAR = 'This is not an all-clear.';
 const NOT_GIVEN = 'not given here';
 const ALL_SLOPES = 8;
+const MAY_BE_HIGHER = ' (another level could not be read, so the danger may be higher)';
+const NOT_USABLE = "not usable in the service's English file.";
 const IN_MARGIN = 'This point is just outside the outline of this region (0.5 km at most)';
 
 /** Austria and Italy have the same time. */
@@ -123,9 +132,54 @@ function closingText({ bulletin: { problems }, region: { service } }: Rated, det
   );
 }
 
+/** The line on a file of today that could not be read. It names the service when the answer is on the region of another one. */
+function todayUnreadLines({ todayUnread = [], region }: OnRegions): string {
+  return todayUnread
+    .map(({ service, reason }) =>
+      `⚠️ **The bulletin${service === region.service ? '' : ` of the ${service.title}`} for today could not be read (${reason}), ` +
+      `so a warning may be in force now. ${NO_ALL_CLEAR}** Look here: ${service.link}\n`)
+    .join('');
+}
+
+const isOtherRegion = (next: NextBulletin, { region }: OnRegions): boolean => next.region.id !== region.id;
+
+/** The line on the next bulletin. */
+function nextLine(answer: OnRegions, distance: DistanceUnit): string {
+  const { next } = answer;
+  if (next === undefined) {
+    return '';
+  }
+  const { name, service } = next.region;
+  if (next.state !== 'rated') {
+    return `*The next bulletin is out, but no level for this region could be read from it. ${NO_ALL_CLEAR} ${lookAt(service)}*\n`;
+  }
+  const { levels, startMs, endMs } = next.bulletin;
+  const where = isOtherRegion(next, answer) ? `, for ${name} (${service.area}), at the edge of which this place also is` : '';
+  const second = next.others.length === 0 ? '' : ' The file has a second bulletin for this region with other levels; the more cautious one is given.';
+  const beside = next.beside
+    .map(other => ` This place is also at the edge of ${other.region.name} (${other.region.service.area}), which has ${levelsText(other.levels, distance)} until ${localTime(other.endMs)}.`)
+    .join('');
+  return (
+    `**Next bulletin${where}, valid from ${localTime(startMs)} to ${localTime(endMs)} local time:** ${levelsText(levels, distance)}` +
+    `${next.mayBeHigher ? MAY_BE_HIGHER : ''}. Its texts are not shown here.${second}${beside}\n`
+  );
+}
+
+/** The end of the line at the top: the levels of the next bulletin. */
+function nextInTopLine(next: NextRated, answer: Rated): string {
+  const { levels, startMs } = next.bulletin;
+  const from = startMs === answer.bulletin.endMs ? 'from then' : `from ${localTime(startMs)}`;
+  const where = isOtherRegion(next, answer) ? ` in ${next.region.name}` : '';
+  const higher = next.beside
+    .filter(({ isHigher }) => isHigher)
+    .map(({ region, levels: others, endMs }) => ` (${region.name}, at the edge too, has ${levelsText(others, 'km')} until ${localTime(endMs)})`)
+    .join('');
+  return `; ${from} ${levelsText(levels, 'km')}${where}${next.mayBeHigher ? MAY_BE_HIGHER : ''}${higher}`;
+}
+
 function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
   const { region, bulletin, mayBeHigher, sameLevel, others } = answer;
-  const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment } = bulletin;
+  const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment, unusableTexts = [] } = bulletin;
   const where = (heights: string | undefined, period: keyof typeof PERIOD_TEXT): string =>
     [heights, PERIOD_TEXT[period]].filter(Boolean).join(', ');
   let output = `**Region:** ${region.name}. The level is for the whole region, not for your exact point or for one slope.\n\n`;
@@ -144,6 +198,7 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
   }
   output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
   output += clockLine([bulletin], nowMs, lookAt(region.service));
+  output += todayUnreadLines(answer) + nextLine(answer, distance);
   output += others
     .map(other => `*The same file has a second bulletin for this region, with other levels: ${levelsText(other, distance)}. The more cautious one is shown.*\n`)
     .join('');
@@ -153,18 +208,23 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
       items: problems.items.map(problem => problemLine(problem, distance)),
       leftOut: problems.leftOut
     });
-    output += highlights === undefined ? '' : `**In short:** ${highlights}\n`;
-    output += comment === undefined ? '' : `**Danger description:** ${comment}\n`;
+    const textLine = (label: string, name: 'highlights' | 'comment', text: string | undefined): string =>
+      unusableTexts.includes(name) ? `**${label}:** ${NOT_USABLE}\n` : text === undefined ? '' : `**${label}:** ${text}\n`;
+    output += textLine('In short', 'highlights', highlights) + textLine('Danger description', 'comment', comment);
     output += publishedMs === undefined ? '' : `**Published:** ${localTime(publishedMs)} local time\n`;
   }
   return `${output.trimEnd()}\n\n${closingText(answer, detail)}`;
 }
 
 /** Metres only: the feet stand in the section. */
-function topLine({ region, bulletin, mayBeHigher }: Rated, nowMs: number): string {
-  const higher = mayBeHigher ? ' (another level could not be read, so the danger may be higher)' : '';
+function topLine(answer: Rated, nowMs: number): string {
+  const { region, bulletin, mayBeHigher, next } = answer;
+  const higher = mayBeHigher ? MAY_BE_HIGHER : '';
   const note = clockLine([bulletin], nowMs) === '' ? '' : ' (see the note below)';
-  return `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, valid until ${localTime(bulletin.endMs)} local time${note}. Details below.\n\n`;
+  return (
+    `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, ` +
+    `valid until ${localTime(bulletin.endMs)} local time${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}. Details below.\n\n`
+  );
 }
 
 /** Never from the text of the error. Without a failed read the file came, and could not be understood for the region. */
@@ -176,6 +236,15 @@ function reasonOf(failure: { error: unknown } | undefined): RegionalAvalancheFai
     return failure.error.reason;
   }
   return failure.error instanceof SectionWaitExpiredError ? 'timed out' : 'not available';
+}
+
+/** The lines that follow the text of a state without a level, each in a paragraph of its own. */
+function linesAfter(answer: RegionalAnswer, distance: DistanceUnit): string {
+  if (answer.state === 'outside') {
+    return '';
+  }
+  const lines = todayUnreadLines(answer) + nextLine(answer, distance) + (answer.inMargin ? `*${IN_MARGIN}.*\n` : '');
+  return lines.replaceAll('\n', '\n\n');
 }
 
 function otherSection(answer: Exclude<RegionalAnswer, Rated>, nowMs: number): string {
@@ -233,6 +302,10 @@ function otherSection(answer: Exclude<RegionalAnswer, Rated>, nowMs: number): st
 /** The sentence after "No active weather alert", where nothing failed and the bulletin says nothing for now. */
 function quietTextOf(answer: RegionalAnswer, nowMs: number): string | undefined {
   const notNow = (service: AvalancheService, validities: readonly SlfValidity[]): string => {
+    // In force, so it is the next bulletin that takes the ✅ away.
+    if (answer.state !== 'outside' && answer.next?.state === 'unread' && validities.some(({ startMs, endMs }) => nowMs >= startMs && nowMs < endMs)) {
+      return `The next avalanche bulletin of the ${answer.next.region.service.title} could not be read, so this is not an all-clear.`;
+    }
     const state = validities.every(({ endMs }) => nowMs >= endMs) ? 'over' : validities.every(({ startMs }) => nowMs < startMs) ? 'not valid yet' : 'not valid now';
     return `The avalanche bulletin of the ${service.title} is ${state}, so this is not an all-clear.`;
   };
@@ -276,7 +349,7 @@ export function regionalAvalancheParts(
   const quietText = quietTextOf(answer, nowMs);
   return {
     topLine: isRated ? topLine(answer, nowMs) : '',
-    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs) + (answer.inMargin ? `*${IN_MARGIN}.*\n\n` : '')}`,
+    section: `## Avalanche danger (${headingName(answer)})\n\n${isRated ? ratedSection(answer, detail, nowMs, distance) : otherSection(answer, nowMs) + linesAfter(answer, distance)}`,
     footer: answer.credited.map(creditLine).join(''),
     allClear: answer.allClear,
     ...(answer.state === 'unread' ? { unreadText: `The avalanche bulletin of the ${answer.region.service.title}` } : {}),
