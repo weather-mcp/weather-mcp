@@ -13443,12 +13443,14 @@ area. NVE deletes old versions of its service without notice.
 2. Test the unit on each row. FOEN's `data_live` gives l/s at small streams and m³/s elsewhere, and names no unit. Read `data_10min_mean`.
 3. A complete CKAN page can still have a `next` link. Compare the exact `total` with the number of rows.
 4. FOEN allows one download of the same data in 10 minutes, across lanes and live runs too.
+5. Missing rows say nothing about the instruments. "This station has no discharge" needs evidence of its own (here: a lake by its published name), else a doubtful level comes back when the discharge feed stops.
+6. Resolve two different values of one time before any use of the series, also at older times: a later good reading moves the contradiction out of the check of the newest row, and it becomes the maximum of the hour.
 
 **Why:** 752 l/s at a village brook reads as more than the Rhine at Basel.
 
 **Verify:** `npx vitest run tests/unit/foen-rivers*.test.ts tests/unit/lvgmc-rivers*.test.ts`.
 
-**Evidence:** 2026-12-28, river-gauges-next: design samples and live look.
+**Evidence:** 2026-12-28, river-gauges-next: design samples, live look, and codex-B1 and B2 of the diff review.
 
 **Status:** active. Related: [G410], [G417]. Not lintable.
 
