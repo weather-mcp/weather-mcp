@@ -25,8 +25,9 @@ import { MeteoAlarmRequestError, type MeteoAlarmService } from '../../src/servic
 import type { NOAAService } from '../../src/services/noaa.js';
 import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
 import { logger } from '../../src/utils/logger.js';
+import { alertNoteOf } from '../../src/utils/unreadParts.js';
 import { warningList } from '../helpers/meteoAlarmAnswer.js';
-import { CORTINA, ITALY_EVENING, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
+import { CORTINA, ITALY_EVENING, SOUTH_TYROL_TRENTINO, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 
 const never = () => new Promise<never>(() => undefined);
 const isLatest = (url: string): boolean => url.includes('/latest/');
@@ -65,15 +66,29 @@ describe('a file that hangs', () => {
 });
 
 describe('get_alerts for Cortina', () => {
-  const ask = async (getWarnings: MeteoAlarmService['getWarnings'], withAvalanche = true): Promise<string> => {
-    const result = await handleGetAlerts(
-      { ...CORTINA, detail: 'summary' }, {} as NOAAService, {} as LocationStore, {} as GeocodingService, { getWarnings } as MeteoAlarmService, undefined,
-      { reverseCountry: async () => 'it' },
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      withAvalanche ? new RegionalAvalancheService() : undefined
-    );
-    return result.content.map(({ text }) => text).join('');
-  };
+  const answerOf = (getWarnings: MeteoAlarmService['getWarnings'], withAvalanche = true, point = CORTINA) => handleGetAlerts(
+    { ...point, detail: 'summary' }, {} as NOAAService, {} as LocationStore, {} as GeocodingService, { getWarnings } as MeteoAlarmService, undefined,
+    { reverseCountry: async () => 'it' },
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    withAvalanche ? new RegionalAvalancheService() : undefined
+  );
+  const ask = async (getWarnings: MeteoAlarmService['getWarnings'], withAvalanche = true): Promise<string> =>
+    (await answerOf(getWarnings, withAvalanche)).content.map(({ text }) => text).join('');
+
+  it.each([
+    ['one service fails and the other hangs', true, undefined],
+    ['both hang, so their requests still run', false, true]
+  ])('lets the summary ask again, or not, when %s', async (_name, oneFails, additionBusy) => {
+    transport.answer = async url => {
+      if (oneFails && url.includes('IT-32-TN')) throw new Error('refused');
+      return never();
+    };
+    const pending = answerOf(async () => warningList([]), true, SOUTH_TYROL_TRENTINO);
+    await vi.advanceTimersByTimeAsync(6_000);
+    const note = alertNoteOf(await pending);
+    expect(note?.parts.find(({ name }) => name === 'regional-avalanche')).toMatchObject({ isAddition: true, missing: 1 });
+    expect(note?.additionBusy).toBe(additionBusy);
+  });
 
   it("has tomorrow's level and the reason, when today's file hangs", async () => {
     transport.answer = async url => (isLatest(url) ? recordedCaaml('venetoLatest') : never());
@@ -81,7 +96,7 @@ describe('get_alerts for Cortina', () => {
     const pending = ask(async () => warningList([])).then(answer => { text = answer; });
     await vi.advanceTimersByTimeAsync(3_000);
     await pending;
-    expect(text).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-30 00:00 local time (see the note below).');
+    expect(text).toContain('3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time; the bulletin for today could not be read (see the note below).');
     expect(text).toContain('⚠️ **The bulletin for today could not be read (timed out), so a warning may be in force now. This is not an all-clear.**');
     expect(text).not.toContain('✅');
   });

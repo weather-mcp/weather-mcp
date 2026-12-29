@@ -224,9 +224,13 @@ function topLine(answer: Rated, nowMs: number): string {
   const { region, bulletin, mayBeHigher, next } = answer;
   const higher = mayBeHigher ? MAY_BE_HIGHER : '';
   const note = clockLine([bulletin], nowMs) === '' ? '' : ' (see the note below)';
+  // Without today's file the level is that of the next bulletin: the line itself says so, because it can be read alone.
+  const notToday = answer.todayUnread && nowMs < bulletin.startMs;
+  const from = notToday ? `valid from ${localTime(bulletin.startMs)} to` : 'valid until';
+  const today = notToday ? '; the bulletin for today could not be read' : '';
   return (
     `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, ` +
-    `valid until ${localTime(bulletin.endMs)} local time${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}. Details below.\n\n`
+    `${from} ${localTime(bulletin.endMs)} local time${today}${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}. Details below.\n\n`
   );
 }
 

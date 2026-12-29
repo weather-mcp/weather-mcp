@@ -247,7 +247,7 @@ describe('AINEVA in the evening', () => {
 
   it("says that today's could not be read, word for word", () => {
     const { topLine, section, allClear } = evening(answerInItaly(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }));
-    expect(topLine).toContain('valid until 2026-12-30 00:00 local time (see the note below). Details below.');
+    expect(topLine).toContain('valid from 2026-12-29 00:00 to 2026-12-30 00:00 local time; the bulletin for today could not be read (see the note below). Details below.');
     expect(section).toBe(
       `${VENETO_HEAD}**Danger level: 3 Considerable**, above 2,200 m, all day\n**Danger level: 2 Moderate**, below 2,200 m, all day\n` +
       '**Valid:** 2026-12-29 00:00 to 2026-12-30 00:00 local time\n' +

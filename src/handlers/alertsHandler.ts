@@ -1104,7 +1104,8 @@ async function regionalAvalanchePart(read: RegionalOutcome | undefined): Promise
   const failures = [...(read?.reads.values() ?? [])].flatMap(one => (one.ok ? [] : one.error));
   return asAddition(read && {
     part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: failures.length > 0 || read.answer.state === 'unread' || read.answer.todayUnread ? 1 : 0 }),
-    busy: failures.some(error => error instanceof SectionWaitExpiredError)
+    // One that failed is a reason to ask again, also beside one whose request still runs.
+    busy: failures.length > 0 && !read.answer.todayUnread && failures.every(error => error instanceof SectionWaitExpiredError)
   });
 }
 
