@@ -1,0 +1,325 @@
+{
+ "2026-12-29T06:45Z": [
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-25T00:00:00",
+   "valid_to": "2026-12-30T23:59:59",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-28T16:00:00",
+    "title_bm": "Amaran Hujan Berterusan",
+    "title_en": "Continuous Rain Warning"
+   },
+   "valid_from": "2026-12-27T00:00:00",
+   "valid_to": "2026-12-29T23:59:59",
+   "heading_en": "CONTINUOUS RAIN WARNING (ALERT)",
+   "text_en": "Continuous rain is expected to occur over the states of Pahang (Pekan and Rompin) • Johor (Mersing and Kota Tinggi) • Sarawak: Samarahan, Serian, Kuching, Betong (Pusa and Kabong), Sri Aman (Lingga and Pantu) until Tuesday, 29 December 2026.",
+   "instruction_en": null,
+   "heading_bm": "AMARAN HUJAN BERTERUSAN (WASPADA)",
+   "text_bm": "Hujan berterusan dijangka berlaku di negeri Pahang (Pekan dan Rompin) • Johor (Mersing dan Kota Tinggi) • Sarawak: Samarahan, Serian, Kuching, Betong (Pusa dan Kabong), Sri Aman (Lingga dan Pantu) sehingga Selasa, 29 Disember 2026.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-29T13:00:00",
+   "valid_to": "2026-12-29T18:00:00",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-29T00:00:00",
+   "valid_to": "2026-12-29T23:59:59",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T12:10:00",
+    "title_bm": "Amaran Ribut Petir",
+    "title_en": "Thunderstorms Warning"
+   },
+   "valid_from": "2026-12-29T12:00:00",
+   "valid_to": "2026-12-29T16:00:00",
+   "heading_en": "THUNDERSTORMS WARNING",
+   "text_en": "Thunderstorms, heavy rain and strong winds are expected over the states of Kelantan (Pasir Mas, Tanah Merah, Machang, Pasir Puteh, Bachok, Kota Bharu and Tumpat) • Terengganu (Besut and Setiu) • Johor (Segamat and Kluang) • Sabah: Sandakan (Sandakan and Kinabatangan), Tawau (Semporna, Kalabakan and Tawau) until 4:00 PM; Tuesday, 29 December 2026.",
+   "instruction_en": null,
+   "heading_bm": "AMARAN RIBUT PETIR",
+   "text_bm": "Ribut petir, hujan lebat dan angin kencang dijangka di negeri Kelantan (Pasir Mas, Tanah Merah, Machang, Pasir Puteh, Bachok, Kota Bharu dan Tumpat) • Terengganu (Besut dan Setiu) • Johor (Segamat dan Kluang) • Sabah: Sandakan (Sandakan dan Kinabatangan), Tawau (Semporna, Kalabakan dan Tawau) sehingga 4:00 Petang; Selasa, 29 Disember 2026.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T10:30:00",
+    "title_bm": "Tiada Nasihat",
+    "title_en": "No Advisory"
+   },
+   "valid_from": null,
+   "valid_to": null,
+   "heading_en": "No Advisory",
+   "text_en": "No Tropical Cyclone system is observed under MMD monitoring region (Latitude: 0-20 North & Longitude: 95-130 East)",
+   "instruction_en": null,
+   "heading_bm": "Tiada Nasihat",
+   "text_bm": "Tiada sistem Siklon Tropika dicerap di dalam kawasan pemantauan MMD (Latitud: 0-20 Utara & Longitud: 95-130 Timur)",
+   "instruction_bm": null
+  }
+ ],
+ "2026-12-29T08:40Z": [
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T16:00:00",
+    "title_bm": "Amaran Ribut Petir",
+    "title_en": "Thunderstorms Warning"
+   },
+   "valid_from": "2026-12-29T16:00:00",
+   "valid_to": "2026-12-29T21:00:00",
+   "heading_en": "THUNDERSTORMS WARNING",
+   "text_en": "Thunderstorms, heavy rain and strong winds are expected over the states of Sarawak: Limbang, Miri (Marudi, Bario, Telang Usan and Miri), Bintulu (Tatau), Sibu (Selangau and Sibu), Kapit (Kapit, Bukit Mabong and Song), Mukah (Tanjung Manis and Daro), Sarikei (Meradong) • Sabah: Tawau (Tawau, Kalabakan and Lahad Datu), Sandakan (Kinabatangan and Tongod), Interior (Pensiangan, Membakut, Beaufort and Kuala Penyu), West Coast (Papar, Penampang, Putatan, Kota Kinabalu and Tuaran) until 9:00 PM; Tuesday, 29 December 2026.",
+   "instruction_en": null,
+   "heading_bm": "AMARAN RIBUT PETIR",
+   "text_bm": "Ribut petir, hujan lebat dan angin kencang dijangka di negeri Sarawak: Limbang, Miri (Marudi, Bario, Telang Usan dan Miri), Bintulu (Tatau), Sibu (Selangau dan Sibu), Kapit (Kapit, Bukit Mabong dan Song), Mukah (Tanjung Manis dan Daro), Sarikei (Meradong) • Sabah: Tawau (Tawau, Kalabakan dan Lahad Datu), Sandakan (Kinabatangan dan Tongod), Pedalaman (Pensiangan, Membakut, Beaufort dan Kuala Penyu), Pantai Barat (Papar, Penampang, Putatan, Kota Kinabalu dan Tuaran) sehingga 9:00 Malam; Selasa, 29 Disember 2026.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T10:30:00",
+    "title_bm": "Tiada Nasihat",
+    "title_en": "No Advisory"
+   },
+   "valid_from": null,
+   "valid_to": null,
+   "heading_en": "No Advisory",
+   "text_en": "No Tropical Cyclone system is observed under MMD monitoring region (Latitude: 0-20 North & Longitude: 95-130 East)",
+   "instruction_en": null,
+   "heading_bm": "Tiada Nasihat",
+   "text_bm": "Tiada sistem Siklon Tropika dicerap di dalam kawasan pemantauan MMD (Latitud: 0-20 Utara & Longitud: 95-130 Timur)",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-28T16:00:00",
+    "title_bm": "Amaran Hujan Berterusan",
+    "title_en": "Continuous Rain Warning"
+   },
+   "valid_from": "2026-12-27T00:00:00",
+   "valid_to": "2026-12-29T23:59:59",
+   "heading_en": "CONTINUOUS RAIN WARNING (ALERT)",
+   "text_en": "Continuous rain is expected to occur over the states of Pahang (Pekan and Rompin) • Johor (Mersing and Kota Tinggi) • Sarawak: Samarahan, Serian, Kuching, Betong (Pusa and Kabong), Sri Aman (Lingga and Pantu) until Tuesday, 29 December 2026.",
+   "instruction_en": null,
+   "heading_bm": "AMARAN HUJAN BERTERUSAN (WASPADA)",
+   "text_bm": "Hujan berterusan dijangka berlaku di negeri Pahang (Pekan dan Rompin) • Johor (Mersing dan Kota Tinggi) • Sarawak: Samarahan, Serian, Kuching, Betong (Pusa dan Kabong), Sri Aman (Lingga dan Pantu) sehingga Selasa, 29 Disember 2026.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-25T00:00:00",
+   "valid_to": "2026-12-30T23:59:59",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-29T13:00:00",
+   "valid_to": "2026-12-29T18:00:00",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-29T13:55:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-29T00:00:00",
+   "valid_to": "2026-12-29T23:59:59",
+   "heading_en": "THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) WARNING ON SEA LEVEL RISE Sea level rise is expected over the waters of East Johor • Pahang • Terengganu • Kelantan until Tuesday, 29 December 2026. At risk of inundation of seawater over the coast. 2) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah • Eastern Sabah until 6:00 PM; Tuesday, 29 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (THIRD CATEGORY) Strong northeasterly winds over 60 kmph with waves exceeding 4.5 metres are expected over the water of Northern part of Condore • Northwestern Reef North until Wednesday, 30 December 2026. This condition of strong winds and rough seas is dangerous to all coastal and shipping activities including workers on oil platforms.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI KETIGA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN KENAIKAN PARAS LAUT Kenaikan paras air laut dijangka di kawasan perairan Johor Timur • Pahang • Terengganu • Kelantan sehingga Selasa, 29 Disember 2026. Berisiko kepada limpahan air laut di pesisir pantai. 2) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Selangor • N. Sembilan • Melaka • Johor • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan • Sabah Timur sehingga 6:00 Petang; Selasa, 29 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI KETIGA) Angin kencang timur laut melebihi 60 kmsj dengan ombak setinggi melebihi 4.5 meter dijangka di kawasan perairan Utara Condore • Barat Laut Reef North sehingga Rabu, 30 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada semua aktiviti pantai dan perkapalan termasuk pekerja di pelantar minyak.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  }
+ ],
+ "2026-12-14T09:42Z": [
+  {
+   "warning_issue": {
+    "issued": "2026-12-14T15:30:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-15T00:00:00",
+   "valid_to": "2026-12-19T23:59:59",
+   "heading_en": "FIRST CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Perlis & Kedah • Penang • Perak • Selangor • N. Sembilan • Melaka • West Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah until 6:00 PM; Monday, 14 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (FIRST CATEGORY) Strong northeasterly winds of 40 - 50 kmph with wave height up to 3.5 metres are expected over the waters of Condore • Northern part of Bunguran • Reef North • Layang-Layang within the period of Tuesday, 15 December 2026 until Saturday, 19 December 2026. This condition of strong winds and rough seas is dangerous to small crafts, recreational sea activities and water sports.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI PERTAMA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Perlis & Kedah • Pulau Pinang • Perak • Selangor • N. Sembilan • Melaka • Johor Barat • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan sehingga 6:00 Petang; Isnin, 14 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI PERTAMA) Angin kencang timur laut berkelajuan 40 - 50 kmsj dengan ombak mencapai ketinggian sehingga 3.5 meter dijangka di kawasan perairan Condore • Utara Bunguran • Reef North • Layang-Layang dalam tempoh Selasa, 15 Disember 2026 sehingga Sabtu, 19 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada bot-bot kecil, rekreasi laut dan sukan laut.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-14T15:30:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora",
+    "title_en": "Strong Winds and Rough Seas Warning"
+   },
+   "valid_from": "2026-12-14T15:00:00",
+   "valid_to": "2026-12-14T18:00:00",
+   "heading_en": "FIRST CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS",
+   "text_en": "SECTION A: FOR MALAYSIAN WATERS [WITHIN 24 NAUTICAL MILES] 1) THUNDERSTORMS WARNING Thunderstorms, heavy rain and strong winds are expected over the waters of Perlis & Kedah • Penang • Perak • Selangor • N. Sembilan • Melaka • West Johor • Pahang • Terengganu • Kelantan • Western Sarawak • Western Sabah until 6:00 PM; Monday, 14 December 2026. This condition may cause strong winds up to 50 kmph and rough seas with wave height up to 3.5 metres and is dangerous to small boats. SECTION B: FOR SHIPPING 1) WARNING ON STRONG WINDS AND ROUGH SEAS (FIRST CATEGORY) Strong northeasterly winds of 40 - 50 kmph with wave height up to 3.5 metres are expected over the waters of Condore • Northern part of Bunguran • Reef North • Layang-Layang within the period of Tuesday, 15 December 2026 until Saturday, 19 December 2026. This condition of strong winds and rough seas is dangerous to small crafts, recreational sea activities and water sports.",
+   "instruction_en": "This condition of strong winds and rough seas is dangerous.",
+   "heading_bm": "AMARAN ANGIN KENCANG DAN LAUT BERGELORA KATEGORI PERTAMA",
+   "text_bm": "SEKSYEN A: UNTUK PERAIRAN MALAYSIA [DALAM LINGKUNGAN 24 BATU NAUTIKA] 1) AMARAN RIBUT PETIR Ribut petir, hujan lebat dan angin kencang dijangka di kawasan perairan Perlis & Kedah • Pulau Pinang • Perak • Selangor • N. Sembilan • Melaka • Johor Barat • Pahang • Terengganu • Kelantan • Sarawak Barat • Sabah Barat dan Labuan sehingga 6:00 Petang; Isnin, 14 Disember 2026. Keadaan ini boleh menyebabkan angin kencang sehingga 50 kmsj dan laut bergelora dengan ombak mencapai ketinggian 3.5 meter dan berbahaya kepada bot-bot kecil. SEKSYEN B: UNTUK PERKAPALAN 1) AMARAN ANGIN KENCANG DAN LAUT BERGELORA (KATEGORI PERTAMA) Angin kencang timur laut berkelajuan 40 - 50 kmsj dengan ombak mencapai ketinggian sehingga 3.5 meter dijangka di kawasan perairan Condore • Utara Bunguran • Reef North • Layang-Layang dalam tempoh Selasa, 15 Disember 2026 sehingga Sabtu, 19 Disember 2026. Keadaan angin kencang dan laut bergelora ini adalah berbahaya kepada bot-bot kecil, rekreasi laut dan sukan laut.",
+   "instruction_bm": "Keadaan angin kencang dan laut bergelora ini adalah berbahaya."
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-14T15:40:00",
+    "title_bm": "Amaran Ribut Petir",
+    "title_en": "Thunderstorms Warning"
+   },
+   "valid_from": "2026-12-14T15:00:00",
+   "valid_to": "2026-12-14T18:00:00",
+   "heading_en": "THUNDERSTORMS WARNING",
+   "text_en": "Thunderstorms, heavy rain and strong winds are expected over the states of Kedah (Kuala Muda, Yan, Sik, Baling, Kulim and Bandar Baharu) • Penang • Perak • Pahang (Maran, Pulau Tioman, Bera, Temerloh, Bentong, Raub, Lipis and Cameron Highlands) • Selangor • W.P. Kuala Lumpur • W.P. Putrajaya • Negeri Sembilan • Melaka • Johor (Tangkak and Muar) • Sarawak: Mukah, Sibu (Sibu and Selangau), Sarikei (Meradong, Pakan and Sarikei), Betong (Saratok and Kabong) • Sabah: West Coast (Ranau, Papar, Putatan and Penampang), Sandakan (Telupid), Interior (Tambunan, Membakut and Keningau) until 6:00 PM; Monday, 14 December 2026.",
+   "instruction_en": null,
+   "heading_bm": "AMARAN RIBUT PETIR",
+   "text_bm": "Ribut petir, hujan lebat dan angin kencang dijangka di negeri Kedah (Kuala Muda, Yan, Sik, Baling, Kulim dan Bandar Baharu) • Pulau Pinang • Perak • Pahang (Maran, Pulau Tioman, Bera, Temerloh, Bentong, Raub, Lipis dan Cameron Highlands) • Selangor • W.P. Kuala Lumpur • W.P. Putrajaya • Negeri Sembilan • Melaka • Johor (Tangkak dan Muar) • Sarawak: Mukah, Sibu (Sibu dan Selangau), Sarikei (Meradong, Pakan dan Sarikei), Betong (Saratok dan Kabong) • Sabah: Pantai Barat (Ranau, Papar, Putatan dan Penampang), Sandakan (Telupid), Pedalaman (Tambunan, Membakut dan Keningau) sehingga 6:00 Petang; Isnin, 14 Disember 2026.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2026-12-14T17:30:00",
+    "title_bm": "Tiada Nasihat",
+    "title_en": "No Advisory"
+   },
+   "valid_from": null,
+   "valid_to": null,
+   "heading_en": "No Advisory",
+   "text_en": "No Tropical Cyclone system is observed under MMD monitoring region (Latitude: 0-20 North & Longitude: 95-130 East)",
+   "instruction_en": null,
+   "heading_bm": "Tiada Nasihat",
+   "text_bm": "Tiada sistem Siklon Tropika dicerap di dalam kawasan pemantauan MMD (Latitud: 0-20 Utara & Longitud: 95-130 Timur)",
+   "instruction_bm": null
+  }
+ ],
+ "2025-07-19": [
+  {
+   "warning_issue": {
+    "issued": "2025-07-19T14:35:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora Kategori Kedua",
+    "title_en": "Second Category Warning on Strong Winds and Rough Seas"
+   },
+   "valid_from": "2025-07-19T14:35:00",
+   "valid_to": "2025-07-24T00:00:00",
+   "heading_en": "Warning on Strong Wind and Rough Seas (Second Category)",
+   "text_en": "Strong westerly winds of 50-60 kmph with wave height up to 4.5 metres are expected over the waters of Phuket, northern part of Reef North and Palawan until Wednesday, 23 July 2025.",
+   "instruction_en": null,
+   "heading_bm": "Amaran Angin kencang dan laut bergelora (Kategori Kedua)",
+   "text_bm": "Angin kencang barat berkelajuan 50-60 kmsj dengan ombak mencapai ketinggian sehingga 4.5 meter dijangka di kawasan perairan Phuket, utara Reef North dan Palawan sehingga Rabu, 23 Julai 2025.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2025-07-19T14:35:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora Kategori Kedua",
+    "title_en": "Second Category Warning on Strong Winds and Rough Seas"
+   },
+   "valid_from": "2025-07-19T14:35:00",
+   "valid_to": "2025-07-21T00:00:00",
+   "heading_en": "Warning on Strong Wind and Rough Seas (First Category)",
+   "text_en": "Strong westerly winds of 40-50 kmph with wave height up to 3.5 metres are expected over the waters of Western Sabah and Labuan until Sunday, 20 July 2025.",
+   "instruction_en": null,
+   "heading_bm": "Amaran Angin kencang dan laut bergelora (Kategori Pertama)",
+   "text_bm": "Angin kencang barat berkelajuan 40-50 kmsj dengan ombak mencapai ketinggian sehingga 3.5 meter dijangka di kawasan perairan Sabah Barat dan Labuan sehingga Ahad, 20 Julai 2025.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2025-07-19T14:35:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora Kategori Kedua",
+    "title_en": "Second Category Warning on Strong Winds and Rough Seas"
+   },
+   "valid_from": "2025-07-19T14:35:00",
+   "valid_to": "2025-07-24T00:00:00",
+   "heading_en": "Warning on Strong Wind and Rough Seas (First Category)",
+   "text_en": "Strong westerly winds of 40-50 kmph with wave height up to 3.5 metres are expected over the waters of Northern Straits of Melaka, northern part of Condore, southern part of Reef North, Layang-Layang, Labuan and Sulu until Wednesday, 23 July 2025.",
+   "instruction_en": null,
+   "heading_bm": "Amaran Angin kencang dan laut bergelora (Kategori Pertama)",
+   "text_bm": "Angin kencang barat berkelajuan 40-50 kmsj dengan ombak mencapai ketinggian sehingga 3.5 meter dijangka di kawasan perairan Selat Melaka Utara, utara Condore, selatan Reef North, Layang-Layang, Labuan dan Sulu sehingga Rabu, 23 Julai 2025.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2025-07-19T14:35:00",
+    "title_bm": "Amaran Angin Kencang dan Laut Bergelora Kategori Kedua",
+    "title_en": "Second Category Warning on Strong Winds and Rough Seas"
+   },
+   "valid_from": "2025-07-19T14:35:00",
+   "valid_to": "2025-07-19T16:00:00",
+   "heading_en": "Termination of Thunderstorms Warning",
+   "text_en": "Warning on Thunderstorms for Perlis & Kedah is now terminated.",
+   "instruction_en": null,
+   "heading_bm": "Penamatan Amaran Ribut petir",
+   "text_bm": "Amaran Ribut petir untuk Perlis & Kedah kini ditamatkan.",
+   "instruction_bm": null
+  },
+  {
+   "warning_issue": {
+    "issued": "2025-07-19T14:45:00",
+    "title_bm": "Nasihat Ribut Tropika Kuat",
+    "title_en": "Severe Tropical Storm Advisory"
+   },
+   "valid_from": null,
+   "valid_to": null,
+   "heading_en": "Severe Tropical Storm Advisory",
+   "text_en": "Category:  Severe Tropical Storm Advisory (WIPHA)                  Time of Observation:  14:00, 19 July 2025                  Location:  Latitude 20.6 North and Longitude 119.0 East                  Movement:  West-Northwest 20 km/h.                  Maximum wind speed:  92 km/h                  Distance from nearest international city:  approximately 260 km Southwest of Kaohsiung , Taiwan                  Distance from nearest Malaysian city:  Approximately 1542 km Northeast of Kudat, Sabah.                  Threat to Malaysia:  No significant impact.",
+   "instruction_en": null,
+   "heading_bm": "Nasihat Ribut Tropika Kuat",
+   "text_bm": "Kategori:  Nasihat Ribut Tropika Kuat (WIPHA)                  Masa Pencerapan:  14:00, 19 Julai 2025                  Kedudukan:  Latitud 20.6 Utara dan Longitud 119.0 Timur                  Pergerakan:  Ke arah Barat Barat Laut dengan kelajuan 20 km/j.                  Kelajuan angin maksimum:  92 km/j                  Jarak dari bandar antarabangsa terdekat:  kira-kira 260 km ke Barat Daya Kaohsiung , Taiwan                  Jarak dari bandar terdekat:  Kira-kira 1542 km ke Timur Laut Kudat, Sabah.                  Kesan terhadap Malaysia:  Tiada kesan signifikan.",
+   "instruction_bm": null
+  }
+ ]
+}
