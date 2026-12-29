@@ -101,13 +101,16 @@ CACHE_MAX_SIZE=1000
 ```
 
 `CACHE_ENABLED=false` turns off every service cache, including the Environment
-Agency and JMA caches. One exception: a MET Norway forecast is reused for
-3 hours, or until the expiry time that MET Norway sends if that is later (12
-hours at most), because MET Norway asks for that wait before a repeat request.
+Agency and JMA caches. A few sources limit how often they may be asked, so their
+answers are still reused for a short time. A MET Norway forecast, for example, is
+reused for 3 hours, or until the expiry time that MET Norway sends if that is
+later (12 hours at most), and MET Malaysia's warning list for 60 seconds. A
+failed read is never cached. The whole list is in the `CACHE_ENABLED` row of
+[Configuration](../docs/CONFIGURATION.md).
 
 ### Disabling the Cache
 
-To disable caching (with the MET Norway exception above):
+To disable caching (with the exceptions above):
 
 ```bash
 export CACHE_ENABLED=false

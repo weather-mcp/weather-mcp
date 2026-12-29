@@ -14,7 +14,7 @@ Being honest about what free public data can and can't do.
 | Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia and Finland, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
-| Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
+| Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, Malaysia, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level; Malaysia one national list, never a ✅ |
 | River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, measured flow at SMHI stations in Sweden, and measured gauges of CHMI in Czechia, FOEN in Switzerland and LVĢMC in Latvia, below the modeled answer) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
 | Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source; NOAA's drought outlook at the point, for one month and about three months |
@@ -168,6 +168,16 @@ In Tierra del Fuego, a warning that names the place is shown even when it draws 
 
 Japan resolves to one of the 143 areas JMA itself publishes warnings for; a point outside all of them, or one whose area is missing from the office's own bulletin, says so rather than reporting an all-clear.
 
+### Malaysia
+
+MET Malaysia publishes **one warning list for the whole country**. Its areas stand in the text only, so the list is not compared with your point: every Malaysian place gets every warning, and you read the text to see which districts are meant.
+
+**There is never a ✅.** The list has held an old warning before, and we could not compare it with MET Malaysia's own site. An empty list says so and gives the address of that site. Earthquake, tsunami and river flood warnings are not in it, and it has no severity field.
+
+- An end at midnight counts to the end of that day, because MET Malaysia uses midnight for a whole day.
+- A warning that is over by its own time, or that MET Malaysia has ended, is named in a line of its own and not counted.
+- Sea warnings can have breaks between their periods. During a break the answer gives the next start.
+
 ### India
 
 **Indian alerts are currently country-level**: SACHET publishes each alert's geometry from a separate endpoint that is not reliably reachable from servers, so Indian warnings are listed with an explicit note that they may not affect your exact location, exactly as Europe's are.
@@ -190,13 +200,13 @@ Any alert whose geometry cannot be loaded is always listed rather than dropped �
 
 ### Google Weather alerts (optional key)
 
-Outside the US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan, alerts need an optional [`GOOGLE_WEATHER_API_KEY`](./CONFIGURATION.md#optional-api-keys); without one `get_alerts` says plainly that the region isn't covered rather than guessing.
+Outside the US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, Malaysia, and Japan, alerts need an optional [`GOOGLE_WEATHER_API_KEY`](./CONFIGURATION.md#optional-api-keys); without one `get_alerts` says plainly that the region isn't covered rather than guessing.
 
 With a key, Google aggregates official national feeds for roughly 45 more territories — Australia among them, with [Google's coverage page](https://developers.google.com/maps/documentation/weather/coverage) as the authoritative list.
 
 Matching is by **provider polygon**, so coverage alignment may not be exact and an empty answer means "no alerts found", not a guarantee of coverage; the output says so both ways. Alert text appears in the publisher's source language.
 
-**The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan never contact Google** — those authorities stay first choice, key or no key — unless the country of the point is not known and the point is outside the US and NWS territory boxes; then Google answers with no ✅ and says the national services were not checked.
+**The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, Malaysia, and Japan never contact Google** — those authorities stay first choice, key or no key — unless the country of the point is not known and the point is outside the US and NWS territory boxes; then Google answers with no ✅ and says the national services were not checked.
 
 The overseas places of France, the Netherlands and Norway are another exception, except Svalbard and Jan Mayen: Google is asked there too, with no ✅.
 

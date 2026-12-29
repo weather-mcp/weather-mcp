@@ -193,7 +193,7 @@ that way before any part of an answer arrives, it is sent once more on a new con
 time limit. A request that goes to an `https:` source through a proxy is not repeated. If that fails too, its error is the one you get. This is not one of the retries that this
 page describes: where it says "one attempt" or "no retry", that is still true of the service. Sources
 that ration their requests are not asked twice: Nominatim, the Census address search, the Open-Meteo
-archive, and the warning feeds of Indonesia and Argentina.
+archive, and the warning feeds of Indonesia, Argentina and Malaysia.
 
 `get_weather_summary` shows each section it could not fetch as
 `## <section> (unavailable)`, followed by the line
@@ -1371,6 +1371,38 @@ is there too when one of several levels of a bulletin could not be read, when th
 read. When one region has a level in force and another has a higher one that is over (for up to 48 hours) or has not
 begun, the level in force is shown first, and a line in the section and the line at the top name the higher one. When
 MeteoAlarm fails, the call fails with MeteoAlarm's message, also when a service has published a level.
+
+### MET Malaysia Warning List Errors
+
+`get_alerts` for a place in Malaysia reads MET Malaysia's national warning list on data.gov.my. A list that cannot be
+read is an error result:
+
+```
+MET Malaysia's warnings could not be read (timed out), so a warning may be in force. This is not an all-clear. Look here: https://www.met.gov.my
+```
+
+The words in brackets are one of these:
+
+| Reason | What happened |
+|---|---|
+| `timed out` | No answer within 15 seconds, or within `API_TIMEOUT_MS` when that is less |
+| `could not connect` | The connection failed |
+| `too large` | The answer was over 512 KB |
+| `rate limit` | The source answered 429, or this server had asked three times within the last 60 seconds |
+| `not available` | Any other status or any other failure |
+| `unreadable answer` | The answer was not a list of warnings. An empty list counts as this, because the list always has an entry on tropical cyclones |
+
+data.gov.my allows four weather requests a minute, and the [district forecast](#met-malaysia-district-forecast-failures)
+uses the same limit. So each server process asks for the warnings three times a minute at most. After three failures, a
+further call fails at once with the reason of the last one. Wait a minute, then ask again. There is no retry within a
+call, a failure is never cached, and an older list is never shown in its place.
+
+In `get_weather_summary` the alerts section shows the same text, and the other sections stand. The summary asks again when
+a read fails, as described [above](#noaa-api-errors). When the first try could not look up the country and the second
+one finds Malaysia but cannot read the list, the summary keeps the first answer: it says that the country is not known, that no warnings were checked, and that this is not an all-clear.
+
+A list that was read only in part is no error. The answer shows what it has and states the doubt. Such a list is
+kept for 60 seconds, and a whole one for up to 5 minutes. The 60 seconds hold with `CACHE_ENABLED=false` too.
 
 ### NVE Landslide Warning Errors
 
