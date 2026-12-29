@@ -740,8 +740,11 @@ report in which NWS decoded even one of the four values, because NWS may have le
 the others on purpose. The one exception is a wind gust: NWS often leaves it out beside a
 wind that it did decode. The gust is then read from the raw text of the same report, when
 the text can be read in full and states the same wind, and the wind line ends with
-`(gust read from the raw text of the same report)`. When no text can be used, the empty
-observation and the note above stay. A fresh report with no
+`(gust read from the raw text of the same report)`. The cloud cover is not one of the four
+values. When NWS sends an empty list of cloud layers, the line comes from the raw text of the
+same report, if every cloud group in it is certain, and ends with
+`(read from the raw text of the same report)`; else there is no cloud line. When no text can
+be used, the empty observation and the note above stay. A fresh report with no
 readings is shown before an old report with readings, because an old reading shown
 as current is the worse error. An observation with even one of the four values has
 no note. When the note is shown, call `get_current_conditions` with
