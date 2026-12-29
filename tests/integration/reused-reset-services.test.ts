@@ -9,6 +9,7 @@ import type { AxiosInstance } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
@@ -191,6 +192,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     async baseUrl => [...(await new DwdDailyService({ baseUrl }).getRecent('00433')).days]],
   ['German checked daily values', 'the German station history service', () => recordedZip('historical-00433'),
     async baseUrl => [...(await new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })).days]],
+  ['Finnish daily stations', 'the Finnish station history service', () => fixture('fmi-daily/national-2026-12-26.xml'),
+    async baseUrl => (await new FmiDailyService({ baseUrl }).getStations('2026-12-26')).stations],
+  ['Finnish daily values', 'the Finnish station history service', () => fixture('fmi-daily/june-1995.xml'),
+    async baseUrl => [...await new FmiDailyService({ baseUrl }).getDays(['100968', '100971', '100976', '101004'], '1995-06-01', '1995-06-10')]],
   ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
   ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),
@@ -255,6 +260,27 @@ describe.each(STATION_READS)('%s, a read with no retry', (_name, contact, body, 
     await expect(read(origin)).rejects.toThrow(`Unable to connect to ${contact}`);
     expect(requests).toHaveLength(2);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what goes out for the Finnish daily values', () => {
+  it('has the name `fmisid` once for each number, and no coordinate', async () => {
+    const { origin, requests } = await primedServer(answer(fixture('fmi-daily/june-1995.xml')));
+    await new FmiDailyService({ baseUrl: origin }).getDays(['101004', '100968', '100976', '100971'], '1995-06-01', '1995-06-10');
+    expect(requests).toEqual([
+      '/wfs?fmisid=100968&fmisid=100971&fmisid=100976&fmisid=101004&service=WFS&version=2.0.0&request=getFeature' +
+        '&storedquery_id=fmi::observations::weather::daily::multipointcoverage&parameters=tmax,tmin,rrday,elevation' +
+        '&starttime=1995-06-01T00:00:00Z&endtime=1995-06-10T00:00:00Z'
+    ]);
+  });
+
+  it('has one box around the whole country for the station list', async () => {
+    const { origin, requests } = await primedServer(answer(fixture('fmi-daily/national-2026-12-26.xml')));
+    await new FmiDailyService({ baseUrl: origin }).getStations('2026-12-26');
+    expect(requests).toEqual([
+      '/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::observations::weather::daily::multipointcoverage' +
+        '&parameters=tmax,tmin,rrday,elevation&starttime=2026-12-26T00:00:00Z&endtime=2026-12-26T00:00:00Z&bbox=19,59,32,71'
+    ]);
   });
 });
 

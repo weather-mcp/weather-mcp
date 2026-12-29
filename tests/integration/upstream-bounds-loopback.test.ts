@@ -32,6 +32,7 @@ import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
@@ -589,6 +590,8 @@ describe('upstream response bounds on the real transport', () => {
     ['German daily station file (historical)', 16_777_216, baseUrl => new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })],
     ['Austrian daily station list', 4_194_304, baseUrl => new GeosphereDailyService({ baseUrl }).getStations()],
     ['Austrian daily station values', 1_048_576, baseUrl => new GeosphereDailyService({ baseUrl }).getDays(['5904'], '2025-01-01', '2025-01-10')],
+    ['Finnish daily station list', 4_194_304, baseUrl => new FmiDailyService({ baseUrl }).getStations('2026-12-26')],
+    ['Finnish daily station values', 2_097_152, baseUrl => new FmiDailyService({ baseUrl }).getDays(['100968'], '2026-12-19', '2026-12-27')],
     ['Belgian daily station list', 131_072, baseUrl => new RmiDailyService({ baseUrl }).getStations()],
     ['Belgian daily station values', 33_554_432, baseUrl => new RmiDailyService({ baseUrl }).getDays('2026-12-22', '2026-12-27')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],

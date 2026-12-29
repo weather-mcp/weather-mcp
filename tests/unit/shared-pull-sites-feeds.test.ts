@@ -26,6 +26,7 @@ import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js'
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
+import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
@@ -68,6 +69,7 @@ import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
+import { helsinkiDecember, nationalDay } from '../helpers/fmiDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
 import { chmiPlaces, libusCsv, libusMonth, monthPage, precipitationPage, temperaturePage } from '../helpers/chmiDailyFixture.js';
 import { rmiDecember, rmiStationList } from '../helpers/rmiDailyFixture.js';
@@ -337,6 +339,20 @@ const SITES: Site[] = [
     make: () => new DwdDailyService(),
     call: s => (s as DwdDailyService).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 }),
     body: () => recordedZip('historical-00433')
+  },
+  {
+    name: 'fmi daily getStations',
+    message: 'Finnish daily station list request timed out',
+    make: () => new FmiDailyService(),
+    call: s => (s as FmiDailyService).getStations('2026-12-26'),
+    body: () => nationalDay()
+  },
+  {
+    name: 'fmi daily getDays',
+    message: 'Finnish daily station values request timed out',
+    make: () => new FmiDailyService(),
+    call: s => (s as FmiDailyService).getDays(['100968', '100971', '100996', '101004', '105392', '852678', '874863'], '2026-12-19', '2026-12-28'),
+    body: () => helsinkiDecember()
   },
   {
     name: 'rmi daily getStations',

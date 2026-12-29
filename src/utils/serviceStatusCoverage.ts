@@ -108,7 +108,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts'], ['api.data.gov.my']),
   entry('SMHI station history and readings', ['smhi.ts', 'smhiCurrent.ts'], ['opendata-download-metobs.smhi.se']),
   entry('MeteoSwiss station history and readings', ['meteoSwiss.ts', 'meteoSwissCurrent.ts'], ['data.geo.admin.ch']),
-  entry('FMI station readings', ['fmiObservations.ts'], ['opendata.fmi.fi']),
+  entry('FMI station history and readings', ['fmiObservations.ts', 'fmiDaily.ts'], ['opendata.fmi.fi']),
   entry('DMI station readings', ['dmiObservations.ts'], ['opendataapi.dmi.dk']),
   entry('GeoSphere Austria station history and readings', ['geosphereObservations.ts', 'geosphereDaily.ts'], ['dataset.api.hub.geosphere.at']),
   entry('DWD station history and readings', ['dwdObservations.ts', 'dwdDaily.ts'], ['opendata.dwd.de']),
