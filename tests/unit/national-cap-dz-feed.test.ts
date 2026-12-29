@@ -359,8 +359,9 @@ describe.each(CALLERS)('Algeria, through %s', (_name, call) => {
     for (const detail of DETAILS) {
       serve(NOW, [JIJEL]);
       replies.set(docUrl(0), 404);
-      const { text } = (await call(detail)).content[0];
-      expect(text).toMatch(/not an all-clear/i);
+      const text = await textOf(call, detail);
+      expect(lines(text)).toContain(INCOMPLETE);
+      expect(lines(text)).toContain(NOT_LOADED);
       expect(text).not.toMatch(/✅|No active weather alert found/);
     }
   });
