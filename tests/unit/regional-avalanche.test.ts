@@ -10,7 +10,8 @@ import {
 } from '../../src/utils/regionalAvalanche.js';
 import { freshUntil } from '../../src/utils/slfBulletin.js';
 import {
-  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, LECH, OBERGURGL, SALZBURG_TYROL, SCHLADMING, ST_ANTON,
+  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, LECCO, LECH, LIVIGNO,
+  OBERGURGL, SALZBURG_TYROL, SCHLADMING, ST_ANTON,
   TYROL_VORARLBERG, VIENNA, answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlBody, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
 
@@ -338,7 +339,8 @@ describe('what cannot be known', () => {
     for (const [file, id] of [
       ['tyrol', 'AT-07'], ['styria', 'AT-06'], ['lowerAustria', 'AT-03'], ['salzburg', 'AT-05'], ['tyrolApril', 'AT-07'],
       ['salzburgApril', 'AT-05'], ['carinthiaDecember24', 'AT-02'],
-      ['southTyrol', 'IT-32-BZ'], ['trentino', 'IT-32-TN']
+      ['southTyrol', 'IT-32-BZ'], ['trentino', 'IT-32-TN'], ['venetoLatest', 'IT-34'], ['venetoDecember28', 'IT-34'],
+      ['lombardyLatest', 'IT-25'], ['lombardyDecember28', 'IT-25'], ['friuliLatest', 'IT-36'], ['aostaValleyApril', 'IT-23']
     ] as const) {
       expect(readRegionalBulletin(recordedCaaml(file), id), file).toMatchObject({ whole: true, trimmed: false, unknownRegion: false });
     }
@@ -361,6 +363,53 @@ describe('a region in two bulletins', () => {
 
   it('may be higher when one of them cannot be read', () => {
     expect(rated(second({ dangerRatings: [] }))).toMatchObject({ mayBeHigher: true, bulletin: { levels: [{ level: 3 }, { level: 2 }] } });
+  });
+});
+
+describe('a region in two bulletins of the recorded file of Lombardy', () => {
+  /** The file, and the same with its bulletins in the other order. */
+  const both = (point: { latitude: number; longitude: number }, file = recordedCaaml('lombardyDecember28')) => [file.bulletins, [...file.bulletins].reverse()]
+    .map(bulletins => rated(answerAt(point, { 'IT-25': { bulletins } }, ITALY_EVENING, 'it')));
+
+  it('has the higher second level for Livigno, and names the other, in both orders', () => {
+    const [one, other] = both(LIVIGNO);
+    expect(other).toEqual(one);
+    expect(short(one.bulletin.levels)).toEqual([[3, 'all_day', { from: 2200 }], [2, 'all_day', { to: 2200 }]]);
+    expect(one.others.map(short)).toEqual([[[3, 'all_day', { from: 2200 }], [1, 'all_day', { to: 2200 }]]]);
+    expect(one.mayBeHigher).toBe(false);
+  });
+
+  it('has the higher level for Lecco, and names the lower, in both orders', () => {
+    const [one, other] = both(LECCO);
+    expect(other).toEqual(one);
+    expect(short(one.bulletin.levels)).toEqual([[3, 'all_day', { from: 2200 }], [2, 'all_day', { to: 2200 }]]);
+    expect(one.others.map(short)).toEqual([[[2, 'all_day', { from: 1600 }], [1, 'all_day', { to: 1600 }]]]);
+  });
+
+  /** Lecco's three levels at the front of the list, then `change` in a second bulletin. */
+  const withSecond = (change: CaamlRow, first: CaamlRow = {}) => {
+    const file = recordedCaaml('lombardyLatest');
+    const row = { ...bulletinOf(file, 'IT-25-LC-01'), regions: [{ regionID: 'IT-25-LC-01' }], ...first };
+    return both(LECCO, { bulletins: [row, { ...row, ...change }] });
+  };
+  const at = (mainValue: string, lowerBound?: string, validTimePeriod = 'all_day') => ({ mainValue, validTimePeriod, elevation: lowerBound && { lowerBound } });
+
+  it('has the one whose highest level covers more metres', () => {
+    for (const answer of withSecond({ dangerRatings: [at('high', '1800')] }, { dangerRatings: [at('high', '2400'), at('considerable')] })) {
+      expect(short(answer.bulletin.levels)).toEqual([[4, 'all_day', { from: 1800 }]]);
+      expect(answer.others).toHaveLength(1);
+    }
+  });
+
+  it('names another time of day', () => {
+    for (const { others } of withSecond({ dangerRatings: [at('high', '1800', 'later')] }, { dangerRatings: [at('high', '1800')] })) expect(others).toHaveLength(1);
+  });
+
+  it('does not name one with equal levels, whatever its texts say, or one with another validity', () => {
+    const texts = withSecond({ avalancheActivity: { comment: 'Another text' } });
+    expect(texts[1]).toEqual(texts[0]);
+    const day = { startTime: '2026-12-29T23:00:00Z', endTime: '2026-12-30T23:00:00Z' };
+    for (const { others } of [...texts, ...withSecond({ validTime: day, dangerRatings: [at('low')] })]) expect(others).toEqual([]);
   });
 });
 

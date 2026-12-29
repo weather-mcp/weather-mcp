@@ -479,8 +479,12 @@ interface SameLevel {
 }
 
 type RegionReading =
-  /** `sameLevel`: other regions of the place with the same highest level at other heights or times, those levels alone. */
-  | { state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean; sameLevel: readonly SameLevel[] }
+  /** `sameLevel`: other regions of the place with the same highest level at other heights or times, those levels alone.
+   *  `others`: all levels of each other bulletin for the region with the same validity and with other levels. */
+  | {
+    state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean; sameLevel: readonly SameLevel[];
+    others: ReadonlyArray<readonly RegionalLevel[]>;
+  }
   /** The bulletin has a word in place of a level. */
   | { state: 'wordOnly'; region: AvalancheRegion; bulletin: RegionalWordOnly }
   /** The file names other regions. `validities`: of its bulletins, each once. Never empty. */
@@ -534,13 +538,17 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
   }
 
   const recent = mine.filter(({ endMs }) => !isOver(endMs));
-  // A region in two bulletins was never seen. Those in force go first.
+  // A region can stand in two bulletins of one file, with other levels (Lombardy, 28 December 2026). Those in force go first.
   const current = recent.filter(one => inForce(one, nowMs));
   const candidates = current.length > 0 ? current : recent;
   const rated = candidates.filter((one): one is RegionalRated => one.state === 'rated');
   if (rated.length > 0) {
-    const bulletin = rated.reduce((best, one) => (highest(one) > highest(best) ? one : best));
-    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher), sameLevel: [] };
+    const bulletin = rated.reduce((best, one) => (isMoreCautious(one, best) ? one : best));
+    const others = new Map(
+      rated.filter(({ startMs, endMs }) => startMs === bulletin.startMs && endMs === bulletin.endMs).map(one => [levelsId(one), one.levels])
+    );
+    others.delete(levelsId(bulletin));
+    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher), sameLevel: [], others: [...others.values()] };
   }
   if (damaged) {
     return { state: 'unread', region };
@@ -583,6 +591,20 @@ function reach(bulletin: RegionalRated): number {
   const metres = (limit: HeightLimit): number => (limit === 'treeline' ? 2_000 : limit);
   return Math.max(...topLevels(bulletin).map(({ heights }) =>
     typeof heights === 'string' ? MAX_HEIGHT_M : metres(heights.to ?? MAX_HEIGHT_M) - metres(heights.from ?? 0)));
+}
+
+/** All levels as one text that is the same for the same levels. */
+const levelsId = ({ levels }: RegionalRated): string => levels.map(({ level, heights, period }) => `${level} ${heightsId(heights)} ${period}`).join();
+
+/**
+ * Of two bulletins for one region: the higher level, then the one whose highest level covers more metres, then the higher
+ * second level. The last steps only make the choice the same for both orders of a file.
+ */
+function isMoreCautious(one: RegionalRated, best: RegionalRated): boolean {
+  const second = ({ levels }: RegionalRated): number => levels[1]?.level ?? 0;
+  const more = highest(one) - highest(best) || reach(one) - reach(best) || second(one) - second(best);
+  const text = (of: RegionalRated): string => `${levelsId(of)} ${JSON.stringify(of)}`;
+  return more === 0 ? text(one) < text(best) : more > 0;
 }
 
 function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {

@@ -12,7 +12,7 @@ import { SectionWaitExpiredError } from '../../src/utils/boundedSection.js';
 import { avalanchePlaceAt, regionalAnswer, type RegionalAnswer, type RegionalRead } from '../../src/utils/regionalAvalanche.js';
 import { walkMarkdown } from '../helpers/markdownFences.js';
 import {
-  APRIL, BOLZANO, CANAZEI, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, LECH, OBERGURGL, SALZBURG_TYROL, SCHLADMING,
+  APRIL, BOLZANO, CANAZEI, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, LECH, LIVIGNO, OBERGURGL, SALZBURG_TYROL, SCHLADMING,
   SOUTH_TYROL_TRENTINO, VIENNA,
   answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
@@ -188,6 +188,23 @@ describe('South Tyrol and Trentino', () => {
     const corner = parts(answerAt(SOUTH_TYROL_TRENTINO, bodies, DECEMBER, 'it'));
     expect(corner.topLine).toContain('**Avalanche danger (Trentino), Fassa Valley:** 3 Considerable');
     expect(corner.footer).toBe(SOUTH_TYROL_CREDIT + TRENTINO_CREDIT);
+  });
+});
+
+describe('a region in two bulletins of one file', () => {
+  const livigno = (detail: Detail, distance: 'mi' | 'km') =>
+    parts(answerAt(LIVIGNO, { 'IT-25': recordedCaaml('lombardyDecember28') }, ITALY_EVENING, 'it'), detail, ITALY_EVENING, distance);
+
+  it.each(DETAILS)('has a line with all levels of the other one, at %s', detail => {
+    const line = (above: string, below: string) =>
+      `*The same file has a second bulletin for this region, with other levels: 3 Considerable above 2,200 m${above}, 1 Low below 2,200 m${below}. ` +
+      'The more cautious one is shown.*\n';
+    const { topLine, section } = livigno(detail, 'mi');
+    expect(section).toContain(`**Valid:** 2026-12-28 00:00 to 2026-12-29 00:00 local time\n${line(' (about 7,200 ft)', ' (about 7,300 ft)')}`);
+    expect(livigno(detail, 'km').section).toContain(line('', ''));
+    expect(topLine).toContain(':** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-29 00:00 local time. Details below.');
+    expect(section).toContain('**Danger level: 2 Moderate**, below 2,200 m');
+    expect(gurgl({}, detail).section).not.toContain('second bulletin');
   });
 });
 

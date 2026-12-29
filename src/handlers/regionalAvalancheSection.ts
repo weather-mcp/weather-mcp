@@ -89,6 +89,18 @@ function levelHeights(level: RegionalLevel, levels: readonly RegionalLevel[], di
   return text === NOT_GIVEN ? `heights: ${NOT_GIVEN}` : text;
 }
 
+/** All levels in one line: "3 Considerable above 2,200 m, 2 Moderate below 2,200 m". Times of day only when not all are "all day". */
+function levelsText(levels: readonly RegionalLevel[], distance: DistanceUnit): string {
+  const allDay = levels.every(({ period }) => period === 'all_day');
+  return levels
+    .map(level => {
+      const heights = levelHeights(level, levels, distance);
+      const place = heights === undefined ? '' : heights.endsWith(NOT_GIVEN) ? ` (${heights.replace(':', '')})` : ` ${heights}`;
+      return `${level.level} ${level.name}${place}${allDay ? '' : ` ${PERIOD_TEXT[level.period]}`}`;
+    })
+    .join(', ');
+}
+
 function problemLine({ name, period, levelWord, slopes, heights }: RegionalProblem, distance: DistanceUnit): string {
   const facing = slopes === undefined ? NOT_GIVEN : slopes.length === ALL_SLOPES ? 'all directions' : slopes.join(', ');
   return (
@@ -112,7 +124,7 @@ function closingText({ bulletin: { problems }, region: { service } }: Rated, det
 }
 
 function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
-  const { region, bulletin, mayBeHigher, sameLevel } = answer;
+  const { region, bulletin, mayBeHigher, sameLevel, others } = answer;
   const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment } = bulletin;
   const where = (heights: string | undefined, period: keyof typeof PERIOD_TEXT): string =>
     [heights, PERIOD_TEXT[period]].filter(Boolean).join(', ');
@@ -132,6 +144,9 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
   }
   output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
   output += clockLine([bulletin], nowMs, lookAt(region.service));
+  output += others
+    .map(other => `*The same file has a second bulletin for this region, with other levels: ${levelsText(other, distance)}. The more cautious one is shown.*\n`)
+    .join('');
   output += answer.inMargin ? `*${IN_MARGIN}, so the level of the region is shown.*\n` : '';
   if (detail !== 'summary') {
     output = withList(output, 'Avalanche problems', 'Problem', {
@@ -145,18 +160,11 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
   return `${output.trimEnd()}\n\n${closingText(answer, detail)}`;
 }
 
+/** Metres only: the feet stand in the section. */
 function topLine({ region, bulletin, mayBeHigher }: Rated, nowMs: number): string {
-  const { levels } = bulletin;
-  const allDay = levels.every(({ period }) => period === 'all_day');
-  const texts = levels.map(level => {
-    // Metres only: the feet stand in the section.
-    const heights = levelHeights(level, levels, 'km');
-    const place = heights === undefined ? '' : heights.endsWith(NOT_GIVEN) ? ` (${heights.replace(':', '')})` : ` ${heights}`;
-    return `${level.level} ${level.name}${place}${allDay ? '' : ` ${PERIOD_TEXT[level.period]}`}`;
-  });
   const higher = mayBeHigher ? ' (another level could not be read, so the danger may be higher)' : '';
   const note = clockLine([bulletin], nowMs) === '' ? '' : ' (see the note below)';
-  return `**Avalanche danger (${region.service.area}), ${region.name}:** ${texts.join(', ')}${higher}, valid until ${localTime(bulletin.endMs)} local time${note}. Details below.\n\n`;
+  return `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, valid until ${localTime(bulletin.endMs)} local time${note}. Details below.\n\n`;
 }
 
 /** Never from the text of the error. Without a failed read the file came, and could not be understood for the region. */
