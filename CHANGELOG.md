@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official weather warnings for Algeria, with no key.** `get_alerts` and `get_weather_summary` now read the warnings of the Office National de la Météorologie, the national weather service, for heat, cold, rain, snow, wind, sand and thunderstorms. Before, the answer was that Algeria is not covered.
+  - **What it shows.** Every warning in the service's list that has not ended, each with its province, in the service's own English text. They are not matched to your exact place, because the area that the service draws can leave out a town of the province. When there are more than an answer can show, it names the provinces of the rest, 40 at most, and counts the others.
+  - **Never an all-clear.** The answer never has a ✅. We could not compare the list with the service's own warning map (https://ametvigilance.meteo.dz), so a warning can be missing, and every answer says so.
+
+### Changed
+
+- `check_service_status` names the Algerian weather service among the sources that it does not check.
+
 ## [1.142.0] - 2026-12-29
 
 ### Added
