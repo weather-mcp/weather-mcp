@@ -13430,7 +13430,7 @@ area. NVE deletes old versions of its service without notice.
 
 **Verify:** `npx vitest run tests/unit/dwd-daily*.test.ts tests/unit/geosphere-daily*.test.ts`. Compare one week by hand with the raw files.
 
-**Evidence:** 2026-12-28, station-history-de-at: design samples and build.
+**Evidence:** 2026-12-28, station-history-de-at: design samples and build. 2026-12-29, FMI daily: `-1` is none and `0` a trace, but at stations that measure only rain `-1` also stands on wet days. One `fmisid` that FMI does not know gives HTTP 400 for the whole request, and old national days hold many such numbers. Seconds before 1970 are negative. axios writes a repeated query name as `name[]`.
 
 **Status:** active. Related: [G280], [G408]. Not lintable.
 
