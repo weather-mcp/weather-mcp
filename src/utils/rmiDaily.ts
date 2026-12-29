@@ -1,7 +1,7 @@
 /**
  * Daily station values of the Royal Meteorological Institute of Belgium (RMI, layer `aws:aws_1day` of its open data
- * platform): the query, the parsers of the station list and of the values. Pure, zero I/O. `RmiDailyService` fetches;
- * `stationHistoryTable.ts` owns the limits, the coverage and the text.
+ * platform): the query, the parsers of the station list and of the values, the choice of stations and the section's
+ * notes. Pure, zero I/O. `RmiDailyService` fetches; `stationHistoryTable.ts` owns the limits, the coverage and the text.
  *
  * Posture (G4, G5, G8, G197, G262, G272, G274, G349, G408, G410):
  * - **One request for the whole country.** The table holds 110,000 rows, so the query cannot be built without both of its
@@ -12,19 +12,31 @@
  * - **A gauge that reads 0 for days while it rains at the other stations is blocked, and RMI can still mark its zeros as
  *   validated.** Buzenol read 0 on each day from 18 to 28 December 2026. Such a run of zeros is no value. This is a project limit,
  *   it needs the other stations, and it is why 14 days are asked for on each side of the range.
+ * - An amount above 0 that prints as zero is a trace. That depends on the reader's unit, so it is worked out at render.
+ * - The list has only the present place of a station, and a range of earlier years says so.
  * - Two different rows of one station and day are no value for that day. A row's `geometry` is `null` and never read.
  */
 
+import type { UnitPreferences } from '../config/units.js';
 import type { StationInfo } from '../types/measuredStation.js';
 import { RMI_WFS_PARAMS, parseRmiStations, rmiFeaturesOf, rmiStationIdOf } from './rmiObservations.js';
 import {
   dayOfInstant,
   dayText,
+  formatStationHistory,
+  hasStationHistoryCoverage,
+  isNearElevation,
   isoDayNumber,
+  lastDueDate,
   plausibleAmount,
   plausibleHighLow,
-  type StationHistoryDay
+  stationsInReach,
+  type StationHistoryDay,
+  type StationHistoryNotes,
+  type StationHistoryProductName,
+  type StationHistoryShown
 } from './stationHistoryTable.js';
+import { printsAsZero } from './stationHistoryText.js';
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -42,6 +54,8 @@ export const RMI_DAILY_MIN_STATIONS = 10;
 export const RMI_DAILY_WHOLE_LIST_STATIONS = 13;
 /** Days asked for on each side of the range, so that a short range shows a long run of zeros. */
 export const RMI_DAILY_PADDING_DAYS = 14;
+/** The first day in the table. */
+export const RMI_DAILY_FIRST_DATE = '2000-02-27';
 /** Yesterday (UTC) is over and due from this UTC hour on. */
 export const RMI_DAILY_DUE_UTC_HOUR = 1;
 
@@ -229,5 +243,101 @@ export function parseRmiDailyValues(body: unknown, receivedAtMs: number): Map<st
   dropFalseZeros(byStation);
   return new Map(
     [...byStation].map(([stationId, days]) => [stationId, [...days].sort(([a], [b]) => a - b).map(([, value]) => value)])
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The section
+// ---------------------------------------------------------------------------
+
+export interface RmiDailyCandidate {
+  station: RmiDailyStation;
+  distanceKm: number;
+}
+
+/** The stations in reach, nearest first. */
+export function listRmiCandidates(stations: readonly RmiDailyStation[], latitude: number, longitude: number): RmiDailyCandidate[] {
+  return stationsInReach(stations, latitude, longitude);
+}
+
+/** The candidates near the point's elevation. No cut to a few: one request brings the values of all. */
+export function limitRmiCandidates(candidates: readonly RmiDailyCandidate[], elevationM: number): RmiDailyCandidate[] {
+  return candidates.filter(({ station }) => isNearElevation(station.elevationM, elevationM));
+}
+
+const HEADING = 'Measured by RMI stations (Belgium)';
+const CREDIT =
+  'Source: Royal Meteorological Institute of Belgium (RMI), the official source of the raw data (https://opendata.meteo.be/). This server chose the stations and days and converted the units.';
+const TEMPERATURE_TEXT = {
+  'High and low': 'High and low are the highest and lowest 10-minute averages',
+  High: 'High is the highest 10-minute average',
+  Low: 'Low is the lowest 10-minute average'
+} as const;
+
+function hoursText({ temperatureLabel, precipDates }: StationHistoryShown): string {
+  const hasPrecip = precipDates.length > 0;
+  const first =
+    temperatureLabel === undefined
+      ? 'Precipitation covers 00:00 to 24:00 UTC of the date.'
+      : `${TEMPERATURE_TEXT[temperatureLabel]} from 00:00 to 24:00 UTC of the date${hasPrecip ? ', and precipitation covers the same hours' : ''}.`;
+  return `${first} These are not local calendar days.`;
+}
+
+/** What the section is about: the range as asked for and as it can be answered. */
+export interface RmiHistoryRange {
+  startDate: string;
+  tableDates: readonly string[];
+  requestedDays: number;
+  nowMs: number;
+}
+
+/**
+ * The section, or `''`. For each product the nearest of the stations with values on enough due days: the high decides
+ * for temperature, and its station gives the low too.
+ */
+export function formatRmiHistory(
+  candidates: readonly RmiDailyCandidate[],
+  daysById: ReadonlyMap<string, readonly RmiDay[]>,
+  { startDate, tableDates, requestedDays, nowMs }: RmiHistoryRange,
+  prefs: UnitPreferences
+): string {
+  const lastDue = lastDueDate(nowMs, RMI_DAILY_DUE_UTC_HOUR);
+  const nearestWith = (product: StationHistoryProductName) => {
+    for (const { station, distanceKm } of candidates) {
+      const received = daysById.get(station.stationId) ?? [];
+      if (!hasStationHistoryCoverage(received, product, tableDates, lastDue)) continue;
+      const days = received.map((day) => ({ ...day, trace: day.precipMm !== null && printsAsZero(day.precipMm, prefs) }));
+      return { stationId: station.stationId, name: station.name, distanceKm, elevationM: station.elevationM, days };
+    }
+    return undefined;
+  };
+  const temperature = nearestWith('temperature');
+  const precip = nearestWith('precip');
+  const dates = new Set(tableDates);
+  const hasUnvalidated =
+    (temperature?.days ?? []).some((day) => day.unvalidatedTemperature && dates.has(day.date)) ||
+    (precip?.days ?? []).some((day) => day.unvalidatedPrecip && dates.has(day.date));
+  const startsInEarlierYear = startDate.slice(0, 4) < dayText(dayOfInstant(nowMs)).slice(0, 4);
+  const notes = (shown: StationHistoryShown): StationHistoryNotes => ({
+    hours: [hoursText(shown)],
+    later: [
+      ...(hasUnvalidated ? ['Some of these values are not validated yet and can still change.'] : []),
+      ...(startsInEarlierYear
+        ? ['RMI lists only where a station stands today. In earlier years it may have stood elsewhere.']
+        : [])
+    ]
+  });
+  return formatStationHistory(
+    {
+      heading: HEADING,
+      ...(temperature ? { temperature } : {}),
+      ...(precip ? { precip } : {}),
+      tableDates,
+      requestedDays,
+      notes,
+      traceNote: 'trace: a measured amount that rounds to zero here.',
+      credit: CREDIT
+    },
+    prefs
   );
 }

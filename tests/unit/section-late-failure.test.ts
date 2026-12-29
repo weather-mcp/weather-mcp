@@ -25,7 +25,7 @@ import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildCzechGaugeSection } from '../../src/handlers/czechGaugeSection.js';
 import { buildSwedishFlowSection } from '../../src/handlers/swedishFlowSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
-import { austrianStationHistory, germanStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
+import { austrianStationHistory, belgianStationHistory, germanStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
 import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
@@ -134,6 +134,13 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
       germanStationHistory(source), { latitude: 52.52, longitude: 13.41, countryCode: 'de' },
       { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'de', lookupFailed: false }), prefs
     ).finish(36);
+  }],
+  ['belgian station history', 'Belgian station history section', 'RMI', 1, read => {
+    const source = { getStations: () => Promise.resolve().then(read), getDays: read };
+    return startStationHistory(
+      belgianStationHistory(source), { latitude: 50.85, longitude: 4.35, countryCode: 'be' },
+      { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'be', lookupFailed: false }), prefs
+    ).finish(28);
   }],
   // The maps fail, not the county: the county line owns that warning.
   ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>

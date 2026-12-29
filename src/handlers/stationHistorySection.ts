@@ -1,6 +1,6 @@
 /**
- * The runner of the measured station history sections of `get_historical_weather` for Germany and
- * Austria: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria
+ * and Belgium: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -46,6 +46,7 @@ import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
+import type { RmiDailyService } from '../services/rmiDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
 import {
@@ -69,6 +70,13 @@ import type { CountryLookup } from '../utils/locationResolver.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { isCodeOfProvider, isCodeOutside, measuredProvidersAt } from '../utils/measuredNearby.js';
+import {
+  RMI_DAILY_FIRST_DATE,
+  formatRmiHistory,
+  limitRmiCandidates,
+  listRmiCandidates,
+  type RmiDailyCandidate
+} from '../utils/rmiDaily.js';
 import { stationHistoryTableDates, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
 
 /** The whole section waits at most this long once the main answer is ready. */
@@ -382,6 +390,31 @@ export function germanStationHistory(source: GermanHistorySource): StationHistor
       const temperature = await nearestWith('temperature');
       const precip = await nearestWith('precip');
       return formatDwdHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Belgian section needs of its service. */
+export type BelgianHistorySource = Pick<RmiDailyService, 'getStations' | 'getDays'>;
+
+/** Belgium: the national list, then one request for the values of the whole country. */
+export function belgianStationHistory(source: BelgianHistorySource): StationHistoryCountry<RmiDailyCandidate[]> {
+  return {
+    provider: 'rmi',
+    service: 'RMI',
+    label: 'Belgian station history section',
+    async prepare({ latitude, longitude, lastDate, once }) {
+      if (lastDate < RMI_DAILY_FIRST_DATE) return undefined;
+      const stations = await once('stations', () => source.getStations());
+      if (stations === null) return undefined;
+      const candidates = listRmiCandidates(stations, latitude, longitude);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const near = limitRmiCandidates(candidates, elevationM);
+      if (near.length === 0) return '';
+      const days = await context.once('days', () => source.getDays(context.startDate, context.lastDate));
+      return days === null || context.isStopped() ? '' : formatRmiHistory(near, days, context, context.prefs);
     }
   };
 }
