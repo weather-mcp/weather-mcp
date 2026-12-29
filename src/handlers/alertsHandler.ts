@@ -2687,11 +2687,11 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
  * header says that Google lists an alert too, and Google's section follows the footer. Absent ⇒ the
  * feed is read here and the answer is the feed's alone.
  *
- * In a summary the read can come with a completed one (`withKept`: documents that failed now and that an earlier try
- * had). This function then calls itself once with that read, the same Google answer and `moreShown`, by which each
- * display limit grows, so that a kept warning takes no place from one that is printed without it. The second answer goes
- * into the private note alone, and the summary decides (`askAlertsAgainAfter`). It costs no request and no log line, and
- * the answer returned is the one without it, byte for byte.
+ * In a summary the read can be completed (`withKept`: documents that failed now and that an earlier try had). The private
+ * note then has a function that calls this one with the completed read of that moment, the same Google answer and
+ * `moreShown`, by which each display limit grows, so that a kept warning takes no place from one that is printed without
+ * it. The summary alone calls it, and decides (`askAlertsAgainAfter`). It costs no request and no log line,
+ * and the answer returned is the one without it, byte for byte.
  */
 async function handleNationalCapAlerts(
   resolved: ResolvedLocation,
@@ -3305,10 +3305,13 @@ async function handleNationalCapAlerts(
       : [printed];
   // Every group but the warnings elsewhere. Each of these takes the ✅ away.
   const forPlace = [...matched, ...countryLevel, ...near, ...namingMessages, ...(showUndrawn ? undrawn : [])];
-  const completed = national.withKept && await handleNationalCapAlerts(
-    resolved, nationalCapService, countryCode, active_only, detail,
-    { national: national.withKept, google: beside?.google, moreShown: Math.min(national.keptCount ?? 0, FULL_DISPLAY_CAP) }
-  );
+  const complete = national.withKept;
+  const withKept = complete && (async (): Promise<HandlerResult | undefined> => {
+    const completed = complete();
+    return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
+      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP)
+    });
+  });
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3344,7 +3347,7 @@ async function handleNationalCapAlerts(
         ...forPlace.flatMap(warning => translationsOf.get(warning) ?? []),
         ...earlierRead.flatMap(({ warnings: earlier }) => earlier)
       ]),
-      ...(completed && { withKept: completed }),
+      ...(withKept && { withKept }),
       ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
     }
   );

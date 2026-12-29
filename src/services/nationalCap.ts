@@ -1776,10 +1776,15 @@ export class NationalCapService {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
     if (!feed.languageFeeds?.length) {
-      const { result, list } = await this.readEdition(countryCode, feed);
-      completions.set(result, documents => {
-        const filled = this.filledRead(countryCode, feed, list, documents);
-        return filled ? { ...result, withKept: filled.read.result, keptCount: filled.count } : result;
+      const { result, list } = await this.readEdition(countryCode, feed).catch((error: unknown) => {
+        throw noteRefused(error, documents => rememberRefused(countryCode, error, documents));
+      });
+      completions.set(result, {
+        remember: documents => rememberList(countryCode, list, documents),
+        complete: documents => {
+          const filled = this.filledRead(countryCode, feed, list, documents);
+          return filled && { read: filled.read.result, count: filled.count };
+        }
       });
       return result;
     }
@@ -1788,7 +1793,20 @@ export class NationalCapService {
     const outcomes = await Promise.allSettled(
       editions.map(edition => this.readEdition(edition.key, edition.feed))
     );
-    const joined = this.joinEditions(editions, outcomes);
+    const remember = (documents: KeptDocuments): void => editions.forEach(({ key }, index) => {
+      const outcome = outcomes[index];
+      if (outcome.status === 'fulfilled') {
+        rememberList(key, outcome.value.list, documents);
+      } else {
+        rememberRefused(key, outcome.reason, documents);
+      }
+    });
+    let joined: NationalCapResult;
+    try {
+      joined = this.joinEditions(editions, outcomes);
+    } catch (error) {
+      throw noteRefused(error, remember);
+    }
     outcomes.forEach((outcome, index) => {
       if (outcome.status === 'rejected') {
         logger.warn('National CAP language edition not read', {
@@ -1801,7 +1819,10 @@ export class NationalCapService {
     const result = this.withEarlierRead(joined, editions, outcomes, earlierLists);
     // A copy: another try of the caller changes its own map
     const listsNow: EarlierLists = new Map(earlierLists);
-    completions.set(result, documents => this.fillEditions(result, editions, outcomes, listsNow, documents));
+    completions.set(result, {
+      remember,
+      complete: documents => this.fillEditions(editions, outcomes, listsNow, documents)
+    });
     return result;
   }
 
@@ -1822,12 +1843,11 @@ export class NationalCapService {
    * or whose filled view would be refused, keeps its outcome and adds nothing to the count.
    */
   private fillEditions(
-    result: NationalCapResult,
     editions: FeedEdition[],
     outcomes: PromiseSettledResult<EditionRead>[],
     earlierLists: EarlierLists,
     documents: KeptDocuments
-  ): NationalCapResult {
+  ): CompletedRead | undefined {
     const filledLists: EarlierLists = new Map(earlierLists);
     let keptCount = 0;
     const filledOutcomes = outcomes.map((outcome, index): PromiseSettledResult<EditionRead> => {
@@ -1842,10 +1862,10 @@ export class NationalCapService {
       return outcome.status === 'fulfilled' ? { status: 'fulfilled', value: filled.read } : outcome;
     });
     if (keptCount === 0) {
-      return result;
+      return undefined;
     }
     const joined = this.joinEditions(editions, filledOutcomes);
-    return { ...result, withKept: this.withEarlierRead(joined, editions, filledOutcomes, filledLists), keptCount };
+    return { read: this.withEarlierRead(joined, editions, filledOutcomes, filledLists), count: keptCount };
   }
 
   /**
@@ -1858,11 +1878,12 @@ export class NationalCapService {
     list: CachedList,
     documents: KeptDocuments
   ): { read: EditionRead; count: number } | undefined {
-    const filled = fillFromKept(editionKey, list, documents);
+    const now = this.now();
+    const filled = fillFromKept(editionKey, list, documents, now);
     if (!filled) {
       return undefined;
     }
-    const result = viewAt(filled.list, this.now(), feed);
+    const result = viewAt(filled.list, now, feed);
     return refusesEmptyView(filled.list, result.warnings, result.unavailableCount)
       ? undefined
       : { read: { result, list: filled.list }, count: filled.count };
@@ -2058,6 +2079,7 @@ export class NationalCapService {
       });
       const failure = new Error(`${feed.publisher} alert feed index has an unexpected shape`);
       markLogged(failure);
+      refusedLists.set(failure, cached);
       throw failure;
     }
     const withheld = withheldAt(cached, now, feed);
@@ -2116,8 +2138,9 @@ export class NationalCapService {
       indexRead: false,
       assembled: new Map(),
       settled: new Set(),
+      failed: new Map(),
       entryCount: 0,
-      entryKeys: [],
+      entryNames: [],
       limited: new Set(),
       unavailableCount: 0,
       documentsLoaded: 0,
@@ -2215,9 +2238,10 @@ export class NationalCapService {
 
       const { entries, dropped } = normalizeIndexEntries(rawEntries);
       progress.entryCount = entries.length;
-      progress.entryKeys = entries.map(entry =>
-        JSON.stringify([this.versionToken(entry), upgradeFeedLink(entry.documentUrl, feed)])
-      );
+      progress.entryNames = entries.map(entry => ({
+        identifier: entry.identifier,
+        key: JSON.stringify([this.versionToken(entry), upgradeFeedLink(entry.documentUrl, feed)])
+      }));
       progress.unavailableCount = dropped + unpaired + unknownMembers;
       progress.indexTrimmed = indexTrimmed;
       progress.indexEnvelopeUnquiet = unquietEnvelope;
@@ -2260,6 +2284,9 @@ export class NationalCapService {
           // The settle and its counter are one synchronous run (G20): `capBudgetSpent` reads
           // `progress` at any instant and must never see a settled index with no counter.
           settled.add(position);
+          if (outcome.kind !== 'loaded') {
+            progress.failed.set(position, outcome.kind);
+          }
           switch (outcome.kind) {
             case 'loaded':
               assembled.set(position, outcome.warning);
@@ -2759,12 +2786,16 @@ interface CachedList {
 
 /** One index entry of a list. */
 interface ListEntry {
+  /** The index identifier: no other entry of one list has it. */
+  identifier: string;
   /** Its document: the `versionToken` and the effective link. Another index date or another link is another document. */
   key: string;
   /** Its record before the copies of one message are joined; absent when the document could not be read. */
   warning?: NationalCapWarning;
   /** Not read because of the publisher's request limit (`limitedCount`). */
   isLimited: boolean;
+  /** The one count of `documentOutcomes` that it is in. */
+  outcome: keyof CachedList['documentOutcomes'];
 }
 
 /** One read of an edition: the view at that instant, and the list it was made from. */
@@ -2776,53 +2807,153 @@ interface EditionRead {
 /** The last list of each language edition within one summary, by edition key: made there, filled and read here. */
 export type EarlierLists = Map<string, CachedList>;
 
-/** The documents that the reads of one summary gave, by edition and index entry: made there, filled and read here. */
-export type KeptDocuments = Map<string, NationalCapWarning>;
+/** What the reads of one summary gave, for `withKeptDocuments`: made there with `keptDocuments`, filled and read here. */
+export interface KeptDocuments {
+  /**
+   * By edition and index identifier, one record for each entry: the newest that was read, with the `key` it was read
+   * under. It goes when a later list names the entry with another date or link, or not at all, so that a text that was
+   * replaced or taken off once does not come back when the index does (G241).
+   */
+  records: Map<string, Map<string, { key: string; warning: NationalCapWarning }>>;
+  /** By edition, each message that was read and names another one. None goes: what it ended stays ended. */
+  endings: Map<string, NationalCapWarning[]>;
+}
 
-/** How to complete each result of `getWarnings`. Beside it and not in it, as in `unreadParts.ts`, so no caller sees it. */
-const completions = new WeakMap<NationalCapResult, (documents: KeptDocuments) => NationalCapResult>();
+/** An empty store for one caller. */
+export const keptDocuments = (): KeptDocuments => ({ records: new Map(), endings: new Map() });
+
+/** A read that was completed, and with how many documents. */
+interface CompletedRead {
+  read: NationalCapResult;
+  count: number;
+}
+
+/**
+ * How to keep the documents of each result of `getWarnings`, and to complete it. Beside it and not in it, as in
+ * `unreadParts.ts`, so no caller sees it.
+ */
+const completions = new WeakMap<NationalCapResult, {
+  remember: (documents: KeptDocuments) => void;
+  complete: (documents: KeptDocuments) => CompletedRead | undefined;
+}>();
+
+/** The list of each edition that `readView` refused, by its error. Its documents were read, so what they end is over. */
+const refusedLists = new WeakMap<object, CachedList>();
+
+/** How to keep what a call of `getWarnings` read that threw this error (`keepRefusedRead`). */
+const refusals = new WeakMap<object, (documents: KeptDocuments) => void>();
+
+/** Note `remember` on `error`, and return it, the same object. */
+function noteRefused(error: unknown, remember: (documents: KeptDocuments) => void): unknown {
+  if (typeof error === 'object' && error !== null) {
+    refusals.set(error, remember);
+  }
+  return error;
+}
 
 /**
  * For a caller that asks more than once in one call (`get_weather_summary`), after each answer of `getWarnings`: keep the
  * documents of `result` in `documents`, and give a copy of it with `withKept` when a document that it lacks is there from
- * an earlier read. That document must have the same index identifier, date and link, the test that the document cache
- * makes. The same object comes back when nothing was filled, or when the service did not make it.
+ * an earlier read (`fillFromKept`). The same object comes back when nothing was filled, or when the service did not make it.
  *
- * It is no cache: it saves no request, makes none and logs nothing. Each caller fills its own map after its own wait,
+ * `withKept` completes the read again at each call, by the clock of that moment and with all that `documents` has then. The
+ * caller calls it when it chooses, because a warning can end, and a later try can read its `Cancel`, after this answer.
+ *
+ * It is no cache: it saves no request, makes none and logs nothing. Each caller fills its own store after its own wait,
  * never inside a shared refresh (G43, G195).
  */
 export function withKeptDocuments(result: NationalCapResult, documents: KeptDocuments): NationalCapResult {
-  return completions.get(result)?.(documents) ?? result;
+  const completion = completions.get(result);
+  completion?.remember(documents);
+  return completion?.complete(documents) ? { ...result, withKept: () => completion.complete(documents) } : result;
+}
+
+/** The same for a call of `getWarnings` that threw `error`: a list that was refused as empty can have had a `Cancel`. */
+export function keepRefusedRead(error: unknown, documents: KeptDocuments): void {
+  if (typeof error === 'object' && error !== null) {
+    refusals.get(error)?.(documents);
+  }
+}
+
+/** Whether a message can end another one. */
+const namesOther = ({ msgType, references, referenceIdentities }: NationalCapWarning): boolean =>
+  msgType === 'Cancel' || references.length > 0 || (referenceIdentities ?? []).length > 0;
+
+/** Keep the documents of `list`, the newest one of its edition. */
+function rememberList(editionKey: string, { entries = [] }: CachedList, documents: KeptDocuments): void {
+  const before = documents.records.get(editionKey);
+  const records: NonNullable<typeof before> = new Map();
+  for (const { identifier, key, warning } of entries) {
+    const earlier = before?.get(identifier);
+    // A proof that times are mislabelled can be gone some seconds later (`documentTtl`), and the true end with it
+    const isProven = earlier?.key === key && earlier.warning.issued !== undefined && earlier.warning.sent === warning?.sent;
+    const kept = warning && !(isProven && warning.issued === undefined) ? { key, warning: freshCopy(warning) } : earlier;
+    // One with an unreadable status is not kept, as the document cache does not, and the record before it is not the newest
+    if (kept?.key === key && readCapStatus(kept.warning.status) !== 'unreadable') {
+      records.set(identifier, kept);
+    }
+  }
+  documents.records.set(editionKey, records);
+  rememberEndings(editionKey, entries, documents);
+}
+
+function rememberEndings(editionKey: string, entries: readonly ListEntry[], documents: KeptDocuments): void {
+  documents.endings.set(editionKey, [
+    ...(documents.endings.get(editionKey) ?? []),
+    // Without its own end: an `Update` that is over does not bring the older warning back
+    ...entries.flatMap(({ warning }) => (warning && namesOther(warning) ? { ...freshCopy(warning), expires: undefined } : []))
+  ]);
 }
 
 /**
- * Put the records of `list` into `documents`, then complete the list with the kept record of each entry that has none.
- * Undefined when there is no such record. A kept one takes its own place before the lifecycle filter, so a `Cancel`, an
- * `Update` or an end that has passed counts for it as for any other. One with an unreadable status is not kept, as the
- * document cache does not.
+ * Keep what the documents of a refused read end. Its list is not trusted, so an entry that it lacks keeps its record, but
+ * an entry whose document it had loses it.
+ */
+function rememberRefused(editionKey: string, error: unknown, documents: KeptDocuments): void {
+  const { entries = [] } = (typeof error === 'object' && error !== null && refusedLists.get(error)) || {};
+  for (const { identifier, warning } of entries) {
+    if (warning) {
+      documents.records.get(editionKey)?.delete(identifier);
+    }
+  }
+  rememberEndings(editionKey, entries, documents);
+}
+
+/**
+ * Whether one of `endings` ends `warning`. Each is judged alone with it, so no other message can make its reference
+ * unclear. The failure is an answer that lacks a kept warning, and says that a document was not read.
+ */
+const wasEnded = (warning: NationalCapWarning, endings: readonly NationalCapWarning[], now: Date): boolean =>
+  filterActiveCapWarnings([warning], now).length > 0 &&
+  endings.some(message => !filterActiveCapWarnings([warning, message], now).includes(warning));
+
+/**
+ * Complete `list` with the kept record of each entry that has none, read under the same index identifier, date and link,
+ * the test that the document cache makes. Undefined when there is no such record. A kept one takes its own place before
+ * the lifecycle filter, so a `Cancel`, an `Update` or an end that has passed counts for it as for any other. One that a
+ * message of any read of this caller ended is left out, and its entry still counts as not read (`wasEnded`).
  */
 function fillFromKept(
   editionKey: string,
   list: CachedList,
-  documents: KeptDocuments
+  documents: KeptDocuments,
+  now: Date
 ): { list: CachedList; count: number } | undefined {
-  const keyOf = (entry: ListEntry): string => JSON.stringify([editionKey, entry.key]);
-  const listed = list.entries ?? [];
-  for (const entry of listed) {
-    if (entry.warning && readCapStatus(entry.warning.status) !== 'unreadable') {
-      documents.set(keyOf(entry), freshCopy(entry.warning));
-    }
-  }
+  const records = documents.records.get(editionKey);
+  const endings = documents.endings.get(editionKey) ?? [];
   let count = 0;
   let limitedCount = list.limitedCount;
-  const entries = listed.map((entry): ListEntry => {
-    const warning = entry.warning ? undefined : documents.get(keyOf(entry));
-    if (!warning) {
+  const documentOutcomes = { ...list.documentOutcomes };
+  const entries = (list.entries ?? []).map((entry): ListEntry => {
+    const kept = entry.warning ? undefined : records?.get(entry.identifier);
+    if (kept?.key !== entry.key || wasEnded(kept.warning, endings, now)) {
       return entry;
     }
     count += 1;
     limitedCount -= entry.isLimited ? 1 : 0;
-    return { ...entry, warning, isLimited: false };
+    documentOutcomes[entry.outcome] -= 1;
+    documentOutcomes.loaded += 1;
+    return { ...entry, warning: kept.warning, isLimited: false, outcome: 'loaded' };
   });
   if (count === 0) {
     return undefined;
@@ -2837,7 +2968,7 @@ function fillFromKept(
       warnings: assembledWarnings(assembled).map(freshCopy),
       unavailableCount: list.unavailableCount - count,
       limitedCount,
-      documentOutcomes: { ...list.documentOutcomes, loaded: list.documentOutcomes.loaded + count }
+      documentOutcomes
     },
     count
   };
@@ -2903,9 +3034,11 @@ interface RefreshProgress {
   assembled: Map<number, NationalCapWarning>;
   /** Index positions whose document has settled, loaded or not. */
   settled: Set<number>;
+  /** How the document of a settled position failed. */
+  failed: Map<number, Exclude<DocumentOutcome['kind'], 'loaded'>>;
   entryCount: number;
-  /** What names the document of each index position (`ListEntry.key`); set with `entryCount`. */
-  entryKeys: readonly string[];
+  /** What names the entry and the document of each index position; set with `entryCount`. */
+  entryNames: ReadonlyArray<Pick<ListEntry, 'identifier' | 'key'>>;
   /** The positions, a part of `documentsUnreachable`, that the publisher's request limit kept back. */
   limited: Set<number>;
   /**
@@ -2966,9 +3099,12 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
       unsettled
     },
     limitedCount: progress.limited.size,
-    entries: progress.entryKeys.map((key, position) => {
+    entries: progress.entryNames.map((name, position) => {
       const record = progress.assembled.get(position);
-      return { key, isLimited: progress.limited.has(position), ...(record && { warning: freshCopy(record) }) };
+      const isLimited = progress.limited.has(position);
+      return record
+        ? { ...name, isLimited, outcome: 'loaded', warning: freshCopy(record) }
+        : { ...name, isLimited, outcome: progress.failed.get(position) ?? 'unsettled' };
     })
   };
 }

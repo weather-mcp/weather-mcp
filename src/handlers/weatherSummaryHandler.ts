@@ -18,7 +18,7 @@ import { GeoMetService } from '../services/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import {
-  NATIONAL_CAP_FEEDS, NationalCapService, withKeptDocuments, type EarlierLists, type KeptDocuments
+  NATIONAL_CAP_FEEDS, NationalCapService, keepRefusedRead, keptDocuments, withKeptDocuments, type EarlierLists
 } from '../services/nationalCap.js';
 import { resolveLocationAsync, formatLocationLine } from '../utils/locationResolver.js';
 import {
@@ -235,18 +235,25 @@ function shareNoaaLookups(noaaService: NOAAService): NOAAService {
  *
  * A second map has the documents that each try read. When a later try cannot read one that its list still names, with the
  * same date and link, the answer brings a completed one beside it (`withKeptDocuments`). Each summary fills its own maps.
+ * What a try read counts also when its answer was refused (`keepRefusedRead`): a `Cancel` in it ends a kept warning.
  */
 function keepEarlierLists(nationalCapService: NationalCapService): NationalCapService {
   const lists: EarlierLists = new Map();
   const own = Object.create(nationalCapService) as NationalCapService;
-  const documents: KeptDocuments = new Map();
-  own.getWarnings = async countryCode =>
-    withKeptDocuments(
-      await (NATIONAL_CAP_FEEDS[countryCode]?.languageFeeds
-        ? nationalCapService.getWarnings(countryCode, lists)
-        : nationalCapService.getWarnings(countryCode)),
-      documents
-    );
+  const documents = keptDocuments();
+  own.getWarnings = async countryCode => {
+    try {
+      return withKeptDocuments(
+        await (NATIONAL_CAP_FEEDS[countryCode]?.languageFeeds
+          ? nationalCapService.getWarnings(countryCode, lists)
+          : nationalCapService.getWarnings(countryCode)),
+        documents
+      );
+    } catch (error) {
+      keepRefusedRead(error, documents);
+      throw error;
+    }
+  };
   return own;
 }
 
@@ -291,10 +298,11 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * without those blocks prints (`printsAllOf`); else that choice is.
  *
  * The one other exception is a national warning whose own document failed at a later try, while the list of that try still
- * names it with the same date and link. The newest answer then has a completed one in its note. After the choice, which
- * never sees it, it is shown when it has a warning for this place that the chosen answer lacks and prints every live
- * warning that the chosen one prints. The kept warning has no mark: with the cache on, the same document would be shown
- * without a request. An older completed answer is not looked at, because a later list can have dropped its warning.
+ * names it with the same date and link. The newest answer then can give a completed one from its note. It is made after the
+ * choice, which never sees it, by the clock of that moment and without a warning that any try showed to be over. It is
+ * shown when it has a warning for this place that the chosen answer lacks and prints every live warning that the chosen
+ * one prints. The kept warning has no mark: with the cache on, the same document would be shown without a request. An
+ * older completed answer is not looked at, because a later list can have dropped its warning.
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -372,7 +380,8 @@ async function askAlertsAgainAfter(
   const hasEarlier = withoutEarlier(choice.shown) !== choice.shown;
   const chosen = hasEarlier && printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
   const newest = tries.filter(tried => 'result' in tried).at(-1);
-  const completed = newest?.note?.withKept;
+  // Made now, not when that try ended: a kept warning can have ended since, or a later try read what ended it
+  const completed = await newest?.note?.withKept?.();
   if (newest && completed && 'result' in chosen) {
     const candidate = { note: alertNoteOf(completed), lookupFailed: newest.lookupFailed };
     const nowMs = Date.now();

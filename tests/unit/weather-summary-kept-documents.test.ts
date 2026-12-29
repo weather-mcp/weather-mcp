@@ -70,6 +70,14 @@ interface Doc {
   /** Its date in the index (ms), and the name of its file, when they are not the usual ones. */
   dateMs?: number;
   file?: string;
+  /** Its text when that is another version, its second area, when it was sent, its agency and its page. */
+  text?: string;
+  second?: string;
+  sentMs?: number;
+  agency?: string;
+  web?: string;
+  /** The index with it has no title and no link of its own, as an error page can have. */
+  isBareIndex?: true;
 }
 /** What one edition gives: its documents, or nothing because its index is refused. */
 type Edition = Doc[] | 'down';
@@ -93,15 +101,16 @@ const stamp = (ms: number): string => new Date(ms).toISOString().replace('.000Z'
 /** No two warnings have the same onset, so none is taken for the translation of another. */
 const onsetOf = (id: string): number => NOW - 1_800_000 - 1_000 * ([...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6);
 
-const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate', ring, says = id }: Doc, language: string): string =>
+const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate', ring, says = id, text = `DESC-${says}`, second, sentMs = ISSUED, agency, web }: Doc, language: string): string =>
   `<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier>` +
-  `<sender>x@example.invalid</sender><sent>${stamp(ISSUED)}</sent><status>Actual</status>` +
+  `<sender>x@example.invalid</sender><sent>${stamp(sentMs)}</sent><status>Actual</status>` +
   `<msgType>${cancels ? 'Cancel' : 'Alert'}</msgType><scope>Public</scope>` +
   (cancels ? `<references>x@example.invalid,${cancels},${stamp(ISSUED)}</references>` : '') +
   `<info><language>${language}</language><category>Met</category><event>event ${says}</event><urgency>Expected</urgency>` +
   `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(onsetOf(says))}</onset>` +
-  `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${says}</headline><description>DESC-${says}</description>` +
-  `<area><areaDesc>Land ${id}</areaDesc>${ring ? `<polygon>${RINGS[ring]}</polygon>` : ''}</area></info></alert>`;
+  `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${says}</headline><description>${text}</description>` +
+  (agency ? `<senderName>${agency}</senderName>` : '') + (web ? `<web>${web}</web>` : '') +
+  `<area><areaDesc>Land ${id}</areaDesc>${ring ? `<polygon>${RINGS[ring]}</polygon>` : ''}</area>${second ? `<area><areaDesc>${second}</areaDesc></area>` : ''}</info></alert>`;
 
 /** The folder of the documents, where the first path that a feed allows is that of its index. */
 const FOLDERS: Record<string, string> = { ph: '/output/', ar: '/CAP/' };
@@ -139,7 +148,7 @@ function world(country: string, phases: Phase[], isDated = true, delayMs = 0) {
       status: 200,
       data: feed.indexKind === 'atom'
         ? `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><id>x</id><title>t</title><updated>${stamp(ISSUED)}</updated>${items}</feed>`
-        : `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><link>${base}rss.xml</link><description>d</description>${items}</channel></rss>`
+        : `<?xml version="1.0"?><rss version="2.0"><channel>${docs.some(({ isBareIndex }) => isBareIndex) ? '' : `<title>t</title><link>${base}rss.xml</link><description>d</description>`}${items}</channel></rss>`
     };
   });
   return { requests, indexTimes: (): number[] => requests.filter(entry => entry.startsWith(`${feed.indexUrl} at `)).map(entry => Number(entry.split(' at ')[1])) };
@@ -181,17 +190,34 @@ function asToday(service: NationalCapService): NationalCapService {
   return own;
 }
 
+/** Google with one alert; each call is put into `requests`. */
+const googleOf = (requests: string[]): GoogleWeatherService => ({
+  isKeyAvailable: () => true,
+  getPublicAlerts: () => {
+    requests.push(`google at ${Date.now() - NOW}`);
+    return Promise.resolve({ covered: true, alerts: [{ alertTitle: { text: 'Storm of Google' }, severity: 'SEVERE' }], regionCode: 'DO' });
+  }
+}) as unknown as GoogleWeatherService;
+
 const startClock = (): void => void vi.useFakeTimers({ now: NOW, toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
 
 interface Run { text: string; requests: string[]; indexTimes: number[] }
-/** One summary on a clock and a service of its own, so that nothing of one call is left for the next one. */
-async function run(country: string, phases: Phase[], { times = TWO, detail = 'standard', isToday = false, google = undefined as GoogleWeatherService | undefined } = {}): Promise<Run> {
+/**
+ * One summary on a clock and a service of its own, so that nothing of one call is left for the next one. Each cured call
+ * is made again as it is today: in every row the requests, those to Google too, and their times are the same.
+ */
+async function run(country: string, phases: Phase[], options: { times?: typeof TWO; detail?: string; isToday?: boolean; hasGoogle?: boolean } = {}): Promise<Run> {
+  const { times = TWO, detail = 'standard', isToday = false, hasGoogle = false } = options;
   vi.useRealTimers();
   startClock();
   const { requests, indexTimes } = world(country, phases);
   const service = isToday ? asToday(serviceOf()) : serviceOf();
-  const text = await finish(() => summary(country, service, times, detail, google));
-  return { text, requests, indexTimes: indexTimes() };
+  const text = await finish(() => summary(country, service, times, detail, hasGoogle ? googleOf(requests) : undefined));
+  const result = { text, requests, indexTimes: indexTimes() };
+  if (!isToday) {
+    expect(result.requests).toEqual((await run(country, phases, { ...options, isToday: true })).requests);
+  }
+  return result;
 }
 
 const shown = (text: string): string[] => [...new Set([...text.matchAll(/HL-(\w+)/g)].map(match => match[1]))].sort();
@@ -247,11 +273,17 @@ describe('the document of a warning fails at the second try', () => {
 
   it('cache on: an index with no dates, and a list that another call read 295 s before', async () => {
     setCache(true);
-    const service = serviceOf();
-    world('bw', [[0, [A, down(B)]], [297_000, [down(A), B]]], false);
-    await finish(() => service.getWarnings('bw'));
-    vi.setSystemTime(NOW + 295_000);
-    expect(shown(await finish(() => summary('bw', service)))).toEqual(['A', 'B']);
+    const [cured, today] = [serviceOf(), asToday(serviceOf())].map(service => async () => {
+      vi.useRealTimers();
+      startClock();
+      const { requests } = world('bw', [[0, [A, down(B)]], [297_000, [down(A), B]]], false);
+      await finish(() => service.getWarnings('bw'));
+      vi.setSystemTime(NOW + 295_000);
+      return { ids: shown(await finish(() => summary('bw', service))), requests };
+    });
+    const { ids, requests } = await cured();
+    expect(ids).toEqual(['A', 'B']);
+    expect(requests).toEqual((await today()).requests);
   });
 
   it('drawn areas: over the point, and beside it', async () => {
@@ -279,6 +311,24 @@ describe('the document of a warning fails at the second try', () => {
       expect(text).toContain(line);
     }
     expect(text).toContain('**Drawn within 5 km, not over your point:** Moderate: 1');
+  });
+
+  it.each(['summary', 'standard', 'full'])('Mexico at %s: a warning far away is still named when the kept one is over the point', async detail => {
+    const phases = swap('mx', { ...A, ring: 'over' }).map(([fromMs, docs]): Phase =>
+      [fromMs, (docs as Doc[]).map(doc => (doc.id === 'B' ? { ...doc, ring: 'far' } : doc))]);
+    const line = '- **Warning:** event B, Moderate: Land B';
+    expect((await run('mx', phases, { detail, isToday: true })).text).toContain(line);
+    const { text } = await run('mx', phases, { detail });
+    expect(text).toContain(line);
+    expect(text).toMatch(/matched to your location|Matched to your location/);
+  });
+
+  it('the Dominican Republic at summary: a kept warning with two areas pushes no name out', async () => {
+    const many: Doc[] = Array.from({ length: 40 }, (_, nth) => ({ id: `O${nth}` }));
+    const two: Doc = { ...A, severity: 'Severe', second: 'Second' };
+    const phases: Phase[] = [[0, [two, ...many.map(doc => down(doc))]], [5_000, [down(two), ...many]]];
+    const { text } = await run('do', phases, { detail: 'summary' });
+    for (const name of ['Land A', 'Second', ...many.map(({ id }) => `Land ${id}`)]) expect(text).toMatch(new RegExp(`${name}[;\n]`));
   });
 
   it('Argentina: one of two warnings with equal texts that name the province, in one entry with both areas', async () => {
@@ -312,11 +362,8 @@ describe('the document of a warning fails at the second try', () => {
   });
 
   it('the Dominican Republic with an alert of Google: both warnings, and the alert once', async () => {
-    const google = {
-      isKeyAvailable: () => true,
-      getPublicAlerts: () => Promise.resolve({ covered: true, alerts: [{ alertTitle: { text: 'Storm of Google' }, severity: 'SEVERE' }], regionCode: 'DO' })
-    } as unknown as GoogleWeatherService;
-    const { text } = await run('do', swap('do'), { google });
+    const { text, requests } = await run('do', swap('do'), { hasGoogle: true });
+    expect(requests.filter(entry => entry.startsWith('google'))).toEqual(['google at 0', 'google at 10000']);
     expect(shown(text)).toEqual(['A', 'B']);
     expect(text.split('Storm of Google')).toHaveLength(2);
     expect(text).not.toContain('✅');
@@ -363,6 +410,44 @@ describe('the answer stays as it was', () => {
   it('three tries: kept from the first one to the last', async () => {
     const phases: Phase[] = [[0, [A, down(B, 503)]], [15_000, [down(A, 503), B]], [40_000, [down(A, 503), B, E]]];
     expect(shown((await run('bw', phases, { times: THREE })).text)).toEqual(['A', 'B', 'E']);
+  });
+
+  const D: Doc = { id: 'D' };
+  const [lostA, lostB, lostD] = [A, B, D].map(doc => down(doc, 503));
+  /** Three tries. A and D are read at the first one, B later; what the second one shows of A is `second`. */
+  const three = (second: Doc[], third: Edition, first: Doc = A): Phase[] =>
+    [[0, [first, D, lostB]], [15_000, [...second, lostD, lostB]], [40_000, third]];
+
+  it.each<[string, Phase[]]>([
+    ['a Cancel of it that the last list lacks', three([lostA, { id: 'C', cancels: 'A' }], [lostA, lostD, B])],
+    ['a Cancel of it that cannot be read at the last try', three([lostA, { id: 'C', cancels: 'A' }], [lostA, lostD, B, { id: 'C', cancels: 'A', isDown: 503 }])],
+    ['a newer text at another link, when the link goes back', three([{ ...A, file: 'repaired', text: 'REPAIRED' }], [lostA, lostD, B])],
+    ['a newer text with another date, when the date goes back', three([{ ...A, dateMs: NOW, text: 'REPAIRED' }], [lostA, lostD, B])],
+    ['a list without it, when the next list has it again', three([], [lostA, lostD, B])]
+  ])('three tries, the second one with %s: the others are still shown', async (_name, phases) => {
+    const { text, indexTimes } = await run('bw', phases, { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    expect(shown(text)).toEqual(['B', 'D']);
+    expect(text).toMatch(/⚠️ \*[12] alerts? in the .* feed could not be loaded/);
+  });
+
+  it('three tries, the last list refused as empty, with a Cancel in it: the others are still shown', async () => {
+    const phases: Phase[] = [[0, [A, D, lostB]], [15_000, [lostA, lostD, B, down(E, 503)]], [40_000, [{ id: 'C', cancels: 'A', isBareIndex: true }]]];
+    const { text, indexTimes, requests } = await run('bw', phases, { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    expect(requests.at(-1)).toMatch(/C\.xml at 47000$/);
+    expect(shown(text)).toEqual(['B', 'D']);
+  });
+
+  it('one that ended after the last answer, while the last try failed: the others are still shown', async () => {
+    const short: Doc = { ...A, endsMs: 39_000 };
+    const phases: Phase[] = [[0, [short, E, lostB]], [15_000, [down(short, 503), down(E, 503), B]], [40_000, 'down']];
+    const { text, indexTimes } = await run('bw', phases, { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    expect(shown(text)).toEqual(['B', 'E']);
+    expect(shown((await run('bw', phases, { times: THREE, isToday: true })).text)).toEqual(['B']);
+    const atSummary = await run('bw', phases, { times: THREE, detail: 'summary' });
+    expect(atSummary.text).toContain('Moderate: 2\n');
   });
 
   it('nothing of it reaches another caller, during the summary or after it', async () => {
@@ -425,17 +510,23 @@ describe('against today, with the same calls', () => {
     ['three tries', 'bw', [[0, [A, down(B, 503)]], [15_000, [down(A, 503), B]], [40_000, [A, B, E]]], THREE],
     ['a second try with nothing left to miss but the first document', 'bw', [[0, [A, down(B, 503)]], [15_000, [down(A, 503), B]], [40_000, [down(A, 503), B, E]]], THREE]
   ])('no request more or less, and none at another time: %s', async (_name, country, phases, times) => {
-    const [cured, today] = [await run(country, phases, { times }), await run(country, phases, { times, isToday: true })];
-    expect(cured.requests).toEqual(today.requests);
-    expect(cured.indexTimes).toHaveLength(times === THREE ? 3 : 2);
+    const { indexTimes } = await run(country, phases, { times });
+    expect(indexTimes).toEqual(times === THREE ? [0, 30_000, 47_000] : [0, 10_000]);
+  });
+
+  it('a third try that only the ordinary answer asks for: it is made, and brings a warning of its own', async () => {
+    // Completed, the second answer lacks nothing
+    const phases: Phase[] = [[0, [A, down(B, 503)]], [15_000, [down(A, 503), B]], [40_000, [down(A, 503), B, E]]];
+    const { text, indexTimes } = await run('bw', phases, { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    expect(shown(text)).toEqual(['A', 'B', 'E']);
   });
 
   it('Indonesia, one request each second: the same requests in 50 random calls', async () => {
     const random = randomOf(11);
     for (let call = 0; call < 50; call++) {
       const { phases, ...options } = randomCall('id', random);
-      const [cured, today] = [await run('id', phases, options), await run('id', phases, { ...options, isToday: true })];
-      expect(cured.requests).toEqual(today.requests);
+      await run('id', phases, options);
     }
   });
 
@@ -446,7 +537,6 @@ describe('against today, with the same calls', () => {
       for (let call = 0; call < 40; call++) {
         const { phases, ...options } = randomCall(country, random);
         const [cured, today] = [await run(country, phases, options), await run(country, phases, { ...options, isToday: true })];
-        expect(cured.requests).toEqual(today.requests);
         const lastMs = Math.max(...today.indexTimes);
         const ended = new Set(phases.flatMap(([, ...editions]) => editions.flatMap(edition => (edition === 'down' ? [] : edition)))
           .filter(({ endsMs = Infinity }) => endsMs <= lastMs).map(({ id }) => id));

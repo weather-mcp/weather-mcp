@@ -550,10 +550,10 @@ export interface NationalCapResult {
    */
   earlierRead?: Array<{ language: string; warnings: NationalCapWarning[] }>;
   /**
-   * For `get_weather_summary` alone (`withKeptDocuments`): the same read, completed with documents that failed now and
-   * that an earlier read of the same call had. It has no `withKept` of its own. Absent when nothing was completed.
+   * For `get_weather_summary` alone (`withKeptDocuments`): gives the same read, completed with `count` documents that
+   * failed now and that an earlier read of the same call had. Each call completes it again, by the clock of that moment and
+   * with what the summary has read until then, so it can give nothing later. That read has no `withKept` of its own.
+   * Absent when nothing was completed.
    */
-  withKept?: NationalCapResult;
-  /** How many documents were completed in `withKept`. Present only beside it. */
-  keptCount?: number;
+  withKept?: () => { read: NationalCapResult; count: number } | undefined;
 }

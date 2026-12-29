@@ -40,13 +40,14 @@ const read = (warnings: NationalCapWarning[], over: Partial<NationalCapResult> =
   documentOutcomes: { loaded: warnings.length, unusable: 0, refused: 0, unreachable: over.unavailableCount ?? 0, unsettled: 0 },
   ...over
 });
+/** The completed read as the service gives it. */
+const later = (withKept: NationalCapResult, count = 1): Pick<NationalCapResult, 'withKept'> => ({ withKept: () => ({ read: withKept, count }) });
 /** A read that lacks `kept`, with the completed one beside it. */
 const completed = (
   plain: NationalCapWarning[], kept: NationalCapWarning[], over: Partial<NationalCapResult> = {}, keptOver: Partial<NationalCapResult> = {}
 ): NationalCapResult => ({
   ...read(plain, { unavailableCount: kept.length, ...over }),
-  withKept: read([...kept, ...plain], { ...over, unavailableCount: 0, ...keptOver }),
-  keptCount: kept.length
+  ...later(read([...kept, ...plain], { ...over, unavailableCount: 0, ...keptOver }), kept.length)
 });
 
 interface Answer extends NotedAnswer { text: string }
@@ -60,7 +61,7 @@ async function answerOf(code: string, result: NationalCapResult, detail: Detail 
     undefined, undefined, undefined, google, national as unknown as NationalCapService
   );
   const noted = (given: typeof answer): Answer => ({ text: given.content[0].text, note: alertNoteOf(given), lookupFailed: false });
-  const second = alertNoteOf(answer)?.withKept;
+  const second = await alertNoteOf(answer)?.withKept?.();
   return { ...noted(answer), ...(second && { second: noted(second) }) };
 }
 const secondOf = async (...args: Parameters<typeof answerOf>): Promise<Answer> => {
@@ -85,7 +86,6 @@ describe('the second answer', () => {
     for (const [code, result] of cases) {
       const plain = { ...result };
       delete plain.withKept;
-      delete plain.keptCount;
       const [first, today] = [await answerOf(code, result, detail), await answerOf(code, plain, detail)];
       expect(first.text).toBe(today.text);
       expect(first.second).toBeDefined();
@@ -200,8 +200,7 @@ describe('a kept warning takes no place from a printed one', () => {
     const unread = { unavailableCount: 0, unreadLanguages: ['Arabic'] };
     const result: NationalCapResult = {
       ...read([], { ...unread, earlierRead: [{ language: 'Arabic', warnings: plain }] }),
-      withKept: read([], { ...unread, earlierRead: [{ language: 'Arabic', warnings: [...plain, warning('A', arabic)] }] }),
-      keptCount: 1
+      ...later(read([], { ...unread, earlierRead: [{ language: 'Arabic', warnings: [...plain, warning('A', arabic)] }] }))
     };
     const { text, second, ...first } = await answerOf('bh', result, detail);
     expect([headlines(text).length, headlines(second?.text ?? '').length]).toEqual([limit, limit + 1]);
@@ -265,7 +264,7 @@ describe('what the note says of the printed warnings', () => {
   ])('a group of equal texts, with nothing else shown: $name', async ({ order }) => {
     const all = { kept: same('kept', 'Isla'), new: same('new', 'Costa') };
     const result: NationalCapResult = {
-      ...read([all.new], { unavailableCount: 1 }), withKept: read(order.map(id => all[id as keyof typeof all])), keptCount: 1
+      ...read([all.new], { unavailableCount: 1 }), ...later(read(order.map(id => all[id as keyof typeof all])))
     };
     const { second, ...first } = await answerOf('ar', result);
     expect(headlines(second?.text ?? '')).toEqual(['group']);
@@ -280,7 +279,7 @@ describe('what the note says of the printed warnings', () => {
   it('a group whose entry would print another urgency does not stand for it', async () => {
     const result: NationalCapResult = {
       ...read([same('new', 'Costa', { urgency: 'Immediate' })], { unavailableCount: 1 }),
-      withKept: read([same('kept', 'Isla'), same('new', 'Costa', { urgency: 'Immediate' })]), keptCount: 1
+      ...later(read([same('kept', 'Isla'), same('new', 'Costa', { urgency: 'Immediate' })]))
     };
     const { second, ...first } = await answerOf('ar', result);
     expect(second?.text).not.toContain('**Urgency:** Immediate');

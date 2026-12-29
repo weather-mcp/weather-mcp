@@ -96,10 +96,10 @@ export interface AlertNote {
    */
   forPlace?: readonly ListedWarning[];
   /**
-   * For a national feed in a summary: the same answer made from the read that was completed with documents of earlier tries
-   * (`withKeptDocuments`). `askAlertsAgainAfter` alone looks at it, after the choice, so it moves no try.
+   * For a national feed in a summary: makes the same answer from the read that is completed with documents of earlier tries
+   * (`withKeptDocuments`), as it is at that moment. `askAlertsAgainAfter` alone calls it, after the choice, so it moves no try.
    */
-  withKept?: { content: Array<{ type: string; text: string }> };
+  withKept?: () => Promise<{ content: Array<{ type: string; text: string }> } | undefined>;
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
