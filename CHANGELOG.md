@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Official warnings for the Philippines load again.** PAGASA's web server has had a new certificate since about 25 December 2026, but sends the wrong intermediate certificate with it. `get_alerts` and `get_weather_summary` could then not open any warning and only counted them as "could not be loaded". This package now brings the right public certificate for that one address. The connection is checked as strictly as before, your own certificate settings (`NODE_EXTRA_CA_CERTS`) still apply, and no other source is affected.
+
+### Changed
+
+- **The answers for the Philippines no longer have a green check.** We read 183 of PAGASA's messages from four months, and they were all flood advisories or tropical cyclone warnings. PAGASA also warns of heavy rain, thunderstorms and gales at sea, but we have not seen one of those in this list, so an empty list does not show that no warning is in force. The answer now says so and links to PAGASA's own site, https://www.pagasa.dost.gov.ph/. Every warning in the list is shown as before.
+
 ## [1.143.2] - 2026-12-29
 
 ### Fixed
