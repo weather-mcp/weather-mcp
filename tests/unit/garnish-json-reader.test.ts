@@ -8,13 +8,16 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const { mockGet, mockCreate } = vi.hoisted(() => {
+const { mockGet, mockPost, mockCreate } = vi.hoisted(() => {
   const mockGet = vi.fn();
+  const mockPost = vi.fn();
   return {
     mockGet,
+    mockPost,
     mockCreate: vi.fn((config: unknown) => ({
       config,
-      get: (...args: unknown[]) => mockGet(...args)
+      get: (...args: unknown[]) => mockGet(...args),
+      post: (...args: unknown[]) => mockPost(...args)
     }))
   };
 });
@@ -98,6 +101,7 @@ describe('createGarnishJsonReader', () => {
 
   beforeEach(() => {
     mockGet.mockReset();
+    mockPost.mockReset();
     mockCreate.mockClear();
     cache = new Cache<Widget[]>(100);
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -354,6 +358,65 @@ describe('createGarnishJsonReader', () => {
       const { get } = build();
       expect(await get()).toEqual([{ id: 'held' }]);
       expect(mockGet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('keepWhenCacheOff', () => {
+    const TEN_MINUTES = 600_000;
+    const keep = (overrides: Partial<GarnishJsonReaderConfig<Widget[]>>) => {
+      const reader = createGarnishJsonReader(makeConfig(cache, overrides));
+      return () => reader.pull(OP, KEY, TEN_MINUTES, () => reader.read(OP, PATH, {}));
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      mockGet.mockResolvedValue({ data: BODY, status: 200 });
+    });
+
+    it('cache off: one request for two calls, and a second one after the time', async () => {
+      const get = keep({ keepWhenCacheOff: true });
+      expect(await get()).toEqual(PARSED);
+      vi.setSystemTime(1_000_000 + TEN_MINUTES);
+      expect(await get()).toEqual(PARSED);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(1_000_000 + TEN_MINUTES + 1);
+      await get();
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('without it: two requests and no write', async () => {
+      const get = keep({});
+      await get();
+      await get();
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(setSpy).not.toHaveBeenCalled();
+    });
+
+    it('a failure is not held', async () => {
+      const get = keep({ keepWhenCacheOff: true });
+      mockGet.mockRejectedValueOnce(axiosErr({ status: 503 }));
+      await expect(get()).rejects.toThrow('Widget server error (status 503)');
+      expect(await get()).toEqual(PARSED);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("method: 'post'", () => {
+    it('sends the parameters as the body, and never a GET', async () => {
+      mockPost.mockResolvedValue({ data: BODY, status: 200 });
+      expect(await build({ method: 'post' }).get()).toEqual(PARSED);
+      expect(mockPost.mock.calls).toEqual([[`${BASE}${PATH}`, { lat: 1.23, lon: 4.56 }, {}]]);
+      expect(mockGet).not.toHaveBeenCalled();
+      const cfg = mockCreate.mock.calls[0]?.[0] as Record<string, unknown>;
+      expect(cfg).not.toHaveProperty('method');
+      expect(cfg).not.toHaveProperty('keepWhenCacheOff');
+    });
+
+    it('a failure has the texts of a GET', async () => {
+      mockPost.mockRejectedValue(axiosErr({ code: 'ECONNABORTED' }));
+      await expect(build({ method: 'post', responseType: 'arraybuffer' }).get()).rejects.toThrow(TIMED_OUT);
+      expect((mockPost.mock.calls[0] as unknown[])[2]).toEqual({ responseType: 'arraybuffer' });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
     });
   });
 

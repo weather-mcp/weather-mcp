@@ -37,6 +37,8 @@ export const NATIONAL_GAUGE_RADIUS_KM = 25;
 export const NATIONAL_GAUGES_SHOWN = 3;
 /** Gauges shown at `detail: "full"`. */
 export const NATIONAL_GAUGES_SHOWN_FULL = 6;
+/** Stations whose values are asked for by number, at every detail level, so that `full` after `standard` asks nothing again. */
+export const NATIONAL_GAUGE_STATIONS_ASKED = 12;
 /** The oldest reading shown: exactly 6 h is shown, 1 ms more is not. */
 export const NATIONAL_GAUGE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 /** A shown reading older than this is marked stale: exactly 3 h is not, 1 ms more is. */
@@ -94,11 +96,22 @@ export interface NationalStationSeries {
 export type NationalReadings = ReadonlyMap<string, NationalStationSeries>;
 
 /** One national service: its list and its values, with no coordinate asked for. */
-export interface NationalGaugeSource {
+export interface WholeGaugeSource {
   readonly country: NationalGaugeCountry;
+  readonly byStation?: false;
   getStations(): Promise<NationalStation[]>;
   getReadings(): Promise<NationalReadings>;
 }
+
+/** The same for a service whose national read is too slow: the numbers of a few stations are sent. */
+export interface NumberedGaugeSource {
+  readonly country: NationalGaugeCountry;
+  readonly byStation: true;
+  getStations(): Promise<NationalStation[]>;
+  getReadings(stationIds: readonly string[]): Promise<NationalReadings>;
+}
+
+export type NationalGaugeSource = WholeGaugeSource | NumberedGaugeSource;
 
 export type NationalGauge = NationalStation & NationalStationSeries;
 
@@ -299,6 +312,17 @@ function firstOnEachWater<T extends { water: string | null }>(stations: readonly
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The station numbers to ask values for: the nearest station on each of the nearest waters, as many as are ever shown,
+ * then the nearest others, because a listed station need not measure. Empty when none is in reach.
+ */
+export function nationalStationsToAsk(stations: readonly NationalStation[], latitude: number, longitude: number): string[] {
+  const inReach = nationalStationsInReach(stations, latitude, longitude);
+  const first = firstOnEachWater(inReach).slice(0, NATIONAL_GAUGES_SHOWN_FULL);
+  const others = inReach.filter((station) => !first.includes(station));
+  return [...first, ...others].slice(0, NATIONAL_GAUGE_STATIONS_ASKED).map(({ id }) => id);
 }
 
 /**

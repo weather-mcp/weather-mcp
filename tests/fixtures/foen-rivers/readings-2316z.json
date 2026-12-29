@@ -1,0 +1,4490 @@
+{
+"data": {
+"water": {
+"observations": {
+"data_10min_mean": [
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 40.794,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 40.445,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 40.183,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 6.88,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 6.88,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 6.87,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 379.17,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 379.165,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 379.161,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 379.159,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 379.159,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 379.162,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 40.027,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 40.027,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 40.253,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 6.86,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 6.86,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 6.86,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 141.069,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 130.705,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 128.021,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 8.27,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 8.26,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 8.26,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 103.17,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 100.47,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 106.84,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 8.26,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 8.27,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 8.27,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 4.69,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 4.69,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 4.69,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 890.119,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.0066630000000000005,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 4.68,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 4.68,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 4.68,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 1.875,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 1.879,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 1.867,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 455.686,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 455.686,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 455.685,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 455.685,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 455.685,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 455.685,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 1.863,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 1.863,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 1.863,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.752,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.752,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.752,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 6.48,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 6.48,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 6.49,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 767.389,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 767.389,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 767.389,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 767.389,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 767.388,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 767.387,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.752,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.749,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.745,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 6.5,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 6.51,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 6.52,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 7.36,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 7.34,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 7.31,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 519.152,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 1.576,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 7.28,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.26,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.24,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 4.502,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 4.494,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 4.47,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 6.02,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 6.0,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 5.98,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 638.414,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 638.414,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 638.413,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 638.412,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 638.412,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 638.411,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 4.445,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 4.437,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 4.389,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 5.96,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 5.94,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 5.92,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.555,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.553,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.551,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 8.52,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 8.51,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 8.52,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 517.835,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 517.835,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 517.834,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 517.834,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 517.835,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 517.834,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.551,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.554,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.551,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 8.51,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 8.5,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 8.5,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 16.406,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 16.498,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 16.192,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 437.186,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 437.188,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 437.181,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 437.167,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 437.15,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 437.13,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 15.627,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 14.953,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 14.195,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 4.8,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 227.406,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 227.922,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 225.302,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 8.02,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 8.02,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 8.0,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 334.151,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 334.153,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 334.14,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 334.078,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 333.966,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 333.851,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 212.598,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 190.624,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 169.26,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 8.0,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.98,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.98,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 4.14,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 4.14,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 4.14,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 550.746,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 4.14,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 4.131,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 4.127,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 1.057,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.999,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.908,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.799,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.767,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.833,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 68.439,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 68.371,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 67.84,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 7.36,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 7.34,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 7.34,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 437.768,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 437.767,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 437.766,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 437.765,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 437.766,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 437.765,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 67.623,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 67.785,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 67.675,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 7.34,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.33,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.33,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.025738,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.025981999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.025981999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 958.395,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.025981999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.025818999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.025818999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": -10.761,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": -11.98,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": -9.974,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 429.071,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 429.077,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 429.075,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 429.077,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 429.073,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 429.072,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": -8.384,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": -8.373,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": -9.567,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 2.498,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 2.44,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 2.348,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 2.24,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 2.207,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 2.273,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 10.148,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 10.148,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 10.148,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 6.73,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 6.7,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 6.66,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 470.273,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 470.273,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 470.272,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 470.272,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 470.272,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 470.272,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 10.148,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 10.132,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 10.124,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 6.63,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 6.6,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 6.58,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 10.148,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 10.148,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 10.148,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 480.408,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 480.408,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 480.408,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 480.408,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 480.408,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 480.407,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 10.148,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 10.132,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 10.124,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.753,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.753,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.752,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.752,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.752,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.752,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 3.776,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 3.772,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 3.781,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 8.55,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 8.53,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 8.51,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 397.852,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 397.851,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 397.852,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 397.852,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 397.853,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 397.853,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 3.785,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 3.793,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 3.802,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 8.48,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 8.46,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 8.44,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 58.312,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 58.294,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 58.312,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 7.96,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 7.96,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 7.96,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 547.88,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 547.879,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 547.88,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 547.879,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 547.877,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 547.877,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 58.259,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 58.137,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 58.119,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 7.96,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.97,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.96,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 148.82,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 147.745,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 147.224,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 426.332,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 426.333,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 426.332,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 426.332,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 426.331,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 426.331,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 147.889,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 148.293,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 148.547,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 7.13,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 372.132,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 372.136,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 372.142,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 372.141,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 372.135,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 372.124,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": -0.064,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 433.497,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 433.503,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 433.507,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 433.502,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 433.496,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 433.5,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 74.806,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 74.782,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 74.711,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 7.7,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 7.69,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 7.68,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:00:00Z",
+"value": 501.966,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:10:00Z",
+"value": 501.966,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:20:00Z",
+"value": 501.967,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 501.967,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 501.967,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 501.967,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 74.711,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 74.734,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 74.806,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:30:00Z",
+"value": 7.68,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:40:00Z",
+"value": 7.66,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T21:50:00Z",
+"value": 7.65,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 41.336,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 379.178,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 6.89,
+"station": {
+"no": "2170"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 181.351,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 8.27,
+"station": {
+"no": "2606"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.013231,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 990.117,
+"station": {
+"no": "2283"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.006771,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 890.12,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 4.69,
+"station": {
+"no": "2282"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 1.867,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 455.685,
+"station": {
+"no": "2155"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.753,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 767.389,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 6.46,
+"station": {
+"no": "2276"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 1.569,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 519.151,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 7.38,
+"station": {
+"no": "2159"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 4.478,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 638.413,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 6.02,
+"station": {
+"no": "2070"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.551,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 517.834,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 8.56,
+"station": {
+"no": "2500"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 16.253,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 437.182,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 4.81,
+"station": {
+"no": "2056"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 227.974,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 334.154,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 8.04,
+"station": {
+"no": "2174"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 4.14,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 550.747,
+"station": {
+"no": "2179"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 1.134,
+"station": {
+"no": "2649"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 68.299,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 437.769,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 7.34,
+"station": {
+"no": "2085"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m³/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.025818999999999998,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 958.396,
+"station": {
+"no": "2206"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": -9.571,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 429.073,
+"station": {
+"no": "2447"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 2.576,
+"station": {
+"no": "0491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 10.124,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 470.273,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 6.76,
+"station": {
+"no": "2467"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 10.124,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 480.407,
+"station": {
+"no": "2215"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.753,
+"station": {
+"no": "2492"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 0.688,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 485.475,
+"station": {
+"no": "2491"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 3.772,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 397.851,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 8.57,
+"station": {
+"no": "2490"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 58.329,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 547.88,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 7.97,
+"station": {
+"no": "2030"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 147.283,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 426.331,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 7.14,
+"station": {
+"no": "2029"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 372.129,
+"station": {
+"no": "2028"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": -0.065,
+"station": {
+"no": "2384"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 433.5,
+"station": {
+"no": "2025"
+}
+},
+{
+"parameterName": "Q",
+"tsName": "10MinMittel",
+"unitSymbol": "m3/s",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 74.734,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "W",
+"tsName": "10MinMittel",
+"unitSymbol": "m ü.M.",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 501.967,
+"station": {
+"no": "2135"
+}
+},
+{
+"parameterName": "WT",
+"tsName": "10MinMittel",
+"unitSymbol": "°C",
+"timestamp": "2026-12-28T20:50:00Z",
+"value": 7.7,
+"station": {
+"no": "2135"
+}
+}
+]
+}
+}
+}
+}

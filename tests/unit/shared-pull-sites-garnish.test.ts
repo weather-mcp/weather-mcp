@@ -1,5 +1,5 @@
 /**
- * What twelve section reads answer when the tool call has no time left (T5 of
+ * What fourteen section reads answer when the tool call has no time left (T5 of
  * .devdocs/plan-untested-paths-impl.md; D7 of the design, G249). Each passes its own out-of-time
  * callback to `sharedPull`.
  *
@@ -54,6 +54,7 @@ import { ImosService } from '../../src/services/imos.js';
 import { EffisService } from '../../src/services/effis.js';
 import { EcccAqhiService } from '../../src/services/ecccAqhi.js';
 import { EcccHydrometricService } from '../../src/services/ecccHydrometric.js';
+import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { AcisService } from '../../src/services/acis.js';
 import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import { logger } from '../../src/utils/logger.js';
@@ -187,6 +188,21 @@ const SITES: Site[] = [
     call: () => new AcisService().getObservedDays('USW00023174', '2026-12-01', '2026-12-05'),
     message: ACIS,
     logged: false
+  },
+  // A POST: its caller whose budget ends in flight is in `foen-rivers-service.test.ts`.
+  {
+    name: 'foenRivers getStations',
+    call: () => new FoenRiversService().getStations(),
+    message: 'Swiss river station list request timed out',
+    log: { level: 'warn', operation: 'getStations' },
+    logged: true
+  },
+  {
+    name: 'foenRivers getReadings',
+    call: () => new FoenRiversService().getReadings(['2135']),
+    message: 'Swiss river readings request timed out',
+    log: { level: 'warn', operation: 'getReadings' },
+    logged: true
   }
 ];
 

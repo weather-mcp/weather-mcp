@@ -498,6 +498,10 @@ export const CacheConfig = {
     // SMHI river flow (Sweden): the parsed national file of the last hour under one key. SMHI's own max-age is
     // 10 minutes. Age and selection are computed at read time; a failure is never written.
     smhiFlow: 10 * MINUTE,
+    // FOEN river and lake gauges (Switzerland): the 10-minute means of the stations asked for, one key for each set.
+    // FOEN's conditions ask for current data to be loaded at most every 10 minutes, so these are held with the cache off
+    // too, and so is the station list then or when it is short. Age and choice at read time; a failure is never written.
+    foenRivers: 10 * MINUTE,
     // Australian wave buoys (IMOS/AODN): the national last-7-hours rows under one key. The feed refreshes
     // hourly. Age and selection are computed at read time; a failure is never written.
     imosWaveBuoys: 15 * MINUTE,
@@ -521,7 +525,7 @@ export const CacheConfig = {
     // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI and MET Norway, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
     // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
-    // failure is never written. CHMI's and LVĢMC's lists of river stations share it (LVĢMC's is held as long as a reading when it is short), and so do the terrain heights at the KNMI and
+    // failure is never written. The river station lists of CHMI, LVĢMC and FOEN share it (a short one of the last two is held for 10 minutes), and so do the terrain heights at the KNMI and
     // MET Norway stations near a point, keyed by those stations. The station lists of the daily history of DWD (with its file
     // index) and GeoSphere Austria share it too, and a list that lacks many entries is held as long as a reading.
     measuredStations: 12 * HOUR,

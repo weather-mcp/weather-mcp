@@ -1,5 +1,5 @@
 /**
- * The shared reader for keyless JSON **garnish** sources: one GET, one parser, one cache entry.
+ * The shared reader for keyless JSON **garnish** sources: one GET (or POST), one parser, one cache entry.
  *
  * **Garnish only.** A failure here never fails a tool call: the reader throws a fixed message,
  * logs it once and marks it logged; the caller's section decides to omit itself. No retry, no
@@ -21,7 +21,7 @@
  *   new `Error(unusableMessage)`; `UNUSABLE_BODY` and the status are log fields only;
  * - every thrown error is logged once at `warn` with exactly `{ service, operation, status, code }`
  *   and marked logged. Never the error, its message, the path, the parameters or the key (G123);
- * - the cache read and the cache write follow `CacheConfig.enabled` separately (G169). The write
+ * - the cache read and the cache write follow `CacheConfig.enabled` separately (G169), unless `keepWhenCacheOff` is set. The write
  *   is inside the shared pull, after the parse, so a failure is never cached and the value is
  *   written even when every caller has stopped waiting (G195). Any parsed value is cached, `[]`
  *   included;
@@ -34,6 +34,10 @@
  * value is served whatever its state, and a caller that stops waiting says nothing about the source,
  * so the budget answer never reaches it. A skip sends nothing, throws a fixed text and is not
  * cached. Its log line is `debug`, because the failures before it were already logged at `warn`.
+ *
+ * **Two options for a source with its own rules.** `method: 'post'` sends the parameters as the body, for an API that
+ * takes a query document. The HTTP seam never repeats a POST. `keepWhenCacheOff` holds the answers with
+ * `CACHE_ENABLED=false` too. A source's written terms on how often it may be loaded are the only reason to set it.
  */
 
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
@@ -62,6 +66,10 @@ export interface GarnishJsonReaderConfig<T> {
   responseType?: 'arraybuffer';
   /** Set for a source that limits its requests: the HTTP seam then never sends one of them twice. */
   repeatOnReset?: false;
+  /** Set for an API that takes its parameters as a JSON body. Default a GET with a query string. */
+  method?: 'post';
+  /** Set only where the source's terms limit how often it is loaded: the answers are held with the cache off too. */
+  keepWhenCacheOff?: true;
   /** Passed to `mapRequestFailure` unchanged. */
   messages: FixedFailureTexts;
   /** The thrown text for a 200 answer the parser refuses. */
@@ -80,7 +88,7 @@ const DEFAULT_SKIPPED_MESSAGE = 'Request skipped: the source is resting';
 
 export interface GarnishJsonReader<T> {
   /**
-   * One GET of `${baseUrl}${path}` with `{ params }`, then the parse. Logs and marks on failure.
+   * One GET of `${baseUrl}${path}` with `{ params }`, or one POST with them as the body, then the parse. Logs and marks on failure.
    * Sends nothing and throws while the breaker rests the source.
    *
    * `parse` takes the place of the configured parser for this one request, for a product whose check needs to
@@ -115,6 +123,8 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     ...(config.repeatOnReset === false ? { repeatOnReset: false } : {}),
     adapter: withRequestDeadline()
   });
+
+  const holds = (): boolean => CacheConfig.enabled || config.keepWhenCacheOff === true;
 
   /** Concurrent same-key pulls join one promise through `sharedPull` only. */
   const inFlight = new Map<string, Promise<unknown>>();
@@ -172,17 +182,18 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     params: Record<string, unknown>,
     parse: (body: unknown) => T = config.parse
   ): Promise<T> {
-    // No await between the permit and the GET (G20). Every way out below settles the permit before
+    // No await between the permit and the request (G20). Every way out below settles the permit before
     // it throws, because a probe that is never settled would rest the source for good.
     const permit = config.breaker?.acquire();
     if (permit === null) skip(operation);
 
     let response: AxiosResponse<unknown>;
     try {
-      response = await client.get<unknown>(`${config.baseUrl}${path}`, {
-        params,
-        ...(config.responseType === undefined ? {} : { responseType: config.responseType })
-      });
+      const url = `${config.baseUrl}${path}`;
+      const options = config.responseType === undefined ? {} : { responseType: config.responseType };
+      response = await (config.method === 'post'
+        ? client.post<unknown>(url, params, options)
+        : client.get<unknown>(url, { params, ...options }));
     } catch (error) {
       settle(operation, permit, classifySourceFailure(error, Date.now()));
       failRequest(operation, error);
@@ -206,7 +217,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     ttlMs: number | ((value: T) => number),
     fetch: () => Promise<T>
   ): Promise<T> {
-    const cached = CacheConfig.enabled ? config.cache.get(cacheKey) : undefined;
+    const cached = holds() ? config.cache.get(cacheKey) : undefined;
     if (cached !== undefined) {
       return Promise.resolve(cached);
     }
@@ -217,7 +228,7 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
       cacheKey,
       async () => {
         const value = await fetch();
-        if (CacheConfig.enabled) {
+        if (holds()) {
           config.cache.set(cacheKey, value, typeof ttlMs === 'function' ? ttlMs(value) : ttlMs);
         }
         return value;

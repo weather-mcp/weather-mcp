@@ -17,6 +17,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
+import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -260,6 +261,20 @@ describe.each([
     const { origin, requests } = await primedServer(destroy, answer('{}'));
     await expect(call(new GeosphereDailyService({ baseUrl: origin }))).rejects.toThrow(
       'Unable to connect to the Austrian station history service'
+    );
+    expect(requests).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each([
+  ['station list', (s: FoenRiversService) => s.getStations()],
+  ['readings', (s: FoenRiversService) => s.getReadings(['2135'])]
+] as const)('Swiss river %s, a POST', (_name, call) => {
+  it('sends one request and fails: it is not repeated', async () => {
+    const { origin, requests } = await primedServer(destroy, answer('{}'));
+    await expect(call(new FoenRiversService({ baseUrl: origin }))).rejects.toThrow(
+      'Unable to connect to the Swiss river gauge service'
     );
     expect(requests).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);

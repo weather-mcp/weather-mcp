@@ -1,0 +1,970 @@
+{
+"data": {
+"water": {
+"observations": {
+"stations": [
+{
+"no": "0058",
+"name": "Unterseen, Gurben",
+"riverName": "Aare",
+"latitude": 46.68112679134212,
+"longitude": 7.84604337265531,
+"status": "Aufgehoben"
+},
+{
+"no": "0060",
+"name": "Champ du Moulin",
+"riverName": "Areuse",
+"latitude": 46.95001481857695,
+"longitude": 6.753194576376363,
+"status": "Aufgehoben"
+},
+{
+"no": "0070",
+"name": "Emmenmatt",
+"riverName": "Emme",
+"latitude": 46.95444323604477,
+"longitude": 7.748796385348958,
+"status": "Aufgebaut"
+},
+{
+"no": "0078",
+"name": "Le Prese",
+"riverName": "Poschiavino",
+"latitude": 46.295261606725006,
+"longitude": 10.07995947126878,
+"status": "Aufgebaut"
+},
+{
+"no": "0085",
+"name": "Hagneck NADUF",
+"riverName": "",
+"latitude": null,
+"longitude": null,
+"status": ""
+},
+{
+"no": "0155",
+"name": "Wiler, Limpachmündung",
+"riverName": "Emme",
+"latitude": 47.16007606167223,
+"longitude": 7.547029630683924,
+"status": "Aufgebaut"
+},
+{
+"no": "0161",
+"name": "Massaboden",
+"riverName": "Massa",
+"latitude": 46.33255480844465,
+"longitude": 8.010054602369314,
+"status": "Aufgehoben"
+},
+{
+"no": "0182",
+"name": "Bignasco",
+"riverName": "Bavona",
+"latitude": 46.34055462035045,
+"longitude": 8.608164208687139,
+"status": "Aufgehoben"
+},
+{
+"no": "0185",
+"name": "Chur",
+"riverName": "Plessur",
+"latitude": 46.860286299079554,
+"longitude": 9.509737147819695,
+"status": "Aufgebaut"
+},
+{
+"no": "0195",
+"name": "Montreux",
+"riverName": "Baye de Montreux",
+"latitude": 46.43745215584135,
+"longitude": 6.926759808882156,
+"status": "Aufgehoben"
+},
+{
+"no": "0201",
+"name": "Klosters, Monbiel",
+"riverName": "Landquart",
+"latitude": 46.85899983626267,
+"longitude": 9.918048126270273,
+"status": "Aufgehoben"
+},
+{
+"no": "0241",
+"name": "Baar",
+"riverName": "Lorze",
+"latitude": 47.19841697435787,
+"longitude": 8.537967239999418,
+"status": "Aufgehoben"
+},
+{
+"no": "0257",
+"name": "Engelberg",
+"riverName": "Engelberger Aa",
+"latitude": 46.81673793510957,
+"longitude": 8.395856995830714,
+"status": "Aufgehoben"
+},
+{
+"no": "0273",
+"name": "Trient",
+"riverName": "Trient",
+"latitude": 46.05762038336608,
+"longitude": 6.993707764106088,
+"status": "Aufgehoben"
+},
+{
+"no": "0277",
+"name": "Hübschweidji",
+"riverName": "Turtmänna",
+"latitude": 46.264489697860206,
+"longitude": 7.711279573067471,
+"status": "Aufgehoben"
+},
+{
+"no": "0286",
+"name": "Andermatt, Stäubenfall",
+"riverName": "Unteralpreuss",
+"latitude": 46.601017391726806,
+"longitude": 8.658567261020718,
+"status": "Aufgehoben"
+},
+{
+"no": "0308",
+"name": "Goldach, Bleiche",
+"riverName": "Goldach",
+"latitude": 47.487214383539396,
+"longitude": 9.471470370684978,
+"status": "Aufgebaut"
+},
+{
+"no": "0315",
+"name": "Le Châtelard, Frontière",
+"riverName": "Eau noire",
+"latitude": 46.05176913125927,
+"longitude": 6.94944017942066,
+"status": "Aufgehoben"
+},
+{
+"no": "0321",
+"name": "Pregassona",
+"riverName": "Cassarate",
+"latitude": 46.01774851196826,
+"longitude": 8.962450446485265,
+"status": "Aufgehoben"
+},
+{
+"no": "0341",
+"name": "Tseuzier, Lourantse",
+"riverName": "La Liène",
+"latitude": 46.356570248583004,
+"longitude": 7.422272546899437,
+"status": "Aufgehoben"
+},
+{
+"no": "0352",
+"name": "Linthal, Ausgleichsbecken KLL",
+"riverName": "Linth",
+"latitude": 46.91636138819313,
+"longitude": 8.99153636164712,
+"status": "Aufgebaut"
+},
+{
+"no": "0403",
+"name": "Cinuos-chel",
+"riverName": "Inn",
+"latitude": 46.63549382647588,
+"longitude": 10.02094169980082,
+"status": "Aufgebaut"
+},
+{
+"no": "0488",
+"name": "Latterbach",
+"riverName": "Simme",
+"latitude": 46.66170760985985,
+"longitude": 7.578179231914668,
+"status": "Aufgebaut"
+},
+{
+"no": "0491",
+"name": "Bürglen, Galgenwäldli",
+"riverName": "Schächen",
+"latitude": 46.870896407938936,
+"longitude": 8.651698983229304,
+"status": "Aufgebaut"
+},
+{
+"no": "0639",
+"name": "Martina",
+"riverName": "Inn",
+"latitude": 46.884925307426904,
+"longitude": 10.464872897609922,
+"status": "Aufgebaut"
+},
+{
+"no": "2004",
+"name": "Murten",
+"riverName": "Murtensee",
+"latitude": 46.93077568111271,
+"longitude": 7.116958007242891,
+"status": "Aufgebaut"
+},
+{
+"no": "2007",
+"name": "Le Pont",
+"riverName": "Lac de Joux",
+"latitude": 46.66532451491343,
+"longitude": 6.324086349299041,
+"status": "Aufgebaut"
+},
+{
+"no": "2009",
+"name": "Porte du Scex",
+"riverName": "Rhône",
+"latitude": 46.349599019367865,
+"longitude": 6.888474120957876,
+"status": "Aufgebaut"
+},
+{
+"no": "2011",
+"name": "Sion",
+"riverName": "Rhône",
+"latitude": 46.21909780004372,
+"longitude": 7.357545000028038,
+"status": "Aufgebaut"
+},
+{
+"no": "2014",
+"name": "Schmerikon",
+"riverName": "Zürichsee (Obersee)",
+"latitude": 47.224802550539195,
+"longitude": 8.940147912389564,
+"status": "Aufgebaut"
+},
+{
+"no": "2016",
+"name": "Brugg",
+"riverName": "Aare",
+"latitude": 47.482477851737606,
+"longitude": 8.194335161172075,
+"status": "Aufgebaut"
+},
+{
+"no": "2017",
+"name": "Zug",
+"riverName": "Zugersee",
+"latitude": 47.16778539783882,
+"longitude": 8.514333513322077,
+"status": "Aufgebaut"
+},
+{
+"no": "2018",
+"name": "Mellingen",
+"riverName": "Reuss",
+"latitude": 47.42100265644967,
+"longitude": 8.271336579346308,
+"status": "Aufgebaut"
+},
+{
+"no": "2019",
+"name": "Brienzwiler",
+"riverName": "Aare",
+"latitude": 46.74568778351095,
+"longitude": 8.092187496929057,
+"status": "Aufgebaut"
+},
+{
+"no": "2021",
+"name": "Ponte Tresa",
+"riverName": "Lago di Lugano",
+"latitude": 45.96892950145143,
+"longitude": 8.860090025542496,
+"status": "Aufgebaut"
+},
+{
+"no": "2025",
+"name": "Brunnen",
+"riverName": "Vierwaldstättersee",
+"latitude": 46.993544162706904,
+"longitude": 8.603837260139462,
+"status": "Aufgebaut"
+},
+{
+"no": "2028",
+"name": "Genève, Sécheron",
+"riverName": "Lac Léman",
+"latitude": 46.218665179621105,
+"longitude": 6.152360439754421,
+"status": "Aufgebaut"
+},
+{
+"no": "2029",
+"name": "Brügg, Aegerten",
+"riverName": "Aare",
+"latitude": 47.122043900796236,
+"longitude": 7.283365080213258,
+"status": "Aufgebaut"
+},
+{
+"no": "2030",
+"name": "Thun",
+"riverName": "Aare",
+"latitude": 46.764560998486296,
+"longitude": 7.611890487851701,
+"status": "Aufgebaut"
+},
+{
+"no": "2031",
+"name": "Unterägeri",
+"riverName": "Ägerisee",
+"latitude": 47.13801609880128,
+"longitude": 8.591662205384983,
+"status": "Aufgebaut"
+},
+{
+"no": "2032",
+"name": "Romanshorn",
+"riverName": "Bodensee (Obersee)",
+"latitude": 47.564420527377536,
+"longitude": 9.380996394356593,
+"status": "Aufgebaut"
+},
+{
+"no": "2043",
+"name": "Berlingen",
+"riverName": "Bodensee (Untersee)",
+"latitude": 47.67544637515724,
+"longitude": 9.0176724994728,
+"status": "Aufgebaut"
+},
+{
+"no": "2044",
+"name": "Andelfingen",
+"riverName": "Thur",
+"latitude": 47.596578392770226,
+"longitude": 8.681847968534042,
+"status": "Aufgebaut"
+},
+{
+"no": "2056",
+"name": "Seedorf",
+"riverName": "Reuss",
+"latitude": 46.88411418616537,
+"longitude": 8.620545315843982,
+"status": "Aufgebaut"
+},
+{
+"no": "2070",
+"name": "Emmenmatt, nur Hauptstation",
+"riverName": "Emme",
+"latitude": 46.9544969937421,
+"longitude": 7.74887551733762,
+"status": "Aufgebaut"
+},
+{
+"no": "2071",
+"name": "Emmenmatt",
+"riverName": "Ilfiskanal",
+"latitude": 46.95358132611647,
+"longitude": 7.751510745864064,
+"status": "Aufgebaut"
+},
+{
+"no": "2084",
+"name": "Ingenbohl",
+"riverName": "Muota",
+"latitude": 47.00070675786418,
+"longitude": 8.599232539256985,
+"status": "Aufgebaut"
+},
+{
+"no": "2085",
+"name": "Hagneck",
+"riverName": "Aare",
+"latitude": 47.0555914218374,
+"longitude": 7.184279466916117,
+"status": "Aufgebaut"
+},
+{
+"no": "2087",
+"name": "Andermatt",
+"riverName": "Reuss",
+"latitude": 46.64233633300583,
+"longitude": 8.58965481671379,
+"status": "Aufgebaut"
+},
+{
+"no": "2097",
+"name": "Meisterschwanden",
+"riverName": "Hallwilersee",
+"latitude": 47.29577293938247,
+"longitude": 8.220489809107246,
+"status": "Aufgebaut"
+},
+{
+"no": "2099",
+"name": "Zürich, Unterhard",
+"riverName": "Limmat",
+"latitude": 47.390585718568495,
+"longitude": 8.525480417565218,
+"status": "Aufgebaut"
+},
+{
+"no": "2101",
+"name": "Melide, Ferrera",
+"riverName": "Lago di Lugano",
+"latitude": 45.96634155702142,
+"longitude": 8.948903315919114,
+"status": "Aufgebaut"
+},
+{
+"no": "2110",
+"name": "Mühlau, Hünenberg",
+"riverName": "Reuss",
+"latitude": 47.22327871634745,
+"longitude": 8.396124097905668,
+"status": "Aufgebaut"
+},
+{
+"no": "2119",
+"name": "Fribourg",
+"riverName": "Sarine",
+"latitude": 46.80383363078476,
+"longitude": 7.1691373601935,
+"status": "Aufgebaut"
+},
+{
+"no": "2125",
+"name": "Frauenthal",
+"riverName": "Lorze",
+"latitude": 47.21537136780353,
+"longitude": 8.424961151851505,
+"status": "Aufgebaut"
+},
+{
+"no": "2126",
+"name": "Wängi",
+"riverName": "Murg",
+"latitude": 47.49640337322751,
+"longitude": 8.952902191139538,
+"status": "Aufgebaut"
+},
+{
+"no": "2132",
+"name": "Neftenbach",
+"riverName": "Töss",
+"latitude": 47.51865286935144,
+"longitude": 8.653336151103352,
+"status": "Aufgebaut"
+},
+{
+"no": "2135",
+"name": "Bern, Schönau",
+"riverName": "Aare",
+"latitude": 46.933056102989326,
+"longitude": 7.448153230607084,
+"status": "Aufgebaut"
+},
+{
+"no": "2137",
+"name": "Gelfingen",
+"riverName": "Baldeggersee",
+"latitude": 47.20991790345826,
+"longitude": 8.266492466240003,
+"status": "Aufgebaut"
+},
+{
+"no": "2143",
+"name": "Rekingen",
+"riverName": "Rhein",
+"latitude": 47.57038032029034,
+"longitude": 8.329630134727244,
+"status": "Aufgebaut"
+},
+{
+"no": "2155",
+"name": "Wiler, Limpachmündung, nur Hauptstation",
+"riverName": "Emme",
+"latitude": 47.16005797346282,
+"longitude": 7.547135094063571,
+"status": "Aufgebaut"
+},
+{
+"no": "2156",
+"name": "Gerlafingen",
+"riverName": "Werkkanal",
+"latitude": 47.163864648342866,
+"longitude": 7.5544886919929555,
+"status": "Aufgebaut"
+},
+{
+"no": "2157",
+"name": "Gerlafingen",
+"riverName": "Strackbach",
+"latitude": 47.160485233782,
+"longitude": 7.560692777667316,
+"status": "Aufgebaut"
+},
+{
+"no": "2159",
+"name": "Belp, Mülimatt",
+"riverName": "Gürbe",
+"latitude": 46.88521183748955,
+"longitude": 7.50179338354962,
+"status": "Aufgebaut"
+},
+{
+"no": "2167",
+"name": "Ponte Tresa, Rocchetta",
+"riverName": "Tresa",
+"latitude": 45.97197721206199,
+"longitude": 8.852414539576104,
+"status": "Aufgebaut"
+},
+{
+"no": "2170",
+"name": "Genève, Bout du Monde",
+"riverName": "Arve",
+"latitude": 46.180309334272394,
+"longitude": 6.159263879101019,
+"status": "Aufgebaut"
+},
+{
+"no": "2174",
+"name": "Chancy, Aux Ripes",
+"riverName": "Rhône",
+"latitude": 46.15292951323024,
+"longitude": 5.9707834631961845,
+"status": "Aufgebaut"
+},
+{
+"no": "2176",
+"name": "Zürich, Sihlhölzli",
+"riverName": "Sihl",
+"latitude": 47.36774168396804,
+"longitude": 8.526060651340458,
+"status": "Aufgebaut"
+},
+{
+"no": "2179",
+"name": "Thörishaus, Sensematt",
+"riverName": "Sense",
+"latitude": 46.88845991664371,
+"longitude": 7.351235755075018,
+"status": "Aufgebaut"
+},
+{
+"no": "2181",
+"name": "Halden",
+"riverName": "Thur",
+"latitude": 47.505838053187446,
+"longitude": 9.211525462499583,
+"status": "Aufgebaut"
+},
+{
+"no": "2205",
+"name": "Untersiggenthal, Stilli",
+"riverName": "Aare",
+"latitude": 47.51593590661833,
+"longitude": 8.23474618375009,
+"status": "Aufgebaut"
+},
+{
+"no": "2206",
+"name": "Melera (Valle Morobbia)",
+"riverName": "Melera",
+"latitude": 46.1715388517507,
+"longitude": 9.082971466662764,
+"status": "Aufgebaut"
+},
+{
+"no": "2208",
+"name": "Ligerz, Klein Twann",
+"riverName": "Bielersee",
+"latitude": 47.09167774333942,
+"longitude": 7.1530904328540865,
+"status": "Aufgebaut"
+},
+{
+"no": "2209",
+"name": "Zürich",
+"riverName": "Zürichsee",
+"latitude": 47.35458182585759,
+"longitude": 8.550611451971625,
+"status": "Aufgebaut"
+},
+{
+"no": "2215",
+"name": "Laupen",
+"riverName": "Saane",
+"latitude": 46.909251308350406,
+"longitude": 7.2345777946382475,
+"status": "Aufgebaut"
+},
+{
+"no": "2243",
+"name": "Baden, Limmatpromenade",
+"riverName": "Limmat",
+"latitude": 47.47565131399648,
+"longitude": 8.309536987059705,
+"status": "Aufgebaut"
+},
+{
+"no": "2276",
+"name": "Isenthal",
+"riverName": "Grosstalbach",
+"latitude": 46.91006469883606,
+"longitude": 8.561017985539815,
+"status": "Aufgebaut"
+},
+{
+"no": "2282",
+"name": "Wasen, Kurzeneialp",
+"riverName": "Sperbelgraben",
+"latitude": 47.01578640202453,
+"longitude": 7.842727369077083,
+"status": "Aufgebaut"
+},
+{
+"no": "2283",
+"name": "Wasen, Riedbad",
+"riverName": "Rappengraben",
+"latitude": 47.016346926020816,
+"longitude": 7.8902771632766004,
+"status": "Aufgebaut"
+},
+{
+"no": "2299",
+"name": "Erstfeld, Bodenberg",
+"riverName": "Alpbach",
+"latitude": 46.81136651094721,
+"longitude": 8.598913967220575,
+"status": "Aufgebaut"
+},
+{
+"no": "2300",
+"name": "Euthal, Rüti",
+"riverName": "Minster",
+"latitude": 47.080552882301006,
+"longitude": 8.813782217116232,
+"status": "Aufgebaut"
+},
+{
+"no": "2303",
+"name": "Jonschwil, Mühlau",
+"riverName": "Thur",
+"latitude": 47.4136872270159,
+"longitude": 9.077579410434485,
+"status": "Aufgebaut"
+},
+{
+"no": "2305",
+"name": "Herisau, Zellersmühle",
+"riverName": "Glatt",
+"latitude": 47.39809085002464,
+"longitude": 9.257135256302181,
+"status": "Aufgebaut"
+},
+{
+"no": "2308",
+"name": "Goldach, Bleiche, nur Hauptstation",
+"riverName": "Goldach",
+"latitude": 47.486696968979736,
+"longitude": 9.470707301300456,
+"status": "Aufgebaut"
+},
+{
+"no": "2309",
+"name": "Horn, Farbmühle",
+"riverName": "Mühlebach",
+"latitude": 47.489379108830924,
+"longitude": 9.467571077011316,
+"status": "Aufgebaut"
+},
+{
+"no": "2312",
+"name": "Salmsach, Hungerbühl",
+"riverName": "Aach",
+"latitude": 47.55044990162856,
+"longitude": 9.357190712502202,
+"status": "Aufgebaut"
+},
+{
+"no": "2321",
+"name": "Pregassona",
+"riverName": "Cassarate",
+"latitude": 46.01764093601479,
+"longitude": 8.962421618449675,
+"status": "Aufgebaut"
+},
+{
+"no": "2349",
+"name": "Chiasso, Ponte di Polenta",
+"riverName": "Breggia",
+"latitude": 45.84557412271622,
+"longitude": 9.013085136372714,
+"status": "Aufgebaut"
+},
+{
+"no": "2352",
+"name": "Linthal, Ausgleichsbecken KLL, nur Hauptstation",
+"riverName": "Linth",
+"latitude": 46.91636103211974,
+"longitude": 8.991562611773334,
+"status": "Aufgebaut"
+},
+{
+"no": "2353",
+"name": "Linthal, Wasserrückgabe KLL",
+"riverName": "Betriebswasser KLL",
+"latitude": 46.917193060507,
+"longitude": 8.992571431041577,
+"status": "Aufgebaut"
+},
+{
+"no": "2384",
+"name": "Simplonpass, Rotelsee",
+"riverName": "Bisse Kalte Wasser",
+"latitude": 46.245879745853706,
+"longitude": 8.036179990612231,
+"status": "Aufgebaut"
+},
+{
+"no": "2386",
+"name": "Frauenfeld",
+"riverName": "Murg",
+"latitude": 47.568685014886405,
+"longitude": 8.894381831665147,
+"status": "Aufgebaut"
+},
+{
+"no": "2392",
+"name": "Rheinau",
+"riverName": "Rhein (Oberwasser)",
+"latitude": 47.63914240108968,
+"longitude": 8.601878662069675,
+"status": "Aufgebaut"
+},
+{
+"no": "2409",
+"name": "Eggiwil, Heidbüel",
+"riverName": "Emme",
+"latitude": 46.871269804280196,
+"longitude": 7.804680706649433,
+"status": "Aufgebaut"
+},
+{
+"no": "2415",
+"name": "Rheinsfelden",
+"riverName": "Glatt",
+"latitude": 47.57350846035258,
+"longitude": 8.475899227422083,
+"status": "Aufgebaut"
+},
+{
+"no": "2416",
+"name": "Hitzkirch, Richensee",
+"riverName": "Aabach",
+"latitude": 47.21994504673652,
+"longitude": 8.249127374966417,
+"status": "Aufgebaut"
+},
+{
+"no": "2447",
+"name": "Sugiez",
+"riverName": "Canal de la Broye",
+"latitude": 46.963664558940316,
+"longitude": 7.114566056183129,
+"status": "Aufgebaut"
+},
+{
+"no": "2461",
+"name": "Magliaso, Ponte",
+"riverName": "Magliasina",
+"latitude": 45.98197728337754,
+"longitude": 8.87901295668831,
+"status": "Aufgebaut"
+},
+{
+"no": "2467",
+"name": "Gümmenen",
+"riverName": "Saane",
+"latitude": 46.943654877587164,
+"longitude": 7.242996903022317,
+"status": "Aufgebaut"
+},
+{
+"no": "2468",
+"name": "St. Gallen, Bruggen/Au",
+"riverName": "Sitter",
+"latitude": 47.41444103035408,
+"longitude": 9.3275829440589,
+"status": "Aufgebaut"
+},
+{
+"no": "2477",
+"name": "Zug, Letzi",
+"riverName": "Lorze",
+"latitude": 47.180618766610614,
+"longitude": 8.502110258542737,
+"status": "Aufgebaut"
+},
+{
+"no": "2481",
+"name": "Buochs, Flugplatz",
+"riverName": "Engelberger Aa",
+"latitude": 46.972737990446376,
+"longitude": 8.405300020595554,
+"status": "Aufgebaut"
+},
+{
+"no": "2484",
+"name": "Lauerz, Chlostermatt",
+"riverName": "Lauerzersee",
+"latitude": 47.030892757274536,
+"longitude": 8.597030466086725,
+"status": "Aufgebaut"
+},
+{
+"no": "2490",
+"name": "Dardagny, Les Granges",
+"riverName": "Allondon",
+"latitude": 46.21732188230641,
+"longitude": 5.998687793548609,
+"status": "Aufgebaut"
+},
+{
+"no": "2491",
+"name": "Bürglen, Galgenwäldli, nur Hauptstation",
+"riverName": "Schächen",
+"latitude": 46.870913144790144,
+"longitude": 8.65181742350493,
+"status": "Aufgebaut"
+},
+{
+"no": "2492",
+"name": "Bürglen, EW Altdorf",
+"riverName": "Dorfbachableitung",
+"latitude": 46.87701669395705,
+"longitude": 8.664103813092378,
+"status": "Aufgebaut"
+},
+{
+"no": "2493",
+"name": "Gland, Route Suisse",
+"riverName": "Promenthouse",
+"latitude": 46.40606692050751,
+"longitude": 6.269125543907222,
+"status": "Aufgebaut"
+},
+{
+"no": "2499",
+"name": "Muotathal",
+"riverName": "Schlichenden Brünnen",
+"latitude": 46.97314211530652,
+"longitude": 8.78442915155739,
+"status": "Aufgebaut"
+},
+{
+"no": "2500",
+"name": "Ittigen",
+"riverName": "Worble",
+"latitude": 46.97333034282958,
+"longitude": 7.4780041602629765,
+"status": "Aufgebaut"
+},
+{
+"no": "2603",
+"name": "Langnau",
+"riverName": "Ilfis",
+"latitude": 46.93798329966757,
+"longitude": 7.797700963914424,
+"status": "Aufgebaut"
+},
+{
+"no": "2604",
+"name": "Biberbrugg",
+"riverName": "Biber",
+"latitude": 47.15332817736736,
+"longitude": 8.720714070933752,
+"status": "Aufgebaut"
+},
+{
+"no": "2606",
+"name": "Genève, Halle de l'Ile",
+"riverName": "Rhône",
+"latitude": 46.20464146427008,
+"longitude": 6.141561365774866,
+"status": "Aufgebaut"
+},
+{
+"no": "2609",
+"name": "Einsiedeln",
+"riverName": "Alp",
+"latitude": 47.15093371777722,
+"longitude": 8.739276737354125,
+"status": "Aufgebaut"
+},
+{
+"no": "2625",
+"name": "Alpthal",
+"riverName": "Lümpenenbach",
+"latitude": 47.046648019761776,
+"longitude": 8.704897083475734,
+"status": "Aufgebaut"
+},
+{
+"no": "2626",
+"name": "Alpthal",
+"riverName": "Erlenbach",
+"latitude": 47.04489062590934,
+"longitude": 8.709251307944303,
+"status": "Aufgebaut"
+},
+{
+"no": "2627",
+"name": "Alpthal",
+"riverName": "Vogelbach",
+"latitude": 47.07621091697364,
+"longitude": 8.716130331228706,
+"status": "Aufgebaut"
+},
+{
+"no": "2629",
+"name": "Agno, stazione principale",
+"riverName": "Vedeggio",
+"latitude": 46.00322700518573,
+"longitude": 8.91177166356104,
+"status": "Aufgebaut"
+},
+{
+"no": "2635",
+"name": "Einsiedeln, Gross",
+"riverName": "Grossbach",
+"latitude": 47.106479025270175,
+"longitude": 8.765682675538581,
+"status": "Aufgebaut"
+},
+{
+"no": "2636",
+"name": "Muotathal",
+"riverName": "Hochwasseraustritt Höllloch",
+"latitude": 46.976687558537435,
+"longitude": 8.78894764985653,
+"status": "Aufgebaut"
+},
+{
+"no": "2649",
+"name": "Bürglen, KW Schächen",
+"riverName": "Ableitung EWA",
+"latitude": 46.87701669395713,
+"longitude": 8.664103813092375,
+"status": "Aufgebaut"
+}
+]
+}
+}
+}
+}

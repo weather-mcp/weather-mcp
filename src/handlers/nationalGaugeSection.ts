@@ -14,15 +14,20 @@
  * 1. The source whose box holds the point: a request filter only, never rendered (G53). The boxes do not touch, so
  *    there is at most one. Outside them: no timer, no request, no country lookup, no log.
  * 2. A known country that is not the source's: the same.
- * 3. The station list and the values, both national and started together. They tell the service nothing about the
- *    place, so they come before the country: with no station to show in reach there is no lookup.
+ * 3. The station list and the values, both national and started together (Latvia). They tell the service nothing about
+ *    the place, so they come before the country: with no station to show in reach there is no lookup.
  * 4. The country, a positive test: a failed lookup, no country or another one is no section (G99). The handler can hand
  *    in one lookup that other sections share, so that one failure is one request and one warning, the resolver's own
  *    (G401).
  *
- * **The wait.** Steps 3 and 4 run under `runBoundedSection` with `NATIONAL_GAUGE_SECTION_WAIT_MS`. After the limit no
- * lookup begins and nothing is shown, also when the last step ended just past it (G293). No request is cancelled, so a
- * late answer still fills the cache.
+ * A source with `byStation` (Switzerland) has another order, because its national read took 6 to 10 seconds: the national
+ * list, a station in reach, the country, then one request for the values of at most 12 stations. Their numbers show the
+ * service the area, so nothing is asked for a place that is not in the country. No second round.
+ *
+ * **The wait.** All steps after the second run under `runBoundedSection` with `NATIONAL_GAUGE_SECTION_WAIT_MS`. After
+ * the limit no lookup and no request for values begins and nothing is shown, also when the last step ended just past it
+ * (G293). No request is cancelled, so a late answer still fills the cache. FOEN is often that slow, so a first call can
+ * have no section and the next one has it.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module warns only for a failure
  * nobody logged, with class and code only. No coordinate, station, water or country in any log line.
@@ -41,6 +46,7 @@ import {
   isInNationalBox,
   joinNationalGauges,
   nationalGaugesShown,
+  nationalStationsToAsk,
   selectNationalGauges,
   type NationalGauge,
   type NationalGaugeCountry,
@@ -73,6 +79,16 @@ async function nationalGaugeWork(
   state: WaitState
 ): Promise<NationalGaugeParts | null> {
   const { country } = source;
+  if (source.byStation === true) {
+    const stations = await source.getStations();
+    const ids = nationalStationsToAsk(stations, latitude, longitude);
+    if (ids.length === 0 || state.isOver()) return null;
+    const { countryCode } = await lookupCountry();
+    if (countryCode?.toLowerCase() !== country || state.isOver()) return null;
+    const gauges = joinNationalGauges(stations, await source.getReadings(ids));
+    return state.isOver() ? null : { country, gauges };
+  }
+
   // 3. Both reads, then at least one station to show at the present clock. A second failure is handled here too.
   const [stations, readings] = await Promise.all([source.getStations(), source.getReadings()]);
   const gauges = joinNationalGauges(stations, readings);

@@ -41,6 +41,7 @@ import { ChmiObservationsService } from '../../src/services/chmiObservations.js'
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
+import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -597,6 +598,8 @@ describe('upstream response bounds on the real transport', () => {
     ['Latvian station list', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()],
     ['Latvian river station list', 1_048_576, baseUrl => new LvgmcRiversService({ baseUrl }).getStations()],
     ['Latvian river readings', 1_048_576, baseUrl => new LvgmcRiversService({ baseUrl }).getReadings()],
+    ['Swiss river station list', 2_097_152, baseUrl => new FoenRiversService({ baseUrl }).getStations()],
+    ['Swiss river readings', 1_048_576, baseUrl => new FoenRiversService({ baseUrl }).getReadings(['2135'])],
     ['Belgian station readings', 1_048_576, baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
     ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
     ['Dutch station list', 6_291_456, baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],

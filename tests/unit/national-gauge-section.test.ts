@@ -15,6 +15,7 @@ import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 import {
   formatNationalGaugeSection,
+  nationalStationsToAsk,
   selectNationalGauges,
   type NationalGauge,
   type NationalGaugeCountry,
@@ -286,5 +287,75 @@ describe('the wait', () => {
     expect(text(NOW)).toContain('ended 1.3 hours ago)');
     expect(text(NOW + 2 * 60 * MIN)).toContain('ended 3.3 hours ago — stale, older than 3 hours)');
     expect(text(NOW + 5 * 60 * MIN)).toBe('');
+  });
+});
+
+describe('a source that is asked by station number', () => {
+  /** As the service: only the stations that were asked for. */
+  function numbered(over: { list?: () => Promise<NationalStation[]>; values?: () => Promise<NationalReadings>; gauges?: readonly NationalGauge[] } = {}) {
+    const { stations, readings } = splitGauges(over.gauges ?? SWISS_GAUGES);
+    const getStations = vi.fn(over.list ?? (async () => stations));
+    const getReadings = vi.fn(over.values
+      ?? (async (ids: readonly string[]) => new Map([...readings].filter(([id]) => ids.includes(id)))));
+    const source: NationalGaugeSource = { country: 'ch', byStation: true, getStations, getReadings };
+    return { source, stations, getStations, getReadings };
+  }
+
+  it('Bern: the list, then the country, then one request for the stations in reach; the text of a national read', async () => {
+    const { source, stations, getStations, getReadings } = numbered();
+    const lookup = nominatimWithMock(async () => {
+      expect(getStations).toHaveBeenCalledTimes(1);
+      expect(getReadings).not.toHaveBeenCalled();
+      return 'ch';
+    });
+    expect(await build([source], BERN, undefined, lookup)).toBe(expected('ch', BERN));
+    const asked = nationalStationsToAsk(stations, ...BERN);
+    expect(asked.length).toBeGreaterThan(3);
+    expect(asked.length).toBeLessThanOrEqual(12);
+    expect(getReadings.mock.calls).toEqual([[asked]]);
+    expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, string | null]>([['fr', 'fr'], ['no country', null]])('%s at Annemasse: no number is sent', async (_name, answer) => {
+    const { source, getReadings } = numbered();
+    const lookup = nominatimWithMock(async () => answer);
+    expect(await build([source], ANNEMASSE, undefined, lookup)).toBe('');
+    expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(getReadings).not.toHaveBeenCalled();
+  });
+
+  it('no station in reach: no lookup and no request for values', async () => {
+    const { source, getReadings } = numbered();
+    const lookup = nominatimWithMock(async () => 'ch');
+    expect(await build([source], ZERMATT, undefined, lookup)).toBe('');
+    expect(lookup.reverseCountry).not.toHaveBeenCalled();
+    expect(getReadings).not.toHaveBeenCalled();
+  });
+
+  it('a failure of the values: one warn, no section', async () => {
+    const { source } = numbered({ values: async () => { throw new Error('down'); } });
+    expect(await build([source], BERN, 'ch')).toBe('');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // No timer fires here: each fake moves the clock, as synchronous work does (G293).
+  it.each<[string, number, number, number, boolean]>([
+    ['list', 5_999, 1, 1, true], ['list', 6_000, 0, 0, false],
+    ['country', 5_999, 1, 1, true], ['country', 6_000, 1, 0, false],
+    ['values', 5_999, 1, 1, true], ['values', 6_000, 1, 1, false]
+  ])('the step %s takes %i ms: %i lookups, %i requests for values, section %s', async (step, takes, lookups, asked, shown) => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const pass = (name: string): void => { if (name === step) now += takes; };
+    const { stations, readings } = splitGauges(SWISS_GAUGES);
+    const { source, getReadings } = numbered({
+      list: async () => { pass('list'); return stations; },
+      values: async () => { pass('values'); return readings; }
+    });
+    const lookup = nominatimWithMock(async () => { pass('country'); return 'ch'; });
+    expect((await fetchNationalGaugeSection([source], lookup.service, ...BERN, undefined)) !== null).toBe(shown);
+    expect(lookup.reverseCountry).toHaveBeenCalledTimes(lookups);
+    expect(getReadings).toHaveBeenCalledTimes(asked);
+    expect(info.mock.calls).toEqual(shown ? [] : [EXPIRED]);
   });
 });

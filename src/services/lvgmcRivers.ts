@@ -38,7 +38,7 @@ import {
   parseLvgmcRiverReadings,
   parseLvgmcRiverStations
 } from '../utils/lvgmcRivers.js';
-import type { NationalGaugeSource, NationalReadings, NationalStation } from '../utils/nationalGauges.js';
+import type { NationalReadings, NationalStation, WholeGaugeSource } from '../utils/nationalGauges.js';
 
 /** Base URL of the portal's API. */
 const LVGMC_RIVERS_BASE_URL = 'https://data.gov.lv/dati/api/3/action';
@@ -53,7 +53,7 @@ export interface LvgmcRiversServiceConfig {
   baseUrl?: string;
 }
 
-export class LvgmcRiversService implements NationalGaugeSource {
+export class LvgmcRiversService implements WholeGaugeSource {
   readonly country = 'lv';
   private stations: GarnishJsonReader<NationalStation[]>;
   private readings: GarnishJsonReader<NationalReadings>;
