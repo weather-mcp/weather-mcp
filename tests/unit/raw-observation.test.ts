@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { ObservationResponse } from '../../src/types/noaa.js';
-import { observationFromRawReport, readRawReport } from '../../src/utils/rawObservation.js';
+import { gustFromRawReport, observationFromRawReport, readRawReport } from '../../src/utils/rawObservation.js';
 
 const PHNL_2253 =
   'PHNL 272253Z 03012G26KT 10SM SCT041 BKN046 26/14 A3024 RMK AO2 PK WND 02030/2204 SLP240 T02560144 $';
@@ -363,5 +363,126 @@ describe('observationFromRawReport', () => {
       expect(read([newest, older])).not.toBeNull();
       expect(read([newest, { ...older, properties: { ...older.properties, timestamp: zoneFree } }])).toBeNull();
     });
+  });
+});
+
+describe('gustFromRawReport', () => {
+  // KALO, 23 December 2026, 20:54Z: NWS decoded the wind and dropped the gust
+  const KALO_2054 =
+    'KALO 232054Z AUTO 32018G30KT 6SM -SN BR BKN019 OVC024 M06/M08 A2938 RMK AO2 PK WND 32035/1957 SNB26 SLP960 P0000 60001 T10561078 55004';
+  const q = (value: unknown, qualityControl?: string, unit = 'km_h-1') =>
+    ({ unitCode: `wmoUnit:${unit}`, value, ...(qualityControl === undefined ? {} : { qualityControl }) });
+  const entry = (more: object = {}): ObservationResponse => ({
+    properties: {
+      timestamp: '2026-12-23T20:54:00+00:00', rawMessage: KALO_2054,
+      temperature: q(-5.6, 'V', 'degC'), dewpoint: q(-7.8, 'V', 'degC'), barometricPressure: q(99490, 'V', 'Pa'),
+      windDirection: q(320, 'V', 'degree_(angle)'), windSpeed: q(33.48, 'V'), windGust: q(null, 'Z'),
+      ...more,
+    },
+  }) as unknown as ObservationResponse;
+  const textWith = (wind: string): string => {
+    expect(KALO_2054).toContain('32018G30KT');
+    return KALO_2054.replace('32018G30KT', wind);
+  };
+  const dir = (value: number | null) => q(value, value === null ? 'Z' : 'V', 'degree_(angle)');
+
+  it('reads the gust as a new value in km/h and leaves the report as it is', () => {
+    const body = entry();
+    const before = JSON.stringify(body);
+    Object.values(body.properties).forEach(value => Object.freeze(value));
+    Object.freeze(body.properties);
+    Object.freeze(body);
+    const gust = gustFromRawReport(body, 'KALO');
+    expect(gust).toEqual({ unitCode: 'wmoUnit:km_h-1', value: expect.closeTo(55.44, 6) });
+    expect(gust).not.toBe(body.properties.windGust);
+    expect(JSON.stringify(body)).toBe(before);
+  });
+
+  it.each<[string, string, string, number, number | null, number]>([
+    ['a wind that NWS rounds 0.36 km/h higher, KATY 241453Z',
+      'KATY 241453Z AUTO 31017G28KT 10SM OVC015 M12/M16 A2964 RMK AO2 PK WND 31033/1414 UPB1356E52SNE1356 SLP071 P0000 60000 T11221161 53012',
+      '2026-12-24T14:53:00+00:00', 31.68, 310, 51.84],
+    ['a variable wind, KPHT 240515Z', 'KPHT 240515Z AUTO VRB06G21KT 260V320 10SM OVC035 01/M04 A2981 RMK A01',
+      '2026-12-24T05:15:00+00:00', 11.16, null, 38.88],
+    ['a gust that is too small to print, KDVL 230656Z',
+      'KDVL 230656Z AUTO 29021G25KT 10SM OVC018 M08/M11 A2971 RMK AO2 PK WND 29028/0641 SNE50 SLP092 P0000 T10781106 FZRANO',
+      '2026-12-23T06:56:00+00:00', 38.88, 290, 46.44],
+    ['two equal copies, TIST 271953Z',
+      'TIST 271953Z 09015G22KT 10SM SCT025 28/23 A2992 TIST 271953Z 09015G22KT 10SM SCT025 28/23 A2992 RMK AO2 SLP132 T02780228 $',
+      '2026-12-27T19:53:00+00:00', 27.72, 90, 40.68],
+    ['the largest gap in the records, KFOK 242300Z', 'KFOK 242300Z 22010G37KT 3SM -RA BR OVC004 16/16 A2967 RMK AO2 P0000 T01610161',
+      '2026-12-24T23:00:00+00:00', 18.36, 220, 68.4],
+    ['a wind of 0, which is a reading (made up)', KALO_2054.replace('32018G30KT', '36000G15KT'), '2026-12-23T20:54:00+00:00', 0, 360, 27.72],
+  ])('reads %s', (_label, rawMessage, timestamp, wind, direction, gust) => {
+    expect(gustFromRawReport(entry({ rawMessage, timestamp, windSpeed: q(wind, 'V'), windDirection: dir(direction) }), rawMessage.slice(0, 4)))
+      .toEqual({ unitCode: 'wmoUnit:km_h-1', value: expect.closeTo(gust, 6) });
+  });
+
+  // Each one is the KALO report above with one change, so only the rule it names refuses it.
+  it.each<[string, () => object]>([
+    ['a gust with the flag X', () => ({ windGust: q(null, 'X') })],
+    ['a gust with the flag Q', () => ({ windGust: q(null, 'Q') })],
+    ['a gust with the flag V', () => ({ windGust: q(null, 'V') })],
+    ['a gust with no flag', () => ({ windGust: q(null) })],
+    ['no gust field', () => ({ windGust: undefined })],
+    ['a gust field that is null', () => ({ windGust: null })],
+    ['a gust field with the flag Z and no value', () => ({ windGust: { unitCode: 'wmoUnit:km_h-1', qualityControl: 'Z' } })],
+    ['a gust from NWS', () => ({ windGust: q(46.44, 'C') })],
+    ['a gust from NWS with the flag Z', () => ({ windGust: q(46.44, 'Z') })],
+    ['no wind speed value', () => ({ windSpeed: q(null, 'Z') })],
+    ['no wind speed field', () => ({ windSpeed: undefined })],
+    ['a wind speed in m/s with the same number', () => ({ windSpeed: q(33.48, 'V', 'm_s-1') })],
+    ['a wind speed with no unit', () => ({ windSpeed: { value: 33.48 } })],
+    ['a wind of 0 from NWS', () => ({ windSpeed: q(0, 'V') })],
+    ['a wind one knot higher in the text', () => ({ rawMessage: textWith('32019G30KT') })],
+    ['a wind one knot lower in the text', () => ({ rawMessage: textWith('32017G30KT') })],
+    ['a wind 0.6 km/h off', () => ({ windSpeed: q(34.08, 'V') })],
+    ['a direction 10° higher in the text', () => ({ rawMessage: textWith('33018G30KT') })],
+    ['a direction 10° lower in the text', () => ({ rawMessage: textWith('31018G30KT') })],
+    ['a variable wind in the text beside a direction', () => ({ rawMessage: textWith('VRB18G30KT') })],
+    ['a direction in the text only', () => ({ windDirection: dir(null) })],
+    ['no direction field', () => ({ windDirection: undefined })],
+    ['a variable wind in the text and no direction field', () => ({ rawMessage: textWith('VRB18G30KT'), windDirection: undefined })],
+    ['another station in the text', () => ({ rawMessage: KALO_2054.replace('KALO', 'KAMW') })],
+    ['another minute in the text', () => ({ rawMessage: KALO_2054.replace('232054Z', '232053Z') })],
+    ['two copies with other gusts', () => ({ rawMessage: `${KALO_2054} ${textWith('32018G31KT')}` })],
+    ['a wind in m/s in the text', () => ({ rawMessage: textWith('32018G30MPS') })],
+    ['a damaged wind in the text', () => ({ rawMessage: textWith('3218G30KT') })],
+    ['no gust in the text', () => ({ rawMessage: textWith('32018KT') })],
+    ['no text', () => ({ rawMessage: undefined })],
+    ['an empty text', () => ({ rawMessage: '' })],
+    ['a text that is a number', () => ({ rawMessage: 232054 })],
+    ['no time', () => ({ timestamp: undefined })],
+    ['a time that is a number', () => ({ timestamp: 1798059240000 })],
+    ['a day that the calendar lacks', () => ({ timestamp: '2026-11-31T20:54:00+00:00', rawMessage: KALO_2054.replace('232054Z', '012054Z') })],
+  ])('refuses %s', (_label, more) => {
+    expect(gustFromRawReport(entry(), 'KALO')).not.toBeNull();
+    expect(gustFromRawReport(entry(more()), 'KALO')).toBeNull();
+  });
+
+  it('refuses a damaged wind, KHUM 271750Z', () => {
+    expect(gustFromRawReport(entry({
+      rawMessage: 'KHUM 271750Z 3214G21KT 7SM CLR 14/03 A3021', timestamp: '2026-12-27T17:50:00+00:00',
+      windSpeed: q(25.92, 'V'), windDirection: dir(320),
+    }), 'KHUM')).toBeNull();
+  });
+
+  describe('with the clock of the computer in UTC', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('refuses a time with no zone', () => {
+      vi.stubEnv('TZ', 'UTC');
+      // Off UTC the hour in the text would refuse it first
+      expect(new Date('2026-12-23T20:54:00').getUTCHours()).toBe(20);
+      expect(gustFromRawReport(entry({ timestamp: '2026-12-23T20:54:00' }), 'KALO')).toBeNull();
+    });
+  });
+
+  it('refuses an entry that is no report', () => {
+    for (const body of [null, 'x', [], {}, { properties: null }]) {
+      expect(gustFromRawReport(body as unknown as ObservationResponse, 'KALO')).toBeNull();
+    }
   });
 });

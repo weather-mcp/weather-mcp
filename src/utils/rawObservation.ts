@@ -4,7 +4,11 @@
  * All or nothing: the text must be of the same station and minute, and state wind, temperature, dew
  * point and altimeter, each once, in the exact US form. An older raw report of the same list must fit.
  * A report with even one decoded core value is never read: a single empty value there can be one that
- * NWS withheld as bad, and it carries no flag that says so. Pure.
+ * NWS withheld as bad, and it carries no flag that says so.
+ *
+ * One exception, `gustFromRawReport`: a gust may be read beside a wind that NWS decoded. NWS loses gusts
+ * by time and not by value (nearly all or nearly none in the whole country for some minutes), and the lost
+ * ones agree with their neighbours as well as the kept ones do. Every other single value stays unread. Pure.
  */
 
 import type { ObservationResponse, QuantitativeValue } from '../types/noaa.js';
@@ -22,6 +26,8 @@ const MAX_TEXT_LENGTH = 2_000;
 const MAX_COPIES = 3;
 const KNOTS_TO_MPS = 0.514444;
 const PA_PER_INHG = 3386.389;
+/** Rounding differs by 0.36 km/h at most in recorded reports (17 and 24 kt); one knot is 1.8 km/h. */
+const SAME_WIND_KMH = 0.5;
 
 export interface RawReading {
   temperatureC: number;
@@ -190,6 +196,8 @@ export function withRawValues(body: ObservationResponse, read: ObservationRespon
 
 const quantity = (value: number | null, unitCode: string): QuantitativeValue => ({ value, unitCode: `wmoUnit:${unitCode}` });
 
+const kmh = (kt: number): number => Math.round(kt * KNOTS_TO_MPS * 10) / 10 * 3.6;
+
 interface ReadEntry {
   entry: ObservationResponse;
   reading: RawReading;
@@ -238,7 +246,6 @@ export function observationFromRawReport(
     return null;
   }
   const { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg } = shown.reading;
-  const kmh = (kt: number): number => Math.round(kt * KNOTS_TO_MPS * 10) / 10 * 3.6;
   const dry = temperatureC - dewpointC > RAW_MAX_DEWPOINT_SPREAD_C + FLOAT_MARGIN;
   return withRawValues(shown.entry, {
     ...shown.entry,
@@ -253,4 +260,33 @@ export function observationFromRawReport(
       barometricPressure: quantity(Math.round(altimeterInHg * PA_PER_INHG / 10) * 10, 'Pa')
     }
   });
+}
+
+/**
+ * The gust in the raw text of a report whose wind NWS decoded and whose gust it left out (`null` with the
+ * flag `Z`), or `null`. The text must read in full and state the same wind. The entry is not changed.
+ */
+export function gustFromRawReport(entry: ObservationResponse, stationId: string): QuantitativeValue | null {
+  if (!isUsableObservationMember(entry)) {
+    return null;
+  }
+  const { rawMessage, timestamp, windDirection, windGust, windSpeed } = entry.properties;
+  // An absent gust is not a dropped one, and another flag can mean that NWS rejected the value
+  if (windGust?.value !== null || windGust.qualityControl !== 'Z') {
+    return null;
+  }
+  // A missing wind is never filled in, so there is no gust beside it either. A wind of 0 is a reading.
+  if (typeof windSpeed?.value !== 'number' || windSpeed.unitCode !== 'wmoUnit:km_h-1') {
+    return null;
+  }
+  const reading = readRawReport(rawMessage, stationId, timestamp);
+  if (
+    reading === null || reading.gustKt === null ||
+    Math.abs(kmh(reading.windKt) - windSpeed.value) > SAME_WIND_KMH ||
+    // `null` on both sides is a variable wind; an absent direction does not pass
+    windDirection?.value !== reading.directionDeg
+  ) {
+    return null;
+  }
+  return quantity(kmh(reading.gustKt), 'km_h-1');
 }

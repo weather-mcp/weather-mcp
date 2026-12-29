@@ -95,7 +95,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { observationFromRawReport, withRawValues } from '../utils/rawObservation.js';
+import { gustFromRawReport, observationFromRawReport, withRawValues } from '../utils/rawObservation.js';
 import {
   isNoaaProductFailure,
   noNearbyStationError,
@@ -1399,13 +1399,23 @@ async function formatNOAACurrentConditions(
       output += ` from ${Math.round(windDir)}°`;
     }
 
+    // NWS often drops the gust of a report whose text has it. Used on this line only: nothing is computed from it.
+    const stationId = picked.station.properties.stationIdentifier;
+    const rawGust = !picked.fromRaw && isReportOfStation(props, stationId)
+      ? gustFromRawReport(picked.observation, stationId)
+      : null;
+    const gust = rawGust ?? props.windGust;
+
     // Add wind gust if available and significant
-    if (props.windGust && props.windGust.value !== null) {
-      const gustMph = props.windGust.unitCode.includes('km_h')
-        ? props.windGust.value * 0.621371
-        : props.windGust.value * 2.23694;
+    if (gust && gust.value !== null) {
+      const gustMph = gust.unitCode.includes('km_h')
+        ? gust.value * 0.621371
+        : gust.value * 2.23694;
       if (gustMph > windMph * DisplayThresholds.wind.gustSignificanceRatio) {
-        output += `, gusting to ${formatWindSpeedQV(props.windGust, prefs)}`;
+        output += `, gusting to ${formatWindSpeedQV(gust, prefs)}`;
+        if (rawGust !== null) {
+          output += ' (gust read from the raw text of the same report)';
+        }
       }
     }
     output += `\n`;
