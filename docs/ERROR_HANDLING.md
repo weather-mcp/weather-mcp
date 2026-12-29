@@ -1784,7 +1784,12 @@ station list and file has a limit too, and an oversize one drops only its own co
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
 section out, and an oversize file drops only the columns that needed it
-(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). The Environment
+(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)). For the German
+section, an oversize list or index leaves the section out, and an oversize station file only makes the server
+try the next station
+(see [German Station History Section Failures](#german-station-history-section-failures)). An oversize
+answer of GeoSphere Austria leaves the Austrian section out
+(see [Austrian Station History Section Failures](#austrian-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2154,6 +2159,56 @@ section is logged once as `Swiss station section omitted`, with the error class 
 lookup logs its own warning. An expired wait is one info line,
 `Swiss station section omitted: wait expired`. The MeteoSwiss lines carry no coordinate, station name,
 station code or URL. See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
+
+### German Station History Section Failures
+
+`get_historical_weather`'s `## Measured by DWD stations (Germany)` section is an addition to the main
+answer. A failure in it is never an error result, and the main answer is unaffected. Nothing in the answer
+says that a part is missing:
+
+- **The station list fails, or the index of the checked files when the range needs it** (timeout, outage,
+  error answer, rate limit, or an answer that is too large, cut or not usable). The whole section is left
+  out.
+- **A station file fails** in one of the same ways, or is not there (HTTP 404). The server tries the next
+  station. It tries three at most for the high and low, and three for precipitation. One file holds all
+  three values, and no file is requested twice in a call.
+- **The country lookup fails or does not give Germany, or the main answer has no elevation.** The whole
+  section is left out.
+- **The section is not ready within 12 seconds of the main answer.** The whole section is left out. The
+  country lookup and the lists start beside the main answer, but the station files wait for the elevation in
+  it. The 12 seconds are the most that the section can add to a call.
+
+The section is also absent, with no failure, when none of the tried stations has enough days. A missing
+section says nothing about the weather, or about whether a station is near. When the main answer itself
+fails, the error is the same as before, no section is shown and no station file is requested.
+
+A call sends at most eight requests to DWD, one after the other, each capped at 6 seconds. Nothing is retried
+within the call, and that includes a rate limit (HTTP 429). A failure is not cached, so the next call asks
+again, until three requests of one kind in a row have failed: then the server sends no request of that kind
+for a minute or more. A file that is not there does not count as such a failure.
+
+A failed request, or an answer that is not usable, is logged once to stderr, for example as
+`German daily station list request failed` or `German daily station file (recent) request failed`, with the
+status and the error code. Any other failure in the section is logged once as
+`German station history section omitted`, with the error class and code. A failed country lookup logs its own
+warning. An expired wait is one info line, `German station history section omitted: wait expired`. The DWD
+lines carry no coordinate, station name, station number, date or URL. See
+[`get_historical_weather`](TOOLS.md#4-get_historical_weather).
+
+### Austrian Station History Section Failures
+
+`get_historical_weather`'s `## Measured by GeoSphere Austria stations` section follows the same rules, with
+two requests: the station list, and the values of up to four stations together. When either fails, the whole
+section is left out.
+
+GeoSphere Austria is slow at times, so a request to it can take 30 seconds, although the section waits only
+12. An answer that comes later is cached, and the next call can show the section: wait about half a minute.
+GeoSphere Austria allows 240 requests an hour for one address, and the measured section of
+`get_current_conditions` uses the same allowance. The server never sends a request to it twice.
+
+The log lines are `Austrian daily station list request failed`, `Austrian daily station values request
+failed`, `Austrian station history section omitted` and
+`Austrian station history section omitted: wait expired`, with the same content as the German ones.
 
 ### English Rain Section Failures
 

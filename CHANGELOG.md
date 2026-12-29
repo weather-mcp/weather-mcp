@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured daily values for past dates in Germany and Austria, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Deutscher Wetterdienst (DWD) or GeoSphere Austria, as it already does in Sweden and Switzerland. The model values above the section are unchanged.
+  - **What it shows.** One row for each day for ranges up to 31 days, and the totals for any range, with the station's name, distance and elevation. The high and low come from one station, and precipitation from its own nearest one.
+  - **Which stations.** Only one within 25 km of the place, within 200 m of its elevation, and with a value on at least 80 % of the days.
+  - **Hours.** The days are not local calendar days. The section names the hours that they cover. German stations changed them at different times, Berlin-Tempelhof on 1 April 2001 for example, and a range across the change names both.
+  - **`trace` and `no value`.** `trace` means that there was precipitation, but too little to measure. `no value` is a day with no usable value. Neither is shown as a dry day.
+  - **Values that can still change.** The section says when a value has not passed the service's full check.
+  - **When there is none.** With no suitable station, for example in some mountain villages, or when a service is slow or down, the section is left out with no message.
+
+### Changed
+
+- **`check_service_status`** names the station history of DWD and GeoSphere Austria in its list of services that it does not check.
+
 ## [1.137.0] - 2026-12-28
 
 ### Added

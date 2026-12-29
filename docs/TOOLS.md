@@ -1569,7 +1569,7 @@ example, Bern from 12 to 17 December 2026, asked for early on 17 December (UTC),
   the stations itself, and asks for their files by station code. A point outside a box drawn around
   Switzerland makes no request, and neither does a place whose known country is not Switzerland. For raw
   coordinates, the server looks the country up with Nominatim, and only when a station is within 25 km.
-  Konstanz in Germany and Vaduz in Liechtenstein get no section, although a station is in range.
+  Konstanz in Germany and Vaduz in Liechtenstein get no Swiss section, although a station is in range.
 - **Caching.** The two lists and the files of earlier years are kept for 24 hours, and the file of this
   year for 1 hour. In December 2026 the section added about 1 to 3 seconds to a first answer, and almost
   nothing once the files were kept.
@@ -1581,6 +1581,138 @@ example, Bern from 12 to 17 December 2026, asked for early on 17 December (UTC),
 - **Licence.** The data is from MeteoSwiss under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
   credit. MeteoSwiss does not endorse this server.
+
+**Measured station history (automatic, Germany):** For a place in Germany, the response ends with daily
+values measured at stations of the Deutscher Wetterdienst (DWD), the German weather service. The figures
+above the section come from a model for a grid cell. The section needs no parameter and no key. For
+example, the centre of Berlin on 21 and 22 December 2025, in metric units:
+
+```
+## Measured by DWD stations (Germany)
+
+*High, low and precipitation: Berlin-Tempelhof, 5.8 km from the point, elevation 48m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2025-12-21 | 7°C | 4°C | 0.5 mm |
+| 2025-12-22 | 5°C | 1°C | trace |
+
+**Totals:** precipitation 0.5 mm · warmest high 7°C (Dec 21) · coldest low 1°C (Dec 22)
+
+*High and low cover 00:00 to 24:00 UTC of the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
+
+*trace: the station noted precipitation, but its amount is 0.0 mm.*
+
+*Values from Dec 21 on come from DWD's recent file. Its quality check is not completed, so they can still change.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Deutscher Wetterdienst (DWD), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. The section
+  covers the whole range, even when `limit` cuts the hourly rows.
+- **Stations.** The high and the low always come from one station. Precipitation comes from its own
+  nearest station, so the section can name two. Some stations on DWD's list measure only wind, or have no
+  file for the dates. For each of the two, the server tries the nearest three stations that pass the limits
+  below, and uses the first with a value on at least 80 % of the days that are due.
+- **Distance and height.** A station must be within 25 km of the point, and its elevation must be within
+  200 m of the point's. The point's elevation is the one that the answer shows near the top. A mountain
+  village can therefore have no section, when every station near it is much higher or lower.
+- **Hours.** The days are not local calendar days. Stations changed their hours at different times:
+  Berlin-Tempelhof on 1 April 2001, while Berlin-Zehlendorf kept the old ones until it closed in 2006. The
+  section reads the hours of the station and the dates from DWD's own file. For older days it says `High and low cover 21:30 on the day before to 21:30 on the date, Central European Time (local
+  mean time until 1986).` When a range holds both, each has its own line with the date of the change. When
+  the file gives the hours in a form that the server does not know, the section says so.
+- **`trace`.** The station noted rain, snow or other precipitation, but its amount is 0.0 mm. A day with no
+  precipitation reads `0.0 mm`. A trace adds nothing to the total.
+- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not in the
+  totals, which then say `over N of M days`.
+- **Checked and recent values.** DWD publishes two files for a station: one with checked values, which ends
+  with a past year, and one with about the last 500 days, whose check is not complete. The checked value is
+  used when both have the day. For the others the section says from which day on they are recent.
+- **The weeks before the yearly rewrite.** DWD writes the checked files again once a year (in June in
+  2026). In the weeks before that, some days of the January before may be in neither file. They read
+  `no value`, or the section is left out when too many days are missing.
+- **Recent days.** The section runs through yesterday (UTC). Yesterday's values can read `no value` until
+  the afternoon (UTC).
+- **Where a station stood.** The distance and the elevation are for the station's place on the last day with
+  a value, from DWD's own history of its places. When the station moved 500 m or more during the range, the
+  section says `Moved during this range: <name>. The distance is for its last place.`
+- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
+  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
+- **Totals.** The warmest high and the coldest low are those of your range at that station, and nothing
+  more. The degree-day line near the top still uses the model's values.
+- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small to
+  print in inches reads `<0.01 in`.
+- **What is sent.** DWD receives no coordinate. The server downloads the national station list, for an older
+  range also the list of the checked files, picks the stations itself, and asks for their files by station
+  number. A point outside a box drawn around Germany makes no request, and neither does a place whose country
+  is not Germany. For raw coordinates in the box, the server looks the country up with Nominatim first.
+- **Caching.** The two lists are kept for 12 hours, or for 10 minutes when entries are missing from them. A
+  file with recent values is kept for 1 hour and one with checked values for 24 hours.
+- **When it is absent.** The section is left out with no message when no station qualifies, when the range
+  has no day before today (UTC), when DWD or the country lookup fails, or when the section is not ready
+  within 12 seconds of the main answer. There is no retry. **Its absence says nothing about the weather, or
+  about whether a station is near.** See
+  [Error handling](ERROR_HANDLING.md#german-station-history-section-failures).
+- **Licence.** The data is from DWD under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
+
+**Measured station history (automatic, Austria):** For a place in Austria, the response ends with daily
+values measured at stations of GeoSphere Austria, the Austrian weather service. The section needs no
+parameter and no key. For example, the station Hohe Warte in Vienna from 1 to 10 January 2025, in metric
+units:
+
+```
+## Measured by GeoSphere Austria stations
+
+*High, low and precipitation: Wien Hohe Warte, 0.0 km from the point, elevation 198m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2025-01-01 | -2°C | -4°C | trace |
+| 2025-01-02 | 0°C | -4°C | 3.3 mm |
+| 2025-01-03 | 4°C | -1°C | 0.1 mm |
+| 2025-01-04 | 3°C | -1°C | 0.0 mm |
+| 2025-01-05 | 1°C | -3°C | 3.7 mm |
+| 2025-01-06 | 3°C | 0°C | 0.0 mm |
+| 2025-01-07 | 6°C | -1°C | 0.1 mm |
+| 2025-01-08 | 10°C | 1°C | trace |
+| 2025-01-09 | 8°C | 4°C | 0.2 mm |
+| 2025-01-10 | 9°C | 2°C | trace |
+
+**Totals:** precipitation 7.4 mm · warmest high 10°C (Jan 8) · coldest low -4°C (Jan 2)
+
+*High and low cover 18:00 UTC on the day before to 18:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
+
+*trace: less than 0.1 mm.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server asks for the values of the nearest four stations that pass both limits, in one
+  request. For the high and low, and for precipitation, it takes the nearest one with a value on at least
+  80 % of the days that are due. GeoSphere Austria also publishes joined series of several stations. They are
+  not used, because they give one place for all their years.
+- **Hours.** The high and the low cover the 24 hours to 18:00 UTC on the date. Precipitation covers the 24
+  hours from 06:00 UTC. For a range that starts before 2003 the section says that earlier values may cover
+  other hours.
+- **`trace`.** Less than 0.1 mm fell.
+- **Values that are not checked yet.** When the section shows a value that no person has checked, it says so.
+- **Recent days.** Yesterday's values can read `no value` until about midday UTC.
+- **What is sent.** GeoSphere Austria receives station numbers and the dates, and no coordinate. For raw
+  coordinates in a box drawn around Austria, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when entries are missing from it.
+  Values of the last six months are kept for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. GeoSphere Austria is slow at times: an answer that comes after the
+  12 seconds is kept, so a second call half a minute later can show the section. See
+  [Error handling](ERROR_HANDLING.md#austrian-station-history-section-failures).
 
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment

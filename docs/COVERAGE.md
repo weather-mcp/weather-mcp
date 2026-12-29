@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden and Switzerland, measured SMHI or MeteoSwiss daily values below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany and Austria, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
@@ -210,7 +210,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, and the measured daily values of SMHI in Sweden and MeteoSwiss in Switzerland, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany and GeoSphere Austria in Austria, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -231,6 +231,28 @@ The days are not local calendar days: the high and low cover the 24 hours of the
 **From 1 January until MeteoSwiss rewrites its history files (18 February in 2026), it publishes no daily values for the year before, so a range in that year has no section.** `no value` is a day with no usable value, not zero.
 
 The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station qualifies, when MeteoSwiss is slow or cannot be reached, or when the server cannot confirm that the place is in Switzerland, so its absence says nothing about the weather.
+
+### Measured values in Germany
+
+The measured German values on historical weather also come from **stations, not the requested point**. A station of the Deutscher Wetterdienst (DWD) is used only within 25 km of the point and within 200 m of its elevation, so a mountain village can have no section. The high and low come from one station, and precipitation from its own nearest one. The server tries three stations for each, because some on DWD's list measure only wind or have no file for the dates.
+
+The days are not local calendar days. Today the high and low cover the 24 hours of the date in UTC, and precipitation covers the 24 hours from 06:00 UTC. In earlier years the days ended at other hours (at Berlin-Tempelhof until 31 March 2001); the section names the hours that DWD's file gives for the station and the dates.
+
+`trace` means that the station noted precipitation with an amount of 0.0 mm. `no value` is a day with no usable value, not zero. The section says from which day on the values come from DWD's recent file, whose check is not completed.
+
+**In the weeks before DWD rewrites its checked files (in June in 2026), some days of the January before may be in neither of its files.** They read `no value`, or the range has no section.
+
+The section comes after all the hourly blocks, covers the whole range whatever `limit` is, and has daily rows for ranges up to 31 days. It is left out silently when no station qualifies, when DWD is slow or cannot be reached, or when the server cannot confirm that the place is in Germany, so its absence says nothing about the weather.
+
+### Measured values in Austria
+
+The measured Austrian values on historical weather come from **stations of GeoSphere Austria, not the requested point**, with the same limits of 25 km and 200 m. A summit has a section only when a station stands near its height, as on the Sonnblick.
+
+The days are not local calendar days: the high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24 hours from 06:00 UTC. Values before 2003 may cover other hours, and the section says so.
+
+`trace` means less than 0.1 mm. `no value` is a day with no usable value, not zero. The section says when a shown value has not been checked by a person yet.
+
+It is left out silently in the same cases as the German one. GeoSphere Austria is slow at times; a second call about half a minute later can then show the section.
 
 ### Measured rain in England
 
