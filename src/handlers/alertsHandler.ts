@@ -195,7 +195,7 @@ import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { capMessageSignature } from '../utils/capActiveFilter.js';
-import { warningIds, withAlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
+import { warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -2623,6 +2623,15 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
   return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
 }
 
+/** What an answer from a national feed notes of `list`. */
+const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
+  shown: warningIds(list, ({ identifier }) => identifier),
+  contents: contentsOf(
+    list, capMessageSignature,
+    ({ polygons, polygonUnavailable, senderName, web, issued }) => [polygons, polygonUnavailable, senderName, web, issued]
+  )
+});
+
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
  * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
@@ -2704,7 +2713,7 @@ async function handleNationalCapAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
-  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[] }
+  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[]; inPlaceOf?: AlertNote }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -2730,8 +2739,19 @@ async function handleNationalCapAlerts(
     indexTrimmed,
     documentOutcomes,
     unreadLanguages = [],
-    earlierRead = []
+    earlierRead: earlierEditions = []
   } = national;
+  // One that is over is printed only where the answer that this one would replace prints it. Without it that answer would
+  // stay (`printsAllOf`), and a warning in force that was added here would be lost
+  const isPrintedNow = (warning: NationalCapWarning): boolean =>
+    notedWarnings([warning]).contents?.some(({ text }) => beside?.inPlaceOf?.listed?.some(entry => entry.text === text)) ?? false;
+  const earlierRead = earlierEditions
+    .map(entry => {
+      const over = (entry.over ?? []).filter(({ warning }) => isPrintedNow(warning));
+      const overAt = (index: number): NationalCapWarning[] => over.flatMap(({ at, warning }) => (at === index ? warning : []));
+      return { ...entry, warnings: [...entry.warnings.flatMap((warning, index) => [...overAt(index), warning]), ...overAt(entry.warnings.length)] };
+    })
+    .filter(entry => entry.warnings.length > 0);
   // 0 but for the second answer of a summary; every display limit below grows by it
   const moreShown = beside?.moreShown ?? 0;
   // One warning can have any number of areas, so no sum would keep each name that the first answer has: the second names all
@@ -3239,7 +3259,7 @@ async function handleNationalCapAlerts(
 
   // What an edition that failed now gave to an earlier read of the same call. Each edition has a display limit of its
   // own, so it takes no place from a new warning, and nothing here is joined with one as its translation.
-  for (const { language, warnings: earlier } of earlierRead) {
+  for (const { language, warnings: earlier, added = moreShown } of earlierRead) {
     output += `**Read shortly before, from the ${language} edition** — *it could not be read again, so these can have been withdrawn since; `;
     output += `matched at country level, so they may not affect your exact location:*\n\n`;
     const sorted = [...earlier].sort(compareBySeverityThenExpiry);
@@ -3247,7 +3267,7 @@ async function handleNationalCapAlerts(
       output += `${renderNationalCapCounts('Read shortly before', sorted)}\n`;
       continue;
     }
-    const { shown, remainder } = splitAtLimits(sorted, detail, undefined, moreShown);
+    const { shown, remainder } = splitAtLimits(sorted, detail, undefined, Math.min(added, moreShown));
     printedEarlier.push(...shown);
     for (const warning of shown) {
       output += renderNationalCapWarning(warning, detail, true, {
@@ -3285,22 +3305,16 @@ async function handleNationalCapAlerts(
   // One part for each language edition, so that a warning of one that was not read again is not taken as over.
   // By the feed it was read from: a document that states another language came with that feed, and is gone with it
   const editions = hasEditions ? languages : [undefined];
-  const noted = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
-    shown: warningIds(list, ({ identifier }) => identifier),
-    contents: contentsOf(
-      list, capMessageSignature,
-      ({ polygons, polygonUnavailable, senderName, web, issued }) => [polygons, polygonUnavailable, senderName, web, issued]
-    )
-  });
   // Such an edition is still unread, but with what the answer shows of it. Nothing marks a warning as earlier in
   // `alsoShown`: the answer that had it new would then hold one that this answer lacks, and win. The view that sets the
   // times of the tries (`asStated`) stays empty, so they are the same as without the earlier warnings (G406).
   const notedEarlier = (name: string): Partial<AlertPart> | undefined => {
-    const earlier = earlierRead.find(({ language }) => language === name);
-    return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] }, isEarlier: true };
+    const earlier = earlierEditions.find(({ language }) => language === name);
+    // One that is over is held here though it may not be printed, as one over the display limit is
+    return earlier && { ...notedWarnings([...earlier.warnings, ...(earlier.over ?? []).map(({ warning }) => warning)]), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
   const listedOf = (list: readonly NationalCapWarning[]): ListedWarning[] =>
-    (noted(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
+    (notedWarnings(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
   // An entry of the naming block stands for each message with its text, and prints the areas of all. Which of them is
   // the first one can change when a message is added, so each is noted, with what the entry prints.
   const messagesOf = (printed: NationalCapWarning): NationalCapWarning[] =>
@@ -3312,10 +3326,10 @@ async function handleNationalCapAlerts(
   // Every group but the warnings elsewhere. Each of these takes the ✅ away.
   const forPlace = [...matched, ...countryLevel, ...near, ...namingMessages, ...(showUndrawn ? undrawn : [])];
   const complete = national.withKept;
-  const withKept = complete && (async (): Promise<HandlerResult | undefined> => {
+  const withKept = complete && (async (inPlaceOf?: AlertNote): Promise<HandlerResult | undefined> => {
     const completed = complete();
     return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
-      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP), leads: naming
+      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP), leads: naming, inPlaceOf
     });
   });
   return withAlertNote(
@@ -3328,9 +3342,9 @@ async function handleNationalCapAlerts(
           language !== undefined && unreadLanguages.includes(language)
             ? { ...unreadPart(`${countryCode} ${language}`), ...notedEarlier(language) }
             : readPart(`${countryCode} ${language ?? ''}`, {
-                ...noted(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language)),
+                ...notedWarnings(warnings.filter(({ sourceEdition }) => language === undefined || sourceEdition === language)),
                 ...(language !== undefined && {
-                  asStated: noted(warnings.filter(({ editionLanguage }) => editionLanguage === language))
+                  asStated: notedWarnings(warnings.filter(({ editionLanguage }) => editionLanguage === language))
                 }),
                 missing: index === 0 ? notReached : 0,
                 refused: index === 0 ? refused : 0,
@@ -3354,7 +3368,7 @@ async function handleNationalCapAlerts(
       forPlace: listedOf([
         ...forPlace,
         ...forPlace.flatMap(warning => translationsOf.get(warning) ?? []),
-        ...earlierRead.flatMap(({ warnings: earlier }) => earlier)
+        ...earlierEditions.flatMap(({ warnings: earlier }) => earlier)
       ]),
       ...(withKept && { withKept }),
       ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})

@@ -381,7 +381,7 @@ async function askAlertsAgainAfter(
   const chosen = hasEarlier && printsAllOf(choice.shown, plainChoice.shown, Date.now()) ? choice.shown : plainShown;
   const newest = tries.filter(tried => 'result' in tried).at(-1);
   // Made now, not when that try ended: a kept warning can have ended since, or a later try read what ended it
-  const completed = await newest?.note?.withKept?.();
+  const completed = await newest?.note?.withKept?.('result' in chosen ? chosen.note : undefined);
   if (newest && completed && 'result' in chosen) {
     const candidate = { note: alertNoteOf(completed), lookupFailed: newest.lookupFailed };
     const nowMs = Date.now();

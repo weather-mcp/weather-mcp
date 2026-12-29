@@ -198,6 +198,7 @@ import axios, { AxiosInstance } from 'axios';
 import type {
   CapIndexEntry,
   NationalCapFeed,
+  EarlierEditionRead,
   NationalCapResult,
   NationalCapWarning,
   NormalizedCapIndexEntry
@@ -1843,7 +1844,8 @@ export class NationalCapService {
    * The second read of `withKeptDocuments` for a feed with several languages. Each edition is filled by itself. One that
    * failed now is filled in its last list, so that `earlierRead` is made from the filled list. One that cannot be filled,
    * or whose filled view would be refused, keeps what it read, without what is over at this instant, and adds nothing to
-   * the count. No list of an earlier try gets past `withoutEnded`.
+   * the count. No list of an earlier try gets past `withoutEnded`: what `earlierRead` has without the completion and
+   * lacks with it is in `over`, apart from the warnings in force.
    */
   private fillEditions(
     editions: FeedEdition[],
@@ -1853,6 +1855,7 @@ export class NationalCapService {
     readAt: Date
   ): CompletedRead | undefined {
     const filledLists: EarlierLists = new Map(earlierLists);
+    const addedTo = new Map<string, number>();
     let keptCount = 0;
     const filledOutcomes = outcomes.map((outcome, index): PromiseSettledResult<EditionRead> => {
       const { key, feed } = editions[index];
@@ -1872,6 +1875,7 @@ export class NationalCapService {
         return { status: 'fulfilled', value: { list: standing, result: viewAt(standing, now, feed) } };
       }
       keptCount += filled.count;
+      addedTo.set(editions[index].languageName, filled.count);
       filledLists.set(key, filled.read.list);
       return outcome.status === 'fulfilled' ? { status: 'fulfilled', value: filled.read } : outcome;
     });
@@ -1879,7 +1883,21 @@ export class NationalCapService {
       return undefined;
     }
     const joined = this.joinEditions(editions, filledOutcomes);
-    return { read: this.withEarlierRead(joined, editions, filledOutcomes, filledLists), count: keptCount };
+    const asRead = this.earlierWarnings(editions, outcomes, new Map(earlierLists));
+    const completed = this.earlierWarnings(editions, filledOutcomes, filledLists);
+    const earlierRead = asRead.concat(completed.filter(({ language }) => !asRead.some(entry => entry.language === language)))
+      .map(({ language }): EarlierEditionRead => {
+        const warnings = completed.find(entry => entry.language === language)?.warnings ?? [];
+        const before = asRead.find(entry => entry.language === language)?.warnings ?? [];
+        let at = 0;
+        const over = before.flatMap(warning => {
+          const index = warnings.findIndex(standing => isSameMessage(standing, warning));
+          at = index < 0 ? at : index + 1;
+          return index < 0 ? [{ at, warning }] : [];
+        });
+        return { language, warnings, added: addedTo.get(language) ?? 0, ...(over.length > 0 && { over }) };
+      });
+    return { read: earlierRead.length > 0 ? { ...joined, earlierRead } : joined, count: keptCount };
   }
 
   /**
@@ -2891,6 +2909,10 @@ export function keepRefusedRead(error: unknown, documents: KeptDocuments): void 
     refusals.get(error)?.(documents);
   }
 }
+
+/** Whether two records are copies of one message. */
+const isSameMessage = (one: NationalCapWarning, other: NationalCapWarning): boolean =>
+  one.identifier === other.identifier && one.sender === other.sender && one.sent === other.sent;
 
 /** Whether a message can end another one. */
 const namesOther = ({ msgType, references, referenceIdentities }: NationalCapWarning): boolean =>

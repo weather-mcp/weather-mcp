@@ -548,7 +548,7 @@ export interface NationalCapResult {
    * For `get_weather_summary` alone: the warnings in force that an edition of `unreadLanguages` gave to an earlier
    * read of the same call. Not in `warnings`, nor in any count. Absent when there is none.
    */
-  earlierRead?: Array<{ language: string; warnings: NationalCapWarning[] }>;
+  earlierRead?: EarlierEditionRead[];
   /**
    * For `get_weather_summary` alone (`withKeptDocuments`): gives the same read, completed with `count` documents that
    * failed now and that an earlier read of the same call had. Each call completes it again, by the clock of that moment and
@@ -556,4 +556,21 @@ export interface NationalCapResult {
    * Absent when nothing was completed.
    */
   withKept?: () => { read: NationalCapResult; count: number } | undefined;
+}
+
+/** What one language edition that failed now gave to an earlier read of the same call (`NationalCapResult.earlierRead`). */
+export interface EarlierEditionRead {
+  language: string;
+  warnings: NationalCapWarning[];
+  /**
+   * In a completed read alone: how many documents were added to this edition. Its display limit grows by no more than that,
+   * so a document that was added to another edition brings no further message of this one into view.
+   */
+  added?: number;
+  /**
+   * In a completed read alone: warnings that `earlierRead` has without the completion, and that another message ended.
+   * They are over, so they are printed only where the answer that this one would replace prints them. `at` is the place of
+   * each: the index in `warnings` that it comes before. The display limit cuts equal warnings by their order.
+   */
+  over?: Array<{ at: number; warning: NationalCapWarning }>;
 }

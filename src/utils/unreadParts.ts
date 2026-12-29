@@ -100,8 +100,9 @@ export interface AlertNote {
   /**
    * For a national feed in a summary: makes the same answer from the read that is completed with documents of earlier tries
    * (`withKeptDocuments`), as it is at that moment. `askAlertsAgainAfter` alone calls it, after the choice, so it moves no try.
+   * `inPlaceOf` is the note of the chosen answer: what that one prints of a failed edition is printed here too, also when it is over.
    */
-  withKept?: () => Promise<{ content: Array<{ type: string; text: string }> } | undefined>;
+  withKept?: (inPlaceOf?: AlertNote) => Promise<{ content: Array<{ type: string; text: string }> } | undefined>;
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
