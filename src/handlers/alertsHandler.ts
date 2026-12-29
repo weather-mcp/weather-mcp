@@ -125,7 +125,8 @@ import {
   isRationed
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
-import type { NationalCapResult, NationalCapWarning } from '../types/cap.js';
+import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning } from '../types/cap.js';
+import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
@@ -199,7 +200,7 @@ import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { capMessageSignature } from '../utils/capActiveFilter.js';
-import { warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
+import { alertNoteOf, warningIds, withAlertNote, type AlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
@@ -2638,6 +2639,9 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
   return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
 }
 
+/** The warnings of a list in another order. The blocks are sorted by severity and end after it, so it decides between equal ones. */
+type WarningOrder = (warnings: readonly NationalCapWarning[]) => NationalCapWarning[];
+
 /** What an answer from a national feed notes of `list`. */
 const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
@@ -2728,7 +2732,7 @@ async function handleNationalCapAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
-  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[]; inPlaceOf?: AlertNote }
+  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[]; inPlaceOf?: AlertNote; order?: WarningOrder }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -2746,8 +2750,8 @@ async function handleNationalCapAlerts(
   const listUndrawn = feed?.listUndrawnWarnings === true;
 
   const national = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
+  const warnings = beside?.order?.(national.warnings) ?? national.warnings;
   const {
-    warnings,
     unavailableCount,
     limitedCount = 0,
     uncertainEndCount = 0,
@@ -2764,13 +2768,20 @@ async function handleNationalCapAlerts(
     .map(entry => {
       const over = (entry.over ?? []).filter(({ warning }) => isPrintedNow(warning));
       const overAt = (index: number): NationalCapWarning[] => over.flatMap(({ at, warning }) => (at === index ? warning : []));
-      return { ...entry, warnings: [...entry.warnings.flatMap((warning, index) => [...overAt(index), warning]), ...overAt(entry.warnings.length)] };
+      const merged = [...entry.warnings.flatMap((warning, index) => [...overAt(index), warning]), ...overAt(entry.warnings.length)];
+      return { ...entry, warnings: beside?.order?.(merged) ?? merged };
     })
     .filter(entry => entry.warnings.length > 0);
   // 0 but for the second answer of a summary; every display limit below grows by it
   const moreShown = beside?.moreShown ?? 0;
   // One warning can have any number of areas, so no sum would keep each name that the first answer has: the second names all
   const areaNamesCap = moreShown > 0 ? Infinity : AREA_NAMES_CAP;
+  const areasNamed: Array<{ area: string; warnings: NationalCapWarning[] }> = [];
+  const nameAreas = (of: readonly NationalCapWarning[]): string => {
+    const printed = [...areasOf(of)].slice(0, areaNamesCap);
+    areasNamed.push(...printed.map(([area, { warnings: having }]) => ({ area, warnings: having })));
+    return areaNames(of, areaNamesCap);
+  };
   const displayCap = (detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP) + moreShown;
 
   // The language editions of this feed in display order; empty for a feed read in one language.
@@ -3145,7 +3156,7 @@ async function handleNationalCapAlerts(
       }
       if (feed?.nameAreasNotShown === true) {
         // Nothing but counts is shown here, so every warning is named by its area.
-        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel], areaNamesCap)}\n`;
+        output += `\n**Areas named:** ${nameAreas([...matched, ...countryLevel])}\n`;
       }
       output += `\n${COUNTS_ONLY_LINE}`;
       if (listsUndrawn) {
@@ -3242,7 +3253,7 @@ async function handleNationalCapAlerts(
         output += remainderNote(remainder, 'warning', detail, capSeverityRank);
         if (feed?.nameAreasNotShown === true) {
           const many = remainder.length > 1;
-          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder, areaNamesCap)}. `;
+          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${nameAreas(remainder)}. `;
           output += `The area can differ from the place in a warning's headline.*\n\n`;
         }
       }
@@ -3341,11 +3352,74 @@ async function handleNationalCapAlerts(
   // Every group but the warnings elsewhere. Each of these takes the ✅ away.
   const forPlace = [...matched, ...countryLevel, ...near, ...namingMessages, ...(showUndrawn ? undrawn : [])];
   const complete = national.withKept;
-  const withKept = complete && (async (inPlaceOf?: AlertNote): Promise<HandlerResult | undefined> => {
-    const completed = complete();
+  const isInForce = ({ warning }: KeptDocument): boolean => filterActiveCapWarnings([warning], new Date()).length > 0;
+  const completedWith = async (
+    inPlaceOf?: AlertNote,
+    only?: KeptSelection,
+    order?: WarningOrder
+  ): Promise<HandlerResult | undefined> => {
+    const completed = complete?.(only);
+    // In the reduced answer a document that is over needs no room. With room to spare, one that is only counted would be printed
+    const count = completed && (only ? (completed.added ?? []).filter(isInForce).length : completed.count);
     return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
-      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP), leads: naming, inPlaceOf
+      national: completed.read, google: beside?.google, moreShown: Math.min(count ?? 0, FULL_DISPLAY_CAP), leads: naming, inPlaceOf, order
     });
+  };
+  const withKept = complete && ((inPlaceOf?: AlertNote) => completedWith(inPlaceOf));
+  const withSomeKept = complete && (async (inPlaceOf: AlertNote, printsAll: (answer: HandlerResult) => boolean): Promise<HandlerResult | undefined> => {
+    const textOf = (warning: NationalCapWarning): string => notedWarnings([warning]).contents?.[0]?.text ?? '';
+    const textsShown = new Set(inPlaceOf.parts.flatMap(({ contents = [] }) => contents.map(({ text }) => text)));
+    const ended = new Set<string>();
+    const isShown = (warning: NationalCapWarning): boolean => {
+      ended.add(textOf(warning));
+      return textsShown.has(textOf(warning));
+    };
+    // One that a read ended stays as the other answer has it: not printed where that one counts it, and no entry where it is a line
+    const printsMoreOfEnded = (answer: HandlerResult): boolean => (alertNoteOf(answer)?.listed ?? []).some(({ text, isLine }) =>
+      ended.has(text) && !inPlaceOf.listed?.some(other => other.text === text && (isLine || !other.isLine)));
+    // Nor is its area named for the first time: this answer names all areas, and the other one only the first of them
+    const namesMoreOfEnded = (answer: HandlerResult): boolean => (alertNoteOf(answer)?.areasNamed ?? []).some(({ area, texts }) =>
+      texts.every(text => ended.has(text) && !inPlaceOf.listed?.some(other => other.text === text && !other.isLine)) &&
+      !inPlaceOf.areasNamed?.some(other => other.area === area));
+    const kept = complete()?.added ?? [];
+    const shownIds = kept.filter(({ warning }) => textsShown.has(textOf(warning))).map(({ id }) => id);
+    // Among equal ones the order of the index would decide which are over a display limit: what the other answer prints
+    // goes first, then what is added, then the rest, and last what a read ended, which would refuse the whole answer
+    const textsPrinted = new Set(inPlaceOf.listed?.map(({ text }) => text));
+    // An identifier alone does not name a record: two editions, and two warnings of one batch, can share it. The signature
+    // has all that a reader sees of the text, the instruction too
+    const keyOf = (warning: NationalCapWarning): string =>
+      JSON.stringify([warning.sourceEdition, warning.identifier, warning.sender, warning.sent, capMessageSignature(warning)]);
+    // Last the whole record, with its areas and outlines. When that is equal too, no reader can tell the two apart
+    const byKey = (a: { warning: NationalCapWarning; key: string }, b: typeof a): number => {
+      const [one, other] = a.key === b.key ? [JSON.stringify(a.warning), JSON.stringify(b.warning)] : [a.key, b.key];
+      return one === other ? 0 : one < other ? -1 : 1;
+    };
+    const printed = new Set([...warnings, ...earlierRead.flatMap(entry => entry.warnings), ...kept.map(({ warning }) => warning)]
+      .filter(warning => textsPrinted.has(textOf(warning))).map(keyOf));
+    const addable = new Set(kept.filter(({ id }) => !shownIds.includes(id)).map(({ warning }) => keyOf(warning)));
+    const order: WarningOrder = list => list
+      .map(warning => ({ warning, key: keyOf(warning) }))
+      .map(one => ({ ...one, rank: printed.has(one.key) ? 0 : addable.has(one.key) ? 1 : ended.has(textOf(one.warning)) ? 3 : 2 }))
+      .sort((a, b) => a.rank - b.rank || (a.rank === 0 ? 0 : byKey(a, b)))
+      .map(({ warning }) => warning);
+    const answerWith = (documents: readonly KeptDocument[]): Promise<HandlerResult | undefined> =>
+      completedWith(inPlaceOf, { ids: new Set([...shownIds, ...documents.map(({ id }) => id)]), isShown }, order);
+    // Each one alone beside those that the other answer shows, so that the order of the documents decides nothing
+    const harmless: KeptDocument[] = [];
+    for (const document of kept) {
+      const one = shownIds.includes(document.id) ? undefined : await answerWith([document]);
+      if (one && printsAll(one)) {
+        harmless.push(document);
+      }
+    }
+    // Together no more than the limits grow by, or they would push out what the other answer shows. The rest stays not read
+    // One that is over takes no room, but it was read, and it counts for the others as in every answer
+    const added = harmless
+      .sort((a, b) => Number(isInForce(b)) - Number(isInForce(a)) || compareBySeverityThenExpiry(a.warning, b.warning) || (a.id < b.id ? -1 : 1))
+      .filter((document, index) => index < FULL_DISPLAY_CAP || !isInForce(document));
+    const some = added.some(isInForce) ? await answerWith(added) : undefined;
+    return some && !printsMoreOfEnded(some) && !namesMoreOfEnded(some) ? some : undefined;
   });
   return withAlertNote(
     prependLocationLine({
@@ -3385,7 +3459,11 @@ async function handleNationalCapAlerts(
         ...forPlace.flatMap(warning => translationsOf.get(warning) ?? []),
         ...earlierEditions.flatMap(({ warnings: earlier }) => earlier)
       ]),
+      ...(areasNamed.length > 0 && {
+        areasNamed: areasNamed.map(({ area, warnings: having }) => ({ area, texts: listedOf(having).map(({ text }) => text) }))
+      }),
       ...(withKept && { withKept }),
+      ...(withSomeKept && { withSomeKept }),
       ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
     }
   );
@@ -3818,28 +3896,30 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
     .join(' | ')}\n`;
 }
 
+/** The areas of `warnings` by their spelling with case ignored: the first spelling, and the warnings that have the area. */
+function areasOf(warnings: readonly NationalCapWarning[]): Map<string, { name: string; warnings: NationalCapWarning[] }> {
+  const areas = new Map<string, { name: string; warnings: NationalCapWarning[] }>();
+  for (const warning of warnings) {
+    for (const name of singleLineList(warning.areaDesc)) {
+      const known = areas.get(name.toLowerCase());
+      if (known) {
+        known.warnings.push(warning);
+      } else {
+        areas.set(name.toLowerCase(), { name, warnings: [warning] });
+      }
+    }
+  }
+  return areas;
+}
+
 /**
  * The areas of `warnings` as published, for a line of names: each spelling once (case ignored, the first one
  * kept), in the order of the list, `limit` at most (`AREA_NAMES_CAP`) and then `N more`, and last the number of warnings
  * that name no area.
  */
 function areaNames(warnings: readonly NationalCapWarning[], limit: number): string {
-  const seen = new Set<string>();
-  const names: string[] = [];
-  let withoutArea = 0;
-  for (const warning of warnings) {
-    const areas = singleLineList(warning.areaDesc);
-    if (areas.length === 0) {
-      withoutArea += 1;
-    }
-    for (const area of areas) {
-      const spelling = area.toLowerCase();
-      if (!seen.has(spelling)) {
-        seen.add(spelling);
-        names.push(area);
-      }
-    }
-  }
+  const names = [...areasOf(warnings).values()].map(({ name }) => name);
+  const withoutArea = warnings.filter(warning => singleLineList(warning.areaDesc).length === 0).length;
   const parts = names.slice(0, limit);
   if (names.length > limit) {
     parts.push(`and ${names.length - limit} more`);

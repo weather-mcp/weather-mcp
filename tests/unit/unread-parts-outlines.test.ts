@@ -1,0 +1,46 @@
+/** `printsAllOf` compares what a warning also shows, such as its outline, entry by entry (src/utils/unreadParts.ts). */
+
+import { describe, expect, it, vi } from 'vitest';
+import { printsAllOf, type NotedAnswer, type WarningContent } from '../../src/utils/unreadParts.js';
+
+const answer = (...contents: Array<Partial<WarningContent>>): NotedAnswer => ({
+  lookupFailed: false,
+  note: { parts: [{ name: 'cap', missing: 0, whole: true, shown: contents.map(() => 'id'), contents: contents.map(one => ({ text: 'T', areas: ['A'], ...one })) }] }
+});
+const holds = (one: Partial<WarningContent>[], other: Partial<WarningContent>): boolean => printsAllOf(answer(...one), answer(other), 0);
+const outline = () => [[[1, 2], [3, 4], [1, 2]]];
+
+describe('what a warning also shows', () => {
+  it.each<[string, boolean, unknown, unknown]>([
+    ['the same list', true, [outline(), 'x'], [outline(), 'x']],
+    ['another outline', false, [outline(), 'x'], [[[[1, 2], [3, 5], [1, 2]]], 'x']],
+    ['one entry more', false, [outline()], [outline(), 'x']],
+    ['one entry less', false, [outline(), 'x'], [outline()]],
+    ['none and a list', false, undefined, [outline()]],
+    ['an outline and nothing', false, [outline()], [null]],
+    ['a value and the same one in a list', false, ['x'], [['x']]],
+    ['none in both', true, undefined, undefined],
+    ['an entry that is absent and one that is null, alike in JSON', true, [undefined], [null]]
+  ])('%s: %s', (_name, expected, one, other) => {
+    expect(holds([{ alsoShown: one }], { alsoShown: other })).toBe(expected);
+  });
+
+  it('no outline is written out, neither for copies that are the same nor for others', () => {
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      expect(holds([{ alsoShown: [outline(), 'x'] }], { alsoShown: [outline(), 'x'] })).toBe(true);
+      expect(holds([{ alsoShown: [outline(), 'x'] }], { alsoShown: [[[[1, 2], [3, 5], [1, 2]]], 'x'] })).toBe(false);
+      expect(holds([{ alsoShown: [outline()] }], { alsoShown: [null] })).toBe(false);
+      expect(stringify.mock.calls.filter(([value]) => Array.isArray(value) && value.some(entry => Array.isArray(entry)))).toEqual([]);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
+  it('copies that agree give their areas together, and one that differs gives none', () => {
+    const [a, b] = [{ areas: ['A'], alsoShown: [outline()] }, { areas: ['B'], alsoShown: [outline()] }];
+    const both = { areas: ['A', 'B'], alsoShown: [outline()] };
+    expect(holds([a, b], both)).toBe(true);
+    expect(holds([a, { ...b, alsoShown: ['x'] }], both)).toBe(false);
+  });
+});

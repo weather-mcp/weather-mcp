@@ -54,7 +54,7 @@ import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget
 import {
   alertNoteOf, hasMoreForPlace, lacksAddition, lacksMoreThanRefused, lacksSomething, missingOf, nextChoice, printsAllOf, withLostWarning,
   withoutAdditions, withoutEarlier,
-  type AlertNote, type AlertsChoice
+  type AlertNote, type AlertsChoice, type NotedAnswer
 } from '../utils/unreadParts.js';
 import { namesOnlyTools } from '../utils/toolMention.js';
 
@@ -303,7 +303,9 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * choice, which never sees it, by the clock of that moment and without a warning that any try showed to be over. It is
  * shown when it has a warning for this place that the chosen answer lacks and prints every live warning that the chosen
  * one prints. The kept warning has no mark: with the cache on, the same document would be shown without a request. An
- * older completed answer is not looked at, because a later list can have dropped its warning.
+ * older completed answer is not looked at, because a later list can have dropped its warning. When a kept document takes a
+ * warning of the chosen answer away (a `Cancel`, an `Update`, a warning that makes a translation line of it), a second form
+ * is made without the documents that do so (`withSomeKept`), and has to pass the same two tests.
  *
  * An avalanche bulletin of SLF or of a regional service alone (an addition, `unreadParts.ts`) is a reason to ask again
  * too when its read failed, but not a reason to let a warning go: that try is shown only when it has every warning of the
@@ -384,11 +386,17 @@ async function askAlertsAgainAfter(
   // Made now, not when that try ended: a kept warning can have ended since, or a later try read what ended it
   const completed = await newest?.note?.withKept?.('result' in chosen ? chosen.note : undefined);
   if (newest && completed && 'result' in chosen) {
-    const candidate = { note: alertNoteOf(completed), lookupFailed: newest.lookupFailed };
-    const nowMs = Date.now();
-    if (hasMoreForPlace(candidate, chosen, nowMs) && printsAllOf(candidate, chosen, nowMs, true)) {
+    const noted = (result: SectionResult): NotedAnswer => ({ note: alertNoteOf(result), lookupFailed: newest.lookupFailed });
+    const printsAll = (result: SectionResult): boolean => printsAllOf(noted(result), chosen, Date.now(), true);
+    const canReplace = (result: SectionResult): boolean => hasMoreForPlace(noted(result), chosen, Date.now()) && printsAll(result);
+    if (canReplace(completed)) {
       // No national answer has a level, so `withLostWarning` has nothing to add
       return completed;
+    }
+    // One of the kept documents takes a warning away, so only the others are added
+    const some = chosen.note && !printsAll(completed) ? await newest.note?.withSomeKept?.(chosen.note, printsAll) : undefined;
+    if (some && canReplace(some)) {
+      return some;
     }
   }
   const shown = withLostWarning(chosen, tries, Date.now());

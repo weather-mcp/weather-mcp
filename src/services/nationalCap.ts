@@ -197,8 +197,10 @@
 import axios, { AxiosInstance } from 'axios';
 import type {
   CapIndexEntry,
-  NationalCapFeed,
   EarlierEditionRead,
+  KeptDocument,
+  KeptSelection,
+  NationalCapFeed,
   NationalCapResult,
   NationalCapWarning,
   NormalizedCapIndexEntry
@@ -1828,9 +1830,9 @@ export class NationalCapService {
       const readAt = this.now();
       completions.set(result, {
         remember: documents => rememberList(countryCode, list, documents, feed.utcStampedAs),
-        complete: documents => {
-          const filled = this.filledRead(countryCode, feed, list, documents, readAt);
-          return filled && { read: filled.read.result, count: filled.count };
+        complete: (documents, only) => {
+          const filled = this.filledRead(countryCode, feed, list, documents, readAt, only);
+          return filled && { read: filled.read.result, count: filled.added.length, added: filled.added };
         }
       });
       return result;
@@ -1869,7 +1871,7 @@ export class NationalCapService {
     const readAt = this.now();
     completions.set(result, {
       remember,
-      complete: documents => this.fillEditions(editions, outcomes, listsNow, documents, readAt)
+      complete: (documents, only) => this.fillEditions(editions, outcomes, listsNow, documents, readAt, only)
     });
     return result;
   }
@@ -1890,27 +1892,29 @@ export class NationalCapService {
    * failed now is filled in its last list, so that `earlierRead` is made from the filled list. One that cannot be filled,
    * or whose filled view would be refused, keeps what it read, without what is over at this instant, and adds nothing to
    * the count. No list of an earlier try gets past `withoutEnded`: what `earlierRead` has without the completion and
-   * lacks with it is in `over`, apart from the warnings in force.
+   * lacks with it is in `over`, apart from the warnings in force. So `only.isShown` counts for the editions read now alone.
    */
   private fillEditions(
     editions: FeedEdition[],
     outcomes: PromiseSettledResult<EditionRead>[],
     earlierLists: EarlierLists,
     documents: KeptDocuments,
-    readAt: Date
+    readAt: Date,
+    only?: KeptSelection
   ): CompletedRead | undefined {
     const filledLists: EarlierLists = new Map(earlierLists);
     const addedTo = new Map<string, number>();
-    let keptCount = 0;
+    const added: KeptDocument[] = [];
     const filledOutcomes = outcomes.map((outcome, index): PromiseSettledResult<EditionRead> => {
       const { key, feed } = editions[index];
       const list = outcome.status === 'fulfilled' ? outcome.value.list : earlierLists.get(key);
-      const filled = list && this.filledRead(key, feed, list, documents, readAt);
+      const own = only && { ...only, isShown: outcome.status === 'fulfilled' ? only.isShown : () => false };
+      const filled = list && this.filledRead(key, feed, list, documents, readAt, own);
       if (!filled) {
         // Nothing to add, but a warning of this edition can have ended since its read. Its list of an earlier try too:
         // `earlierRead` is made from it
         const now = this.now();
-        const standing = list && withoutEnded(list, readAt, documents.endings.get(key) ?? [], now);
+        const standing = list && withoutEnded(list, readAt, documents.endings.get(key) ?? [], now, own);
         if (standing) {
           filledLists.set(key, standing);
         }
@@ -1919,12 +1923,12 @@ export class NationalCapService {
         }
         return { status: 'fulfilled', value: { list: standing, result: viewAt(standing, now, feed) } };
       }
-      keptCount += filled.count;
-      addedTo.set(editions[index].languageName, filled.count);
+      added.push(...filled.added.map(({ id, warning }) => ({ id, warning: { ...warning, sourceEdition: editions[index].languageName } })));
+      addedTo.set(editions[index].languageName, filled.added.length);
       filledLists.set(key, filled.read.list);
       return outcome.status === 'fulfilled' ? { status: 'fulfilled', value: filled.read } : outcome;
     });
-    if (keptCount === 0) {
+    if (added.length === 0) {
       return undefined;
     }
     const joined = this.joinEditions(editions, filledOutcomes);
@@ -1942,11 +1946,11 @@ export class NationalCapService {
         });
         return { language, warnings, added: addedTo.get(language) ?? 0, ...(over.length > 0 && { over }) };
       });
-    return { read: earlierRead.length > 0 ? { ...joined, earlierRead } : joined, count: keptCount };
+    return { read: earlierRead.length > 0 ? { ...joined, earlierRead } : joined, count: added.length, added };
   }
 
   /**
-   * One edition with the documents that this read lacks and an earlier one had (`fillFromKept`), and how many those are.
+   * One edition with the documents that this read lacks and an earlier one had (`fillFromKept`), and which those are.
    * Undefined when there is none, or when the view would be refused (`refusesEmptyView`). `readAt` is the time of the read,
    * and the view is that of now, without what is known to be over (`withoutEnded`). No request and no log line.
    */
@@ -1955,18 +1959,19 @@ export class NationalCapService {
     feed: NationalCapFeed,
     list: CachedList,
     documents: KeptDocuments,
-    readAt: Date
-  ): { read: EditionRead; count: number } | undefined {
+    readAt: Date,
+    only?: KeptSelection
+  ): { read: EditionRead; added: readonly KeptDocument[] } | undefined {
     const now = this.now();
-    const filled = fillFromKept(editionKey, list, documents, now);
+    const filled = fillFromKept(editionKey, list, documents, now, only);
     if (!filled) {
       return undefined;
     }
-    const standing = withoutEnded(filled.list, readAt, documents.endings.get(editionKey) ?? [], now);
+    const standing = withoutEnded(filled.list, readAt, documents.endings.get(editionKey) ?? [], now, only);
     const result = viewAt(standing, now, feed);
     return refusesEmptyView(standing, result.warnings, result.unavailableCount)
       ? undefined
-      : { read: { result, list: standing }, count: filled.count };
+      : { read: { result, list: standing }, added: filled.added };
   }
 
   /**
@@ -2902,10 +2907,11 @@ export interface KeptDocuments {
 /** An empty store for one caller. */
 export const keptDocuments = (): KeptDocuments => ({ records: new Map(), endings: new Map() });
 
-/** A read that was completed, and with how many documents. */
+/** A read that was completed, and with which documents. */
 interface CompletedRead {
   read: NationalCapResult;
   count: number;
+  added: readonly KeptDocument[];
 }
 
 /**
@@ -2914,7 +2920,7 @@ interface CompletedRead {
  */
 const completions = new WeakMap<NationalCapResult, {
   remember: (documents: KeptDocuments) => void;
-  complete: (documents: KeptDocuments) => CompletedRead | undefined;
+  complete: (documents: KeptDocuments, only?: KeptSelection) => CompletedRead | undefined;
 }>();
 
 /** The list of each edition that `readView` refused, by its error. Its documents were read, so what they end is over. */
@@ -2945,7 +2951,7 @@ function noteRefused(error: unknown, remember: (documents: KeptDocuments) => voi
 export function withKeptDocuments(result: NationalCapResult, documents: KeptDocuments): NationalCapResult {
   const completion = completions.get(result);
   completion?.remember(documents);
-  return completion?.complete(documents) ? { ...result, withKept: () => completion.complete(documents) } : result;
+  return completion?.complete(documents) ? { ...result, withKept: only => completion.complete(documents, only) } : result;
 }
 
 /** The same for a call of `getWarnings` that threw `error`: a list that was refused as empty can have had a `Cancel`. */
@@ -3020,14 +3026,21 @@ const wasEnded = (warning: NationalCapWarning, endings: readonly NationalCapWarn
  * `list` for an answer that is made at `now`, later than its read, without the warnings that are known to be over:
  * - one that another message of the list ended at `readAt`. That message can be an `Update` that is over since then.
  * - one that a message of any read of this caller ended (`wasEnded`). It counts as not read, because each pair is judged
- *   alone, and a reference that is unclear in the whole list ends nothing there.
+ *   alone, and a reference that is unclear in the whole list ends nothing there. With `only`, one that the answer to be
+ *   replaced shows stays: that answer would stay in its place, and show it all the same.
  */
-function withoutEnded(list: CachedList, readAt: Date, endings: readonly NationalCapWarning[], now: Date): CachedList {
+function withoutEnded(
+  list: CachedList,
+  readAt: Date,
+  endings: readonly NationalCapWarning[],
+  now: Date,
+  only?: KeptSelection
+): CachedList {
   const active = new Set(filterActiveCapWarnings(list.warnings, readAt));
   const standing = list.warnings.filter(
     warning => active.has(warning) || filterActiveCapWarnings([warning], readAt).length === 0
   );
-  const warnings = standing.filter(warning => !wasEnded(warning, endings, now));
+  const warnings = standing.filter(warning => !wasEnded(warning, endings, now) || only?.isShown(warning));
   return { ...list, warnings, unavailableCount: list.unavailableCount + standing.length - warnings.length };
 }
 
@@ -3035,31 +3048,35 @@ function withoutEnded(list: CachedList, readAt: Date, endings: readonly National
  * Complete `list` with the kept record of each entry that has none, read under the same index identifier, date and link,
  * the test that the document cache makes. Undefined when there is no such record. A kept one takes its own place before
  * the lifecycle filter, so a `Cancel`, an `Update` or an end that has passed counts for it as for any other. One that a
- * message of any read of this caller ended is left out, and its entry still counts as not read (`wasEnded`).
+ * message of any read of this caller ended is left out, and its entry still counts as not read (`wasEnded`). So is one
+ * that is not in `only`.
  */
 function fillFromKept(
   editionKey: string,
   list: CachedList,
   documents: KeptDocuments,
-  now: Date
-): { list: CachedList; count: number } | undefined {
+  now: Date,
+  only?: KeptSelection
+): { list: CachedList; added: readonly KeptDocument[] } | undefined {
   const records = documents.records.get(editionKey);
   const endings = documents.endings.get(editionKey) ?? [];
-  let count = 0;
+  const added: KeptDocument[] = [];
   let limitedCount = list.limitedCount;
   const documentOutcomes = { ...list.documentOutcomes };
   const entries = (list.entries ?? []).map((entry): ListEntry => {
     const kept = entry.warning ? undefined : records?.get(entry.identifier);
-    if (kept?.key !== entry.key || wasEnded(kept.warning, endings, now)) {
+    const id = JSON.stringify([editionKey, entry.identifier]);
+    // The selection first: `wasEnded` is the slow test, and each kept document is asked for alone (`withSomeKept`)
+    if (kept?.key !== entry.key || only?.ids.has(id) === false || wasEnded(kept.warning, endings, now)) {
       return entry;
     }
-    count += 1;
+    added.push({ id, warning: kept.warning });
     limitedCount -= entry.isLimited ? 1 : 0;
     documentOutcomes[entry.outcome] -= 1;
     documentOutcomes.loaded += 1;
     return { ...entry, warning: kept.warning, isLimited: false, outcome: 'loaded' };
   });
-  if (count === 0) {
+  if (added.length === 0) {
     return undefined;
   }
   const assembled = new Map(
@@ -3070,11 +3087,11 @@ function fillFromKept(
       ...list,
       entries,
       warnings: assembledWarnings(assembled).map(freshCopy),
-      unavailableCount: list.unavailableCount - count,
+      unavailableCount: list.unavailableCount - added.length,
       limitedCount,
       documentOutcomes
     },
-    count
+    added
   };
 }
 

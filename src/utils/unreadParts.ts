@@ -92,6 +92,11 @@ export interface AlertNote {
    */
   listed?: readonly ListedWarning[];
   /**
+   * For a national feed that names the areas of the warnings it does not print: each area in that line, as it stands after
+   * the limit, in lower case, with the warnings that have it. Read by `withSomeKept` alone.
+   */
+  areasNamed?: ReadonlyArray<{ area: string; texts: readonly string[] }>;
+  /**
    * For a national feed: the warnings for this place, printed or only counted. Over the point, at country level, beside it,
    * naming it, in Mexico's list, their translations, and what an earlier try gave. Never those elsewhere, so an answer with
    * one of these has no ✅. Read by `hasMoreForPlace` alone.
@@ -103,6 +108,16 @@ export interface AlertNote {
    * `inPlaceOf` is the note of the chosen answer: what that one prints of a failed edition is printed here too, also when it is over.
    */
   withKept?: (inPlaceOf?: AlertNote) => Promise<{ content: Array<{ type: string; text: string }> } | undefined>;
+  /**
+   * The same without the documents that take something away, for when the answer of `withKept` lacks a warning that the
+   * chosen one prints: a `Cancel` or an `Update` of it, or a warning that makes a translation line of it. Each document is
+   * judged alone, in an answer that has it and the kept ones that the chosen answer shows. `printsAll` is that judgement.
+   * The documents left out are still counted as not loaded. Undefined when none can be added.
+   */
+  withSomeKept?: (
+    inPlaceOf: AlertNote,
+    printsAll: (answer: { content: Array<{ type: string; text: string }> }) => boolean
+  ) => Promise<{ content: Array<{ type: string; text: string }> } | undefined>;
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
@@ -260,6 +275,19 @@ export function keepsEarlier(earlier: NotedAnswer, later: NotedAnswer, nowMs?: n
 }
 
 /**
+ * Whether two values of `alsoShown` are the same as JSON. No list is written out, at any depth: a summary compares each kept
+ * warning, and an outline can have thousands of points.
+ */
+function isSameShown(one: unknown, other: unknown): boolean {
+  if (one === other) {
+    return true;
+  }
+  return Array.isArray(one) || Array.isArray(other)
+    ? Array.isArray(one) && Array.isArray(other) && one.length === other.length && one.every((entry, index) => isSameShown(entry, other[index]))
+    : JSON.stringify([one]) === JSON.stringify([other]);
+}
+
+/**
  * Whether `answer` shows every warning of `other` that has no certain end, or one after `nowMs`, in the same words
  * and with the same `alsoShown`. A source that gives no contents is compared by its identifiers. What an addition
  * shows is not asked for: a warning goes before it.
@@ -268,15 +296,18 @@ function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number)
   if (answer === other) {
     return true;
   }
-  const keyOf = (part: AlertPart, id: string, content?: WarningContent): string =>
-    JSON.stringify(content ? [content.text, content.alsoShown] : [part.name, id]);
-  // The areas of each: copies that differ in `alsoShown` do not stand for one another
-  const held = new Map<string, Set<string>>();
+  const heldIds = new Set<string>();
+  const heldByText = new Map<string, WarningContent[]>();
   for (const part of answer.note?.parts ?? []) {
     part.shown.forEach((id, index) => {
       const content = part.contents?.[index];
-      const key = keyOf(part, id, content);
-      held.set(key, new Set([...(held.get(key) ?? []), ...(content?.areas ?? [])]));
+      if (!content) {
+        heldIds.add(JSON.stringify([part.name, id]));
+      } else if (heldByText.has(content.text)) {
+        heldByText.get(content.text)?.push(content);
+      } else {
+        heldByText.set(content.text, [content]);
+      }
     });
   }
   return (withoutAdditions(other).note?.parts ?? []).every(part =>
@@ -285,8 +316,12 @@ function holdsAllInForce(answer: NotedAnswer, other: NotedAnswer, nowMs: number)
       if (hasEndedAt(nowMs, content)) {
         return true;
       }
-      const areas = held.get(keyOf(part, id, content));
-      return areas !== undefined && (content?.areas ?? []).every(area => areas.has(area));
+      if (!content) {
+        return heldIds.has(JSON.stringify([part.name, id]));
+      }
+      // Copies that differ in `alsoShown` do not stand for one another, those that agree give their areas together
+      const same = (heldByText.get(content.text) ?? []).filter(held => isSameShown(held.alsoShown, content.alsoShown));
+      return same.length > 0 && content.areas.every(area => same.some(({ areas }) => areas.includes(area)));
     })
   );
 }

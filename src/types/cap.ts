@@ -559,9 +559,26 @@ export interface NationalCapResult {
    * For `get_weather_summary` alone (`withKeptDocuments`): gives the same read, completed with `count` documents that
    * failed now and that an earlier read of the same call had. Each call completes it again, by the clock of that moment and
    * with what the summary has read until then, so it can give nothing later. That read has no `withKept` of its own.
-   * Absent when nothing was completed.
+   * Absent when nothing was completed. `added` names those documents. With `only`, not all of them are added.
    */
-  withKept?: () => { read: NationalCapResult; count: number } | undefined;
+  withKept?: (only?: KeptSelection) => { read: NationalCapResult; count: number; added?: readonly KeptDocument[] } | undefined;
+}
+
+/** A document that `NationalCapResult.withKept` added. `id` is its own among all that the call kept. */
+export interface KeptDocument {
+  id: string;
+  warning: NationalCapWarning;
+}
+
+/** Which documents to add (`NationalCapResult.withKept`), for an answer that takes the place of another one. */
+export interface KeptSelection {
+  /** The documents to add, by `KeptDocument.id`. One that a read ended is not added all the same. */
+  ids: ReadonlySet<string>;
+  /**
+   * Whether the answer to be replaced shows this warning. The newest read then keeps its own one also when a message of
+   * another read ended it. Asked for such a warning alone.
+   */
+  isShown: (warning: NationalCapWarning) => boolean;
 }
 
 /** What one language edition that failed now gave to an earlier read of the same call (`NationalCapResult.earlierRead`). */
