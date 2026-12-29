@@ -13291,6 +13291,10 @@ area. NVE deletes old versions of its service without notice.
 3. A cut list casts doubt on a region that was found too, not only on one that is absent: a higher level can be in the lost part.
 4. The first level of a region is often not the highest. Sort them.
 5. `static.avalanche.report` answers 301 to `avalanche.report`, and no client here follows a redirect.
+6. **One region can stand in two bulletins of one file with different levels** (7 of 12 regions of Lombardy on 2026-12-28). Take the more cautious one, whatever the order, and name the other.
+7. **An AINEVA file is valid from midnight to midnight, Italian time.** From about 17:00 `latest` is only tomorrow's. Today's is at `/albina_files/<date>/<date>_<id>_en_CAAMLv6.json`.
+8. **Choose the highest level for each period apart.** Two regions of one place that are equal today can differ tomorrow.
+9. The `name` of a region in AINEVA's files is an old one (Piedmont: `CN-01`, `CN-05`). Use the number, and print the outline's name. For Marche nothing proves that the numbers fit, so it is left out.
 
 **Why:** the diff review cut recorded files, and a region whose higher level was lost kept the lower one with no line about it.
 
@@ -13308,7 +13312,7 @@ area. NVE deletes old versions of its service without notice.
 
 **Rule:**
 1. A margin around each outline gives a point outside both a level where they meet at an outer corner (46.5088, 11.8320 and 46.85373, 10.46608). Decide which outline must hold the point before the margin counts.
-2. For Italy the margin counts only when an Austrian outline holds the point.
+2. The country of the point decides first. Then the outlines that hold the point count, and only when none does, all regions of that country within 0.5 km. In Italy a line says that the point is just outside. (Until v1.136.2 the margin counted in Italy only when an Austrian outline held the point.)
 3. On an edge look at every region in reach. Of two with the same highest level show the one that covers more metres and name the other.
 
 **Why:** a place in Belluno and one in Switzerland would have got a level from a service that does not cover them.

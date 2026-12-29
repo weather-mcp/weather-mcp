@@ -262,7 +262,7 @@ describe('AINEVA in the evening', () => {
     const { topLine, section } = evening(answerInItaly(LECCO_VALTELLINA, lombardy));
     expect(topLine).toBe(
       '**Avalanche danger (Lombardy), Lariane Prealps:** 3 Considerable above 2,200 m, 2 Moderate below 2,200 m, valid until 2026-12-29 00:00 local time; ' +
-      'from then 3 Considerable above 2,200 m, 1 Low below 2,200 m in Valtellina Orobie Alps. Details below.\n\n'
+      'from then (for Valtellina Orobie Alps, at the edge too) 3 Considerable above 2,200 m, 1 Low below 2,200 m. Details below.\n\n'
     );
     expect(section).toContain(
       '**Next bulletin, for Valtellina Orobie Alps (Lombardy), at the edge of which this place also is, valid from 2026-12-29 00:00 to 2026-12-30 00:00 ' +

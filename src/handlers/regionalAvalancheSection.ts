@@ -169,12 +169,12 @@ function nextLine(answer: OnRegions, distance: DistanceUnit): string {
 function nextInTopLine(next: NextRated, answer: Rated): string {
   const { levels, startMs } = next.bulletin;
   const from = startMs === answer.bulletin.endMs ? 'from then' : `from ${localTime(startMs)}`;
-  const where = isOtherRegion(next, answer) ? ` in ${next.region.name}` : '';
+  const where = isOtherRegion(next, answer) ? ` (for ${next.region.name}, at the edge too)` : '';
   const higher = next.beside
     .filter(({ isHigher }) => isHigher)
     .map(({ region, levels: others, endMs }) => ` (${region.name}, at the edge too, has ${levelsText(others, 'km')} until ${localTime(endMs)})`)
     .join('');
-  return `; ${from} ${levelsText(levels, 'km')}${where}${next.mayBeHigher ? MAY_BE_HIGHER : ''}${higher}`;
+  return `; ${from}${where} ${levelsText(levels, 'km')}${next.mayBeHigher ? MAY_BE_HIGHER : ''}${higher}`;
 }
 
 function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
