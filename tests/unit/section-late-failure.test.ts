@@ -24,6 +24,7 @@ import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildCzechGaugeSection } from '../../src/handlers/czechGaugeSection.js';
 import { buildSwedishFlowSection } from '../../src/handlers/swedishFlowSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
+import { austrianStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
 import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
@@ -112,6 +113,14 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     const sources = { fmi: source, dmi: source, geosphere: source, smhi: source, meteoswiss: source, dwd: source, arso: source, chmi: source, lvgmc: source, rmi: source, knmi: source, metno: source };
     const finish = startMeasuredNearby(sources, undefined, 59.91, 10.75, 'no');
     return (await finish?.(26)) === null ? '' : 'in hand';
+  }],
+  // Its wait starts with the elevation, after the list has been asked for, so the fake must fail a turn later.
+  ['austrian station history', 'Austrian station history section', 'GeoSphere', 1, read => {
+    const source = { getStations: () => Promise.resolve().then(read), getDays: read };
+    return startStationHistory(
+      austrianStationHistory(source), { latitude: 48.21, longitude: 16.37, countryCode: 'at' },
+      { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'at', lookupFailed: false }), prefs
+    ).finish(171);
   }],
   // The maps fail, not the county: the county line owns that warning.
   ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>

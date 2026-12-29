@@ -1,6 +1,6 @@
 /**
- * Daily station values of GeoSphere Austria (data hub, `klima-v2-1d`): the request, the two parsers and the
- * choice of stations. Pure, zero I/O. `GeosphereDailyService` fetches; `stationHistoryTable.ts` owns the
+ * Daily station values of GeoSphere Austria (data hub, `klima-v2-1d`): the request, the two parsers, the
+ * choice of stations and the section's notes. Pure, zero I/O. `GeosphereDailyService` fetches; `stationHistoryTable.ts` owns the
  * limits, the coverage and the text.
  *
  * Posture (G4, G8, G197, G206, G262, G272, G274, G281, G349, G410):
@@ -16,14 +16,22 @@
  *   for or stands twice. A station that is not in the answer has no days.
  */
 
+import type { UnitPreferences } from '../config/units.js';
 import {
   dayText,
+  formatStationHistory,
+  hasStationHistoryCoverage,
   isNearElevation,
   isoDayNumber,
+  lastDueDate,
   plausibleAmount,
   plausibleHighLow,
   stationsInReach,
-  type StationHistoryDay
+  type StationHistoryDay,
+  type StationHistoryNotes,
+  type StationHistoryProduct,
+  type StationHistoryProductName,
+  type StationHistoryShown
 } from './stationHistoryTable.js';
 import { MEASURED_ELEVATION_RANGE_M, isPlausiblePosition, valueInRange } from './measuredNearby.js';
 
@@ -281,4 +289,87 @@ export function geosphereDaysParser(request: GeosphereDailyRequest): (body: unkn
     }
     return found;
   };
+}
+
+// ---------------------------------------------------------------------------
+// The section
+// ---------------------------------------------------------------------------
+
+const HEADING = 'Measured by GeoSphere Austria stations';
+/** The year of the last change of hours that GeoSphere names. */
+const LAST_CHANGE_OF_HOURS = '2003-01-01';
+const CREDIT =
+  'Source: GeoSphere Austria, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.';
+
+function notesOf(
+  shown: StationHistoryShown,
+  startDate: string,
+  hasUnchecked: boolean
+): StationHistoryNotes {
+  const { temperatureLabel, precipDates } = shown;
+  const verb = temperatureLabel === 'High and low' ? 'cover' : 'covers';
+  const sentences = [
+    ...(temperatureLabel ? [`${temperatureLabel} ${verb} 18:00 UTC on the day before to 18:00 UTC on the date.`] : []),
+    ...(precipDates.length > 0 ? ['Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day.'] : []),
+    'These are not local calendar days.'
+  ];
+  return {
+    hours: [
+      sentences.join(' '),
+      ...(startDate < LAST_CHANGE_OF_HOURS
+        ? ['GeoSphere states these hours for its automatic stations. They replaced manual ones step by step since the 1980s, so earlier values may cover other hours.']
+        : [])
+    ],
+    later: hasUnchecked
+      ? ["Some of these values are not checked by hand yet and can still change. GeoSphere's check can take up to 6 months."]
+      : []
+  };
+}
+
+/** What the section is about: the range as asked for and as it can be answered. */
+export interface GeosphereHistoryRange {
+  startDate: string;
+  tableDates: readonly string[];
+  requestedDays: number;
+  nowMs: number;
+}
+
+/**
+ * The section, or `''`. For each product the nearest of the asked stations with values on enough due days: the high
+ * decides for temperature, and its station gives the low too.
+ */
+export function formatGeosphereHistory(
+  candidates: readonly GeosphereDailyCandidate[],
+  daysById: ReadonlyMap<string, readonly GeosphereDay[]>,
+  { startDate, tableDates, requestedDays, nowMs }: GeosphereHistoryRange,
+  prefs: UnitPreferences
+): string {
+  const lastDue = lastDueDate(nowMs, GEOSPHERE_DAILY_DUE_UTC_HOUR);
+  const nearestWith = (product: StationHistoryProductName): (Omit<StationHistoryProduct, 'days'> & { days: readonly GeosphereDay[] }) | undefined => {
+    for (const { station, distanceKm } of candidates) {
+      const days = daysById.get(station.stationId) ?? [];
+      if (!hasStationHistoryCoverage(days, product, tableDates, lastDue)) continue;
+      return { stationId: station.stationId, name: station.name, distanceKm, elevationM: station.elevationM, days };
+    }
+    return undefined;
+  };
+  const temperature = nearestWith('temperature');
+  const precip = nearestWith('precip');
+  const dates = new Set(tableDates);
+  const hasUnchecked =
+    (temperature?.days ?? []).some((day) => day.uncheckedTemperature && dates.has(day.date)) ||
+    (precip?.days ?? []).some((day) => day.uncheckedPrecip && dates.has(day.date));
+  return formatStationHistory(
+    {
+      heading: HEADING,
+      ...(temperature ? { temperature } : {}),
+      ...(precip ? { precip } : {}),
+      tableDates,
+      requestedDays,
+      notes: (shown) => notesOf(shown, startDate, hasUnchecked),
+      traceNote: 'trace: less than 0.1 mm.',
+      credit: CREDIT
+    },
+    prefs
+  );
 }

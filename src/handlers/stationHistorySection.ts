@@ -44,8 +44,15 @@
 
 import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
+import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
+import {
+  formatGeosphereHistory,
+  limitGeosphereCandidates,
+  listGeosphereCandidates,
+  type GeosphereDailyCandidate
+} from '../utils/geosphereDaily.js';
 import type { CountryLookup } from '../utils/locationResolver.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -276,6 +283,35 @@ export function startStationHistory<P>(
     },
     abandon(): void {
       wait.stop();
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The countries
+// ---------------------------------------------------------------------------
+
+/** What the Austrian section needs of its service. */
+export type AustrianHistorySource = Pick<GeosphereDailyService, 'getStations' | 'getDays'>;
+
+/** Austria: the national list, then one request for up to four stations and both products. */
+export function austrianStationHistory(source: AustrianHistorySource): StationHistoryCountry<GeosphereDailyCandidate[]> {
+  return {
+    provider: 'geosphere',
+    service: 'GeoSphere',
+    label: 'Austrian station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      const list = await once('stations', () => source.getStations());
+      if (list === null) return undefined;
+      const candidates = listGeosphereCandidates(list.stations, latitude, longitude, startDate, lastDate);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const asked = limitGeosphereCandidates(candidates, elevationM);
+      if (asked.length === 0) return '';
+      const ids = asked.map(({ station }) => station.stationId);
+      const days = await context.once('days', () => source.getDays(ids, context.startDate, context.lastDate));
+      return days === null || context.isStopped() ? '' : formatGeosphereHistory(asked, days, context, context.prefs);
     }
   };
 }

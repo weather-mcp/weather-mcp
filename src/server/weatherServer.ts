@@ -78,6 +78,7 @@ import { NeaTwoHourForecastService } from '../services/neaTwoHourForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
 import { FmiObservationsService } from '../services/fmiObservations.js';
 import { DmiObservationsService } from '../services/dmiObservations.js';
+import { GeosphereDailyService } from '../services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../services/geosphereObservations.js';
 import { SmokeForecastService } from '../services/smokeForecast.js';
 import { MetMalaysiaService } from '../services/metMalaysia.js';
@@ -401,6 +402,10 @@ const smhiService = new SmhiService();
 // summary. Its two station lists also serve the current values below. No coordinate is sent, only
 // a station code.
 const meteoSwissService = new MeteoSwissService();
+// GeoSphere Austria daily station values (dataset.api.hub.geosphere.at, keyless, CC BY 4.0): passed to
+// get_historical_weather only (the Measured by GeoSphere Austria stations section), never to the summary.
+// No coordinate is sent, only station numbers and dates.
+const geosphereDailyService = new GeosphereDailyService();
 // Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
 // path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
@@ -1316,7 +1321,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService)
             );
 
           case 'get_weather_summary':

@@ -7,7 +7,7 @@ import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
+import { resolveCountryCode, resolveLocationAsync, prependLocationLine, type CountryLookup } from '../utils/locationResolver.js';
 import { quoteCallerValue, validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
@@ -32,6 +32,8 @@ import { buildSmhiSection } from './smhiSection.js';
 import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import type { EaRainfallService } from '../services/eaRainfall.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
+import type { GeosphereDailyService } from '../services/geosphereDaily.js';
+import { austrianStationHistory, startStationHistory } from './stationHistorySection.js';
 import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
@@ -173,16 +175,17 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth to eleventh, trailing: only the get_historical_weather dispatch passes
-  // them, so every other caller gets no storm-report, observed-days, Swedish or
-  // Swiss station section and no English rain section by construction (G93). The
-  // Nominatim service only answers the country for the Swedish, Swiss and English sections.
+  // Sixth to twelfth, trailing: only the get_historical_weather dispatch passes
+  // them, so every other caller gets no storm-report, observed-days, Swedish, Swiss or
+  // Austrian station section and no English rain section by construction (G93). The
+  // Nominatim service only answers the country for the sections outside the US.
   spcService?: SpcService,
   acisService?: AcisService,
   smhiService?: SmhiService,
   nominatimService?: NominatimService,
   meteoSwissService?: MeteoSwissService,
-  eaRainfallService?: EaRainfallService
+  eaRainfallService?: EaRainfallService,
+  geosphereDailyService?: GeosphereDailyService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A date that no place can have costs no lookup and a geocoder failure cannot hide it:
   // these refusals (format, calendar, floor, order, future, span) run on the raw
@@ -304,6 +307,23 @@ export async function handleGetHistoricalWeather(
         prefs
       )
     : undefined;
+  // The Austrian station section (GeoSphere Austria) starts beside them on the terms of the Swiss
+  // one: it never throws, it waits for the elevation, and it ends in finish() or abandon(). It asks
+  // for the country before the station list. No geosphereDailyService, no section.
+  // A saved file can hold anything as its code (G261).
+  const suppliedCode = typeof resolved.country_code === 'string' ? resolved.country_code : undefined;
+  let country: ReturnType<CountryLookup> | undefined;
+  const lookupCountry: CountryLookup = () =>
+    (country ??= resolveCountryCode(suppliedCode, latitude, longitude, nominatimService));
+  const austrianSection = geosphereDailyService
+    ? startStationHistory(
+        austrianStationHistory(geosphereDailyService),
+        { latitude, longitude, countryCode: resolved.country_code },
+        { startDate: start_date.split('T')[0], endDate: end_date.split('T')[0] },
+        lookupCountry,
+        prefs
+      )
+    : undefined;
   // The English rain section (Environment Agency) starts beside them: never rejects, appended to
   // a successful result only, and only for a range that includes today or yesterday. No
   // eaRainfallService, no section.
@@ -319,7 +339,7 @@ export async function handleGetHistoricalWeather(
         prefs
       )
     : Promise.resolve('');
-  // Set by the archive answer of this call. The NOAA path leaves it unset: no Swiss section.
+  // Set by the archive answer of this call. The NOAA path leaves it unset: no Swiss or Austrian section.
   let archiveElevationM: unknown;
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
@@ -856,10 +876,12 @@ export async function handleGetHistoricalWeather(
     result = await main();
   } catch (error) {
     swissSection?.abandon();
+    austrianSection?.abandon();
     throw error;
   }
   // Called before the other sections are awaited, so that they do not delay it. Never rejects.
   const swissText = swissSection?.finish(archiveElevationM);
+  const austrianText = austrianSection?.finish(archiveElevationM);
   const section = await stormSection;
   if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += section;
@@ -879,6 +901,11 @@ export async function handleGetHistoricalWeather(
   const swiss = await swissText;
   if (swiss && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += swiss;
+  }
+  // Joined in the same way. A place has the section of one country at most.
+  const austrian = await austrianText;
+  if (austrian && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += austrian;
   }
   // Last, and joined in the same way. No place has this section and one of the others.
   const rain = await rainSection;
