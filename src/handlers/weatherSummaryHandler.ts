@@ -385,7 +385,7 @@ async function askAlertsAgainAfter(
   if (newest && completed && 'result' in chosen) {
     const candidate = { note: alertNoteOf(completed), lookupFailed: newest.lookupFailed };
     const nowMs = Date.now();
-    if (hasMoreForPlace(candidate, chosen, nowMs) && printsAllOf(candidate, chosen, nowMs)) {
+    if (hasMoreForPlace(candidate, chosen, nowMs) && printsAllOf(candidate, chosen, nowMs, true)) {
       // No national answer has a level, so `withLostWarning` has nothing to add
       return completed;
     }

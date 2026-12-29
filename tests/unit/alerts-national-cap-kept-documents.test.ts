@@ -149,8 +149,8 @@ describe('a kept warning takes no place from a printed one', () => {
     expect(found).toHaveLength(limit + 1);
     expect(found).toEqual(expect.arrayContaining(headlines(text)));
     expect(found.indexOf('A')).toBeLessThan(found.indexOf(`n${plain.length - others.length - 1}`));
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
-    expect(printsAllOf(first, second as Answer, NOW)).toBe(false);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
+    expect(printsAllOf(first, second as Answer, NOW, true)).toBe(false);
   });
 
   it.each(['standard', 'full'] as const)("Mexico's list of lines at %s", async detail => {
@@ -159,7 +159,7 @@ describe('a kept warning takes no place from a printed one', () => {
     expect([lines(text), lines(second?.text ?? '')]).toEqual([10, 11]);
     expect(second?.text).not.toContain('not listed here');
     expect(second?.note?.listed?.map(({ isLine }) => isLine)).toEqual(Array(11).fill(true));
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
     // One more than it can print is counted
     const more = await secondOf('mx', completed(many(11, 'n', { polygons: [FAR] }), [warning('A', { polygons: [FAR] })]), detail);
     expect([lines(more.text), more.note?.listed?.length]).toEqual([11, 11]);
@@ -178,13 +178,13 @@ describe('a kept warning takes no place from a printed one', () => {
     // The count stays above the lines, as v1.137.0 has it, because the lines have a limit
     expect(second?.text).toContain('**In force, not drawn over this point:** Moderate: 10');
     expect(second?.text.indexOf('*Counts only at')).toBeLessThan(second?.text.indexOf('**Also in force in Mexico') ?? 0);
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
     expect(hasMoreForPlace(second as Answer, first, NOW)).toBe(true);
     // The same warnings with nothing kept: counts, as before, and they do not stand for the lines
     const counted = await answerOf('mx', read([...plain, warning('A', { polygons: [OVER] })]), 'summary');
     expect(counted.text).toContain('**In force, not drawn over this point:** Moderate: 10');
     expect(lines(counted.text)).toBe(0);
-    expect(printsAllOf(counted, first, NOW)).toBe(false);
+    expect(printsAllOf(counted, first, NOW, true)).toBe(false);
   });
 
   it('says how severe the Mexican warnings are that its limit of lines leaves out', async () => {
@@ -204,7 +204,7 @@ describe('a kept warning takes no place from a printed one', () => {
     };
     const { text, second, ...first } = await answerOf('bh', result, detail);
     expect([headlines(text).length, headlines(second?.text ?? '').length]).toEqual([limit, limit + 1]);
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
     expect(hasMoreForPlace(second as Answer, first, NOW)).toBe(true);
   });
 
@@ -276,8 +276,8 @@ describe('what the note says of the printed warnings', () => {
     expect(headlines(second?.text ?? '')).toEqual(['group']);
     expect(second?.text).toContain(`**Area:** ${order.map(id => all[id as keyof typeof all].areaDesc[0]).join('; ')}`);
     expect(first.note?.listed).toHaveLength(1);
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
-    expect(printsAllOf(first, second as Answer, NOW)).toBe(false);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
+    expect(printsAllOf(first, second as Answer, NOW, true)).toBe(false);
     expect(hasMoreForPlace(second as Answer, first, NOW)).toBe(true);
     expect(hasMoreForPlace(first, second as Answer, NOW)).toBe(false);
   });
@@ -289,10 +289,10 @@ describe('what the note says of the printed warnings', () => {
     };
     const { second, ...first } = await answerOf('ar', result);
     expect(second?.text).toContain('**Urgency:** Immediate');
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
     // The other one as the entry of the group: it prints another urgency
     const other = await answerOf('ar', read([same('kept', 'Isla'), same('new', 'Costa', { urgency: 'Immediate' })]));
-    expect(printsAllOf(other, first, NOW)).toBe(false);
+    expect(printsAllOf(other, first, NOW, true)).toBe(false);
   });
 
   it.each<[string, Partial<NationalCapWarning>, Detail[]]>([
@@ -306,14 +306,14 @@ describe('what the note says of the printed warnings', () => {
       const printed = /\*\*Issued:\*\*[^]*(?=\n---\n\*Data)/.exec(text)?.[0] ?? 'nothing';
       expect(second?.text).toContain(printed.split('\n*Showing')[0]);
       expect(second?.text).toContain('**Area:** Isla; Costa');
-      expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
-      expect(printsAllOf(await answerOf('ar', read(list), detail), first, NOW)).toBe(false);
+      expect(printsAllOf(second as Answer, first, NOW, true)).toBe(true);
+      expect(printsAllOf(await answerOf('ar', read(list), detail), first, NOW, true)).toBe(false);
     }
   });
 
   it('two copies of one message: the areas of both hold those of one, not the other way round', async () => {
     const [one, both] = [await answerOf('bw', read([warning('M', { areaDesc: ['South'] })])), await answerOf('bw', read([warning('M', { areaDesc: ['North', 'South'] })]))];
-    expect([printsAllOf(both, one, NOW), printsAllOf(one, both, NOW)]).toEqual([true, false]);
+    expect([printsAllOf(both, one, NOW, true), printsAllOf(one, both, NOW, true)]).toEqual([true, false]);
     expect([hasMoreForPlace(both, one, NOW), hasMoreForPlace(one, both, NOW)]).toEqual([true, false]);
   });
 
@@ -325,7 +325,7 @@ describe('what the note says of the printed warnings', () => {
   it('an entry of its own is not replaced by a line', async () => {
     const [near, line] = [await answerOf('mx', read([A])), await answerOf('mx', read([A]))];
     const asLine: NotedAnswer = { ...line, note: line.note && { ...line.note, listed: line.note.listed?.map(entry => ({ ...entry, isLine: true as const })) } };
-    expect([printsAllOf(asLine, near, NOW), printsAllOf(near, asLine, NOW)]).toEqual([false, true]);
+    expect([printsAllOf(asLine, near, NOW, true), printsAllOf(near, asLine, NOW, true)]).toEqual([false, true]);
   });
 });
 

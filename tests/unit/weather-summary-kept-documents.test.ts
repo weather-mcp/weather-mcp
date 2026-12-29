@@ -331,6 +331,19 @@ describe('the document of a warning fails at the second try', () => {
     for (const name of ['Land A', 'Second', ...many.map(({ id }) => `Land ${id}`)]) expect(text).toMatch(new RegExp(`${name}[;\n]`));
   });
 
+  it('the choice between tries takes no older answer because a warning of it has one area more', async () => {
+    const R = { id: 'R', endsMs: 35_000 };
+    const { text, indexTimes } = await run('tc', [
+      [0, [], [{ id: 'S', isDown: true }], [{ id: 'M', second: 'Isla' }, R]],
+      [15_000, [], [{ id: 'S' }], 'down'],
+      [40_000, 'down', [], [{ id: 'M' }, { id: 'Q', isDown: true }]]
+    ], { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    // R has ended at 35 s. The answer of the second try has it, in the block of the Spanish edition
+    expect(text).not.toContain('Land R');
+    expect(text).toContain('Land M');
+  });
+
   it('Argentina: the entry of two equal texts keeps the time, the sender and the link that it has today', async () => {
     const says = 'Tierra del Fuego';
     const first: Doc = { ...A, sentMs: ISSUED - 3_600_000 };

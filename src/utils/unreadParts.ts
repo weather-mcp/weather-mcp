@@ -337,11 +337,14 @@ const covers = (entry: ListedWarning, other: ListedWarning): boolean =>
 /**
  * Whether `answer` can stand for `other`, the choice that is made without the warnings of earlier tries: it shows all that
  * is in force there, and what `other` prints of it, it prints too. A warning over the display limit is only counted.
+ * `canAddAreas`: for an answer with kept documents alone. In the choice between tries another list of areas is another
+ * text, or that choice could take an older answer, with a warning that has ended.
  */
-export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
+export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: number, canAddAreas = false): boolean {
   const listed = answer.note?.listed ?? [];
   return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(warning =>
-    hasEndedAt(nowMs, warning) || listed.some(entry => covers(entry, warning) && (warning.isLine || !entry.isLine)));
+    hasEndedAt(nowMs, warning) || listed.some(entry =>
+      covers(entry, warning) && (canAddAreas || entry.areas.join('\n') === warning.areas.join('\n')) && (warning.isLine || !entry.isLine)));
 }
 
 /**
