@@ -1842,7 +1842,8 @@ export class NationalCapService {
   /**
    * The second read of `withKeptDocuments` for a feed with several languages. Each edition is filled by itself. One that
    * failed now is filled in its last list, so that `earlierRead` is made from the filled list. One that cannot be filled,
-   * or whose filled view would be refused, keeps what it read, seen at this instant, and adds nothing to the count.
+   * or whose filled view would be refused, keeps what it read, without what is over at this instant, and adds nothing to
+   * the count. No list of an earlier try gets past `withoutEnded`.
    */
   private fillEditions(
     editions: FeedEdition[],
@@ -1858,12 +1859,16 @@ export class NationalCapService {
       const list = outcome.status === 'fulfilled' ? outcome.value.list : earlierLists.get(key);
       const filled = list && this.filledRead(key, feed, list, documents, readAt);
       if (!filled) {
-        if (outcome.status === 'rejected') {
+        // Nothing to add, but a warning of this edition can have ended since its read. Its list of an earlier try too:
+        // `earlierRead` is made from it
+        const now = this.now();
+        const standing = list && withoutEnded(list, readAt, documents.endings.get(key) ?? [], now);
+        if (standing) {
+          filledLists.set(key, standing);
+        }
+        if (outcome.status === 'rejected' || !standing) {
           return outcome;
         }
-        // A warning of the other edition can have ended since its read
-        const now = this.now();
-        const standing = withoutEnded(outcome.value.list, readAt, documents.endings.get(key) ?? [], now);
         return { status: 'fulfilled', value: { list: standing, result: viewAt(standing, now, feed) } };
       }
       keptCount += filled.count;

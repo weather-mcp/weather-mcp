@@ -57,8 +57,9 @@ interface Doc {
   id: string;
   /** Ends this long after the start of the call; a day when absent. */
   endsMs?: number;
-  /** A `Cancel` of this identifier. */
+  /** A `Cancel` of this identifier, or an `Update` of it. */
   cancels?: string;
+  updates?: string;
   /** Its document cannot be read: refused (404), or with this status. */
   isDown?: boolean | number;
   /** Moderate when absent. */
@@ -101,11 +102,11 @@ const stamp = (ms: number): string => new Date(ms).toISOString().replace('.000Z'
 /** No two warnings have the same onset, so none is taken for the translation of another. */
 const onsetOf = (id: string): number => NOW - 1_800_000 - 1_000 * ([...id].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 0) % 1e6);
 
-const capOf = ({ id, endsMs = 86_400_000, cancels, severity = 'Moderate', ring, says = id, text = `DESC-${says}`, second, sentMs = ISSUED, agency, web }: Doc, language: string): string =>
+const capOf = ({ id, endsMs = 86_400_000, cancels, updates, severity = 'Moderate', ring, says = id, text = `DESC-${says}`, second, sentMs = ISSUED, agency, web }: Doc, language: string): string =>
   `<?xml version="1.0"?><alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier>` +
   `<sender>x@example.invalid</sender><sent>${stamp(sentMs)}</sent><status>Actual</status>` +
-  `<msgType>${cancels ? 'Cancel' : 'Alert'}</msgType><scope>Public</scope>` +
-  (cancels ? `<references>x@example.invalid,${cancels},${stamp(ISSUED)}</references>` : '') +
+  `<msgType>${cancels ? 'Cancel' : updates ? 'Update' : 'Alert'}</msgType><scope>Public</scope>` +
+  (cancels ?? updates ? `<references>x@example.invalid,${cancels ?? updates},${stamp(ISSUED)}</references>` : '') +
   `<info><language>${language}</language><category>Met</category><event>event ${says}</event><urgency>Expected</urgency>` +
   `<severity>${severity}</severity><certainty>Likely</certainty><onset>${stamp(onsetOf(says))}</onset>` +
   `<expires>${stamp(NOW + endsMs)}</expires><headline>HL-${says}</headline><description>${text}</description>` +
@@ -329,6 +330,26 @@ describe('the document of a warning fails at the second try', () => {
     const phases: Phase[] = [[0, [two, ...many.map(doc => down(doc))]], [5_000, [down(two), ...many]]];
     const { text } = await run('do', phases, { detail: 'summary' });
     for (const name of ['Land A', 'Second', ...many.map(({ id }) => `Land ${id}`)]) expect(text).toMatch(new RegExp(`${name}[;\n]`));
+  });
+
+  // The English list fails at the last try, so its warnings stand in the block of an earlier try. K of the other list is kept
+  const [K, L]: Doc[] = [{ id: 'K', severity: 'Severe' }, { id: 'L' }];
+  const X: Doc = { id: 'X' };
+  const old: Doc = { id: 'A', severity: 'Extreme' };
+  const update: Doc = { id: 'U', updates: 'A', severity: 'Minor', endsMs: 5_000 };
+  const cancelled: Edition = [{ id: 'C', cancels: 'A', isBareIndex: true }];
+  const [lostK, lostL] = [K, L].map(doc => down(doc, 503));
+  it.each<[string, typeof TWO, Phase[]]>([
+    ['replaced by an Update that is over, two tries', TWO, [[0, [old, update, X], [K, lostL]], [5_000, 'down', [lostK, lostL]]]],
+    ['replaced by an Update that is over, three tries', THREE, [[0, [old, update, X], [K, lostL]], [15_000, 'down', [lostK, lostL]]]],
+    ['cancelled in a list that is refused, two tries', TWO, [[0, [old, X], [K, lostL]], [5_000, cancelled, [lostK, L]]]],
+    ['cancelled in a list that is refused, three tries', THREE, [[0, [old, X], [K, lostL]], [15_000, cancelled, [lostK, lostL]], [40_000, 'down', [lostK, L]]]]
+  ])('no completed answer is made with the block of an earlier try that has a warning %s', async (_name, times, phases) => {
+    for (const country of ['bh', 'qa']) {
+      const { text, indexTimes } = await run(country, phases, { times });
+      expect(indexTimes).toHaveLength(times === THREE ? 3 : 2);
+      expect(text).toBe((await run(country, phases, { times, isToday: true })).text);
+    }
   });
 
   it('the choice between tries takes no older answer because a warning of it has one area more', async () => {

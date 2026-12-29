@@ -450,6 +450,31 @@ describe('what a read of the same caller has shown to be over does not come back
     expect(ids(withKept?.()?.read)).toEqual(['B', 'D']);
   });
 
+  it.each<[string, boolean]>([
+    ['an Update that is over ended it', false],
+    ['a Cancel in a refused list ended it', true]
+  ])('the block of an edition that failed, with nothing to add to it, lacks a warning when %s', async (_name, isRefused) => {
+    FEEDS.strictBoth = { ...FEEDS.two, strictIndexShape: true };
+    const quiet = `<title>t</title><link>${HOST}/arabic/</link>`;
+    const lists: EarlierLists = new Map();
+    const { read, documents } = caller(build(), keptDocuments(), lists);
+    serve([D]);
+    serve([A, B, ...(isRefused ? [] : [{ ...X, msgType: 'Update', endsMs: -1000 }])], {}, 'arabic', quiet);
+    await read('strictBoth');
+    if (isRefused) {
+      serve([X], {}, 'arabic', '');
+      await read('strictBoth');
+      expect([...documents.endings.values()].flat()).toHaveLength(1);
+    }
+    replies.set(`${HOST}/arabic/rss.xml`, refused(404));
+    serve([D], { D: refused(503) });
+    const { earlierRead, withKept } = await read('strictBoth');
+    // The first answer is as it was, and the completed one has the evidence
+    expect(earlierRead?.map(ids)).toEqual([['A', 'B']]);
+    expect(ids(withKept)).toEqual(['D']);
+    expect(withKept?.earlierRead?.map(ids)).toEqual([['B']]);
+  });
+
   it.each(['strict', 'strictBoth'])('a Cancel in a list that was refused as empty counts too (%s)', async country => {
     FEEDS.strictBoth = { ...FEEDS.two, strictIndexShape: true };
     // The list of the last edition is the one that is refused
