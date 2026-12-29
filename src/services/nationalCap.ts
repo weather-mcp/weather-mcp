@@ -2919,8 +2919,11 @@ function rememberList(editionKey: string, { entries = [] }: CachedList, document
 function rememberEndings(editionKey: string, entries: readonly ListEntry[], documents: KeptDocuments): void {
   documents.endings.set(editionKey, [
     ...(documents.endings.get(editionKey) ?? []),
-    // Without its own end: an `Update` that is over does not bring the older warning back
-    ...entries.flatMap(({ warning }) => (warning && namesOther(warning) ? { ...freshCopy(warning), expires: undefined } : []))
+    // Without its own end: an `Update` that is over does not bring the older warning back. An end that names no certain
+    // moment stays, because the lifecycle filter keeps the older warning beside such an `Update`
+    ...entries.flatMap(({ warning }) => (warning && namesOther(warning)
+      ? { ...freshCopy(warning), expires: hasUncertainExpiry(warning) ? warning.expires : undefined }
+      : []))
   ]);
 }
 
