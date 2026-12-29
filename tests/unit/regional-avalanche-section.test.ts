@@ -280,7 +280,7 @@ describe('AINEVA in the evening', () => {
     const levels = '4 High as the day progresses, 1 Low earlier in the day (another level could not be read, so the danger may be higher)';
     expect(topLine).toContain(`valid until 2026-12-29 00:00 local time; from 2026-12-29 02:00 ${levels}. Details below.`);
     expect(section).toContain(
-      `${levels}. Its texts are not shown here. The file has a second bulletin for this region with other levels; the more cautious one is given.\n`
+      `${levels}. Its texts are not shown here. The file has a second bulletin for this region, with other levels: 1 Low. The more cautious one is given.\n`
     );
   });
 

@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Avalanche danger, a region with two bulletins in one file:** the levels can differ. The more cautious one is now shown, and a line gives the other. Before, the first one in the file was shown.
+- **Avalanche danger, a region number that cannot be read or is new:** its bulletin can be a second one for your region, so the answer now says that the danger may be higher, and "no snow" no longer keeps the ✅. This is so for Austria too. No such number is in the files seen so far.
 - **Avalanche danger, an error text of the service's text generator** is no longer shown as a description of the danger.
 
 ## [1.136.2] - 2026-12-28

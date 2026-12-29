@@ -151,11 +151,14 @@ function nextLine(answer: OnRegions, distance: DistanceUnit): string {
   }
   const { name, service } = next.region;
   if (next.state !== 'rated') {
-    return `*The next bulletin is out, but no level for this region could be read from it. ${NO_ALL_CLEAR} ${lookAt(service)}*\n`;
+    const region = isOtherRegion(next, answer) ? `${name} (${service.area}), at the edge of which this place also is,` : 'this region';
+    return `*The next bulletin is out, but no level for ${region} could be read from it. ${NO_ALL_CLEAR} ${lookAt(service)}*\n`;
   }
   const { levels, startMs, endMs } = next.bulletin;
   const where = isOtherRegion(next, answer) ? `, for ${name} (${service.area}), at the edge of which this place also is` : '';
-  const second = next.others.length === 0 ? '' : ' The file has a second bulletin for this region with other levels; the more cautious one is given.';
+  const second = next.others
+    .map(others => ` The file has a second bulletin for this region, with other levels: ${levelsText(others, distance)}. The more cautious one is given.`)
+    .join('');
   const beside = next.beside
     .map(other => ` This place is also at the edge of ${other.region.name} (${other.region.service.area}), which has ${levelsText(other.levels, distance)} until ${localTime(other.endMs)}.`)
     .join('');

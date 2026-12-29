@@ -13291,9 +13291,9 @@ area. NVE deletes old versions of its service without notice.
 3. A cut list casts doubt on a region that was found too, not only on one that is absent: a higher level can be in the lost part.
 4. The first level of a region is often not the highest. Sort them.
 5. `static.avalanche.report` answers 301 to `avalanche.report`, and no client here follows a redirect.
-6. **One region can stand in two bulletins of one file with different levels** (7 of 12 regions of Lombardy on 2026-12-28). Take the more cautious one, whatever the order, and name the other.
+6. **One region can stand in two bulletins of one file with different levels** (7 of 12 regions of Lombardy on 2026-12-28). Take the more cautious one, whatever the order, and name the other. So a lost region number in another bulletin can hide a higher level of a region that was found.
 7. **An AINEVA file is valid from midnight to midnight, Italian time.** From about 17:00 `latest` is only tomorrow's. Today's is at `/albina_files/<date>/<date>_<id>_en_CAAMLv6.json`.
-8. **Choose the highest level for each period apart.** Two regions of one place that are equal today can differ tomorrow.
+8. **Choose the highest level for each period apart.** Two regions of one place that are equal today can differ tomorrow, and a level for tomorrow never pushes out a level in force.
 9. The `name` of a region in AINEVA's files is an old one (Piedmont: `CN-01`, `CN-05`). Use the number, and print the outline's name. For Marche nothing proves that the numbers fit, so it is left out.
 
 **Why:** the diff review cut recorded files, and a region whose higher level was lost kept the lower one with no line about it.

@@ -282,6 +282,8 @@ export interface RegionalProblem {
 interface BulletinBase {
   /** Its regions of this service, those of other services left out. */
   regionIds: readonly string[];
+  /** A region of the file is named here by a number that cannot be read, or that the outlines do not have. */
+  lostNumber?: true;
 }
 
 export interface RegionalRated extends BulletinBase, SlfValidity {
@@ -476,7 +478,9 @@ export function readRegionalBulletin(body: unknown, service: AvalancheServiceId)
     if (endMs !== undefined) {
       boundariesMs.add(endMs);
     }
-    return readBulletin(bulletin, ids.filter(id => isOf(id, service)));
+    const mine = ids.filter(id => isOf(id, service));
+    const isLost = ids.length === 0 || !ids.every(isRegionNumber) || mine.some(id => !knownIds?.has(id));
+    return { ...readBulletin(bulletin, mine), ...(isLost && { lostNumber: true as const }) };
   });
   const named = bulletins.flatMap(({ regionIds }) => regionIds);
   return {
@@ -584,8 +588,9 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
   const isOver = (endMs: number): boolean => nowMs - endMs > SHOWN_AFTER_END_MS;
 
   const mine = readable.filter(({ regionIds }) => regionIds.includes(region.id));
-  // Whether another bulletin can have a level for this region that is not known.
-  const damaged = trimmed || bulletins.some(({ state, regionIds }) => state === 'unreadable' && regionIds.includes(region.id));
+  // Whether another bulletin can have a level for this region that is not known. A region can stand in two bulletins, so a lost
+  // number can be this region's. In a bulletin that names this region it changes nothing: that level is known.
+  const damaged = trimmed || bulletins.some(({ state, regionIds, lostNumber }) => (regionIds.includes(region.id) ? state === 'unreadable' : lostNumber));
   if (mine.length === 0) {
     if (damaged || !whole || unknownRegion) {
       return { state: 'unread', region };
@@ -691,11 +696,14 @@ function chosen(readings: readonly RegionReading[], nowMs: number): RegionReadin
  *
  * @param today  the readings of today, in the order of `regions`
  * @param shown  the one of them that is shown
+ * @param laterOnly  services whose file has not begun and takes part here alone
  */
-function nextOf(regions: readonly AvalancheRegion[], lists: RegionalLists, today: readonly RegionReading[], shown: RegionReading, nowMs: number): NextBulletin | undefined {
+function nextOf(
+  regions: readonly AvalancheRegion[], lists: RegionalLists, today: readonly RegionReading[], shown: RegionReading, laterOnly: ReadonlySet<AvalancheService>, nowMs: number
+): NextBulletin | undefined {
   const nextList = ({ service }: AvalancheRegion): RegionalBulletinList | undefined => {
     const read = lists.get(service.id);
-    return read?.ok === true ? read.value.next : undefined;
+    return read?.ok !== true ? undefined : laterOnly.has(service) ? read.value : read.value.next;
   };
   const following = regions.flatMap(region => {
     const value = nextList(region);
@@ -731,7 +739,7 @@ const levelIdsOf = ({ region, bulletin }: Pick<RatedReading, 'region' | 'bulleti
  *
  * On an edge the region with the highest level counts, and one beside it that is not known makes that level a least one.
  * That is so too for another service whose file of today could not be read; for the service of the level itself a line
- * says it (`todayUnread`).
+ * says it (`todayUnread`). Such a service has only tomorrow's level, so it does not compete with a level in force.
  *
  * The next bulletin can only take a ✅ away: with a level, and when it cannot be known.
  */
@@ -750,9 +758,13 @@ export function regionalAnswer(
     const read = lists.get(service.id);
     return read?.ok === true && read.value.todayUnread !== undefined ? [{ service, reason: read.value.todayUnread }] : [];
   });
-  const best = chosen(today, nowMs);
+  // A level in force goes before a level for tomorrow, also a higher one: that one is then the next bulletin's.
+  const unreadToday = new Set(todayUnread.map(({ service }) => service));
+  const readToday = today.filter(({ region }) => !unreadToday.has(region.service));
+  const hasLevelNow = readToday.some(one => isRated(one) && inForce(one.bulletin, nowMs));
+  const best = chosen(hasLevelNow ? readToday : today, nowMs);
   const answer = best.state === 'rated' && todayUnread.some(({ service }) => service !== best.region.service) ? { ...best, mayBeHigher: true } : best;
-  const next = nextOf(regions, lists, today, answer, nowMs);
+  const next = nextOf(regions, lists, today, answer, hasLevelNow ? unreadToday : new Set(), nowMs);
   const alone = allClearOf(answer, nowMs);
   const nextClear = next?.state === 'rated' || next?.state === 'unread' ? next.state : 'keep';
   const isCredited = (answer.state !== 'unread' && answer.state !== 'notRead') || next?.state === 'rated';

@@ -241,8 +241,8 @@ describe('what cannot be known', () => {
     expect(answerAt(OBERGURGL, { 'AT-07': withoutGurgl() }).state).toBe('noLevel');
     expect(answerAt(OBERGURGL, { 'AT-07': unknown }).state).toBe('unread');
     expect(answerAt(OBERGURGL, { 'AT-07': withoutGurgl({ regionID: 'AT-07' }) }).state).toBe('unread');
-    // A listed region has its level, and the file says the same each time, so it is whole.
-    expect(rated(answerAt(ST_ANTON, { 'AT-07': unknown })).mayBeHigher).toBe(false);
+    // A listed region has its level, but the new number can stand for it in a second bulletin. The file says the same each time, so it is whole.
+    expect(rated(answerAt(ST_ANTON, { 'AT-07': unknown })).mayBeHigher).toBe(true);
     expect(readRegionalBulletin(unknown, 'AT-07')).toMatchObject({ whole: true, unknownRegion: true });
     expect(answerAt(OBERGURGL, { 'AT-07': withoutGurgl({ regionID: 'AT-02-99' }) }).state).toBe('noLevel');
   });
@@ -299,12 +299,12 @@ describe('what cannot be known', () => {
     const body = withoutGurgl({ regionID });
     expect(readRegionalBulletin(body, 'AT-07')!.whole).toBe(false);
     expect(answerAt(OBERGURGL, { 'AT-07': body })).toMatchObject({ state: 'unread', allClear: 'unread' });
-    // The other regions of the same bulletin keep their level, and nothing says that it may be higher.
+    // The other regions keep their level. One that the bulletin with the lost number does not name may have a higher one there.
     const sibling = body.bulletins.find(({ regions }) => (regions as unknown[]).some(one => (one as { regionID: string }).regionID === regionID))!;
     const siblings = readRegionalBulletin({ bulletins: [sibling] }, 'AT-07')!.bulletins[0];
     expect(siblings).toMatchObject({ state: 'rated', levels: [{ level: 3 }, { level: 2 }] });
     expect(siblings.regionIds.length).toBeGreaterThan(0);
-    expect(rated(answerAt(ST_ANTON, { 'AT-07': body }))).toMatchObject({ mayBeHigher: false, bulletin: { levels: [{ level: 2 }] } });
+    expect(rated(answerAt(ST_ANTON, { 'AT-07': body }))).toMatchObject({ mayBeHigher: true, bulletin: { levels: [{ level: 2 }] } });
   });
 
   it.each(['IT-32-BZ_08', 'IT-32BZ-08', 'IT-32-BZ08', 'IT-32'])('is unread in South Tyrol when the number of a region is %j', regionID => {

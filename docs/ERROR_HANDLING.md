@@ -1356,11 +1356,12 @@ levels of the next bulletin and this line:
 
 The reasons are those of the table. A 404 for today's file is `not available`. Here `timed out` means no answer within the
 3 seconds, and `unreadable answer` also means that no bulletin in the file is in force. This line takes the ✅ away, the
-answer is not cached, and the weather summary can ask again.
+answer is not cached, and the weather summary can ask again. On the edge of two services the level in force of the other
+service is shown first, and the next bulletin of this one follows it.
 
 On the edge of two states, provinces or regions the bulletins of all their services are read. When only one of them could be read and it has a level,
 that level is shown with the line `Another level for this place could not be read, so the danger may be higher.` The line
-is there too when one of several levels of a bulletin could not be read, when the file was cut, and beside Vorarlberg, whose bulletin is not
+is there too when one of several levels of a bulletin could not be read, when the file was cut, when a region number in another bulletin of the file cannot be read or is not known, and beside Vorarlberg, whose bulletin is not
 read. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also when a service has published a level.
 
 ### NVE Landslide Warning Errors
