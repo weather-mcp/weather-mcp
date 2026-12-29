@@ -345,6 +345,16 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       expect(requested()).toEqual([INDEX_URL, ...ids.map(docUrl)]);
     });
 
+    it.each<Detail>(['summary', 'standard', 'full'])('beside a warning in force, a missing document is counted and the page is named once, at %s', async detail => {
+      serveIndex([MISSING_ID, DOCUMENT_ID]);
+      const text = await call(VIGAN, { detail });
+
+      expect(text).toContain(detail === 'summary' ? 'Extreme: 1' : '**Headline:** General Flood Advisory');
+      expect(text.split('1 alert in the PAGASA-DOST feed could not be loaded')).toHaveLength(2);
+      expect(text.split('https://www.pagasa.dost.gov.ph/')).toHaveLength(2);
+      expect(text).not.toContain('✅');
+    });
+
     it('gives no all-clear when one document is missing and the other has expired', async () => {
       vi.setSystemTime(EXPIRED);
       serveIndex([MISSING_ID, DOCUMENT_ID]);
