@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **On the edge of two avalanche regions, the level in force could be missing.** `get_alerts` and the alerts section of `get_weather_summary` showed the higher level first, also when its bulletin was over or had not begun. In Austria and the Italian Alps, where one service can publish later than its neighbour, the level that was in force was then nowhere in the answer. Now the level in force goes first, and the higher one is named beside it with the end or the start of its validity, in the line at the top too.
+- **A doubtful hour has no range.** When the Czech or the Swedish river service sends two different values for one time of the last hour, the line with the lowest and the highest value of that hour is left out. When a US tide station has two different water levels at its newest time, the answer says that the station published no recent reading, and shows neither.
+- **The warmest and the coldest day have a year when it is needed.** For a range that has a date twice, such as 2025-01-01 to 2026-01-01, `warmest high 58°F (Jan 1)` did not say which of the two days it was. It now reads `(Jan 1, 2026)`. This is so for the measured values in the US, Sweden and Switzerland, as it already was in Germany and Austria.
+
 ## [1.139.0] - 2026-12-29
 
 ### Added
@@ -16,12 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **What to know.** The values are raw, and in our tests they were about 1 to 2 hours old. FOEN's service is slow, so the first question about a place often has no section, and the same question a few seconds later has it.
 - **Measured water levels for places in Latvia, with no key.** The same tool now shows the hourly water level of the nearest three stations of the Latvian Environment, Geology and Meteorology Centre (LVĢMC) within 25 km, or six with `detail: "full"`. Each level is counted from that station's own zero. LVĢMC names the station and not the river, and the answer says so.
 - **In both countries** the section gives no flood level, so a reading is not a flood warning or an all-clear. It is left out with no message when no gauge is near or the service cannot be reached, so a missing section says nothing about the river. FOEN gets the numbers of the stations near the place, never the coordinates; LVĢMC gets neither.
-
-### Fixed
-
-- **On the edge of two avalanche regions, the level in force could be missing.** `get_alerts` and the alerts section of `get_weather_summary` showed the higher level first, also when its bulletin was over or had not begun. In Austria and the Italian Alps, where one service can publish later than its neighbour, the level that was in force was then nowhere in the answer. Now the level in force goes first, and the higher one is named beside it with the end or the start of its validity, in the line at the top too.
-- **A doubtful hour has no range.** When the Czech or the Swedish river service sends two different values for one time of the last hour, the line with the lowest and the highest value of that hour is left out. When a US tide station has two different water levels at its newest time, the answer says that the station published no recent reading, and shows neither.
-- **The warmest and the coldest day have a year when it is needed.** For a range that has a date twice, such as 2025-01-01 to 2026-01-01, `warmest high 58°F (Jan 1)` did not say which of the two days it was. It now reads `(Jan 1, 2026)`. This is so for the measured values in the US, Sweden and Switzerland, as it already was in Germany and Austria.
 
 ## [1.138.0] - 2026-12-29
 
