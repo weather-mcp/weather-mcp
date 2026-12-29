@@ -195,11 +195,11 @@ import { currentLandslides, type NveHazard } from '../utils/landslideWarnings.js
 import { holdsWarning, landslideParts, type LandslideParts } from './landslideSection.js';
 import { SectionWaitExpiredError, withinSectionWait } from '../utils/boundedSection.js';
 import { capMessageSignature } from '../utils/capActiveFilter.js';
-import { warningIds, withAlertNote, type AlertPart, type WarningContent } from '../utils/unreadParts.js';
+import { warningIds, withAlertNote, type AlertPart, type ListedWarning, type WarningContent } from '../utils/unreadParts.js';
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
-import { joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
+import { equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
@@ -1300,14 +1300,15 @@ function meteoAlarmBlock(warning: MeteoAlarmWarning, detail: Detail, areaNote?: 
  * Which warnings of one group are shown, in the order of the group, and which are only counted. Each kind has the
  * limit of `detail` for itself: those over the point (no area note), and those with the same area note. So a
  * warning beside the point, or one that may apply there, never takes the place of one over it, and none that
- * stood within one shared limit is left out.
+ * stood within one shared limit is left out. `more` is added to each limit.
  */
 function splitAtLimits<T>(
   group: readonly T[],
   detail: Detail,
-  areaNotes?: ReadonlyMap<T, string>
+  areaNotes?: ReadonlyMap<T, string>,
+  more = 0
 ): { shown: T[]; remainder: T[] } {
-  const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+  const cap = (detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP) + more;
   const shown: T[] = [];
   const remainder: T[] = [];
   const counts = new Map<string | undefined, number>();
@@ -2685,6 +2686,12 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
  * `beside` is set only by `handleNationalCapBesideGoogle`, which has read both sources: one line under the
  * header says that Google lists an alert too, and Google's section follows the footer. Absent ⇒ the
  * feed is read here and the answer is the feed's alone.
+ *
+ * In a summary the read can come with a completed one (`withKept`: documents that failed now and that an earlier try
+ * had). This function then calls itself once with that read, the same Google answer and `moreShown`, by which each
+ * display limit grows, so that a kept warning takes no place from one that is printed without it. The second answer goes
+ * into the private note alone, and the summary decides (`askAlertsAgainAfter`). It costs no request and no log line, and
+ * the answer returned is the one without it, byte for byte.
  */
 async function handleNationalCapAlerts(
   resolved: ResolvedLocation,
@@ -2692,7 +2699,7 @@ async function handleNationalCapAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
-  beside?: { national: NationalCapResult; google: Settled<PublicAlertsResult> }
+  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -2709,6 +2716,7 @@ async function handleNationalCapAlerts(
   // not called elsewhere, and no ✅ is given while one is in force.
   const listUndrawn = feed?.listUndrawnWarnings === true;
 
+  const national = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
   const {
     warnings,
     unavailableCount,
@@ -2718,7 +2726,10 @@ async function handleNationalCapAlerts(
     documentOutcomes,
     unreadLanguages = [],
     earlierRead = []
-  } = beside?.national ?? (await nationalCapService.getWarnings(countryCode));
+  } = national;
+  // 0 but for the second answer of a summary; every display limit below grows by it
+  const moreShown = beside?.moreShown ?? 0;
+  const displayCap = (detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP) + moreShown;
 
   // The language editions of this feed in display order; empty for a feed read in one language.
   const languages = feed?.languageFeeds?.length
@@ -2793,7 +2804,7 @@ async function handleNationalCapAlerts(
   // The near block has a display limit of its own, so it takes no place from the other blocks. What is over
   // it goes back to the list where the warning would stand without the margin (Mexico's list of lines here,
   // the naming block below), and only the rest is counted under the near block. "summary" counts all of `near`.
-  const { shown: shownNear, remainder: nearOverLimit } = splitAtLimits(near, detail);
+  const { shown: shownNear, remainder: nearOverLimit } = splitAtLimits(near, detail, undefined, moreShown);
   if (listUndrawn && detail !== 'summary') {
     undrawn.push(...nearOverLimit.splice(0));
   }
@@ -2801,7 +2812,7 @@ async function handleNationalCapAlerts(
   // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
   const showUndrawn = listUndrawn && undrawn.length > 0;
   const undrawnBlock = (heading: string): string =>
-    `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase)}\n`;
+    `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase, UNDRAWN_LIST_CAP + moreShown)}\n`;
   const notDrawnScope = `${undrawn.length} active warning${undrawn.length > 1 ? 's' : ''} in ${countryPhrase}, none drawn over this point`;
 
   // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
@@ -2828,9 +2839,8 @@ async function handleNationalCapAlerts(
   const nearRemainder = nearOverLimit.filter(warning => !nearBackToNaming.includes(warning));
   // In the order of the feed before the sort, so that at a tie each keeps the place that it had without the margin.
   const namingCandidates = new Set([...undrawn.filter(namesThisPlace), ...nearBackToNaming]);
-  const joinedNaming = joinEqualWarnings(
-    warnings.filter(warning => namingCandidates.has(warning)).sort(compareBySeverityThenExpiry)
-  );
+  const namingMessages = warnings.filter(warning => namingCandidates.has(warning)).sort(compareBySeverityThenExpiry);
+  const joinedNaming = joinEqualWarnings(namingMessages);
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
@@ -2853,11 +2863,11 @@ async function handleNationalCapAlerts(
   if (withheldReason !== undefined && !emptyAndFullyRead) {
     output += `⚠️ *${withheldReason} This is not a complete list.*\n\n`;
   }
-  if (beside?.google.ok && beside.google.value.alerts.length > 0) {
+  if (beside?.google?.ok && beside.google.value.alerts.length > 0) {
     // Above everything that says what this feed holds, so that no line below reads as a denial.
     output += googleListsTooLine(beside.google.value.alerts.length, publisher, warnings.length > 0);
   }
-  // What is printed, not only counted, for the private note of a feed with several languages.
+  // What is printed, not only counted, for the private note.
   const printedBlocks: NationalCapWarning[] = [];
   const printedEarlier: NationalCapWarning[] = [];
   // Set where the line about corrected times is printed; the footer reads it.
@@ -2915,7 +2925,8 @@ async function handleNationalCapAlerts(
       output += `\n${COUNTS_ONLY_LINE}`;
       return;
     }
-    const shown = naming.slice(0, detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP);
+    const shown = naming.slice(0, displayCap);
+    printedBlocks.push(...shown);
     const remainder = naming.slice(shown.length);
     const corrected = shown.filter(warning => warning.issued !== undefined).length;
     if (corrected > 0) {
@@ -3084,16 +3095,15 @@ async function handleNationalCapAlerts(
       }
       if (feed?.nameAreasNotShown === true) {
         // Nothing but counts is shown here, so every warning is named by its area.
-        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel])}\n`;
+        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel], AREA_NAMES_CAP + moreShown)}\n`;
       }
       output += `\n${COUNTS_ONLY_LINE}`;
     } else {
       // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
       // The naming block takes what the other two leave. The near block has a limit of its own.
-      const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
-      const shownMatched = matched.slice(0, cap);
-      const countryLevelBudget = Math.max(0, cap - shownMatched.length);
+      const shownMatched = matched.slice(0, displayCap);
+      const countryLevelBudget = Math.max(0, displayCap - shownMatched.length);
       const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
       const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
       const remainder = [
@@ -3179,7 +3189,7 @@ async function handleNationalCapAlerts(
         output += remainderNote(remainder, 'warning', detail, capSeverityRank);
         if (feed?.nameAreasNotShown === true) {
           const many = remainder.length > 1;
-          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder)}. `;
+          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder, AREA_NAMES_CAP + moreShown)}. `;
           output += `The area can differ from the place in a warning's headline.*\n\n`;
         }
       }
@@ -3219,7 +3229,7 @@ async function handleNationalCapAlerts(
       output += `${renderNationalCapCounts('Read shortly before', sorted)}\n`;
       continue;
     }
-    const { shown, remainder } = splitAtLimits(sorted, detail);
+    const { shown, remainder } = splitAtLimits(sorted, detail, undefined, moreShown);
     printedEarlier.push(...shown);
     for (const warning of shown) {
       output += renderNationalCapWarning(warning, detail, true, {
@@ -3246,7 +3256,7 @@ async function handleNationalCapAlerts(
     ? 'alert text shown unmodified as issued, times corrected as stated above'
     : 'alerts shown unmodified as issued, times as published';
   output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; ${asShown}.*\n`;
-  if (beside) {
+  if (beside?.google) {
     output += googleSection(beside.google, countryCode, detail);
   }
 
@@ -3271,8 +3281,22 @@ async function handleNationalCapAlerts(
     const earlier = earlierRead.find(({ language }) => language === name);
     return earlier && { ...noted(earlier.warnings), asStated: { shown: [], contents: [] }, isEarlier: true };
   };
-  const listedOf = (list: readonly NationalCapWarning[]): Array<{ text: string; endsMs?: number }> =>
-    (noted(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text: JSON.stringify([text, areas]), endsMs }));
+  const listedOf = (list: readonly NationalCapWarning[]): ListedWarning[] =>
+    (noted(list).contents ?? []).map(({ text, areas, endsMs }) => ({ text, areas, endsMs }));
+  // An entry of the naming block stands for each message with its text, and prints the areas of all. Which of them is
+  // the first one can change when a message is added, so each is noted, with what the entry prints.
+  const messagesOf = (printed: NationalCapWarning): NationalCapWarning[] =>
+    naming.includes(printed)
+      ? namingMessages
+          .filter(message => equalTextKey(message) === equalTextKey(printed))
+          .map(({ identifier, sender, sent }) => ({ ...printed, identifier, sender, sent }))
+      : [printed];
+  // Every group but the warnings elsewhere. Each of these takes the ✅ away.
+  const forPlace = [...matched, ...countryLevel, ...near, ...namingMessages, ...(showUndrawn ? undrawn : [])];
+  const completed = national.withKept && await handleNationalCapAlerts(
+    resolved, nationalCapService, countryCode, active_only, detail,
+    { national: national.withKept, google: beside?.google, moreShown: Math.min(national.keptCount ?? 0, FULL_DISPLAY_CAP) }
+  );
   return withAlertNote(
     prependLocationLine({
       content: [{ type: 'text', text: output }]
@@ -3292,16 +3316,23 @@ async function handleNationalCapAlerts(
                 whole: unavailableCount === 0 && !indexTrimmed
               })
         ),
-        ...(beside ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
+        ...(beside?.google ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
       ],
-      ...(hasEditions && {
-        listed: [
-          ...listedOf(printedBlocks),
-          ...listedOf(printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []))
-            .map(entry => ({ ...entry, isTranslation: true as const })),
-          ...listedOf(printedEarlier).map(entry => ({ ...entry, isEarlier: true as const }))
-        ]
-      }),
+      listed: [
+        ...listedOf(printedBlocks.flatMap(messagesOf)),
+        ...listedOf([
+          ...printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []),
+          // Mexico's list of lines, as far as it is printed
+          ...(showUndrawn && detail !== 'summary' ? undrawn.slice(0, UNDRAWN_LIST_CAP + moreShown) : [])
+        ]).map(entry => ({ ...entry, isLine: true as const })),
+        ...listedOf(printedEarlier).map(entry => ({ ...entry, isEarlier: true as const }))
+      ],
+      forPlace: listedOf([
+        ...forPlace,
+        ...forPlace.flatMap(warning => translationsOf.get(warning) ?? []),
+        ...earlierRead.flatMap(({ warnings: earlier }) => earlier)
+      ]),
+      ...(completed && { withKept: completed }),
       ...(notReached + refused > 0 ? { prepareAgain: () => nationalCapService.askAgainForDocuments(countryCode) } : {})
     }
   );
@@ -3687,11 +3718,11 @@ function withArticle(countryName: string): string {
 /**
  * One line per national CAP warning not drawn over the point, for a feed that sets
  * `listUndrawnWarnings`: event and severity, then the areas as published. Never the headline. At most
- * `UNDRAWN_LIST_CAP` lines, then one note counting the rest from the whole list.
+ * `limit` lines (`UNDRAWN_LIST_CAP`), then one note counting the rest from the whole list.
  */
-function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], countryPhrase: string): string {
+function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], countryPhrase: string, limit: number): string {
   let out = '';
-  for (const warning of warnings.slice(0, UNDRAWN_LIST_CAP)) {
+  for (const warning of warnings.slice(0, limit)) {
     const head = [singleLineText(warning.event), singleLineText(warning.severity)]
       .filter((part): part is string => part !== undefined)
       .join(', ');
@@ -3701,7 +3732,7 @@ function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], count
       ? `- **Warning:** ${parts}\n`
       : `- **Warning:** no event, severity or area published\n`;
   }
-  const more = warnings.length - UNDRAWN_LIST_CAP;
+  const more = warnings.length - limit;
   if (more > 0) {
     out += `\n*${more} more warning${more > 1 ? 's' : ''} in force in ${countryPhrase} not listed here.*\n`;
   }
@@ -3736,10 +3767,10 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
 
 /**
  * The areas of `warnings` as published, for a line of names: each spelling once (case ignored, the first one
- * kept), in the order of the list, `AREA_NAMES_CAP` at most and then `N more`, and last the number of warnings
+ * kept), in the order of the list, `limit` at most (`AREA_NAMES_CAP`) and then `N more`, and last the number of warnings
  * that name no area.
  */
-function areaNames(warnings: readonly NationalCapWarning[]): string {
+function areaNames(warnings: readonly NationalCapWarning[], limit: number): string {
   const seen = new Set<string>();
   const names: string[] = [];
   let withoutArea = 0;
@@ -3756,9 +3787,9 @@ function areaNames(warnings: readonly NationalCapWarning[]): string {
       }
     }
   }
-  const parts = names.slice(0, AREA_NAMES_CAP);
-  if (names.length > AREA_NAMES_CAP) {
-    parts.push(`and ${names.length - AREA_NAMES_CAP} more`);
+  const parts = names.slice(0, limit);
+  if (names.length > limit) {
+    parts.push(`and ${names.length - limit} more`);
   }
   if (withoutArea > 0) {
     parts.push(`${withoutArea} with no area`);

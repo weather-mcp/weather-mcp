@@ -163,20 +163,26 @@ export interface JoinedWarning {
 }
 
 /**
+ * The same for two warnings that say the same: equal event, headline, severity, onset, expiry, description and
+ * instruction; an absent field equals an absent field only.
+ */
+export function equalTextKey({ event, headline, severity, onset, expires, description, instruction }: NationalCapWarning): string {
+  // Each value in a list of its own: `JSON.stringify` writes a missing one as `null` (G336).
+  return JSON.stringify(
+    [event, headline, severity, onset, expires, description, instruction].map(value => (value === undefined ? [] : [value]))
+  );
+}
+
+/**
  * One entry for each group of warnings that say the same: SMN sent one text in 20 documents, each
- * with an area of its own. Equal means the same event, headline, severity, onset, expiry,
- * description and instruction; an absent field equals an absent field only. The first of a group
+ * with an area of its own. `equalTextKey` says which are equal. The first of a group
  * stays, so the order of the list stays, and it carries each different area text of the whole group,
  * because the place can be named in the area text alone. The given warnings are never written.
  */
 export function joinEqualWarnings(warnings: readonly NationalCapWarning[]): JoinedWarning[] {
   const groups = new Map<string, NationalCapWarning[]>();
   for (const warning of warnings) {
-    const { event, headline, severity, onset, expires, description, instruction } = warning;
-    // Each value in a list of its own: `JSON.stringify` writes a missing one as `null` (G336).
-    const key = JSON.stringify(
-      [event, headline, severity, onset, expires, description, instruction].map(value => (value === undefined ? [] : [value]))
-    );
+    const key = equalTextKey(warning);
     const group = groups.get(key);
     if (group) {
       group.push(warning);

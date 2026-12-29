@@ -71,14 +71,35 @@ export interface AlertPart {
   printed?: ReadonlyArray<{ id: string; words?: string; title?: string; endsMs?: number; isAway?: true }>;
 }
 
+/** A warning of a national feed as `AlertNote` names it: the first fields of its `WarningContent`. */
+export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | 'endsMs'> {
+  /**
+   * A line or a headline, not an entry of its own: a translation under another warning, without its own area (at `standard`
+   * only its headline), or a line of Mexico's list of warnings not drawn over the point.
+   */
+  isLine?: true;
+  /** In a block of an earlier try. */
+  isEarlier?: true;
+}
+
 export interface AlertNote {
   parts: readonly AlertPart[];
   /**
-   * For a source with one feed per language: the warnings that the answer prints, not those that it only counts beyond its
-   * display limit. `isTranslation`: printed under another warning, without its own area (at `standard` only its headline).
-   * `isEarlier`: in a block of an earlier try. Read by `printsAllOf` alone.
+   * For a national feed: the warnings that the answer prints, not those that it only counts beyond its display limit. Empty
+   * at `summary`, which prints counts. Read by `printsAllOf` alone.
    */
-  listed?: ReadonlyArray<{ text: string; endsMs?: number; isTranslation?: true; isEarlier?: true }>;
+  listed?: readonly ListedWarning[];
+  /**
+   * For a national feed: the warnings for this place, printed or only counted. Over the point, at country level, beside it,
+   * naming it, in Mexico's list, their translations, and what an earlier try gave. Never those elsewhere, so an answer with
+   * one of these has no ✅. Read by `hasMoreForPlace` alone.
+   */
+  forPlace?: readonly ListedWarning[];
+  /**
+   * For a national feed in a summary: the same answer made from the read that was completed with documents of earlier tries
+   * (`withKeptDocuments`). `askAlertsAgainAfter` alone looks at it, after the choice, so it moves no try.
+   */
+  withKept?: { content: Array<{ type: string; text: string }> };
   /**
    * Set when a part was left because its wait ended: the instant (`performance.now()`) at which the request
    * behind it is over. Until then another try joins that same request, so it can only fail again.
@@ -304,14 +325,28 @@ export function withoutEarlier<T extends NotedAnswer>(answer: T): T {
   return { ...answer, note: { ...note, parts, listed: note.listed?.filter(entry => !entry.isEarlier) } };
 }
 
+/** Whether `entry` says what `other` says, for all of its areas: a kept copy can add an area to a warning. */
+const covers = (entry: ListedWarning, other: ListedWarning): boolean =>
+  entry.text === other.text && other.areas.every(area => entry.areas.includes(area));
+
 /**
  * Whether `answer` can stand for `other`, the choice that is made without the warnings of earlier tries: it shows all that
  * is in force there, and what `other` prints of it, it prints too. A warning over the display limit is only counted.
  */
 export function printsAllOf(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
   const listed = answer.note?.listed ?? [];
-  return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(({ text, endsMs = Infinity, isTranslation }) =>
-    endsMs <= nowMs || listed.some(entry => entry.text === text && (isTranslation || !entry.isTranslation)));
+  return holdsAllInForce(answer, other, nowMs) && (other.note?.listed ?? []).every(warning =>
+    hasEndedAt(nowMs, warning) || listed.some(entry => covers(entry, warning) && (warning.isLine || !entry.isLine)));
+}
+
+/**
+ * Whether `answer` has a warning for this place that `other` lacks there and that has not ended at `nowMs`. So it is worth
+ * showing in place of `other`, and it has no ✅.
+ */
+export function hasMoreForPlace(answer: NotedAnswer, other: NotedAnswer, nowMs: number): boolean {
+  const held = other.note?.forPlace ?? [];
+  return (answer.note?.forPlace ?? []).some(warning =>
+    !hasEndedAt(nowMs, warning) && !held.some(entry => covers(entry, warning)));
 }
 
 const withoutLevels = ({ note, lookupFailed }: NotedAnswer): NotedAnswer => ({
