@@ -537,6 +537,10 @@ export const CacheConfig = {
     // MET Malaysia district forecast: the parsed national list under one key. The source updates daily and
     // allows four requests a minute. The dates shown are picked at read time; a failure is never written.
     malaysiaForecast: 60 * MINUTE,
+    // MET Malaysia's warning list has the time of `alerts`, cut at the next end of a warning in it. This is the least time,
+    // also for a list in doubt or with a bulletin that is over, and with CACHE_ENABLED=false too, because the source
+    // allows four requests a minute. What is in force is worked out at read time; a failure is never written.
+    malaysiaWarningsHold: MINUTE,
     // ECCC city forecast: the parsed places near one 2 dp point, an empty list included. Age, choice and days are
     // applied at read time; a failure is never written.
     cityForecast: 30 * MINUTE,

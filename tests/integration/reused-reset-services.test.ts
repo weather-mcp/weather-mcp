@@ -29,6 +29,7 @@ import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MeteoSwissCurrentService } from '../../src/services/meteoSwissCurrent.js';
+import { MalaysiaWarningsError, MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { GeoMetService } from '../../src/services/geomet.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -401,5 +402,15 @@ describe('national CAP', () => {
     const { origin, requests } = await primedServer(destroy, destroy);
     await expect(read(FREE, origin)).rejects.toThrow(/^Unable to connect to the .+ alert feed$/);
     expect(requests).toEqual([INDEX_PATH, INDEX_PATH]);
+  });
+});
+
+describe("MET Malaysia's warnings, a rationed source", () => {
+  it('are not asked for again: one request, and an error', async () => {
+    const { origin, requests } = await primedServer(destroy, answer('[{"heading_en":"X"}]'));
+    const error = await new MetMalaysiaWarningsService({ baseUrl: origin }).getWarnings().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(MalaysiaWarningsError);
+    expect(error).toMatchObject({ reason: 'could not connect' });
+    expect(requests).toEqual(['/weather/warning/']);
   });
 });

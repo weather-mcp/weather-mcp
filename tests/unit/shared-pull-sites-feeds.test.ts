@@ -31,6 +31,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
+import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
@@ -63,6 +64,7 @@ import { SwpcService } from '../../src/services/swpc.js';
 import { UsdmService } from '../../src/services/usdm.js';
 import { logger } from '../../src/utils/logger.js';
 import { recordedNve } from '../helpers/avalancheFixture.js';
+import { recordedMalaysia } from '../helpers/malaysiaWarningsFixture.js';
 import { recordedSlf } from '../helpers/slfFixture.js';
 import { recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 import { ID, landslideXml } from '../helpers/landslideFixture.js';
@@ -106,6 +108,10 @@ const LANDSLIDE_TIMED_OUT =
 const SLF_TIMED_OUT =
   "SLF's avalanche bulletin could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
   'Look here: https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/';
+
+const MALAYSIA_TIMED_OUT =
+  "MET Malaysia's warnings could not be read (timed out), so a warning may be in force. This is not an all-clear. " +
+  'Look here: https://www.met.gov.my';
 
 const REGIONAL_AVALANCHE_TIMED_OUT =
   'The avalanche bulletin of the Avalanche Warning Service Tyrol could not be read (timed out), so a warning may be in force. ' +
@@ -687,6 +693,13 @@ const SITES: Site[] = [
     make: () => new SlfBulletinService(),
     call: s => (s as SlfBulletinService).getBulletin(),
     body: () => recordedSlf()
+  },
+  {
+    name: 'met malaysia getWarnings',
+    message: MALAYSIA_TIMED_OUT,
+    make: () => new MetMalaysiaWarningsService(),
+    call: s => (s as MetMalaysiaWarningsService).getWarnings(),
+    body: () => recordedMalaysia('2026-12-29T08:40Z')
   },
   {
     name: 'regional avalanche getBulletin',

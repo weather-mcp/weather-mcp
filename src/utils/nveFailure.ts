@@ -1,6 +1,7 @@
 /**
  * Why an answer of NVE could not be read, in the six fixed words that the avalanche, landslide and flood sections print.
- * SLF's avalanche service (`slfBulletin.ts`) and the regional ones (`regionalAvalanche.ts`) use the same six.
+ * SLF's avalanche service (`slfBulletin.ts`) and the regional ones (`regionalAvalanche.ts`) use the same six,
+ * and so does MET Malaysia's warning list (`metMalaysiaWarnings.ts`).
  * Pure: a request failure goes in and one word comes out, never a text of the error itself.
  */
 

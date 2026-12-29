@@ -26,6 +26,7 @@ import { SmhiHydroService } from '../../src/services/smhiHydro.js';
 import { EaRainfallService } from '../../src/services/eaRainfall.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
+import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast.js';
 import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
@@ -72,7 +73,7 @@ type ShortListMode = 'nl-list-oversize' | 'nl-list-redirect' | 'nl-document-over
 /** The Swiss full feed: it stops after one byte, is over the limit, or is moved; or the list stops too. */
 type SwissFeedMode = 'ch-feed-hangs' | 'ch-feed-oversize' | 'ch-feed-redirect' | 'ch-both-hang';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'cpc-drought-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'hubeau-stations-oversize' | 'hubeau-readings-oversize' | 'hubeau-page' | 'ea-rain-stations-oversize' | 'ea-rain-readings-oversize' | 'imos-oversize' | 'nea-oversize' | 'nea-two-hour-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'smhi-flow-oversize' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | 'station-oversize' | ShortListMode | SwissFeedMode;
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'cpc-drought-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'hubeau-stations-oversize' | 'hubeau-readings-oversize' | 'hubeau-page' | 'ea-rain-stations-oversize' | 'ea-rain-readings-oversize' | 'imos-oversize' | 'nea-oversize' | 'nea-two-hour-oversize' | 'swob-oversize' | 'smoke-oversize' | 'malaysia-oversize' | 'malaysia-warnings-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'smhi-flow-oversize' | 'swiss-oversize' | 'swiss-gzip' | 'city-oversize' | 'fmi-oversize' | 'geosphere-rows-oversize' | 'geosphere-list-oversize' | 'dmi-rows-oversize' | 'dmi-list-oversize' | 'station-oversize' | ShortListMode | SwissFeedMode;
 
 interface Fixture {
   server: http.Server;
@@ -247,7 +248,7 @@ beforeAll(async () => {
       res.end(readFileSync(new URL('../fixtures/hubeau/readings-page-206.json', import.meta.url)));
       return;
     }
-    const size = mode === 'station-oversize' ? stationBytes : mode === 'cpc-drought-oversize' || mode === 'nea-two-hour-oversize' ? 65_537 : mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'ea-rain-stations-oversize' ? 8_388_609 : mode === 'ea-rain-readings-oversize' ? 1_048_577 : mode === 'hubeau-stations-oversize' ? 1_048_577 : mode === 'hubeau-readings-oversize' ? 4_194_305 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' || mode === 'smhi-flow-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'station-oversize' ? stationBytes : mode === 'cpc-drought-oversize' || mode === 'nea-two-hour-oversize' ? 65_537 : mode === 'geosphere-rows-oversize' ? 2_097_153 : mode === 'geosphere-list-oversize' ? 1_048_577 : mode === 'dmi-rows-oversize' ? 1_572_865 : mode === 'dmi-list-oversize' ? 8_388_609 : mode === 'ea-rain-stations-oversize' ? 8_388_609 : mode === 'ea-rain-readings-oversize' ? 1_048_577 : mode === 'hubeau-stations-oversize' ? 1_048_577 : mode === 'hubeau-readings-oversize' ? 4_194_305 : mode === 'city-oversize' ? 2_621_441 : mode === 'malaysia-oversize' ? 3_145_729 : mode === 'malaysia-warnings-oversize' ? 524_289 : mode === 'swob-oversize' || mode === 'smoke-oversize' || mode === 'fmi-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' || mode === 'smhi-flow-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -937,6 +938,27 @@ describe('upstream response bounds on the real transport', () => {
       mode = 'redirect';
       const error = await rejection(new SmhiHydroService({ baseUrl: origin.url }).getLatestFlow());
       expect(error.message).toBe('SMHI river flow returned status 301');
+      expect(origin.hits).toBe(1);
+      expect(target.hits).toBe(0);
+    });
+  });
+
+  describe("MET Malaysia's warnings", () => {
+    const text = (reason: string): string =>
+      `MET Malaysia's warnings could not be read (${reason}), so a warning may be in force. This is not an all-clear. Look here: https://www.met.gov.my`;
+
+    it('(ax) a list one byte over its cap is refused, once', async () => {
+      mode = 'malaysia-warnings-oversize';
+      const error = await rejection(new MetMalaysiaWarningsService({ baseUrl: origin.url }).getWarnings());
+      expect(error.message).toBe(text('too large'));
+      expect(origin.hits).toBe(1);
+      expectCleanRender(error, text('too large'));
+    });
+
+    it('(ay) a 301 is not followed', async () => {
+      mode = 'redirect';
+      const error = await rejection(new MetMalaysiaWarningsService({ baseUrl: origin.url }).getWarnings());
+      expect(error.message).toBe(text('not available'));
       expect(origin.hits).toBe(1);
       expect(target.hits).toBe(0);
     });

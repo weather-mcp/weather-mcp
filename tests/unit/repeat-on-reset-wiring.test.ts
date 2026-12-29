@@ -7,6 +7,7 @@ import type { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 import { GeocodingService } from '../../src/services/geocoding.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
+import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -21,6 +22,10 @@ const fieldOf = (client: AxiosInstance): unknown =>
 describe('clients', () => {
   it('Nominatim is rationed', () => {
     expect(fieldOf((new NominatimService() as unknown as WithClient).client)).toBe(false);
+  });
+
+  it("MET Malaysia's warnings are rationed", () => {
+    expect(fieldOf((new MetMalaysiaWarningsService() as unknown as WithClient).client)).toBe(false);
   });
 
   it('two of the three geocoders are rationed', () => {
