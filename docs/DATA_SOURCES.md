@@ -90,6 +90,7 @@ Every public source that the server reads, what it provides and where. All free,
 | Egyptian Meteorological Authority | Official Egyptian warnings (CAP; listed at country level; its English and Arabic feeds are both read, shown as published; the authority sends few warnings through them, so an empty list is never shown as an all-clear) — public domain | Egypt |
 | INDOMET (Instituto Dominicano de Meteorología) | Official warnings of the Dominican Republic (CAP; listed at country level; Spanish, shown as published; the list holds only the 50 newest messages, almost all about floods and heavy rain, so an empty list is never shown as an all-clear) — public domain | Dominican Republic |
 | [MET Malaysia](https://developer.data.gov.my/realtime-api/weather) via data.gov.my | Official Malaysian warnings (one national list, shown for the whole country; English, with the Malay text at `full`; the list can be incomplete, so an empty one is never shown as an all-clear) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Malaysia |
+| [Office National de la Météorologie](https://ametvigilance.meteo.dz) | Official Algerian warnings (CAP; listed at country level; English text shown as published; the list could not be compared with the weather office's own warning map, so an empty list is never shown as an all-clear) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Algeria |
 
 ## Rivers, coasts and sea
 

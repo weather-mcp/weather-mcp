@@ -108,16 +108,16 @@ same length, counted from when it starts, so it never takes on the deadline of
 whichever call started it. Each call still answers within its own budget: a call
 whose budget runs out first gets that service's timed-out message, while the
 request goes on for the other calls and fills the cache. The alert feeds of
-India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic are the one exception to "timed-out
+India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria are the one exception to "timed-out
 message": a call whose budget ends while a feed is loading gets the alerts
 loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt or the Dominican Republic whose expiry is not after
+warning from Nigeria, Thailand, the Solomon Islands, Tanzania, Cameroon, Egypt, the Dominican Republic or Algeria whose expiry is not after
 its own issue time is counted as could-not-be-loaded for 24 hours after that
 issue time, and the answer shows no ✅ anywhere in that country. These publishers
-(except Egypt so far) have sent new warnings with a wrong date, often that of an earlier warning, and
+(except Egypt and Algeria so far) have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
@@ -169,7 +169,8 @@ with the message for the main feed (French in Cameroon, English in the other fiv
 The answers for Cameroon and Egypt have no ✅ even when both feeds were read and hold no warning. Cameroon
 ends some warnings hours before their own text does, and Egypt sends few warnings through its feeds. The
 answer says so. It is not an error result. The same holds for the Dominican Republic, whose list has only
-the 50 newest messages of INDOMET, almost all about floods and heavy rain.
+the 50 newest messages of INDOMET, almost all about floods and heavy rain, and for Algeria, whose list could
+not be compared with the weather office's own warning map.
 
 When INDOMET's list cannot be read, `get_alerts` for the Dominican Republic is an error result, for example
 `INDOMET alert feed returned status 403`. With `GOOGLE_WEATHER_API_KEY` set, Google is asked at the same time:
