@@ -2,8 +2,9 @@
  * Live Swiss and Latvian river gauges (never in `npm test`). Read with `--reporter=verbose --silent=false` (G175).
  *
  * Four requests through the services, so the test asserts what production parses: each list, then the Swiss values of
- * four fixed stations and the Latvian levels of the country. A Swiss station may be silent, and that is only reported.
- * A series that is there must have readable times.
+ * four fixed stations and the Latvian levels of the country. A Swiss station may be silent, or send rows with no value,
+ * and that is only reported: the count is of stations with a number. A series that is there must have
+ * readable times.
  *
  * **FOEN asks that the same data be loaded at most every 10 minutes.** Do not run this file, the whole live suite
  * included, sooner than 10 minutes after a request to `data.bafu.admin.ch`, its own last run included.
@@ -48,6 +49,12 @@ const readable = (readings: NationalReadings): boolean =>
     [level, flow].every((series) => series === undefined || (!series.timeUnreadable && series.rows.length > 0))
   );
 
+/** How many stations have at least one number. Rows with only nulls prove nothing about the unit or the series. */
+const withNumber = (readings: NationalReadings): number =>
+  [...readings.values()].filter(({ level, flow }) =>
+    [level, flow].some((series) => series?.rows.some(({ value }) => value !== null))
+  ).length;
+
 describe('Live national river gauges', () => {
   it('Switzerland: the station list and the values of four stations', { retry: 0 }, async (ctx) => {
     const service = new FoenRiversService();
@@ -55,8 +62,8 @@ describe('Live national river gauges', () => {
     const asked = ['2135', '2176', '2209', '2635'];
     const stations = await timed(ctx, 'FOEN station list', () => service.getStations());
     const readings = await timed(ctx, 'FOEN values', () => service.getReadings(asked));
-    console.log(`POSITIVE CONTROL FOEN: ${stations.length} stations in service, ${readings.size} of 4 with values, newest ${newest(readings)}`);
-    if (readings.size === 0) console.log('FOEN: all four stations are quiet, so no reading was proved');
+    console.log(`POSITIVE CONTROL FOEN: ${stations.length} stations in service, ${withNumber(readings)} of 4 with values, newest ${newest(readings)}`);
+    if (withNumber(readings) === 0) console.log('FOEN: all four stations are quiet, so no reading was proved');
     expect(stations.length).toBeGreaterThanOrEqual(FOEN_MIN_STATIONS);
     expect(stations.some(({ id }) => id === '2135')).toBe(true);
     expect([...readings.keys()].every((id) => asked.includes(id))).toBe(true);
@@ -67,9 +74,9 @@ describe('Live national river gauges', () => {
     const service = new LvgmcRiversService();
     const stations = await timed(ctx, 'LVĢMC station list', () => service.getStations());
     const readings = await timed(ctx, 'LVĢMC levels', () => service.getReadings());
-    console.log(`POSITIVE CONTROL LVĢMC: ${stations.length} stations, ${readings.size} with levels, newest ${newest(readings)}`);
+    console.log(`POSITIVE CONTROL LVĢMC: ${stations.length} stations, ${withNumber(readings)} with levels, newest ${newest(readings)}`);
     expect(stations.length).toBeGreaterThanOrEqual(LVGMC_RIVER_MIN_STATIONS);
-    expect(readings.size).toBeGreaterThanOrEqual(LVGMC_RIVER_MIN_STATIONS);
+    expect(withNumber(readings)).toBeGreaterThanOrEqual(LVGMC_RIVER_MIN_STATIONS);
     expect(readable(readings)).toBe(true);
   });
 });

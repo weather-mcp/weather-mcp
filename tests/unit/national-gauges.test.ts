@@ -168,6 +168,14 @@ ${SWISS_FOOTER(THREE)}`);
       .toEqual(['### AARE, station Bern, Schönau']);
   });
 
+  it('two ends of the hour that differ in metres and not in feet: a range in metric only', () => {
+    const level = rows([10, 517.834], [20, 517.835]);
+    expect(one('ch', { level })).toContain('between 517.83 m and 517.84 m');
+    const feet = one('ch', { level }, SWISS_NOW, IMPERIAL_PREFERENCES);
+    expect(feet).toContain('- **Water level:** 1698.93 ft');
+    expect(feet).not.toContain('between');
+  });
+
   it('stations with no water name stand for themselves', () => {
     const gauges = ['1', '2'].map(id => madeGauge('ch', { id, water: null }, 500, SWISS_NOW));
     expect(headings(section(gauges, 'ch', BERN, SWISS_NOW))).toEqual(['### Station 1', '### Station 2']);

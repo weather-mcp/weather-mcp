@@ -170,6 +170,11 @@ describe('the values', () => {
   it('both spellings of m³/s count, and the unit of the level is matched by code point', () => {
     const units = new Set(foenRows().filter(({ parameterName }) => parameterName !== 'WT').map(({ unitSymbol }) => unitSymbol));
     expect(units).toEqual(new Set(['m \u00fc.M.', 'm3/s', 'm\u00b3/s']));
+    // 2282 is sent with the superscript, 2492 without.
+    const flowAt = (id: string): number | null => read(foenRows()).get(id)!.flow!.rows.find(({ atMs }) => atMs === at('21:50'))!.value;
+    expect(foenRows().find(row => row.parameterName === 'Q' && (row.station as { no: string }).no === '2282')!.unitSymbol).toBe('m\u00b3/s');
+    expect(foenRows().find(row => row.parameterName === 'Q' && (row.station as { no: string }).no === '2492')!.unitSymbol).toBe('m3/s');
+    expect([flowAt('2282'), flowAt('2492')]).toEqual([0.0066630000000000005, expect.closeTo(0.752, 3)]);
     const decomposed = foenRows().map(row => ({ ...row, unitSymbol: row.unitSymbol === 'm \u00fc.M.' ? 'm u\u0308.M.' : row.unitSymbol }));
     expect(read(decomposed).get('2135')!.level!.rows.every(({ value }) => value === null)).toBe(true);
   });
