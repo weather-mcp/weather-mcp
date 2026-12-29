@@ -12379,6 +12379,7 @@ the horizon all day" in Paris.
 
 - **One list of times has several readers.** An hour on 31 November was cured in its heading and still printed `Invalid DateTime` in the snow line and counted as
   1 December in the pressure line. Find every reader of the list, and plant the bad hour with a value in each.
+- **For NWS observation times the check is in `isUsableObservationMember` (`src/utils/observationCore.ts`, 2026-12-28).** A new reader of such a time asks that function and has no calendar check of its own.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts tests/unit/saved-location-dates.test.ts`. Related: [G272].
 
