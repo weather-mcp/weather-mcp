@@ -80,6 +80,8 @@ export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | '
   isLine?: true;
   /** In a block of an earlier try. */
   isEarlier?: true;
+  /** Where one entry can stand for several warnings (the naming block): the time of issue, sender and link that it prints. */
+  byline?: string;
 }
 
 export interface AlertNote {
@@ -325,9 +327,12 @@ export function withoutEarlier<T extends NotedAnswer>(answer: T): T {
   return { ...answer, note: { ...note, parts, listed: note.listed?.filter(entry => !entry.isEarlier) } };
 }
 
-/** Whether `entry` says what `other` says, for all of its areas: a kept copy can add an area to a warning. */
+/**
+ * Whether `entry` says what `other` says, for all of its areas: a kept copy can add an area to a warning. An entry that
+ * can stand for several warnings must also print the same time of issue, sender and link (`byline`).
+ */
 const covers = (entry: ListedWarning, other: ListedWarning): boolean =>
-  entry.text === other.text && other.areas.every(area => entry.areas.includes(area));
+  entry.text === other.text && (other.byline === undefined || entry.byline === other.byline) && other.areas.every(area => entry.areas.includes(area));
 
 /**
  * Whether `answer` can stand for `other`, the choice that is made without the warnings of earlier tries: it shows all that

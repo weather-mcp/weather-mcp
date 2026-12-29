@@ -331,6 +331,23 @@ describe('the document of a warning fails at the second try', () => {
     for (const name of ['Land A', 'Second', ...many.map(({ id }) => `Land ${id}`)]) expect(text).toMatch(new RegExp(`${name}[;\n]`));
   });
 
+  it('Argentina: the entry of two equal texts keeps the time, the sender and the link that it has today', async () => {
+    const says = 'Tierra del Fuego';
+    const first: Doc = { ...A, sentMs: ISSUED - 3_600_000 };
+    const phases = swap('ar', first, 503).map(([fromMs, docs]): Phase => [fromMs, (docs as Doc[]).map(doc => ({
+      ...doc, ring: 'far', says, ...(doc.id === 'B' && { agency: 'Agency B', web: 'https://example.org/warning-b' })
+    }))]);
+    for (const detail of ['standard', 'full']) {
+      const today = (await run('ar', phases, { detail, isToday: true })).text;
+      const { text } = await run('ar', phases, { detail });
+      expect(text).toContain('**Area:** Land A; Land B\n');
+      for (const line of ['**Issued:** 2026-12-28 11:00 (+00:00)', '**Sender:** Agency B', ...(detail === 'full' ? ['**More info:** https://example.org/warning-b'] : [])]) {
+        expect(today).toContain(line);
+        expect(text).toContain(line);
+      }
+    }
+  });
+
   it('Argentina: one of two warnings with equal texts that name the province, in one entry with both areas', async () => {
     const says = 'Tierra del Fuego';
     const phases = swap('ar', { ...A, ring: 'far', says }, 503).map(([fromMs, docs]): Phase =>

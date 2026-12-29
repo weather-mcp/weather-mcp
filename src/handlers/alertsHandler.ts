@@ -199,7 +199,7 @@ import { warningIds, withAlertNote, type AlertPart, type ListedWarning, type War
 import { groupMetAlerts, isWithinKm, metAlertsAge, placeOf, touches, type MetAlertsBox, type MetAlertsEntry, type MetAlertsList, type WarningOutline } from '../utils/metAlertsMatch.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
-import { equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
+import { entrySourceKey, equalTextKey, joinEqualWarnings, unservedAlertPlace, warningNames } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { capSeverityRank, compareByColourThenSeverity, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
@@ -2690,7 +2690,8 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
  * In a summary the read can be completed (`withKept`: documents that failed now and that an earlier try had). The private
  * note then has a function that calls this one with the completed read of that moment, the same Google answer and
  * `moreShown`, by which each display limit grows, so that a kept warning takes no place from one that is printed without
- * it. The summary alone calls it, and decides (`askAlertsAgainAfter`). It costs no request and no log line,
+ * it. For the same reason an entry for several warnings keeps the time, sender and link of the one that stands for them
+ * here (`leads`). The summary alone calls it, and decides (`askAlertsAgainAfter`). It costs no request and no log line,
  * and the answer returned is the one without it, byte for byte.
  */
 async function handleNationalCapAlerts(
@@ -2699,7 +2700,7 @@ async function handleNationalCapAlerts(
   countryCode: string,
   active_only: boolean,
   detail: Detail,
-  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number }
+  beside?: { national: NationalCapResult; google?: Settled<PublicAlertsResult>; moreShown?: number; leads?: readonly NationalCapWarning[] }
 ): Promise<HandlerResult> {
   const feed = NATIONAL_CAP_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
@@ -2846,7 +2847,8 @@ async function handleNationalCapAlerts(
   // In the order of the feed before the sort, so that at a tie each keeps the place that it had without the margin.
   const namingCandidates = new Set([...undrawn.filter(namesThisPlace), ...nearBackToNaming]);
   const namingMessages = warnings.filter(warning => namingCandidates.has(warning)).sort(compareBySeverityThenExpiry);
-  const joinedNaming = joinEqualWarnings(namingMessages);
+  const leads = new Set(beside?.leads?.map(entrySourceKey));
+  const joinedNaming = joinEqualWarnings(namingMessages, warning => leads.has(entrySourceKey(warning)));
   const naming = joinedNaming.map(entry => entry.warning);
   const joinedLine = joinedWarningsLine(joinedNaming.map(entry => entry.count));
 
@@ -3309,7 +3311,7 @@ async function handleNationalCapAlerts(
   const withKept = complete && (async (): Promise<HandlerResult | undefined> => {
     const completed = complete();
     return completed && handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail, {
-      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP)
+      national: completed.read, google: beside?.google, moreShown: Math.min(completed.count, FULL_DISPLAY_CAP), leads: naming
     });
   });
   return withAlertNote(
@@ -3334,7 +3336,10 @@ async function handleNationalCapAlerts(
         ...(beside?.google ? [beside.google.ok ? googlePart(beside.google.value) : unreadPart('google')] : [])
       ],
       listed: [
-        ...listedOf(printedBlocks.flatMap(messagesOf)),
+        ...printedBlocks.flatMap(printed => {
+          const byline = JSON.stringify([printed.issued ?? printed.sent, printed.senderName, ...(detail === 'full' ? [printed.web] : [])]);
+          return listedOf(messagesOf(printed)).map(entry => (naming.includes(printed) ? { ...entry, byline } : entry));
+        }),
         ...listedOf([
           ...printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []),
           // Mexico's list of lines, as far as it is printed

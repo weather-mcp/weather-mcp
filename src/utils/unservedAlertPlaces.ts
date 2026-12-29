@@ -173,13 +173,22 @@ export function equalTextKey({ event, headline, severity, onset, expires, descri
   );
 }
 
+/** Which message it is, and what an entry prints of it that `equalTextKey` does not compare; the areas are printed for all. */
+export function entrySourceKey({ identifier, sender, sent, issued, senderName, web, urgency, certainty }: NationalCapWarning): string {
+  return JSON.stringify([identifier, sender, sent, issued, senderName, web, urgency, certainty].map(value => (value === undefined ? [] : [value])));
+}
+
 /**
  * One entry for each group of warnings that say the same: SMN sent one text in 20 documents, each
- * with an area of its own. `equalTextKey` says which are equal. The first of a group
- * stays, so the order of the list stays, and it carries each different area text of the whole group,
- * because the place can be named in the area text alone. The given warnings are never written.
+ * with an area of its own. `equalTextKey` says which are equal. The first of a group that is a `lead`
+ * stays, else the first one. An entry has the place of the first of its group, so the order of the list stays, and it
+ * carries each different area text of the whole group, because the place can be named in the area text alone. The given
+ * warnings are never written.
  */
-export function joinEqualWarnings(warnings: readonly NationalCapWarning[]): JoinedWarning[] {
+export function joinEqualWarnings(
+  warnings: readonly NationalCapWarning[],
+  isLead: (warning: NationalCapWarning) => boolean = () => false
+): JoinedWarning[] {
   const groups = new Map<string, NationalCapWarning[]>();
   for (const warning of warnings) {
     const key = equalTextKey(warning);
@@ -191,7 +200,7 @@ export function joinEqualWarnings(warnings: readonly NationalCapWarning[]): Join
     }
   }
   return [...groups.values()].map(group => ({
-    warning: group.length === 1 ? group[0] : { ...group[0], areaDesc: [...new Set(group.flatMap(one => one.areaDesc))] },
+    warning: group.length === 1 ? group[0] : { ...(group.find(isLead) ?? group[0]), areaDesc: [...new Set(group.flatMap(one => one.areaDesc))] },
     count: group.length
   }));
 }

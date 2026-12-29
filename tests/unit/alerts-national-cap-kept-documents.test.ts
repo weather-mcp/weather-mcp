@@ -276,14 +276,33 @@ describe('what the note says of the printed warnings', () => {
     expect(hasMoreForPlace(first, second as Answer, NOW)).toBe(false);
   });
 
-  it('a group whose entry would print another urgency does not stand for it', async () => {
+  it('a group keeps the urgency that is printed today', async () => {
     const result: NationalCapResult = {
       ...read([same('new', 'Costa', { urgency: 'Immediate' })], { unavailableCount: 1 }),
       ...later(read([same('kept', 'Isla'), same('new', 'Costa', { urgency: 'Immediate' })]))
     };
     const { second, ...first } = await answerOf('ar', result);
-    expect(second?.text).not.toContain('**Urgency:** Immediate');
-    expect(printsAllOf(second as Answer, first, NOW)).toBe(false);
+    expect(second?.text).toContain('**Urgency:** Immediate');
+    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    // The other one as the entry of the group: it prints another urgency
+    const other = await answerOf('ar', read([same('kept', 'Isla'), same('new', 'Costa', { urgency: 'Immediate' })]));
+    expect(printsAllOf(other, first, NOW)).toBe(false);
+  });
+
+  it.each<[string, Partial<NationalCapWarning>, Detail[]]>([
+    ['time of issue', { sent: '2026-12-28T07:00:00Z' }, ['standard', 'full']],
+    ['sender', { senderName: 'Agency' }, ['standard', 'full']],
+    ['link', { web: 'https://example.org/new' }, ['full']]
+  ])('a group keeps the %s that is printed today, and one that prints another does not stand for it', async (_name, over, details) => {
+    const list = [same('kept', 'Isla'), same('new', 'Costa', over)];
+    for (const detail of details) {
+      const { second, text, ...first } = await answerOf('ar', { ...read([list[1]], { unavailableCount: 1 }), ...later(read(list)) }, detail);
+      const printed = /\*\*Issued:\*\*[^]*(?=\n---\n\*Data)/.exec(text)?.[0] ?? 'nothing';
+      expect(second?.text).toContain(printed.split('\n*Showing')[0]);
+      expect(second?.text).toContain('**Area:** Isla; Costa');
+      expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+      expect(printsAllOf(await answerOf('ar', read(list), detail), first, NOW)).toBe(false);
+    }
   });
 
   it('two copies of one message: the areas of both hold those of one, not the other way round', async () => {
