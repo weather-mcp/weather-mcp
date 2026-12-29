@@ -79,6 +79,8 @@ interface Doc {
   web?: string;
   /** The index with it has no title and no link of its own, as an error page can have. */
   isBareIndex?: true;
+  /** Changes its finished document. */
+  edit?: (body: string) => string;
 }
 /** What one edition gives: its documents, or nothing because its index is refused. */
 type Edition = Doc[] | 'down';
@@ -138,7 +140,7 @@ function world(country: string, phases: Phase[], isDated = true, delayMs = 0) {
     if (!isIndex) {
       const doc = docs.find(({ id, file = id }) => url.endsWith(`/${file}.xml`));
       if (!doc || doc.isDown) throw typeof doc?.isDown === 'number' ? { response: { status: doc.isDown } } : refusal;
-      return { status: 200, data: capOf(doc, language) };
+      return { status: 200, data: (doc.edit ?? String)(capOf(doc, language)) };
     }
     const items = docs.map(({ id, file = id, dateMs = ISSUED }) =>
       feed.indexKind === 'atom'
@@ -207,11 +209,11 @@ interface Run { text: string; requests: string[]; indexTimes: number[] }
  * One summary on a clock and a service of its own, so that nothing of one call is left for the next one. Each cured call
  * is made again as it is today: in every row the requests, those to Google too, and their times are the same.
  */
-async function run(country: string, phases: Phase[], options: { times?: typeof TWO; detail?: string; isToday?: boolean; hasGoogle?: boolean } = {}): Promise<Run> {
-  const { times = TWO, detail = 'standard', isToday = false, hasGoogle = false } = options;
+async function run(country: string, phases: Phase[], options: { times?: typeof TWO; detail?: string; isToday?: boolean; hasGoogle?: boolean; isDated?: boolean } = {}): Promise<Run> {
+  const { times = TWO, detail = 'standard', isToday = false, hasGoogle = false, isDated = true } = options;
   vi.useRealTimers();
   startClock();
-  const { requests, indexTimes } = world(country, phases);
+  const { requests, indexTimes } = world(country, phases, isDated);
   const service = isToday ? asToday(serviceOf()) : serviceOf();
   const text = await finish(() => summary(country, service, times, detail, hasGoogle ? googleOf(requests) : undefined));
   const result = { text, requests, indexTimes: indexTimes() };
@@ -339,16 +341,108 @@ describe('the document of a warning fails at the second try', () => {
   const update: Doc = { id: 'U', updates: 'A', severity: 'Minor', endsMs: 5_000 };
   const cancelled: Edition = [{ id: 'C', cancels: 'A', isBareIndex: true }];
   const [lostK, lostL] = [K, L].map(doc => down(doc, 503));
-  it.each<[string, typeof TWO, Phase[]]>([
-    ['replaced by an Update that is over, two tries', TWO, [[0, [old, update, X], [K, lostL]], [5_000, 'down', [lostK, lostL]]]],
-    ['replaced by an Update that is over, three tries', THREE, [[0, [old, update, X], [K, lostL]], [15_000, 'down', [lostK, lostL]]]],
-    ['cancelled in a list that is refused, two tries', TWO, [[0, [old, X], [K, lostL]], [5_000, cancelled, [lostK, L]]]],
-    ['cancelled in a list that is refused, three tries', THREE, [[0, [old, X], [K, lostL]], [15_000, cancelled, [lostK, lostL]], [40_000, 'down', [lostK, L]]]]
-  ])('no completed answer is made with the block of an earlier try that has a warning %s', async (_name, times, phases) => {
+  it.each<[string, typeof TWO, string, string, Phase[]]>([
+    ['replaced by an Update that is over, two tries', TWO, 'A,L,X', 'A,K,L,X', [[0, [old, update, X], [K, lostL]], [5_000, 'down', [lostK, L]]]],
+    ['replaced by an Update that is over, three tries', THREE, 'A,L,X', 'A,K,L,X', [[0, [old, update, X], [K, lostL]], [15_000, 'down', [lostK, lostL]], [40_000, 'down', [lostK, L]]]],
+    // The ordinary answer is an older one here, from the time when the Update was in force
+    ['replaced by an Update that ends before the last try', THREE, 'L,U,X', 'K,L,X', [[0, [old, { ...update, endsMs: 40_000 }, X], [K, lostL]], [15_000, 'down', [lostK, L]], [40_000, 'down', [lostK, lostL]]]],
+    ['replaced by an Update that is over, with nothing to add, two tries', TWO, 'K,U,X', 'K,U,X', [[0, [old, update, X], [K, lostL]], [5_000, 'down', [lostK, lostL]]]],
+    ['replaced by an Update that is over, with nothing to add, three tries', THREE, 'K,U,X', 'K,U,X', [[0, [old, update, X], [K, lostL]], [15_000, 'down', [lostK, lostL]], [40_000, 'down', [lostK, lostL]]]],
+    // The ordinary answer has A in its block here, so A stays and costs nothing
+    ['cancelled in a list that is refused, two tries', TWO, 'A,L,X', 'A,K,L,X', [[0, [old, X], [K, lostL]], [5_000, cancelled, [lostK, L]]]],
+    ['cancelled in a list that is refused, three tries', THREE, 'A,L,X', 'A,K,L,X', [[0, [old, X], [K, lostL]], [15_000, cancelled, [lostK, lostL]], [40_000, 'down', [lostK, L]]]]
+  ])('the block of an earlier try has a warning that is %s, only where the ordinary answer prints it', async (_name, times, today, now, phases) => {
     for (const country of ['bh', 'qa']) {
       const { text, indexTimes } = await run(country, phases, { times });
       expect(indexTimes).toHaveLength(times === THREE ? 3 : 2);
-      expect(text).toBe((await run(country, phases, { times, isToday: true })).text);
+      expect([shown((await run(country, phases, { times, isToday: true })).text).join(), shown(text).join()]).toEqual([today, now]);
+    }
+  });
+
+  // The Arabic edition gets D back, and the English one, where a message ends A, stands in the block of an earlier try
+  describe.each<[string, boolean]>([
+    ['refused as empty, with a Cancel in it', true], ['failed, after an Update was read that is over', false]
+  ])('the English edition is %s', (_state, isRefused) => {
+    const D: Doc = { id: 'D' };
+    const others = Array.from({ length: 10 }, (_, nth): Doc => ({ id: `N${nth}`, severity: 'Severe' }));
+    const phasesOf = (times: typeof TWO, english: Doc[]): Phase[] => {
+      const first = isRefused ? english : [...english, { id: 'C', updates: 'A', endsMs: 5_000 }];
+      const second: Edition = isRefused ? [{ id: 'C', cancels: 'A', isBareIndex: true }] : 'down';
+      const [before, after] = [[D, down(B, 503)], [down(D, 503), B]];
+      return times === TWO
+        ? [[0, first, before], [5_000, second, after]]
+        : [[0, first, before], [15_000, second, before], [40_000, 'down', after]];
+    };
+    it.each<[string, typeof TWO]>([['two', TWO], ['three', THREE]])('%s tries: D is there, and A only where it is printed without D', async (_name, times) => {
+      for (const country of ['bh', 'qa']) {
+        // The English edition is the first one of these two countries
+        for (const [english, today, now] of [
+          [[...others, { id: 'A' }], [], ['B', 'D', ...others.map(({ id }) => id)]],
+          [[{ id: 'A', severity: 'Extreme' }, others[0]], ['A'], ['A', 'B', 'D', 'N0']],
+          // As severe as the others, and cut or not by its place in the list alone
+          [[{ id: 'A', severity: 'Severe' }, ...others], ['A'], ['A', 'B', 'D', ...others.slice(0, 9).map(({ id }) => id)]]
+        ] as Array<[Doc[], string[], string[]]>) {
+          const phases = phasesOf(times, english);
+          const plain = shown((await run(country, phases, { times, isToday: true })).text);
+          expect(plain.filter(id => id === 'A' || id === 'D')).toEqual(today);
+          const { text } = await run(country, phases, { times });
+          expect(shown(text)).toEqual(now);
+        }
+      }
+    });
+  });
+
+  it('the limit of an edition that failed grows by what was added to it, and not for a warning that is over', async () => {
+    const [Z, ...others] = Array.from({ length: 11 }, (_, nth): Doc => ({ id: `N${nth}`, severity: nth === 0 ? 'Extreme' : 'Severe' }));
+    // A is the eleventh of the ordinary block, when the Update of it is over
+    const rest = [...others, { id: 'A' }, { id: 'U', updates: 'A', endsMs: 5_000 }];
+    const phases: Phase[] = [[0, [Z, ...rest], [down(B, 503)]], [15_000, [down(Z, 503), ...rest], [down(B, 503)]], [40_000, 'down', [B]]];
+    const ids = others.map(({ id }) => id);
+    const { text } = await run('bh', phases, { times: THREE });
+    expect(shown(text)).toEqual(['B', ...[...ids, 'N0'].sort()]);
+    expect(shown((await run('bh', phases, { times: THREE, isToday: true })).text)).toEqual(['B', ...[...ids].sort()]);
+  });
+
+  it('the completed answer of the newest try stands, not that of an older one', async () => {
+    // The last list has A alone, so B was taken off
+    const { text, indexTimes } = await run('bw', [
+      [0, [A, down(B, 503)]], [15_000, [down(A, 503), B]], [40_000, [A]]
+    ], { times: THREE });
+    expect(indexTimes).toEqual([0, 30_000, 47_000]);
+    expect(shown(text)).toEqual(['A']);
+  });
+
+  // An expiry that names no moment: read together, the lifecycle filter keeps both
+  it.each<[string, string, string[]]>([
+    ['names no certain moment', 'not-a-date', ['A', 'B', 'C']],
+    ['has passed', '2026-12-28T11:00:00+00:00', ['B']]
+  ])('an Update whose expiry %s', async (_name, expires, expected) => {
+    const C: Doc = { id: 'C', updates: 'A', edit: body => body.replace(/<expires>[^<]*/, `<expires>${expires}`) };
+    const { text } = await run('bw', [[0, [A, down(B)]], [5_000, [down(A), B, C]]]);
+    expect(shown(text)).toEqual(expected);
+  });
+
+  // Argentina: its times are proven to be mislabelled at the first try, and 30 s later the proof is gone
+  it.each<[string, (body: string) => string, string | undefined]>([
+    ['is the same, so its corrected times stay', String, '15:30'],
+    ['has another text', body => body.replace('DESC-A', 'REVISED'), '18:30'],
+    ['has become a test', body => body.replace('Actual', 'Test'), undefined],
+    ['ends earlier, at what the corrected end was', body => body.replace('T18:30:00-', 'T15:30:00-'), '15:30'],
+    ['ends earlier', body => body.replace('T18:30:00-', 'T17:00:00-'), '17:00']
+  ])('a message that was read again, and %s', async (_name, change, ends) => {
+    const first = (body: string): string => body
+      .replace(stamp(ISSUED), '2026-12-28T09:30:10-03:00').replace(/<expires>[^<]*/, '<expires>2026-12-28T18:30:00-03:00');
+    const next: Doc = { ...A, edit: body => change(first(body)) };
+    const { text } = await run('ar', [
+      [0, [{ ...A, edit: first }, down(B, 503)]], [15_000, [next, down(B, 503)]], [40_000, [down(next, 503), B]]
+    ], { times: THREE, isDated: false, detail: 'full' });
+    expect(shown(text)).toEqual(ends === undefined ? ['B'] : ['A', 'B']);
+    if (ends !== undefined) {
+      const block = text.slice(text.lastIndexOf('🟡', text.indexOf('HL-A')), text.indexOf('HL-A') + 900);
+      expect(block).toMatch(new RegExp(`\\*\\*Expires:\\*\\* 2026-12-28 ${ends}`));
+      // With its times as published, as at any read without the proof
+      expect(block).toContain(`**Issued:** 2026-12-28 ${_name.startsWith('is the same') ? '06:30' : '09:30'}`);
+      expect(text.includes('REVISED')).toBe(_name === 'has another text');
     }
   });
 
