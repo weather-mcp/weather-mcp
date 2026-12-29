@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.139.1] - 2026-12-29
+
 ### Fixed
 
 - **On the edge of two avalanche regions, the level in force could be missing.** `get_alerts` and the alerts section of `get_weather_summary` showed the higher level first, also when its bulletin was over or had not begun. In Austria and the Italian Alps, where one service can publish later than its neighbour, the level that was in force was then nowhere in the answer. Now the level in force goes first, and the higher one is named beside it with the end or the start of its validity, in the line at the top too.
@@ -5529,7 +5531,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...HEAD
+[1.139.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.0...v1.139.1
 [1.139.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.138.0...v1.139.0
 [1.138.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.138.0
 [1.137.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.137.0
