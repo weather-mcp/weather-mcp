@@ -13380,12 +13380,14 @@ area. NVE deletes old versions of its service without notice.
 1. The choice that sets the times of the tries must not see the addition. Give the added part an explicit, empty `asStated`.
 2. Compare what the answers print at the requested detail, not what their data hold. Keep apart a warning with a block of its own, a translation of which only the headline or text stands under another one, and a warning that is only counted.
 3. Test with the summary's real schedule under a tool budget. A driver that asks again by `lacksSomething` alone cannot see a wrong schedule.
+4. A completed answer belongs in a step after the choice between the tries, never in the choice. Ask for a gain at the place and for every live warning that the chosen answer prints, and let every display limit grow with what is added, or the added warning pushes out one that is printed today.
+5. Hold the areas of a printed entry apart from its text in the note. In one string, an entry that gains an area reads as another warning, and the better answer is refused.
 
 **Why:** with the earlier warnings in `asStated` a third try started and a live warning was lost (plan review `codex-R1`). Later an answer that held every warning won, but ten older ones filled the display limit, so a live one stood only in "…and 1 more" (test drive, diff review `codex-B1`), and in the Turks and Caicos Islands a full entry shrank to a line under another warning (`codex-B2`).
 
 **Verify:** make `printsAllOf` return true, or leave `asStated` out of the earlier part: rows of `npx vitest run tests/unit/weather-summary-language-feeds.test.ts` go red.
 
-**Evidence:** 2026-12-28, summary-language-feeds. 2026-12-29: a retry can answer 200 with one damaged rating. The source then lacks nothing to ask for (`missing` 0) but is not `whole`, or a level that the first try had reads as over (`regionalAvalanchePart`). Test a failed request and a damaged body.
+**Evidence:** 2026-12-28, summary-language-feeds; 2026-12-29, summary-document-failure. 2026-12-29: a retry can answer 200 with one damaged rating. The source then lacks nothing to ask for (`missing` 0) but is not `whole`, or a level that the first try had reads as over (`regionalAvalanchePart`). Test a failed request and a damaged body.
 
 **Status:** active. Related: [G279], [G403], [G406]. Not lintable.
 
