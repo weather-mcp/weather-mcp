@@ -1899,7 +1899,7 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   coordinate of a place. For raw coordinates in that region, the server looks the country up with Nominatim
   first.
 - **Caching.** The stations of a day are kept for 12 hours, or for 10 minutes when values of a recent day
-  are still missing. Values of a range that ended in the last 60 days are kept for 1 hour and older ones for
+  are still missing or an entry of the list cannot be read. Values of a range that ended in the last 60 days are kept for 1 hour and older ones for
   24 hours.
 - **When it is absent.** As for Germany. See
   [Error handling](ERROR_HANDLING.md#finnish-station-history-section-failures).
