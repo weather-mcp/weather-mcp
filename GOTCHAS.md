@@ -13434,6 +13434,24 @@ area. NVE deletes old versions of its service without notice.
 
 **Status:** active. Related: [G280], [G408]. Not lintable.
 
+## G419 — A national gauge feed can hold a wrong station zero or two units, and nothing in the data marks it
+
+**Trigger:** reading levels or discharges of a new river service.
+
+**Rule:**
+1. Compare several levels with the publisher's own page before showing any. Two of eight FOEN levels differed (station 2635 by 4.81 m, Bern by 0.07 m).
+2. Test the unit on each row. FOEN's `data_live` gives l/s at small streams and m³/s elsewhere, and names no unit. Read `data_10min_mean`.
+3. A complete CKAN page can still have a `next` link. Compare the exact `total` with the number of rows.
+4. FOEN allows one download of the same data in 10 minutes, across lanes and live runs too.
+
+**Why:** 752 l/s at a village brook reads as more than the Rhine at Basel.
+
+**Verify:** `npx vitest run tests/unit/foen-rivers*.test.ts tests/unit/lvgmc-rivers*.test.ts`.
+
+**Evidence:** 2026-12-28, river-gauges-next: design samples and live look.
+
+**Status:** active. Related: [G410], [G417]. Not lintable.
+
 ---
 
 ## Graveyard
