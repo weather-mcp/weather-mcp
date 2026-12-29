@@ -94,6 +94,8 @@ export interface MalaysiaWarning {
   end: MalaysiaEnd;
   /** Set when no period of it has begun, or when it is between two of them: the next one. */
   starts?: MalaysiaTime;
+  /** In place of `starts`: a period that is over by its own time, but the text gives a later end that is still ahead. */
+  doubtedPart?: MalaysiaEndTime;
 }
 
 export interface MalaysiaWarningsNow {
@@ -198,19 +200,24 @@ export function malaysiaTime(value: unknown): MalaysiaTime | undefined {
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
-/** The latest "until 9:00 PM; Tuesday, 29 December 2026" of an English text; a day with no hour is its end. Other forms are not read. */
-function endInText(text: unknown): { ms: number; words: string } | undefined {
-  let latest: { ms: number; words: string } | undefined;
+interface EndInText {
+  ms: number;
+  words: string;
+}
+
+/** Each "until 9:00 PM; Tuesday, 29 December 2026" of an English text, the latest first; a day with no hour is its end. Other forms are not read. */
+function endsInText(text: unknown): EndInText[] {
+  const ends: EndInText[] = [];
   const form = /\buntil (?:(\d{1,2})(?:[:.](\d{2}))? ?([AP])M[;,]? )?(?:on )?(?:[a-z]+day,? )?(\d{1,2}) ([a-z]+) (\d{4})\b/gi;
   for (const [words, hour, minute = '00', half = '', day, month, year] of (singleLineText(text) ?? '').matchAll(form)) {
     const at = [year, String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, '0'), day.padStart(2, '0')].join('-');
     const hours = hour === undefined ? 24 : (Number(hour) % 12) + (half.toUpperCase() === 'P' ? 12 : 0);
     const time = malaysiaTime(`${at}T${String(hours).padStart(2, '0')}:${minute}:00`);
-    if (time !== undefined && (latest === undefined || time.ms > latest.ms)) {
-      latest = { ms: time.ms, words };
+    if (time !== undefined) {
+      ends.push({ ms: time.ms, words });
     }
   }
-  return latest;
+  return ends.sort((a, b) => b.ms - a.ms);
 }
 
 function endTime(value: unknown): MalaysiaEndTime | undefined {
@@ -257,22 +264,23 @@ function endOf(bulletin: MalaysiaBulletin, isWholeList: boolean): MalaysiaEnd {
   if (issued !== undefined && last.ms <= issued.ms) {
     return { state: 'unusable' };
   }
-  const inText = endInText(bulletin.textEn);
+  const [inText] = endsInText(bulletin.textEn);
   return {
     state: isWholeList ? 'certain' : 'uncertain',
     ...last,
-    ...(inText !== undefined && inText.ms > last.ms && { ms: inText.ms, textSays: inText.words })
+    ...(inText && inText.ms > last.ms && { ms: inText.ms, textSays: inText.words })
   };
 }
 
 /**
  * The next start, when no period that is not over has begun. A period with no readable start may have begun. Each period is
  * judged by its own end, so a broken one does not open another again; only when the ends as a whole contradict the issue
- * time is none of them believed.
+ * time is none of them believed. When the text gives an end that is still ahead and belongs to no period that is left,
+ * the period that is over can still hold: then there is no next start, and that period is named.
  */
-function nextStart(bulletin: MalaysiaBulletin, end: MalaysiaEnd, isWholeList: boolean, nowMs: number): MalaysiaTime | undefined {
+function nextStart(bulletin: MalaysiaBulletin, end: MalaysiaEnd, isWholeList: boolean, nowMs: number): Pick<MalaysiaWarning, 'starts' | 'doubtedPart'> {
   if (!isWholeList) {
-    return undefined;
+    return {};
   }
   const ends = bulletin.periods.map(periodEnd);
   const areAllDoubted = end.state === 'unusable' && !ends.includes('unusable');
@@ -284,11 +292,21 @@ function nextStart(bulletin: MalaysiaBulletin, end: MalaysiaEnd, isWholeList: bo
   let next: MalaysiaTime | undefined;
   for (const start of starts) {
     if (start === undefined || start.ms <= nowMs) {
-      return undefined;
+      return {};
     }
     next = next === undefined || start.ms < next.ms ? start : next;
   }
-  return next;
+  if (next === undefined) {
+    return {};
+  }
+  const past = ends.filter((own): own is MalaysiaEndTime => typeof own === 'object' && own.ms <= nowMs).sort((a, b) => b.ms - a.ms)[0];
+  // The published end can be 23:59:00 where the text names the day; a period with no usable end can have any end after its start
+  const isOfPeriodLeft = ({ ms }: EndInText): boolean => left.some((period, at) => {
+    const own = periodEnd(period);
+    return typeof own === 'object' ? Math.abs(own.ms - ms) <= 60_000 : ms > (starts[at]?.ms ?? 0);
+  });
+  const doubted = past && endsInText(bulletin.textEn).find(inText => inText.ms > nowMs && !isOfPeriodLeft(inText));
+  return doubted ? { doubtedPart: { ...past, ms: doubted.ms, textSays: doubted.words } } : { starts: next };
 }
 
 /** Title and heading both say so, and there is no period: anything else is a warning. */
@@ -297,23 +315,43 @@ function isCycloneStatus({ titleEn, headingEn, periods }: MalaysiaBulletin): boo
     periods.every(({ from, to }) => from === null && to === null);
 }
 
-/** Names with a capital each, as in "Perlis & Kedah". One word of prose, such as "remains", ends the match. */
-const NAME = String.raw`\(?(?:(?:[A-Z]\.)+ )?[A-Z][a-z]+\)?`;
-const NAMES = String.raw`${NAME}(?:(?:,| &| and| •)? ${NAME})*`;
-const TERMINATED = new RegExp(String.raw`^(?:The w|W)arning(?: on ${NAMES})?(?: for ${NAMES})? is (?:now )?terminated\.?$`);
-const LIMITED = /\b(?:except|excluding|but|not|only|part|partial|until)\b/i;
+/** The kinds of warning that a termination is read for, in English and in Malay. */
+const ENDED_KINDS = [['thunderstorms', 'ribut petir'], ['continuous rain', 'hujan berterusan']] as const;
 
-/** One plain sentence that is the whole text: "Warning on Thunderstorms for Perlis & Kedah is now terminated." */
-function saysTerminated(value: unknown): boolean {
-  const text = singleLineText(value) ?? '';
-  return (TERMINATED.test(text) || /^(?:the )?warning is (?:now )?terminated\.?$/i.test(text)) && !LIMITED.test(text);
+/** Every name an area can have in a termination. A district, a sea or a direction is not here, so it ends nothing. */
+const STATES = new Map([
+  ['perlis'], ['kedah'], ['penang', 'pulau pinang'], ['perak'], ['kelantan'], ['terengganu'], ['pahang'], ['selangor'],
+  ['negeri sembilan'], ['melaka', 'malacca'], ['johor', 'johore'], ['sarawak'], ['sabah'],
+  ...['kuala lumpur', 'putrajaya', 'labuan'].map(name => ['', 'w.p. ', 'wilayah persekutuan ', 'federal territory of '].map(prefix => prefix + name))
+].flatMap(names => names.map(name => [name, names[0]] as const)));
+
+/** The areas of a text that is, as a whole, one plain termination of this kind and names states only. */
+function endedAreas(value: unknown, form: RegExp): string | undefined {
+  const names = form.exec(singleLineText(value) ?? '')?.[1].toLowerCase().split(/,? (?:&|and|dan) |, /);
+  const areas = names?.map(name => STATES.get(name));
+  return areas === undefined || areas.includes(undefined) ? undefined : [...new Set(areas)].sort().join();
 }
 
-/** Heading, text and any instruction say so and nothing more. Anything else can keep a warning for another area, and stays one. */
-function isTermination({ headingEn, textEn, instructionEn, instructionBm }: MalaysiaBulletin): boolean {
-  const heading = singleLineText(headingEn) ?? '';
-  return /^termination of [a-z& ]+$/i.test(heading) && !LIMITED.test(heading) && saysTerminated(textEn) &&
-    (isBlank(instructionEn) ? isBlank(instructionBm) : saysTerminated(instructionEn));
+/**
+ * The form recorded in July 2025, and no other: "Warning on Thunderstorms for Perlis & Kedah is now terminated." under
+ * "Termination of Thunderstorms Warning". Each other text of the bulletin is absent or says the same, for the same states.
+ * Anything else can keep a warning for another area, and stays one.
+ */
+function isTermination({ headingEn, headingBm, textEn, textBm, instructionEn, instructionBm }: MalaysiaBulletin): boolean {
+  const heading = singleLineText(headingEn)?.toLowerCase();
+  const kind = ENDED_KINDS.find(([english]) => heading === `termination of ${english} warning`);
+  if (kind === undefined) {
+    return false;
+  }
+  const english = new RegExp(`^warning on ${kind[0]} for (.+) is (?:now )?terminated\\.?$`, 'i');
+  const malay = new RegExp(`^amaran ${kind[1]} untuk (.+?) (?:kini )?ditamatkan\\.?$`, 'i');
+  const areas = endedAreas(textEn, english);
+  const isAbsent = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && isBlank(value));
+  return areas !== undefined &&
+    (isAbsent(headingBm) || singleLineText(headingBm)?.toLowerCase() === `penamatan amaran ${kind[1]}`) &&
+    (isAbsent(textBm) || endedAreas(textBm, malay) === areas) &&
+    (isAbsent(instructionEn) || endedAreas(instructionEn, english) === areas) &&
+    (isAbsent(instructionBm) || endedAreas(instructionBm, malay) === areas);
 }
 
 const matches = (value: unknown, pattern: RegExp): boolean => pattern.test(singleLineText(value) ?? '');
@@ -350,8 +388,7 @@ export function malaysiaWarningsAt(list: MalaysiaWarningList, nowMs: number): Ma
       if (end.state === 'certain' && end.ms <= nowMs) {
         now.over.push({ bulletin, end });
       } else {
-        const starts = nextStart(bulletin, end, isWholeList, nowMs);
-        now.warnings.push({ bulletin, end, ...(starts && { starts }) });
+        now.warnings.push({ bulletin, end, ...nextStart(bulletin, end, isWholeList, nowMs) });
       }
     }
   }

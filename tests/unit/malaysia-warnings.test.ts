@@ -212,24 +212,104 @@ describe('a termination', () => {
     expect(now.terminations[0].textEn).toBe('Warning on Thunderstorms for Perlis & Kedah is now terminated.');
   });
 
-  const only = (fields: RowFields): number[] => counts(at([malaysiaRow({ heading_en: 'Termination of Thunderstorms Warning', ...fields }), noAdvisory()], '2026-12-29T17:00:00'));
+  /** The recorded form; each test changes one part of it. */
+  const ON = 'Warning on Thunderstorms for ';
+  const kindOf = (fields: RowFields): string => {
+    const termination = { heading_en: 'Termination of Thunderstorms Warning', heading_bm: null, text_en: `${ON}Perlis is now terminated.`, text_bm: null };
+    const now = at([malaysiaRow({ ...termination, ...fields }), noAdvisory()], '2026-12-29T17:00:00');
+    return now.terminations.length === 1 && now.warnings.length === 0 ? 'ended' : now.warnings.length === 1 && now.terminations.length === 0 ? 'warning' : 'lost';
+  };
 
   it.each([
-    'THE WARNING IS NOW TERMINATED.',
-    'The warning is terminated',
-    'Warning on Thunderstorms for Perlis & Kedah is now terminated.',
-    'The warning on Continuous Rain for W.P. Kuala Lumpur, Pahang (Pekan and Rompin) is now terminated.',
-    'Warning for Perlis • Kedah is now terminated.'
-  ])('is one plain sentence: "%s"', text_en => {
-    expect(only({ text_en })).toEqual([0, 0, 1, 1]);
-    expect(only({ text_en, instruction_en: 'The warning is now terminated.' })).toEqual([0, 0, 1, 1]);
+    `${ON}Perlis & Kedah is now terminated.`,
+    `${ON}Perlis is terminated.`,
+    'WARNING ON THUNDERSTORMS FOR PERLIS IS NOW TERMINATED',
+    `${ON}Penang, Malacca, and Johore is now terminated.`,
+    `${ON}W.P. Kuala Lumpur, Wilayah Persekutuan Putrajaya, Labuan and Negeri Sembilan is now terminated.`,
+    `${ON}Perlis\nis now terminated.`
+  ])('ends the warning: "%s"', text_en => {
+    expect(kindOf({ text_en })).toBe('ended');
+    expect(kindOf({ text_en, instruction_en: text_en })).toBe('ended');
+  });
+
+  it('is read for continuous rain too, and for no other kind', () => {
+    const of = (heading: string, text: string): string =>
+      kindOf({ heading_en: `Termination of ${heading} Warning`, text_en: `Warning on ${text} for Perlis is now terminated.` });
+    expect(of('Continuous Rain', 'Continuous Rain')).toBe('ended');
+    for (const [heading, text] of [['Continuous Rain', 'Thunderstorms'], ['Thunderstorms', 'Continuous Rain'], ['Strong Winds and Rough Seas', 'Strong Winds and Rough Seas'], ['X', 'X']]) {
+      expect(of(heading, text)).toBe('warning');
+    }
   });
 
   it.each([
+    'The warning is now terminated.',
+    'Warning for W.P. Labuan is now terminated.',
+    `${ON}N. Sembilan, Melaka and Johor is now terminated.`,
+    `${ON}Sabah: Sandakan (Labuk & Sugut) is now terminated.`,
+    `${ON}Perlis has been terminated.`,
+    `${ON}Perlis has expired.`,
+    `${ON}Perlis is cancelled.`,
+    `${ON}all states is now terminated.`,
+    'Warning on Strong Winds and Rough Seas for Phuket is now terminated.',
+    'Amaran Ribut Petir bagi Perlis kini ditamatkan.',
+    `${ON}Perlis • Kedah is now terminated`,
+    `${ON}Kedah remains in force and for Perlis is now terminated.`,
+    `${ON}Perlis is now terminated but remains for Kedah.`,
+    `${ON}Perlis is now terminated, Kedah continues.`,
+    `${ON}Perlis is now terminated; Kedah: heavy rain.`,
+    `${ON}Perlis will be terminated at 9:00 PM.`,
+    `${ON}Perlis is to be terminated.`,
+    `${ON}Perlis is not terminated.`,
+    `${ON}Perlis isn't terminated.`,
+    `${ON}Perlis is now not terminated.`,
+    `${ON}Perlis is never terminated.`,
+    `${ON}Perlis is partially terminated.`,
+    `${ON}Perlis is partly terminated.`,
+    `${ON}all states except Kedah is now terminated.`,
+    `${ON}All States Except Kedah is now terminated.`,
+    `${ON}All States Excluding Kedah is now terminated.`,
+    `${ON}All States But Kedah is now terminated.`,
+    `${ON}All States Without Kedah is now terminated.`,
+    `${ON}All States Apart From Kedah is now terminated.`,
+    `${ON}All States Save Kedah is now terminated.`,
+    `${ON}Everywhere Outside Kedah is now terminated.`,
+    `${ON}Other Than Kedah is now terminated.`,
+    `${ON}Perlis Only is now terminated.`,
+    `${ON}Parts Of Perlis is now terminated.`,
+    `${ON}Some States is now terminated.`,
+    `${ON}Most States is now terminated.`,
+    `${ON}Kedah Continues And Perlis is now terminated.`,
+    `${ON}Kedah Remains And Perlis is now terminated.`,
+    `${ON}Perlis is now terminated and replaced by a new warning.`,
+    `${ON}Perlis is now terminated. New warning issued for Penang till 9:00 PM.`,
+    `${ON}Perlis is now terminated until further notice.`,
+    'Warning until terminated.',
+    'Warning remains in force until it is terminated.',
+    'Is the warning terminated?',
+    'Warning is now terminated?',
+    'Warning is now terminated. Stay alert.',
+    'Thunderstorms over Kedah. The warning is now terminated.',
+    'No warning is now terminated.',
+    'Unless extended the warning is now terminated.',
+    `${ON}Perlis is suspended.`,
+    `${ON}Perlis is reduced to Kedah.`,
+    `${ON}Perlis is downgraded.`,
+    `${ON}Perlis is extended.`,
+    'Terminated.',
+    '',
+    `${ON}Perlis is now terminated... Kedah stays`,
+    `${ON}Perlis is now terminated (Kedah in force).`,
+    `${ON}Perlis is now\nterminated.\nKedah: until 9:00 PM.`,
+    'If rain stops the warning is terminated.',
+    'Amaran bagi Perlis ditamatkan. Amaran bagi Kedah masih berkuat kuasa.',
+    'Warning on Thunderstorms for Kedah and Termination of Perlis is now terminated.',
+    'The warning is terminated for Perlis.',
+    `${ON}Perlis is now terminated at 9:00 PM.`,
+    `${ON}Perlis is now terminated. ${ON}Kedah remains in force.`,
+    `${ON}Kedah remains in force. ${ON}Perlis is now terminated.`,
     'Thunderstorms are expected over Kedah.',
     'The warning for Perlis is not terminated.',
     'Perlis is terminated. Kedah: thunderstorms until 9:00 PM.',
-    'Warning on Thunderstorms for Perlis is now terminated. Warning on Thunderstorms for Kedah remains in force.',
     'The warning for Perlis is terminated. The warning for Kedah remains in force.',
     'The warning for Kedah remains in force and that for Perlis is terminated.',
     'The warning for Perlis is terminated. The warning for Kedah is extended to 9:00 PM.',
@@ -240,22 +320,76 @@ describe('a termination', () => {
     'The warning for Perlis but Kedah is now terminated.',
     'Warning for Perlis Except Kedah is now terminated.',
     'WARNING FOR PERLIS BUT NOT KEDAH IS NOW TERMINATED.',
-    'Warning in force until terminated.'
-  ])('that says anything else stays a warning: "%s"', text_en => {
-    expect(only({ text_en })).toEqual([1, 0, 0, 1]);
+    'Warning in force until terminated.',
+    `Heavy rain goes on over Kedah. ${ON}Perlis is now terminated.`,
+    `${ON}Langkawi is now terminated.`,
+    `${ON}Northern Perak is now terminated.`,
+    `${ON}Perlis and and Kedah is now terminated.`,
+    `${ON}Perlis Kedah is now terminated.`,
+    `${ON}Perlis & is now terminated.`
+  ])('in any other words stays a warning: "%s"', text_en => {
+    expect(kindOf({ text_en })).toBe('warning');
+  });
+
+  const MALAY = 'Amaran Ribut petir untuk Perlis kini ditamatkan.';
+  it.each<[string, RowFields]>([
+    ['Malay text', { text_bm: MALAY }],
+    ['Malay text with other spellings', { text_en: `${ON}Penang & Malacca is terminated.`, text_bm: 'Amaran Ribut petir untuk Melaka dan Pulau Pinang ditamatkan.' }],
+    ['Malay heading', { heading_bm: 'Penamatan Amaran Ribut petir' }],
+    ['Malay instruction', { instruction_bm: MALAY }],
+    ['blank other text', { text_bm: ' ', instruction_en: '', instruction_bm: undefined }]
+  ])('stays an end with a fitting %s', (_name, fields) => {
+    expect(kindOf(fields)).toBe('ended');
   });
 
   it.each<[string, RowFields]>([
     ['the heading of another bulletin', { heading_en: 'THUNDERSTORMS WARNING' }],
-    ['a heading that limits it', { heading_en: 'Termination of Thunderstorms Warning except Kedah' }],
-    ['a heading that says more', { heading_en: 'Termination of Thunderstorms Warning; Kedah continues' }],
-    ['an instruction that says more', { instruction_en: 'Kedah: take care.' }],
-    ['a Malay instruction alone', { instruction_bm: 'Kedah: berjaga-jaga.' }],
-    ['no English text', { text_en: null }]
+    ['a heading for a part', { heading_en: 'Termination of Thunderstorms Warning for Perlis only' }],
+    ['a heading with a comma', { heading_en: 'Termination of Thunderstorms Warning, Rain Warning (ALERT)' }],
+    ['a heading with two warnings', { heading_en: 'Termination of Thunderstorms Warning and Continuous Rain Warning' }],
+    ['a heading with a warning in force', { heading_en: 'Termination of Thunderstorms Warning Rain Warning in force' }],
+    ['a heading with two kinds', { heading_en: 'Termination of Thunderstorms & Continuous Rain Warning' }],
+    ['a heading that goes on', { heading_en: 'Termination of Thunderstorms Warning; Kedah continues' }],
+    ['another Malay heading', { heading_bm: 'AMARAN RIBUT PETIR' }],
+    ['no English text', { text_en: null, text_bm: MALAY }],
+    ['a Malay text that keeps Kedah', { text_bm: 'Amaran bagi Perlis ditamatkan. Amaran bagi Kedah masih berkuat kuasa.' }],
+    ['a Malay text for fewer states', { text_en: `${ON}Perlis & Kedah is now terminated.`, text_bm: MALAY }],
+    ['a Malay text for more states', { text_bm: 'Amaran Ribut petir untuk Perlis & Kedah kini ditamatkan.' }],
+    ['a Malay text of another kind', { text_bm: 'Amaran Hujan berterusan untuk Perlis kini ditamatkan.' }],
+    ['a Malay text that is not terminated', { text_bm: 'Amaran Ribut petir untuk Perlis tidak ditamatkan.' }],
+    ['an instruction that says more', { instruction_en: 'Kedah: stay alert until 9:00 PM.' }],
+    ['an instruction for another state', { instruction_en: `${ON}Kedah is now terminated.` }],
+    ['an instruction that is no text', { instruction_en: 5 }],
+    ['a Malay instruction that says more', { instruction_bm: 'Kedah masih berkuat kuasa.' }],
+    ['a Malay instruction that says more beside a plain English one', { instruction_en: `${ON}Perlis is now terminated.`, instruction_bm: 'Amaran bagi Kedah masih berkuat kuasa.' }]
   ])('with %s stays a warning', (_name, fields) => {
-    const text_en = 'The warning is now terminated.';
-    expect(only({ text_en })).toEqual([0, 0, 1, 1]);
-    expect(only({ text_en, ...fields })).toEqual([1, 0, 0, 1]);
+    expect(kindOf({})).toBe('ended');
+    expect(kindOf(fields)).toBe('warning');
+  });
+});
+
+describe('a period that is over while the text gives a later end', () => {
+  const text_en = 'A until 9:00 PM; Tuesday, 29 December 2026. B within the period of Wednesday, 30 December 2026 until Thursday, 31 December 2026.';
+  const two = (valid_to: string, fields: RowFields = {}): MalaysiaRow[] => [
+    malaysiaRow({ issued: '2026-12-29T12:00:00', text_en, valid_from: '2026-12-29T12:00:00', valid_to }),
+    malaysiaRow({ issued: '2026-12-29T12:00:00', text_en, valid_from: '2026-12-30T00:00:00', valid_to: '2026-12-31T23:59:00', ...fields }), noAdvisory()
+  ];
+
+  it('is named in place of the next start, until that end', () => {
+    for (const rows of [two('2026-12-29T13:00:00'), two('2026-12-29T13:00:00').reverse(), two('2026-12-29T13:00:00', { valid_to: null })]) {
+      const [now] = at(rows, '2026-12-29T20:59:59').warnings;
+      expect(now).toMatchObject({ doubtedPart: { iso: '2026-12-29T13:00:00+08:00', textSays: 'until 9:00 PM; Tuesday, 29 December 2026' } });
+      expect(now).not.toHaveProperty('starts');
+      const [later] = at(rows, '2026-12-29T21:00:00').warnings;
+      expect(later).toMatchObject({ starts: { iso: '2026-12-30T00:00:00+08:00' } });
+      expect(later).not.toHaveProperty('doubtedPart');
+    }
+  });
+
+  it('is not named when the text fits, or when the next period runs', () => {
+    expect(at(two('2026-12-29T21:00:00'), '2026-12-29T21:00:00').warnings[0]).toHaveProperty('starts');
+    expect(at(two('2026-12-29T13:00:00', { valid_from: '2026-12-29T16:00:00' }), '2026-12-29T17:00:00').warnings[0]).not.toHaveProperty('doubtedPart');
+    expect(at(two('2026-12-29T13:00:00', { valid_to: '2026-12-31T00:00:00' }), '2026-12-29T22:00:00').warnings[0]).toHaveProperty('starts');
   });
 });
 

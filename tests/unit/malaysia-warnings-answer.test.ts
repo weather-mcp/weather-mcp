@@ -98,11 +98,13 @@ describe('the whole answer of 29 December, 14:45', () => {
   });
 });
 
+const TERMINATION = { heading_en: 'Termination of Thunderstorms Warning', heading_bm: null, text_en: 'Warning on Thunderstorms for Perlis is now terminated.', text_bm: null };
+
 describe.each(DETAILS)('never a ✅ at %s', detail => {
   it.each<[string, unknown, string]>([
     ['only "No Advisory"', [noAdvisory()], '2026-12-29T11:00:00'],
     ['all bulletins over', [malaysiaRow(), noAdvisory()], '2026-12-29T21:30:00'],
-    ['only a termination', [malaysiaRow({ heading_en: 'Termination of X', text_en: 'The warning is now terminated.' }), noAdvisory()], NOW]
+    ['only a termination', [malaysiaRow(TERMINATION), noAdvisory()], NOW]
   ])('and no warning in force: %s', async (_name, rows, time) => {
     const { text, part } = await ask(rows, time, detail);
     expect(text).toContain(`${NONE}\n\n*The list can be incomplete, so a warning can be missing here. Check MET Malaysia's own site: https://www.met.gov.my. Earthquake, tsunami and river flood warnings are not in the list.*\n\n`);
@@ -151,11 +153,11 @@ describe('the lines beside the warnings, at every detail level', () => {
   it('a status or a termination that says more says it all', async () => {
     const rows = [
       noAdvisory(undefined, { text_en: null, instruction_en: 'Watch the news.' }),
-      malaysiaRow({ heading_en: 'Termination of X', text_en: 'The warning is\nnow terminated.', instruction_en: 'The warning is terminated.' })
+      malaysiaRow({ ...TERMINATION, text_en: 'Warning on Thunderstorms for Perlis\nis now terminated.', instruction_en: 'Warning on Thunderstorms for Perlis is terminated.' })
     ];
     const text = await textAt(rows, NOW, 'summary');
     expect(text).toContain('Tiada sistem Siklon Tropika dicerap di dalam kawasan pemantauan MMD (Malay) Watch the news.');
-    expect(text).toContain('): The warning is now terminated. The warning is terminated.');
+    expect(text).toContain('): Warning on Thunderstorms for Perlis is now terminated. Warning on Thunderstorms for Perlis is terminated.');
   });
 
   it.each(DETAILS)('a termination for one area alone is a warning in the count, the heading and the note: %s', async detail => {
@@ -176,6 +178,15 @@ describe('the lines beside the warnings, at every detail level', () => {
     expect(text).toContain(conflict);
     expect(part.contents?.[0].endsMs).toBe(inMalaysia('2026-12-29T23:00:00'));
     expect(await textAt(rows, '2026-12-29T23:00:00', detail)).toContain(`valid to ${conflict}: Rain until 11:00 PM; Tuesday, 29 December 2026.\n`);
+  });
+
+  it.each(DETAILS)('a part that is over while its text goes on is named, with no start: %s', async detail => {
+    const text_en = 'A until 9:00 PM; Tuesday, 29 December 2026. B until Thursday, 31 December 2026.';
+    const rows = [malaysiaRow({ text_en, valid_to: '2026-12-29T16:30:00' }), malaysiaRow({ text_en, valid_from: '2026-12-30T00:00:00', valid_to: '2026-12-31T23:59:59' }), noAdvisory()];
+    const text = await textAt(rows, '2026-12-29T17:00:00', detail);
+    expect(text).toMatch(/A part of it was valid to:?(?:\*\*)? 2026-12-29 16:30 \(\+08:00\), but its text says "until 9:00 PM; Tuesday, 29 December 2026"/);
+    expect(text).toContain('⚠️ **1 warning in force in Malaysia**');
+    expect(text).not.toContain('Starts');
   });
 
   it('a warning with no text says so at summary, and the note is not whole', async () => {

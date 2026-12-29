@@ -182,22 +182,24 @@ function endText(end: MalaysiaEnd): string {
 
 const hasReadableText = ({ textEn, textBm }: MalaysiaBulletin): boolean => withStandIn(textEn, textBm) !== undefined;
 
-function warningLine({ bulletin, end, starts }: MalaysiaWarning): string {
+function warningLine({ bulletin, end, starts, doubtedPart }: MalaysiaWarning): string {
   const title = otherTitle(bulletin);
   return (
     `- ⚠️ **${nameOf(bulletin)}**${title ? ` (${title})` : ''}. Issued: ${issuedText(bulletin)}.` +
     `${starts ? ` Starts: ${formatPublishedTime(starts.iso)}.` : ''} Valid to: ${endText(end)}.` +
+    `${doubtedPart ? ` A part of it was valid to ${endTimeText(doubtedPart)}.` : ''}` +
     `${hasReadableText(bulletin) ? '' : ' MET Malaysia gives no text that can be read.'}\n`
   );
 }
 
-function warningBlock({ bulletin, end, starts }: MalaysiaWarning, detail: Detail): string {
+function warningBlock({ bulletin, end, starts, doubtedPart }: MalaysiaWarning, detail: Detail): string {
   const title = otherTitle(bulletin);
   let output = `⚠️ **${nameOf(bulletin)}**\n\n`;
   output += title ? `**Title:** ${title}\n` : '';
   output += `**Issued:** ${issuedText(bulletin)}\n`;
   output += starts ? `**Starts:** ${formatPublishedTime(starts.iso)}\n` : '';
-  output += `**Valid to:** ${endText(end)}\n\n`;
+  output += `**Valid to:** ${endText(end)}\n`;
+  output += doubtedPart ? `**A part of it was valid to:** ${endTimeText(doubtedPart)}\n\n` : '\n';
 
   const { textEn, textBm, instructionEn, instructionBm } = bulletin;
   if (hasText(textEn)) {
