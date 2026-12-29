@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Airport reports (`source: "metar"`):** a report that is dated more than five minutes later than your computer's clock no longer reads "just now". The answer says how far ahead the report is, that its age is unknown, and that the report's time or the clock is wrong. The station, its values and a heat or frostbite line stay. That heat line no longer says that the sun was down, because the time is not certain. The US station reports have had this since v1.135.1.
 - **US station reports:** a report dated on a day that does not exist, such as 31 November, is no longer shown with a made-up time ("40 minutes ago" on 1 December). It now counts as a report with no readable time: the server looks for another report first, and if there is none it says that the age is unknown. In past weather its row is left out and counted. No such report has been seen from the National Weather Service; this is a precaution.
 
+### Security
+
+- **Lightning (`mqtt` 5.18.1):** fixes a flaw that could let someone between a SOCKS proxy and a lightning broker given by its IP address pass as that broker (GHSA-2xf5-7hjp-m672), and a smaller one with topic names (GHSA-vqph-33jr-fw49). The default broker is not reached that way.
+
+### Changed
+
+- `axios` 1.23.0 and `fast-xml-parser` 5.12.2.
+
 ## [1.136.1] - 2026-12-28
 
 ### Fixed
