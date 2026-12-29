@@ -549,4 +549,11 @@ export interface NationalCapResult {
    * read of the same call. Not in `warnings`, nor in any count. Absent when there is none.
    */
   earlierRead?: Array<{ language: string; warnings: NationalCapWarning[] }>;
+  /**
+   * For `get_weather_summary` alone (`withKeptDocuments`): the same read, completed with documents that failed now and
+   * that an earlier read of the same call had. It has no `withKept` of its own. Absent when nothing was completed.
+   */
+  withKept?: NationalCapResult;
+  /** How many documents were completed in `withKept`. Present only beside it. */
+  keptCount?: number;
 }

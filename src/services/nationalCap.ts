@@ -1776,7 +1776,12 @@ export class NationalCapService {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
     if (!feed.languageFeeds?.length) {
-      return (await this.readEdition(countryCode, feed)).result;
+      const { result, list } = await this.readEdition(countryCode, feed);
+      completions.set(result, documents => {
+        const filled = this.filledRead(countryCode, feed, list, documents);
+        return filled ? { ...result, withKept: filled.read.result, keptCount: filled.count } : result;
+      });
+      return result;
     }
     const editions = feedEditions(countryCode, feed);
     // All are started in one synchronous run, and joined only when all have settled.
@@ -1784,8 +1789,83 @@ export class NationalCapService {
       editions.map(edition => this.readEdition(edition.key, edition.feed))
     );
     const joined = this.joinEditions(editions, outcomes);
+    outcomes.forEach((outcome, index) => {
+      if (outcome.status === 'rejected') {
+        logger.warn('National CAP language edition not read', {
+          country: editions[index].key,
+          reason: fixedFailureReason(outcome.reason, editions[index].feed),
+          securityEvent: true
+        });
+      }
+    });
+    const result = this.withEarlierRead(joined, editions, outcomes, earlierLists);
+    // A copy: another try of the caller changes its own map
+    const listsNow: EarlierLists = new Map(earlierLists);
+    completions.set(result, documents => this.fillEditions(result, editions, outcomes, listsNow, documents));
+    return result;
+  }
+
+  /** `joined` with what an edition that failed now gave to an earlier read of the same caller (`earlierWarnings`). */
+  private withEarlierRead(
+    joined: NationalCapResult,
+    editions: FeedEdition[],
+    outcomes: PromiseSettledResult<EditionRead>[],
+    earlierLists: EarlierLists | undefined
+  ): NationalCapResult {
     const earlierRead = earlierLists ? this.earlierWarnings(editions, outcomes, earlierLists) : [];
     return earlierRead.length > 0 ? { ...joined, earlierRead } : joined;
+  }
+
+  /**
+   * The second read of `withKeptDocuments` for a feed with several languages. Each edition is filled by itself. One that
+   * failed now is filled in its last list, so that `earlierRead` is made from the filled list. One that cannot be filled,
+   * or whose filled view would be refused, keeps its outcome and adds nothing to the count.
+   */
+  private fillEditions(
+    result: NationalCapResult,
+    editions: FeedEdition[],
+    outcomes: PromiseSettledResult<EditionRead>[],
+    earlierLists: EarlierLists,
+    documents: KeptDocuments
+  ): NationalCapResult {
+    const filledLists: EarlierLists = new Map(earlierLists);
+    let keptCount = 0;
+    const filledOutcomes = outcomes.map((outcome, index): PromiseSettledResult<EditionRead> => {
+      const { key, feed } = editions[index];
+      const list = outcome.status === 'fulfilled' ? outcome.value.list : earlierLists.get(key);
+      const filled = list && this.filledRead(key, feed, list, documents);
+      if (!filled) {
+        return outcome;
+      }
+      keptCount += filled.count;
+      filledLists.set(key, filled.read.list);
+      return outcome.status === 'fulfilled' ? { status: 'fulfilled', value: filled.read } : outcome;
+    });
+    if (keptCount === 0) {
+      return result;
+    }
+    const joined = this.joinEditions(editions, filledOutcomes);
+    return { ...result, withKept: this.withEarlierRead(joined, editions, filledOutcomes, filledLists), keptCount };
+  }
+
+  /**
+   * One edition with the documents that this read lacks and an earlier one had (`fillFromKept`), and how many those are.
+   * Undefined when there is none, or when the view would be refused (`refusesEmptyView`). No request and no log line.
+   */
+  private filledRead(
+    editionKey: string,
+    feed: NationalCapFeed,
+    list: CachedList,
+    documents: KeptDocuments
+  ): { read: EditionRead; count: number } | undefined {
+    const filled = fillFromKept(editionKey, list, documents);
+    if (!filled) {
+      return undefined;
+    }
+    const result = viewAt(filled.list, this.now(), feed);
+    return refusesEmptyView(filled.list, result.warnings, result.unavailableCount)
+      ? undefined
+      : { read: { result, list: filled.list }, count: filled.count };
   }
 
   /**
@@ -1814,14 +1894,8 @@ export class NationalCapService {
     let indexTrimmed = false;
 
     outcomes.forEach((outcome, index) => {
-      const { key, languageName, feed } = editions[index];
       if (outcome.status === 'rejected') {
-        unreadLanguages.push(languageName);
-        logger.warn('National CAP language edition not read', {
-          country: key,
-          reason: fixedFailureReason(outcome.reason, feed),
-          securityEvent: true
-        });
+        unreadLanguages.push(editions[index].languageName);
         return;
       }
       const { result } = outcome.value;
@@ -1961,7 +2035,7 @@ export class NationalCapService {
   }
 
   /**
-   * Filter an assembled set to the current read view at `now` and derive its counts.
+   * The current read view of an assembled set at `now` (`viewAt`), with its log lines and its refusal.
    *
    * Every return of `getWarnings` passes through here, so this is where an empty view under a
    * non-quiet index envelope is refused (`refusesEmptyView`): one warn under a fixed reason, then
@@ -1971,13 +2045,12 @@ export class NationalCapService {
    *
    * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
    * impossible expiry, an unreadable status, a second text or a first `AllClear`, one warn for each fault gives their number and no
-   * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in `active`, so
-   * they never decide the refusal or the caching of an empty view.
+   * upstream text. So does one for the listed warnings of `uncertainEndCount`. They are in the view, so
+   * they never decide the refusal or the caching of an empty one.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): EditionRead {
-    const active = filterActiveCapWarnings(cached.warnings, now);
-    const unavailableCount = unavailableAt(cached, now, feed);
-    if (refusesEmptyView(cached, active, unavailableCount)) {
+    const result = viewAt(cached, now, feed);
+    if (refusesEmptyView(cached, result.warnings, result.unavailableCount)) {
       logger.warn('National CAP index unusable', {
         country: countryCode,
         reason: 'empty-view-unquiet-envelope',
@@ -2020,38 +2093,14 @@ export class NationalCapService {
         securityEvent: true
       });
     }
-    const uncertainEndCount =
-      feed.discloseImpossibleExpiry === true ? active.filter(hasUncertainExpiry).length : 0;
-    if (uncertainEndCount > 0) {
+    if (result.uncertainEndCount !== undefined) {
       logger.warn('National CAP warnings with an uncertain expiry listed as in force', {
         country: countryCode,
-        count: uncertainEndCount,
+        count: result.uncertainEndCount,
         reason: 'uncertain-expiry',
         securityEvent: true
       });
     }
-    // A linked warning with no rings is geometry-unavailable on every read, not only the one that
-    // refreshed: a warning outside the refresh's active view (an Update that has since expired
-    // superseded it) skipped the polygon stage and `refreshView`'s flag, and reappears here once it
-    // is active again. Flagged on a copy, never on the cached record.
-    const warnings = active.map(warning =>
-      warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0 && !warning.polygonUnavailable
-        ? { ...warning, polygonUnavailable: true }
-        : warning
-    );
-    const result: NationalCapResult = {
-      warnings,
-      unavailableCount,
-      indexTrimmed: cached.indexTrimmed,
-      // Derived over the *returned* view, never cached: an inline flattener
-      // flag and a failed linked hop both count here, and a warning that has
-      // since expired must stop counting.
-      polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
-      // A copy: the cached counts are never handed to a caller to mutate.
-      documentOutcomes: { ...cached.documentOutcomes },
-      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {}),
-      ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
-    };
     return { result, list: cached };
   }
 
@@ -2068,12 +2117,13 @@ export class NationalCapService {
       assembled: new Map(),
       settled: new Set(),
       entryCount: 0,
+      entryKeys: [],
+      limited: new Set(),
       unavailableCount: 0,
       documentsLoaded: 0,
       documentsUnusable: 0,
       documentsRefused: 0,
       documentsUnreachable: 0,
-      documentsLimited: 0,
       indexTrimmed: false,
       indexEnvelopeUnquiet: false,
       indexReadOnRetry: false
@@ -2165,6 +2215,9 @@ export class NationalCapService {
 
       const { entries, dropped } = normalizeIndexEntries(rawEntries);
       progress.entryCount = entries.length;
+      progress.entryKeys = entries.map(entry =>
+        JSON.stringify([this.versionToken(entry), upgradeFeedLink(entry.documentUrl, feed)])
+      );
       progress.unavailableCount = dropped + unpaired + unknownMembers;
       progress.indexTrimmed = indexTrimmed;
       progress.indexEnvelopeUnquiet = unquietEnvelope;
@@ -2230,7 +2283,7 @@ export class NationalCapService {
               progress.documentsUnreachable += 1;
               progress.unavailableCount += 1;
               if (outcome.limited) {
-                progress.documentsLimited += 1;
+                progress.limited.add(position);
               }
               if (outcome.paused) {
                 pausedCount += 1;
@@ -2700,6 +2753,18 @@ interface CachedList {
   limitedCount: number;
   /** Only when another request can bring a document that is missing (`askAgainForDocuments`). */
   keptIndex?: KeptIndex;
+  /** The index entries in their order, each with its own record. Read by `fillFromKept` alone; copies, never written. */
+  entries?: readonly ListEntry[];
+}
+
+/** One index entry of a list. */
+interface ListEntry {
+  /** Its document: the `versionToken` and the effective link. Another index date or another link is another document. */
+  key: string;
+  /** Its record before the copies of one message are joined; absent when the document could not be read. */
+  warning?: NationalCapWarning;
+  /** Not read because of the publisher's request limit (`limitedCount`). */
+  isLimited: boolean;
 }
 
 /** One read of an edition: the view at that instant, and the list it was made from. */
@@ -2710,6 +2775,100 @@ interface EditionRead {
 
 /** The last list of each language edition within one summary, by edition key: made there, filled and read here. */
 export type EarlierLists = Map<string, CachedList>;
+
+/** The documents that the reads of one summary gave, by edition and index entry: made there, filled and read here. */
+export type KeptDocuments = Map<string, NationalCapWarning>;
+
+/** How to complete each result of `getWarnings`. Beside it and not in it, as in `unreadParts.ts`, so no caller sees it. */
+const completions = new WeakMap<NationalCapResult, (documents: KeptDocuments) => NationalCapResult>();
+
+/**
+ * For a caller that asks more than once in one call (`get_weather_summary`), after each answer of `getWarnings`: keep the
+ * documents of `result` in `documents`, and give a copy of it with `withKept` when a document that it lacks is there from
+ * an earlier read. That document must have the same index identifier, date and link, the test that the document cache
+ * makes. The same object comes back when nothing was filled, or when the service did not make it.
+ *
+ * It is no cache: it saves no request, makes none and logs nothing. Each caller fills its own map after its own wait,
+ * never inside a shared refresh (G43, G195).
+ */
+export function withKeptDocuments(result: NationalCapResult, documents: KeptDocuments): NationalCapResult {
+  return completions.get(result)?.(documents) ?? result;
+}
+
+/**
+ * Put the records of `list` into `documents`, then complete the list with the kept record of each entry that has none.
+ * Undefined when there is no such record. A kept one takes its own place before the lifecycle filter, so a `Cancel`, an
+ * `Update` or an end that has passed counts for it as for any other. One with an unreadable status is not kept, as the
+ * document cache does not.
+ */
+function fillFromKept(
+  editionKey: string,
+  list: CachedList,
+  documents: KeptDocuments
+): { list: CachedList; count: number } | undefined {
+  const keyOf = (entry: ListEntry): string => JSON.stringify([editionKey, entry.key]);
+  const listed = list.entries ?? [];
+  for (const entry of listed) {
+    if (entry.warning && readCapStatus(entry.warning.status) !== 'unreadable') {
+      documents.set(keyOf(entry), freshCopy(entry.warning));
+    }
+  }
+  let count = 0;
+  let limitedCount = list.limitedCount;
+  const entries = listed.map((entry): ListEntry => {
+    const warning = entry.warning ? undefined : documents.get(keyOf(entry));
+    if (!warning) {
+      return entry;
+    }
+    count += 1;
+    limitedCount -= entry.isLimited ? 1 : 0;
+    return { ...entry, warning, isLimited: false };
+  });
+  if (count === 0) {
+    return undefined;
+  }
+  const assembled = new Map(
+    entries.flatMap(({ warning }, position) => (warning ? [[position, warning] as const] : []))
+  );
+  return {
+    list: {
+      ...list,
+      entries,
+      warnings: assembledWarnings(assembled).map(freshCopy),
+      unavailableCount: list.unavailableCount - count,
+      limitedCount,
+      documentOutcomes: { ...list.documentOutcomes, loaded: list.documentOutcomes.loaded + count }
+    },
+    count
+  };
+}
+
+/** What a reader gets of `list` at `now`: the warnings in force and the counts for that instant. No log line, no refusal. */
+function viewAt(list: CachedList, now: Date, feed: NationalCapFeed): NationalCapResult {
+  // A linked warning with no rings is geometry-unavailable on every read, not only the one that
+  // refreshed: a warning outside the refresh's active view (an Update that has since expired
+  // superseded it) skipped the polygon stage and `refreshView`'s flag, and reappears here once it
+  // is active again. Flagged on a copy, never on the cached record.
+  const warnings = filterActiveCapWarnings(list.warnings, now).map(warning =>
+    warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0 && !warning.polygonUnavailable
+      ? { ...warning, polygonUnavailable: true }
+      : warning
+  );
+  const uncertainEndCount = feed.discloseImpossibleExpiry === true ? warnings.filter(hasUncertainExpiry).length : 0;
+  return {
+    warnings,
+    unavailableCount: unavailableAt(list, now, feed),
+    indexTrimmed: list.indexTrimmed,
+    // Derived over the *returned* view, never cached: an inline flattener
+    // flag and a failed linked hop both count here, and a warning that has
+    // since expired must stop counting.
+    polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
+    // A copy: the cached counts are never handed to a caller to mutate.
+    documentOutcomes: { ...list.documentOutcomes },
+    ...(list.limitedCount > 0 ? { limitedCount: list.limitedCount } : {}),
+    ...(uncertainEndCount > 0 ? { uncertainEndCount } : {})
+  };
+}
 
 /** A parsed linked-polygon document, as cached. */
 interface PolygonCacheEntry {
@@ -2745,6 +2904,10 @@ interface RefreshProgress {
   /** Index positions whose document has settled, loaded or not. */
   settled: Set<number>;
   entryCount: number;
+  /** What names the document of each index position (`ListEntry.key`); set with `entryCount`. */
+  entryKeys: readonly string[];
+  /** The positions, a part of `documentsUnreachable`, that the publisher's request limit kept back. */
+  limited: Set<number>;
   /**
    * Entries dropped at the index (normalisation drops plus `parseIndex`'s `unpaired`: SACHET HTML
    * links it could not read, or a strict or windowed index's non-element members; plus its
@@ -2761,8 +2924,6 @@ interface RefreshProgress {
   documentsRefused: number;
   /** Documents settled `unreachable`: the fetch failed any other way. */
   documentsUnreachable: number;
-  /** The part of `documentsUnreachable` that the publisher's request limit caused. */
-  documentsLimited: number;
   indexTrimmed: boolean;
   /** Whether the index envelope was not quiet (`CachedList.indexEnvelopeUnquiet`); set with `indexTrimmed`. */
   indexEnvelopeUnquiet: boolean;
@@ -2804,7 +2965,11 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
       unreachable: progress.documentsUnreachable,
       unsettled
     },
-    limitedCount: progress.documentsLimited
+    limitedCount: progress.limited.size,
+    entries: progress.entryKeys.map((key, position) => {
+      const record = progress.assembled.get(position);
+      return { key, isLimited: progress.limited.has(position), ...(record && { warning: freshCopy(record) }) };
+    })
   };
 }
 
