@@ -37,6 +37,7 @@ vi.mock('../../src/handlers/nationalGaugeSection.js', async (importOriginal) => 
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { METRIC_PREFERENCES } from '../../src/config/units.js';
+import { fetchFrenchGaugeSection } from '../../src/handlers/frenchGaugeSection.js';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import type { EcccHydrometricService } from '../../src/services/ecccHydrometric.js';
@@ -63,7 +64,7 @@ import {
   type NationalStation
 } from '../../src/utils/nationalGauges.js';
 import {
-  ANNEMASSE, BERN, DAUGAVPILS, KONSTANZ, LATVIAN_GAUGES, RIGA, SWISS_GAUGES, SWISS_NOW as NOW, TUKUMS, ZERMATT, ZURICH, splitGauges
+  ANNEMASSE, BERN, DAUGAVPILS, GENEVA, KONSTANZ, LATVIAN_GAUGES, RIGA, SWISS_GAUGES, SWISS_NOW as NOW, TUKUMS, ZERMATT, ZURICH, splitGauges
 } from '../helpers/nationalGaugeFixtures.js';
 import { nominatimAnswering, nominatimWithMock } from '../helpers/nominatimFakes.js';
 
@@ -338,6 +339,27 @@ describe('a bare point in two boxes', () => {
     expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls.map(([line]) => line)).toEqual([expect.stringContaining('Reverse country lookup failed')]);
     expect(gauges.swissValues).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Point]>([['Bern', BERN], ['Geneva', GENEVA]])(
+    '%s, French and Swiss box, a failed lookup: one lookup, one warning, no number and nothing for France (G401)', async (_name, point) => {
+      const lookup = nominatimWithMock(async () => { throw new Error('down'); });
+      const gauges = fakeGauges();
+      const hubeau = hubeauAt(point);
+      expect(await river(point, gauges.sources, { nominatim: lookup.service, hubeau: hubeau.service })).toBe(await river(point, undefined));
+      expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls.map(([line]) => line)).toEqual([expect.stringContaining('Reverse country lookup failed')]);
+      expect(gauges.asked()).toEqual([1, 0, 0, 0]);
+      expect(hubeau.getStationsNear).not.toHaveBeenCalled();
+    });
+
+  it('a known country never goes through the shared lookup of the French section', async () => {
+    const shared = vi.fn(async () => ({ countryCode: 'ch', lookupFailed: false }));
+    const { service } = hubeauAt(ANNEMASSE);
+    expect(await fetchFrenchGaugeSection(service, undefined, ...ANNEMASSE, 'FR', shared)).not.toBeNull();
+    expect(shared).not.toHaveBeenCalled();
+    expect(await fetchFrenchGaugeSection(service, undefined, ...ANNEMASSE, undefined, shared)).toBeNull();
+    expect(shared).toHaveBeenCalledTimes(1);
   });
 
   it('Bern, French and Swiss box: the Swiss section alone, and nothing sent to France', async () => {

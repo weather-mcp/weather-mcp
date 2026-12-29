@@ -18,7 +18,8 @@
  * 3. No known country: the reverse lookup, before anything goes to Hub'Eau. Almost every French place has a
  *    station, so the lookup saves nothing there, and a place across the border sends nothing. The country
  *    is a positive test: a failed lookup, no country or another one is no section (G99). The resolver logs a
- *    failed lookup itself.
+ *    failed lookup itself. A caller with more sections hands in its one lookup, so that a failure is asked for and
+ *    logged once (G401).
  * 4. The stations near the 2 dp point, then the readings of the nearest ones.
  *
  * **The wait.** Steps 3 and 4 run under `runBoundedSection` with `HUBEAU_SECTION_WAIT_MS`. After the limit
@@ -49,7 +50,7 @@ import {
   type HubeauStation
 } from '../utils/hubeauGauges.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
-import { resolveCountryCode } from '../utils/locationResolver.js';
+import { resolveCountryCode, type CountryLookup } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -72,14 +73,13 @@ function warnOmitted(error: unknown): void {
 
 async function frenchGaugeWork(
   service: HubeauService,
-  nominatimService: NominatimService | undefined,
+  lookupCountry: CountryLookup,
   latitude: number,
   longitude: number,
-  resolvedCountryCode: string | undefined,
   state: WaitState
 ): Promise<FrenchGaugeParts | null> {
   // 3. The country, a positive test, before any request to Hub'Eau. A known code short-circuits the lookup.
-  const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
+  const { countryCode } = await lookupCountry();
   if (!isHubeauCountry(countryCode)) return null;
 
   // 4. The stations, then the readings of the nearest ones, both by the 2 dp point (G284).
@@ -100,13 +100,15 @@ async function frenchGaugeWork(
  * expires. Never rejects.
  *
  * @param resolvedCountryCode The place's country code when the caller already knows it, in any casing.
+ * @param lookupCountry The caller's one lookup for several sections. Not called when `resolvedCountryCode` is known.
  */
 export async function fetchFrenchGaugeSection(
   service: HubeauService,
   nominatimService: NominatimService | undefined,
   latitude: number,
   longitude: number,
-  resolvedCountryCode: string | undefined
+  resolvedCountryCode: string | undefined,
+  lookupCountry?: CountryLookup
 ): Promise<FrenchGaugeParts | null> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInHubeauDomain(latitude, longitude)) return null;
@@ -114,12 +116,16 @@ export async function fetchFrenchGaugeSection(
   const known = typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' ? resolvedCountryCode : undefined;
   if (known !== undefined && !isHubeauCountry(known)) return null;
 
+  // The caller's lookup may not know a code that the caller has, so a known one never goes through it.
+  const ownLookup: CountryLookup = () => resolveCountryCode(known, latitude, longitude, nominatimService);
+  const lookup = known === undefined && lookupCountry !== undefined ? lookupCountry : ownLookup;
+
   let parts: FrenchGaugeParts | null = null;
   // The helper races texts, so parts in hand are a word that is never shown.
   const outcome = await runBoundedSection(
     HUBEAU_SECTION_WAIT_MS,
     async (state) => {
-      parts = await frenchGaugeWork(service, nominatimService, latitude, longitude, known, state);
+      parts = await frenchGaugeWork(service, lookup, latitude, longitude, state);
       return parts === null ? '' : 'in hand';
     },
     warnOmitted,

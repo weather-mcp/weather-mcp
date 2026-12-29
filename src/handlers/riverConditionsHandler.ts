@@ -499,7 +499,8 @@ export async function handleGetRiverConditions(
       // A null country from the Great Britain arm is a failed lookup or a point in no country: not France.
       if (hubeauService && britainArmCountryCode !== null) {
         frenchGauges = fetchFrenchGaugeSection(
-          hubeauService, nominatimService, latitude, longitude, britainArmCountryCode ?? resolved.country_code
+          hubeauService, nominatimService, latitude, longitude, britainArmCountryCode ?? resolved.country_code,
+          lookupCountry
         );
       }
       if (smhiHydroService) {
