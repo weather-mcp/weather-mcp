@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.2] - 2026-12-29
+
 ### Fixed
 
 - **A measuring station exactly 200 m above or below your place is no longer left out by a rounding error.** The limit always said that 200 m still counts, but a station at 300.6 m for a place at 100.6 m was passed over. This is in the measured station sections of `get_current_conditions` and `get_historical_weather`. A station 200.1 m away is still left out.
@@ -5597,7 +5599,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...HEAD
+[1.143.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...v1.143.2
 [1.143.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.0...v1.143.1
 [1.143.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.142.0...v1.143.0
 [1.142.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.1...v1.142.0
