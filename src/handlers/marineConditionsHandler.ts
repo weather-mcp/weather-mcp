@@ -44,6 +44,7 @@ import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
+import { isSignificantGust } from '../utils/gustRule.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { clockZoneOfAnswer, formatInTimezone, guessTimezoneFromCoords, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 
@@ -283,7 +284,7 @@ function formatNOAAMarineConditions(
       output += `**Wind Direction:** ${formatDirection(data.windDirection)}\n`;
     }
 
-    if (data.windGust !== undefined && data.windGust > data.windSpeed! * 1.2) {
+    if (data.windGust !== undefined && data.windSpeed !== undefined && isSignificantGust(data.windGust, data.windSpeed)) {
       output += `**Wind Gusts:** ${formatWindSpeed(data.windGust)}\n`;
     }
 

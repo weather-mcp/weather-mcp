@@ -1,9 +1,10 @@
 /**
- * The gust on the wind line of `get_current_conditions`: from 1.2 times the wind on, an exact tie included. With a
+ * The gust on the wind line of `get_current_conditions` and of the NOAA answer of `get_marine_conditions`: from 1.2 times the wind on, an exact tie included. With a
  * bare `>` on binary numbers the wind speed alone decided whether a tie was printed (12 and 14.4: yes, 10 and 12: no).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -132,5 +133,41 @@ describe('the wind line at exactly 1.2 times', () => {
 
   it.each([[54, 64.7], [12, 14.3], [10, 11.9], [0, 0]])('Open-Meteo: %f and %f km/h name no gust', async (wind, gust) => {
     expect(await openMeteo(wind, gust)).toBe(`**Wind:** ${wind} km/h from 270°`);
+  });
+});
+
+describe('get_marine_conditions, NOAA gridpoint', () => {
+  const START = Date.UTC(2026, 10, 24, 12, 0, 0);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: START }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** The gust line of the answer, for speeds in km/h. */
+  const marineGustLine = async (wind: number | undefined, gust: number): Promise<boolean> => {
+    const series = (uom: string, value: number) => ({ uom, values: [{ validTime: `${new Date(START - 3_600_000).toISOString()}/PT3H`, value }] });
+    const gridpoint = {
+      properties: {
+        waveHeight: series('wmoUnit:m', 1),
+        ...(wind === undefined ? {} : { windSpeed: series('wmoUnit:km_h-1', wind) }),
+        windGust: series('wmoUnit:km_h-1', gust)
+      }
+    };
+    const noaa = { getGridpointDataByCoordinates: () => Promise.resolve(gridpoint) } as unknown as NOAAService;
+    const openMeteo = { getMarine: () => Promise.reject(new Error('not asked')) } as unknown as OpenMeteoService;
+    const result = await handleGetMarineConditions({ latitude: 43, longitude: -86 }, noaa, openMeteo, {} as LocationStore, {} as GeocodingService);
+    const text = textOf(result);
+    expect(text).toContain('**Significant Wave Height:**');
+    return text.includes('**Wind Gusts:**');
+  };
+
+  it('prints a gust of exactly 1.2 times the wind, whatever the rounding error', async () => {
+    expect(12 > 10 * 1.2).toBe(false);
+    expect(14.4 > 12 * 1.2).toBe(true);
+    expect(await marineGustLine(10, 12)).toBe(true);
+    expect(await marineGustLine(12, 14.4)).toBe(true);
+    expect(await marineGustLine(10, 11.9)).toBe(false);
+  });
+
+  it('prints no gust when the wind is not given', async () => {
+    expect(await marineGustLine(undefined, 30)).toBe(false);
   });
 });

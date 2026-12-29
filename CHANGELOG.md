@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A measuring station exactly 200 m above or below your place is no longer left out by a rounding error.** The limit always said that 200 m still counts, but a station at 300.6 m for a place at 100.6 m was passed over. This is in the measured station sections of `get_current_conditions` and `get_historical_weather`. A station 200.1 m away is still left out.
 - **A damaged file of measured daily values for Czechia is no longer kept for a day.** When the file broke off in the middle of a line, `get_historical_weather` could lack that station for 24 hours. Now it is asked for again at the next call.
 - **A damaged answer from the Finnish weather service can no longer turn two numbers into one.** `get_current_conditions` and `get_historical_weather` now treat such an answer as failed. We have not seen one.
-- **Current conditions name a gust of exactly 1.2 times the wind every time.** Before, a rounding error decided: a wind of 12 with a gust of 14.4 was shown with the gust, and a wind of 10 with a gust of 12 without it. Every gust that was shown before is still shown.
+- **Current conditions name a gust of exactly 1.2 times the wind every time.** Before, a rounding error decided: a wind of 12 with a gust of 14.4 was shown with the gust, and a wind of 10 with a gust of 12 without it. Every gust that was shown before is still shown. The same now holds for the NWS answer of `get_marine_conditions`.
 
 ## [1.143.1] - 2026-12-29
 
