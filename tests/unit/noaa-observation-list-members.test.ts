@@ -58,7 +58,7 @@ describe('NOAAService.getObservations list members', () => {
       ['an unparseable timestamp', [{ properties: { timestamp: 'x' } }]],
       ['a numeric timestamp', [{ properties: { timestamp: 5 } }]],
       ['an ISO-shaped timestamp that does not parse', [{ properties: { timestamp: '2026-12-09T29:00:00Z' } }]],
-      ['a timestamp on a day that does not exist', [{ properties: { timestamp: '2026-11-31T18:20:00Z' } }]]
+      ['one row among good ones on a day that does not exist', [goodMember(17), { properties: { timestamp: '2026-11-31T18:20:00Z' } }, goodMember(16)]]
     ])('returns a list with %s unchanged, does not cache it, and warns', async (_label, features) => {
       const { service, setSpy, requestSpy, warnSpy } = setup();
       const body = { features };

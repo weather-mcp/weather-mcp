@@ -17,6 +17,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ObservationResponse } from '../../src/types/noaa.js';
 import { formatInTimezoneWithZone } from '../../src/utils/timezone.js';
+import { formatNamedDateTimeInZone } from '../../src/utils/timezone.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const WASHINGTON = { latitude: 38.8951, longitude: -77.0364 };
@@ -131,10 +132,11 @@ describe('a real date is read as before', () => {
 
 describe('past weather with one report dated 31 November', () => {
   it('leaves that row out and counts it', async () => {
-    const features = [report('KAAA', BAD_TIME), report('KAAA', GOOD_TIME), report('KAAA', '2026-11-30T17:48:00Z')];
+    const OLDER_TIME = '2026-11-30T17:48:00Z';
+    const features = [report('KAAA', BAD_TIME, 25), report('KAAA', GOOD_TIME, 18), report('KAAA', OLDER_TIME, 10)];
     const text = textOf(
       await handleGetHistoricalWeather(
-        { ...WASHINGTON, start_date: '2026-11-29', end_date: '2026-12-01' },
+        { ...WASHINGTON, start_date: '2026-11-29', end_date: '2026-12-01', time_format: '24h' },
         { getHistoricalObservations: vi.fn().mockResolvedValue({ features }) } as unknown as NOAAService,
         { getHistoricalWeather: vi.fn(), getWeatherDescription: vi.fn() } as unknown as OpenMeteoService,
         {} as unknown as LocationStore,
@@ -143,6 +145,8 @@ describe('past weather with one report dated 31 November', () => {
     );
     expect(text).toContain('**Number of observations:** 2');
     expect(text).toContain("*1 observation in NOAA's answer could not be read and is not shown.*");
-    expect(text.split('\n').filter(line => line.startsWith('## '))).toHaveLength(2);
+    const heading = (time: string): string => `## ${formatNamedDateTimeInZone(new Date(time), '24h', 'America/New_York')}`;
+    const rows = text.split('\n').filter(line => /^## |\*\*Temperature:\*\*/.test(line));
+    expect(rows).toEqual([heading(GOOD_TIME), '- **Temperature:** 64°F', heading(OLDER_TIME), '- **Temperature:** 50°F']);
   });
 });

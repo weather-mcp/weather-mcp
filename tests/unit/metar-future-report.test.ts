@@ -49,7 +49,11 @@ const report = (aheadMs: number, more: Partial<MetarObservation> = {}): MetarObs
   ...more,
 });
 
-async function render(stations: MetarObservation[], extra: Record<string, unknown> = {}): Promise<string> {
+async function render(
+  stations: MetarObservation[],
+  extra: Record<string, unknown> = {},
+  lookUp = vi.fn().mockResolvedValue(stations)
+): Promise<string> {
   return textOf(
     await handleGetCurrentConditions(
       { ...SEVILLE, source: 'metar', units: 'metric', time_format: '24h', ...extra },
@@ -59,7 +63,7 @@ async function render(stations: MetarObservation[], extra: Record<string, unknow
       {} as unknown as LocationStore,
       {} as unknown as GeocodingService,
       undefined,
-      { getMetarsInBoundingBox: vi.fn().mockResolvedValue(stations) } as unknown as AviationWeatherService
+      { getMetarsInBoundingBox: lookUp } as unknown as AviationWeatherService
     )
   );
 }
@@ -113,6 +117,13 @@ describe('an airport report dated later than the clock', () => {
     expect(count(text, WARNING)).toBe(warnings);
   });
 
+  it('one millisecond past five minutes counts as ahead', async () => {
+    vi.setSystemTime(NOW - 1);
+    const text = await render([report(300_000)]);
+    expect(count(text, observedLine(300_000, "5 minutes ahead of this computer's clock"))).toBe(1);
+    expect(count(text, WARNING)).toBe(1);
+  });
+
   it('10 hours ahead, at night: the heat line stays and does not say that the sun was down', async () => {
     const ms = 600 * MINUTE;
     expect(isSunUp(37.42, -5.89, new Date(NOW + ms))).toBe(false);
@@ -144,7 +155,10 @@ describe('an airport report dated later than the clock', () => {
   });
 
   it('sends the answer to no other station: a fresh report from farther away is not taken', async () => {
-    const text = await render([report(-10 * MINUTE, { icaoId: 'LEJR', name: 'Jerez Arpt', lat: 36.74, lon: -6.06 }), report(20 * MINUTE)]);
+    const stations = [report(-10 * MINUTE, { icaoId: 'LEJR', name: 'Jerez Arpt', lat: 36.74, lon: -6.06 }), report(20 * MINUTE)];
+    const lookUp = vi.fn().mockResolvedValue(stations);
+    const text = await render(stations, {}, lookUp);
+    expect(lookUp).toHaveBeenCalledTimes(1);
     expect(text).toContain('# Current Conditions — Seville Arpt (LEZL)');
     expect(text).not.toContain('LEJR');
   });
