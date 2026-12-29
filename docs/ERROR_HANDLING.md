@@ -214,7 +214,9 @@ once more, so one that stays refused costs one more request in each summary; the
 One answer is shown, never a mix. There are two exceptions. The first one is marked in the answer: for a country with one feed for each language, the block with the
 warnings that a feed gave shortly before. The second one has no mark: a warning of a national feed whose document was read at an earlier try of the same call and could not be read at the newest one,
 while the list of that try still names it with the same date and the same link. It is shown as usual, as it would be from the cache, and it is no longer counted as "could not be loaded". That is done only when
-the answer gains a warning for the place and still prints every live warning that it printed without it; so not for a warning that is over, cancelled or elsewhere. When only one of them has a warning, that one is shown, unless that warning is over: the later one
+the answer gains a warning for the place and still prints every live warning that it printed without it; so not for a warning that is over, cancelled in the newest list or elsewhere.
+All kept documents are added or none: when one of them is a cancellation or an update of a warning that the newest try shows, or would turn a warning with an entry of its own into a line under another one, the answer stays as it was, and the other
+kept warnings stay in the count. When only one of them has a warning, that one is shown, unless that warning is over: the later one
 read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. In Norway NVE's avalanche level does not count as a warning here:
 an answer that has all warnings of another one, and one more for the point, is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. "For the point" is a warning that the answer
 places over it, within 5 km of it, or in no clear area; one that it lists or counts as elsewhere is no reason. Neither is one that has ended or that a later try showed to be over (its source was read whole without it, or has a message that

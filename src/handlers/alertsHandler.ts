@@ -2729,6 +2729,8 @@ async function handleNationalCapAlerts(
   } = national;
   // 0 but for the second answer of a summary; every display limit below grows by it
   const moreShown = beside?.moreShown ?? 0;
+  // One warning can have any number of areas, so no sum would keep each name that the first answer has: the second names all
+  const areaNamesCap = moreShown > 0 ? Infinity : AREA_NAMES_CAP;
   const displayCap = (detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP) + moreShown;
 
   // The language editions of this feed in display order; empty for a feed read in one language.
@@ -3102,7 +3104,7 @@ async function handleNationalCapAlerts(
       }
       if (feed?.nameAreasNotShown === true) {
         // Nothing but counts is shown here, so every warning is named by its area.
-        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel], AREA_NAMES_CAP + moreShown)}\n`;
+        output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel], areaNamesCap)}\n`;
       }
       output += `\n${COUNTS_ONLY_LINE}`;
       if (listsUndrawn) {
@@ -3199,7 +3201,7 @@ async function handleNationalCapAlerts(
         output += remainderNote(remainder, 'warning', detail, capSeverityRank);
         if (feed?.nameAreasNotShown === true) {
           const many = remainder.length > 1;
-          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder, AREA_NAMES_CAP + moreShown)}. `;
+          output += `*Area${many ? 's' : ''} of the ${remainder.length} warning${many ? 's' : ''} not shown: ${areaNames(remainder, areaNamesCap)}. `;
           output += `The area can differ from the place in a warning's headline.*\n\n`;
         }
       }

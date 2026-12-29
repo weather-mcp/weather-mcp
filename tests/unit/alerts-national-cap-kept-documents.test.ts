@@ -214,6 +214,37 @@ describe('a kept warning takes no place from a printed one', () => {
     const second = await secondOf('do', completed(plain, [warning('A', { areaDesc: ['Kept'], severity: 'Severe' })]), 'summary');
     for (const place of [...places, 'Kept']) expect(second.text).toContain(place);
   });
+
+  describe('a kept warning with many areas does not push out a name', () => {
+    const areasOf = (id: string, count: number): string[] => Array.from({ length: count }, (_, nth) => `${id}-${nth}`);
+    const named = (text: string): string[] => (/(?:Areas named:\*\*|not shown:) (.*)/.exec(text)?.[1] ?? '').split(/; |\. /).filter(name => /^\w+-\d+$/.test(name));
+
+    it.each([7, 200])('at summary, with %i areas', async count => {
+      const plain = Array.from({ length: 6 }, (_, nth) => warning(`n${nth}`, { areaDesc: areasOf(`n${nth}`, 7) }));
+      const { text, second } = await answerOf('do', completed(plain, [warning('A', { areaDesc: areasOf('A', count), severity: 'Severe' })]), 'summary');
+      expect(named(text)).toHaveLength(40);
+      expect(named(second?.text ?? '')).toEqual(expect.arrayContaining(named(text)));
+      // The names of the kept one are in it, and none is only counted
+      expect(named(second?.text ?? '')).toHaveLength(42 + count);
+      expect([text, second?.text].map(answer => answer?.includes('; and 2 more\n'))).toEqual([true, false]);
+    });
+
+    it('at summary, a kept one that comes last: its names are there too', async () => {
+      const plain = areasOf('n', 40).map((area, nth) => warning(`n${nth}`, { areaDesc: [area] }));
+      const second = await secondOf('do', completed(plain, [warning('A', { areaDesc: areasOf('A', 7), severity: 'Minor' })]), 'summary');
+      expect(named(second.text)).toEqual([...areasOf('n', 40), ...areasOf('A', 7)]);
+    });
+
+    it.each(LIMITS)('at $detail, in the note on the warnings that are not shown', async ({ detail, limit }) => {
+      // The kept one is not shown either: it comes after those in the blocks and before the others that are not shown
+      const plain = [...many(limit + 1, 's', { severity: 'Severe' }), ...Array.from({ length: 6 }, (_, nth) => warning(`n${nth}`, { areaDesc: areasOf(`n${nth}`, 7), severity: 'Minor' }))];
+      const { text, second } = await answerOf('do', completed(plain, [warning('A', { areaDesc: areasOf('A', 200) }), warning('C', { areaDesc: areasOf('C', 200) })]), detail);
+      expect(named(text).length).toBeGreaterThan(30);
+      expect(second?.text).toMatch(/warnings? not shown/);
+      const printed = second?.text ?? '';
+      expect(named(text).filter(name => !printed.includes(name))).toEqual([]);
+    });
+  });
 });
 
 describe('what the note says of the printed warnings', () => {
