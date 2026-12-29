@@ -80,7 +80,9 @@ import {
 } from '../utils/dwdDaily.js';
 import {
   fmiNationalDate,
+  fmiPresentDate,
   formatFmiHistory,
+  keepPresentFmiStations,
   limitFmiCandidates,
   listFmiCandidates,
   type FmiDailyCandidate
@@ -570,6 +572,7 @@ export type FinnishHistorySource = Pick<FmiDailyService, 'getStations' | 'getDay
 /**
  * Finland: one day of the whole country as the station list, then one request for up to four stations of each product.
  * The day is the last due one of the range, so the places are those of that time. The text takes the place from the values.
+ * The newest day is read too when it is another one: FMI refuses a request that names a closed station.
  */
 export function finnishStationHistory(source: FinnishHistorySource): StationHistoryCountry<FmiDailyCandidate[]> {
   return {
@@ -579,7 +582,11 @@ export function finnishStationHistory(source: FinnishHistorySource): StationHist
     async prepare({ latitude, longitude, lastDate, nowMs, once }) {
       const national = await once('stations', () => source.getStations(fmiNationalDate(lastDate, nowMs)));
       if (national === null) return undefined;
-      const candidates = listFmiCandidates(national.stations, latitude, longitude);
+      let candidates = listFmiCandidates(national.stations, latitude, longitude);
+      if (candidates.length > 0 && fmiPresentDate(nowMs) !== fmiNationalDate(lastDate, nowMs)) {
+        const present = await once('present', () => source.getStations(fmiPresentDate(nowMs)));
+        candidates = present === null ? [] : keepPresentFmiStations(candidates, present.stations);
+      }
       return candidates.length > 0 ? candidates : undefined;
     },
     async read(context, candidates, elevationM) {

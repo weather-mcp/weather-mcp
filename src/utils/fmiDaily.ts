@@ -6,6 +6,8 @@
  * Posture (G4, G8, G197, G206, G262, G272, G274, G281, G349, G410, G418):
  * - **The station list is one day of the whole country,** the last due day of the range: places and heights of that
  *   day, closed stations included. No value of it leaves the parser. It is refused when it holds too few stations.
+ * - **A closed station is not asked for.** FMI refuses the whole request for one number that it does not know, so the
+ *   candidates are cut to the stations of the newest national day (`keepPresentFmiStations`).
  * - **`-1` is "no precipitation" and `0` is "less than 0.1 mm"**, as FMI's page says. The first reads as 0, the second
  *   as a trace. Any other negative number is no value.
  * - **A `-1` counts only on a day with a temperature, and a station with no temperature is not asked for amounts.**
@@ -338,8 +340,26 @@ export function limitFmiCandidates(candidates: readonly FmiDailyCandidate[], ele
 
 /** The national day that a range is answered with: its last day, or the last due one when that is earlier. */
 export function fmiNationalDate(lastDate: string, nowMs: number): string {
-  const lastDue = lastDueDate(nowMs, FMI_DAILY_DUE_UTC_HOUR);
+  const lastDue = fmiPresentDate(nowMs);
   return lastDue < lastDate ? lastDue : lastDate;
+}
+
+/** The newest due national day: its stations are the ones that work now. */
+export function fmiPresentDate(nowMs: number): string {
+  return lastDueDate(nowMs, FMI_DAILY_DUE_UTC_HOUR);
+}
+
+/**
+ * The candidates that still work. FMI refuses a whole request when it does not know one number in it ("Unknown 'fmisid'
+ * value!", status 400), and it does not know the numbers of many closed stations, although its old national days hold
+ * them. So a number is asked for only when the newest national day has it too.
+ */
+export function keepPresentFmiStations(
+  candidates: readonly FmiDailyCandidate[],
+  present: readonly FmiDailyStation[]
+): FmiDailyCandidate[] {
+  const numbers = new Set(present.map(({ stationId }) => stationId));
+  return candidates.filter(({ station }) => numbers.has(station.stationId));
 }
 
 /** What the section is about. */

@@ -227,8 +227,9 @@ describe('the text', () => {
 
 *Source: Finnish Meteorological Institute, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*`);
     expect(fake.calls[0]).toBe('stations 2026-12-27');
-    expect(fake.calls).toHaveLength(2);
-    expect(fake.calls[1]).toMatch(/^days (\d{6},){3,7}\d{6} 2026-12-19 2026-12-27$/);
+    expect(fake.calls[1]).toBe('stations 2026-12-28');
+    expect(fake.calls).toHaveLength(3);
+    expect(fake.calls[2]).toMatch(/^days (\d{6},){3,7}\d{6} 2026-12-19 2026-12-27$/);
   });
 
   it('the same in imperial units, each value and the total converted once', async () => {
@@ -336,10 +337,32 @@ describe('stations', () => {
       () => nationalOf([near('1001', 1, { hasTemperature: false }), near('1002', 9)])
     );
     expect(await sectionOf(VANTAA, RANGE, fake)).toContain('Made 1002, 9.0 km');
-    expect(fake.calls[1]).toBe('days 1002 2026-12-01 2026-12-10');
+    expect(fake.calls.at(-1)).toBe('days 1002 2026-12-01 2026-12-10');
     const alone = finnish(() => new Map(), () => nationalOf([near('1001', 1, { hasTemperature: false })]));
     expect(await sectionOf(VANTAA, RANGE, alone)).toBe('');
     expect(alone.calls).toEqual(['stations 2026-12-10']);
+  });
+
+  it('a station that the newest national day lacks is not asked for: FMI refuses the whole request for it', async () => {
+    const days = (): Days => new Map([madeDays('1002', '2026-12-01', '2026-12-10', () => at(9))]);
+    const fake = finnish(days);
+    fake.service.getStations = async (date) => {
+      fake.calls.push(`stations ${date}`);
+      return nationalOf(date === '2026-12-10' ? [near('1001', 1), near('1002', 9)] : [near('1002', 9), near('1003', 2)]);
+    };
+    expect(await sectionOf(VANTAA, RANGE, fake)).toContain('Made 1002, 9.0 km');
+    expect(fake.calls).toEqual(['stations 2026-12-10', 'stations 2026-12-28', 'days 1002 2026-12-01 2026-12-10']);
+    // With that day not read, nothing is asked for.
+    const failing = finnish(days);
+    failing.service.getStations = (date) => (date === '2026-12-10' ? Promise.resolve(nationalOf([near('1002', 9)])) : loggedFailure());
+    expect(await sectionOf(VANTAA, RANGE, failing)).toBe('');
+    expect(failing.calls).toEqual([]);
+  });
+
+  it('a range that ends on the newest due day reads one national day', async () => {
+    const fake = finnish();
+    await sectionOf(VANTAA, { start_date: '2026-12-20', end_date: '2026-12-28' }, fake);
+    expect(fake.calls.map((call) => call.split(' ')[0])).toEqual(['stations', 'days']);
   });
 
   it('asks for four stations of each product, and for no fifth when all four have too few days', async () => {
@@ -348,7 +371,7 @@ describe('stations', () => {
       madeDays(stationId, '2026-12-01', index < 4 ? '2026-12-07' : '2026-12-10', () => at(index + 1))));
     const fake = finnish(days, () => nationalOf(list));
     expect(await sectionOf(VANTAA, RANGE, fake)).toBe('');
-    expect(fake.calls[1]).toBe('days 1001,1002,1003,1004 2026-12-01 2026-12-10');
+    expect(fake.calls.at(-1)).toBe('days 1001,1002,1003,1004 2026-12-01 2026-12-10');
     // Eight of ten days are enough.
     const enough = (): Days => new Map([madeDays('1001', '2026-12-01', '2026-12-08', () => at(1))]);
     expect(await sectionOf(VANTAA, RANGE, finnish(enough, () => nationalOf(list)))).toContain('over 8 of 10 days');
@@ -357,7 +380,7 @@ describe('stations', () => {
   it('a station 201 m from the elevation in the main answer is not asked for, and none left means no second request', async () => {
     const fake = finnish(() => new Map(), () => nationalOf([near('1001', 1, { elevationM: 246 })]));
     expect(await sectionOf(VANTAA, RANGE, fake)).toBe('');
-    expect(fake.calls).toEqual(['stations 2026-12-10']);
+    expect(fake.calls).toEqual(['stations 2026-12-10', 'stations 2026-12-28']);
   });
 });
 
@@ -383,7 +406,7 @@ describe('yesterday', () => {
     const section = await sectionOf(VANTAA, ONE, fake);
     expect(rowsOf(section)).toEqual(['| 2026-12-28 | 5°C | 2°C | 1.7 mm |']);
     expect(fake.calls[0]).toBe('stations 2026-12-27');
-    expect(fake.calls[1]).toMatch(/ 2026-12-28 2026-12-28$/);
+    expect(fake.calls.at(-1)).toMatch(/ 2026-12-28 2026-12-28$/);
     at('12:00:00');
     const later = finnish(withAmount);
     await sectionOf(VANTAA, ONE, later);
@@ -394,7 +417,7 @@ describe('yesterday', () => {
     const fake = finnish();
     const section = await sectionOf(VANTAA, { start_date: '2026-12-20', end_date: '2026-12-29' }, fake);
     expect(rowsOf(section).at(-1)).toBe('| 2026-12-28 | 5°C | 2°C | no value |');
-    expect(fake.calls[1]).toMatch(/ 2026-12-20 2026-12-28$/);
+    expect(fake.calls.at(-1)).toMatch(/ 2026-12-20 2026-12-28$/);
   });
 });
 
@@ -454,7 +477,7 @@ describe('who is asked', () => {
     const fake = finnish();
     const section = await sectionOf(VANTAA, DECEMBER, fake, { savedCode, nominatim });
     expect(section !== '').toBe(shown);
-    expect(fake.calls).toHaveLength(shown ? 2 : 0);
+    expect(fake.calls).toHaveLength(shown ? 3 : 0);
     expect(reverseCountry).not.toHaveBeenCalled();
   });
 });
