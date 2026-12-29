@@ -697,10 +697,10 @@ that NEA measured; it is a separate reading and does not change this line.
 not hold at observation time, the heat line's caveat says so and says the actual
 heat stress is likely lower than estimated. Night is Open-Meteo's `is_day` flag,
 or on the NOAA path the sun below the horizon at the observation's timestamp.
-A NOAA report with no readable time, or dated more than five minutes later than the
-computer's clock, never gets the night caveat. It can still get the overcast one.
 On the METAR path it is the sun below the horizon at the **station's** position at
-the observation's time. Overcast is a NOAA `OVC` cloud layer, Open-Meteo cloud cover
+the observation's time. A NOAA or METAR report dated more than five minutes later than
+the computer's clock never gets the night caveat, and neither does a NOAA report with no
+readable time. Both can still get the overcast one. Overcast is a NOAA `OVC` cloud layer, Open-Meteo cloud cover
 at 94 % or more (8 oktas), or on the METAR path an `OVC` layer or an obscured sky (a
 `VV` group, which the feed reports as `OVX`); an empty METAR cloud list leaves the
 caveat unchanged. When it is both, the caveat names night. When the source does not
@@ -732,7 +732,12 @@ absence of a bonus line needs no announcement.
 **Returns (worldwide, via `source="metar"`):**
 - Station name, ICAO identifier, distance and bearing from the requested
   point, and elevation when available
-- Observation time in the station's local zone, with its age
+- Observation time in the station's local zone, with its age. When the report is dated more than five
+  minutes later than the clock of the computer that runs the server, the line says so in place of an age,
+  for example `(20 minutes ahead of this computer's clock)`, and below it stands: `⚠️ **This observation
+  is dated later than this computer's clock**, so its age is unknown. The report's time or the clock is
+  wrong. The observation may be old.` The station, the values and a heat or frostbite line stay. Up to
+  five minutes ahead reads `just now`
 - Temperature with dew point and computed relative humidity
 - Thermal-stress context in extreme conditions (automatic, see above)
 - Wind direction (or "Variable") and speed, with gusts when reported

@@ -660,9 +660,10 @@ amount of its own; without an answer, that amount then stands alone, with no mes
 server logs `NOAA hourly precipitation lookup failed` as an info line with the station
 and the kind of error. The missing section does not mean that it was dry.
 
-When the nearest station's observation has no readable time, `get_current_conditions`
-and `get_weather_summary` first look for a dated reading: in that station's
-recent observations, then at the next stations. If another station answers, a
+When the nearest station's observation has no readable time, or a date that does not
+exist, such as 31 November, `get_current_conditions` and `get_weather_summary`
+first look for a dated reading: in that station's recent observations, then at
+the next stations. If another station answers, a
 note says `Nearest station (<id>) gave no readable observation time; showing
 <name> (<id>), 7.5 mi from the requested point, instead.` If no station gives a
 dated reading, the undated one is shown with `**Time:** not readable in the
@@ -677,8 +678,10 @@ this computer's clock)`, and a warning follows: `This observation is dated later
 than this computer's clock, so its age is unknown. The report's time or the clock
 is wrong. The observation may be old.` The server cannot tell which of the two is
 wrong, so the values and a heat or frostbite line stay, and the date alone starts
-no search for another station. The usual search for decoded values still applies.
-The heat line does not say that the sun was down. If you see this warning often,
+no search for another station. For a US station report the usual search for decoded
+values still applies. The heat line does not say that the sun was down. An airport
+report (`source: "metar"`) has the same rule and the same words; there the text
+stands in the `**Observed:**` line. If you see this warning often,
 check the clock of the computer that runs the server.
 
 Two more cases have a note like this:
