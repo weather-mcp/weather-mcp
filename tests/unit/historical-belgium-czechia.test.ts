@@ -675,7 +675,7 @@ ${HOURS}
 
 *trace: precipitation too small to measure.*
 
-*† estimated by CHMI, not measured.*
+*† estimated by CHMI, not measured. A total has the mark when at least one of its days was estimated.*
 
 ${FOOT}`);
   });
@@ -724,7 +724,7 @@ ${FOOT}`);
     expect(rowsOf(section)).toEqual([]);
     // 30 days of October with 2 mm, 30 of November with 1 mm.
     expect(section).toContain('**Totals:** precipitation 90.0 mm · warmest high 19°C† (Nov 20) · coldest low 1°C (Oct 2)');
-    expect(section).toContain('*† estimated by CHMI, not measured.*');
+    expect(section).toContain('*† estimated by CHMI, not measured. A total has the mark when at least one of its days was estimated.*');
   });
 
   it('the old town of Prague in 2010 shows Klementinum, the nearest', async () => {

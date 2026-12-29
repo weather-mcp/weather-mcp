@@ -13470,7 +13470,7 @@ area. NVE deletes old versions of its service without notice.
 5. Two formats of one publisher can differ in the end comma and in the seconds of a stamp.
 6. "Two days late" is not "the last two days are missing". Read the file's `Last-Modified` before you write it in a text.
 
-**Why:** Buzenol (Belgium) had validated zeros for weeks with rain all around. CHMI's file of the month had yesterday's values at 00:34Z, and the design had said two days.
+**Why:** Buzenol (Belgium) had validated zeros for weeks with rain all around. CHMI's file of the month, written on 29 December at 00:34Z, ended on 27 December; the design had said that the last two days are always missing.
 
 **Verify:** `npx vitest run tests/unit/rmi-daily.test.ts tests/unit/chmi-daily.test.ts`.
 

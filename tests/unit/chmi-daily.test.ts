@@ -516,7 +516,7 @@ describe('the days of a station', () => {
 
 *trace: precipitation too small to measure.*
 
-*† estimated by CHMI, not measured.*
+*† estimated by CHMI, not measured. A total has the mark when at least one of its days was estimated.*
 
 *Some of the stations belong to partners of the institute.*
 

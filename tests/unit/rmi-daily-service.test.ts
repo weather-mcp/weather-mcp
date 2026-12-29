@@ -118,16 +118,16 @@ describe('RmiDailyService', () => {
     expect(mockGet).toHaveBeenCalledTimes(3);
   });
 
-  it('a body received at 00:30Z and read at 01:10Z still has no row for yesterday', async () => {
+  it('a body received at 00:30Z has no row for yesterday, and is not kept past 01:00Z', async () => {
     const service = new RmiDailyService();
     const lastOf = async (time: string): Promise<string | undefined> => {
       vi.setSystemTime(new Date(time));
       return (await service.getDays('2026-12-22', '2026-12-28')).get('6447')?.at(-1)?.date;
     };
     expect(await lastOf('2026-12-29T00:30:00Z')).toBe('2026-12-27');
-    expect(await lastOf('2026-12-29T01:10:00Z')).toBe('2026-12-27');
+    expect(await lastOf('2026-12-29T00:59:00Z')).toBe('2026-12-27');
     expect(mockGet).toHaveBeenCalledTimes(1);
-    expect(await lastOf('2026-12-29T01:31:00Z')).toBe('2026-12-28');
+    expect(await lastOf('2026-12-29T01:10:00Z')).toBe('2026-12-28');
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
@@ -144,6 +144,21 @@ describe('RmiDailyService', () => {
     vi.setSystemTime(NOW + hours * HOUR + 1);
     await ask();
     expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('an answer of the first hour of the UTC day, which lacks yesterday, ends when yesterday is due', async () => {
+    const service = new RmiDailyService();
+    const askAt = async (time: string): Promise<number> => {
+      vi.setSystemTime(new Date(time));
+      await service.getDays('2026-12-25', '2026-12-28');
+      return mockGet.mock.calls.length;
+    };
+    expect(await askAt('2026-12-29T00:20:00Z')).toBe(1);
+    expect(await askAt('2026-12-29T00:59:59.999Z')).toBe(1);
+    expect(await askAt('2026-12-29T01:00:00.001Z')).toBe(2);
+    // From then on the usual hour
+    expect(await askAt('2026-12-29T02:00:00Z')).toBe(2);
+    expect(await askAt('2026-12-29T02:00:00.002Z')).toBe(3);
   });
 
   it.each<[string, () => unknown, (service: RmiDailyService) => Promise<unknown>]>([

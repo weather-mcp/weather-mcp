@@ -2247,8 +2247,9 @@ German one:
   looks for the file of the last month in the folder of that month.
 
 A call asks for at most eight station files, failed ones included, besides the three lists and that page. The
-requests go one after the other. When a range needs more than eight files, none is asked for and there is no
-section. Lists and month files are capped at 6 seconds each, the files of past years at 10.
+requests go one after the other. When a range needs more than eight files, there is no section. This is known
+before the first file, except in the weeks in which the file of the last full year is not yet there (January and
+February): then up to six files of past years can be read first. Lists and month files are capped at 6 seconds each, the files of past years at 10.
 
 The log lines are `Czech daily station places request failed`, `Czech daily temperature file list request
 failed`, `Czech daily precipitation file list request failed`, `Czech daily month file list request failed`,

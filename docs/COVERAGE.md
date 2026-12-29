@@ -260,7 +260,7 @@ The measured Belgian values on historical weather come from **stations of the Ro
 
 The days are not local calendar days: all values cover the 24 hours of the date in UTC. The high and low are the highest and lowest 10-minute averages. `trace` is an amount that rounds to zero in your unit. The section says when a shown value is not validated yet, and for a range that starts before this year, that a station may have stood elsewhere.
 
-**A blocked gauge can read 0 for days while it rains everywhere else.** When a station reads exactly 0 on 7 or more days in a row, and at least 9 other stations had 0.1 mm or more on at least 5 of them, those days read `no value`, not zero. This is a limit of this project. A shorter run of wrong zeros is not found.
+**A blocked gauge can read 0 for days while it rains everywhere else.** When a station reads exactly 0 on 7 or more days in a row, and at least 9 other stations had 0.1 mm or more on at least 5 of them, those days read `no value`, not zero. This is a limit of this project. A shorter run of wrong zeros is not found, and before about mid-2004 there were too few stations for this test.
 
 It is left out silently in the same cases as the German one.
 

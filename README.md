@@ -340,7 +340,7 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 *Finnish, Danish, Greenlandic, Faroese, Austrian and German station readings, and Austrian and German daily station values: Finnish Meteorological Institute, Danish Meteorological Institute (DMI), GeoSphere Austria and Deutscher Wetterdienst (DWD), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This server chooses the stations and days and converts the units.*
 
-*Slovenian, Czech and Latvian station readings, and Czech and Latvian river gauges and daily station values: Vir: Agencija Republike Slovenije za okolje; Czech Hydrometeorological Institute (ČHMÚ), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Latvian Environment, Geology and Meteorology Centre (LVĢMC), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). This server chooses the stations and converts the units.*
+*Slovenian, Czech and Latvian station readings, Czech and Latvian river gauges, and Czech daily station values: Vir: Agencija Republike Slovenije za okolje; Czech Hydrometeorological Institute (ČHMÚ), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Latvian Environment, Geology and Meteorology Centre (LVĢMC), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). This server chooses the stations and converts the units.*
 
 *Swiss river and lake gauges: Source: Federal Office for the Environment FOEN (BAFU), "Hydrologische Beobachtungen", https://data.bafu.admin.ch/dataproduct-water-observations. This server chooses the stations and converts the units.*
 

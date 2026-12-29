@@ -21,6 +21,7 @@ import { CacheConfig } from '../config/cache.js';
 import type { GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import { createMeasuredReader } from '../utils/measuredStationReader.js';
 import {
+  RMI_DAILY_DUE_UTC_HOUR,
   RMI_DAILY_LIST_MAX_RESPONSE_BYTES,
   RMI_DAILY_LIST_UNUSABLE_MESSAGE,
   RMI_DAILY_MAX_RESPONSE_BYTES,
@@ -97,7 +98,13 @@ export class RmiDailyService {
     // The dates go into a query and a key (G5).
     if (request === undefined) throw new Error('Belgian daily station request is not usable');
     const isRecent = (isoDayNumber(endDate) ?? 0) >= dayOfInstant(Date.now()) - RMI_DAILY_RECENT_DAYS;
-    const ttl = isRecent ? CacheConfig.ttl.stationHistoryRecent : CacheConfig.ttl.stationHistoryClosed;
+    // An answer from before the hour at which yesterday is due lacks yesterday, so it ends at that hour.
+    const ttl = (): number => {
+      if (!isRecent) return CacheConfig.ttl.stationHistoryClosed;
+      const now = Date.now();
+      const untilDueMs = dayOfInstant(now) * 86_400_000 + RMI_DAILY_DUE_UTC_HOUR * 3_600_000 - now;
+      return untilDueMs > 0 ? Math.min(CacheConfig.ttl.stationHistoryRecent, untilDueMs) : CacheConfig.ttl.stationHistoryRecent;
+    };
     return this.values.pull('getDays', `rmi-daily-${request.firstDate}-${request.lastDate}`, ttl, () =>
       this.values.read('getDays', RMI_PATH, rmiDailyParams(request))
     );

@@ -609,7 +609,7 @@ export function formatChmiHistory(
       requestedDays,
       notes: () => ({ hours: [HOURS], later: ['Some of the stations belong to partners of the institute.'] }),
       traceNote: 'trace: precipitation too small to measure.',
-      estimatedNote: '† estimated by CHMI, not measured.',
+      estimatedNote: '† estimated by CHMI, not measured. A total has the mark when at least one of its days was estimated.',
       credit:
         'Source: Czech Hydrometeorological Institute (ČHMÚ), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.'
     },
