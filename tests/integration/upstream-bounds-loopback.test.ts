@@ -37,6 +37,7 @@ import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js'
 import { SmokeForecastService } from '../../src/services/smokeForecast.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
@@ -592,6 +593,12 @@ describe('upstream response bounds on the real transport', () => {
     ['Belgian daily station values', 33_554_432, baseUrl => new RmiDailyService({ baseUrl }).getDays('2026-12-22', '2026-12-27')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
     ['Slovenian station readings', 131_072, baseUrl => new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)],
+    ['Czech daily station places', 8_388_608, baseUrl => new ChmiDailyService({ baseUrl }).getPlaces()],
+    ['Czech daily temperature file list', 4_194_304, baseUrl => new ChmiDailyService({ baseUrl }).getTemperatureStations()],
+    ['Czech daily precipitation file list', 4_194_304, baseUrl => new ChmiDailyService({ baseUrl }).getPrecipitationStations()],
+    ['Czech daily month file list', 4_194_304, baseUrl => new ChmiDailyService({ baseUrl }).getMonthFiles()],
+    ['Czech daily history file', 41_943_040, baseUrl => new ChmiDailyService({ baseUrl }).getHistory('0-20000-0-11520', 'SRA')],
+    ['Czech daily month file', 2_097_152, baseUrl => new ChmiDailyService({ baseUrl }).getMonth('0-20000-0-11520', '202612', '')],
     ['Czech station list', 1_048_576, baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],
     ['Czech station quantities', 4_194_304, baseUrl => new ChmiObservationsService({ baseUrl }).getQuantities()],
     ['Czech station readings', 2_097_152, baseUrl => new ChmiObservationsService({ baseUrl }).getValues('0-20000-0-11520')],

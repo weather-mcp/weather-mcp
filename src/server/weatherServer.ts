@@ -54,6 +54,7 @@ import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SmhiService } from '../services/smhi.js';
 import { ArsoObservationsService } from '../services/arsoObservations.js';
+import { ChmiDailyService } from '../services/chmiDaily.js';
 import { ChmiObservationsService } from '../services/chmiObservations.js';
 import { ChmiRiversService } from '../services/chmiRivers.js';
 import { FoenRiversService } from '../services/foenRivers.js';
@@ -424,6 +425,10 @@ const dwdDailyService = new DwdDailyService();
 // passed to get_historical_weather only (the Measured by RMI stations section), never to the summary.
 // No coordinate and no station is sent, only two dates.
 const rmiDailyService = new RmiDailyService();
+// CHMI daily station values for Czechia (opendata.chmi.cz, keyless, CC BY 4.0): passed to
+// get_historical_weather only (the Measured by CHMI stations section), never to the summary.
+// No coordinate is sent, only station numbers and months.
+const chmiDailyService = new ChmiDailyService();
 // Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
 // path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
@@ -1339,7 +1344,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService)
             );
 
           case 'get_weather_summary':

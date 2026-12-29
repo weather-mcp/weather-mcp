@@ -13,6 +13,7 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
@@ -34,6 +35,7 @@ import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { logger } from '../../src/utils/logger.js';
 import { clearProxyEnv } from '../helpers/sourceProbeEnv.js';
 import { startSourceProbeServer } from '../helpers/sourceProbeServer.js';
+import { chmiPlaces, libusCsv, libusMonth, monthPage, precipitationPage, temperaturePage } from '../helpers/chmiDailyFixture.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 
 const TORONTO = readFileSync(new URL('../fixtures/eccc-swob/toronto.json', import.meta.url), 'utf8');
@@ -197,6 +199,18 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
   ['Slovenian station readings', 'the Slovenian station readings service', () => fixture('arso-observations/ljubljana.xml'),
     async baseUrl => one(await new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA))],
+  ['Czech daily station places', 'the Czech station history service', () => Buffer.from(JSON.stringify(chmiPlaces())),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getPlaces()]],
+  ['Czech daily temperature file list', 'the Czech station history service', () => Buffer.from(temperaturePage()),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getTemperatureStations()]],
+  ['Czech daily precipitation file list', 'the Czech station history service', () => Buffer.from(precipitationPage()),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getPrecipitationStations()]],
+  ['Czech daily month file list', 'the Czech station history service', () => Buffer.from(monthPage()),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getMonthFiles()]],
+  ['Czech daily history file', 'the Czech station history service', () => Buffer.from(libusCsv('SRA')),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getHistory('0-20000-0-11520', 'SRA')]],
+  ['Czech daily month file', 'the Czech station history service', () => Buffer.from(JSON.stringify(libusMonth())),
+    async baseUrl => [await new ChmiDailyService({ baseUrl }).getMonth('0-20000-0-11520', '202612', '')]],
   ['Czech station list', 'the Czech station readings service', () => fixture('chmi-observations/stations.json'),
     baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],
   ['Czech station quantities', 'the Czech station readings service', () => fixture('chmi-observations/quantities.json'),

@@ -1,6 +1,6 @@
 /**
- * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria
- * and Belgium: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
+ * Belgium and Czechia: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -44,11 +44,27 @@
 
 import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
+import type { ChmiDailyService } from '../services/chmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
+import {
+  CHMI_DAILY_MAX_FILES,
+  CHMI_DAILY_OWN_PRECIP_MONTHS,
+  chmiFirstPlanSize,
+  chmiMonthFolder,
+  chmiMonths,
+  chmiProduct,
+  formatChmiHistory,
+  limitChmiCandidates,
+  listChmiStations,
+  needsChmiCsv,
+  needsChmiMonthPage,
+  type ChmiDailyCandidate,
+  type ChmiDailyFile
+} from '../utils/chmiDaily.js';
 import {
   dwdProduct,
   formatDwdHistory,
@@ -77,7 +93,7 @@ import {
   listRmiCandidates,
   type RmiDailyCandidate
 } from '../utils/rmiDaily.js';
-import { stationHistoryTableDates, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
+import { stationHistoryTableDates, type StationHistoryProduct, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
 
 /** The whole section waits at most this long once the main answer is ready. */
 export const STATION_HISTORY_WAIT_MS = 12_000;
@@ -415,6 +431,119 @@ export function belgianStationHistory(source: BelgianHistorySource): StationHist
       if (near.length === 0) return '';
       const days = await context.once('days', () => source.getDays(context.startDate, context.lastDate));
       return days === null || context.isStopped() ? '' : formatRmiHistory(near, days, context, context.prefs);
+    }
+  };
+}
+
+/** What the Czech section needs of its service. */
+export type CzechHistorySource = Pick<
+  ChmiDailyService,
+  'getPlaces' | 'getTemperatureStations' | 'getPrecipitationStations' | 'getMonthFiles' | 'getHistory' | 'getMonth'
+>;
+
+/** The stations in reach, and which of them have files. */
+interface CzechPreparation {
+  candidates: ChmiDailyCandidate[];
+  temperaturePage: ReadonlySet<string>;
+  precipPage: ReadonlySet<string>;
+}
+
+/** One station's try for one product. */
+interface CzechTry {
+  product?: StationHistoryProduct;
+  candidate: ChmiDailyCandidate;
+  /** How many month files hold its days. */
+  months: number;
+  /** Its files did not fit into the limit, so it was not begun or not ended. */
+  tooMany?: true;
+}
+
+/**
+ * Czechia: three national lists, then the files of at most two stations for each product, one request at a time. A
+ * section asks for 8 files at most, a failed one included. When the plan for one station with both products needs more,
+ * no file is asked for. With more than three months, precipitation comes from the station of high and low, so that no
+ * month is read twice. The lists and the page of the month files do not count.
+ */
+export function czechStationHistory(source: CzechHistorySource): StationHistoryCountry<CzechPreparation> {
+  return {
+    provider: 'chmi',
+    service: 'CHMI',
+    label: 'Czech station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      const places = await once('places', () => source.getPlaces());
+      if (places === null) return undefined;
+      const candidates = listChmiStations(places, latitude, longitude, startDate, lastDate);
+      if (candidates.length === 0) return undefined;
+      const temperaturePage = await once('temperature-page', () => source.getTemperatureStations());
+      if (temperaturePage === null) return undefined;
+      const precipPage = await once('precipitation-page', () => source.getPrecipitationStations());
+      return precipPage === null ? undefined : { candidates, temperaturePage, precipPage };
+    },
+    async read(context, { candidates, temperaturePage, precipPage }, elevationM) {
+      const temperatureTries = limitChmiCandidates(candidates, temperaturePage, elevationM);
+      const precipTries = limitChmiCandidates(candidates, precipPage, elevationM);
+      const first = temperatureTries.at(0) ?? precipTries.at(0);
+      if (first === undefined) return '';
+      const has = { temperature: temperatureTries.length > 0, precip: precipPage.has(first.station.stationId) };
+      if (chmiFirstPlanSize(context, first.station, has) > CHMI_DAILY_MAX_FILES) return '';
+
+      const asked = new Set<string>();
+      const fits = (keys: readonly string[]): boolean => new Set([...asked, ...keys]).size <= CHMI_DAILY_MAX_FILES;
+      const askFile = (key: string, read: () => Promise<ChmiDailyFile>): Promise<ChmiDailyFile | null> => {
+        if (!context.isStopped()) asked.add(key);
+        return context.once(key, read);
+      };
+
+      const attempt = async (name: StationHistoryProductName, candidate: ChmiDailyCandidate): Promise<CzechTry> => {
+        const { stationId, places } = candidate.station;
+        const monthKey = (month: string): string => `month-${stationId}-${month}`;
+        const elements = name === 'precip' ? (['SRA'] as const) : (['TMA', 'TMI'] as const);
+        const needed = needsChmiCsv(context) ? elements.map((element) => ({ element, key: `csv-${stationId}-${element}` })) : [];
+        let months = chmiMonths(context, places);
+        if (!fits([...needed.map(({ key }) => key), ...months.map(monthKey)])) return { candidate, months: months.length, tooMany: true };
+
+        const csv: ChmiDailyFile[] = [];
+        for (const { element, key } of needed) {
+          const file = await askFile(key, () => source.getHistory(stationId, element));
+          if (file === null) return { candidate, months: months.length };
+          csv.push(file);
+        }
+        if (csv.length > 0) {
+          // Only the files say where they end. The earlier end of high and low counts.
+          months = chmiMonths(context, places, Math.min(...csv.map((file) => file.lastDay ?? 0)));
+          if (!fits(months.map(monthKey))) return { candidate, months: months.length, tooMany: true };
+        }
+        const page = needsChmiMonthPage(months, context.nowMs) ? await context.once('month-page', () => source.getMonthFiles()) : undefined;
+        const files: ChmiDailyFile[] = [];
+        for (const month of months) {
+          const folder = chmiMonthFolder(stationId, month, context.nowMs, page);
+          const file = await askFile(monthKey(month), () => source.getMonth(stationId, month, folder));
+          if (file === null) return { candidate, months: months.length };
+          files.push(file);
+        }
+        const product = chmiProduct(name, { csv, months: files }, candidate.station, context, elevationM);
+        return { candidate, months: months.length, ...(product ? { product } : {}) };
+      };
+
+      let temperature: CzechTry | undefined;
+      for (const candidate of temperatureTries) {
+        temperature = await attempt('temperature', candidate);
+        if (temperature.product) break;
+      }
+      const found = temperature?.product ? temperature : undefined;
+      // Asked for precipitation only when it has a file of it.
+      const shared = found && precipPage.has(found.candidate.station.stationId) ? found.candidate : undefined;
+      const hasOwn = found === undefined || found.months <= CHMI_DAILY_OWN_PRECIP_MONTHS;
+      let precip: StationHistoryProduct | undefined;
+      let wasTooMany = !hasOwn;
+      for (const candidate of hasOwn ? precipTries : []) {
+        const tried = await attempt('precip', candidate);
+        wasTooMany ||= tried.tooMany === true;
+        precip = tried.product;
+        if (precip) break;
+      }
+      if (precip === undefined && wasTooMany && shared) precip = (await attempt('precip', shared)).product;
+      return formatChmiHistory(found?.product, precip, context, context.prefs);
     }
   };
 }

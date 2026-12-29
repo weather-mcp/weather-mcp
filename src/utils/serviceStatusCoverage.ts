@@ -113,7 +113,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('GeoSphere Austria station history and readings', ['geosphereObservations.ts', 'geosphereDaily.ts'], ['dataset.api.hub.geosphere.at']),
   entry('DWD station history and readings', ['dwdObservations.ts', 'dwdDaily.ts'], ['opendata.dwd.de']),
   entry('ARSO station readings (Slovenia)', ['arsoObservations.ts'], ['meteo.arso.gov.si']),
-  entry('CHMI station readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts'], ['opendata.chmi.cz']),
+  entry('CHMI station history, readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts', 'chmiDaily.ts'], ['opendata.chmi.cz']),
   entry('LVĢMC station readings and river levels (Latvia, data.gov.lv)', ['lvgmcObservations.ts', 'lvgmcRivers.ts'], ['data.gov.lv']),
   entry('FOEN river and lake gauges (Switzerland)', ['foenRivers.ts'], ['data.bafu.admin.ch']),
   entry('RMI station history and readings (Belgium)', ['rmiObservations.ts', 'rmiDaily.ts'], ['opendata.meteo.be']),

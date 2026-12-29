@@ -38,6 +38,7 @@ import { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import { RegionalAvalancheService } from '../../src/services/regionalAvalanche.js';
 import { SmhiService } from '../../src/services/smhi.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
+import { ChmiDailyService } from '../../src/services/chmiDaily.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
@@ -68,6 +69,7 @@ import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
+import { chmiPlaces, libusCsv, libusMonth, monthPage, precipitationPage, temperaturePage } from '../helpers/chmiDailyFixture.js';
 import { rmiDecember, rmiStationList } from '../helpers/rmiDailyFixture.js';
 
 const clock = { now: () => Date.now() };
@@ -445,6 +447,48 @@ const SITES: Site[] = [
     make: () => new ArsoObservationsService(),
     call: s => (s as ArsoObservationsService).getValues(LJUBLJANA_STATION),
     body: () => text('arso-observations/ljubljana.xml')
+  },
+  {
+    name: 'chmi daily getPlaces',
+    message: 'Czech daily station places request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getPlaces(),
+    body: () => chmiPlaces()
+  },
+  {
+    name: 'chmi daily getTemperatureStations',
+    message: 'Czech daily temperature file list request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getTemperatureStations(),
+    body: () => temperaturePage()
+  },
+  {
+    name: 'chmi daily getPrecipitationStations',
+    message: 'Czech daily precipitation file list request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getPrecipitationStations(),
+    body: () => precipitationPage()
+  },
+  {
+    name: 'chmi daily getMonthFiles',
+    message: 'Czech daily month file list request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getMonthFiles(),
+    body: () => monthPage()
+  },
+  {
+    name: 'chmi daily getHistory',
+    message: 'Czech daily history file request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getHistory('0-20000-0-11520', 'SRA'),
+    body: () => libusCsv('SRA')
+  },
+  {
+    name: 'chmi daily getMonth',
+    message: 'Czech daily month file request timed out',
+    make: () => new ChmiDailyService(),
+    call: s => (s as ChmiDailyService).getMonth('0-20000-0-11520', '202612', ''),
+    body: () => libusMonth()
   },
   {
     name: 'chmi getStations',
