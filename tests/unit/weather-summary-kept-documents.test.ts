@@ -560,24 +560,23 @@ describe('against today, with the same calls', () => {
     }
   });
 
-  it('no live warning is lost, there is no new ✅, and some calls gain one', async () => {
+  // One test for each feed, so that none comes near the time limit on a busy machine
+  it.each([['bw', 1, 6], ['bh', 2, 16], ['br', 3, 2], ['mx', 4, 2], ['do', 5, 3]] as const)('no live warning is lost, there is no new ✅, and some calls gain one: %s', async (country, seed, atLeast) => {
     let gains = 0;
-    for (const [country, seed] of [['bw', 1], ['bh', 2], ['br', 3], ['mx', 4], ['do', 5]] as const) {
-      const random = randomOf(seed);
-      for (let call = 0; call < 40; call++) {
-        const { phases, ...options } = randomCall(country, random);
-        const [cured, today] = [await run(country, phases, options), await run(country, phases, { ...options, isToday: true })];
-        const lastMs = Math.max(...today.indexTimes);
-        const ended = new Set(phases.flatMap(([, ...editions]) => editions.flatMap(edition => (edition === 'down' ? [] : edition)))
-          .filter(({ endsMs = Infinity }) => endsMs <= lastMs).map(({ id }) => id));
-        for (const id of shown(today.text).filter(one => !ended.has(one))) {
-          expect(shown(cured.text)).toContain(id);
-          expect(entryOf(cured.text, id).includes(`DESC-${id}`)).toBe(entryOf(today.text, id).includes(`DESC-${id}`));
-        }
-        expect(cured.text.includes('✅') && !today.text.includes('✅')).toBe(false);
-        gains += shown(cured.text).some(id => !shown(today.text).includes(id)) ? 1 : 0;
+    const random = randomOf(seed);
+    for (let call = 0; call < 40; call++) {
+      const { phases, ...options } = randomCall(country, random);
+      const [cured, today] = [await run(country, phases, options), await run(country, phases, { ...options, isToday: true })];
+      const lastMs = Math.max(...today.indexTimes);
+      const ended = new Set(phases.flatMap(([, ...editions]) => editions.flatMap(edition => (edition === 'down' ? [] : edition)))
+        .filter(({ endsMs = Infinity }) => endsMs <= lastMs).map(({ id }) => id));
+      for (const id of shown(today.text).filter(one => !ended.has(one))) {
+        expect(shown(cured.text)).toContain(id);
+        expect(entryOf(cured.text, id).includes(`DESC-${id}`)).toBe(entryOf(today.text, id).includes(`DESC-${id}`));
       }
+      expect(cured.text.includes('✅') && !today.text.includes('✅')).toBe(false);
+      gains += shown(cured.text).some(id => !shown(today.text).includes(id)) ? 1 : 0;
     }
-    expect(gains).toBeGreaterThanOrEqual(10);
+    expect(gains).toBeGreaterThanOrEqual(atLeast);
   });
 });
