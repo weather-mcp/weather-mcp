@@ -395,6 +395,20 @@ describe('what a read of the same caller has shown to be over does not come back
     expect(at).toEqual([['A', 'B', 'D'], ['B', 'D'], ['B']]);
   });
 
+  it('a warning of the other edition, which was read, ends too between the read and the choice', async () => {
+    const service = build();
+    const documents = keptDocuments();
+    const get = async (): Promise<NationalCapResult> => withKeptDocuments(await finish(service.getWarnings('two', new Map())), documents);
+    serve([{ ...A, endsMs: 10_000 }, B]);
+    serve([D], {}, 'arabic');
+    await get();
+    serve([D], { D: refused(503) }, 'arabic');
+    const { withKept } = await get();
+    expect(ids(withKept?.()?.read)).toEqual(['A', 'B', 'D']);
+    vi.setSystemTime(NOW + 10_000);
+    expect(ids(withKept?.()?.read)).toEqual(['B', 'D']);
+  });
+
   it.each(['strict', 'strictBoth'])('a Cancel in a list that was refused as empty counts too (%s)', async country => {
     FEEDS.strictBoth = { ...FEEDS.two, strictIndexShape: true };
     // The list of the last edition is the one that is refused
