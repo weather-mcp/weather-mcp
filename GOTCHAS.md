@@ -13242,7 +13242,7 @@ area. NVE deletes old versions of its service without notice.
 **Trigger:** taking a value from `rawMessage`, from another copy of a report, or changing what ends the station walk in `get_current_conditions`.
 
 **Rule:**
-1. A core value that is `null` beside other values is probably one that NWS withheld (its flag is `Z`, not `X` or `Q`). Never fill it from `rawMessage`. Only a wholly empty report may be read from its text.
+1. A core value that is `null` beside other values is probably one that NWS withheld (its flag is `Z`, not `X` or `Q`). Never fill it from `rawMessage`. Only a wholly empty report may be read from its text. One exception: a gust that is `null` with the flag `Z` beside a decoded wind may be read from the text (`gustFromRawReport`), when the text states the same wind. NWS loses gusts by time, not by value: in many ten-minute slots nearly all are kept or nearly all are lost, and lost ones agree with their neighbours as well as kept ones. Never fill a wind that is missing itself.
 2. A decoded reading of a neighbour within 25 km goes before the raw text. A station with no readings can already give the caller a heat warning, from that neighbour.
 3. `observations/latest` and the observation list can hold different fields for one report of one station. Keep the body that is shown today, and compare station and time first.
 4. On a copied observation whose temperature, humidity or wind you replace, drop `windChill` and `heatIndex`.
@@ -13250,9 +13250,9 @@ area. NVE deletes old versions of its service without notice.
 
 **Why:** raw text first lost a heat line at Wheeler AFB in 25 of 480 moments. A leftover 0 °C wind chill hid the frostbite line at −25 °C, and a leftover −45 °C put one beside a heat line. At Kahului the list entry had no words and no clouds, and `latest` had both.
 
-**Verify:** replay the whole ordered station list on both builds, not one station. Serve two different bodies for `latest` and the list: a stub with one body for both hides the loss. Test joined copies with the optional `T` group in none, one and both.
+**Verify:** replay the whole ordered station list on both builds, not one station. Serve two different bodies for `latest` and the list: a stub with one body for both hides the loss. Test joined copies with the optional `T` group in none, one and both. When a second rule refuses the same body, dropping the first one stays green: use a wind of 33.48 in m/s for the unit, and wind 0 with `36000G15KT` for a speed of 0.
 
-**Evidence:** 2026-12-27, us-empty-report-raw-text: plan review `codex-R1` (2026-12-22 21:15Z), diff review `codex-B1` and `codex-B2`, test drive F1 (PHOG, 2026-12-28 00:54Z).
+**Evidence:** 2026-12-27, us-empty-report-raw-text: plan review `codex-R1` (2026-12-22 21:15Z), diff review `codex-B1` and `codex-B2`, test drive F1 (PHOG, 2026-12-28 00:54Z); 2026-12-29, us-gust-from-raw-text: 2,801 of 6,102 gusts lost, replayed on 66,552 reports.
 
 **Status:** active. Related: [G84], [G355]. Not lintable.
 
