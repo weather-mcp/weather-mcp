@@ -13490,7 +13490,7 @@ area. NVE deletes old versions of its service without notice.
 1. Compare the ends of recorded lists with their own texts before the clock may hide a warning. Read a `00:00:00` as the end of the day it names when the texts say so.
 2. Between two periods of one bulletin the warning is neither over nor in force: print the next start. Judge each period by its own end: a broken end on a later period must not reopen one that has passed.
 3. A row that cannot be read can be the last period of any bulletin. Then no end is certain.
-4. "Terminated" somewhere in a text is no end: it can hold for one area, or for later. Accept only one plain sentence as the whole text.
+4. "Terminated" somewhere in a text is no end: it can hold for one area, or for later. Accept an end by closed lists, never by a pattern with exceptions: each list of excluded words missed the next one ("Without", "Save", "Remains And").
 
 **Why:** in 7 of 30 bulletins of MET Malaysia the published end, read as written, came before the end in the text, and would have hidden a sea warning in force. A bulletin of 14 December had no period between 18:00 and midnight.
 
