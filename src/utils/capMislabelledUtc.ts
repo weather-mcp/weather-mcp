@@ -24,6 +24,7 @@
  * been seen.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import type { NationalCapWarning } from '../types/cap.js';
 import { parseHttpDateMs } from './httpDate.js';
 
@@ -144,6 +145,11 @@ export function correctMislabelledUtc(
   if (!aheadOfPublication && !aheadOfRead && !endsWithPeriod(warning, label, UTC_PERIOD_END)) return warning;
   if (contradictsFault(warning, label, sentClockMs)) return warning;
 
+  return withShiftedTimes(warning, label, offsetMs, sentClockMs);
+}
+
+/** `warning` with its times read as UTC and written in local time. Whether that is right is for the caller to know. */
+function withShiftedTimes(warning: NationalCapWarning, label: string, offsetMs: number, sentClockMs: number): NationalCapWarning {
   const localStamp = (utcMs: number): string => `${clockText(utcMs + offsetMs)}${label}`;
   const corrected: NationalCapWarning = { ...warning, issued: localStamp(sentClockMs) };
   for (const field of ['onset', 'effective', 'expires'] as const) {
@@ -151,4 +157,15 @@ export function correctMislabelledUtc(
     if (utcMs !== undefined) corrected[field] = localStamp(utcMs);
   }
   return corrected;
+}
+
+/**
+ * Whether `published` is the message that `corrected` was made from (`correctMislabelledUtc`), with the same content, status
+ * and times. A second read of one document can come too late to prove the fault, and then its times are as published.
+ */
+export function isUncorrectedCopy(published: NationalCapWarning, corrected: NationalCapWarning, label: string): boolean {
+  const offsetMs = labelOffsetMs(label);
+  const sentClockMs = clockAsUtcMs(published.sent, label);
+  return offsetMs !== undefined && sentClockMs !== undefined && published.issued === undefined &&
+    isDeepStrictEqual(withShiftedTimes(published, label, offsetMs, sentClockMs), corrected);
 }

@@ -228,7 +228,7 @@ import {
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { readCapStatus } from '../utils/capStatus.js';
-import { correctMislabelledUtc } from '../utils/capMislabelledUtc.js';
+import { correctMislabelledUtc, isUncorrectedCopy } from '../utils/capMislabelledUtc.js';
 import { decodeUtf8WithLatin1Bytes } from '../utils/latin1Repair.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
@@ -1781,7 +1781,7 @@ export class NationalCapService {
       });
       const readAt = this.now();
       completions.set(result, {
-        remember: documents => rememberList(countryCode, list, documents),
+        remember: documents => rememberList(countryCode, list, documents, feed.utcStampedAs),
         complete: documents => {
           const filled = this.filledRead(countryCode, feed, list, documents, readAt);
           return filled && { read: filled.read.result, count: filled.count };
@@ -1794,10 +1794,10 @@ export class NationalCapService {
     const outcomes = await Promise.allSettled(
       editions.map(edition => this.readEdition(edition.key, edition.feed))
     );
-    const remember = (documents: KeptDocuments): void => editions.forEach(({ key }, index) => {
+    const remember = (documents: KeptDocuments): void => editions.forEach(({ key, feed: { utcStampedAs } }, index) => {
       const outcome = outcomes[index];
       if (outcome.status === 'fulfilled') {
-        rememberList(key, outcome.value.list, documents);
+        rememberList(key, outcome.value.list, documents, utcStampedAs);
       } else {
         rememberRefused(key, outcome.reason, documents);
       }
@@ -2897,14 +2897,16 @@ const namesOther = ({ msgType, references, referenceIdentities }: NationalCapWar
   msgType === 'Cancel' || references.length > 0 || (referenceIdentities ?? []).length > 0;
 
 /** Keep the documents of `list`, the newest one of its edition. */
-function rememberList(editionKey: string, { entries = [] }: CachedList, documents: KeptDocuments): void {
+function rememberList(editionKey: string, { entries = [] }: CachedList, documents: KeptDocuments, utcStampedAs?: string): void {
   const before = documents.records.get(editionKey);
   const records: NonNullable<typeof before> = new Map();
   for (const { identifier, key, warning } of entries) {
     const earlier = before?.get(identifier);
-    // A proof that times are mislabelled can be gone some seconds later (`documentTtl`), and the true end with it
-    const isProven = earlier?.key === key && earlier.warning.issued !== undefined && earlier.warning.sent === warning?.sent;
-    const kept = warning && !(isProven && warning.issued === undefined) ? { key, warning: freshCopy(warning) } : earlier;
+    // A proof that times are mislabelled can be gone some seconds later (`documentTtl`), and the true end with it. A message
+    // that changed in any other way is a new one, and the text before it is over
+    const isProven = warning && earlier?.key === key && utcStampedAs !== undefined &&
+      isUncorrectedCopy(freshCopy(warning), earlier.warning, utcStampedAs);
+    const kept = warning && !isProven ? { key, warning: freshCopy(warning) } : earlier;
     // One with an unreadable status is not kept, as the document cache does not, and the record before it is not the newest
     if (kept?.key === key && readCapStatus(kept.warning.status) !== 'unreadable') {
       records.set(identifier, kept);
