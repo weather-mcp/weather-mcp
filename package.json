@@ -93,10 +93,10 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "astronomy-engine": "2.1.19",
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "jose": "^6.3.1",
     "luxon": "^3.7.2",
     "pngjs": "^7.0.0",
@@ -104,7 +104,7 @@
     "tz-lookup": "6.1.25"
   },
   "optionalDependencies": {
-    "mqtt": "^5.18.0"
+    "mqtt": "^5.18.1"
   },
   "overrides": {
     "fast-uri": "3.1.9"
