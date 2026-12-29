@@ -63,6 +63,17 @@ describe('cloudsFromRawReport', () => {
     expect(read(withClouds(`OVC${String(hundredFeet).padStart(3, '0')}`))).toEqual([layer('OVC', metres)]);
   });
 
+  it.each([
+    'BR', '-RA', '+TSRA', '-VCTSRA', 'VCSH', 'VCTS', 'TS', '-RASN', '-FZRA', 'FZFG', 'BCFG', 'BCFZFG', 'BLSN', 'UP', 'IC', 'SQ', 'HZ',
+    '-RA BR',
+  ])('reads the clouds after the weather group %s, which recorded reports have', weather => {
+    expect(read(withClouds(`${weather} OVC090`))).toEqual([layer('OVC', 2740)]);
+  });
+
+  it.each(['1/4SM', 'M1/4SM', '1 3/8SM', '2 1/2SM', '9SM', '10SM'])('reads the clouds after a visibility of %s', visibility => {
+    expect(read(withClouds('OVC090').replace('10SM', visibility))).toEqual([layer('OVC', 2740)]);
+  });
+
   describe('gives nothing, though the rest of the text reads', () => {
     it.each<[string, string]>([
       ['no cloud group (made up)', withClouds('').replace('  ', ' ')],
@@ -86,6 +97,12 @@ describe('cloudsFromRawReport', () => {
       ['SKC, which no recorded US report has (made up)', withClouds('SKC')],
       ['a clear sky with a height (made up)', withClouds('CLR120')],
       ['a word between the clouds and the temperature (made up)', withClouds('OVC090 XX')],
+      ['a damaged group before a clear sky (made up)', withClouds('ST035 CLR')],
+      ['a damaged group before a good one (made up)', withClouds('OV100 OVC120')],
+      ['an unknown word before the clouds (made up)', withClouds('XX CLR')],
+      ['two kinds of shower in one weather group (made up)', withClouds('TSSHRA CLR')],
+      ['a freezing group that names nothing (made up)', withClouds('FZ CLR')],
+      ['a part of a mile that is none (made up)', withClouds('1/0SM CLR').replace('10SM ', '')],
       ['clouds after the altimeter only (made up)', withClouds('').replace('  ', ' ').replace('A3011', 'A3011 OVC090')],
       ['more clouds after the altimeter (made up)', KADH.replace('A3011', 'A3011 OVC100')],
       ['two copies with different clouds, TJSJ 231756Z',

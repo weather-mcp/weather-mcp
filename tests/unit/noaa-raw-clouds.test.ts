@@ -209,6 +209,14 @@ describe('NOAA cloud cover from the raw text', () => {
     });
   });
 
+  it('gives a report with nothing else readable the layout that NWS\'s own layers give it (made up)', async () => {
+    const nothing = { temperature: undefined, dewpoint: undefined, windSpeed: undefined, barometricPressure: undefined };
+    const fromText = await render(fake({ id: 'KADH', latest: report(KADH, nothing) }));
+    const fromNws = await render(fake({ id: 'KADH', latest: report(KADH, { ...nothing, cloudLayers: KADH_LAYERS }) }));
+    expect(cloudLines(fromText)).toEqual([KADH_LINE + LABEL]);
+    expect(fromText).toBe(fromNws.replace(KADH_LINE, KADH_LINE + LABEL));
+  });
+
   it('derives no words for the conditions', async () => {
     expect(await render(fake({ id: 'KADH', latest: report(KADH) }))).not.toContain('**Conditions:**');
   });

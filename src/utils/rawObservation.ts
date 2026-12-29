@@ -36,11 +36,15 @@ const SAME_WIND_KMH = 0.5;
  * nothing between them that is not known: a damaged cloud group (`SCT20`, `OV999`) fails the whole text.
  * Group 1 holds the cloud groups.
  */
-const WEATHER = '[+-]?(?:VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ|DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS){1,5}';
+const FALLING = '(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)';
+const WEATHER = '[+-]?(?:VC)?(?:TS|SH|(?:TS|SH)?' + FALLING + '{1,3}|FZ(?:DZ|RA|UP)' + FALLING + '{0,2}|(?:MI|BC|PR)?(?:FZ)?FG|' +
+  '(?:BL|DR)(?:SN|SA|DU|PY)|BR|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)';
+const VISIBILITY = '(?:[MP]?\\d{1,2}|(?:[1-9] |M)?(?:1/2|[13]/4|[1357]/8|[135]/16))SM';
 const CLOUD = 'CLR|VV\\d{3}|(?:FEW|SCT|BKN|OVC)\\d{3}(?:CB|TCU)?';
 const REPORT_WITH_CLOUDS = new RegExp(
   '^ (?:(?:AUTO|COR) )*(?:\\d{3}|VRB)\\d{2,3}(?:G\\d{2,3})?KT (?:\\d{3}V\\d{3} )?' +
-  '(?:(?:\\d{1,2} )?[MP]?\\d{1,2}(?:/\\d{1,2})?SM )?(?:R\\d{2}[LCR]?/[MP]?\\d{4}(?:V[MP]?\\d{4})?FT )*' +
+  `(?:${VISIBILITY} )?` +
+  '(?:R\\d{2}[LCR]?/[MP]?\\d{4}(?:V[MP]?\\d{4})?FT )*' +
   `(?:${WEATHER} )*((?:(?:${CLOUD}) )+)M?\\d{2}/M?\\d{2} A\\d{4} (?:\\$ )?$`
 );
 /** By how much of the sky they cover, which a higher layer never has less of. */
