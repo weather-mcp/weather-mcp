@@ -52,6 +52,7 @@ import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
 import {
   CHMI_DAILY_MAX_FILES,
+  CHMI_DAILY_MAX_TRIES,
   CHMI_DAILY_OWN_PRECIP_MONTHS,
   chmiFirstPlanSize,
   chmiMonthFolder,
@@ -494,8 +495,14 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
         return context.once(key, read);
       };
 
+      /** The stations with a file asked for precipitation. One can turn out not to fit after its CSV file was read. */
+      const askedForPrecip = new Set<string>();
       const attempt = async (name: StationHistoryProductName, candidate: ChmiDailyCandidate): Promise<CzechTry> => {
         const { stationId, places } = candidate.station;
+        const askStationFile = (key: string, read: () => Promise<ChmiDailyFile>): Promise<ChmiDailyFile | null> => {
+          if (name === 'precip') askedForPrecip.add(stationId);
+          return askFile(key, read);
+        };
         const monthKey = (month: string): string => `month-${stationId}-${month}`;
         const elements = name === 'precip' ? (['SRA'] as const) : (['TMA', 'TMI'] as const);
         const needed = needsChmiCsv(context) ? elements.map((element) => ({ element, key: `csv-${stationId}-${element}` })) : [];
@@ -504,7 +511,7 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
 
         const csv: ChmiDailyFile[] = [];
         for (const { element, key } of needed) {
-          const file = await askFile(key, () => source.getHistory(stationId, element));
+          const file = await askStationFile(key, () => source.getHistory(stationId, element));
           if (file === null) return { candidate, months: months.length };
           csv.push(file);
         }
@@ -517,7 +524,7 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
         const files: ChmiDailyFile[] = [];
         for (const month of months) {
           const folder = chmiMonthFolder(stationId, month, context.nowMs, page);
-          const file = await askFile(monthKey(month), () => source.getMonth(stationId, month, folder));
+          const file = await askStationFile(monthKey(month), () => source.getMonth(stationId, month, folder));
           if (file === null) return { candidate, months: months.length };
           files.push(file);
         }
@@ -542,7 +549,8 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
         precip = tried.product;
         if (precip) break;
       }
-      if (precip === undefined && wasTooMany && shared) precip = (await attempt('precip', shared)).product;
+      const mayAskShared = shared && (askedForPrecip.has(shared.station.stationId) || askedForPrecip.size < CHMI_DAILY_MAX_TRIES);
+      if (precip === undefined && wasTooMany && mayAskShared) precip = (await attempt('precip', shared)).product;
       return formatChmiHistory(found?.product, precip, context, context.prefs);
     }
   };

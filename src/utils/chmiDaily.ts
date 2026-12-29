@@ -249,6 +249,8 @@ class SeriesBuilder {
     const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00)?Z$/.exec(stamp);
     const day = match === null ? undefined : isoDayNumber(match[1]);
     if (match === null || day === undefined || match[2] !== clock) return;
+    // A flag that is no text could hide a trace, so the row is as good as missing.
+    if (typeof flag !== 'string' && flag !== null && flag !== undefined) return;
     if (this.lastDay === undefined || day > this.lastDay) this.lastDay = day;
     if (day < this.firstKept) return;
 
@@ -326,12 +328,17 @@ export function chmiCsvParser(stationId: string, element: ChmiElement): (body: u
   };
 }
 
-/** The parser of the month file of one station. One that measures none of the elements gives a file with no days. */
-export function chmiMonthParser(stationId: string): (body: unknown) => ChmiDailyFile {
+/**
+ * The parser of the file of one station and month, `YYYYMM`. A row of another month is dropped, because the file of that
+ * month has the say on its days. It throws one fixed error for a file with no row of the station in the month. One that
+ * measures none of the elements gives a file with no days.
+ */
+export function chmiMonthParser(stationId: string, month: string): (body: unknown) => ChmiDailyFile {
+  const stampStart = `${month.slice(0, 4)}-${month.slice(4)}-`;
   return (body) => {
     const columns = ['STATION', 'ELEMENT', 'VTYPE', 'DT', 'VAL', 'FLAG', 'QUALITY'];
     const rows = chmiTableRows(body, columns, CHMI_DAILY_MAX_MONTH_ROWS, CHMI_DAILY_MONTH_UNUSABLE_MESSAGE)
-      .filter(([station]) => station === stationId);
+      .filter(([station, , , stamp]) => station === stationId && typeof stamp === 'string' && stamp.startsWith(stampStart));
     if (rows.length === 0) throw new Error(CHMI_DAILY_MONTH_UNUSABLE_MESSAGE);
     const builder = new SeriesBuilder();
     const numberOf = (cell: unknown): number | undefined => (typeof cell === 'number' ? cell : undefined);

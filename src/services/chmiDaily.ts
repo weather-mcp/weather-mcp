@@ -190,7 +190,7 @@ export class ChmiDailyService {
     const path = `${MONTH_PATH}/${folder === '' ? '' : `${folder}/`}dly-${stationId}-${month}.json`;
     try {
       return await this.month.pull('getMonth', `chmi-daily-month-${stationId}-${month}-${folder}`, ttlFor, () =>
-        this.month.read('getMonth', path, {}, chmiMonthParser(stationId))
+        this.month.read('getMonth', path, {}, chmiMonthParser(stationId, month))
       );
     } catch (error) {
       // The reader's own fixed text. It has logged the failure, and nothing was stored.

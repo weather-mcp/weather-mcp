@@ -612,7 +612,7 @@ function czechAnswering({ places = [], temperature = [], rain = [], csv, month, 
       const body = month?.(id, name, folder);
       if (body === null) return failed();
       if (body === 404) return { series: {} };
-      return chmiMonthParser(id)(body ?? madeMonth(id, name));
+      return chmiMonthParser(id, name)(body ?? madeMonth(id, name));
     }),
     ...over
   } as unknown as ChmiDailyService;
@@ -774,6 +774,50 @@ describe('Czechia: the requests', () => {
     const february = czechAnswering(TWO_STATIONS);
     expect(await czechia(PRAGUE, { start_date: '2025-12-01', end_date: '2026-02-28' }, february)).toContain('Precipitation: Made 001');
     expect(february.files()).toHaveLength(7);
+  });
+
+  it('two stations that stop fitting after their CSV file was read are the limit: the third is not asked', async () => {
+    const fake = czechAnswering({
+      places: [placeRow(RAIN_ONLY, 50.02, 14.441), placeRow(SECOND, 50.02, 14.442)],
+      rain: [RAIN_ONLY, SECOND],
+      csv: (id, element) => (id === LIBUS ? undefined : csvOf(id, element, madeCells('2025-01-01', '2025-10-31', 1)))
+    });
+    const section = await czechia(PRAGUE, { start_date: '2025-11-15', end_date: '2026-02-15' }, fake);
+    expect(section).toContain('*High and low: Praha, Libuš');
+    expect(section).not.toContain('recipitation:');
+    expect(fake.files()).toEqual([
+      ...['TMA', 'TMI', '01/202601', '02/202602'].map((file) => `${LIBUS} ${file}`), `${RAIN_ONLY} SRA`, `${SECOND} SRA`
+    ]);
+  });
+
+  it('a station whose files never fitted was not asked, so the shared one still is', async () => {
+    const fake = czechAnswering({
+      // The first one closed in February, so its plan is one month shorter and fits until its CSV file is read.
+      places: [placeRow(RAIN_ONLY, 50.02, 14.441, 300, '1961-01-01', '2026-02-20'), placeRow(SECOND, 50.02, 14.442)],
+      rain: [RAIN_ONLY, SECOND],
+      csv: (id, element) => (id === RAIN_ONLY ? csvOf(id, element, madeCells('2025-01-01', '2025-10-31', 1)) : undefined)
+    });
+    const section = await czechia(PRAGUE, { start_date: '2025-11-15', end_date: '2026-03-15' }, fake);
+    expect(section).toContain('High, low and precipitation: Praha, Libuš');
+    expect(fake.files().slice(5)).toEqual([`${RAIN_ONLY} SRA`, `${LIBUS} SRA`]);
+  });
+
+  it.each([['cold', false], ['with December read before', true]])('a row of December in the file of November says nothing, %s', async (_name, isWarm) => {
+    const get = vi.fn(async (url: string) => ({
+      status: 200,
+      data: url.endsWith('meta1.json') ? chmiPlaces()
+        : url.endsWith('/temperature/') ? temperaturePage()
+          : url.endsWith('/precipitation/') ? precipitationPage()
+            : url.endsWith('-202611.json') ? monthOf(LIBUS, { SRA: [...madeCells('2026-11-01', '2026-11-30', 1), ['2026-12-01', 100]] })
+              : madeMonth(LIBUS, '202612')
+    }));
+    vi.spyOn(axios, 'create').mockReturnValue({ get } as unknown as AxiosInstance);
+    const service = new ChmiDailyService();
+    const show = (range: Range): Promise<string> => sectionOf(PRAGUE, range, { country: 'cz', czech: service }, CZECH);
+    if (isWarm) expect(rowsOf(await show({ start_date: '2026-12-01', end_date: '2026-12-02' }))).toHaveLength(2);
+    expect(rowsOf(await show({ start_date: '2026-11-30', end_date: '2026-12-02' })).map((row) => row.split(' | ').at(-1))).toEqual([
+      '1.0 mm |', '2.0 mm |', '2.0 mm |'
+    ]);
   });
 
   it('asks a station with no file of precipitation for none, and its months are enough', async () => {

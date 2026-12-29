@@ -204,7 +204,7 @@ describe('the CSV files', () => {
 
 describe('values, flags and quality', () => {
   const day = (value: number | string, flag = '', quality = 0): Array<number | null | boolean> => {
-    const file = chmiMonthParser(LIBUS)(monthOf(LIBUS, { SRA: [['2026-12-01', value, flag, quality]] }));
+    const file = chmiMonthParser(LIBUS, '202612')(monthOf(LIBUS, { SRA: [['2026-12-01', value, flag, quality]] }));
     const series = file.series.SRA;
     return [valuesOf(file, 'SRA')[0]?.[1] ?? null, series?.trace[0] === 1, series?.estimated[0] === 1];
   };
@@ -230,32 +230,64 @@ describe('values, flags and quality', () => {
   });
 
   it('two different rows of a day are no value, also when a third agrees with the first', () => {
-    const of = (...cells: DayCell[]) => valuesOf(chmiMonthParser(LIBUS)(monthOf(LIBUS, { TMA: cells })), 'TMA');
+    const of = (...cells: DayCell[]) => valuesOf(chmiMonthParser(LIBUS, '202612')(monthOf(LIBUS, { TMA: cells })), 'TMA');
     expect(of(['2026-12-01', 1], ['2026-12-01', 1])).toEqual([['2026-12-01', 1]]);
     expect(of(['2026-12-01', 1], ['2026-12-01', 2], ['2026-12-01', 1])).toEqual([['2026-12-01', null]]);
     expect(of(['2026-12-01', 1], ['2026-12-01', 1, '', 3])).toEqual([['2026-12-01', null]]);
   });
 });
 
+describe('a flag that is no text', () => {
+  const GOOD = [LIBUS, 'SRA', '06:00', '2026-12-01T06:00:00Z', 0, 'T', 0];
+  const other = (flag: unknown, date = '2026-12-01'): unknown[] => [LIBUS, 'SRA', '06:00', `${date}T06:00:00Z`, 0, flag, 0];
+  const highRow = [LIBUS, 'TMA', '20:00', '2026-12-01T20:00:00Z', 7, null, 0];
+  const read = (...rows: unknown[][]): ChmiDailyFile => chmiMonthParser(LIBUS, '202612')(tableOf(rows));
+
+  it.each<[string, unknown]>([
+    ['a list with the letter', ['T']], ['a number', 5], ['false', false], ['an object without a text form', { toString: null, valueOf: null }]
+  ])('%s drops its row alone', (_name, flag) => {
+    const good = read(GOOD, highRow);
+    expect(good.series.SRA?.trace[0]).toBe(1);
+    expect(valuesOf(good, 'TMA')).toEqual([['2026-12-01', 7]]);
+    expect(read(other(flag), GOOD, highRow)).toEqual(good);
+    expect(read(GOOD, other(flag), highRow)).toEqual(good);
+    expect(read(other(flag), highRow)).toEqual(read(highRow));
+    // Nor does it move the end of the file.
+    expect(read(GOOD, highRow, other(flag, '2026-12-02'))).toEqual(good);
+  });
+
+  it('no flag at all is a good row', () => {
+    expect([null, undefined].map((flag) => valuesOf(read(other(flag)), 'SRA'))).toEqual(Array(2).fill([['2026-12-01', 0]]));
+  });
+});
+
 describe('the month files', () => {
+  it('a row of another month is dropped, and a file with none of its own month is refused', () => {
+    const november = monthOf(LIBUS, { SRA: [['2026-10-31', 9], ['2026-11-30', 1], ['2026-12-01', 100], ['2025-11-30', 9]] });
+    const file = chmiMonthParser(LIBUS, '202611')(november);
+    expect(valuesOf(file, 'SRA')).toEqual([['2026-11-30', 1]]);
+    expect(dayText(file.lastDay ?? 0)).toBe('2026-11-30');
+    expect(() => chmiMonthParser(LIBUS, '202609')(november)).toThrow('Czech daily month file returned an unusable response');
+  });
+
   it('reads the recorded one: TMInoc is never read as the low', () => {
-    const file = chmiMonthParser(LIBUS)(libusMonth());
+    const file = chmiMonthParser(LIBUS, '202612')(libusMonth());
     expect(Object.keys(file.series)).toEqual(['TMA', 'TMI', 'SRA']);
     expect(valuesOf(file, 'TMI').slice(14).map(([, value]) => value)).toEqual([4.3, 2.6, 0.6, 0.1, 0.2, -0.5, 1, 0.6, 2, 3.6, 4.3, 5.4]);
     expect(dayText(file.lastDay ?? 0)).toBe('2026-12-26');
-    const noLow = chmiMonthParser(LIBUS)(monthOf(LIBUS, { TMInoc: [['2026-12-01', 1]], TMA: [['2026-12-01', 1]] }));
+    const noLow = chmiMonthParser(LIBUS, '202612')(monthOf(LIBUS, { TMInoc: [['2026-12-01', 1]], TMA: [['2026-12-01', 1]] }));
     expect(Object.keys(noLow.series)).toEqual(['TMA']);
   });
 
   it('a station that measures none of the three gives no days, and one that is not in the file is refused', () => {
-    expect(chmiMonthParser(LIBUS)(tableOf([[LIBUS, 'P', '06:00', '2026-12-01T06:00:00Z', 990, '', 0]]))).toEqual({ series: {} });
+    expect(chmiMonthParser(LIBUS, '202612')(tableOf([[LIBUS, 'P', '06:00', '2026-12-01T06:00:00Z', 990, '', 0]]))).toEqual({ series: {} });
     const refused = 'Czech daily month file returned an unusable response';
-    expect(() => chmiMonthParser(CHEB)(libusMonth())).toThrow(refused);
-    expect(() => chmiMonthParser(LIBUS)(tableOf([]))).toThrow(refused);
-    expect(() => chmiMonthParser(LIBUS)('')).toThrow(refused);
-    const rows = (count: number): unknown => tableOf(Array.from({ length: count }, () => [LIBUS, 'P', '', '', 1, '', 0]));
-    expect(chmiMonthParser(LIBUS)(rows(10_000))).toEqual({ series: {} });
-    expect(() => chmiMonthParser(LIBUS)(rows(10_001))).toThrow(refused);
+    expect(() => chmiMonthParser(CHEB, '202612')(libusMonth())).toThrow(refused);
+    expect(() => chmiMonthParser(LIBUS, '202612')(tableOf([]))).toThrow(refused);
+    expect(() => chmiMonthParser(LIBUS, '202612')('')).toThrow(refused);
+    const rows = (count: number): unknown => tableOf(Array.from({ length: count }, () => [LIBUS, 'P', '', '2026-12-01T06:00:00Z', 1, '', 0]));
+    expect(chmiMonthParser(LIBUS, '202612')(rows(10_000))).toEqual({ series: {} });
+    expect(() => chmiMonthParser(LIBUS, '202612')(rows(10_001))).toThrow(refused);
   });
 });
 
@@ -381,7 +413,7 @@ describe('the days of a station', () => {
   };
   const recorded: ChmiStationFiles = {
     csv: [chmiCsvParser(LIBUS, 'TMA')(libusCsv('TMA')), chmiCsvParser(LIBUS, 'TMI')(libusCsv('TMI')), chmiCsvParser(LIBUS, 'SRA')(libusCsv('SRA'))],
-    months: [chmiMonthParser(LIBUS)(libusMonth())]
+    months: [chmiMonthParser(LIBUS, '202612')(libusMonth())]
   };
   const section = (files: ChmiStationFiles, from: string, to: string): string => {
     const station = stationOf(LIBUS, PRAGUE.latitude, PRAGUE.longitude, from, to);
@@ -414,7 +446,7 @@ describe('the days of a station', () => {
     const dates = ['2025-12-29', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02'];
     const files: ChmiStationFiles = {
       csv: [chmiCsvParser(LIBUS, 'TMA')(csvOf(LIBUS, 'TMA', [['2025-12-29', 1], ['2025-12-30', 2, '', 2], ['2025-12-31', 3]]))],
-      months: [chmiMonthParser(LIBUS)(monthOf(LIBUS, { TMA: dates.map((date): DayCell => [date, 9]) }))]
+      months: [chmiMonthParser(LIBUS, '202601')(monthOf(LIBUS, { TMA: dates.map((date): DayCell => [date, 9]) }))]
     };
     const days = chmiProduct('temperature', files, stationOf(LIBUS, 50.02, 14.4, dates[0]!, dates[4]!), range(dates[0]!, dates[4]!), 250)?.days;
     expect(days?.map((entry) => entry.high)).toEqual([1, null, 3, 9, 9]);
@@ -434,7 +466,7 @@ describe('the days of a station', () => {
 
   it('the day before yesterday is due from 13:00 UTC, and a value of yesterday is shown', () => {
     const until = (last: string): ChmiStationFiles => ({
-      csv: [], months: [chmiMonthParser(LIBUS)(monthOf(LIBUS, { SRA: expectedDates('2026-12-23', last).map((date): DayCell => [date, 1]) }))]
+      csv: [], months: [chmiMonthParser(LIBUS, '202612')(monthOf(LIBUS, { SRA: expectedDates('2026-12-23', last).map((date): DayCell => [date, 1]) }))]
     });
     const product = (last: string, now: string) =>
       chmiProduct('precip', until(last), stationOf(LIBUS, 50.02, 14.4, '2026-12-23', '2026-12-27'), range('2026-12-23', '2026-12-27', Date.parse(now)), 250);

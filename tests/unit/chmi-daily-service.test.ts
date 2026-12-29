@@ -92,7 +92,7 @@ describe('ChmiDailyService', () => {
         };
       }
       const [, id, what] = file as unknown as [string, string, string];
-      return { status: 200, data: url.endsWith('.csv') ? csvOf(id, what as ChmiElement, [['2025-06-01', 1]]) : monthOf(id, { TMA: [['2026-12-01', 1]] }) };
+      return { status: 200, data: url.endsWith('.csv') ? csvOf(id, what as ChmiElement, [['2025-06-01', 1]]) : monthOf(id, { TMA: [[`${what.slice(0, 4)}-${what.slice(4)}-01`, 1]] }) };
     });
   });
 
@@ -157,6 +157,16 @@ describe('ChmiDailyService', () => {
     await expect(service.getMonth(LIBUS, '202603', '03')).rejects.toThrow(/^Czech daily month file /);
     mockGet.mockImplementation(async () => ({ status: 200, data: '<html></html>' }));
     await expect(service.getMonth(LIBUS, '202604', '04')).rejects.toThrow('Czech daily month file returned an unusable response');
+  });
+
+  it('refuses a file with rows of another month only, and does not keep it', async () => {
+    const service = new ChmiDailyService();
+    const answer = mockGet.getMockImplementation() as (url: string) => Promise<unknown>;
+    mockGet.mockImplementation(async () => ({ status: 200, data: monthOf(LIBUS, { TMA: [['2026-12-01', 1]] }) }));
+    await expect(service.getMonth(LIBUS, '202611', '11')).rejects.toThrow('Czech daily month file returned an unusable response');
+    mockGet.mockImplementation(answer);
+    expect((await service.getMonth(LIBUS, '202611', '11')).series.TMA?.values).toEqual(Float64Array.of(1));
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('a 404 of a CSV file or a list is a failure', async () => {
