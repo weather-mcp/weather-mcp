@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.141.0] - 2026-12-29
+
 ### Added
 
 - **Measured daily values for past dates in Finland, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Finnish Meteorological Institute (FMI), Åland included. The model values above the section are unchanged.
@@ -5555,7 +5557,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.140.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.0...HEAD
+[1.141.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.140.0...v1.141.0
 [1.140.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...v1.140.0
 [1.139.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.0...v1.139.1
 [1.139.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.138.0...v1.139.0
