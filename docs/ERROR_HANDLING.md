@@ -218,12 +218,13 @@ while the list of that try still names it with the same date and the same link. 
 the answer gains a warning for the place and still prints every live warning that it printed without it, with the same time of issue, sender and link; so not for a warning elsewhere.
 What the call has read decides, by the clock at the end of the call: a warning is not kept when it is over by then, when any try read a cancellation or an update of it (also when a later list lacks that message, and when the answer of that try was refused),
 or when a later list left it out or named it with another date or link, even if the newest list names it as before again. Such a warning stays in the count, and the others are still shown.
-Those that are left are added all or none: when one of them is a cancellation or an update of a warning that the newest try shows, or would turn a warning with an entry of its own into a line under another one, the answer stays as it was, and the other
-kept warnings stay in the count. When only one of them has a warning, that one is shown, unless that warning is over: the later one
+When one of those that are left is a cancellation or an update of a warning that the newest try shows, or would turn a warning with an entry of its own into a line under another one, that one alone stays out and in the count, and the others are shown.
+Each is judged alone, and at most 25 are added, the most severe first, so their order in the list decides nothing and none of them pushes out a warning that the answer shows; the rest stays in the count. When only one of two answers has a warning, that one is shown, unless that warning is over: the later one
 read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. In Norway NVE's avalanche level does not count as a warning here:
 an answer that has all warnings of another one, and one more for the point, is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. "For the point" is a warning that the answer
 places over it, within 5 km of it, or in no clear area; one that it lists or counts as elsewhere is no reason. Neither is one that has ended or that a later try showed to be over (its source was read whole without it, or has a message that
-cancels it), and an answer with an older level that differs from one read later, or with the days from before midnight, is not shown for a warning. A short list of MeteoAlarm in place
+cancels it), and an answer with an older level that differs from one read later, or with the days from before midnight, is not shown for a warning.
+A short list of MeteoAlarm in place
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait

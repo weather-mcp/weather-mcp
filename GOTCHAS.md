@@ -13533,6 +13533,26 @@ whole default list, the user's `NODE_EXTRA_CA_CERTS` included. Never set `allowP
 
 **Status:** active. Related: [G114], [G276]. Not lintable.
 
+## G424 — What a summary adds from an earlier read must be judged by what is printed, in an order that no index decides
+
+**Found:** 2026-12-29, summary-kept-parts (four reviews and an independent driver). **Trigger:** adding kept documents to an answer, or a line that compares it with another read of the same call.
+
+**Rule, kept documents:**
+1. Judge each one alone against the chosen answer, never in index order.
+2. Compare what is printed, area names included, not only what is lost: room that a kept warning makes, in the list of warnings or in a list of area names, can bring an ended warning into print.
+3. Add no more than the display limit grows by. Break ties by the whole text, the instruction and the areas included: two documents can share identifier, time, headline and description.
+4. One that is over takes no place, and one that a read ended goes last.
+5. Do not write whole outlines as JSON to compare warnings.
+
+**A comparison test must keep the released feature on.** A shallow copy of a result lost its `WeakMap` entry, so the test compared with a version without the older feature and passed with the new one removed.
+
+**Parked: a line that names a higher avalanche level of a later try** (branch `feat/later-avalanche-level`). Each of four reviews found a new false line. The readers keep one publication time for a region, but a file can have
+two bulletins for it; a region number can be missing, or be an object; "not read" and "nothing published" differ; a level can end during the last wait. Build that list of bulletins in the readers before another attempt.
+
+**Verify:** `npx vitest run tests/unit/weather-summary-some-kept.test.ts tests/unit/unread-parts-outlines.test.ts`.
+
+**Status:** active. Related: [G239], [G385], [G416]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

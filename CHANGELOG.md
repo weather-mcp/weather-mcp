@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_weather_summary` loses fewer national warnings when a source fails for a moment.** A warning that was read a few seconds earlier in the same call, and could not be loaded again, is shown since v1.141.1. But when a cancellation or an update of another warning was among those read earlier, none of them was shown. Now only the message that would take another warning away stays out, and the others are shown. The one that stays out is still counted as not loaded.
+
 ## [1.143.3] - 2026-12-29
 
 ### Fixed
