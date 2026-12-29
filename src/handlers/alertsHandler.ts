@@ -2638,11 +2638,6 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
   return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
 }
 
-/** The publisher's own page, by country code: where to look when some alerts of its feed could not be loaded. */
-const OFFICIAL_WARNING_PAGES: ReadonlyMap<string, string> = new Map([
-  ['ph', 'https://www.pagasa.dost.gov.ph/']
-]);
-
 /** What an answer from a national feed notes of `list`. */
 const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
@@ -2705,10 +2700,10 @@ const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'sho
  * Where the place has a `namedAs` (Tierra del Fuego), a warning that names it but draws another place
  * is shown too, once for each text, always with its description, because that is where the name is.
  *
- * A feed with `withholdAllClear` (Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
+ * A feed with `withholdAllClear` (the Philippines, Cameroon, Egypt, the Dominican Republic, Algeria) never gives a ✅ for any place. Its sentence is printed once in every
  * answer: as the reason in the scope line of an empty answer that was fully read, else in a note under
  * the header, also above a list of warnings, which must not look complete either. With `scopeEmptyAnswerToFeed`
- * (the Dominican Republic) an answer with no warning speaks for the feed alone, because an alert of Google can
+ * (the Philippines, the Dominican Republic, Algeria) an answer with no warning speaks for the feed alone, because an alert of Google can
  * stand below it. With `nameAreasNotShown` (the Dominican Republic, Algeria) the warnings beyond the display
  * limit are named by area, and so are all of them at `summary`.
  *
@@ -3305,10 +3300,6 @@ async function handleNationalCapAlerts(
     output += COUNTS_ONLY_LINE;
   }
 
-  const officialPage = OFFICIAL_WARNING_PAGES.get(countryCode);
-  if (unavailableCount > 0 && officialPage !== undefined) {
-    output += `*For all warnings of ${publisher}, see ${officialPage}*\n\n`;
-  }
   output += `---\n`;
   const accessed = feed?.appendAccessDate === true
     ? `, accessed ${new Date().toISOString().slice(0, 10)} (UTC)`

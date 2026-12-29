@@ -34,6 +34,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
+import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -583,12 +584,16 @@ describe('national CAP empty and partial states', () => {
     expect(text).toContain('no active warnings nationwide');
   });
 
-  it('gives the country name its definite article in prose but not in the header', async () => {
-    const { text } = await callAlerts(MANILA, { country: 'ph' });
+  describe('with a feed that can give an all-clear', () => {
+    usePlainPhilippineFeed();
 
-    expect(text).toContain('# Weather Alerts — Philippines');
-    expect(text).toContain('No active weather alerts for your location in the Philippines.');
-    expect(text).not.toContain('in Philippines.');
+    it('gives the country name its definite article in prose but not in the header', async () => {
+      const { text } = await callAlerts(MANILA, { country: 'ph' });
+
+      expect(text).toContain('# Weather Alerts — Philippines');
+      expect(text).toContain('No active weather alerts for your location in the Philippines.');
+      expect(text).not.toContain('in Philippines.');
+    });
   });
 
   it('uses the article in the elsewhere scope line too', async () => {

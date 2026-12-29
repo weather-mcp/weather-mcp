@@ -371,9 +371,9 @@ describe('the shipped entries', () => {
     expect(NATIONAL_CAP_FEEDS.eg).toStrictEqual({ ...common(EG), withholdAllClear: REASON.eg });
   });
 
-  it('they, the Dominican Republic and Algeria are the only feeds whose empty list is never an all-clear', () => {
+  it('they, the Philippines, the Dominican Republic and Algeria are the only feeds whose empty list is never an all-clear', () => {
     const withheld = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].withholdAllClear !== undefined);
-    expect(withheld).toEqual(['cm', 'eg', 'do', 'dz']);
+    expect(withheld).toEqual(['ph', 'cm', 'eg', 'do', 'dz']);
   });
 
   it('both are national CAP countries, and so is the Dominican Republic', () => {

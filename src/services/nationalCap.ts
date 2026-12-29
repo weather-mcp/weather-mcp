@@ -295,7 +295,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedPathPrefixes: ['/output/', '/feeds/'],
     // Since 2026-12-25 that host sends the wrong intermediate certificate; the HTTP seam has the right one
     // (`src/utils/missingIntermediate.ts`).
-    hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] }
+    hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] },
+    // 183 different messages of November 2025 and August, October and December 2026 were read: 161 flood
+    // advisories and 22 tropical cyclone warnings, no other kind. PAGASA's site has also gale warnings, heavy
+    // rainfall warnings and thunderstorm advisories, so an empty list says nothing about those.
+    withholdAllClear:
+      "Only flood advisories and tropical cyclone warnings have been seen in this list, so a warning of another kind (heavy rain, thunderstorms, gales at sea) can be missing here (PAGASA's own site: https://www.pagasa.dost.gov.ph/).",
+    scopeEmptyAnswerToFeed: true
   },
   id: {
     name: 'Indonesia',

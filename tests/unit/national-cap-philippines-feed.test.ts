@@ -45,6 +45,7 @@ import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { flattenCapAlert, isAllowedFeedUrl, parseCapDocument } from '../../src/utils/capParse.js';
 import { pointInAnyRingAcrossAntimeridian } from '../../src/utils/pointInPolygon.js';
+import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -85,6 +86,10 @@ const SAN_FERNANDO: Point = { latitude: 16.6159, longitude: 120.3166 };
 const DAVAO: Point = { latitude: 7.0731, longitude: 125.6128 };
 
 type Detail = 'summary' | 'standard' | 'full';
+
+const REASON =
+  'Only flood advisories and tropical cyclone warnings have been seen in this list, so a warning of another kind (heavy rain, ' +
+  "thunderstorms, gales at sea) can be missing here (PAGASA's own site: https://www.pagasa.dost.gov.ph/).";
 
 /** The shipped map with the polygons of `ph` read again. Nothing else in the map differs. */
 const INLINE_FEEDS: Record<string, NationalCapFeed> = {
@@ -214,7 +219,9 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
         attribution: 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)',
         allowedHosts: ['publicalert.pagasa.dost.gov.ph', 'src.panahon.gov.ph'],
         allowedPathPrefixes: ['/output/', '/feeds/'],
-        hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] }
+        hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] },
+        withholdAllClear: REASON,
+        scopeEmptyAnswerToFeed: true
       });
     });
 
@@ -267,6 +274,7 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       const text = lines.join('\n');
 
       expect(lines).toContain(COUNTRY_LEVEL_LINE);
+      expect(lines).toContain(`⚠️ *${REASON} This is not a complete list.*`);
       expect(lines).toContain('**Headline:** General Flood Advisory');
       expect(lines).toContain('**Area:** Ilocos Norte; Pangasinan; La Union; Ilocos Sur');
       expect(text).not.toContain('✅');
@@ -296,15 +304,19 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       expect(text).not.toContain('✅');
     });
 
-    it('would give Vigan an all-clear if the drawn areas were read', async () => {
-      serveIndex([DOCUMENT_ID]);
-      const lines = (await call(VIGAN, { feeds: INLINE_FEEDS })).split('\n');
+    describe('with an empty list that counts as an all-clear', () => {
+      usePlainPhilippineFeed();
 
-      expect(lines).toContain(ALL_CLEAR);
-      expect(lines).toContain(
-        "*Checked against PAGASA-DOST's public CAP feed — 1 active warning elsewhere in the Philippines, none covering this point.*"
-      );
-      expect(lines).not.toContain(COUNTRY_LEVEL_LINE);
+      it('would give Vigan an all-clear if the drawn areas were read', async () => {
+        serveIndex([DOCUMENT_ID]);
+        const lines = (await call(VIGAN, { feeds: INLINE_FEEDS })).split('\n');
+
+        expect(lines).toContain(ALL_CLEAR);
+        expect(lines).toContain(
+          "*Checked against PAGASA-DOST's public CAP feed — 1 active warning elsewhere in the Philippines, none covering this point.*"
+        );
+        expect(lines).not.toContain(COUNTRY_LEVEL_LINE);
+      });
     });
 
     it.each([
@@ -321,13 +333,14 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
     it.each([
       ['the only advisory has expired', EXPIRED, [DOCUMENT_ID]],
       ['the index has no entries', IN_FORCE, []]
-    ])('gives the nationwide all-clear when %s', async (_label, now, ids) => {
+    ])('gives no all-clear, and says why, when %s', async (_label, now, ids) => {
       vi.setSystemTime(now);
       serveIndex(ids);
       const lines = (await call(VIGAN)).split('\n');
 
-      expect(lines).toContain(ALL_CLEAR);
-      expect(lines).toContain("*Checked against PAGASA-DOST's public CAP feed — no active warnings nationwide.*");
+      expect(lines).toContain("ℹ️ **No active warning found in PAGASA-DOST's feed. This is not an all-clear.**");
+      expect(lines).toContain(`*Checked against PAGASA-DOST's public CAP feed. ${REASON}*`);
+      expect(lines.join('\n')).not.toContain('✅');
       expect(lines).not.toContain(COUNTRY_LEVEL_LINE);
       expect(requested()).toEqual([INDEX_URL, ...ids.map(docUrl)]);
     });
@@ -341,7 +354,7 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       expect(text.split('\n')).toContain(
         '⚠️ *1 alert in the PAGASA-DOST feed could not be loaded and is not shown — this is not an all-clear for those alerts.*'
       );
-      expect(text.split('\n')).toContain('ℹ️ **No alert in force among those that could be read.**');
+      expect(text.split('\n')).toContain("ℹ️ **No alert in force among those of PAGASA-DOST's feed that could be read.**");
       expect(text).not.toContain('✅');
     });
   });

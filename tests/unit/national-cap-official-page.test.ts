@@ -10,7 +10,7 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import type { NOAAService } from '../../src/services/noaa.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
-const PAGE = '*For all warnings of PAGASA-DOST, see https://www.pagasa.dost.gov.ph/*';
+const PAGE = "PAGASA's own site: https://www.pagasa.dost.gov.ph/";
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 
 /** The answer for Manila when the index lists `documents` alerts and every document fails. */
@@ -53,14 +53,14 @@ describe('PAGASA documents that cannot be loaded', () => {
   ])('%i: counted, never a ✅, and the page once', async (documents, count) => {
     const text = await answer(documents);
     expect(text).toContain(`⚠️ *${count} — this is not an all-clear for those alerts.*\n\n`);
-    expect(text).toContain(`\n\n${PAGE}\n\n---\n`);
     expect(text.split(PAGE)).toHaveLength(2);
     expect(text).not.toContain('✅');
   });
 
-  it('the page is not named when nothing is missing', async () => {
+  it('an empty list that was read in full is no all-clear either, and names the page once', async () => {
     const text = await answer(0);
-    expect(text).toContain('✅');
-    expect(text).not.toContain(PAGE);
+    expect(text).toContain('This is not an all-clear.');
+    expect(text.split(PAGE)).toHaveLength(2);
+    expect(text).not.toContain('✅');
   });
 });

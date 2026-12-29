@@ -27,6 +27,7 @@ import { namesEarlierMessage, parseCapReferences } from '../../src/utils/capActi
 import { alertsAnswer } from '../helpers/meteoAlarmAnswer.js';
 import { exchange } from '../helpers/meteoAlarmShortList.js';
 import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+import { usePlainPhilippineFeed } from '../helpers/plainNationalFeed.js';
 
 const ME = 'https://met.example/';
 const SENT = '2026-12-24T11:00:00+00:00';
@@ -160,6 +161,8 @@ async function summary(cap: NationalCapService): Promise<string> {
   expect(out).not.toHaveProperty('isError');
   return out.content[0].text;
 }
+
+usePlainPhilippineFeed();
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
