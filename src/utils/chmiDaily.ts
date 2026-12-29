@@ -293,13 +293,15 @@ const csvLine = (line: string): string => line.trim().replace(/,$/, '');
 
 /**
  * The parser of the CSV file of one station and element. The file can hold 92,000 rows, so it is walked and never split.
- * It throws one fixed error for a header without a needed name or with one twice, too many rows, or no row of the
- * station and element asked for.
+ * It throws one fixed error for a body whose last line has no line end (a cut file), a header without a needed name or
+ * with one twice, too many rows, or no row of the station and element asked for.
  */
 export function chmiCsvParser(stationId: string, element: ChmiElement): (body: unknown) => ChmiDailyFile {
   return (body) => {
     const unusable = (): Error => new Error(CHMI_DAILY_CSV_UNUSABLE_MESSAGE);
-    if (typeof body !== 'string') throw unusable();
+    // CHMI ends every row with a line end. Without the last one the file was cut inside a row, and its later days are
+    // missing: refused, or that would be kept for a day. A file cut exactly between two rows cannot be told from a whole one.
+    if (typeof body !== 'string' || !body.endsWith('\n')) throw unusable();
     const headerEnd = body.indexOf('\n');
     const header = csvLine(headerEnd === -1 ? '' : body.slice(0, headerEnd)).split(',');
     const columns = CSV_COLUMNS.map((name) => (header.indexOf(name) === header.lastIndexOf(name) ? header.indexOf(name) : -1));
