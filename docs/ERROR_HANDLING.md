@@ -211,8 +211,10 @@ the warnings of a second agency for the same place; a failed lookup of the count
 part is a document of a warning list that could not be reached, or that a Dutch list left unread because its time was over: only the
 documents that are missing are asked for again, and for the Netherlands the short list too. A document that was refused or came empty is asked for
 once more, so one that stays refused costs one more request in each summary; the feeds of Indonesia and Argentina are not asked again for it.
-One answer is shown, never a mix. There is one exception, and the answer marks it: for a country with one feed for each language, the block with the
-warnings that a feed gave shortly before. When only one of them has a warning, that one is shown, unless that warning is over: the later one
+One answer is shown, never a mix. There are two exceptions. The first one is marked in the answer: for a country with one feed for each language, the block with the
+warnings that a feed gave shortly before. The second one has no mark: a warning of a national feed whose document was read at an earlier try of the same call and could not be read at the newest one,
+while the list of that try still names it with the same date and the same link. It is shown as usual, as it would be from the cache, and it is no longer counted as "could not be loaded". That is done only when
+the answer gains a warning for the place and still prints every live warning that it printed without it; so not for a warning that is over, cancelled or elsewhere. When only one of them has a warning, that one is shown, unless that warning is over: the later one
 read the whole source, or, for MeteoAlarm and the national feeds, its end time has passed; else the one that lacks less, or the later one. In Norway NVE's avalanche level does not count as a warning here:
 an answer that has all warnings of another one, and one more for the point, is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. "For the point" is a warning that the answer
 places over it, within 5 km of it, or in no clear area; one that it lists or counts as elsewhere is no reason. Neither is one that has ended or that a later try showed to be over (its source was read whole without it, or has a message that

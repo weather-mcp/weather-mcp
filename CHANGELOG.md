@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_weather_summary`, countries with a national warning feed:** a warning could be lost when the summary asked for the alerts more than once. Its text was read on the first try and could not be read on a later one, while the feed still listed it. The answer then only counted it as "could not be loaded". It is now shown as usual, and the count has only the warnings whose text was never read in that call. A warning that is over, cancelled or no longer listed is not brought back. This mostly happened with `CACHE_ENABLED=false`. There is no new "✅ No active weather alerts" and no further request, and `get_alerts` is unchanged.
 - **Avalanche danger, a region with two bulletins in one file:** the levels can differ. The more cautious one is now shown, and a line gives the other. Before, the first one in the file was shown.
 - **Avalanche danger, a region number that cannot be read or is new:** its bulletin can be a second one for your region, so the answer now says that the danger may be higher, and "no snow" no longer keeps the ✅. This is so for Austria too. No such number is in the files seen so far.
 - **Avalanche danger, an error text of the service's text generator** is no longer shown as a description of the danger.
