@@ -1,0 +1,82 @@
+Stations_id von_datum bis_datum Stationshoehe geoBreite geoLaenge Stationsname Bundesland Abgabe
+----------- --------- --------- ------------- --------- --------- ----------------------------------------- ---------- ------
+00011 19800901 20261227            680     47.9736    8.5205 Donaueschingen (Landeplatz)              Baden-Württemberg                        Frei 
+00125 19740301 20261227            739     47.8342   10.8667 Altenstadt                               Bayern                                   Frei 
+00395 19480701 19531231             38     52.4167   13.4833 Berlin-Adlershof                         Berlin                                   Frei 
+00399 19750101 20150630             36     52.5198   13.4057 Berlin-Alexanderplatz                    Berlin                                   Frei 
+00400 19510101 20261227             60     52.6310   13.5021 Berlin-Buch                              Berlin                                   Frei 
+00402 18760101 19621231             55     52.4564   13.2997 Berlin-Dahlem (LFAG)                     Berlin                                   Frei 
+00403 19500101 20261227             51     52.4537   13.3017 Berlin-Dahlem (FU)                       Berlin                                   Frei 
+00405 19510401 19541231             37     52.4500   13.6500 Berlin-Friedrichshagen                   Berlin                                   Frei 
+00407 19580101 19780331             48     52.6461   13.2858 Berlin-Frohnau                           Berlin                                   Frei 
+00408 19481201 19511130             35     52.5333   13.3833 Berlin-Invalidenstraße                   Berlin                                   Frei 
+00410 19960601 20200615             33     52.4040   13.7309 Berlin-Kaniswall                         Berlin                                   Frei 
+00416 19820701 19960930             47     52.4069   13.4127 Berlin-Lichtenrade                       Berlin                                   Frei 
+00417 19360101 19561031             43     52.4144   13.3036 Berlin-Lichterfelde (Süd)                Berlin                                   Frei 
+00420 19930501 20261227             61     52.5447   13.5598 Berlin-Marzahn                           Berlin                                   Frei 
+00422 19560101 19641231             35     52.5333   13.3833 Berlin-Mitte                             Berlin                                   Frei 
+00424 19540101 19801231             36     52.5000   13.4667 Berlin-Ostkreuz                          Berlin                                   Frei 
+00425 19590101 19820630             38     52.4044   13.4838 Berlin-Rudow                             Berlin                                   Frei 
+00427 19570101 20261227             46     52.3805   13.5304 Berlin Brandenburg                       Brandenburg                              Frei 
+00429 19861001 19870131             32     52.5667   13.1694 Berlin-Spandau                           Berlin                                   Frei 
+00430 19630101 20210505             36     52.5644   13.3088 Berlin-Tegel                             Berlin                                   Frei 
+00432 19780401 19941231             36     52.6044   13.2952 Berlin-Tegeler Fliesstal                 Berlin                                   Frei 
+00433 19480101 20261227             48     52.4676   13.4020 Berlin-Tempelhof                         Berlin                                   Frei 
+00434 19461201 19710630             35     52.4553   13.4699 Berlin-Treptow                           Berlin                                   Frei 
+00435 19640101 20061231             45     52.4289   13.2327 Berlin-Zehlendorf                        Berlin                                   Frei 
+00931 19890801 20031231            712     47.8007    9.4108 Deggenhausertal-Azenweiler               Baden-Württemberg                        Frei 
+01076 19360801 20081231            692     48.0135    8.5343 Dürrheim, Bad                            Baden-Württemberg                        Frei 
+01239 19860801 20080923            540     47.8516    8.7673 Engen/Hegau                              Baden-Württemberg                        Frei 
+01481 19710101 19981231            928     47.9216    8.2547 Friedenweiler                            Baden-Württemberg 
+01490 19470101 20261227            394     47.6454    9.4795 Friedrichshafen                          Baden-Württemberg                        Frei 
+01515 19690101 20030731            519     48.2000   11.2667 Fürstenfeldbruck                         Bayern                                   Frei 
+01550 19360101 20261227            719     47.4830   11.0621 Garmisch-Partenkirchen                   Bayern                                   Frei 
+01584 20090601 20241031            673     47.9242    8.6474 Geisingen                                Baden-Württemberg                        Frei 
+01818 19460701 19711231             40     52.3667   13.3167 Großbeeren                               Brandenburg                              Frei 
+02290 17810101 20261227            977     47.8009   11.0108 Hohenpeißenberg                          Bayern                                   Frei 
+02621 19560101 19691231             42     52.4045   13.2134 Kleinmachnow                             Brandenburg                              Frei 
+02708 19910801 20261227            742     47.6652   11.0805 Kohlgrub, Bad (Rosshof)                  Bayern                                   Frei 
+02712 19590701 20261227            428     47.6952    9.1307 Konstanz                                 Baden-Württemberg                        Frei 
+02713 19470101 19741231            398     47.6600    9.1649 Konstanz (Stadtgärtnerei)                Baden-Württemberg                        Frei 
+02953 19610101 20261227            854     47.8597    8.2308 Lenzkirch-Ruhbühl                        Baden-Württemberg                        Frei 
+02954 19870401 20041228            990     47.8919    8.1788 Lenzkirch-Saig                           Baden-Württemberg 
+03139 19831101 20041231            509     48.2166   11.2965 Maisach-Gernlinden                       Bayern                                   Frei 
+03223 19470101 19770930            460     47.6985    9.2753 Meersburg                                Baden-Württemberg                        Frei 
+03307 19370101 20261227            983     47.4814   11.2649 Mittenwald-Buckelwiesen                  Bayern                                   Frei 
+03379 19540601 20261227            515     48.1632   11.5429 München-Stadt                            Bayern                                   Frei 
+03382 19451101 19531231            521     48.1441   11.6000 München-Bogenhausen                      Bayern                                   Frei 
+03383 18790101 19541231            515     48.1635   11.5019 München-Botanischer Garten               Bayern                                   Frei 
+03385 19550101 19990331            515     48.1660   11.5011 München-Nymphenburg                      Bayern                                   Frei 
+03388 19940201 19970131            542     48.0919   11.6486 München-Perlach                          Bayern                                   Frei 
+03390 19400101 19920517            529     48.1369   11.7094 München-Riem                             Bayern                                   Frei 
+03722 19760401 20111119            484     48.2443   11.5528 Oberschleißheim                          Bayern                                   Frei 
+03878 19360101 19571231            329     48.5805   13.4152 Passau-Maierhof                          Bayern                                   Frei 
+03879 19480101 19970103            409     48.5781   13.4696 Passau-Oberhaus                          Bayern                                   Frei 
+03987 18930101 20261227             81     52.3812   13.0622 Potsdam                                  Brandenburg                              Frei 
+03988 18930101 20191231             81     52.3822   13.0622 Potsdam (Säkularstation)                 Brandenburg                              Frei 
+04053 19530101 19961231            397     47.7395    8.9812 Radolfzell                               Baden-Württemberg                        Frei 
+04066 19861101 19990131            553     47.9091   11.1048 Raisting                                 Bayern                                   Frei 
+04881 19771001 19940731            533     47.8591    9.0152 Stockach                                 Baden-Württemberg                        Frei 
+05127 19910201 20031231            649     48.0083    8.8179 Tuttlingen                               Baden-Württemberg                        Frei 
+05128 19790601 19901231            668     47.9682    8.7899 Tuttlingen-Möhringen-Vorstadt            Baden-Württemberg                        Frei 
+05138 19460101 20031231            446     47.7713    9.1562 Überlingen/Bodensee                      Baden-Württemberg                        Frei 
+05226 19870611 20011117            708     47.9530   10.9151 Vilgertshofen                            Bayern                                   Frei 
+05229 19470101 20261227            719     48.0453    8.4608 Villingen-Schwenningen                   Baden-Württemberg                        Frei 
+05538 19990201 20261227            551     47.8827   11.1576 Wielenbach (Demollstr.)                  Bayern                                   Frei 
+05792 19000801 20261227           2956     47.4210   10.9848 Zugspitze                                Bayern                                   Frei 
+05856 19961231 20261227            476     48.5451   13.3532 Fürstenzell                              Bayern                                   Frei 
+05890 19510101 19910731            850     47.6777   11.0473 Kohlgrub, Bad (A)                        Bayern                                   Frei 
+06098 20000503 20100430            398     47.8147    9.0237 Stockach-Espasingen                      Baden-Württemberg                        Frei 
+06103 20000606 20261227            923     47.4287   11.2616 Mittenwald/Obb.                          Bayern                                   Frei 
+06107 19990414 20261227            703     47.8076    9.1035 Sipplingen (SWN)                         Baden-Württemberg                        Frei 
+06258 20030101 20261227            461     47.6845    9.4409 Friedrichshafen-Unterraderach            Baden-Württemberg                        Frei 
+07308 19850206 20180125            541     47.8847   11.1540 Wielenbach                               Bayern                                   Frei 
+07325 20110901 20170116           2650     47.4165   10.9795 Schneefernerhaus                         Bayern                                   Frei 
+07431 20071101 20261227            604     48.0130   11.5524 Oberhaching-Laufzorn                     Bayern                                   Frei 
+15214 20131101 20261227            808     47.6248   10.8075 Halblech-Bayerniederhofen                Bayern                                   Frei 
+19317 19740101 19810630            486     48.2333   11.5667 Oberschleißheim/Flugplatz                Bayern 
+19579 19710101 20051031            875     47.8194    8.3348 Bonndorf                                 Baden-Württemberg                        Frei 
+19582 19510101 20010831            754     48.1419    8.4255 Königsfeld                               Baden-Württemberg                        Frei 
+20278 20260201 20261228           2956     47.4210   10.9848 Zugspitze_Plattform                      Bayern                                   Frei 
+20280 19510101 20041231            677     47.9422    8.5046 Donaueschingen/Breg                      Baden-Württemberg                        Frei 
+20327 19480101 19951231            870     47.9394    8.1933 Titisee-Neustadt-Neustadt                Baden-Württemberg                        Frei 
