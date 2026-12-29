@@ -1629,7 +1629,8 @@ example, the centre of Berlin on 21 and 22 December 2025, in metric units:
 - **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not in the
   totals, which then say `over N of M days`.
 - **Checked and recent values.** DWD publishes two files for a station: one with checked values, which ends
-  with a past year, and one with about the last 500 days, whose check is not complete. The checked value is
+  with a past year, and one with about the last 500 days, whose check is not complete. A range that
+  starts at most 490 days ago is read from the recent file alone. For an older one the checked value is
   used when both have the day. For the others the section says from which day on they are recent.
 - **The weeks before the yearly rewrite.** DWD writes the checked files again once a year (in June in
   2026). In the weeks before that, some days of the January before may be in neither file. They read
