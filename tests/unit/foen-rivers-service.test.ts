@@ -161,11 +161,86 @@ describe('FoenRiversService', () => {
     expect(stations).toEqual(parseFoenStations(foenList()));
     expect(readings).toEqual(parseFoenReadings(foenAnswer(foenReadingsQuery(IDS, NOW)), IDS));
     // The recorded list is cut to 105 stations, so it is held as a short one.
-    expect(set.mock.calls).toEqual([['foen-river:stations', stations, HOLD], ['foen-river:2135:2500', readings, HOLD]]);
+    expect(set.mock.calls).toEqual([['foen-river:stations', stations, HOLD], ['foen-river:2135', readings.get('2135'), HOLD], ['foen-river:2500', readings.get('2500'), HOLD]]);
     await service.getReadings(IDS);
     expect(mockPost).toHaveBeenCalledTimes(2);
-    await service.getReadings(['2135']);
-    expect(mockPost).toHaveBeenCalledTimes(3);
+    expect(await service.getReadings(['2135'])).toEqual(new Map([['2135', readings.get('2135')]]));
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  describe.each([true, false])('sets that overlap, cache %s', cache => {
+    /** The station numbers of each request for values. */
+    const asked = (): string[][] => (mockPost.mock.calls as Array<[string, { query: string }]>).map(([, { query }]) => JSON.parse(/_in:(\["\d{4}".*?\])/.exec(query)![1]!) as string[]);
+    /** What one request for exactly these stations gives. */
+    const alone = (ids: string[]) => parseFoenReadings(foenAnswer(foenReadingsQuery(ids, NOW)), ids);
+    const A = ['2135', '2159', '2500'];
+    const B = ['2085', '2135', '2500'];
+    beforeEach(() => setCache(cache));
+
+    it.each([[A, B, ['2085']], [B, A, ['2159']]])('%j, then %j: only what is missing is asked for', async (first, second, rest) => {
+      const service = new FoenRiversService();
+      expect(await service.getReadings(first)).toEqual(alone(first));
+      expect(await service.getReadings(second)).toEqual(alone(second));
+      expect(asked()).toEqual([first, rest]);
+    });
+
+    it.each([[A, B, ['2085']], [B, A, ['2159']]])('%j and %j at once: the same', async (first, second, rest) => {
+      const service = new FoenRiversService();
+      expect(await Promise.all([service.getReadings(first), service.getReadings(second)])).toEqual([alone(first), alone(second)]);
+      expect(asked()).toEqual([first, rest]);
+    });
+
+    it('a station that gave no rows is held too, and stays absent', async () => {
+      const service = new FoenRiversService();
+      for (let i = 0; i < 2; i++) expect([...(await service.getReadings(['0070', '2135'])).keys()]).toEqual(['2135']);
+      expect(asked()).toEqual([['0070', '2135']]);
+    });
+
+    it('each station has ten minutes of its own', async () => {
+      const service = new FoenRiversService();
+      await service.getReadings(A);
+      vi.setSystemTime(NOW + HOLD / 2);
+      await service.getReadings(B);
+      vi.setSystemTime(NOW + HOLD + 1);
+      await service.getReadings([...A, '2085']);
+      expect(asked()).toEqual([A, ['2085'], A]);
+    });
+
+    it('a failure is not held, frees its stations and leaves the other request alone', async () => {
+      const service = new FoenRiversService();
+      let fail!: () => void;
+      mockPost.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(failure({ status: 503 })); }));
+      const first = outcome(service.getReadings(A));
+      const second = outcome(service.getReadings(B));
+      await new Promise(resolve => setImmediate(resolve));
+      fail();
+      // Both wait for a station of the failed request.
+      expect([await first, await second]).toEqual(Array(2).fill('Swiss river readings server error (status 503)'));
+      expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
+      expect(await service.getReadings([...A, '2085'])).toEqual(alone(['2085', ...A]));
+      expect(asked()).toEqual([A, ['2085'], A]);
+    });
+  });
+
+  it('a spent budget is one log line, however many stations are asked for', async () => {
+    const error = await runWithToolBudget(0, () => new FoenRiversService().getReadings(IDS).catch((e: unknown) => e));
+    expect(wasLogged(error)).toBe(true);
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([['Swiss river readings request failed', { service: 'FoenRivers', operation: 'getReadings', status: undefined, code: 'ECONNABORTED' }]]);
+  });
+
+  it('holds more stations than a small CACHE_MAX_SIZE', async () => {
+    const size = CacheConfig.maxSize;
+    (CacheConfig as { maxSize: number }).maxSize = 100;
+    try {
+      mockPost.mockImplementation(() => ok(foenReadings([])));
+      const service = new FoenRiversService();
+      const many = Array.from({ length: 260 }, (_, i) => String(2000 + i));
+      await service.getReadings(many);
+      await service.getReadings(many);
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    } finally {
+      (CacheConfig as { maxSize: number }).maxSize = size;
+    }
   });
 
   it.each([[239, true, HOLD], [240, true, 43_200_000], [240, false, HOLD]])('a list of %i stations, cache %s: %i ms', async (count, cache, ttl) => {

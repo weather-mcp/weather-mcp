@@ -3070,7 +3070,8 @@ class and code. An expired 6-second wait is logged as one info line, with `: wai
 these lines carries a coordinate, a station or a river. A failed answer is not kept, so the next call asks again, unless
 the service is resting: that is one more line, `Optional source resting after repeated failures`. The station lists are
 kept for 12 hours, or 10 minutes when one is short, and the readings for 10 minutes. The Swiss answers are kept for 10
-minutes with `CACHE_ENABLED=false` too, because FOEN asks for no more than one load in 10 minutes. See
+minutes with `CACHE_ENABLED=false` too, because FOEN asks for no more than one load in 10 minutes. They
+are kept by station, so a place nearby asks only for the stations that are missing. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

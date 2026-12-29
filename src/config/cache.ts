@@ -498,7 +498,7 @@ export const CacheConfig = {
     // SMHI river flow (Sweden): the parsed national file of the last hour under one key. SMHI's own max-age is
     // 10 minutes. Age and selection are computed at read time; a failure is never written.
     smhiFlow: 10 * MINUTE,
-    // FOEN river and lake gauges (Switzerland): the 10-minute means of the stations asked for, one key for each set.
+    // FOEN river and lake gauges (Switzerland): the 10-minute means, one key for each station, one with no rows too.
     // FOEN's conditions ask for current data to be loaded at most every 10 minutes, so these are held with the cache off
     // too, and so is the station list then or when it is short. Age and choice at read time; a failure is never written.
     foenRivers: 10 * MINUTE,
