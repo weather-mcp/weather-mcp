@@ -74,7 +74,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 |------|-------------|----------|
 | `get_forecast` | Daily and hourly forecasts up to 16 days, a two-hour rain nowcast (North America, Central Europe, Nordic countries) and seasonal outlooks; optional climate normals, moon and twilight, solar, NWS discussion and model comparison | 🌍 Global |
 | `get_current_conditions` | Temperature, wind, humidity and pressure now: NOAA stations in the US, model data elsewhere, or any airport's METAR worldwide; adds heat, cold, drought, snowpack and local station readings where they apply | 🌍 Global |
-| `get_alerts` | Official warnings from the national service: US, Canada (marine warnings too), 38 European countries, Japan and 28 more countries and territories, plus flood warnings in England | [List of countries](./docs/COVERAGE.md#at-a-glance); more with an optional key |
+| `get_alerts` | Official warnings from the national service: US, Canada (marine warnings too), 38 European countries, Japan and 29 more countries and territories, plus flood warnings in England | [List of countries](./docs/COVERAGE.md#at-a-glance); more with an optional key |
 | `get_historical_weather` | Hourly and daily weather from 1940 to now, with the snow on the ground from 1950; in the US, also official station records and storm reports; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia and Finland, also measured station values; in England, measured rain in the last 24 hours | 🌍 Global |
 | `get_weather_summary` | Current conditions, forecast and alerts in one call (optionally air quality and lightning) | 🌍 Global |
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
@@ -132,7 +132,7 @@ All free, all public, no authentication required.
 |-------|--------------|
 | [Forecasts and history](./docs/DATA_SOURCES.md#worldwide-models-and-place-names) | NOAA, Open-Meteo, MET Norway |
 | [National services](./docs/DATA_SOURCES.md#forecasts-and-observations-other-countries) | Environment and Climate Change Canada, MET Malaysia, Singapore's NEA, SMHI, MeteoSwiss, the Finnish and Danish Meteorological Institutes, GeoSphere Austria, Deutscher Wetterdienst, Slovenia's ARSO, Czechia's CHMI, Latvia's LVĢMC, Belgium's RMI, the Netherlands' KNMI, MET Norway |
-| [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 28 more national feeds |
+| [Official warnings](./docs/DATA_SOURCES.md#official-warnings) | NOAA, Environment and Climate Change Canada, EUMETNET MeteoAlarm, the Japan Meteorological Agency and 29 more national feeds |
 | [Rivers, coasts and sea](./docs/DATA_SOURCES.md#rivers-coasts-and-sea) | NOAA, Environment Agency, PEGELONLINE, Hub'Eau, SMHI, CHMI, FOEN, LVĢMC, IMOS/AODN, Open-Meteo |
 | [Wildfires](./docs/DATA_SOURCES.md#wildfires) | NIFC, NASA FIRMS, Copernicus EFFIS |
 | [Imagery and lightning](./docs/DATA_SOURCES.md#imagery-and-lightning) | RainViewer, NASA GIBS, Blitzortung.org |
