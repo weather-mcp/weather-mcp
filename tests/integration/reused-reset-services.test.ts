@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
+import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { ArsoObservationsService } from '../../src/services/arsoObservations.js';
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
@@ -229,6 +230,20 @@ describe.each([
     const { origin, requests } = await primedServer(destroy, answer('{}'));
     await expect(call(new GeosphereObservationsService({ baseUrl: origin }))).rejects.toThrow(
       'Unable to connect to the Austrian station readings service'
+    );
+    expect(requests).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each([
+  ['values', (s: GeosphereDailyService) => s.getDays(['5904'], '2025-01-01', '2025-01-10')],
+  ['list', (s: GeosphereDailyService) => s.getStations()]
+] as const)('Austrian daily station %s, a source that limits its requests', (_name, call) => {
+  it('sends one request and fails: it is not repeated', async () => {
+    const { origin, requests } = await primedServer(destroy, answer('{}'));
+    await expect(call(new GeosphereDailyService({ baseUrl: origin }))).rejects.toThrow(
+      'Unable to connect to the Austrian station history service'
     );
     expect(requests).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);

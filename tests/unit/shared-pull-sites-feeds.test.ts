@@ -24,6 +24,7 @@ import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
@@ -62,6 +63,7 @@ import { recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
 
 const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
@@ -286,6 +288,20 @@ const SITES: Site[] = [
     make: () => new GeosphereObservationsService(),
     call: s => (s as GeosphereObservationsService).getStations(),
     body: () => json('geosphere-observations/stations.json')
+  },
+  {
+    name: 'geosphere getDays',
+    message: 'Austrian daily station values request timed out',
+    make: () => new GeosphereDailyService(),
+    call: s => (s as GeosphereDailyService).getDays(['105', '5904', '5925', '5963'], '2025-01-01', '2025-01-10'),
+    body: () => json('geosphere-daily/vienna-2025-01.json')
+  },
+  {
+    name: 'geosphere daily getStations',
+    message: 'Austrian daily station list request timed out',
+    make: () => new GeosphereDailyService(),
+    call: s => (s as GeosphereDailyService).getStations(),
+    body: () => stationListOf(recordedEntries())
   },
   {
     name: 'metalerts getWarnings',

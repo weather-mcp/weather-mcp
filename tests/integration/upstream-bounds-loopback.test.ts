@@ -30,6 +30,7 @@ import { NeaTwoHourForecastService } from '../../src/services/neaTwoHourForecast
 import { CpcDroughtOutlookService } from '../../src/services/cpcDroughtOutlook.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../../src/services/geosphereObservations.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
@@ -577,6 +578,8 @@ describe('upstream response bounds on the real transport', () => {
     ['German station temperatures', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('temperature', '00433')],
     ['German station winds', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
     ['German station precipitation', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')],
+    ['Austrian daily station list', 4_194_304, baseUrl => new GeosphereDailyService({ baseUrl }).getStations()],
+    ['Austrian daily station values', 1_048_576, baseUrl => new GeosphereDailyService({ baseUrl }).getDays(['5904'], '2025-01-01', '2025-01-10')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
     ['Slovenian station readings', 131_072, baseUrl => new ArsoObservationsService({ baseUrl }).getValues(LJUBLJANA)],
     ['Czech station list', 1_048_576, baseUrl => new ChmiObservationsService({ baseUrl }).getStations()],

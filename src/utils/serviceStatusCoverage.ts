@@ -110,7 +110,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('MeteoSwiss station history and readings', ['meteoSwiss.ts', 'meteoSwissCurrent.ts'], ['data.geo.admin.ch']),
   entry('FMI station readings', ['fmiObservations.ts'], ['opendata.fmi.fi']),
   entry('DMI station readings', ['dmiObservations.ts'], ['opendataapi.dmi.dk']),
-  entry('GeoSphere Austria station readings', ['geosphereObservations.ts'], ['dataset.api.hub.geosphere.at']),
+  entry('GeoSphere Austria station history and readings', ['geosphereObservations.ts', 'geosphereDaily.ts'], ['dataset.api.hub.geosphere.at']),
   entry('DWD station readings', ['dwdObservations.ts'], ['opendata.dwd.de']),
   entry('ARSO station readings (Slovenia)', ['arsoObservations.ts'], ['meteo.arso.gov.si']),
   entry('CHMI station readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts'], ['opendata.chmi.cz']),
