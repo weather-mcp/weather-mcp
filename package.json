@@ -104,6 +104,7 @@
     "tz-lookup": "6.1.25"
   },
   "optionalDependencies": {
+    "longmemory": "^2.1.6",
     "mqtt": "^5.18.1"
   },
   "overrides": {
