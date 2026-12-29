@@ -485,7 +485,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       });
     });
 
-    it('only ph and the fifteen later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
+    it('only ph, dz and the fifteen later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
       const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz', 'cm', 'eg', 'do'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
         expect(feed.omitSenderName, code).toBe(['tc', 'bh'].includes(code) ? true : undefined);
@@ -494,10 +494,10 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         if (laterInBucket.includes(code)) continue;
         // The area text of Turks and Caicos names the whole territory, and the description names the part.
         expect(feed.descriptionAtStandard, code).toBe(code === 'tc' ? true : undefined);
-        // Thailand and the Solomon Islands have sent new warnings that expired before they were sent.
-        expect(feed.discloseImpossibleExpiry, code).toBe(code === 'sb' || code === 'th' ? true : undefined);
+        // Thailand and the Solomon Islands have sent new warnings that expired before they were sent. Algeria has not, and has the setting all the same.
+        expect(feed.discloseImpossibleExpiry, code).toBe(['sb', 'th', 'dz'].includes(code) ? true : undefined);
         if (code === 'sb' || code === 'tc') continue;
-        if (code !== 'ph') expect(feed.polygonSource, code).not.toBe('none');
+        if (code !== 'ph' && code !== 'dz') expect(feed.polygonSource, code).not.toBe('none');
         expect(feed.checkQuietLinkPath, code).toBeUndefined();
       }
     });

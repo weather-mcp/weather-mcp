@@ -296,9 +296,9 @@ describe('the shipped entry', () => {
   });
 });
 
-it('is the only feed that names the areas of the warnings not shown', () => {
+it('is, with Algeria, the only feed that names the areas of the warnings not shown', () => {
   const naming = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].nameAreasNotShown !== undefined);
-  expect(naming).toEqual(['do']);
+  expect(naming).toEqual(['do', 'dz']);
 });
 
 describe.each(CALLERS)('the Dominican Republic with no key, through %s', (_name, call) => {

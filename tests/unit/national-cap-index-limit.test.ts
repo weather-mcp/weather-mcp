@@ -176,8 +176,8 @@ describe('Argentina reads up to 600 index entries', () => {
 describe('every other feed reads 200 index entries', () => {
   const OTHERS = Object.keys(NATIONAL_CAP_FEEDS).filter(code => code !== 'ar');
 
-  it('the loop below covers all 26 other feeds', () => {
-    expect(OTHERS).toHaveLength(26);
+  it('the loop below covers all 27 other feeds', () => {
+    expect(OTHERS).toHaveLength(27);
   });
 
   /** 201 entries in the feed's own format, stamped inside every index window. */

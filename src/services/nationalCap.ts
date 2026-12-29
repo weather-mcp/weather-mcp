@@ -965,6 +965,41 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     nameAreasNotShown: true,
     // A Google alert can stand below this answer, and a warning in force can have left the index.
     scopeEmptyAnswerToFeed: true
+  },
+  dz: {
+    name: 'Algeria',
+    // The WMO register names this exact address. The list is the present state and not a history: the whole
+    // list is written again near 05:00Z and 16:00Z, and between them when a warning changes (06:16Z on
+    // 2026-12-29), and every entry then has a new identifier. Most evening warnings are for the next day.
+    indexUrl: 'https://ametvigilance.meteo.dz/rss/rss_meteo_dz.xml',
+    indexKind: 'atom',
+    // Each warning draws one whole province, but the outline leaves out a town of it: Ziama Mansouria (12,642
+    // people) is 0.5 km outside that of Jijel. The other 62 towns of the ten provinces warned on 2026-12-29 are
+    // inside. One town is enough, because a drawn area must not decide that a warning is elsewhere.
+    polygonSource: 'none',
+    // Each document has the same warning in French, English and Arabic.
+    preferLanguage: 'en',
+    publisher: 'Office National de la Météorologie',
+    attribution: 'Office National de la Météorologie (Algeria), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['ametvigilance.meteo.dz'],
+    allowedPathPrefixes: ['/CAPs/'],
+    // The index of July 2024 had `http:` links. They are `https:` since September 2025, so `upgradeHttpLinks` is
+    // off: should the old form come back, every warning counts as not loaded and the answer says so.
+    // Largest document 21 KB, longest ring 315 points, 27 entries at most and no stated request rate, so no
+    // window, bound or rate is set. An empty list has `id`, `updated` and `title` (copy of May 2025).
+    strictIndexShape: true,
+    // None of 70 index entries (2024 to 2026) expired before it was sent. Set all the same, as for `eg`: a
+    // warning with such a fault must be counted, not dropped without a word.
+    discloseImpossibleExpiry: true,
+    // The service's own map is a web app whose data could not be read, and nothing in the list says that its
+    // writer has stopped, so an empty list does not prove that no warning is in force.
+    withholdAllClear:
+      "This server could not compare this list with the Algerian weather office's own warning map (https://ametvigilance.meteo.dz), so a warning can be missing here.",
+    // Google's API answers that it does not cover Algiers and Annaba (asked 2026-12-29), so this list hides none of
+    // its alerts, and `GOOGLE_UNCONFIRMED_COUNTRIES` has no row for the country.
+    // Up to 27 warnings were in the list, one for each province and period, and their texts differ only in the
+    // place.
+    nameAreasNotShown: true
   }
 };
 
