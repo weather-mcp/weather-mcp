@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.138.0] - 2026-12-29
+
 ### Added
 
 - **Measured daily values for past dates in Germany and Austria, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Deutscher Wetterdienst (DWD) or GeoSphere Austria, as it already does in Sweden and Switzerland. The model values above the section are unchanged.
@@ -5510,7 +5512,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.137.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.138.0...HEAD
+[1.138.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.138.0
 [1.137.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.137.0
 [1.136.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.1...v1.136.2
 [1.136.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.0...v1.136.1
