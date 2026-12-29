@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.140.0] - 2026-12-29
+
 ### Added
 
 - **Measured daily values for past dates in Belgium and Czechia, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Royal Meteorological Institute of Belgium (RMI) or the Czech Hydrometeorological Institute (CHMI), as it does in Germany and Austria. The model values above the section are unchanged.
@@ -5542,7 +5544,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.140.0...HEAD
+[1.140.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...v1.140.0
 [1.139.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.0...v1.139.1
 [1.139.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.138.0...v1.139.0
 [1.138.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.138.0
