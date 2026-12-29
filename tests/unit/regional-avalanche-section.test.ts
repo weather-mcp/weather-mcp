@@ -550,3 +550,142 @@ it('no text of the next bulletin is shown, so none can open a block', () => {
   expect(topLine + section).not.toMatch(/secret|```|## x/i);
   expect(walkMarkdown(separateLines(topLine + section)).lines.filter(({ text }) => text.startsWith('#'))).toHaveLength(1);
 });
+
+describe('on an edge, a level in force and a higher one that is over or has not begun', () => {
+  const SPAN = 24 * HOUR;
+  type Clock = 'over' | 'in force' | 'not begun';
+  const hours = (from: number, to: number) => ({ startTime: new Date(from).toISOString(), endTime: new Date(to).toISOString() });
+  // DECEMBER is 19:00 local time on 27 December.
+  const VALID: Record<Clock, { startTime: string; endTime: string }> = {
+    over: hours(DECEMBER_START - SPAN, DECEMBER_START),
+    'in force': hours(DECEMBER_START, DECEMBER_END),
+    'not begun': hours(DECEMBER + HOUR, DECEMBER + 25 * HOUR)
+  };
+  const above = (metres: string) => ({ lowerBound: metres });
+  const below = (metres: string) => ({ upperBound: metres });
+  const row = (regionID: string, validTime: object, dangerRatings: unknown[]): CaamlRow => ({ validTime, regions: [{ regionID }], dangerRatings });
+  const only = (...bulletins: CaamlRow[]) => ({ bulletins });
+  const { regions } = avalanchePlaceAt(SALZBURG_TYROL.latitude, SALZBURG_TYROL.longitude, 'at')!;
+  /** The answer in both orders of the regions, Salzburg's bulletins first. */
+  const both = (salzburg: CaamlRow[], tyrol: CaamlRow[], nowMs = DECEMBER): RegionalAnswer[] => {
+    const reads = new Map<'AT-05' | 'AT-07', RegionalRead>([['AT-05', readOf('AT-05', only(...salzburg))], ['AT-07', readOf('AT-07', only(...tyrol))]]);
+    return [regions, [...regions].reverse()].map(order => regionalAnswer({ regions: order }, reads, nowMs));
+  };
+  const HIGH = [rating('high', 'all_day', above('2000'))];
+  const TWO = [rating('high', 'all_day', above('2000')), rating('considerable', 'all_day', below('2000'))];
+  const MODERATE = row('AT-07-06', VALID['in force'], [rating('moderate', 'all_day')]);
+  const TOP = '**Avalanche danger (Tyrol), Kaiser Mountains - Waidring Alps:** 2 Moderate, valid until 2026-12-28 17:00 local time; Chiemgau Alps South, at the edge too, ';
+  const LINE = '⚠️ *This place is also at the edge of Chiemgau Alps South (Salzburg), whose bulletin has ';
+  const ENDED =
+    "By this computer's clock that bulletin ended on 2026-12-27 17:00 local time, and no newer one in force was read, so the danger may be higher than the level " +
+    "above. Look at the service's page: https://lawine.salzburg.at/en*";
+  const BEGINS =
+    "By this computer's clock that bulletin is valid from 2026-12-27 20:00 local time, so the level above is the one in force until then. " +
+    "Look at the service's page: https://lawine.salzburg.at/en*";
+
+  it.each(DETAILS)('is named in both places, word for word, at %s', detail => {
+    for (const [clock, ratings, top, line] of [
+      ['over', HIGH, 'had 4 High above 2,000 m until 2026-12-27 17:00, no longer valid', `4 High above 2,000 m. ${ENDED}`],
+      ['not begun', HIGH, 'has 4 High above 2,000 m from 2026-12-27 20:00', `4 High above 2,000 m. ${BEGINS}`],
+      [
+        'over', TWO, 'had 4 High above 2,000 m, 3 Considerable below 2,000 m until 2026-12-27 17:00, no longer valid',
+        `4 High above 2,000 m, 3 Considerable below 2,000 m. ${ENDED}`
+      ]
+    ] as const) {
+      for (const answer of both([row('AT-05-21', VALID[clock], [...ratings])], [MODERATE])) {
+        const { topLine, section, allClear, footer } = parts(answer, detail, DECEMBER, 'km');
+        expect(topLine).toBe(`${TOP}${top}. Details below.\n\n`);
+        expect(section).toContain(
+          `**Danger level: 2 Moderate**, all day\n**Valid:** 2026-12-27 17:00 to 2026-12-28 17:00 local time\n${LINE}${line}\n`
+        );
+        expect(section.split('**Danger level:')).toHaveLength(2);
+        expect(section).not.toContain('this bulletin is');
+        expect(allClear).toBe('rated');
+        expect(footer.split('*Avalanche danger: ')).toHaveLength(3);
+      }
+    }
+  });
+
+  it('has the feet in the section alone', () => {
+    for (const answer of both([row('AT-05-21', VALID.over, HIGH)], [MODERATE])) {
+      const { topLine, section } = parts(answer);
+      expect(topLine).toBe(`${TOP}had 4 High above 2,000 m until 2026-12-27 17:00, no longer valid. Details below.\n\n`);
+      expect(section).toContain(`\n${LINE}4 High above 2,000 m (about 6,500 ft). ${ENDED}\n`);
+    }
+  });
+
+  it('has the levels of a second bulletin for the region that is named', () => {
+    const second = [rating('high', 'all_day', above('2000')), rating('moderate', 'all_day', below('2000'))];
+    for (const answer of both([row('AT-05-21', VALID.over, TWO), row('AT-05-21', VALID.over, second)], [MODERATE])) {
+      expect(parts(answer, 'summary', DECEMBER, 'km').section).toContain(
+        `\n${LINE}4 High above 2,000 m, 3 Considerable below 2,000 m. Its file has a second bulletin for that region, with other levels: ` +
+        `4 High above 2,000 m, 2 Moderate below 2,000 m. The more cautious one is given. ${ENDED}\n`
+      );
+    }
+  });
+
+  describe('of three regions', () => {
+    const place = avalanchePlaceAt(46.5088, 11.8281, 'it')!;
+    const reads = (veneto: RegionalRead): Map<'IT-32-BZ' | 'IT-32-TN' | 'IT-34', RegionalRead> => new Map([
+      ['IT-32-BZ', readOf('IT-32-BZ', only(row('IT-32-BZ-18-02', VALID.over, [rating('considerable', 'all_day')])))],
+      ['IT-32-TN', readOf('IT-32-TN', only(row('IT-32-TN-16', VALID.over, [rating('high', 'all_day')])))],
+      ['IT-34', veneto]
+    ]);
+    const LOW = [rating('low', 'all_day')];
+    const today = only(row('IT-34-BL-01', VALID['in force'], LOW));
+
+    it('both are named, the higher first, with one text for every order of the regions', () => {
+      const [a, b, c] = place.regions;
+      const texts = [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]].map(order => {
+        const { topLine, section } = parts(regionalAnswer({ regions: order }, reads(readOf('IT-34', today)), DECEMBER));
+        return topLine + section;
+      });
+      expect(new Set(texts).size).toBe(1);
+      expect(texts[0]).toMatch(/; [^;]+, at the edge too, had 4 High until 2026-12-27 17:00, no longer valid; [^;]+, at the edge too, had 3 Considerable until 2026-12-27 17:00, no longer valid\. Details below\.\n/);
+      expect(texts[0].match(/^⚠️ \*This place is also at the edge of .*$/gm)?.map(line => /whose bulletin has (\d)/.exec(line)?.[1])).toEqual(['4', '3']);
+    });
+
+    it("comes after the next bulletin in the line at the top, and before its line in the section", () => {
+      const next = only(row('IT-34-BL-01', hours(DECEMBER_END, DECEMBER_END + SPAN), [rating('moderate', 'all_day')]));
+      const { topLine, section } = parts(regionalAnswer(place, reads(withNext('IT-34', today, next)), DECEMBER));
+      expect(topLine).toMatch(/:\*\* 1 Low, valid until 2026-12-28 17:00 local time; from then 2 Moderate; [^;]+, at the edge too, had 4 High until [^;]+; [^;]+ had 3 Considerable until 2026-12-27 17:00, no longer valid\. Details below\.\n\n$/);
+      expect(section.indexOf('whose bulletin has 3 Considerable')).toBeLessThan(section.indexOf('**Next bulletin, valid from '));
+    });
+  });
+
+  it("names nothing for a service whose file of today could not be read", () => {
+    const latest = only(row('IT-34-BL-01', VALID['not begun'], [rating('high', 'all_day')]));
+    const place = avalanchePlaceAt(46.5088, 11.8281, 'it')!;
+    const { topLine, section } = parts(regionalAnswer(place, new Map([
+      ['IT-32-BZ', readOf('IT-32-BZ', only(row('IT-32-BZ-18-02', VALID['in force'], [rating('low', 'all_day')])))],
+      ['IT-32-TN', readOf('IT-32-TN', only(row('IT-32-TN-16', VALID['in force'], [rating('moderate', 'all_day')])))],
+      ['IT-34', withoutToday('IT-34', latest)]
+    ]), DECEMBER));
+    expect(topLine).toContain('2 Moderate (another level could not be read, so the danger may be higher), valid until 2026-12-28 17:00 local time; from 2026-12-27 20:00 (for ');
+    expect(topLine).toContain(') 4 High. Details below.');
+    expect(section).not.toContain('whose bulletin has');
+  });
+
+  it('hides no level in force and no higher one, over all levels and clocks', () => {
+    const NAMES = ['low', 'moderate', 'considerable', 'high', 'very_high'];
+    const WORDS = ['1 Low', '2 Moderate', '3 Considerable', '4 High', '5 Very high'];
+    const clocks = Object.keys(VALID) as Clock[];
+    let cases = 0;
+    let naming = 0;
+    for (const [s, salzburg] of NAMES.entries()) for (const [t, tyrol] of NAMES.entries()) for (const one of clocks) for (const other of clocks) {
+      const sides = [{ level: s, clock: one }, { level: t, clock: other }];
+      const inForce = sides.filter(({ clock }) => clock === 'in force').map(({ level }) => level);
+      const first = inForce.length > 0 ? Math.max(...inForce) : Math.max(s, t);
+      for (const answer of both([row('AT-05-21', VALID[one], [rating(salzburg)])], [row('AT-07-06', VALID[other], [rating(tyrol)])])) {
+        const { topLine, section, allClear } = parts(answer);
+        cases += 1;
+        naming += Number(section.includes('whose bulletin has'));
+        expect(section.match(/\*\*Danger level: [^*]+/g)).toEqual([`**Danger level: ${WORDS[first]}`]);
+        expect(topLine).toContain(WORDS[Math.max(s, t)]);
+        expect(section).toContain(WORDS[Math.max(s, t)]);
+        expect(allClear).toBe('rated');
+      }
+    }
+    expect([cases, naming]).toEqual([450, 80]);
+  });
+});

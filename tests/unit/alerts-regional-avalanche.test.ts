@@ -389,6 +389,63 @@ describe('get_alerts', () => {
   });
 });
 
+describe('the edge of Salzburg and Tyrol, with a higher level that is not in force', () => {
+  const rows = (clock: 'over' | 'not begun'): Read => {
+    const from = clock === 'over' ? DECEMBER_START - DAY : DECEMBER + HOUR;
+    const validTime = { startTime: new Date(from).toISOString(), endTime: new Date(from + DAY).toISOString() };
+    return giving({
+      'AT-05': changedCaaml({ validTime, dangerRatings: [{ mainValue: 'high', validTimePeriod: 'all_day' }] }, 'AT-05-21', 'salzburg'),
+      'AT-07': changedCaaml({ dangerRatings: [{ mainValue: 'moderate', validTimePeriod: 'all_day' }] }, 'AT-07-06')
+    });
+  };
+  const EDGE_TEXTS = [
+    ['over', 'had 4 High until 2026-12-27 17:00, no longer valid. Details below.', 'ended on 2026-12-27 17:00 local time'],
+    ['not begun', 'has 4 High from 2026-12-27 20:00. Details below.', 'is valid from 2026-12-27 20:00 local time']
+  ] as const;
+  const check = (text: string, top: string, line: string): void => {
+    expect(text).toContain(`:** 2 Moderate, valid until 2026-12-28 17:00 local time; Chiemgau Alps South, at the edge too, ${top}`);
+    expect(text).toContain('**Danger level: 2 Moderate**');
+    expect(text).toContain(`Chiemgau Alps South (Salzburg), whose bulletin has 4 High. By this computer's clock that bulletin ${line}`);
+    expect(text).not.toContain('✅');
+  };
+
+  it.each(EDGE_TEXTS)('%s: get_alerts has both levels and no ✅', async (clock, top, line) => {
+    vi.useFakeTimers({ now: DECEMBER });
+    for (const detail of DETAILS) {
+      const text = await ask({ point: SALZBURG_TYROL, detail, read: rows(clock) });
+      check(text, top, line);
+      expect(text).toContain(RATED);
+    }
+  });
+
+  it.each(EDGE_TEXTS)('%s: both tools have the same section through the dispatch', async (clock, top, line) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: DECEMBER });
+    vi.spyOn(MeteoAlarmService.prototype, 'getWarnings').mockResolvedValue(warningList([]));
+    vi.spyOn(RegionalAvalancheService.prototype, 'getBulletin').mockImplementation(rows(clock));
+    const directory = mkdtempSync(join(tmpdir(), 'weather-mcp-avalanche-edge-'));
+    const file = join(directory, 'locations.json');
+    writeFileSync(file, JSON.stringify({ edge: { name: 'Edge', ...SALZBURG_TYROL, country_code: 'AT', saved_at: 'x', updated_at: 'x' } }));
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await createWeatherServer({ locationStore: new LocationStore(file) }).connect(serverTransport);
+    const client = new Client({ name: 'avalanche-edge-test', version: '0.0.0' });
+    await client.connect(clientTransport);
+    try {
+      const sections: string[] = [];
+      for (const [name, args] of [['get_alerts', { detail: 'summary' }], ['get_weather_summary', { detail: 'summary', include: ['alerts'] }]] as const) {
+        const result = await client.callTool({ name, arguments: { location_name: 'edge', ...args } });
+        expect(result.isError).toBeUndefined();
+        const { text } = (result.content as Array<{ text: string }>)[0];
+        check(text, top, line);
+        sections.push(text.split(HEADING)[1].split('\n---\n')[0].trim());
+      }
+      expect(sections[1]).toBe(sections[0]);
+    } finally {
+      await client.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('get_alerts in Italy, over the states of both files of AINEVA', () => {
   beforeEach(() => void vi.useFakeTimers({ now: ITALY_EVENING }));
 

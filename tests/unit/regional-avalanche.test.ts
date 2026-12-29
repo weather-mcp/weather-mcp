@@ -625,6 +625,127 @@ describe('an edge of two services', () => {
   });
 });
 
+describe('on an edge, a level in force and a higher one that is over or has not begun', () => {
+  const AT_EDGE = avalanchePlaceAt(SALZBURG_TYROL.latitude, SALZBURG_TYROL.longitude, 'at')!;
+  const HOURS = (from: number, to: number) => ({ startTime: new Date(from).toISOString(), endTime: new Date(to).toISOString() });
+  const NOW_IN = HOURS(DECEMBER - 2 * HOUR, DECEMBER + 22 * HOUR);
+  const OVER = HOURS(DECEMBER - 25 * HOUR, DECEMBER - HOUR);
+  const LATER = HOURS(DECEMBER + 2 * HOUR, DECEMBER + 26 * HOUR);
+  const row = (regionID: string, mainValue: string, validTime: object): CaamlRow =>
+    ({ validTime, regions: [{ regionID }], dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }] });
+  const only = (...bulletins: CaamlRow[]): CaamlBody => ({ bulletins });
+  type Bodies = Partial<Record<'AT-05' | 'AT-07' | 'IT-32-BZ' | 'IT-32-TN' | 'IT-34', CaamlBody>>;
+  /** The answer for every order of the regions. */
+  const inAllOrders = (regions: typeof AT_EDGE.regions, bodies: Bodies, nowMs = DECEMBER): Rated[] => {
+    const reads = new Map((Object.keys(bodies) as Array<keyof Bodies>).map(id => [id, readOf(id, bodies[id])]));
+    const orders = (all: typeof regions): Array<typeof regions> =>
+      all.length < 2 ? [all] : all.flatMap((one, i) => orders([...all.slice(0, i), ...all.slice(i + 1)]).map(rest => [one, ...rest]));
+    return orders(regions).map(order => rated(regionalAnswer({ regions: order }, reads, nowMs)));
+  };
+  const edge = (salzburg: [string, object], tyrol: [string, object], nowMs = DECEMBER): Rated[] =>
+    inAllOrders(AT_EDGE.regions, { 'AT-05': only(row('AT-05-21', ...salzburg)), 'AT-07': only(row('AT-07-06', ...tyrol)) }, nowMs);
+  const named = ({ higherNotInForce }: Rated) => higherNotInForce.map(({ region, bulletin }) => [region.id, bulletin.levels[0].level]);
+
+  it.each([['ended an hour ago', OVER], ['begins in two hours', LATER]])('the higher one %s: the level in force, and the other named', (_, validTime) => {
+    for (const answer of edge(['high', validTime], ['moderate', NOW_IN])) {
+      expect(answer).toMatchObject({ region: { id: 'AT-07-06' }, bulletin: { levels: [{ level: 2 }] }, mayBeHigher: false, sameLevel: [], allClear: 'rated' });
+      expect(named(answer)).toEqual([['AT-05-21', 4]]);
+      expect(answer.levelIds).toEqual([
+        `AT-07 ${Date.parse(NOW_IN.startTime)} 2 none all_day`, `AT-05 ${Date.parse(validTime.startTime)} 4 none all_day`
+      ]);
+      expect(answer.credited.map(({ id }) => id).sort()).toEqual(['AT-05', 'AT-07']);
+    }
+  });
+
+  it.each<[string, [string, object], [string, object], string]>([
+    ['the lower one is over', ['moderate', OVER], ['high', NOW_IN], 'AT-07-06'],
+    ['the higher one of two in force', ['moderate', NOW_IN], ['high', NOW_IN], 'AT-07-06'],
+    ['both are over: the higher one', ['high', OVER], ['moderate', OVER], 'AT-05-21'],
+    ['none has begun: the higher one', ['high', LATER], ['moderate', LATER], 'AT-05-21'],
+    ['one is over and one has not begun: the higher one', ['high', LATER], ['moderate', OVER], 'AT-05-21'],
+    ['the same level, over: the one in force', ['moderate', OVER], ['moderate', NOW_IN], 'AT-07-06']
+  ])('names nothing when %s', (_, salzburg, tyrol, region) => {
+    for (const answer of edge(salzburg, tyrol)) {
+      expect(answer).toMatchObject({ region: { id: region }, sameLevel: [], higherNotInForce: [], levelIds: { length: 1 } });
+    }
+  });
+
+  it('names one that is over for exactly 48 hours, and not for a millisecond more', () => {
+    const end = Date.parse(OVER.endTime);
+    const inForceThen = HOURS(end, end + 100 * HOUR);
+    expect(edge(['high', OVER], ['moderate', inForceThen], end + 172_800_000).map(named)).toEqual([[['AT-05-21', 4]], [['AT-05-21', 4]]]);
+    expect(edge(['high', OVER], ['moderate', inForceThen], end + 172_800_001).map(named)).toEqual([[], []]);
+  });
+
+  it('is over at the very millisecond of its end, and in force at that of its start', () => {
+    const at = Date.parse(OVER.endTime);
+    const high = (answers: Rated[]) => answers.map(answer => [answer.region.id, named(answer).length]);
+    expect(high(edge(['high', OVER], ['moderate', NOW_IN], Date.parse(NOW_IN.startTime)))).toEqual([['AT-05-21', 0], ['AT-05-21', 0]]);
+    expect(high(edge(['high', OVER], ['moderate', NOW_IN], at - 1))).toEqual([['AT-05-21', 0], ['AT-05-21', 0]]);
+    expect(high(edge(['high', OVER], ['moderate', NOW_IN], at))).toEqual([['AT-07-06', 1], ['AT-07-06', 1]]);
+    const begin = Date.parse(LATER.startTime);
+    expect(high(edge(['high', LATER], ['moderate', NOW_IN], begin - 1))).toEqual([['AT-07-06', 1], ['AT-07-06', 1]]);
+    expect(high(edge(['high', LATER], ['moderate', NOW_IN], begin))).toEqual([['AT-05-21', 0], ['AT-05-21', 0]]);
+  });
+
+  describe('of three regions', () => {
+    const three = avalanchePlaceAt(46.5088, 11.8281, 'it')!;
+    const bodies = (southTyrol: [string, object], trentino: [string, object], veneto: [string, object]): Bodies => ({
+      'IT-32-BZ': only(row('IT-32-BZ-18-02', ...southTyrol)), 'IT-32-TN': only(row('IT-32-TN-16', ...trentino)), 'IT-34': only(row('IT-34-BL-01', ...veneto))
+    });
+
+    it('names both that are higher, the higher first, then by number, in every order of the regions', () => {
+      expect(three.regions).toHaveLength(3);
+      for (const [trentino, expected] of [
+        ['very_high', [['IT-32-TN-16', 5], ['IT-32-BZ-18-02', 4]]],
+        ['high', [['IT-32-BZ-18-02', 4], ['IT-32-TN-16', 4]]]
+      ] as const) {
+        const answers = inAllOrders(three.regions, bodies(['high', OVER], [trentino, LATER], ['low', NOW_IN]));
+        expect(answers).toHaveLength(6);
+        for (const answer of answers) {
+          expect(answer.region.id).toBe('IT-34-BL-01');
+          expect(named(answer)).toEqual(expected);
+          expect(answer.levelIds).toHaveLength(3);
+        }
+      }
+    });
+
+    it('names one against the higher of two in force', () => {
+      for (const answer of inAllOrders(three.regions, bodies(['considerable', OVER], ['considerable', NOW_IN], ['low', NOW_IN]))) {
+        expect(answer).toMatchObject({ region: { id: 'IT-32-TN-16' }, higherNotInForce: [] });
+      }
+    });
+  });
+
+  it('keeps the levels of a second bulletin for the region that is named', () => {
+    const second = { ...row('AT-05-21', 'high', OVER), dangerRatings: [{ mainValue: 'high', validTimePeriod: 'all_day' }, { mainValue: 'low', validTimePeriod: 'all_day' }] };
+    for (const answer of inAllOrders(AT_EDGE.regions, { 'AT-05': only(row('AT-05-21', 'high', OVER), second), 'AT-07': only(row('AT-07-06', 'low', NOW_IN)) })) {
+      expect(answer.higherNotInForce).toMatchObject([{ others: { length: 1 } }]);
+      expect(answer.higherNotInForce[0].bulletin.levels.length + answer.higherNotInForce[0].others[0].length).toBe(3);
+    }
+  });
+
+  it('may be higher when another level of the named region could not be read', () => {
+    const salzburg = { ...row('AT-05-21', 'high', OVER), dangerRatings: [{ mainValue: 'high' }, { mainValue: '?' }] };
+    for (const answer of inAllOrders(AT_EDGE.regions, { 'AT-05': only(salzburg), 'AT-07': only(row('AT-07-06', 'low', NOW_IN)) })) {
+      expect(answer).toMatchObject({ mayBeHigher: true, region: { id: 'AT-07-06' }, higherNotInForce: { length: 1 } });
+    }
+  });
+
+  it('puts the higher level first in the next bulletin, whatever the clock says', () => {
+    // Two regions of Veneto and Trentino whose next files differ: one of them is in force already.
+    const veneto = withNext('IT-34', only(row('IT-34-BL-01', 'low', NOW_IN)), only(row('IT-34-BL-01', 'moderate', NOW_IN)));
+    const trentino = withNext('IT-32-TN', only(row('IT-32-TN-16', 'low', NOW_IN)), only(row('IT-32-TN-16', 'high', LATER)));
+    const { regions } = avalanchePlaceAt(46.5088, 11.8281, 'it')!;
+    for (const order of [regions, [...regions].reverse()]) {
+      const reads = new Map([['IT-34', veneto], ['IT-32-TN', trentino], ['IT-32-BZ', readOf('IT-32-BZ', only(row('IT-32-BZ-18-02', 'low', NOW_IN)))]] as const);
+      const { next } = regionalAnswer({ regions: order }, reads, DECEMBER);
+      expect(next).toMatchObject({ region: { id: 'IT-32-TN-16' }, bulletin: { levels: [{ level: 4 }] } });
+      expect(next).not.toHaveProperty('higherNotInForce');
+    }
+  });
+});
+
 it('may be held until the first end of validity after the start', () => {
   const list = readRegionalBulletin(recordedCaaml(), 'AT-07')!;
   expect(freshUntil(list, DECEMBER, 5 * 60_000)).toBe(DECEMBER + 5 * 60_000);

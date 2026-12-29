@@ -13,7 +13,9 @@
  * not be read, a line says so. These lines stand in every state and at every detail.
  *
  * All levels are shown, the highest first, each with its height and its time of day. A bulletin that is over for up to
- * 48 hours is shown with a line that says so, and "in force" is then not said. Heights are as published, with feet after
+ * 48 hours is shown with a line that says so, and "in force" is then not said. On an edge a level in force goes first, and
+ * a higher one beside it that is over or has not begun is named in the line at the top and in the section, at every
+ * detail (`higherNotInForce`), so that neither can hide the other. Heights are as published, with feet after
  * the metres where the server's distances are in miles. No word, colour or advice of this server is put to a level.
  *
  * Upstream text is one line, behind a label of ours. A list line that could open a block of its own gets a word of
@@ -180,6 +182,34 @@ function nextInTopLine(next: NextRated, answer: Rated): string {
   return `; ${from}${where} ${levelsText(levels, 'km')}${next.mayBeHigher ? MAY_BE_HIGHER : ''}${higher}`;
 }
 
+/** The lines on a region beside this one with a higher level that is over or has not begun. */
+function higherLines({ higherNotInForce }: Rated, nowMs: number, distance: DistanceUnit): string {
+  return higherNotInForce
+    .map(({ region: { name, service }, bulletin: { levels, startMs, endMs }, others }) => {
+      const second = others
+        .map(other => ` Its file has a second bulletin for that region, with other levels: ${levelsText(other, distance)}. The more cautious one is given.`)
+        .join('');
+      const clock = nowMs < startMs
+        ? `is valid from ${localTime(startMs)} local time, so the level above is the one in force until then`
+        : `ended on ${localTime(endMs)} local time, and no newer one in force was read, so the danger may be higher than the level above`;
+      return (
+        `⚠️ *This place is also at the edge of ${name} (${service.area}), whose bulletin has ${levelsText(levels, distance)}.${second} ` +
+        `By this computer's clock that bulletin ${clock}. ${lookAt(service)}*\n`
+      );
+    })
+    .join('');
+}
+
+/** The same at the end of the line at the top, which can be read alone. */
+function higherInTopLine({ higherNotInForce }: Rated, nowMs: number): string {
+  return higherNotInForce
+    .map(({ region, bulletin: { levels, startMs, endMs } }) => {
+      const text = levelsText(levels, 'km');
+      return `; ${region.name}, at the edge too, ${nowMs < startMs ? `has ${text} from ${localTime(startMs)}` : `had ${text} until ${localTime(endMs)}, no longer valid`}`;
+    })
+    .join('');
+}
+
 function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: DistanceUnit): string {
   const { region, bulletin, mayBeHigher, sameLevel, others } = answer;
   const { levels, words, startMs, endMs, publishedMs, problems, highlights, comment, unusableTexts = [] } = bulletin;
@@ -200,7 +230,7 @@ function ratedSection(answer: Rated, detail: Detail, nowMs: number, distance: Di
     output += `*This place is also at the edge of ${other.name} (${other.service.area}), which has ${same[0].level} ${same[0].name} too: ${places}.*\n`;
   }
   output += `**Valid:** ${localTime(startMs)} to ${localTime(endMs)} local time\n`;
-  output += clockLine([bulletin], nowMs, lookAt(region.service));
+  output += clockLine([bulletin], nowMs, lookAt(region.service)) + higherLines(answer, nowMs, distance);
   output += todayUnreadLines(answer) + nextLine(answer, distance);
   output += others
     .map(other => `*The same file has a second bulletin for this region, with other levels: ${levelsText(other, distance)}. The more cautious one is shown.*\n`)
@@ -230,7 +260,7 @@ function topLine(answer: Rated, nowMs: number): string {
   const today = notToday ? '; the bulletin for today could not be read' : '';
   return (
     `**Avalanche danger (${region.service.area}), ${region.name}:** ${levelsText(bulletin.levels, 'km')}${higher}, ` +
-    `${from} ${localTime(bulletin.endMs)} local time${today}${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}. Details below.\n\n`
+    `${from} ${localTime(bulletin.endMs)} local time${today}${note}${next?.state === 'rated' ? nextInTopLine(next, answer) : ''}${higherInTopLine(answer, nowMs)}. Details below.\n\n`
   );
 }
 

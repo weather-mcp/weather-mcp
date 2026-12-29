@@ -92,7 +92,7 @@ import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
 import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
 import { TROMSO, recordedNve } from '../helpers/avalancheFixture.js';
 import { landslideXml } from '../helpers/landslideFixture.js';
-import { CORTINA, DECEMBER_START, HOUR, ITALY_MIDNIGHT, ST_ANTON, readOf, recordedCaaml, withNext, withoutToday } from '../helpers/regionalAvalancheFixture.js';
+import { CORTINA, DECEMBER_START, HOUR, ITALY_MIDNIGHT, SALZBURG_TYROL, ST_ANTON, readOf, recordedCaaml, withNext, withoutToday } from '../helpers/regionalAvalancheFixture.js';
 import { DAVOS, recordedSlf } from '../helpers/slfFixture.js';
 import { bulletinAt, readBulletin } from '../../src/utils/slfBulletin.js';
 
@@ -1221,6 +1221,51 @@ describe('the real services over a stubbed transport', () => {
         expect(text).toContain(`${UNREAD} (timed out)`);
         expect(asked).toEqual(['AT-07']);
         expect(endedAt).toBeLessThanOrEqual(7_000);
+      });
+    });
+
+    describe('the edge of Salzburg and Tyrol, where a higher level of Salzburg is over', () => {
+      const HIGHER = 'whose bulletin has 4 High';
+      const AUSTRIA = { slug: 'austria', code: 'AT' };
+      const bulletin = (regionID: string, mainValue: string, startMs: number) => ({
+        bulletins: [{
+          validTime: { startTime: new Date(startMs).toISOString(), endTime: new Date(startMs + 24 * HOUR).toISOString() },
+          regions: [{ regionID }],
+          dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }]
+        }]
+      });
+      const bodies = {
+        'AT-05': bulletin('AT-05-21', 'high', NOW - 25 * HOUR),
+        'AT-07': bulletin('AT-07-06', 'moderate', NOW - 2 * HOUR)
+      };
+
+      it.each([true, false])('Salzburg fails at the second try, which lacks less: its level stays (cache: %s)', async cache => {
+        (CacheConfig as { enabled: boolean }).enabled = cache;
+        const asked: string[] = [];
+        const getBulletin = async (service: keyof typeof bodies): Promise<unknown> => {
+          asked.push(service);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const read = readOf(service, bodies[service]);
+          if ((service === 'AT-05' && asked.filter(one => one === service).length > 1) || !read.ok) throw new Error('down');
+          return read.value;
+        };
+        const text = await shownFor({
+          at: SALZBURG_TYROL,
+          country: 'at',
+          // The full list never comes. The short one has three documents that fail at the first try, and one at the second.
+          reads: url => {
+            if (url.endsWith('/feeds-austria')) return { code: 'ECONNABORTED' };
+            if (url.includes('legacy-atom')) return { data: shortList(early() ? ['A', 'B', 'C', 'D'] : ['A', 'B'], new Date(NOW).toISOString(), AUSTRIA) };
+            const name = /feeds-austria\/(\w)$/.exec(url)?.[1];
+            return name === undefined ? undefined : name === 'A' ? { data: capDocument(name) } : { status: 503, data: '' };
+          },
+          beside: [undefined, undefined, undefined, undefined, undefined, { getBulletin }]
+        });
+        expect(asked.filter(one => one === 'AT-05').length).toBeGreaterThan(1);
+        expect(text).toContain('Wind A');
+        expect(text).toContain('**Danger level: 2 Moderate**');
+        expect(text).toContain(HIGHER);
+        expect(text).not.toContain('✅');
       });
     });
 

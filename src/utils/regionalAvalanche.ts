@@ -522,13 +522,18 @@ interface SameLevel {
   levels: readonly RegionalLevel[];
 }
 
+interface RegionBulletin {
+  region: AvalancheRegion;
+  bulletin: RegionalRated;
+  /** All levels of each other bulletin for the region with the same validity and with other levels. */
+  others: ReadonlyArray<readonly RegionalLevel[]>;
+}
+
 type RegionReading =
   /** `sameLevel`: other regions of the place with the same highest level at other heights or times, those levels alone.
-   *  `others`: all levels of each other bulletin for the region with the same validity and with other levels. */
-  | {
-    state: 'rated'; region: AvalancheRegion; bulletin: RegionalRated; mayBeHigher: boolean; sameLevel: readonly SameLevel[];
-    others: ReadonlyArray<readonly RegionalLevel[]>;
-  }
+   *  `higherNotInForce`: other regions of the place with a higher level whose bulletin is over or has not begun, beside a
+   *  level in force. The higher one first. */
+  | (RegionBulletin & { state: 'rated'; mayBeHigher: boolean; sameLevel: readonly SameLevel[]; higherNotInForce: readonly RegionBulletin[] })
   /** The bulletin has a word in place of a level. */
   | { state: 'wordOnly'; region: AvalancheRegion; bulletin: RegionalWordOnly }
   /** The file names other regions. `validities`: of its bulletins, each once. Never empty. */
@@ -550,7 +555,7 @@ type RatedReading = Extract<RegionReading, { state: 'rated' }>;
  * other heights or times. It can be of a service whose own bulletin runs on (Trentino's ends at 17:00).
  */
 export type NextBulletin =
-  | (Omit<RatedReading, 'sameLevel'> & { beside: ReadonlyArray<SameLevel & { endMs: number; isHigher: boolean }> })
+  | (Omit<RatedReading, 'sameLevel' | 'higherNotInForce'> & { beside: ReadonlyArray<SameLevel & { endMs: number; isHigher: boolean }> })
   | { state: 'none' | 'unread'; region: AvalancheRegion };
 
 export type RegionalAnswer = (RegionReading | { state: 'outside'; inItaly?: true }) & {
@@ -564,7 +569,7 @@ export type RegionalAnswer = (RegionReading | { state: 'outside'; inItaly?: true
   todayUnread?: ReadonlyArray<{ service: AvalancheService; reason: NveFailureReason }>;
   /** The services whose file was read, for the credit. */
   credited: readonly AvalancheService[];
-  /** One text for each shown level, those of the next bulletin too, the same for the same level in another answer. */
+  /** One text for each shown level, those of `higherNotInForce` and of the next bulletin too, the same for the same level in another answer. */
   levelIds: readonly string[];
 };
 
@@ -610,7 +615,9 @@ function readingOf(region: AvalancheRegion, read: RegionalRead | undefined, nowM
       rated.filter(({ startMs, endMs }) => startMs === bulletin.startMs && endMs === bulletin.endMs).map(one => [levelsId(one), one.levels])
     );
     others.delete(levelsId(bulletin));
-    return { state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher), sameLevel: [], others: [...others.values()] };
+    return {
+      state: 'rated', region, bulletin, mayBeHigher: damaged || rated.some(one => one.mayBeHigher), sameLevel: [], higherNotInForce: [], others: [...others.values()]
+    };
   }
   if (damaged) {
     return { state: 'unread', region };
@@ -671,19 +678,31 @@ function isMoreCautious(one: RegionalRated, best: RegionalRated): boolean {
 
 const isRated = (one: RegionReading): one is RatedReading => one.state === 'rated';
 
-function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {
+/**
+ * The one reading for a place. A level in force goes before a higher one that is over or has not begun, and that one is
+ * named beside it (`higherNotInForce`): the first is what the services say now, and nothing says that the danger went down.
+ * With no level in force the higher one goes first. Then the one that covers more metres.
+ *
+ * @param of  `next`: of the bulletins that follow, the higher level goes first, whatever the clock says
+ */
+function chosen(readings: readonly RegionReading[], nowMs: number, of: 'now' | 'next'): RegionReading {
   const rated = readings.filter(isRated);
   if (rated.length > 0) {
     const best = rated.reduce((first, one) => {
-      const more = highest(one.bulletin) - highest(first.bulletin) ||
-        Number(inForce(one.bulletin, nowMs)) - Number(inForce(first.bulletin, nowMs)) || reach(one.bulletin) - reach(first.bulletin);
+      const level = highest(one.bulletin) - highest(first.bulletin);
+      const clock = Number(inForce(one.bulletin, nowMs)) - Number(inForce(first.bulletin, nowMs));
+      const more = (of === 'now' ? clock || level : level || clock) || reach(one.bulletin) - reach(first.bulletin);
       return more > 0 ? one : first;
     });
     const isOpen = readings.some(one => one.state === 'unread' || one.state === 'notRead' || (one.state === 'rated' && one.mayBeHigher));
     const others = rated.filter(({ bulletin }) =>
       highest(bulletin) === highest(best.bulletin) && inForce(bulletin, nowMs) === inForce(best.bulletin, nowMs) &&
       heightsAndTimes(bulletin) !== heightsAndTimes(best.bulletin));
-    return { ...best, mayBeHigher: isOpen, sameLevel: others.map(({ region, bulletin }) => ({ region, levels: topLevels(bulletin) })) };
+    const higherNotInForce = rated
+      .filter(({ bulletin }) => highest(bulletin) > highest(best.bulletin) && !inForce(bulletin, nowMs))
+      .sort((a, b) => highest(b.bulletin) - highest(a.bulletin) || (a.region.id < b.region.id ? -1 : 1))
+      .map(({ region, bulletin, others: second }) => ({ region, bulletin, others: second }));
+    return { ...best, mayBeHigher: isOpen, sameLevel: others.map(({ region, bulletin }) => ({ region, levels: topLevels(bulletin) })), higherNotInForce };
   }
   const endOf = (one: RegionReading): number => (one.state === 'over' ? one.endMs : 0);
   const keeps = (one: RegionReading): number => Number(allClearOf(one, nowMs) === 'keep');
@@ -712,7 +731,7 @@ function nextOf(
   if (following.length === 0) {
     return undefined;
   }
-  const best = chosen(following, nowMs);
+  const best = chosen(following, nowMs, 'next');
   if (best.state !== 'rated') {
     return { state: following.some(({ state }) => state === 'unread') ? 'unread' : 'none', region: best.region };
   }
@@ -730,14 +749,15 @@ function nextOf(
 
 type RegionalLists = ReadonlyMap<AvalancheServiceId, RegionalRead>;
 
-const levelIdsOf = ({ region, bulletin }: Pick<RatedReading, 'region' | 'bulletin'>): readonly string[] =>
+const levelIdsOf = ({ region, bulletin }: Pick<RegionBulletin, 'region' | 'bulletin'>): readonly string[] =>
   bulletin.levels.map(({ level, period, heights }) => [region.service.id, bulletin.startMs, level, heightsId(heights), period].join(' '));
 
 /**
  * What the bulletins say for a place. `reads` has the settled read of each service of the place that is read, and
  * `nowMs` is the clock after the last wait. The section, the headline and the summary all use this one result.
  *
- * On an edge the region with the highest level counts, and one beside it that is not known makes that level a least one.
+ * On an edge the region with the highest level in force counts, a higher one that is over or has not begun is named beside
+ * it, and one that is not known makes the level a least one.
  * That is so too for another service whose file of today could not be read; for the service of the level itself a line
  * says it (`todayUnread`). Such a service has only tomorrow's level, so it does not compete with a level in force.
  *
@@ -762,7 +782,7 @@ export function regionalAnswer(
   const unreadToday = new Set(todayUnread.map(({ service }) => service));
   const readToday = today.filter(({ region }) => !unreadToday.has(region.service));
   const hasLevelNow = readToday.some(one => isRated(one) && inForce(one.bulletin, nowMs));
-  const best = chosen(hasLevelNow ? readToday : today, nowMs);
+  const best = chosen(hasLevelNow ? readToday : today, nowMs, 'now');
   const answer = best.state === 'rated' && todayUnread.some(({ service }) => service !== best.region.service) ? { ...best, mayBeHigher: true } : best;
   const next = nextOf(regions, lists, today, answer, hasLevelNow ? unreadToday : new Set(), nowMs);
   const alone = allClearOf(answer, nowMs);
@@ -772,7 +792,7 @@ export function regionalAnswer(
     ...answer,
     allClear: alone === 'keep' ? nextClear : alone,
     credited: isCredited ? services.filter(({ id }) => reads.get(id)?.ok) : [],
-    levelIds: [...(answer.state === 'rated' ? levelIdsOf(answer) : []), ...(next?.state === 'rated' ? levelIdsOf(next) : [])],
+    levelIds: [...(answer.state === 'rated' ? [answer, ...answer.higherNotInForce].flatMap(levelIdsOf) : []), ...(next?.state === 'rated' ? levelIdsOf(next) : [])],
     ...(inMargin && { inMargin }),
     ...(next && { next }),
     ...(todayUnread.length > 0 && { todayUnread })
