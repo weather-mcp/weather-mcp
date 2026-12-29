@@ -15,6 +15,12 @@ export function monthDay(date: string): string {
   return `${month} ${Number(date.slice(8, 10))}`;
 }
 
+/** As `monthDay`, with the year when another of `dates` has the same month and day. */
+export function monthDayOf(date: string, dates: readonly string[]): string {
+  const isTwice = dates.some((other) => other !== date && other.slice(5) === date.slice(5));
+  return `${monthDay(date)}${isTwice ? `, ${date.slice(0, 4)}` : ''}`;
+}
+
 const FULL_MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'

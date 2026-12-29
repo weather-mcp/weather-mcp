@@ -13421,7 +13421,7 @@ area. NVE deletes old versions of its service without notice.
 
 **Rule:**
 1. Read the columns by name. DWD's `recent` and `historical` daily files have them in another order: by place, a form code becomes rain.
-2. Read the hours of a day from the file's own table. Berlin-Tempelhof changed them on 1 April 2001, Berlin-Zehlendorf never did before it closed in 2006.
+2. Read the hours of a day from the file's own table. Berlin-Tempelhof changed them on 1 April 2001, Berlin-Zehlendorf never did before it closed in 2006. The date of a change comes from that table too: with the first day after it missing, the days with values would move it.
 3. Take no joined series. GeoSphere's `COMBINED` entries give today's place for all their years. Use `INDIVIDUAL` ones only.
 4. The last day in DWD's station list is the day of the list for an open station, not its last value.
 5. Zero has more than one form. GeoSphere sends -1 for no precipitation and 0 for less than 0.1 mm; DWD sends 0.0 with a form code for a trace.

@@ -188,6 +188,27 @@ describe('formatStationHistory: values', () => {
     expect(text).toContain(`*${TRACE_NOTE}*`);
   });
 
+  it('takes every day into the totals, also the 32nd', () => {
+    const tableDates = Array.from({ length: 32 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+    const days = tableDates.map((date, i) => (i === 31 ? day(date, 13, -7, 25.4) : day(date, 5, 1, 0)));
+    const over = { requestedDays: 32, tableDates, temperature: at({ days }), precip: at({ days }) };
+    expect(paragraph(metric(over), 'Totals')).toBe('**Totals:** precipitation 25.4 mm · warmest high 13°C (Feb 1) · coldest low -7°C (Feb 1)');
+    expect(paragraph(formatStationHistory(input(over), IMPERIAL_PREFERENCES), 'Totals')).toBe(
+      '**Totals:** precipitation 1.00 in · warmest high 55°F (Feb 1) · coldest low 19°F (Feb 1)'
+    );
+    expect(metric(over)).not.toMatch(/^\|/m);
+  });
+
+  it('names the year of an extreme when the range has its month and day twice', () => {
+    const tableDates = Array.from({ length: 366 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+    const totals = (warmest: number): string => {
+      const days = tableDates.map((date, i) => day(date, i === warmest ? 13 : 5, i === 40 ? -7 : -1, 0));
+      return paragraph(metric({ requestedDays: 366, tableDates, precip: undefined, temperature: at({ days }) }), 'Totals') ?? '';
+    };
+    expect(totals(0)).toBe('**Totals:** warmest high 13°C (Jan 1, 2025) · coldest low -7°C (Feb 10)');
+    expect(totals(365)).toBe('**Totals:** warmest high 13°C (Jan 1, 2026) · coldest low -7°C (Feb 10)');
+  });
+
   it('above 31 requested days prints no row, and explains a trace only when the word stands there', () => {
     const long = { requestedDays: 32, temperature: undefined };
     const some = metric(long);
@@ -279,6 +300,13 @@ describe('limits', () => {
     const found = stationsInReach([north('4', 25.1), north('3', 24.9), north('2', 5), north('1', 5), { stationId: '9', latitude: NaN, longitude: 10 }], 50, 10);
     expect(found.map(({ station }) => station.stationId)).toEqual(['1', '2', '3']);
     expect(found[0]?.distanceKm).toBeCloseTo(5, 1);
+  });
+
+  it('measures the distance from west to east too', () => {
+    const east = (stationId: string, longitude: number): { stationId: string; latitude: number; longitude: number } => ({ stationId, latitude: 50, longitude });
+    const found = stationsInReach([east('1', 10.3), east('2', 10.4)], 50, 10);
+    expect(found.map(({ station }) => station.stationId)).toEqual(['1']);
+    expect(found[0]?.distanceKm).toBeCloseTo(21.44, 1);
   });
 
   it('lets 200 m pass, either way, and 201 m not', () => {

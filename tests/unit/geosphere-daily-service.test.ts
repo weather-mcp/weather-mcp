@@ -136,6 +136,27 @@ describe('GeosphereDailyService', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it.each<[string, (service: GeosphereDailyService) => Promise<unknown>]>([
+    ['stationHistoryRecent', (service) => service.getDays(['5904'], '2026-06-28', '2026-06-28')],
+    ['stationHistoryClosed', (service) => service.getDays(['5904'], '2026-06-27', '2026-06-27')]
+  ])('takes the time that an answer is kept from the config, under %s', async (name, ask) => {
+    const ttl = CacheConfig.ttl as unknown as Record<string, number>;
+    const saved = ttl[name];
+    ttl[name] = 7 * 60_000;
+    try {
+      const service = new GeosphereDailyService();
+      await ask(service);
+      vi.setSystemTime(NOW + 7 * 60_000 - 1);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(NOW + 7 * 60_000 + 1);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      ttl[name] = saved;
+    }
+  });
+
   it('keeps a short list for 10 minutes and a whole one for 12 hours', async () => {
     const service = new GeosphereDailyService();
     list = () => stationListOf(recordedEntries(), 1_049);

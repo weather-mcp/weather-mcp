@@ -15,7 +15,7 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { DwdDailyService } from '../../src/services/dwdDaily.js';
 import { logger } from '../../src/utils/logger.js';
 import { isoDayNumber } from '../../src/utils/stationHistoryTable.js';
-import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
+import { dwdIndexPage, dwdStationList, eachDay, madeZip, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { describeGarnishRead } from '../helpers/garnishReadContract.js';
 
 const NOW = Date.parse('2026-12-28T20:00:00Z');
@@ -164,6 +164,44 @@ describe('DwdDailyService', () => {
       await service.getHistorical(file(i));
     };
     mockGet.mockImplementation(async () => ({ status: 200, data: recordedZip('historical-00433') }));
+    for (let i = 0; i <= 32; i++) await read(i);
+    await read(32);
+    expect(mockGet).toHaveBeenCalledTimes(33);
+    await read(0);
+    expect(mockGet).toHaveBeenCalledTimes(34);
+  });
+
+  it.each<[string, (service: DwdDailyService) => Promise<unknown>]>([
+    ['stationHistoryRecent', (service) => service.getRecent('00433')],
+    ['stationHistoryClosed', (service) => service.getHistorical(FILE)]
+  ])('takes the time that a file is kept from the config, under %s', async (name, ask) => {
+    const ttl = CacheConfig.ttl as unknown as Record<string, number>;
+    const saved = ttl[name];
+    ttl[name] = 7 * 60_000;
+    mockGet.mockImplementation(async (url: string) => ({ status: 200, data: recordedZip(url.endsWith('_akt.zip') ? 'recent-00433' : 'historical-00433') }));
+    try {
+      const service = new DwdDailyService();
+      await ask(service);
+      vi.setSystemTime(NOW + 7 * 60_000 - 1);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(NOW + 7 * 60_000 + 1);
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      ttl[name] = saved;
+    }
+  });
+
+  it('keeps 32 recent files at most', async () => {
+    const service = new DwdDailyService();
+    const id = (i: number): string => String(i + 1).padStart(5, '0');
+    const file = { period: 'recent' as const, days: eachDay('2026-12-01', '2026-12-10', { high: 5, low: 1, rain: 1 }), places: [{ lat: 50, lon: 10, height: 100 }] };
+    mockGet.mockImplementation(async (url: string) => ({ status: 200, data: madeZip({ ...file, id: /KL_(\d{5})_akt/.exec(url)?.[1] ?? '' }) }));
+    const read = async (i: number): Promise<void> => {
+      // A file of another number is refused, so every one is made for its own.
+      await service.getRecent(id(i));
+    };
     for (let i = 0; i <= 32; i++) await read(i);
     await read(32);
     expect(mockGet).toHaveBeenCalledTimes(33);

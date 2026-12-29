@@ -200,8 +200,12 @@ describe('geosphereDaysParser: the values', () => {
 
   it('never reads the coordinates, whose latitude stands first', () => {
     const body = geosphereAnswer('vienna-2025-01');
-    for (const feature of body.features) feature.geometry.coordinates = null;
+    let reads = 0;
+    for (const feature of body.features) {
+      Object.defineProperty(feature.geometry, 'coordinates', { enumerable: true, get: () => ((reads += 1), null) });
+    }
     expect(january(body)).toEqual(january());
+    expect(reads).toBe(0);
   });
 });
 

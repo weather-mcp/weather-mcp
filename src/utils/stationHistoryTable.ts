@@ -17,7 +17,7 @@
 import type { UnitPreferences } from '../config/units.js';
 import { expectedDates } from './acisObserved.js';
 import { calculateDistance } from './distance.js';
-import { amountText, monthDay } from './stationHistoryText.js';
+import { amountText, monthDayOf } from './stationHistoryText.js';
 import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -329,11 +329,11 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
   }
   const warmest = extremeReading(highs, true);
   if (warmest) {
-    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDay(warmest.date)})${over(highs.length)}`);
+    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDayOf(warmest.date, tableDates)})${over(highs.length)}`);
   }
   const coldest = extremeReading(lows, false);
   if (coldest) {
-    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDay(coldest.date)})${over(lows.length)}`);
+    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDayOf(coldest.date, tableDates)})${over(lows.length)}`);
   }
   lines.push(`**Totals:** ${totals.join(' · ')}`, '');
 

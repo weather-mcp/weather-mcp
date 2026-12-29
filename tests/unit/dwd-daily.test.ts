@@ -402,6 +402,9 @@ describe('dwdProduct', () => {
     const north = (km: number): number => 50 + km / 111.195;
     expect(atPlaces([{ lat: north(25), lon: 10, height: 100 }])?.distanceKm).toBeCloseTo(25, 2);
     expect(atPlaces([{ lat: north(25.1), lon: 10, height: 100 }])).toBeUndefined();
+    // One degree of longitude is 71.47 km at 50 degrees north.
+    expect(atPlaces([{ lat: 50, lon: 10.3, height: 100 }])?.distanceKm).toBeCloseTo(21.44, 1);
+    expect(atPlaces([{ lat: 50, lon: 10.4, height: 100 }])).toBeUndefined();
     expect(atPlaces([{ lat: 50, lon: 10, height: 300 }])?.elevationM).toBe(300);
     expect(atPlaces([{ lat: 50, lon: 10, height: 301 }])).toBeUndefined();
     expect(atPlaces([])).toBeUndefined();
@@ -462,6 +465,41 @@ describe('the notes', () => {
       `Until 31 March 2001: High and low cover 21:30 on the day before to 21:30 on the date, ${OLD}. Precipitation covers 07:30 on the date to 07:30 on the next day, in the same time.`,
       `From 1 April 2001: High and low cover 00:00 to 24:00 UTC of the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. ${NOT_LOCAL}`
     ]);
+  });
+
+  /** Tempelhof's recorded file with the lines of one or more days changed. */
+  const changed = (change: (line: string, day: string) => string | undefined): string[] => {
+    const parts = recordedParts('historical-00433');
+    const values = parts.values.split('\n').flatMap((line) => change(line, line.split(';')[1]?.trim() ?? '') ?? []).join('\n');
+    const file = parseDwdDailyFile(dwdZip('00433', { ...parts, values }), '00433', 'historical');
+    return hoursOf({ historical: file }, '2001-03-25', '2001-04-07');
+  };
+  const noRain = (line: string): string => line.split(';').map((cell, column) => (column === 6 ? '-999' : cell)).join(';');
+
+  it.each<[string, (line: string, day: string) => string | undefined]>([
+    ['the row of 1 April is missing', (line, day) => (day === '20010401' ? undefined : line)],
+    ['the rows of 30 and 31 March are missing', (line, day) => (['20010330', '20010331'].includes(day) ? undefined : line)],
+    ['only the precipitation of 1 April is missing', (line, day) => (day === '20010401' ? noRain(line) : line)],
+    ['only the precipitation of 31 March is missing', (line, day) => (day === '20010331' ? noRain(line) : line)]
+  ])('the change keeps its date when %s', (_name, change) => {
+    const whole = changed((line) => line);
+    expect(whole[0]).toMatch(/^Until 31 March 2001: /);
+    expect(whole[1]).toMatch(/^From 1 April 2001: /);
+    expect(changed(change)).toEqual(whole);
+  });
+
+  it('days that the table does not cover stay out of both halves', () => {
+    const days = { ...eachDay('2001-03-30', '2001-04-10', { high: 5, low: 1, rain: 1 }) };
+    delete days['20010401'];
+    delete days['20010402'];
+    const pair = (element: string, cet: string, utc: string): Array<[string, string, string, string]> =>
+      [row(element, cet, '19000101', '20010331'), row(element, utc, '20010402')];
+    const file: MadeFile = {
+      id: '00433', period: 'historical', days, places: [{ lat: 52.4676, lon: 13.402, height: 48 }],
+      hours: [...pair('TXK', CET_DAY, UTC_DAY), ...pair('TNK', CET_DAY, UTC_DAY), ...pair('RSK', CET_RAIN, UTC_RAIN)]
+    };
+    const text = hoursOf({ historical: parseDwdDailyFile(madeZip(file), '00433', 'historical') }, '2001-03-30', '2001-04-10');
+    expect(text.map((line) => line.slice(0, line.indexOf(':')))).toEqual(['Until 31 March 2001', 'From 2 April 2001']);
   });
 
   it('a change on different days gives each product its own pair', () => {

@@ -42,7 +42,7 @@ import {
   type StationHistoryProductName,
   type StationHistoryShown
 } from './stationHistoryTable.js';
-import { longDate, monthDay } from './stationHistoryText.js';
+import { longDate, monthDayOf } from './stationHistoryText.js';
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -634,8 +634,20 @@ function dayHours(day: DwdDay, product: StationHistoryProductName): DwdHours {
 /** Days in a row with the same hours. */
 interface HoursRun {
   hours: Exclude<DwdHours, 'unknown'>;
-  firstDate: string;
-  lastDate: string;
+  first: DwdDay;
+  last: DwdDay;
+}
+
+/**
+ * How far the hours of `edge` go on towards the day `stop`, by the table of its own file. The date of a change comes from
+ * there: with a value missing beside it, the days with values would move it.
+ */
+function hoursReach(edge: DwdDay, stop: number, name: StationHistoryProductName): number {
+  const hours = dayHours(edge, name);
+  const step = Math.sign(stop - edge.day);
+  let day = edge.day;
+  while (day + step !== stop && dayHours({ ...edge, day: day + step }, name) === hours) day += step;
+  return day;
 }
 
 /** One run, or two when the hours changed once. Undefined when a day is unknown, or when they changed more than once. */
@@ -646,10 +658,17 @@ function hoursRuns(product: DwdProduct, name: StationHistoryProductName): HoursR
     const hours = dayHours(day, name);
     if (hours === 'unknown') return undefined;
     const run = runs.at(-1);
-    if (run?.hours === hours) run.lastDate = day.date;
-    else runs.push({ hours, firstDate: day.date, lastDate: day.date });
+    if (run?.hours === hours) run.last = day;
+    else runs.push({ hours, first: day, last: day });
   }
   return runs.length === 1 || runs.length === 2 ? runs : undefined;
+}
+
+/** The last day of the hours before a change, and the first day of those after it. Two files that contradict each other give the days with values. */
+function changeDays([before, after]: HoursRun[], name: StationHistoryProductName): { until: number; from: number } {
+  const until = hoursReach(before.last, after.first.day, name);
+  const from = hoursReach(after.first, before.last.day, name);
+  return until < from ? { until, from } : { until: before.last.day, from: after.first.day };
 }
 
 function hoursNotes(shown: StationHistoryShown, temperature: DwdProduct | undefined, precip: DwdProduct | undefined): string[] {
@@ -664,11 +683,12 @@ function hoursNotes(shown: StationHistoryShown, temperature: DwdProduct | undefi
       ? 'Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day.'
       : `Precipitation covers 07:30 on the date to 07:30 on the next day, ${afterOldTemperature ? 'in the same time' : OLD_CLOCK}.`;
   /** One paragraph for each run. */
-  const paragraphs = (runs: HoursRun[], text: (index: number) => string): string[] =>
-    runs.map((run, index) => {
-      if (runs.length === 1) return text(index);
-      return `${index === 0 ? `Until ${longDate(run.lastDate)}` : `From ${longDate(run.firstDate)}`}: ${text(index)}`;
-    });
+  const paragraphs = (runs: HoursRun[], name: StationHistoryProductName, text: (index: number) => string): string[] => {
+    if (runs.length === 1) return [text(0)];
+    const { until, from } = changeDays(runs, name);
+    return [`Until ${longDate(dayText(until))}: ${text(0)}`, `From ${longDate(dayText(from))}: ${text(1)}`];
+  };
+  const change = (runs: HoursRun[], name: StationHistoryProductName): string => (runs.length === 1 ? '' : JSON.stringify(changeDays(runs, name)));
 
   const temperatureRuns = temperature && hoursRuns(temperature, 'temperature');
   const precipRuns = precip && hoursRuns(precip, 'precip');
@@ -677,18 +697,17 @@ function hoursNotes(shown: StationHistoryShown, temperature: DwdProduct | undefi
     temperatureRuns !== undefined &&
     precipRuns !== undefined &&
     temperatureRuns.length === precipRuns.length &&
-    (temperatureRuns.length === 1 ||
-      (temperatureRuns[0].lastDate === precipRuns[0].lastDate && temperatureRuns[1].firstDate === precipRuns[1].firstDate));
+    change(temperatureRuns, 'temperature') === change(precipRuns, 'precip');
   if (together) {
     known.push(
-      ...paragraphs(temperatureRuns, (index) => {
+      ...paragraphs(temperatureRuns, 'temperature', (index) => {
         const { hours } = temperatureRuns[index];
         return `${temperatureText(hours)} ${precipText(precipRuns[index].hours, hours === 'cet')}`;
       })
     );
   } else {
-    if (temperatureRuns) known.push(...paragraphs(temperatureRuns, (index) => temperatureText(temperatureRuns[index].hours)));
-    if (precipRuns) known.push(...paragraphs(precipRuns, (index) => precipText(precipRuns[index].hours)));
+    if (temperatureRuns) known.push(...paragraphs(temperatureRuns, 'temperature', (index) => temperatureText(temperatureRuns[index].hours)));
+    if (precipRuns) known.push(...paragraphs(precipRuns, 'precip', (index) => precipText(precipRuns[index].hours)));
   }
   if (known.length > 0) known.push(`${known.pop()} These are not local calendar days.`);
 
@@ -702,7 +721,7 @@ function hoursNotes(shown: StationHistoryShown, temperature: DwdProduct | undefi
 }
 
 /** The line on values from the file whose check is not completed. None when every value shown is from the other. */
-function recentNotes(shownDays: readonly DwdDay[]): string[] {
+function recentNotes(shownDays: readonly DwdDay[], tableDates: readonly string[]): string[] {
   const dates = (period: DwdDailyPeriod): string[] =>
     shownDays.filter((day) => day.period === period).map((day) => day.date).sort();
   const firstRecent = dates('recent').at(0);
@@ -711,7 +730,7 @@ function recentNotes(shownDays: readonly DwdDay[]): string[] {
   const opening =
     lastChecked !== undefined && lastChecked >= firstRecent
       ? "Some of these values come from DWD's recent file."
-      : `Values from ${monthDay(firstRecent)} on come from DWD's recent file.`;
+      : `Values from ${monthDayOf(firstRecent, tableDates)} on come from DWD's recent file.`;
   return [`${opening} Its quality check is not completed, so they can still change.`];
 }
 
@@ -727,7 +746,7 @@ export function formatDwdHistory(
     later: recentNotes([
       ...(temperature?.days ?? []).filter((day) => hasValue(day, 'temperature')),
       ...(precip?.days ?? []).filter((day) => hasValue(day, 'precip'))
-    ])
+    ], tableDates)
   });
   return formatStationHistory(
     {

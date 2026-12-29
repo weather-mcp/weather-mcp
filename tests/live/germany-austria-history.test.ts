@@ -61,10 +61,15 @@ const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 /** The 14 days that end three days ago. */
 const lastTwoWeeks = (nowMs: number): [string, string] => [utcDate(nowMs - 16 * DAY_MS), utcDate(nowMs - 3 * DAY_MS)];
 
-function checkPlausible(label: string, values: Array<number | null>, [low, high]: readonly [number, number]): void {
+/** `days` hold the values by date; the last day asked for must have one, so a feed that stopped cannot pass. */
+function checkPlausible(
+  label: string, days: ReadonlyArray<{ date: string }>, values: Array<number | null>, lastDate: string, [low, high]: readonly [number, number]
+): void {
   const present = values.filter((value) => value !== null);
   console.log(`${label}: ${values.join(', ')}`);
   expect(present.length, `${label}: days with a value`).toBeGreaterThanOrEqual(FEWEST_OF_14);
+  const last = days.findIndex(({ date }) => date === lastDate);
+  expect(values[last], `${label}: ${lastDate}`).toEqual(expect.any(Number));
   for (const value of present) {
     expect(value, label).toBeGreaterThanOrEqual(low);
     expect(value, label).toBeLessThanOrEqual(high);
@@ -94,18 +99,21 @@ describe('Live DWD daily station files (opendata.dwd.de)', () => {
   }
 
   it('the recent file reaches three days ago', { retry: 0 }, async (ctx) => {
-    const { temperature, precip } = await nearest(ctx, ...lastTwoWeeks(Date.now()));
-    checkPlausible('Berlin highs', (temperature?.days ?? []).map(({ high }) => high), PLAUSIBLE.high);
-    checkPlausible('Berlin amounts', (precip?.days ?? []).map(({ precipMm }) => precipMm), PLAUSIBLE.precip);
+    const [first, last] = lastTwoWeeks(Date.now());
+    const { temperature, precip } = await nearest(ctx, first, last);
+    const [warm, wet] = [temperature?.days ?? [], precip?.days ?? []];
+    checkPlausible('Berlin highs', warm, warm.map(({ high }) => high), last, PLAUSIBLE.high);
+    checkPlausible('Berlin amounts', wet, wet.map(({ precipMm }) => precipMm), last, PLAUSIBLE.precip);
   });
 
   it('the historical file holds 21 December 2025', { retry: 0 }, async (ctx) => {
     const { files, temperature, precip } = await nearest(ctx, '2025-08-01', '2025-12-31');
     expect(files.historical).toBeDefined();
-    const at = expectedDates('2025-08-01', '2025-12-31').indexOf('2025-12-21');
-    console.log(`DWD live 2025-12-21: ${[temperature?.days[at]?.high, temperature?.days[at]?.low, precip?.days[at]?.precipMm].join(', ')}`);
-    expect(temperature?.days[at]).toMatchObject({ high: 6.8, low: 4.3 });
-    expect(precip?.days[at]).toMatchObject({ precipMm: 0.5 });
+    const onThatDay = ({ date }: { date: string }): boolean => date === '2025-12-21';
+    const [warm, wet] = [temperature?.days.find(onThatDay), precip?.days.find(onThatDay)];
+    console.log(`DWD live 2025-12-21: ${[warm?.high, warm?.low, wet?.precipMm].join(', ')}`);
+    expect(warm).toMatchObject({ high: 6.8, low: 4.3 });
+    expect(wet).toMatchObject({ precipMm: 0.5 });
   });
 });
 
@@ -126,14 +134,16 @@ describe('Live GeoSphere Austria daily station values (dataset.api.hub.geosphere
   }
 
   it('the last two weeks reach three days ago', { retry: 0 }, async (ctx) => {
-    const days = await values(ctx, ...lastTwoWeeks(Date.now()));
-    checkPlausible('Vienna highs', days.map(({ high }) => high), PLAUSIBLE.high);
-    checkPlausible('Vienna amounts', days.map(({ precipMm }) => precipMm), PLAUSIBLE.precip);
+    const [first, last] = lastTwoWeeks(Date.now());
+    const days = await values(ctx, first, last);
+    checkPlausible('Vienna highs', days, days.map(({ high }) => high), last, PLAUSIBLE.high);
+    checkPlausible('Vienna amounts', days, days.map(({ precipMm }) => precipMm), last, PLAUSIBLE.precip);
   });
 
   it('January 2025 holds the values that were read by hand', { retry: 0 }, async (ctx) => {
     const days = await values(ctx, '2025-01-01', '2025-01-10');
-    console.log(`Vienna, 2 January 2025: ${JSON.stringify(days[1])}`);
-    expect(days[1]).toMatchObject({ precipMm: 3.3 });
+    const day = days.find(({ date }) => date === '2025-01-02');
+    console.log(`Vienna, 2 January 2025: ${JSON.stringify(day)}`);
+    expect(day).toMatchObject({ precipMm: 3.3 });
   });
 });
