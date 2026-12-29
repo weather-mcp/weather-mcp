@@ -13456,6 +13456,28 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+---
+
+## G420 — A daily station table can hold today's unfinished day, a false zero, or a stamp that names the wrong day
+
+**Trigger:** reading a daily station file or table of another service for `get_historical_weather`.
+
+**Rule:**
+1. Drop today's unfinished day at receipt, before the cache write, or it is served as a whole day tomorrow.
+2. A validated 0 can come from a blocked gauge. Compare a long run of exact zeros with the other stations (RMI: 7 days or more, while 9 stations had rain on 5 of them).
+3. The clock time in a daily stamp does not say which day it belongs to. Prove it against 10-minute values.
+4. Do not guess a row limit from one file: Klementinum has 91,700 rows, from 1775.
+5. Two formats of one publisher can differ in the end comma and in the seconds of a stamp.
+6. "Two days late" is not "the last two days are missing". Read the file's `Last-Modified` before you write it in a text.
+
+**Why:** Buzenol (Belgium) had validated zeros for weeks with rain all around. CHMI's file of the month had yesterday's values at 00:34Z, and the design had said two days.
+
+**Verify:** `npx vitest run tests/unit/rmi-daily.test.ts tests/unit/chmi-daily.test.ts`.
+
+**Evidence:** 2026-12-29, station-history-next.
+
+**Status:** active. Related: [G418]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
