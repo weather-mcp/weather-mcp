@@ -83,7 +83,7 @@ describe('the whole answer of 29 December, 14:45', () => {
       '- ⚠️ **THUNDERSTORMS WARNING**. Issued: 2026-12-29 12:10 (+08:00). Valid to: 2026-12-29 16:00 (+08:00).',
       '- ⚠️ **CONTINUOUS RAIN WARNING (ALERT)** (Continuous Rain Warning). Issued: 2026-12-28 16:00 (+08:00). Valid to: 2026-12-29 23:59 (+08:00).',
       '- ⚠️ **THIRD CATEGORY WARNING ON STRONG WINDS AND ROUGH SEAS** (Strong Winds and Rough Seas Warning). Issued: 2026-12-29 13:55 (+08:00). Valid to: 2026-12-30 23:59 (+08:00).', '',
-      '*The areas are in the text of each warning. Use detail="standard" to read it.*', '',
+      '*The areas, and any further warnings in the same bulletin, are in the text of each warning. Use detail="standard" to read it.*', '',
       ...TAIL
     ]);
   });
@@ -102,11 +102,10 @@ describe.each(DETAILS)('never a ✅ at %s', detail => {
   it.each<[string, unknown, string]>([
     ['only "No Advisory"', [noAdvisory()], '2026-12-29T11:00:00'],
     ['all bulletins over', [malaysiaRow(), noAdvisory()], '2026-12-29T21:30:00'],
-    ['only a termination', [malaysiaRow({ heading_en: 'Termination of X', text_en: 'Now terminated.' }), noAdvisory()], NOW]
+    ['only a termination', [malaysiaRow({ heading_en: 'Termination of X', text_en: 'The warning is now terminated.' }), noAdvisory()], NOW]
   ])('and no warning in force: %s', async (_name, rows, time) => {
     const { text, part } = await ask(rows, time, detail);
-    expect(text).toContain(`${NONE}\n\n*This server could not compare this list with MET Malaysia's own site (https://www.met.gov.my)`);
-    expect(text).toContain('Earthquake, tsunami and river flood warnings are not in it.');
+    expect(text).toContain(`${NONE}\n\n*The list can be incomplete, so a warning can be missing here. Check MET Malaysia's own site: https://www.met.gov.my. Earthquake, tsunami and river flood warnings are not in the list.*\n\n`);
     expect(text).not.toMatch(/✅|⚠️/);
     expect(part).toMatchObject({ whole: true, missing: 0, shown: [], contents: [] });
   });
@@ -144,7 +143,7 @@ describe('the lines beside the warnings, at every detail level', () => {
     const october = await textAt(OLD_LISTS['12 October'], '2026-10-13T01:42:00', detail);
     expect(october).toContain('⚠️ **1 warning in force in Malaysia**');
     expect(october).toContain(
-      "\n\n**Still in MET Malaysia's list, but over by its own time:** THUNDERSTORMS WARNING, issued 2026-09-09 21:00 (+08:00), valid to 2026-09-10 00:00 (+08:00), read as the end of that day\n\n"
+      "\n\n**Still in MET Malaysia's list, but over by its own time:** THUNDERSTORMS WARNING, issued 2026-09-09 21:00 (+08:00), valid to 2026-09-10 00:00 (+08:00), read as the end of that day: Thunderstorms are expected over Kedah (Langkawi) until 9:00 PM.\n\n"
     );
     expect(october).toContain('\n\n**Tropical cyclone status** (issued 2026-10-12 17:30 (+08:00)): No Tropical Cyclone system');
   });
@@ -152,11 +151,37 @@ describe('the lines beside the warnings, at every detail level', () => {
   it('a status or a termination that says more says it all', async () => {
     const rows = [
       noAdvisory(undefined, { text_en: null, instruction_en: 'Watch the news.' }),
-      malaysiaRow({ heading_en: 'Termination of X', text_en: 'Now terminated.\n# Kedah: rivers stay high.', instruction_en: 'Take care.' })
+      malaysiaRow({ heading_en: 'Termination of X', text_en: 'The warning is\nnow terminated.', instruction_en: 'The warning is terminated.' })
     ];
     const text = await textAt(rows, NOW, 'summary');
     expect(text).toContain('Tiada sistem Siklon Tropika dicerap di dalam kawasan pemantauan MMD (Malay) Watch the news.');
-    expect(text).toContain('Now terminated. # Kedah: rivers stay high. Take care.');
+    expect(text).toContain('): The warning is now terminated. The warning is terminated.');
+  });
+
+  it.each(DETAILS)('a termination for one area alone is a warning in the count, the heading and the note: %s', async detail => {
+    const text_en = 'The warning for Perlis is terminated. The warning for Kedah remains in force.';
+    const { text, part } = await ask([malaysiaRow({ heading_en: 'Termination of Thunderstorms Warning', text_en }), noAdvisory()], NOW, detail);
+    expect(text).toContain('⚠️ **1 warning in force in Malaysia**');
+    expect(text).toContain('**Termination of Thunderstorms Warning**');
+    expect(text).not.toMatch(/Ended by|No warning in force/);
+    expect(part.shown).toHaveLength(1);
+    expect(part.contents?.[0].text).toContain('Kedah remains');
+  });
+
+  it.each(DETAILS)('an end that the text contradicts is named, and the warning stays: %s', async detail => {
+    const rows = [malaysiaRow({ text_en: 'Rain until 11:00 PM; Tuesday, 29 December 2026.' }), noAdvisory()];
+    const conflict = '2026-12-29 21:00 (+08:00), but its text says "until 11:00 PM; Tuesday, 29 December 2026"';
+    const { text, part } = await ask(rows, '2026-12-29T22:00:00', detail);
+    expect(text).toContain('⚠️ **1 warning in force in Malaysia**');
+    expect(text).toContain(conflict);
+    expect(part.contents?.[0].endsMs).toBe(inMalaysia('2026-12-29T23:00:00'));
+    expect(await textAt(rows, '2026-12-29T23:00:00', detail)).toContain(`valid to ${conflict}: Rain until 11:00 PM; Tuesday, 29 December 2026.\n`);
+  });
+
+  it('a warning with no text says so at summary, and the note is not whole', async () => {
+    const { text, part } = await ask([malaysiaRow({ text_en: null, text_bm: null }), noAdvisory('2026-12-29T16:30:00')], NOW, 'summary');
+    expect(text).toContain('Valid to: 2026-12-29 21:00 (+08:00). MET Malaysia gives no text that can be read.\n');
+    expect(part).toMatchObject({ whole: false, missing: 0 });
   });
 
   it.each(DETAILS)('the doubts: %s', async detail => {

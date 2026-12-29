@@ -33,7 +33,7 @@ export const inMalaysia = (time: string): number => Date.parse(`${time}+08:00`);
 
 export type RowFields = Partial<Omit<MalaysiaRow, 'warning_issue'>> & { issued?: unknown; title_en?: unknown; title_bm?: unknown };
 
-/** A thunderstorm warning of 29 December, 16:00 to 21:00, with `fields` in place of its own. */
+/** A thunderstorm warning of 29 December, 16:00 to 21:00, with no date in its text, and with `fields` in place of its own. */
 export function malaysiaRow({ issued = '2026-12-29T16:00:00', title_en = 'Thunderstorms Warning', title_bm = 'Amaran Ribut Petir', ...rest }: RowFields = {}): MalaysiaRow {
   return {
     warning_issue: { issued, title_en, title_bm },
@@ -41,7 +41,7 @@ export function malaysiaRow({ issued = '2026-12-29T16:00:00', title_en = 'Thunde
     valid_to: '2026-12-29T21:00:00',
     heading_en: 'THUNDERSTORMS WARNING',
     heading_bm: 'AMARAN RIBUT PETIR',
-    text_en: 'Thunderstorms are expected over Kedah (Langkawi) until 9:00 PM; Tuesday, 29 December 2026.',
+    text_en: 'Thunderstorms are expected over Kedah (Langkawi) until 9:00 PM.',
     text_bm: 'Ribut petir dijangka di Kedah (Langkawi) sehingga 9:00 Malam; Selasa, 29 Disember 2026.',
     instruction_en: null,
     instruction_bm: null,

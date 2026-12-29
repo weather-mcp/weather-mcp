@@ -84,8 +84,8 @@ function headline({ warnings, doubts }: MalaysiaWarningsNow): string {
   if (warnings.length === 0) {
     return (
       `ℹ️ **No warning in force was found in MET Malaysia's list. This is not an all-clear.**\n\n` +
-      `*This server could not compare this list with MET Malaysia's own site (${MALAYSIA_WARNINGS_LINK}), and the list has held ` +
-      `an old warning before, so a warning can be missing here. Earthquake, tsunami and river flood warnings are not in it.*\n\n`
+      `*The list can be incomplete, so a warning can be missing here. Check MET Malaysia's own site: ${MALAYSIA_WARNINGS_LINK}. ` +
+      `Earthquake, tsunami and river flood warnings are not in the list.*\n\n`
     );
   }
   // With a part of the list unread, no start is worked out, so a warning can also be one that is announced
@@ -124,7 +124,7 @@ function warningBlocks(warnings: readonly MalaysiaWarning[], detail: Detail): st
   if (detail === 'summary') {
     return (
       warnings.map(warningLine).join('') +
-      `\n*The areas are in the text of each warning. Use detail="standard" to read it.*\n\n`
+      `\n*The areas, and any further warnings in the same bulletin, are in the text of each warning. Use detail="standard" to read it.*\n\n`
     );
   }
   const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
@@ -160,9 +160,9 @@ function issuedText({ issued }: MalaysiaBulletin): string {
   return formatPublishedTime(malaysiaTime(issued)?.iso) ?? 'issue time not readable';
 }
 
-function endTimeText({ iso, readAs }: MalaysiaEndTime): string {
+function endTimeText({ iso, readAs, textSays }: MalaysiaEndTime): string {
   const how = readAs === undefined ? '' : readAs === 'end of day' ? ', read as the end of that day' : ', read as 24 hours later';
-  return `${formatPublishedTime(iso)}${how}`;
+  return `${formatPublishedTime(iso)}${how}${textSays ? `, but its text says "${textSays}"` : ''}`;
 }
 
 function endText(end: MalaysiaEnd): string {
@@ -180,11 +180,14 @@ function endText(end: MalaysiaEnd): string {
   }
 }
 
+const hasReadableText = ({ textEn, textBm }: MalaysiaBulletin): boolean => withStandIn(textEn, textBm) !== undefined;
+
 function warningLine({ bulletin, end, starts }: MalaysiaWarning): string {
   const title = otherTitle(bulletin);
   return (
     `- ⚠️ **${nameOf(bulletin)}**${title ? ` (${title})` : ''}. Issued: ${issuedText(bulletin)}.` +
-    `${starts ? ` Starts: ${formatPublishedTime(starts.iso)}.` : ''} Valid to: ${endText(end)}.\n`
+    `${starts ? ` Starts: ${formatPublishedTime(starts.iso)}.` : ''} Valid to: ${endText(end)}.` +
+    `${hasReadableText(bulletin) ? '' : ' MET Malaysia gives no text that can be read.'}\n`
   );
 }
 
@@ -236,7 +239,7 @@ function otherLines({ terminations, over, status }: MalaysiaWarningsNow): string
     ...over.map(({ bulletin, end }) => {
       const title = otherTitle(bulletin);
       return `**Still in MET Malaysia's list, but over by its own time:** ${nameOf(bulletin)}${title ? ` (${title})` : ''}, ` +
-        `issued ${issuedText(bulletin)}, valid to ${endTimeText(end)}`;
+        `issued ${issuedText(bulletin)}, valid to ${endTimeText(end)}: ${wordsOf(bulletin)}`;
     }),
     ...status.map(bulletin => `**Tropical cyclone status** (issued ${issuedText(bulletin)}): ${wordsOf(bulletin)}`)
   ].map(line => `${line}\n\n`).join('');

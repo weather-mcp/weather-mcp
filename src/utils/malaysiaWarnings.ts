@@ -12,8 +12,9 @@
  * - **A cyclone row was always there**, "No Advisory" when there is none. So a list without one is in doubt, and an
  *   empty list is a fault and not a quiet day.
  *
- * In doubt a warning stays. An end hides a warning only when every period of it has a usable one and the list was read
- * whole. Nothing that depends on the clock is in the list (G7); `malaysiaWarningsAt` works it out for each call.
+ * In doubt a warning stays. An end hides a warning only when every period of it has a usable one, the list was read
+ * whole, and the text gives no later "until". The text can only keep a warning longer, never end it.
+ * Nothing that depends on the clock is in the list (G7); `malaysiaWarningsAt` works it out for each call.
  */
 
 import type { MetMalaysiaWarningIssue, MetMalaysiaWarningRow } from '../types/metMalaysiaWarning.js';
@@ -76,6 +77,8 @@ export interface MalaysiaTime {
 export interface MalaysiaEndTime extends MalaysiaTime {
   /** `iso` is a midnight, and `ms` is later: the end of that day, or 24 hours on when it is no midnight in Malaysia. */
   readAs?: 'end of day' | '24 hours later';
+  /** The text gives a later end, in these words, and `ms` is that one. */
+  textSays?: string;
 }
 
 export type MalaysiaEnd =
@@ -109,6 +112,8 @@ export interface MalaysiaDoubts {
   unreadable: number;
   trimmed: boolean;
   noCycloneRow: boolean;
+  /** Bulletins with no issue time or no text that can be read. The answer says so at each one. */
+  damaged: number;
   /** The age of the newest issue time when it is over the limit; `'unknown'` when no issue time can be used. */
   age?: number | 'unknown';
 }
@@ -191,10 +196,31 @@ export function malaysiaTime(value: unknown): MalaysiaTime | undefined {
   return ms === undefined ? undefined : { ms, iso };
 }
 
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/** The latest "until 9:00 PM; Tuesday, 29 December 2026" of an English text; a day with no hour is its end. Other forms are not read. */
+function endInText(text: unknown): { ms: number; words: string } | undefined {
+  let latest: { ms: number; words: string } | undefined;
+  const form = /\buntil (?:(\d{1,2})(?:[:.](\d{2}))? ?([AP])M[;,]? )?(?:on )?(?:[a-z]+day,? )?(\d{1,2}) ([a-z]+) (\d{4})\b/gi;
+  for (const [words, hour, minute = '00', half = '', day, month, year] of (singleLineText(text) ?? '').matchAll(form)) {
+    const at = [year, String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, '0'), day.padStart(2, '0')].join('-');
+    const hours = hour === undefined ? 24 : (Number(hour) % 12) + (half.toUpperCase() === 'P' ? 12 : 0);
+    const time = malaysiaTime(`${at}T${String(hours).padStart(2, '0')}:${minute}:00`);
+    if (time !== undefined && (latest === undefined || time.ms > latest.ms)) {
+      latest = { ms: time.ms, words };
+    }
+  }
+  return latest;
+}
+
 function endTime(value: unknown): MalaysiaEndTime | undefined {
   const time = malaysiaTime(value);
   if (time === undefined) {
     return undefined;
+  }
+  // The last second of an hour is in it: `T23:59:59` is a whole day
+  if (/T\d{2}:59:59/.test(time.iso)) {
+    return { ...time, ms: time.ms + 1000 };
   }
   const isWrittenMidnight = /T00:00(?::00(?:\.0+)?)?(?:Z|[+-])/.test(time.iso);
   // `T24:00` is the end of its day already
@@ -231,17 +257,28 @@ function endOf(bulletin: MalaysiaBulletin, isWholeList: boolean): MalaysiaEnd {
   if (issued !== undefined && last.ms <= issued.ms) {
     return { state: 'unusable' };
   }
-  return { state: isWholeList ? 'certain' : 'uncertain', ...last };
+  const inText = endInText(bulletin.textEn);
+  return {
+    state: isWholeList ? 'certain' : 'uncertain',
+    ...last,
+    ...(inText !== undefined && inText.ms > last.ms && { ms: inText.ms, textSays: inText.words })
+  };
 }
 
-/** The next start, when no period that is not over has begun. A period with no readable start may have begun. */
-function nextStart(bulletin: MalaysiaBulletin, end: MalaysiaEnd, nowMs: number): MalaysiaTime | undefined {
-  if (end.state === 'uncertain') {
+/**
+ * The next start, when no period that is not over has begun. A period with no readable start may have begun. Each period is
+ * judged by its own end, so a broken one does not open another again; only when the ends as a whole contradict the issue
+ * time is none of them believed.
+ */
+function nextStart(bulletin: MalaysiaBulletin, end: MalaysiaEnd, isWholeList: boolean, nowMs: number): MalaysiaTime | undefined {
+  if (!isWholeList) {
     return undefined;
   }
-  const left = bulletin.periods.filter(period => {
-    const own = periodEnd(period);
-    return end.state === 'unusable' || typeof own !== 'object' || own.ms > nowMs;
+  const ends = bulletin.periods.map(periodEnd);
+  const areAllDoubted = end.state === 'unusable' && !ends.includes('unusable');
+  const left = bulletin.periods.filter((_, at) => {
+    const own = ends[at];
+    return areAllDoubted || typeof own !== 'object' || own.ms > nowMs;
   });
   const starts = left.map(({ from }) => malaysiaTime(from));
   let next: MalaysiaTime | undefined;
@@ -260,10 +297,23 @@ function isCycloneStatus({ titleEn, headingEn, periods }: MalaysiaBulletin): boo
     periods.every(({ from, to }) => from === null && to === null);
 }
 
-/** Heading and text both say so, and the text gives no "until" and no "not": anything else stays a warning. */
-function isTermination({ headingEn, textEn }: MalaysiaBulletin): boolean {
-  const text = singleLineText(textEn) ?? '';
-  return /^termination of\b/i.test(singleLineText(headingEn) ?? '') && /\bterminated\b/i.test(text) && !/\b(?:until|not)\b/i.test(text);
+/** Names with a capital each, as in "Perlis & Kedah". One word of prose, such as "remains", ends the match. */
+const NAME = String.raw`\(?(?:(?:[A-Z]\.)+ )?[A-Z][a-z]+\)?`;
+const NAMES = String.raw`${NAME}(?:(?:,| &| and| •)? ${NAME})*`;
+const TERMINATED = new RegExp(String.raw`^(?:The w|W)arning(?: on ${NAMES})?(?: for ${NAMES})? is (?:now )?terminated\.?$`);
+const LIMITED = /\b(?:except|excluding|but|not|only|part|partial|until)\b/i;
+
+/** One plain sentence that is the whole text: "Warning on Thunderstorms for Perlis & Kedah is now terminated." */
+function saysTerminated(value: unknown): boolean {
+  const text = singleLineText(value) ?? '';
+  return (TERMINATED.test(text) || /^(?:the )?warning is (?:now )?terminated\.?$/i.test(text)) && !LIMITED.test(text);
+}
+
+/** Heading, text and any instruction say so and nothing more. Anything else can keep a warning for another area, and stays one. */
+function isTermination({ headingEn, textEn, instructionEn, instructionBm }: MalaysiaBulletin): boolean {
+  const heading = singleLineText(headingEn) ?? '';
+  return /^termination of [a-z& ]+$/i.test(heading) && !LIMITED.test(heading) && saysTerminated(textEn) &&
+    (isBlank(instructionEn) ? isBlank(instructionBm) : saysTerminated(instructionEn));
 }
 
 const matches = (value: unknown, pattern: RegExp): boolean => pattern.test(singleLineText(value) ?? '');
@@ -300,7 +350,7 @@ export function malaysiaWarningsAt(list: MalaysiaWarningList, nowMs: number): Ma
       if (end.state === 'certain' && end.ms <= nowMs) {
         now.over.push({ bulletin, end });
       } else {
-        const starts = nextStart(bulletin, end, nowMs);
+        const starts = nextStart(bulletin, end, isWholeList, nowMs);
         now.warnings.push({ bulletin, end, ...(starts && { starts }) });
       }
     }
@@ -318,12 +368,13 @@ function doubtsOf({ bulletins, unreadable, trimmed }: MalaysiaWarningList, nowMs
     unreadable,
     trimmed,
     noCycloneRow: !bulletins.some(isCycloneRow),
+    damaged: bulletins.filter(({ issued, textEn, textBm }) => malaysiaTime(issued) === undefined || (isBlank(textEn) && isBlank(textBm))).length,
     ...(!Number.isFinite(newest) ? { age: 'unknown' as const } : ageMs > MALAYSIA_WARNINGS_OLD_MS ? { age: ageMs } : {})
   };
 }
 
-export function hasMalaysiaDoubt({ unreadable, trimmed, noCycloneRow, age }: MalaysiaDoubts): boolean {
-  return unreadable > 0 || trimmed || noCycloneRow || age !== undefined;
+export function hasMalaysiaDoubt({ unreadable, trimmed, noCycloneRow, damaged, age }: MalaysiaDoubts): boolean {
+  return unreadable > 0 || trimmed || noCycloneRow || damaged > 0 || age !== undefined;
 }
 
 /**

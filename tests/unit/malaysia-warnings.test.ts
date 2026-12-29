@@ -25,6 +25,7 @@ import {
   type RecordedMalaysia,
   type RowFields
 } from '../helpers/malaysiaWarningsFixture.js';
+import { endsInText } from '../helpers/malaysiaTextEnds.js';
 
 const MINUTE = 60_000;
 const at = (rows: unknown, time: string): MalaysiaWarningsNow => malaysiaWarningsAt(readList(rows), inMalaysia(time));
@@ -63,7 +64,9 @@ describe('an end at midnight', () => {
   });
 
   it.each([
-    ['2026-12-29T23:59:59', '2026-12-29T23:59:59'],
+    ['2026-12-29T23:59:59', '2026-12-30T00:00:00'],
+    ['2026-12-29T15:59:59Z', '2026-12-30T00:00:00'],
+    ['2026-12-29T23:59:58', '2026-12-29T23:59:58'],
     ['2026-12-30T01:00:00', '2026-12-30T01:00:00'],
     ['2026-12-30T00:00:01', '2026-12-30T00:00:01'],
     ['2026-12-30T24:00:00', '2026-12-31T00:00:00'],
@@ -209,14 +212,83 @@ describe('a termination', () => {
     expect(now.terminations[0].textEn).toBe('Warning on Thunderstorms for Perlis & Kedah is now terminated.');
   });
 
+  const only = (fields: RowFields): number[] => counts(at([malaysiaRow({ heading_en: 'Termination of Thunderstorms Warning', ...fields }), noAdvisory()], '2026-12-29T17:00:00'));
+
   it.each([
-    ['Termination of Thunderstorms Warning', 'Thunderstorms are expected over Kedah.', 1],
-    ['THUNDERSTORMS WARNING', 'The warning is now terminated.', 1],
-    ['Termination of Thunderstorms Warning', 'The warning for Perlis is not terminated.', 1],
-    ['Termination of Thunderstorms Warning', 'Perlis is terminated. Kedah: thunderstorms until 9:00 PM.', 1],
-    ['TERMINATION OF THUNDERSTORMS WARNING', 'THE WARNING IS NOW TERMINATED.', 0]
-  ])('needs both signs: "%s", "%s"', (heading_en, text_en, warnings) => {
-    expect(at([malaysiaRow({ heading_en, text_en }), noAdvisory()], '2026-12-29T17:00:00').warnings).toHaveLength(warnings);
+    'THE WARNING IS NOW TERMINATED.',
+    'The warning is terminated',
+    'Warning on Thunderstorms for Perlis & Kedah is now terminated.',
+    'The warning on Continuous Rain for W.P. Kuala Lumpur, Pahang (Pekan and Rompin) is now terminated.',
+    'Warning for Perlis • Kedah is now terminated.'
+  ])('is one plain sentence: "%s"', text_en => {
+    expect(only({ text_en })).toEqual([0, 0, 1, 1]);
+    expect(only({ text_en, instruction_en: 'The warning is now terminated.' })).toEqual([0, 0, 1, 1]);
+  });
+
+  it.each([
+    'Thunderstorms are expected over Kedah.',
+    'The warning for Perlis is not terminated.',
+    'Perlis is terminated. Kedah: thunderstorms until 9:00 PM.',
+    'Warning on Thunderstorms for Perlis is now terminated. Warning on Thunderstorms for Kedah remains in force.',
+    'The warning for Perlis is terminated. The warning for Kedah remains in force.',
+    'The warning for Kedah remains in force and that for Perlis is terminated.',
+    'The warning for Perlis is terminated. The warning for Kedah is extended to 9:00 PM.',
+    'Warning for Perlis & Kedah terminated. A new warning is issued for Penang till 9:00 PM.',
+    'The warning will be terminated at 9:00 PM.',
+    'The warning is now terminated at 9:00 PM.',
+    'The warning is now terminated\nfor Perlis.',
+    'The warning for Perlis but Kedah is now terminated.',
+    'Warning for Perlis Except Kedah is now terminated.',
+    'WARNING FOR PERLIS BUT NOT KEDAH IS NOW TERMINATED.',
+    'Warning in force until terminated.'
+  ])('that says anything else stays a warning: "%s"', text_en => {
+    expect(only({ text_en })).toEqual([1, 0, 0, 1]);
+  });
+
+  it.each<[string, RowFields]>([
+    ['the heading of another bulletin', { heading_en: 'THUNDERSTORMS WARNING' }],
+    ['a heading that limits it', { heading_en: 'Termination of Thunderstorms Warning except Kedah' }],
+    ['a heading that says more', { heading_en: 'Termination of Thunderstorms Warning; Kedah continues' }],
+    ['an instruction that says more', { instruction_en: 'Kedah: take care.' }],
+    ['a Malay instruction alone', { instruction_bm: 'Kedah: berjaga-jaga.' }],
+    ['no English text', { text_en: null }]
+  ])('with %s stays a warning', (_name, fields) => {
+    const text_en = 'The warning is now terminated.';
+    expect(only({ text_en })).toEqual([0, 0, 1, 1]);
+    expect(only({ text_en, ...fields })).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe('an end that the text gives later', () => {
+  const says = (until: string, fields: RowFields = {}): MalaysiaRow[] =>
+    [malaysiaRow({ text_en: `Storms over Kedah until 6:00 PM; Tuesday, 29 December 2026. Rain until ${until}.`, ...fields }), noAdvisory()];
+
+  it.each([
+    ['11:00 PM; Tuesday, 29 December 2026', '2026-12-29T23:00:00'],
+    ['Wednesday, 30 December 2026', '2026-12-31T00:00:00'],
+    ['12:30 AM; Wednesday, 30 December 2026', '2026-12-30T00:30:00'],
+    ['12:30 PM; 30 December 2026', '2026-12-30T12:30:00'],
+    ['10 pm on Tuesday 29 december 2026', '2026-12-29T22:00:00']
+  ])('keeps the warning: until %s', (until, end) => {
+    const endMs = inMalaysia(end);
+    const list = readList(says(until));
+    const kept = malaysiaWarningsAt(list, endMs - 1);
+    expect(kept).toMatchObject({ warnings: [{ end: { state: 'certain', iso: '2026-12-29T21:00:00+08:00', ms: endMs, textSays: `until ${until}` } }], over: [] });
+    expect(malaysiaWarningsAt(list, endMs)).toMatchObject({ warnings: [], over: [{}] });
+  });
+
+  it.each(['8:00 PM; Tuesday, 29 December 2026', '9:00 PM; Tuesday, 29 December 2026', 'Thursday, 31 November 2026', '30 Foo 2026', 'further notice'])(
+    'changes nothing when it is not later, or no date: until %s', until => {
+      const { end } = at(says(until), '2026-12-29T20:00:00').warnings[0];
+      expect(end).toEqual({ state: 'certain', iso: '2026-12-29T21:00:00+08:00', ms: inMalaysia('2026-12-29T21:00:00') });
+      expect(at(says(until), '2026-12-29T21:00:00').over).toHaveLength(1);
+    }
+  );
+
+  it('makes no end certain that was none', () => {
+    for (const valid_to of [null, 'x']) {
+      expect(at(says('Wednesday, 30 December 2026', { valid_to }), '2027-01-05T00:00:00').warnings).toHaveLength(1);
+    }
   });
 });
 
@@ -253,7 +325,7 @@ describe('doubts', () => {
     };
     for (const [name, time] of Object.entries(moments)) {
       const { doubts } = at(recordedMalaysia(name as RecordedMalaysia), time);
-      expect(doubts).toEqual({ unreadable: 0, trimmed: false, noCycloneRow: false });
+      expect(doubts).toEqual({ unreadable: 0, trimmed: false, noCycloneRow: false, damaged: 0 });
       expect(hasMalaysiaDoubt(doubts)).toBe(false);
     }
   });
@@ -299,6 +371,43 @@ describe('doubts', () => {
   });
 });
 
+describe('a damaged bulletin', () => {
+  it.each<[string, RowFields, number]>([
+    ['no issue time', { issued: null }, 1],
+    ['an issue time that cannot be read', { issued: 'x' }, 1],
+    ['no text', { text_en: null, text_bm: ' ' }, 1],
+    ['no text and no issue time', { text_en: null, text_bm: null, issued: 'x' }, 1],
+    ['a Malay text alone', { text_en: null }, 0]
+  ])('is a doubt beside a fresh cyclone row: %s', (_name, fields, damaged) => {
+    const rows = [malaysiaRow(fields), noAdvisory('2026-12-29T16:30:00')];
+    const { doubts } = at(rows, '2026-12-29T17:00:00');
+    expect(doubts).toEqual({ unreadable: 0, trimmed: false, noCycloneRow: false, damaged });
+    expect(hasMalaysiaDoubt(doubts)).toBe(damaged > 0);
+    expect(malaysiaWarningsHoldMs(readList(rows), inMalaysia('2026-12-29T17:00:00'), 5 * MINUTE, MINUTE)).toBe(damaged > 0 ? MINUTE : 5 * MINUTE);
+  });
+});
+
+describe('a gap with a broken end after it', () => {
+  const [later, first, , status] = recordedMalaysia('2026-12-14T09:42Z');
+  it.each(['x', '2026-12-14T00:00:00', null])('still has its next start, in both orders: %s', valid_to => {
+    for (const rows of [[{ ...later, valid_to }, first, status], [status, first, { ...later, valid_to }]]) {
+      const starts = { iso: '2026-12-15T00:00:00+08:00' };
+      expect(at(rows, '2026-12-14T20:00:00')).toMatchObject({ warnings: [{ end: { state: valid_to === null ? 'none' : 'unusable' }, starts }], over: [] });
+      expect(at(rows, '2026-12-14T17:59:59').warnings[0]).not.toHaveProperty('starts');
+      expect(at(rows, '2026-12-15T00:00:00').warnings[0]).not.toHaveProperty('starts');
+      // A row that is missing can be a period that runs now
+      expect(at([...rows, null], '2026-12-14T20:00:00').warnings[0]).not.toHaveProperty('starts');
+    }
+  });
+
+  it('has none when its ends as a whole contradict the issue time', () => {
+    const rows = withPeriods(['2026-12-28T10:00:00', '2026-12-28T12:00:00'], ['2026-12-28T13:00:00', '2026-12-28T14:00:00']);
+    const { warnings: [warning] } = at(rows, '2026-12-28T12:30:00');
+    expect(warning.end).toEqual({ state: 'unusable' });
+    expect(warning).not.toHaveProperty('starts');
+  });
+});
+
 describe('the time a list is held', () => {
   const hold = (rows: unknown, time: string): number => malaysiaWarningsHoldMs(readList(rows), inMalaysia(time), 5 * MINUTE, MINUTE);
   it.each<[string, unknown, string, number]>([
@@ -339,22 +448,36 @@ describe('the zone of this computer', () => {
   });
 });
 
-/** `until 6:00 PM; Tuesday, 29 December 2026`, or a day alone, which is its end. */
-function endsInText(text: string): number[] {
-  return [...text.matchAll(/until (?:(\d+):(\d+) (AM|PM); )?\w+, (\d+) (\w+) (\d{4})/g)].map(([, hour, minute, half, day, month, year]) => {
-    const midnight = Date.parse(`${day} ${month} ${year} 00:00:00 GMT+0800`);
-    return hour ? midnight + ((Number(hour) % 12) + (half === 'PM' ? 12 : 0)) * 60 * MINUTE + Number(minute) * MINUTE : midnight + 24 * 60 * MINUTE - 1000;
+describe('the comparison with the text', () => {
+  const text = 'Rain until Tuesday, 29 December 2026.';
+  it('takes a day with no hour to its last second, and an hour as it is', () => {
+    expect(endsInText(text)).toEqual({ latestMs: inMalaysia('2026-12-29T23:59:59'), unread: [] });
+    expect(endsInText(`${text} Wind until 6:00 PM; Wednesday, 30 December 2026.`).latestMs).toBe(inMalaysia('2026-12-30T18:00:00'));
+    expect(endsInText('Rain until 9:00 PM.')).toEqual({ latestMs: undefined, unread: ['until 9:00 PM.'] });
   });
-}
+
+  it('refuses an end at noon, and takes the last second', () => {
+    const published = (valid_to: string): number => malaysiaTime(valid_to)!.ms;
+    expect(published('2026-12-29T12:00:00')).toBeLessThan(endsInText(text).latestMs!);
+    expect(published('2026-12-29T23:59:59')).toBeGreaterThanOrEqual(endsInText(text).latestMs!);
+    // Our own reader says the same: the first is a conflict, the second none
+    const endFor = (valid_to: string): object => at([malaysiaRow({ issued: '2026-12-29T10:00:00', valid_from: null, text_en: text, valid_to }), noAdvisory()], '2026-12-29T10:30:00').warnings[0].end;
+    expect(endFor('2026-12-29T12:00:00')).toHaveProperty('textSays');
+    expect(endFor('2026-12-29T23:59:59')).not.toHaveProperty('textSays');
+  });
+});
 
 it('no certain end is before the one that the text gives, in the recorded lists', () => {
   let compared = 0;
   for (const name of ['2026-12-29T06:45Z', '2026-12-29T08:40Z', '2026-12-14T09:42Z', '2025-07-19'] as const) {
     for (const { bulletin, end } of malaysiaWarningsAt(readList(recordedMalaysia(name)), 0).warnings) {
-      const inText = endsInText(String(bulletin.textEn));
-      if (inText.length === 0 || end.state !== 'certain') continue;
+      const { latestMs, unread } = endsInText(String(bulletin.textEn));
+      expect(unread).toEqual([]);
+      if (latestMs === undefined || end.state !== 'certain') continue;
       compared++;
-      expect(end.ms).toBeGreaterThanOrEqual(Math.max(...inText));
+      // With no help from the text: a conflict would have set the end from it
+      expect(end).not.toHaveProperty('textSays');
+      expect(end.ms).toBeGreaterThanOrEqual(latestMs);
     }
   }
   expect(compared).toBe(11);
