@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium and Czechia, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia and Finland, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
@@ -210,7 +210,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium and CHMI in Czechia, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia and FMI in Finland, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -273,6 +273,20 @@ The days are not local calendar days: the high and low cover the 24 hours to 20:
 **CHMI's values come one to two days late,** so yesterday normally reads `no value`, and for some hours the day before can too.
 
 **The server reads at most eight files for a section.** This year's values are in one file for each month, so a range with more than eight months of this year has no section, and neither has one that begins in an earlier year and goes on for more than five months of this one. In January and February, last year is in the month files too, until CHMI renews its files of past years. A month whose file CHMI has already replaced by then reads `no value`, or the range has no section.
+
+It is left out silently in the same cases as the German one.
+
+### Measured values in Finland
+
+The measured Finnish values on historical weather come from **stations of the Finnish Meteorological Institute (FMI), not the requested point**, with the same limits of 25 km and 200 m. Åland is included. The high and low come from one station, and precipitation from its own nearest one that also measures temperature. Some places, such as Ivalo, have no such station, so the section has no precipitation there.
+
+**Values go back to 1940 in few places.** For that year only Helsinki and Sodankylä have a station with temperatures. In the early 1960s most of the larger towns have one. Only stations that still work are used, so Jyväskylä and Lahti, for example, have a section for recent years only.
+
+The days are not local calendar days: the high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24 hours from 06:00 UTC. So yesterday's precipitation arrives after 06:00 UTC, and until then it reads `no value`.
+
+`trace` means less than 0.1 mm. FMI explains this mark, and the one for a day with no precipitation, on its present data. They were compared with a second file for July 1958 to June 1959 and for ten days of June 1995. The section says so when it shows such a day from before 1 July 1958.
+
+**A dry day needs a temperature beside it.** FMI's stations that measure only rain have the mark for "no precipitation" on some wet days too, so they are not used.
 
 It is left out silently in the same cases as the German one.
 

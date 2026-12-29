@@ -15,10 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Belgium.** Values go back to 27 February 2000. The section says when a value is not validated yet. A blocked gauge can read 0 for days while it rains everywhere else: such days read `no value`, not zero.
   - **Czechia.** Values come one to two days late, so yesterday normally reads `no value`. A dagger (†) marks a value that CHMI estimated and did not measure. A range that needs more than eight of CHMI's files, such as nine months of this year, has no section.
   - **When there is none.** Some places have no station near enough, for example Liège and Charleroi. The section is then left out with no message.
+- **Measured daily values for past dates in Finland, with no key.** `get_historical_weather` gave model values only there. The answer now ends with the daily high, low and precipitation measured at a nearby station of the Finnish Meteorological Institute (FMI), Åland included. The model values above the section are unchanged.
+  - **How far back.** To 1940 at Helsinki and Sodankylä, and to the early 1960s in most of the larger towns. Only stations that still work are used, so some towns, such as Jyväskylä and Lahti, have a section for recent years only.
+  - **Trace.** `trace` means less than 0.1 mm, as FMI marks it. It is not shown as a dry day. For days before 1 July 1958 a line says that this server could not check these marks.
+  - **Precipitation.** Some places, such as Ivalo, have only high and low. Stations that measure only rain are not used, because their mark for a dry day also stands on some wet days.
 
 ### Changed
 
-- **`check_service_status`** names the station history of DWD, GeoSphere Austria, RMI and CHMI in its list of services that it does not check.
+- **`check_service_status`** names the station history of DWD, GeoSphere Austria, RMI, CHMI and FMI in its list of services that it does not check.
 
 ## [1.139.1] - 2026-12-29
 

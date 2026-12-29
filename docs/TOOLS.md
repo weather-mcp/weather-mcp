@@ -1846,6 +1846,66 @@ It works like the German section above, with the same limits of 25 km and 200 m,
 - **Licence.** The data is from CHMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
   line of the section is the credit.
 
+**Measured station history (automatic, Finland):** For a place in Finland or Åland, the response ends with
+daily values measured at stations of the Finnish Meteorological Institute (FMI). The section needs no
+parameter and no key. For example, Helsinki from 19 to 27 December 2026, in metric units:
+
+```
+## Measured by FMI stations (Finland)
+
+*High, low and precipitation: Helsinki Kaisaniemi, 0.7 km from the point, elevation 9m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-19 | 3°C | 1°C | 10.0 mm |
+| 2026-12-20 | 5°C | 2°C | 1.1 mm |
+| 2026-12-21 | 5°C | 3°C | 3.3 mm |
+| 2026-12-22 | 6°C | 3°C | 0.8 mm |
+| 2026-12-23 | 5°C | 3°C | 3.1 mm |
+| 2026-12-24 | 5°C | 2°C | 0.5 mm |
+| 2026-12-25 | 5°C | 4°C | 1.9 mm |
+| 2026-12-26 | 6°C | 4°C | 0.7 mm |
+| 2026-12-27 | 6°C | 3°C | 3.1 mm |
+
+**Totals:** precipitation 24.5 mm · warmest high 6°C (Dec 22) · coldest low 1°C (Dec 19)
+
+*High and low cover 18:00 UTC on the day before to 18:00 UTC on the date. Precipitation covers 06:00 UTC on the date to 06:00 UTC on the next day. These are not local calendar days.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Finnish Meteorological Institute, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
+  precipitation. The name, place and elevation are those that FMI gives for the days shown. FMI does not
+  answer for the numbers of many closed stations, so only stations that still work are used, also for old
+  dates.
+- **Precipitation.** Only from stations that measure temperature too. FMI's stations that measure only rain
+  have the mark for "no precipitation" on some wet days as well. For the same reason a day with this mark
+  and no temperature reads `no value`. Ivalo, for example, has no precipitation in its section.
+- **How far back.** To 1940 near Helsinki and Sodankylä. In the early 1960s most of the larger towns have a
+  station; Jyväskylä, Lahti and Hämeenlinna, for example, do not.
+- **Hours.** The high and low cover the 24 hours to 18:00 UTC on the date, and precipitation covers the 24
+  hours from 06:00 UTC.
+- **`trace`.** Less than 0.1 mm. FMI explains its marks for a trace and for a day with no precipitation on
+  its present data. When the section shows such a day from before 1 July 1958, it says that this server
+  could not check the marks for those dates.
+- **Recent days.** Yesterday's precipitation arrives after 06:00 UTC. Until 12:00 UTC a missing value
+  of yesterday does not count against the 80 %. Today's values are never shown.
+- **What is sent.** FMI receives dates, station numbers and one fixed box around the country, and no
+  coordinate of a place. For raw coordinates in that region, the server looks the country up with Nominatim
+  first.
+- **Caching.** The stations of a day are kept for 12 hours, or for 10 minutes when values of a recent day
+  are still missing. Values of a range that ended in the last 60 days are kept for 1 hour and older ones for
+  24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#finnish-station-history-section-failures).
+- **Licence.** The data is from FMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
+  line of the section is the credit.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

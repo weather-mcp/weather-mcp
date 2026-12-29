@@ -1798,7 +1798,9 @@ Belgian section, an oversize station list or answer leaves the section out
 (see [Belgian Station History Section Failures](#belgian-station-history-section-failures)). For the Czech
 section, an oversize list or folder page leaves the section out, and an oversize station file only makes the
 server try the next station
-(see [Czech Station History Section Failures](#czech-station-history-section-failures)). The Environment
+(see [Czech Station History Section Failures](#czech-station-history-section-failures)). For the Finnish
+section, an oversize answer leaves the section out
+(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2256,6 +2258,25 @@ failed`, `Czech daily precipitation file list request failed`, `Czech daily mont
 `Czech daily history file request failed`, `Czech daily month file request failed` (also for a 404),
 `Czech station history section omitted` and `Czech station history section omitted: wait expired`, with the
 same content as the German ones.
+
+### Finnish Station History Section Failures
+
+`get_historical_weather`'s `## Measured by FMI stations (Finland)` section follows the same rules as the
+German one, with two or three requests, one after the other: all stations of the country on the last day of the
+range (10 seconds at most), the same for the newest day, when that is another one, and the values of the
+chosen stations (6 seconds at most). When one fails, the whole section is left out.
+
+FMI refuses a whole request (HTTP 400, `Unknown 'fmisid' value!`) when it does not know one of the station
+numbers, and it does not know those of many closed stations. So the server asks only for stations that are in
+the newest day too.
+
+An answer with a row that cannot be read, with a station that was not asked for, or with a time that is no day
+of the range is refused, never read as "no value". So is a day of the whole country with fewer than 100
+stations (79 for days before 1959).
+
+The log lines are `Finnish daily station list request failed`, `Finnish daily station values request failed`,
+`Finnish station history section omitted` and `Finnish station history section omitted: wait expired`, with
+the same content as the German ones.
 
 ### English Rain Section Failures
 
