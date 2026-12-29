@@ -13415,6 +13415,27 @@ area. NVE deletes old versions of its service without notice.
 
 ---
 
+## G418 — A daily value belongs to the hours of its station and year, and two files of one publisher can order their columns in another way
+
+**Trigger:** reading daily station values of a new publisher, or joining a "recent" and a "historical" file.
+
+**Rule:**
+1. Read the columns by name. DWD's `recent` and `historical` daily files have them in another order: by place, a form code becomes rain.
+2. Read the hours of a day from the file's own table. Berlin-Tempelhof changed them on 1 April 2001, Berlin-Zehlendorf never did before it closed in 2006.
+3. Take no joined series. GeoSphere's `COMBINED` entries give today's place for all their years. Use `INDIVIDUAL` ones only.
+4. The last day in DWD's station list is the day of the list for an open station, not its last value.
+5. Zero has more than one form. GeoSphere sends -1 for no precipitation and 0 for less than 0.1 mm; DWD sends 0.0 with a form code for a trace.
+
+**Why:** each of these gives a number that looks right and is not.
+
+**Verify:** `npx vitest run tests/unit/dwd-daily*.test.ts tests/unit/geosphere-daily*.test.ts`. Compare one week by hand with the raw files.
+
+**Evidence:** 2026-12-28, station-history-de-at: design samples and build.
+
+**Status:** active. Related: [G280], [G408]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
