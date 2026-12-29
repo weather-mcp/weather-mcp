@@ -6,11 +6,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   avalanchePlaceAt, readRegionalBulletin, regionalAnswer,
-  type RegionalAnswer, type RegionalLevel, type RegionalRated, type RegionalRead
+  type AvalancheServiceId, type RegionalAnswer, type RegionalLevel, type RegionalRated, type RegionalRead
 } from '../../src/utils/regionalAvalanche.js';
 import { freshUntil } from '../../src/utils/slfBulletin.js';
 import {
-  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, LECCO, LECH, LIVIGNO,
+  APRIL, DECEMBER, DECEMBER_END, DECEMBER_START, GRAZ_HIGHLANDS, HOUR, ITALY_EVENING, ITALY_MIDNIGHT, LECCO, LECCO_VALTELLINA, LECH, LIVIGNO, CORTINA, ROME, TARVISIO,
   OBERGURGL, SALZBURG_TYROL, SCHLADMING, ST_ANTON,
   TYROL_VORARLBERG, VIENNA, answerAt, bulletinOf, changedCaaml, readOf, recordedCaaml, type CaamlBody, type CaamlRow
 } from '../helpers/regionalAvalancheFixture.js';
@@ -410,6 +410,148 @@ describe('a region in two bulletins of the recorded file of Lombardy', () => {
     expect(texts[1]).toEqual(texts[0]);
     const day = { startTime: '2026-12-29T23:00:00Z', endTime: '2026-12-30T23:00:00Z' };
     for (const { others } of [...texts, ...withSecond({ validTime: day, dangerRatings: [at('low')] })]) expect(others).toEqual([]);
+  });
+});
+
+describe('the file of today with the next one', () => {
+  type Point = { latitude: number; longitude: number };
+  const withNext = (service: AvalancheServiceId, today: unknown, next: unknown): RegionalRead =>
+    ({ ok: true, value: { ...readRegionalBulletin(today, service)!, next: readRegionalBulletin(next, service)! } });
+  const withoutToday = (service: AvalancheServiceId, latest: unknown): RegionalRead =>
+    ({ ok: true, value: { ...readRegionalBulletin(latest, service)!, todayUnread: 'not available' } });
+  const at = (point: Point, reads: Partial<Record<AvalancheServiceId, RegionalRead>>, nowMs = ITALY_EVENING) =>
+    regionalAnswer(avalanchePlaceAt(point.latitude, point.longitude, 'it')!, new Map(Object.entries(reads) as Array<[AvalancheServiceId, RegionalRead]>), nowMs);
+  const veneto = withNext('IT-34', recordedCaaml('venetoDecember28'), recordedCaaml('venetoLatest'));
+  const tomorrow = 24 * HOUR + ITALY_MIDNIGHT;
+
+  it("has today's levels for Cortina, and tomorrow's beside them", () => {
+    const answer = rated(at(CORTINA, { 'IT-34': veneto }));
+    expect(short(answer.bulletin.levels)).toEqual([[3, 'all_day', { from: 'treeline' }], [2, 'all_day', { to: 'treeline' }]]);
+    expect(answer).toMatchObject({ allClear: 'rated', bulletin: { endMs: ITALY_MIDNIGHT }, credited: [{ id: 'IT-34' }] });
+    expect(answer.next).toMatchObject({
+      state: 'rated', region: { id: 'IT-34-BL-02' }, mayBeHigher: false, others: [], beside: [],
+      bulletin: { startMs: ITALY_MIDNIGHT, endMs: tomorrow, levels: [{ level: 3, heights: { from: 2200 } }, { level: 2, heights: { to: 2200 } }] }
+    });
+    expect(answer.levelIds).toEqual([
+      `IT-34 ${ITALY_MIDNIGHT - 24 * HOUR} 3 treeline- all_day`, `IT-34 ${ITALY_MIDNIGHT - 24 * HOUR} 2 -treeline all_day`,
+      `IT-34 ${ITALY_MIDNIGHT} 3 2200- all_day`, `IT-34 ${ITALY_MIDNIGHT} 2 -2200 all_day`
+    ]);
+    expect(answer).not.toHaveProperty('todayUnread');
+  });
+
+  it("is tomorrow's alone when midnight passed after the read", () => {
+    expect(at(CORTINA, { 'IT-34': veneto }, ITALY_MIDNIGHT - 1).next?.state).toBe('rated');
+    const answer = rated(at(CORTINA, { 'IT-34': veneto }, ITALY_MIDNIGHT));
+    expect(answer).toMatchObject({ bulletin: { startMs: ITALY_MIDNIGHT } });
+    expect(answer).not.toHaveProperty('next');
+    expect(at(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }, ITALY_MIDNIGHT)).not.toHaveProperty('todayUnread');
+  });
+
+  // The recorded file of Friuli has one bulletin. These are edited copies of it: moved to today, with a region or without.
+  const DAY_OF: Record<'today' | 'next', object> = {
+    today: { startTime: '2026-12-27T23:00:00Z', endTime: '2026-12-28T23:00:00Z' },
+    next: { startTime: '2026-12-28T23:00:00Z', endTime: '2026-12-29T23:00:00Z' }
+  };
+  const friuli = (day: 'today' | 'next', region: 'absent' | CaamlRow = 'absent'): CaamlBody => {
+    const [row] = recordedCaaml('friuliLatest').bulletins;
+    const TARVIS = 'IT-36-UD-03';
+    const others = { ...row, validTime: DAY_OF[day], regions: (row.regions as Array<{ regionID: string }>).filter(({ regionID }) => regionID !== TARVIS) };
+    return { bulletins: region === 'absent' ? [others] : [others, { ...others, regions: [{ regionID: TARVIS }], ...region }] };
+  };
+  const tarvisio = (today: CaamlBody, next: CaamlBody) => at(TARVISIO, { 'IT-36': withNext('IT-36', today, next) });
+  const level = (mainValue: string) => ({ dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }] });
+
+  it('keeps the ✅ only when the region is in neither file', () => {
+    expect(tarvisio(friuli('today'), friuli('next'))).toMatchObject({
+      state: 'noLevel', allClear: 'keep', levelIds: [], next: { state: 'none', region: { id: 'IT-36-UD-03' } }
+    });
+  });
+
+  it('loses it for a level tomorrow alone', () => {
+    expect(tarvisio(friuli('today'), friuli('next', level('moderate')))).toMatchObject({
+      state: 'noLevel', allClear: 'rated', levelIds: [`IT-36 ${ITALY_MIDNIGHT} 2 none all_day`], next: { state: 'rated' }, credited: [{ id: 'IT-36' }]
+    });
+    expect(tarvisio(friuli('today', level('no_snow')), friuli('next', level('low')))).toMatchObject({ state: 'wordOnly', allClear: 'rated' });
+  });
+
+  it('loses it when tomorrow cannot be known', () => {
+    expect(tarvisio(friuli('today'), friuli('next', level('?')))).toMatchObject({ state: 'noLevel', allClear: 'unread', next: { state: 'unread' } });
+  });
+
+  it('has a word tomorrow as no level', () => {
+    expect(tarvisio(friuli('today'), friuli('next', level('no_snow')))).toMatchObject({ allClear: 'keep', next: { state: 'none' } });
+  });
+
+  it("has the credit and the level of tomorrow when today's file is damaged for the region", () => {
+    expect(tarvisio(friuli('today', level('?')), friuli('next', level('high')))).toMatchObject({
+      state: 'unread', allClear: 'unread', credited: [{ id: 'IT-36' }], next: { state: 'rated', bulletin: { levels: [{ level: 4 }] } }
+    });
+    expect(tarvisio(friuli('today', level('?')), friuli('next')).credited).toEqual([]);
+  });
+
+  it("says when today's file could not be read, and has tomorrow's level", () => {
+    const answer = rated(at(CORTINA, { 'IT-34': withoutToday('IT-34', recordedCaaml('venetoLatest')) }));
+    expect(answer).toMatchObject({ allClear: 'rated', mayBeHigher: false, todayUnread: [{ service: { id: 'IT-34' }, reason: 'not available' }] });
+    expect(answer).not.toHaveProperty('next');
+    // Without a level for the region too, the ✅ goes.
+    expect(at(TARVISIO, { 'IT-36': withoutToday('IT-36', friuli('next')) })).toMatchObject({ state: 'noLevel', allClear: 'unread', todayUnread: { length: 1 } });
+  });
+
+  describe('on an edge', () => {
+    const place = avalanchePlaceAt(LECCO_VALTELLINA.latitude, LECCO_VALTELLINA.longitude, 'it')!;
+    const lombardy = withNext('IT-25', recordedCaaml('lombardyDecember28'), recordedCaaml('lombardyLatest'));
+
+    it('has the higher level of tomorrow from the region that did not win today, in both orders', () => {
+      expect(place.regions.map(({ id }) => id)).toEqual(['IT-25-LC-01', 'IT-25-SO-04']);
+      for (const regions of [place.regions, [...place.regions].reverse()]) {
+        const answer = rated(regionalAnswer({ regions }, new Map([['IT-25', lombardy]]), ITALY_EVENING));
+        expect(short(answer.bulletin.levels)).toEqual([[3, 'all_day', { from: 2200 }], [2, 'all_day', { to: 2200 }]]);
+        expect(answer.next).toMatchObject({
+          state: 'rated', region: { id: 'IT-25-SO-04' }, beside: [], bulletin: { levels: [{ level: 3, heights: { from: 2200 } }, { level: 1, heights: { to: 2200 } }] }
+        });
+      }
+    });
+
+    // Veneto and the two provinces, whose files run from 17:00 to 17:00.
+    const corner = { latitude: 46.5088, longitude: 11.8281 };
+    const rows = (service: 'IT-34-BL-01' | 'IT-32-TN-16' | 'IT-32-BZ-18-02', mainValue: string, validTime: object): CaamlBody =>
+      ({ bulletins: [{ validTime, regions: [{ regionID: service }], ...level(mainValue) }] });
+    const province = { startTime: '2026-12-28T16:00:00Z', endTime: '2026-12-29T16:00:00Z' };
+    const three = (today: string, next: string, trentino: string | undefined) => at(corner, {
+      'IT-34': withNext('IT-34', rows('IT-34-BL-01', today, DAY_OF.today), rows('IT-34-BL-01', next, DAY_OF.next)),
+      'IT-32-BZ': readOf('IT-32-BZ', rows('IT-32-BZ-18-02', 'low', province)),
+      ...(trentino && { 'IT-32-TN': readOf('IT-32-TN', rows('IT-32-TN-16', trentino, province)) })
+    });
+
+    it('names a region that has a higher level after midnight too', () => {
+      expect(rated(three('considerable', 'low', 'moderate')).next).toMatchObject({
+        state: 'rated', region: { id: 'IT-34-BL-01' }, mayBeHigher: false,
+        beside: [{ region: { id: 'IT-32-TN-16' }, levels: [{ level: 2 }], endMs: Date.parse('2026-12-29T16:00:00Z'), isHigher: true }]
+      });
+      expect(rated(three('considerable', 'moderate', 'low')).next).toMatchObject({ beside: [] });
+    });
+
+    it('does not name the region that is shown for today', () => {
+      const answer = rated(three('low', 'low', 'high'));
+      expect(answer).toMatchObject({ region: { id: 'IT-32-TN-16' }, next: { region: { id: 'IT-34-BL-01' }, beside: [] } });
+    });
+
+    it('may be higher after midnight when another service was not read', () => {
+      expect(rated(three('considerable', 'low', undefined))).toMatchObject({ mayBeHigher: true, next: { mayBeHigher: true } });
+    });
+
+    it("may be higher when today's file of another service was not read, and only then", () => {
+      const answer = rated(at(corner, {
+        'IT-34': withoutToday('IT-34', rows('IT-34-BL-01', 'low', DAY_OF.next)),
+        'IT-32-BZ': readOf('IT-32-BZ', rows('IT-32-BZ-18-02', 'low', province)),
+        'IT-32-TN': readOf('IT-32-TN', rows('IT-32-TN-16', 'moderate', province))
+      }));
+      expect(answer).toMatchObject({ region: { id: 'IT-32-TN-16' }, mayBeHigher: true, todayUnread: [{ service: { id: 'IT-34' } }] });
+    });
+  });
+
+  it('is nothing outside all regions of Italy', () => {
+    expect(at(ROME, {})).toEqual({ state: 'outside', inItaly: true, allClear: 'keep', credited: [], levelIds: [] });
   });
 });
 

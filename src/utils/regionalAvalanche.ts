@@ -16,6 +16,10 @@
  * All levels of a region are kept, the highest first: the first one of a file is often not the highest (12 April 2026,
  * "low" with no height after "considerable below 3,000 m"). One that cannot be read never drops the others, and then the
  * danger may be higher. A height that cannot be read never drops its level.
+ *
+ * AINEVA's bulletins run from midnight to midnight, so in the evening the latest one is for tomorrow. A list can then have
+ * the bulletin that follows it (`next`), or say that today's could not be read (`todayUnread`). Today's level is the
+ * answer, and the next one stands beside it and is never mixed with it.
  */
 
 import { AVALANCHE_REGIONS } from '../data/avalancheRegions.js';
@@ -23,6 +27,7 @@ import type { CaamlBulletin, CaamlBulletins, CaamlProblem, CaamlRating } from '.
 import type { Shortened } from './avalancheForecast.js';
 import { capInstantMs } from './capTime.js';
 import { isWithinKm, placeOf } from './metAlertsMatch.js';
+import type { NveFailureReason } from './nveFailure.js';
 import { KM_PER_DEGREE, type Ring } from './pointInPolygon.js';
 import { LEVEL_WORDS, PERIODS, plainName, plainText, readPeriod, type SlfPeriod, type SlfValidity } from './slfBulletin.js';
 
@@ -299,7 +304,8 @@ export interface RegionalWordOnly extends BulletinBase, SlfValidity {
   words: readonly RegionalWord[];
 }
 
-export type RegionalBulletin = RegionalRated | RegionalWordOnly | (BulletinBase & { state: 'unreadable' });
+/** The validity stands when it could be read and only the levels could not. */
+export type RegionalBulletin = RegionalRated | RegionalWordOnly | (BulletinBase & Partial<SlfValidity> & { state: 'unreadable' });
 
 export interface RegionalBulletinList {
   /** Never empty. */
@@ -312,6 +318,10 @@ export interface RegionalBulletinList {
   unknownRegion: boolean;
   /** The ends of validity that could be read, in ms, for `freshUntil`. */
   boundariesMs: readonly number[];
+  /** The latest file, which has not begun, when this one is the file of today. */
+  next?: RegionalBulletinList;
+  /** This is the latest file, which has not begun, and the file of today could not be read. Never beside `next`. */
+  todayUnread?: NveFailureReason;
 }
 
 const SLOPES: readonly unknown[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -405,7 +415,7 @@ function readBulletin(bulletin: CaamlBulletin, regionIds: readonly string[]): Re
   const mayBeHigher = ratings.includes(undefined) || levels.length > MAX_LEVELS;
   const base = { regionIds, startMs, endMs, words };
   if (levels.length === 0) {
-    return words.length > 0 && !mayBeHigher ? { state: 'wordOnly', ...base } : { state: 'unreadable', regionIds };
+    return words.length > 0 && !mayBeHigher ? { state: 'wordOnly', ...base } : { state: 'unreadable', regionIds, startMs, endMs };
   }
   const activity = record(bulletin.avalancheActivity);
   const [highlights, comment, publishedMs] = [plainText(activity.highlights), plainText(activity.comment), capInstantMs(bulletin.publicationTime)];
@@ -470,6 +480,27 @@ export function readRegionalBulletin(body: unknown, service: AvalancheServiceId)
   };
 }
 
+function validitiesOf({ bulletins }: RegionalBulletinList): readonly SlfValidity[] {
+  return bulletins.flatMap(({ startMs, endMs }) => (startMs === undefined || endMs === undefined ? [] : [{ startMs, endMs }]));
+}
+
+/** Whether a bulletin of the file is in force, also one whose levels cannot be read. */
+export const isAnyInForce = (list: RegionalBulletinList, nowMs: number): boolean => validitiesOf(list).some(validity => inForce(validity, nowMs));
+
+/** Whether the file is only for later: it has a validity that can be read, and none of them has begun. */
+export function isForLater(list: RegionalBulletinList, nowMs: number): boolean {
+  const validities = validitiesOf(list);
+  return validities.length > 0 && validities.every(({ startMs }) => nowMs < startMs);
+}
+
+/** The list by the clock of the answer: midnight can pass between the read and the text. */
+function atClock(list: RegionalBulletinList, nowMs: number): RegionalBulletinList {
+  if (list.next !== undefined && !isAnyInForce(list, nowMs) && isAnyInForce(list.next, nowMs)) {
+    return list.next;
+  }
+  return list.todayUnread !== undefined && isAnyInForce(list, nowMs) ? { ...list, todayUnread: undefined } : list;
+}
+
 /** One settled read of a service. */
 export type RegionalRead = { ok: true; value: RegionalBulletinList } | { ok: false; error: unknown };
 
@@ -496,14 +527,31 @@ type RegionReading =
   /** Vorarlberg. */
   | { state: 'notRead'; region: AvalancheRegion };
 
+type RatedReading = Extract<RegionReading, { state: 'rated' }>;
+
+/**
+ * What the next bulletin says for the place, over all of its regions, so its region can be another than the one shown for
+ * today. `none`: a level could not be found in a whole file. `unread`: it cannot be known.
+ *
+ * `beside`: a region of the place that has a higher level after the start of the next bulletin too, or the same one at
+ * other heights or times. It can be of a service whose own bulletin runs on (Trentino's ends at 17:00).
+ */
+export type NextBulletin =
+  | (Omit<RatedReading, 'sameLevel'> & { beside: ReadonlyArray<SameLevel & { endMs: number; isHigher: boolean }> })
+  | { state: 'none' | 'unread'; region: AvalancheRegion };
+
 export type RegionalAnswer = (RegionReading | { state: 'outside'; inItaly?: true }) & {
   /** The point is in no outline, and the region is within the margin. In Italy only. */
   inMargin?: true;
   /** Whether an empty weather list may keep its ✅. Never a reason to add one. */
   allClear: 'keep' | 'rated' | 'unread';
+  /** Present when a service of the place has a file of today and a next one. */
+  next?: NextBulletin;
+  /** The services whose latest file has not begun and whose file of today could not be read. Never empty. */
+  todayUnread?: ReadonlyArray<{ service: AvalancheService; reason: NveFailureReason }>;
   /** The services whose file was read, for the credit. */
   credited: readonly AvalancheService[];
-  /** One text for each shown level, the same for the same level in another answer. */
+  /** One text for each shown level, those of the next bulletin too, the same for the same level in another answer. */
   levelIds: readonly string[];
 };
 
@@ -607,8 +655,10 @@ function isMoreCautious(one: RegionalRated, best: RegionalRated): boolean {
   return more === 0 ? text(one) < text(best) : more > 0;
 }
 
+const isRated = (one: RegionReading): one is RatedReading => one.state === 'rated';
+
 function chosen(readings: readonly RegionReading[], nowMs: number): RegionReading {
-  const rated = readings.filter((one): one is Extract<RegionReading, { state: 'rated' }> => one.state === 'rated');
+  const rated = readings.filter(isRated);
   if (rated.length > 0) {
     const best = rated.reduce((first, one) => {
       const more = highest(one.bulletin) - highest(first.bulletin) ||
@@ -627,10 +677,54 @@ function chosen(readings: readonly RegionReading[], nowMs: number): RegionReadin
 }
 
 /**
+ * The next bulletin, chosen apart from today's: of two regions with the same level today the other one can have the higher
+ * level tomorrow. A region whose service has no next file takes part with the bulletin it has, as far as that one runs on.
+ *
+ * @param today  the readings of today, in the order of `regions`
+ * @param shown  the one of them that is shown
+ */
+function nextOf(regions: readonly AvalancheRegion[], lists: RegionalLists, today: readonly RegionReading[], shown: RegionReading, nowMs: number): NextBulletin | undefined {
+  const nextList = ({ service }: AvalancheRegion): RegionalBulletinList | undefined => {
+    const read = lists.get(service.id);
+    return read?.ok === true ? read.value.next : undefined;
+  };
+  const following = regions.flatMap(region => {
+    const value = nextList(region);
+    return value === undefined ? [] : [readingOf(region, { ok: true, value }, nowMs)];
+  });
+  if (following.length === 0) {
+    return undefined;
+  }
+  const best = chosen(following, nowMs);
+  if (best.state !== 'rated') {
+    return { state: following.some(({ state }) => state === 'unread') ? 'unread' : 'none', region: best.region };
+  }
+  const { state, region: nextRegion, bulletin: nextBulletin, others } = best;
+  const runningOn = today.filter(one => nextList(one.region) === undefined && (!isRated(one) || one.bulletin.endMs > nextBulletin.startMs));
+  const beside = [...following, ...runningOn.filter(one => one.region !== shown.region)].filter(isRated).flatMap(({ region, bulletin }) => {
+    const more = highest(bulletin) - highest(nextBulletin);
+    return more > 0 || (more === 0 && heightsAndTimes(bulletin) !== heightsAndTimes(nextBulletin))
+      ? [{ region, levels: topLevels(bulletin), endMs: bulletin.endMs, isHigher: more > 0 }]
+      : [];
+  });
+  const isOpen = runningOn.some(one => one.state === 'unread' || one.state === 'notRead' || (isRated(one) && one.mayBeHigher));
+  return { state, region: nextRegion, bulletin: nextBulletin, others, mayBeHigher: best.mayBeHigher || isOpen, beside };
+}
+
+type RegionalLists = ReadonlyMap<AvalancheServiceId, RegionalRead>;
+
+const levelIdsOf = ({ region, bulletin }: Pick<RatedReading, 'region' | 'bulletin'>): readonly string[] =>
+  bulletin.levels.map(({ level, period, heights }) => [region.service.id, bulletin.startMs, level, heightsId(heights), period].join(' '));
+
+/**
  * What the bulletins say for a place. `reads` has the settled read of each service of the place that is read, and
  * `nowMs` is the clock after the last wait. The section, the headline and the summary all use this one result.
  *
  * On an edge the region with the highest level counts, and one beside it that is not known makes that level a least one.
+ * That is so too for another service whose file of today could not be read; for the service of the level itself a line
+ * says it (`todayUnread`).
+ *
+ * The next bulletin can only take a ✅ away: with a level, and when it cannot be known.
  */
 export function regionalAnswer(
   { regions, inMargin, inItaly }: AvalanchePlace,
@@ -640,21 +734,28 @@ export function regionalAnswer(
   if (regions.length === 0) {
     return { state: 'outside', ...(inItaly && { inItaly }), allClear: 'keep', credited: [], levelIds: [] };
   }
-  const answer = chosen(regions.map(region => readingOf(region, reads.get(region.service.id), nowMs)), nowMs);
+  const lists: RegionalLists = new Map([...reads].map(([id, read]) => [id, read.ok ? { ok: true, value: atClock(read.value, nowMs) } : read]));
+  const today = regions.map(region => readingOf(region, lists.get(region.service.id), nowMs));
   const services = [...new Set(regions.map(({ service }) => service))];
-  const rest = { allClear: allClearOf(answer, nowMs), credited: services.filter(({ id }) => reads.get(id)?.ok), levelIds: [], ...(inMargin && { inMargin }) };
-  switch (answer.state) {
-    case 'rated': {
-      const { bulletin, region } = answer;
-      const levelIds = bulletin.levels.map(({ level, period, heights }) => [region.service.id, bulletin.startMs, level, heightsId(heights), period].join(' '));
-      return { ...answer, ...rest, levelIds };
-    }
-    case 'unread':
-    case 'notRead':
-      return { ...answer, ...rest, credited: [] };
-    default:
-      return { ...answer, ...rest };
-  }
+  const todayUnread = services.flatMap(service => {
+    const read = lists.get(service.id);
+    return read?.ok === true && read.value.todayUnread !== undefined ? [{ service, reason: read.value.todayUnread }] : [];
+  });
+  const best = chosen(today, nowMs);
+  const answer = best.state === 'rated' && todayUnread.some(({ service }) => service !== best.region.service) ? { ...best, mayBeHigher: true } : best;
+  const next = nextOf(regions, lists, today, answer, nowMs);
+  const alone = allClearOf(answer, nowMs);
+  const nextClear = next?.state === 'rated' || next?.state === 'unread' ? next.state : 'keep';
+  const isCredited = (answer.state !== 'unread' && answer.state !== 'notRead') || next?.state === 'rated';
+  return {
+    ...answer,
+    allClear: alone === 'keep' ? nextClear : alone,
+    credited: isCredited ? services.filter(({ id }) => reads.get(id)?.ok) : [],
+    levelIds: [...(answer.state === 'rated' ? levelIdsOf(answer) : []), ...(next?.state === 'rated' ? levelIdsOf(next) : [])],
+    ...(inMargin && { inMargin }),
+    ...(next && { next }),
+    ...(todayUnread.length > 0 && { todayUnread })
+  };
 }
 
 const heightsId = (heights: RegionalHeights): string => (typeof heights === 'string' ? heights : `${heights.from ?? ''}-${heights.to ?? ''}`);

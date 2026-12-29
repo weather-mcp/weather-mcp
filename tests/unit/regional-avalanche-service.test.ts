@@ -18,7 +18,9 @@ import { logger } from '../../src/utils/logger.js';
 import { AVALANCHE_SERVICES, isReadService } from '../../src/utils/regionalAvalanche.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { getUserAgent } from '../../src/utils/version.js';
-import { DECEMBER, DECEMBER_END, changedCaaml, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
+import {
+  DECEMBER, DECEMBER_END, ITALY_EVENING, ITALY_MIDNIGHT, bulletinOf, changedCaaml, recordedCaaml, type CaamlBody
+} from '../helpers/regionalAvalancheFixture.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -238,4 +240,182 @@ describe('a failure', () => {
     await tyrol(new RegionalAvalancheService());
     expect(warn).toHaveBeenCalledWith('Avalanche bulletin exceeds max entries', { service: 'AT-07', maxEntries: 100, securityEvent: true });
   });
+});
+
+describe("today's file of AINEVA", () => {
+  const LATEST = 'https://bollettini.aineva.it/albina_files/latest/IT-34_en_CAAMLv6.json';
+  const dated = (date: string, id = 'IT-34') => `https://bollettini.aineva.it/albina_files/${date}/${date}_${id}_en_CAAMLv6.json`;
+  const LIMIT = { timeout: 3000 };
+  const veneto = (service: RegionalAvalancheService) => service.getBulletin('IT-34');
+  let latest: () => unknown;
+  let today: () => unknown;
+  const refused = (fields: object) => (): never => {
+    throw Object.assign(new Error('secret Ampezzo https://x'), fields);
+  };
+
+  beforeEach(() => {
+    vi.setSystemTime(ITALY_EVENING);
+    latest = () => recordedCaaml('venetoLatest');
+    today = () => recordedCaaml('venetoDecember28');
+    mockGet.mockImplementation(async (url: string) => ({ status: 200, data: url.includes('/latest/') ? latest() : today() }));
+  });
+
+  it('is asked in the evening, with a limit of its own, and the latest file is its next one', async () => {
+    const list = await veneto(new RegionalAvalancheService());
+    expect(mockGet.mock.calls).toEqual([[LATEST], [dated('2026-12-28'), LIMIT]]);
+    expect(list.bulletins[0]).toMatchObject({ endMs: ITALY_MIDNIGHT, levels: [{ level: 3, heights: { from: 'treeline' } }, { level: 2 }] });
+    expect(list.next?.bulletins[0]).toMatchObject({ startMs: ITALY_MIDNIGHT, levels: [{ level: 3, heights: { from: 2200 } }, { level: 2 }] });
+    expect(list).not.toHaveProperty('todayUnread');
+    expect(list.boundariesMs).toEqual([ITALY_MIDNIGHT, ITALY_MIDNIGHT + 24 * 60 * MINUTE]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('has no longer limit than the client itself', async () => {
+    await veneto(new RegionalAvalancheService({ timeout: 1500 }));
+    expect(mockGet.mock.calls[1]).toEqual([dated('2026-12-28'), { timeout: 1500 }]);
+  });
+
+  it.each(['IT-21', 'IT-23', 'IT-25', 'IT-34', 'IT-36'] as const)('has an address for %s', async id => {
+    await new RegionalAvalancheService().getBulletin(id);
+    expect(mockGet.mock.calls[1]).toEqual([dated('2026-12-28', id), LIMIT]);
+  });
+
+  const moved = (body: CaamlBody, startTime: string, endTime: string): CaamlBody => {
+    for (const row of body.bulletins) row.validTime = { startTime, endTime };
+    return body;
+  };
+  it.each<[string, () => void]>([
+    ['the latest file is in force at noon', () => {
+      vi.setSystemTime(Date.parse('2026-12-28T12:00:00Z'));
+      latest = () => recordedCaaml('venetoDecember28');
+    }],
+    ['the latest file has begun at midnight', () => void vi.setSystemTime(Date.parse('2026-12-28T23:30:00Z'))],
+    ['the latest file is over', () => void vi.setSystemTime(Date.parse('2026-12-30T08:00:00Z'))],
+    ['one bulletin of the latest file is in force', () => {
+      latest = () => {
+        const body = recordedCaaml('venetoLatest');
+        body.bulletins[1].validTime = recordedCaaml('venetoDecember28').bulletins[1].validTime;
+        return body;
+      };
+    }],
+    ['no validity can be read', () => { latest = () => moved(recordedCaaml('venetoLatest'), 'x', 'y'); }]
+  ])('is not asked when %s', async (_, given) => {
+    given();
+    const list = await veneto(new RegionalAvalancheService());
+    expect(mockGet.mock.calls).toEqual([[LATEST]]);
+    expect(list).not.toHaveProperty('next');
+    expect(list).not.toHaveProperty('todayUnread');
+  });
+
+  it('is not asked of Tyrol, whose bulletin has not begun', async () => {
+    vi.setSystemTime(DECEMBER - 3 * 60 * MINUTE);
+    latest = () => recordedCaaml();
+    await tyrol(new RegionalAvalancheService());
+    expect(requests()).toBe(1);
+  });
+
+  it.each([
+    // The clocks go back on 25 October 2026 and ahead on 28 March 2027.
+    ['2026-10-24T21:30:00Z', '2026-10-24'], ['2026-10-24T22:30:00Z', '2026-10-25'],
+    ['2026-10-25T21:30:00Z', '2026-10-25'], ['2026-10-25T22:30:00Z', '2026-10-25'], ['2026-10-25T23:30:00Z', '2026-10-26'],
+    ['2027-03-27T22:30:00Z', '2027-03-27'], ['2027-03-27T23:30:00Z', '2027-03-28'],
+    ['2027-03-28T21:30:00Z', '2027-03-28'], ['2027-03-28T22:30:00Z', '2027-03-29'], ['2027-03-28T23:30:00Z', '2027-03-29'],
+    ['2026-12-31T23:30:00Z', '2027-01-01']
+  ])('at %s is that of %s', async (now, date) => {
+    vi.setSystemTime(Date.parse(now));
+    latest = () => moved(recordedCaaml('venetoLatest'), '2027-06-01T22:00:00Z', '2027-06-02T22:00:00Z');
+    await veneto(new RegionalAvalancheService());
+    expect(mockGet.mock.calls[1][0]).toBe(dated(date));
+  });
+
+  it.each<[string, () => unknown, string]>([
+    ['404', refused({ response: { status: 404 } }), 'not available'],
+    ['500', refused({ response: { status: 500 } }), 'not available'],
+    ['429', refused({ response: { status: 429 } }), 'rate limit'],
+    ['a timeout', refused({ code: 'ECONNABORTED' }), 'timed out'],
+    ['HTML', () => '<!DOCTYPE html><html></html>', 'unreadable answer'],
+    ['an empty text', () => '', 'unreadable answer'],
+    ['an empty list', () => ({ bulletins: [] }), 'unreadable answer'],
+    ['a file that is over', () => moved(recordedCaaml('venetoDecember28'), '2026-12-26T23:00:00Z', '2026-12-27T23:00:00Z'), 'unreadable answer'],
+    ['the file of tomorrow again', () => recordedCaaml('venetoLatest'), 'unreadable answer']
+  ])('with %s leaves the latest one, which says why, and is asked again', async (_, answered, reason) => {
+    today = answered;
+    const service = new RegionalAvalancheService();
+    const list = await veneto(service);
+    expect(list).toMatchObject({ todayUnread: reason, whole: true, bulletins: [{ startMs: ITALY_MIDNIGHT }, { startMs: ITALY_MIDNIGHT }] });
+    expect(list).not.toHaveProperty('next');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toEqual(["Today's avalanche bulletin not read", expect.objectContaining({ service: 'IT-34', reason })]);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret|Ampezzo|https|2026/);
+    today = () => recordedCaaml('venetoDecember28');
+    expect((await veneto(service)).next).toBeDefined();
+    expect(requests()).toBe(4);
+  });
+
+  it('is held with the latest one for 5 minutes, and never past midnight', async () => {
+    vi.setSystemTime(ITALY_MIDNIGHT - 7 * MINUTE);
+    const service = new RegionalAvalancheService();
+    await veneto(service);
+    wait(5 * MINUTE);
+    await veneto(service);
+    expect(requests()).toBe(2);
+    wait(1);
+    await veneto(service);
+    expect(requests()).toBe(4);
+    // Two minutes are left.
+    wait(2 * MINUTE - 2);
+    expect((await veneto(service)).next).toBeDefined();
+    expect(requests()).toBe(4);
+    wait(2);
+    expect(await veneto(service)).not.toHaveProperty('next');
+    expect(requests()).toBe(5);
+  });
+
+  it.each<[string, () => void]>([
+    ["today's", () => { today = () => changedCaaml({ dangerRatings: [{ mainValue: 'low' }, { mainValue: '?' }] }, 'IT-34-BL-02', 'venetoDecember28'); }],
+    ["tomorrow's", () => { latest = () => changedCaaml({ dangerRatings: 'x' }, 'IT-34-BL-02', 'venetoLatest'); }]
+  ])('is not held when %s is damaged', async (_, given) => {
+    given();
+    const service = new RegionalAvalancheService();
+    expect((await veneto(service)).next).toBeDefined();
+    await veneto(service);
+    expect(requests()).toBe(4);
+  });
+
+  it('is asked for when the levels of the only bulletin of tomorrow cannot be read', async () => {
+    // Friuli has one bulletin. Today's file is an edited copy of it, one day earlier and with level 1.
+    latest = () => changedCaaml({ dangerRatings: [] }, 'IT-36-UD-03', 'friuliLatest');
+    today = () => {
+      const body = moved(recordedCaaml('friuliLatest'), '2026-12-27T23:00:00Z', '2026-12-28T23:00:00Z');
+      bulletinOf(body, 'IT-36-UD-03').dangerRatings = [{ mainValue: 'low', validTimePeriod: 'all_day' }];
+      return body;
+    };
+    const list = await new RegionalAvalancheService().getBulletin('IT-36');
+    expect(requests()).toBe(2);
+    expect(list).toMatchObject({ bulletins: [{ state: 'rated', levels: [{ level: 1 }] }], next: { bulletins: [{ state: 'unreadable' }] } });
+  });
+
+  it.each([true, false])('is one pair for two calls at once, with caching %s, and not held with it off', async caching => {
+    setCaching(caching);
+    const service = new RegionalAvalancheService();
+    await Promise.all([veneto(service), veneto(service)]);
+    expect(requests()).toBe(2);
+    await veneto(service);
+    expect(requests()).toBe(caching ? 2 : 4);
+  });
+
+  it.each<[string, () => unknown]>([['comes', () => recordedCaaml('venetoDecember28')], ['fails', refused({ code: 'ECONNABORTED' })]])(
+    'is not used when it %s after midnight', async (_, answered) => {
+      vi.setSystemTime(ITALY_MIDNIGHT - 1);
+      today = () => {
+        wait(2 * SECOND);
+        return answered();
+      };
+      const list = await veneto(new RegionalAvalancheService());
+      expect(list.bulletins[0]).toMatchObject({ startMs: ITALY_MIDNIGHT });
+      expect(list).not.toHaveProperty('next');
+      expect(list).not.toHaveProperty('todayUnread');
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 });
