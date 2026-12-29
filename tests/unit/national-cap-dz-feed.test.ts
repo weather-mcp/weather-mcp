@@ -37,7 +37,9 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { NationalCapService, NATIONAL_CAP_FEEDS, isNationalCapCountry } from '../../src/services/nationalCap.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { TOOL_DEFINITIONS } from '../../src/server/weatherServer.js';
 import { logger } from '../../src/utils/logger.js';
+import { formatNotCheckedLine } from '../../src/utils/serviceStatusCoverage.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -263,6 +265,31 @@ describe('the shipped entry', () => {
       nameAreasNotShown: true
     });
     expect(isNationalCapCountry('dz')).toBe(true);
+  });
+});
+
+describe('the coverage texts', () => {
+  it('the description names Algeria once, among the countries at country level', () => {
+    const { description } = TOOL_DEFINITIONS.get_alerts;
+    expect(count(description, 'Algeria')).toBe(1);
+    expect(description).toContain('At country level, like the Philippines: Algeria, Bahrain, ');
+  });
+
+  it('the not-covered answer names Algeria once, among the countries at country level', async () => {
+    const d = deps(newService());
+    const place = { name: 'Nairobi', latitude: -1.29, longitude: 36.82, country_code: 'KE' };
+    const store = { get: () => place, getAll: () => ({ x: place }) } as unknown as LocationStore;
+    const out = await handleGetAlerts(
+      { location_name: 'x' }, d.noaa, store, d.geocoding, d.meteoAlarm, d.geoMet, d.nominatim, undefined, d.cap
+    );
+    const { text } = out.content[0];
+    expect(count(text, 'Algeria')).toBe(1);
+    const group = /matched by alert polygon, and (.*), matched at country level;/.exec(text)?.[1] ?? '';
+    expect(group).toContain('the Dominican Republic (INDOMET), Algeria (ONM) and India (NDMA SACHET)');
+  });
+
+  it('check_service_status names the publisher among the sources that it does not check', () => {
+    expect(formatNotCheckedLine()).toContain('INDOMET and Office National de la Météorologie (Algeria);');
   });
 });
 

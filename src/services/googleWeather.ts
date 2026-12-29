@@ -8,7 +8,7 @@
  * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina / Thailand /
  * the Solomon Islands / the Turks and Caicos Islands / Botswana / Belize / Madagascar /
  * Nigeria / Costa Rica / Ecuador / Panama / Paraguay / Libya / Qatar / Bahrain /
- * Tanzania / Cameroon / Egypt / the Dominican Republic → their national CAP feeds, and
+ * Tanzania / Cameroon / Egypt / the Dominican Republic / Algeria → their national CAP feeds, and
  * Japan → JMA's own disaster-prevention XML feed, Malaysia → MET Malaysia's own list. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities, nor MET
  * Norway's own list for Svalbard and Jan Mayen, ever
