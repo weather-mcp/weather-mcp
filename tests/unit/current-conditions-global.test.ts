@@ -343,10 +343,11 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
   });
 
   describe('gust significance rule (ratio 1.2)', () => {
-    it('does NOT show gusts when gust <= speed * 1.2', async () => {
+    // A gust of exactly 1.2x counts; `gust-rule.test.ts` has those pairs.
+    it('does NOT show gusts when gust < speed * 1.2', async () => {
       const response = buildOpenMeteoCurrentResponse({
         wind_speed_10m: 10,
-        wind_gusts_10m: 12, // exactly 1.2x: not strictly greater
+        wind_gusts_10m: 11.9,
       });
       const fakes = buildFakes(response);
 

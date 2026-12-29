@@ -30,7 +30,7 @@ export const DisplayThresholds = {
    * Wind thresholds
    */
   wind: {
-    /** Show gusts if they are this ratio higher than sustained wind speed (1.2 = 20% higher) */
+    /** Show gusts from this multiple of the sustained wind speed on (1.2 = 20% higher); a tie counts, see `utils/gustRule.ts` */
     gustSignificanceRatio: 1.2,
   },
 

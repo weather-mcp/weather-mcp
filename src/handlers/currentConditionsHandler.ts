@@ -117,6 +117,7 @@ import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import { displayValue } from '../utils/displayBanding.js';
+import { isSignificantGust } from '../utils/gustRule.js';
 import { gridpointToDisplayUnit } from '../utils/gridpointSeries.js';
 import {
   getHainesCategory,
@@ -1411,7 +1412,7 @@ async function formatNOAACurrentConditions(
       const gustMph = gust.unitCode.includes('km_h')
         ? gust.value * 0.621371
         : gust.value * 2.23694;
-      if (gustMph > windMph * DisplayThresholds.wind.gustSignificanceRatio) {
+      if (isSignificantGust(gustMph, windMph)) {
         output += `, gusting to ${formatWindSpeedQV(gust, prefs)}`;
         if (rawGust !== null) {
           output += ' (gust read from the raw text of the same report)';
@@ -1980,7 +1981,7 @@ async function formatOpenMeteoCurrentConditions(
     }
     if (
       current.wind_gusts_10m != null &&
-      current.wind_gusts_10m > current.wind_speed_10m * DisplayThresholds.wind.gustSignificanceRatio
+      isSignificantGust(current.wind_gusts_10m, current.wind_speed_10m)
     ) {
       output += `, gusting to ${Math.round(current.wind_gusts_10m)} ${windU}`;
     }
