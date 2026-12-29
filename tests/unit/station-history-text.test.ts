@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
-import { amountText, monthDay } from '../../src/utils/stationHistoryText.js';
+import { amountText, monthDay, printsAsZero } from '../../src/utils/stationHistoryText.js';
 
 describe('amountText', () => {
   it('prints zero as zero, not as a smaller-than', () => {
@@ -24,6 +24,25 @@ describe('amountText', () => {
     // 0.3 mm = 0.0118 in
     expect(amountText(0.3, IMPERIAL_PREFERENCES)).toBe('0.01 in');
     expect(amountText(0.1, METRIC_PREFERENCES)).toBe('0.1 mm');
+  });
+});
+
+describe('printsAsZero', () => {
+  it.each([
+    [0, false, false],
+    [0.03, true, true],
+    [0.04, true, true],
+    [0.06, false, true],
+    [0.1, false, true],
+    [0.12, false, true],
+    [0.13, false, false],
+    [4.29, false, false]
+  ])('%f mm: metric %s, imperial %s', (mm, metric, imperial) => {
+    expect(printsAsZero(mm, METRIC_PREFERENCES)).toBe(metric);
+    expect(printsAsZero(mm, IMPERIAL_PREFERENCES)).toBe(imperial);
+    // The two can never disagree.
+    expect(amountText(mm, METRIC_PREFERENCES).startsWith('<')).toBe(metric);
+    expect(amountText(mm, IMPERIAL_PREFERENCES).startsWith('<')).toBe(imperial);
   });
 });
 

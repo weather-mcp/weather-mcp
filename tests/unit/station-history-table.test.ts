@@ -9,6 +9,7 @@ import {
   STATION_HISTORY_ELEVATION_LIMIT_M,
   STATION_HISTORY_MAX_ROWS_SHOWN,
   STATION_HISTORY_MIN_COVERAGE,
+  STATION_HISTORY_MOVED_KM,
   STATION_HISTORY_RADIUS_KM,
   formatStationHistory,
   hasStationHistoryCoverage,
@@ -249,6 +250,101 @@ describe('formatStationHistory: values', () => {
   });
 });
 
+describe('formatStationHistory: estimated values and small amounts', () => {
+  const ESTIMATED_NOTE = '† estimated, not measured.';
+  const DATES = ['2025-12-21', '2025-12-22', '2025-12-23'];
+  const table = (days: StationHistoryDay[], over: Partial<StationHistoryInput> = {}, prefs = METRIC_PREFERENCES): string =>
+    formatStationHistory(
+      input({ temperature: at({ days }), precip: at({ days }), tableDates: DATES, requestedDays: 3, estimatedNote: ESTIMATED_NOTE, ...over }),
+      prefs
+    );
+  const plain = (): StationHistoryDay[] => [day('2025-12-21', 5, 1, 2), day('2025-12-22', 9, 4, 0), day('2025-12-23', 7, 3, 1)];
+  /** The three ordinary days with some fields changed on one of them. */
+  const with1 = (index: number, over: Partial<StationHistoryDay>): string =>
+    table(plain().map((entry, i) => (i === index ? { ...entry, ...over } : entry)));
+  const rows = (text: string): string[] => text.match(/^\| 20.*/gm) ?? [];
+
+  it.each<[string, number, Partial<StationHistoryDay>, string, string]>([
+    ['a high alone', 0, { estimatedHigh: true }, '| 2025-12-21 | 5°C† | 1°C | 2.0 mm |',
+      '**Totals:** precipitation 3.0 mm · warmest high 9°C (Dec 22) · coldest low 1°C (Dec 21)'],
+    ['the warmest high', 1, { estimatedHigh: true }, '| 2025-12-22 | 9°C† | 4°C | 0.0 mm |',
+      '**Totals:** precipitation 3.0 mm · warmest high 9°C† (Dec 22) · coldest low 1°C (Dec 21)'],
+    ['the coldest low', 0, { estimatedLow: true }, '| 2025-12-21 | 5°C | 1°C† | 2.0 mm |',
+      '**Totals:** precipitation 3.0 mm · warmest high 9°C (Dec 22) · coldest low 1°C† (Dec 21)'],
+    ['an amount', 2, { estimatedPrecip: true }, '| 2025-12-23 | 7°C | 3°C | 1.0 mm† |',
+      '**Totals:** precipitation 3.0 mm† · warmest high 9°C (Dec 22) · coldest low 1°C (Dec 21)'],
+    ['an amount of 0', 1, { estimatedPrecip: true }, '| 2025-12-22 | 9°C | 4°C | 0.0 mm† |',
+      '**Totals:** precipitation 3.0 mm† · warmest high 9°C (Dec 22) · coldest low 1°C (Dec 21)'],
+    ['a trace', 1, { trace: true, estimatedPrecip: true }, '| 2025-12-22 | 9°C | 4°C | trace† |',
+      '**Totals:** precipitation 3.0 mm† · warmest high 9°C (Dec 22) · coldest low 1°C (Dec 21)']
+  ])('marks %s, and the total or extreme that uses it', (_name, index, over, row, totals) => {
+    const text = with1(index, over);
+    expect(rows(text)[index]).toBe(row);
+    expect(paragraph(text, 'Totals')).toBe(totals);
+    expect(text.split('†').length - 1).toBe(row.split('†').length + totals.split('†').length - 1);
+    expect(text).toContain(`\n\n*${ESTIMATED_NOTE}*\n\n`);
+  });
+
+  it('puts the note after the trace note and before the later ones', () => {
+    const parts = with1(1, { trace: true, estimatedPrecip: true }).split('\n\n');
+    const place = (needle: string): number => parts.findIndex((part) => part.includes(needle));
+    expect(place(ESTIMATED_NOTE)).toBe(place(TRACE_NOTE) + 1);
+    expect(place('Values from Dec 21')).toBe(place(ESTIMATED_NOTE) + 1);
+  });
+
+  it('has no note without a mark, and none for a mark that is not shown', () => {
+    expect(table(plain())).not.toContain('†');
+    // No value to mark, and a day outside the table.
+    const hidden = [...plain(), { ...day('2025-12-24', 20, -20, 9), estimatedHigh: true, estimatedLow: true, estimatedPrecip: true }];
+    hidden[1] = { ...day('2025-12-22', null, 4, null), estimatedHigh: true, estimatedPrecip: true };
+    expect(table(hidden)).not.toContain('†');
+  });
+
+  it('gives a tie the mark of its earlier day', () => {
+    const tie = (marked: number): string => {
+      const days = plain().map((entry, i) => ({ ...entry, high: 6, low: 2, estimatedHigh: i === marked, estimatedLow: i === marked }));
+      return paragraph(table(days, { precip: undefined }), 'Totals') ?? '';
+    };
+    expect(tie(0)).toBe('**Totals:** warmest high 6°C† (Dec 21) · coldest low 2°C† (Dec 21)');
+    expect(tie(1)).toBe('**Totals:** warmest high 6°C (Dec 21) · coldest low 2°C (Dec 21)');
+  });
+
+  it('marks the totals of a long range, before the date and before the day count', () => {
+    const tableDates = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+    const days = tableDates.slice(0, 39).map((date, i): StationHistoryDay => ({
+      ...day(date, i === 35 ? 13 : 5, i === 36 ? -7 : 1, i === 37 ? 4 : 0),
+      estimatedHigh: i === 35,
+      estimatedLow: i === 36,
+      estimatedPrecip: i === 37
+    }));
+    const text = table(days, { tableDates, requestedDays: 40 });
+    expect(rows(text)).toEqual([]);
+    expect(paragraph(text, 'Totals')).toBe(
+      '**Totals:** precipitation 4.0 mm† over 39 of 40 days · warmest high 13°C† (Feb 5) over 39 of 40 days · coldest low -7°C† (Feb 6) over 39 of 40 days'
+    );
+    expect(text).toContain(`*${ESTIMATED_NOTE}*`);
+    const unused = days.map((entry, i) => ({ ...entry, estimatedHigh: i === 3, estimatedLow: i === 3, estimatedPrecip: false }));
+    expect(table(unused, { tableDates, requestedDays: 40 })).not.toContain('†');
+  });
+
+  it.each<[string, number[], number[], string, string]>([
+    ['two traces of 0.02 mm', [0.02, 0.02], [], 'trace', 'trace'],
+    ['three of 0.02 mm', [0.02, 0.02, 0.02], [], '0.1 mm', 'trace'],
+    ['two of 0.03 mm', [0.03, 0.03], [], '0.1 mm', 'trace'],
+    ['a trace and a dry day', [0.03], [0], 'trace', 'trace'],
+    ['a trace beside a real amount: the raw sum', [0.03], [0.93], '1.0 mm', '0.04 in'],
+    ['a trace of 0 beside a real amount', [0], [0.93], '0.9 mm', '0.04 in'],
+    // No other test may print as the word: this one has an amount that is no trace.
+    ['a trace beside a small amount that is none', [0], [0.02], '<0.1 mm', '<0.01 in']
+  ])('totals %s', (_name, traces, amounts, metricTotal, imperialTotal) => {
+    const days = [...traces, ...amounts].map((mm, i): StationHistoryDay => ({ ...day(DATES[i] ?? '', null, null, mm), trace: i < traces.length }));
+    const count = days.length < 3 ? ` over ${days.length} of 3 days` : '';
+    const total = (prefs: typeof METRIC_PREFERENCES): string | undefined => paragraph(table(days, { temperature: undefined }, prefs), 'Totals');
+    expect(total(METRIC_PREFERENCES)).toBe(`**Totals:** precipitation ${metricTotal}${count}`);
+    expect(total(IMPERIAL_PREFERENCES)).toBe(`**Totals:** precipitation ${imperialTotal}${count}`);
+  });
+});
+
 describe('days and coverage', () => {
   const at0 = (time: string): number => Date.parse(`2026-12-28T${time}Z`);
 
@@ -288,6 +384,10 @@ describe('days and coverage', () => {
 describe('limits', () => {
   it('has the settled values', () => {
     expect([STATION_HISTORY_RADIUS_KM, STATION_HISTORY_ELEVATION_LIMIT_M, STATION_HISTORY_MAX_ROWS_SHOWN]).toEqual([25, 200, 31]);
+  });
+
+  it('calls half a kilometre a move', () => {
+    expect(STATION_HISTORY_MOVED_KM).toBe(0.5);
   });
 
   it('keeps the stations in reach, nearest first, then by number', () => {

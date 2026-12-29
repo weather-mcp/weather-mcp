@@ -24,6 +24,7 @@ import { readZipEntries } from './kmz.js';
 import { MEASURED_ELEVATION_RANGE_M, decimalOf, isPlausiblePosition, valueInRange } from './measuredNearby.js';
 import {
   STATION_HISTORY_FIRST_DAY,
+  STATION_HISTORY_MOVED_KM,
   STATION_HISTORY_RADIUS_KM,
   calendarDay,
   dayOfInstant,
@@ -84,8 +85,6 @@ export const DWD_DAILY_RECENT_ONLY_DAYS = 490;
 export const DWD_DAILY_RECENT_SPAN_DAYS = 550;
 /** A station whose listed last day is at most this many days before today counts as open: the last day is that of the list. */
 export const DWD_DAILY_OPEN_DAYS = 10;
-/** Two places at least this far apart are a move. */
-const MOVED_KM = 0.5;
 
 /** Fixed message: the station list was not usable. */
 export const DWD_DAILY_LIST_UNUSABLE_MESSAGE = 'German daily station list returned an unusable response';
@@ -602,7 +601,7 @@ export function dwdProduct(
     distanceKm,
     elevationM: place.elevationM,
     moved: places.some((a) =>
-      places.some((b) => calculateDistance(a.latitude, a.longitude, b.latitude, b.longitude) >= MOVED_KM)
+      places.some((b) => calculateDistance(a.latitude, a.longitude, b.latitude, b.longitude) >= STATION_HISTORY_MOVED_KM)
     ),
     days
   };

@@ -1,6 +1,6 @@
 /**
- * The shared pure half of the measured station history sections of `get_historical_weather` for Germany
- * and Austria: the limits, the days, the coverage and the text. No I/O and no clock: the caller passes
+ * The shared pure half of the measured station history sections of `get_historical_weather` for Germany,
+ * Austria and Belgium: the limits, the days, the coverage and the text. No I/O and no clock: the caller passes
  * `nowMs`. The readers and the runner (`src/handlers/stationHistorySection.ts`) import from here, never
  * the reverse. Sweden and Switzerland have modules of their own (`smhiObserved.ts`, `meteoSwissObserved.ts`).
  *
@@ -10,14 +10,15 @@
  * - A day is a whole number of UTC days, rebuilt from its parts. A date that does not exist is no date.
  * - The due day decides only what counts against the coverage. A value that is there is always shown.
  * - A day with no value reads `no value`, never 0. A `trace` is a value: it counts as one, reads as the
- *   word and never as 0.0.
+ *   word and never as 0.0. Its raw amount can be above 0 (Belgium) and is in the total.
+ * - A value that the source estimated has `†` behind it, and so has every total or extreme that uses one.
  * - Every station name is upstream text. It follows a server-owned label and goes through `singleLineText`.
  */
 
 import type { UnitPreferences } from '../config/units.js';
 import { expectedDates } from './acisObserved.js';
 import { calculateDistance } from './distance.js';
-import { amountText, monthDayOf } from './stationHistoryText.js';
+import { amountText, monthDayOf, printsAsZero } from './stationHistoryText.js';
 import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -35,6 +36,8 @@ export const STATION_HISTORY_MIN_COVERAGE = 0.8;
 export const STATION_HISTORY_MAX_ROWS_SHOWN = 31;
 /** The earliest day kept from a file: the tool's own floor. */
 export const STATION_HISTORY_FIRST_DAY = '1940-01-01';
+/** Two places of one station at least this far apart are a move. */
+export const STATION_HISTORY_MOVED_KM = 0.5;
 
 const TEMPERATURE_RANGE_C = { min: -70, max: 50 } as const;
 const PRECIPITATION_RANGE_MM = { min: 0, max: 500 } as const;
@@ -98,8 +101,12 @@ export interface StationHistoryDay {
   high: number | null;
   low: number | null;
   precipMm: number | null;
-  /** The source states precipitation with an amount too small to give. `precipMm` is then its raw amount, 0. */
+  /** There was precipitation, with an amount too small to give or to print. `precipMm` is then its raw amount, often 0. */
   trace: boolean;
+  /** The source estimated the value and did not measure it. */
+  estimatedHigh?: boolean;
+  estimatedLow?: boolean;
+  estimatedPrecip?: boolean;
 }
 
 /** A pair of temperatures with the impossible ones dropped. A high below its low drops both. */
@@ -208,6 +215,8 @@ export interface StationHistoryInput {
   notes: (shown: StationHistoryShown) => StationHistoryNotes;
   /** What `trace` means at this source. Printed exactly when the word stands in the section. */
   traceNote: string;
+  /** What `†` means at this source, for one that marks estimated values. Printed exactly when a `†` stands in the section. */
+  estimatedNote?: string;
   /** The source and its licence, a whole sentence. */
   credit: string;
 }
@@ -215,6 +224,7 @@ export interface StationHistoryInput {
 interface Reading {
   date: string;
   value: number;
+  estimated: boolean;
 }
 
 /** The earlier day of a tie wins: the scan keeps the first. */
@@ -248,16 +258,19 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
   const dates = new Set(tableDates);
   const onTable = (product: StationHistoryProduct | undefined): StationHistoryDay[] =>
     product ? product.days.filter((day) => dates.has(day.date)) : [];
-  const readings = (list: readonly StationHistoryDay[], pick: (day: StationHistoryDay) => number | null): Reading[] =>
+  const readings = (
+    list: readonly StationHistoryDay[],
+    pick: (day: StationHistoryDay) => [value: number | null, estimated: boolean | undefined]
+  ): Reading[] =>
     list.flatMap((day) => {
-      const value = pick(day);
-      return value === null ? [] : [{ date: day.date, value }];
+      const [value, estimated] = pick(day);
+      return value === null ? [] : [{ date: day.date, value, estimated: estimated === true }];
     });
   const temperatureDays = onTable(input.temperature);
   const precipDays = onTable(input.precip);
-  const highs = readings(temperatureDays, (day) => day.high);
-  const lows = readings(temperatureDays, (day) => day.low);
-  const rains = readings(precipDays, (day) => day.precipMm);
+  const highs = readings(temperatureDays, (day) => [day.high, day.estimatedHigh]);
+  const lows = readings(temperatureDays, (day) => [day.low, day.estimatedLow]);
+  const rains = readings(precipDays, (day) => [day.precipMm, day.estimatedPrecip]);
   const hasHigh = highs.length > 0;
   const hasLow = lows.length > 0;
   const hasPrecip = rains.length > 0;
@@ -290,6 +303,13 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
     note(`Moved during this range: ${[...moved].join(' and ')}. The distance is for its last place.`);
   }
 
+  let saysEstimated = false;
+  const marked = (text: string, estimated: boolean | undefined): string => {
+    if (estimated !== true) return text;
+    saysEstimated = true;
+    return `${text}†`;
+  };
+
   // Table or sentence.
   let saysTrace = false;
   if (input.requestedDays <= STATION_HISTORY_MAX_ROWS_SHOWN) {
@@ -297,19 +317,20 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
     lines.push(`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
     const temperatureByDate = new Map(temperatureDays.map((day) => [day.date, day]));
     const precipByDate = new Map(precipDays.map((day) => [day.date, day]));
-    const degrees = (value: number | null | undefined): string =>
-      value === null || value === undefined ? 'no value' : formatTemperatureFromC(value, prefs);
+    const degrees = (value: number | null | undefined, estimated: boolean | undefined): string =>
+      value === null || value === undefined ? 'no value' : marked(formatTemperatureFromC(value, prefs), estimated);
     const amount = (day: StationHistoryDay | undefined): string => {
       if (day === undefined || day.precipMm === null) return 'no value';
-      if (!day.trace) return amountText(day.precipMm, prefs);
+      if (!day.trace) return marked(amountText(day.precipMm, prefs), day.estimatedPrecip);
       saysTrace = true;
-      return 'trace';
+      return marked('trace', day.estimatedPrecip);
     };
     for (const date of tableDates) {
+      const temperatures = temperatureByDate.get(date);
       const cells = [
         date,
-        ...(hasHigh ? [degrees(temperatureByDate.get(date)?.high)] : []),
-        ...(hasLow ? [degrees(temperatureByDate.get(date)?.low)] : []),
+        ...(hasHigh ? [degrees(temperatures?.high, temperatures?.estimatedHigh)] : []),
+        ...(hasLow ? [degrees(temperatures?.low, temperatures?.estimatedLow)] : []),
         ...(hasPrecip ? [amount(precipByDate.get(date))] : [])
       ];
       lines.push(`| ${cells.join(' | ')} |`);
@@ -323,17 +344,22 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
   const totals: string[] = [];
   if (hasPrecip) {
     const sum = rains.reduce((total, reading) => total + reading.value, 0);
-    const onlyTraces = sum === 0 && precipDays.some((day) => day.trace && day.precipMm !== null);
+    const amounts = precipDays.filter((day) => day.precipMm !== null);
+    const onlyTraces =
+      amounts.some((day) => day.trace) &&
+      amounts.every((day) => day.trace || day.precipMm === 0) &&
+      (sum === 0 || printsAsZero(sum, prefs));
     saysTrace ||= onlyTraces;
-    totals.push(`precipitation ${onlyTraces ? 'trace' : amountText(sum, prefs)}${over(rains.length)}`);
+    const total = marked(onlyTraces ? 'trace' : amountText(sum, prefs), rains.some((reading) => reading.estimated));
+    totals.push(`precipitation ${total}${over(rains.length)}`);
   }
   const warmest = extremeReading(highs, true);
   if (warmest) {
-    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDayOf(warmest.date, tableDates)})${over(highs.length)}`);
+    totals.push(`warmest high ${marked(formatTemperatureFromC(warmest.value, prefs), warmest.estimated)} (${monthDayOf(warmest.date, tableDates)})${over(highs.length)}`);
   }
   const coldest = extremeReading(lows, false);
   if (coldest) {
-    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDayOf(coldest.date, tableDates)})${over(lows.length)}`);
+    totals.push(`coldest low ${marked(formatTemperatureFromC(coldest.value, prefs), coldest.estimated)} (${monthDayOf(coldest.date, tableDates)})${over(lows.length)}`);
   }
   lines.push(`**Totals:** ${totals.join(' · ')}`, '');
 
@@ -344,6 +370,7 @@ export function formatStationHistory(input: StationHistoryInput, prefs: UnitPref
   });
   notes.hours.forEach(note);
   if (saysTrace) note(input.traceNote);
+  if (saysEstimated && input.estimatedNote !== undefined) note(input.estimatedNote);
   notes.later.forEach(note);
   note('The figures above this section come from a model for a grid cell, so the two can differ.');
   lines.push(`*${input.credit}*`);

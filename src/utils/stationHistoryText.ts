@@ -1,6 +1,6 @@
 /**
- * Text helpers shared by sections with station data: a short month-and-day label, a long date
- * and a precipitation amount in the preferred unit. Pure, no I/O and no clock. Used by the SMHI and
+ * Text helpers shared by sections with station data: a short month-and-day label, a long date,
+ * a precipitation amount in the preferred unit and the test for one that prints as zero. Pure, no I/O and no clock. Used by the SMHI and
  * MeteoSwiss history sections and by the shared table of the others (`stationHistoryTable.ts`),
  * `monthDayOf` also by the US station record (`acisObserved.ts`), and
  * `longDate` by the DWD notes and by the England river record in `eaGauges.ts`.
@@ -32,13 +32,21 @@ export function longDate(date: string): string {
   return `${Number(date.slice(8, 10))} ${FULL_MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
 }
 
+/** The number of a printed amount, without its unit. */
+function numberOf(text: string): string {
+  return text.slice(0, text.indexOf(' '));
+}
+
+/** True for an amount above 0 that prints as zero in the preferred unit. */
+export function printsAsZero(mm: number, prefs: UnitPreferences): boolean {
+  return mm > 0 && Number(numberOf(formatPrecipFromMm(mm, prefs))) === 0;
+}
+
 /** An amount in the preferred unit. A non-zero amount that would print as zero reads `<` the smallest step. */
 export function amountText(mm: number, prefs: UnitPreferences): string {
   const text = formatPrecipFromMm(mm, prefs);
-  const number = text.slice(0, text.indexOf(' '));
-  if (mm > 0 && Number(number) === 0) {
-    const decimals = number.includes('.') ? number.length - number.indexOf('.') - 1 : 0;
-    return `<${(10 ** -decimals).toFixed(decimals)} ${precipitationLabel(prefs)}`;
-  }
-  return text;
+  if (!printsAsZero(mm, prefs)) return text;
+  const number = numberOf(text);
+  const decimals = number.includes('.') ? number.length - number.indexOf('.') - 1 : 0;
+  return `<${(10 ** -decimals).toFixed(decimals)} ${precipitationLabel(prefs)}`;
 }
