@@ -96,6 +96,8 @@ import type { HubeauService } from '../services/hubeau.js';
 import type { SmhiHydroService } from '../services/smhiHydro.js';
 import type { ChmiRiversService } from '../services/chmiRivers.js';
 import { czechGaugeSectionText, fetchCzechGaugeSection, type CzechGaugeParts } from './czechGaugeSection.js';
+import { fetchNationalGaugeSection, nationalGaugeSectionText, type NationalGaugeParts } from './nationalGaugeSection.js';
+import type { NationalGaugeSource } from '../utils/nationalGauges.js';
 import { fetchFrenchGaugeSection, frenchGaugeSectionText, type FrenchGaugeParts } from './frenchGaugeSection.js';
 import { fetchSwedishFlowSection, swedishFlowSectionText } from './swedishFlowSection.js';
 import type { SmhiFlowStation } from '../utils/smhiFlow.js';
@@ -342,10 +344,15 @@ type RenderOutcome = { text: string; failed: boolean };
  * country, so a point with no known country and no station in reach costs no lookup. Each section needs its own
  * country, so no answer has two.
  *
- * **The Czech gauge section is the same kind of supplement,** last, on `auto` only (`chmiRiversService`, the last
- * parameter; without it nothing changes). It reads a national station list, then the country, then the files of a few
+ * **The Czech gauge section is the same kind of supplement,** below the Swedish one, on `auto` only (`chmiRiversService`;
+ * without it nothing changes). It reads a national station list, then the country, then the files of a few
  * stations. Its box shares ground with the German one (Prague, Dresden), so both sections take the country from one
  * lookup of this call: one request and one warning when it fails (G401).
+ *
+ * **The Swiss and the Latvian gauge section are the same kind of supplement,** last, on `auto` only
+ * (`nationalGaugeSources`, the last parameter; without it nothing changes). One shared section picks the source by its
+ * box, so an answer has one of them at most. It shares the lookup above. It is not waited for when another measured
+ * section is there already: that one's country rules it out.
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -359,7 +366,8 @@ export async function handleGetRiverConditions(
   pegelService?: PegelonlineService,
   hubeauService?: HubeauService,
   smhiHydroService?: SmhiHydroService,
-  chmiRiversService?: ChmiRiversService
+  chmiRiversService?: ChmiRiversService,
+  nationalGaugeSources?: readonly NationalGaugeSource[]
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -465,10 +473,11 @@ export async function handleGetRiverConditions(
     let frenchGauges: Promise<FrenchGaugeParts | null> | undefined;
     let swedishFlow: Promise<SmhiFlowStation[] | null> | undefined;
     let czechGauges: Promise<CzechGaugeParts | null> | undefined;
+    let nationalGauges: Promise<NationalGaugeParts | null> | undefined;
     let sectionPrefs: UnitPreferences | undefined;
     if (
       requestedSource === 'auto' && openMeteoService &&
-      (pegelService || hubeauService || smhiHydroService || chmiRiversService)
+      (pegelService || hubeauService || smhiHydroService || chmiRiversService || nationalGaugeSources)
     ) {
       // The renderer's own checks, in its order, so a call it is about to refuse
       // starts no gauge request and throws the same error.
@@ -503,8 +512,14 @@ export async function handleGetRiverConditions(
           chmiRiversService, nominatimService, latitude, longitude, resolved.country_code, detail, lookupCountry
         );
       }
+      if (nationalGaugeSources) {
+        nationalGauges = fetchNationalGaugeSection(
+          nationalGaugeSources, nominatimService, latitude, longitude, resolved.country_code, lookupCountry
+        );
+      }
     }
     output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
+    const modelAnswer = output;
     const section = await germanGauges;
     if (section) {
       output += `\n${section}\n`;
@@ -537,6 +552,17 @@ export async function handleGetRiverConditions(
       );
       if (czechSection) {
         output += `\n${czechSection}\n`;
+      }
+    }
+    // Each section needs its own country, so one that is there already rules this one out.
+    const nationalParts = output === modelAnswer ? await nationalGauges : null;
+    if (nationalParts && sectionPrefs) {
+      // After the last wait, as above (G385).
+      const nationalSection = nationalGaugeSectionText(
+        nationalParts, latitude, longitude, sectionPrefs, detail, Date.now()
+      );
+      if (nationalSection) {
+        output += `\n${nationalSection}\n`;
       }
     }
   }

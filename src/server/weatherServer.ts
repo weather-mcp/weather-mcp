@@ -56,6 +56,8 @@ import { SmhiService } from '../services/smhi.js';
 import { ArsoObservationsService } from '../services/arsoObservations.js';
 import { ChmiObservationsService } from '../services/chmiObservations.js';
 import { ChmiRiversService } from '../services/chmiRivers.js';
+import { FoenRiversService } from '../services/foenRivers.js';
+import { LvgmcRiversService } from '../services/lvgmcRivers.js';
 import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
 import { MeteoGateObservationsService } from '../services/meteoGateObservations.js';
 import { RmiObservationsService } from '../services/rmiObservations.js';
@@ -227,6 +229,12 @@ const smhiHydroService = new SmhiHydroService();
  * No API key required - CC BY 4.0, keyless. No coordinate is sent, only station numbers
  */
 const chmiRiversService = new ChmiRiversService();
+
+/**
+ * Initialize the FOEN and LVĢMC services for the measured gauges in Switzerland and Latvia in get_river_conditions.
+ * No API key required, keyless. No coordinate is sent; FOEN gets station numbers
+ */
+const nationalGaugeSources = [new FoenRiversService(), new LvgmcRiversService()];
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1372,7 +1380,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService, smhiHydroService, chmiRiversService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService, hubeauService, smhiHydroService, chmiRiversService, nationalGaugeSources)
             );
 
           case 'get_wildfire_info':
