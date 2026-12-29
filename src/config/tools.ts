@@ -478,6 +478,9 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-27 on the built dist with get_forecast naming the radar nowcast in the Nordic countries, in
  * four shorter texts (plan-nordic-rain-nowcast): basic 14,914, standard 23,883, full 41,933 (`all` the same), each
  * 58 bytes shorter. Budgets unchanged: `basic` keeps 86 bytes of headroom and `full` 67.
+ * Re-measured 2026-12-29 on the built dist with get_alerts naming Malaysia (plan-warnings-malaysia): basic 14,939,
+ * standard 23,908, full 41,958 (`all` the same), each 25 bytes longer. Budgets unchanged: `basic` keeps 61 bytes of
+ * headroom and `full` 42.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

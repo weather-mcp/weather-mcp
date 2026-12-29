@@ -40,12 +40,14 @@
  *     Republic) can be another province than the warning's headline names,
  *   Japan → JMA's disaster-prevention XML feed, matched to the requested point
  *     by a committed class10 area geometry artifact (src/data/jmaAreas.ts),
+ *   Malaysia → MET Malaysia's national warning list on data.gov.my (no CAP), listed at country level, because
+ *     its areas stand in free text, and never with a ✅ (`malaysiaWarnings.ts`),
  *   elsewhere → the optional keyed Google Weather API fallback when a
  *     `GOOGLE_WEATHER_API_KEY` is configured, else a clean not-covered
  *     message (see .devdocs/archive/completed/global-alerts-fallback-plan.md D1).
  *
  * The branch order is the invariant: a US (including its territories), Canadian, MeteoAlarm-country,
- * national-CAP-country, or Japanese request, or one for Svalbard or Jan Mayen, never contacts Google,
+ * national-CAP-country, Japanese or Malaysian request, or one for Svalbard or Jan Mayen, never contacts Google,
  * key or no key — those
  * are jurisdictional authorities and stay first-choice. Three exceptions. In the Dominican Republic
  * neither list is complete (`GOOGLE_UNCONFIRMED_COUNTRIES`), so with a key both are asked and both are
@@ -187,6 +189,7 @@ import {
   type RegionalBulletinList,
   type RegionalRead
 } from '../utils/regionalAvalanche.js';
+import { handleMalaysiaWarnings, type MalaysiaWarningsReader } from './malaysiaWarnings.js';
 import { regionalAvalancheParts } from './regionalAvalancheSection.js';
 import { slfParts } from './slfSection.js';
 import { LandslideWarningsError, type LandslideWarningsService } from '../services/landslideWarnings.js';
@@ -386,7 +389,12 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction. Read only in
   // Austria and Italy, for the section on avalanche danger, and threaded through
   // `get_weather_summary` (G19).
-  regionalAvalancheService?: RegionalAvalancheReader
+  regionalAvalancheService?: RegionalAvalancheReader,
+  // Trailing and optional, so every pre-existing 18-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only in
+  // Malaysia, where it is the whole answer, and threaded through
+  // `get_weather_summary` (G19).
+  malaysiaWarningsService?: MalaysiaWarningsReader
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -528,6 +536,12 @@ export async function handleGetAlerts(
   //     do — a Japanese request never reaches the branch below, key or no key.
   if (countryCode === 'jp' && jmaService) {
     return handleJmaAlerts(resolved, jmaService, active_only, detail);
+  }
+
+  // 3d. Malaysia: MET Malaysia's own national list, at country level. Keyless and
+  //     jurisdictional, so it too sits ahead of Google, key or no key.
+  if (countryCode === 'my' && malaysiaWarningsService) {
+    return handleMalaysiaWarnings(resolved, malaysiaWarningsService, active_only, detail);
   }
 
   // 4. Elsewhere (D1): the optional keyed Google Weather API fallback. No
@@ -4742,7 +4756,7 @@ function notCoveredResult(
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
   output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and `;
-  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
+  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts), Botswana (Department of Meteorological Services), Belize (National Meteorological Service), Madagascar (Météo Madagascar), Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET) and India (NDMA SACHET), matched at country level; Malaysia (MET Malaysia, its national list), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
   if (reverseLookupFailed) {

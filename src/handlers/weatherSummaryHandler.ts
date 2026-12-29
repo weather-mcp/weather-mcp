@@ -39,6 +39,7 @@ import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import type { AvalancheForecastService } from '../services/avalancheForecast.js';
 import type { SlfBulletinService } from '../services/slfBulletin.js';
+import type { MetMalaysiaWarningsService } from '../services/metMalaysiaWarnings.js';
 import type { RegionalAvalancheService } from '../services/regionalAvalanche.js';
 import type { LandslideWarningsService } from '../services/landslideWarnings.js';
 import type { MetAlertsService } from '../services/metAlerts.js';
@@ -465,7 +466,10 @@ export async function handleGetWeatherSummary(
   slfService?: Pick<SlfBulletinService, 'getBulletinAt'>,
   // Threaded *down* to `handleGetAlerts`: the avalanche danger in Austria, South Tyrol and Trentino. Left out here,
   // the summary would keep a ✅ that `get_alerts` does not give (G19).
-  regionalAvalancheService?: Pick<RegionalAvalancheService, 'getBulletin'>
+  regionalAvalancheService?: Pick<RegionalAvalancheService, 'getBulletin'>,
+  // Threaded *down* to `handleGetAlerts`: MET Malaysia's warnings. Left out here, the summary would say "not yet
+  // available" in Malaysia, or ask Google, where `get_alerts` has official warnings (G19).
+  malaysiaWarningsService?: Pick<MetMalaysiaWarningsService, 'getWarnings'>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -700,7 +704,7 @@ export async function handleGetWeatherSummary(
                 meteoAlarmService, geoMetService, nominatim, googleWeatherService,
                 alertsNationalCap, jmaService, alertsKnownCountry,
                 environmentAgencyService, metAlertsService, avalancheService, landslideService, floodService, slfService,
-                regionalAvalancheService
+                regionalAvalancheService, malaysiaWarningsService
               );
               return { result, note: alertNoteOf(result), lookupFailed };
             } catch (error) {

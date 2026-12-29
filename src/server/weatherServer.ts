@@ -88,6 +88,7 @@ import { GeosphereDailyService } from '../services/geosphereDaily.js';
 import { GeosphereObservationsService } from '../services/geosphereObservations.js';
 import { SmokeForecastService } from '../services/smokeForecast.js';
 import { MetMalaysiaService } from '../services/metMalaysia.js';
+import { MetMalaysiaWarningsService } from '../services/metMalaysiaWarnings.js';
 import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
@@ -367,6 +368,10 @@ const cpcOutlookService = new CpcOutlookService();
 // MET Malaysia district forecasts (data.gov.my, keyless, CC BY 4.0): passed to get_forecast
 // only (the MET Malaysia district forecast section), never to the summary. No coordinate is sent.
 const metMalaysiaService = new MetMalaysiaService();
+
+// MET Malaysia's weather warnings (data.gov.my, keyless, CC BY 4.0): passed to get_alerts and
+// get_weather_summary. One national list, nothing about the place sent.
+const malaysiaWarningsService = new MetMalaysiaWarningsService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
@@ -469,8 +474,8 @@ const swpcService = new SwpcService();
  * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the
  * Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria,
  * Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the
- * Dominican Republic (where a key adds Google's list below the feed's), and JMA
- * in Japan — and the elsewhere branch returns the not-covered message unchanged.
+ * Dominican Republic (where a key adds Google's list below the feed's), JMA
+ * in Japan and MET Malaysia in Malaysia — and the elsewhere branch returns the not-covered message unchanged.
  */
 const googleWeatherService = new GoogleWeatherService();
 
@@ -695,7 +700,7 @@ export const TOOL_DEFINITIONS = {
   get_alerts: {
     name: 'get_alerts' as const,
     ...TOOL_METADATA.get_alerts,
-    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD). At country level, like the Philippines: Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Dominican Republic, the Solomon Islands and the Turks and Caicos Islands. For points in England, also returns Environment Agency flood warnings. All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts also cover ~45+ more territories (Australia and others). Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
+    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), Malaysia (MET Malaysia), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD). At country level, like the Philippines: Bahrain, Belize, Botswana, Cameroon, Costa Rica, Ecuador, Egypt, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Dominican Republic, the Solomon Islands and the Turks and Caicos Islands. For points in England, also returns Environment Agency flood warnings. All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts also cover ~45+ more territories (Australia and others). Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -1344,7 +1349,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_alerts':
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService, regionalAvalancheService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService, regionalAvalancheService, malaysiaWarningsService)
             );
 
           case 'get_historical_weather':
@@ -1357,7 +1362,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
               handleGetWeatherSummary(
                 args, noaaService, openMeteoService, nceiService, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService,
-                jmaService, true, metnoService, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService, regionalAvalancheService
+                jmaService, true, metnoService, environmentAgencyService, metAlertsService, avalancheForecastService, landslideWarningsService, floodWarningsService, slfBulletinService, regionalAvalancheService, malaysiaWarningsService
               )
             );
 

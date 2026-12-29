@@ -155,7 +155,7 @@ describe('the not-covered sentence', () => {
     expect(fakes.national.getWarnings).not.toHaveBeenCalled();
     expect(fakes.google.getPublicAlerts).not.toHaveBeenCalled();
     // The group's own bounds, so a name in the polygon group before it cannot satisfy the rows below.
-    const group = /matched by alert polygon, and ([^;]*), matched at country level; and Japan \(JMA\)/.exec(text)?.[1];
+    const group = /matched by alert polygon, and ([^;]*), matched at country level; Malaysia \(MET Malaysia, its national list\), matched at country level; and Japan \(JMA\)/.exec(text)?.[1];
     expect(group).toContain(
       'Tanzania (Meteorological Authority), Cameroon (National Meteorology Department), Egypt (Meteorological Authority), the Dominican Republic (INDOMET) and India (NDMA SACHET)'
     );
