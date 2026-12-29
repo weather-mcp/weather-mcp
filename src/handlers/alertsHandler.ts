@@ -2638,6 +2638,11 @@ function isDrawnNear(polygons: NationalCapWarning['polygons'], latitude: number,
   return longitudes.some(lon => isWithinKm({ rings }, latitude, lon, NEAR_OUTLINE_KM));
 }
 
+/** The publisher's own page, by country code: where to look when some alerts of its feed could not be loaded. */
+const OFFICIAL_WARNING_PAGES: ReadonlyMap<string, string> = new Map([
+  ['ph', 'https://www.pagasa.dost.gov.ph/']
+]);
+
 /** What an answer from a national feed notes of `list`. */
 const notedWarnings = (list: readonly NationalCapWarning[]): Pick<PartView, 'shown' | 'contents'> => ({
   shown: warningIds(list, ({ identifier }) => identifier),
@@ -3300,6 +3305,10 @@ async function handleNationalCapAlerts(
     output += COUNTS_ONLY_LINE;
   }
 
+  const officialPage = OFFICIAL_WARNING_PAGES.get(countryCode);
+  if (unavailableCount > 0 && officialPage !== undefined) {
+    output += `*For all warnings of ${publisher}, see ${officialPage}*\n\n`;
+  }
   output += `---\n`;
   const accessed = feed?.appendAccessDate === true
     ? `, accessed ${new Date().toISOString().slice(0, 10)} (UTC)`
