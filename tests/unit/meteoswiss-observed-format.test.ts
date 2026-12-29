@@ -378,3 +378,25 @@ describe('words and upstream text', () => {
     expect(text.endsWith(SOURCE_NOTE)).toBe(true);
   });
 });
+
+/** Every date of a range, both ends included. */
+function daysFrom(first: string, count: number): string[] {
+  const [year, month, dayOfMonth] = first.split('-').map(Number) as [number, number, number];
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1, dayOfMonth + i)).toISOString().slice(0, 10));
+}
+
+describe('the year of an extreme', () => {
+  it.each<[string, string, number, string, string, string, string]>([
+    ['366 days with 1 January twice, both extremes on it', '2025-01-01', 366, '2026-01-01', '2025-01-01', 'Jan 1, 2026', 'Jan 1, 2025'],
+    ['the same range, both extremes in the middle', '2025-01-01', 366, '2025-07-02', '2025-02-03', 'Jul 2', 'Feb 3'],
+    ['365 days', '2025-01-01', 365, '2025-12-31', '2025-01-01', 'Dec 31', 'Jan 1'],
+    ['366 days with 29 February', '2024-01-01', 366, '2024-12-31', '2024-01-01', 'Dec 31', 'Jan 1']
+  ])('%s', (_name, first, count, warmest, coldest, warmText, coldText) => {
+    const list = daysFrom(first, count);
+    expect([list[0], list.length, list.includes('2024-02-29')]).toEqual([first, count, first === '2024-01-01']);
+    expect(list.at(-1)).toBe(count === 366 && first === '2025-01-01' ? '2026-01-01' : `${first.slice(0, 4)}-12-31`);
+    const days = list.map(date => day(date, date === warmest ? 35 : 10, date === coldest ? -20 : 0, null));
+    const text = formatMeteoSwissSection({ temperature: product(bern, 4.9, days) }, range(list), METRIC_PREFERENCES);
+    expect(paragraph(text, '**Totals:**')).toBe(`**Totals:** warmest high 35°C (${warmText}) · coldest low -20°C (${coldText})`);
+  });
+});

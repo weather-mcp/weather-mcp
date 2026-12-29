@@ -29,7 +29,7 @@ import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
 import { expectedDates } from './acisObserved.js';
 import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
-import { amountText, monthDay } from './stationHistoryText.js';
+import { amountText, monthDayOf } from './stationHistoryText.js';
 import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
@@ -944,11 +944,11 @@ export function formatMeteoSwissSection(
   }
   const warmest = extremeReading(highs, true);
   if (warmest) {
-    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDay(warmest.date)})${over(highs.length)}`);
+    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDayOf(warmest.date, range.tableDates)})${over(highs.length)}`);
   }
   const coldest = extremeReading(lows, false);
   if (coldest) {
-    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDay(coldest.date)})${over(lows.length)}`);
+    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDayOf(coldest.date, range.tableDates)})${over(lows.length)}`);
   }
   lines.push(`**Totals:** ${totals.join(' · ')}`, '');
 

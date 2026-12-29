@@ -10,6 +10,7 @@
  */
 
 import { calculateDistance } from './distance.js';
+import { monthDayOf } from './stationHistoryText.js';
 import { singleLineText } from './upstreamText.js';
 import {
   convertPrecipFromMm,
@@ -321,7 +322,6 @@ export function parseObservedDays(body: unknown, start: string, end: string): Ac
 // Render: the observed section text (pure)
 // ---------------------------------------------------------------------------
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const MM_PER_INCH = 25.4;
 
 type AmountElem = 'pcpn' | 'snow';
@@ -554,11 +554,6 @@ function tempCell(cell: AcisObservedValue, prefs: UnitPreferences): string {
   return cell.kind === 'value' ? tempText(cell.n, prefs) : 'missing';
 }
 
-function monthDay(date: string): string {
-  const month = MONTHS[Number(date.slice(5, 7)) - 1] ?? date.slice(5, 7);
-  return `${month} ${Number(date.slice(8, 10))}`;
-}
-
 function overDays(count: number, shownDays: number): string {
   return count < shownDays ? ` over ${count} of ${shownDays} days` : '';
 }
@@ -597,6 +592,7 @@ function tableCells(day: AcisObservedDay, summary: ObservedSummary, precipOnly: 
 function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPreferences): string {
   const { totals, shown } = summary;
   const m = shown.length;
+  const dates = shown.map(({ date }) => date);
   const parts = [
     `precipitation ${amountTotalText(totals.precipitation, 2, m, prefs, 'liquid')}`,
     `snowfall ${amountTotalText(totals.snowfall, 1, m, prefs, 'snow')}`
@@ -604,12 +600,12 @@ function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPr
   if (!precipOnly) {
     if (totals.warmestHigh) {
       parts.push(
-        `warmest high ${tempText(totals.warmestHigh.f, prefs)} (${monthDay(totals.warmestHigh.date)})${overDays(totals.highDays, m)}`
+        `warmest high ${tempText(totals.warmestHigh.f, prefs)} (${monthDayOf(totals.warmestHigh.date, dates)})${overDays(totals.highDays, m)}`
       );
     }
     if (totals.coldestLow) {
       parts.push(
-        `coldest low ${tempText(totals.coldestLow.f, prefs)} (${monthDay(totals.coldestLow.date)})${overDays(totals.lowDays, m)}`
+        `coldest low ${tempText(totals.coldestLow.f, prefs)} (${monthDayOf(totals.coldestLow.date, dates)})${overDays(totals.lowDays, m)}`
       );
     }
   }

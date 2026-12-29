@@ -29,7 +29,7 @@ import {
   formatElevationFromM,
   formatTemperatureFromC
 } from './unitFormat.js';
-import { amountText, monthDay } from './stationHistoryText.js';
+import { amountText, monthDayOf } from './stationHistoryText.js';
 import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
@@ -1004,11 +1004,11 @@ export function formatSmhiSection(parts: SmhiSectionParts, range: SmhiSectionRan
   }
   const warmest = high ? extreme(highDays, true) : undefined;
   if (warmest) {
-    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)}${mark(warmest.marked)} (${monthDay(warmest.date)})${over(highDays.length)}`);
+    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)}${mark(warmest.marked)} (${monthDayOf(warmest.date, range.tableDates)})${over(highDays.length)}`);
   }
   const coldest = low ? extreme(lowDays, false) : undefined;
   if (coldest) {
-    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)}${mark(coldest.marked)} (${monthDay(coldest.date)})${over(lowDays.length)}`);
+    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)}${mark(coldest.marked)} (${monthDayOf(coldest.date, range.tableDates)})${over(lowDays.length)}`);
   }
   lines.push(`**Totals:** ${totals.join(' · ')}`, '');
 

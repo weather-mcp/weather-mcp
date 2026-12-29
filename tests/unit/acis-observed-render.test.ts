@@ -313,3 +313,36 @@ describe('diff-review fixes (codex B1, B3, M3)', () => {
     );
   });
 });
+
+/** Every date of a range, both ends included. */
+function daysFrom(first: string, count: number): string[] {
+  const [year, month, dayOfMonth] = first.split('-').map(Number) as [number, number, number];
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1, dayOfMonth + i)).toISOString().slice(0, 10));
+}
+
+describe('the year of an extreme', () => {
+  const extremes = (list: string[], warmest: string, coldest: string): AcisObservedDay[] =>
+    list.map(date => day(date, V(date === warmest ? 95 : 50), V(date === coldest ? -4 : 32), V(0), V(0), V(0)));
+  const totals = (text: string): string | undefined => text.split('\n').find(line => line.startsWith('**Totals:**'));
+
+  it.each<[string, string, number, string, string, string, string]>([
+    ['366 days with 1 January twice, both extremes on it', '2025-01-01', 366, '2026-01-01', '2025-01-01', 'Jan 1, 2026', 'Jan 1, 2025'],
+    ['the same range, both extremes in the middle', '2025-01-01', 366, '2025-07-02', '2025-02-03', 'Jul 2', 'Feb 3'],
+    ['365 days', '2025-01-01', 365, '2025-12-31', '2025-01-01', 'Dec 31', 'Jan 1'],
+    ['366 days with 29 February', '2024-01-01', 366, '2024-12-31', '2024-01-01', 'Dec 31', 'Jan 1']
+  ])('%s', (_name, first, count, warmest, coldest, warmText, coldText) => {
+    const list = daysFrom(first, count);
+    expect([list[0], list.length, list.includes('2024-02-29')]).toEqual([first, count, first === '2024-01-01']);
+    expect(list.at(-1)).toBe(count === 366 && first === '2025-01-01' ? '2026-01-01' : `${first.slice(0, 4)}-12-31`);
+    expect(totals(render(extremes(list, warmest, coldest), '2027-03-01', IMPERIAL_PREFERENCES))).toBe(
+      `**Totals:** precipitation 0.00 in · snowfall 0.0 in · warmest high 95°F (${warmText}) · coldest low -4°F (${coldText})`
+    );
+  });
+
+  it('has no year when the last day of the 366 is dropped as not reported yet', () => {
+    const list = daysFrom('2025-01-01', 366);
+    const days = [...extremes(list.slice(0, -1), '2025-07-02', '2025-01-01'), allMissing('2026-01-01')];
+    const text = totals(render(days, '2026-01-02', IMPERIAL_PREFERENCES));
+    expect(text).toContain('warmest high 95°F (Jul 2) · coldest low -4°F (Jan 1)');
+  });
+});
