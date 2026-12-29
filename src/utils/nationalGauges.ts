@@ -256,10 +256,21 @@ export function joinNationalGauges(stations: readonly NationalStation[], reading
   });
 }
 
+/** The one value of each time, or `'conflict'` where rows of that time differ, a value beside a null included. */
+function valuesByTime(rows: readonly NationalRow[]): Map<number, number | null | 'conflict'> {
+  const values = new Map<number, number | null | 'conflict'>();
+  for (const { atMs, value } of rows) {
+    values.set(atMs, values.has(atMs) && values.get(atMs) !== value ? 'conflict' : value);
+  }
+  return values;
+}
+
 /**
  * What one series shows at `nowMs`, or undefined for nothing: the newest row by its own time decides alone. Nothing
  * when a time was unreadable, when two rows with different values have the newest time, when that time is more than
  * `NATIONAL_GAUGE_FUTURE_SKEW_MS` ahead or `NATIONAL_GAUGE_MAX_AGE_MS` old, or when the value is null or out of `range`.
+ * When rows of an older time of the hour differ, the range of the hour is not known: it is the newest value alone, which
+ * prints no line.
  */
 export function readNationalSeries(
   series: NationalSeries | undefined,
@@ -269,19 +280,20 @@ export function readNationalSeries(
   if (series === undefined || series.timeUnreadable || series.rows.length === 0 || !Number.isFinite(nowMs)) {
     return undefined;
   }
-  const { rows } = series;
-  const inRange = (value: number | null): value is number => value !== null && value >= range.min && value <= range.max;
-  const newestAt = rows.reduce((newest, { atMs }) => Math.max(newest, atMs), -Infinity);
-  const [value, ...same] = rows.filter(({ atMs }) => atMs === newestAt).map((row) => row.value);
-  if (value === undefined || !inRange(value) || same.some((other) => other !== value)) return undefined;
+  const values = valuesByTime(series.rows);
+  const inRange = (value: number | null | 'conflict' | undefined): value is number =>
+    typeof value === 'number' && value >= range.min && value <= range.max;
+  const newestAt = [...values.keys()].reduce((newest, atMs) => Math.max(newest, atMs), -Infinity);
+  const value = values.get(newestAt);
+  if (!inRange(value)) return undefined;
   const elapsedMs = nowMs - newestAt;
   if (-elapsedMs > NATIONAL_GAUGE_FUTURE_SKEW_MS || elapsedMs > NATIONAL_GAUGE_MAX_AGE_MS) return undefined;
 
   // The age limit holds for each value of the range, at this clock.
-  const span = rows
-    .filter(({ atMs }) => newestAt - atMs <= NATIONAL_GAUGE_SPAN_MS && nowMs - atMs <= NATIONAL_GAUGE_MAX_AGE_MS)
-    .map((row) => row.value)
-    .filter(inRange);
+  const hour = [...values]
+    .filter(([atMs]) => newestAt - atMs <= NATIONAL_GAUGE_SPAN_MS && nowMs - atMs <= NATIONAL_GAUGE_MAX_AGE_MS)
+    .map(([, each]) => each);
+  const span = hour.includes('conflict') ? [value] : hour.filter(inRange);
   return {
     value,
     ageMinutes: Math.max(0, Math.floor(elapsedMs / MINUTE_MS)),

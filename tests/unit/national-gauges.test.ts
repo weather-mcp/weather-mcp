@@ -302,6 +302,31 @@ describe('which value of a series', () => {
     expect(of([MIN, null], [MIN, -3], [MIN, 101])).toEqual([5, 5]);
   });
 
+  it.each<[string, Array<number | null>, [number, number]]>([
+    ['two values', [6, 90], [5, 5]],
+    ['a value and a null', [6, null], [5, 5]],
+    ['a value and one that cannot be shown', [6, 101], [5, 5]],
+    ['three rows, the last like the first', [6, 90, 6], [5, 5]],
+    ['two equal values', [6, 6], [4, 6]]
+  ])('%s at one older time of the hour, in both orders: a conflict leaves no range', (_name, older, expected) => {
+    for (const same of [older, [...older].reverse()]) {
+      const series = rows([10, 5], ...same.map((value): [number, number | null] => [30, value]), [40, 4]);
+      for (const all of [series, { ...series, rows: [...series.rows].reverse() }]) {
+        expect(read(all)).toMatchObject({ value: 5, lowest: expected[0], highest: expected[1] });
+      }
+    }
+  });
+
+  it('a conflict more than an hour before the newest value does not touch the range', () => {
+    expect(read(rows([10, 5], [40, 4], [71, 6], [71, 90]))).toMatchObject({ lowest: 4, highest: 5 });
+  });
+
+  it.each([METRIC_PREFERENCES, IMPERIAL_PREFERENCES])('a second value of 49,999 m³/s at an older time is in no line', prefs => {
+    const text = one('ch', { flow: rows([20, 74.8], [30, 74.7], [40, 74.7], [40, 49_999]) }, SWISS_NOW, prefs);
+    expect(text).toContain('- **Discharge:** 74.8 m³/s');
+    expect(text).not.toContain('in the values of the hour');
+  });
+
   it('a value over 6 h old is not in the range of the hour', () => {
     const series: NationalSeries = {
       rows: [{ atMs: SWISS_NOW - 5.5 * HOUR, value: 5 }, { atMs: SWISS_NOW - 6 * HOUR, value: 4 }, { atMs: SWISS_NOW - 6 * HOUR - 1, value: 1 }],
