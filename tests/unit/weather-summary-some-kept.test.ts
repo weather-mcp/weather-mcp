@@ -608,7 +608,7 @@ describe('against v1.143.1, with random calls that cancel, update and fail', () 
 
   // The last one of each row is a call that is known to gain by the second form, with the warnings that it gains
   it.each([
-    ['bw', 3, [9, 'W03']], ['bh', 5, [7, 'W02,W03']], ['tc', 7, [18, 'W02,W12,W21']], ['br', 9, [25, 'W02,W03']]
+    ['bw', 3, [14, 'W01,W02']], ['bh', 5, [4, 'W02,W03']], ['tc', 7, [14, 'W02,W12,W23']], ['br', 9, [37, 'W02,W03']]
   ] as const)('no warning is lost and there is no new ✅: %s', async (country, seed, known) => {
     const random = randomOf(seed);
     const gained: Array<[call: number, ids: string]> = [];
@@ -617,7 +617,8 @@ describe('against v1.143.1, with random calls that cancel, update and fail', () 
       const lists = [undefined, ...(NATIONAL_CAP_FEEDS[country].languageFeeds ?? [])].map((_, nth) => {
         const warnings = Array.from({ length: 4 }, (_unused, index): Doc => ({ id: `W${nth}${index}`, ...(isDrawn && { ring: 'over' as const }) }));
         const takers = [{ id: `K${nth}`, cancels: `W${nth}0` }, { id: `U${nth}`, updates: `W${nth}1`, ...(isDrawn && { ring: 'over' as const }) }];
-        return [...warnings, ...takers].sort(() => random() - 0.5);
+        // One number for each: how often a sort asks its function differs between versions of Node
+        return [...warnings, ...takers].map(doc => ({ doc, at: random() })).sort((a, b) => a.at - b.at).map(({ doc }) => doc);
       });
       const phases = [0, 5_000].map((fromMs): Phase => [fromMs, ...lists.map(docs => docs.map(doc => down(doc, random() < 0.5 && 503)))]);
       const [cured, today] = [(await run(country, phases)).text, await released(country, phases)];
