@@ -12209,6 +12209,9 @@ first, widen it by the margin in latitude, and by the margin over the cosine of 
 outer space. Where they differ, the value is unreadable. Look from the root on, not in the whole text: 9,583 of 10,285 recorded CAP documents have an
 `<?xml-stylesheet` line above the root, and a search of the whole text would parse almost every document twice.
 
+**Lists of numbers are refused, not repaired** (2026-12-29, small-faults-1230c). `3 <![CDATA[8.0]]>` in an FMI value list read as `38.0`, and a length check misses a join
+at the end of a list. `parseFmiCoverage` refuses CDATA in its two numeric lists.
+
 **Parameters and polygons are repaired, not dropped** (2026-12-26, cap-split-values). A parameter's value, the name `awareness_level` (no other name) and a polygon take
 the text of the second reading, without its outer space, where the two differ by more than the amount of space; the lifecycle fields stay unreadable. A ring recovered so
 proves a match and never a miss: an empty polygon stands beside it. A split `awareness_level` leaves an entry of the joined name with no value, or a later green level
@@ -13499,6 +13502,19 @@ area. NVE deletes old versions of its service without notice.
 **Evidence:** 2026-12-29, warnings-malaysia.
 
 **Status:** active. Related: [G162], [G420]. Not lintable.
+
+## G422 — A limit on decimal numbers is decided by rounding error at its edge
+
+**Found:** 2026-12-29, small-faults-1230c. **Trigger:** comparing a difference or a product of decimal values with a limit (`Math.abs(a - b) <= 200`, `gust > wind * 1.2`).
+
+300.6 − 100.6 is 200.00000000000003, so a station at exactly the limit was dropped. 14.4 is above 12 × 1.2, but 12 is not above 10 × 1.2, so the wind speed alone decided
+whether a tie was printed.
+
+**Rule:** give the edge a margin far above the rounding error and far below the step of the published values, in one shared function: `isWithinElevationLimit`
+(`src/utils/elevationLimit.ts`) and `isSignificantGust` (`src/utils/gustRule.ts`). Decide the tie so that nothing shown today disappears, and prove it with every pair of the
+published steps.
+
+**Status:** active. Related: [G345]. Not lintable.
 
 ## Graveyard
 
