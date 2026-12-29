@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.4] - 2026-12-29
+
 ### Fixed
 
 - **`get_weather_summary` loses fewer national warnings when a source fails for a moment.** A warning that was read a few seconds earlier in the same call, and could not be loaded again, is shown since v1.141.1. But when a cancellation or an update of another warning was among those read earlier, none of them was shown. Now only the message that would take another warning away stays out, and the others are shown. The one that stays out is still counted as not loaded.
@@ -5613,7 +5615,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...HEAD
+[1.143.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...v1.143.4
 [1.143.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...v1.143.3
 [1.143.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...v1.143.2
 [1.143.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.0...v1.143.1
