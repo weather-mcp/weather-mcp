@@ -13385,7 +13385,7 @@ area. NVE deletes old versions of its service without notice.
 
 **Verify:** make `printsAllOf` return true, or leave `asStated` out of the earlier part: rows of `npx vitest run tests/unit/weather-summary-language-feeds.test.ts` go red.
 
-**Evidence:** 2026-12-28, summary-language-feeds.
+**Evidence:** 2026-12-28, summary-language-feeds. 2026-12-29: a retry can answer 200 with one damaged rating. The source then lacks nothing to ask for (`missing` 0) but is not `whole`, or a level that the first try had reads as over (`regionalAvalanchePart`). Test a failed request and a damaged body.
 
 **Status:** active. Related: [G279], [G403], [G406]. Not lintable.
 

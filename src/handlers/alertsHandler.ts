@@ -1098,12 +1098,17 @@ async function slfPart(read: Promise<Settled<SlfAnswer>> | undefined): Promise<B
 
 /**
  * The avalanche danger in Austria and Italy. It lacks something when a read failed, today's file of AINEVA too, or when
- * nothing can be known for the place.
+ * nothing can be known for the place. A level that could not be read inside a file is no reason to ask again, but such an
+ * answer is not whole: a level that an earlier try had and this one lacks is not over.
  */
 async function regionalAvalanchePart(read: RegionalOutcome | undefined): Promise<BesidePart | undefined> {
   const failures = [...(read?.reads.values() ?? [])].flatMap(one => (one.ok ? [] : one.error));
+  const isLacking = failures.length > 0 || read?.answer.state === 'unread' || read?.answer.todayUnread !== undefined;
+  const next = read?.answer.next;
+  const mayLackLevel =
+    (read?.answer.state === 'rated' && read.answer.mayBeHigher) || next?.state === 'unread' || (next?.state === 'rated' && next.mayBeHigher);
   return asAddition(read && {
-    part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: failures.length > 0 || read.answer.state === 'unread' || read.answer.todayUnread ? 1 : 0 }),
+    part: readPart('regional-avalanche', { shown: read.answer.levelIds, missing: isLacking ? 1 : 0, whole: !isLacking && !mayLackLevel }),
     // One that failed is a reason to ask again, also beside one whose request still runs.
     busy: failures.length > 0 && !read.answer.todayUnread && failures.every(error => error instanceof SectionWaitExpiredError)
   });

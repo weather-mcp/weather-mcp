@@ -1239,14 +1239,17 @@ describe('the real services over a stubbed transport', () => {
         'AT-07': bulletin('AT-07-06', 'moderate', NOW - 2 * HOUR)
       };
 
-      it.each([true, false])('Salzburg fails at the second try, which lacks less: its level stays (cache: %s)', async cache => {
+      /** The summary when `second` answers for one service from the second try on; undefined is a failed request. */
+      const twoTries = async (cache: boolean, changed: keyof typeof bodies, second: ReturnType<typeof bulletin> | undefined): Promise<string> => {
         (CacheConfig as { enabled: boolean }).enabled = cache;
         const asked: string[] = [];
         const getBulletin = async (service: keyof typeof bodies): Promise<unknown> => {
           asked.push(service);
           await new Promise(resolve => setTimeout(resolve, 500));
-          const read = readOf(service, bodies[service]);
-          if ((service === 'AT-05' && asked.filter(one => one === service).length > 1) || !read.ok) throw new Error('down');
+          const isSecond = service === changed && asked.filter(one => one === service).length > 1;
+          const body = isSecond ? second : bodies[service];
+          const read = body && readOf(service, body);
+          if (!read?.ok) throw new Error('down');
           return read.value;
         };
         const text = await shownFor({
@@ -1261,11 +1264,31 @@ describe('the real services over a stubbed transport', () => {
           },
           beside: [undefined, undefined, undefined, undefined, undefined, { getBulletin }]
         });
-        expect(asked.filter(one => one === 'AT-05').length).toBeGreaterThan(1);
+        expect(asked.filter(one => one === changed).length).toBeGreaterThan(1);
         expect(text).toContain('Wind A');
-        expect(text).toContain('**Danger level: 2 Moderate**');
-        expect(text).toContain(HIGHER);
         expect(text).not.toContain('✅');
+        return text;
+      };
+      const damaged = {
+        'AT-05': bulletin('AT-05-21', '?', NOW - 25 * HOUR),
+        'AT-07': bulletin('AT-07-06', '?', NOW - 2 * HOUR)
+      };
+
+      it.each([
+        ['Salzburg fails', 'AT-05', undefined], ['Salzburg is damaged', 'AT-05', damaged['AT-05']],
+        ['Tyrol fails', 'AT-07', undefined], ['Tyrol is damaged', 'AT-07', damaged['AT-07']]
+      ] as const)('%s at the second try, which lacks fewer warnings: both levels stay', async (_name, changed, second) => {
+        for (const cache of [true, false]) {
+          const text = await twoTries(cache, changed, second);
+          expect(text).toContain('**Danger level: 2 Moderate**');
+          expect(text).toContain(HIGHER);
+        }
+      });
+
+      it('a new bulletin of Salzburg at the second try replaces the old level', async () => {
+        const text = await twoTries(false, 'AT-05', bulletin('AT-05-21', 'considerable', NOW - HOUR));
+        expect(text).toContain('**Danger level: 3 Considerable**');
+        expect(text).not.toContain('4 High');
       });
     });
 
