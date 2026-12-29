@@ -220,7 +220,7 @@ cancels it), and an answer with an older level that differs from one read later,
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers
 up to 55 seconds. Rare cases remain in which a warning is not read, for example when its source is down at each try. The answer then says that the warnings, or a part of them, could not be read. A part that did not answer within its own wait
-is asked again after 30 seconds too, but not an avalanche bulletin of SLF, or of a service in Austria, South Tyrol or Trentino: the summary does not wait for a level alone. Nothing is asked again when less than 5 seconds are left. A
+is asked again after 30 seconds too, but not an avalanche bulletin of SLF, or of a service in Austria or Italy: the summary does not wait for a level alone. Nothing is asked again when less than 5 seconds are left. A
 summary makes no more requests than before when its sources answer; an alert source that keeps failing is asked with two rounds of
 retries, or three when another source hangs as well. A lightning section whose time runs out
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
@@ -1320,9 +1320,9 @@ When only one of several levels could not be read, the others are shown with the
 could not be read, so the danger may be higher.` The line at the top of the answer says it too. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also
 when SLF has published a level.
 
-### Avalanche Bulletin Errors in Austria, South Tyrol and Trentino
+### Avalanche Bulletin Errors in Austria and Italy
 
-`get_alerts` for a point in one of six Austrian states, in South Tyrol or in Trentino, and the alerts section of
+`get_alerts` for a point in one of six Austrian states or in the Italian Alps, and the alerts section of
 `get_weather_summary` there, read the bulletin of the point's own avalanche warning service beside the weather warnings.
 A bulletin that cannot be read is not an error result, because the weather warnings stand without it. The section says so:
 
@@ -1346,7 +1346,19 @@ shown in its place. A file that was not read whole is not cached either. In the 
 when the request failed, but not when the service gave no answer within the 6 seconds. As for SLF, the later answer is
 shown only when it still has every weather warning in force of the one before it.
 
-On the edge of two states or provinces both bulletins are read. When only one of them could be read and it has a level,
+AINEVA's bulletins, for five areas of Italy, run from midnight to midnight, and in the evening its latest file is for
+tomorrow. The server then reads today's file too, and waits at most 3 seconds for it. When that fails, the answer has the
+levels of the next bulletin and this line:
+
+```
+⚠️ **The bulletin for today could not be read (not available), so a warning may be in force now. This is not an all-clear.** Look here: https://bollettini-en.aineva.it
+```
+
+The reasons are those of the table. A 404 for today's file is `not available`. Here `timed out` means no answer within the
+3 seconds, and `unreadable answer` also means that no bulletin in the file is in force. This line takes the ✅ away, the
+answer is not cached, and the weather summary can ask again.
+
+On the edge of two states, provinces or regions the bulletins of all their services are read. When only one of them could be read and it has a level,
 that level is shown with the line `Another level for this place could not be read, so the danger may be higher.` The line
 is there too when one of several levels of a bulletin could not be read, when the file was cut, and beside Vorarlberg, whose bulletin is not
 read. When MeteoAlarm fails, the call fails with MeteoAlarm's message, also when a service has published a level.

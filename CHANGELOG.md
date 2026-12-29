@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The avalanche danger level for the Italian Alps, with no key.** `get_alerts` and the alerts section of `get_weather_summary` had it for South Tyrol and Trentino. They now have it for Piedmont, Aosta Valley, Lombardy, Veneto and Friuli Venezia Giulia too, from AINEVA, the network of the Italian avalanche services. The section has the levels for the region of the place, with heights and times of day, the avalanche problems, and the service's own texts in English.
+  - **In the evening there are two levels.** AINEVA's bulletins run from midnight to midnight, and the next one comes out at about 17:00. The answer then has today's level and, in one line, that of the next bulletin. When today's bulletin cannot be read, the answer says so.
+  - **What to know.** In winter a level is published every day, so a place in these mountains has no "✅ No active weather alerts" then. The level is for a whole region, not for one slope.
+- **One line for the rest of Italy.** For Rome or Milan, for example, the answer says that no avalanche service is read there. For the Apennines and Sicily it links to Meteomont. The ✅ stays as it was.
+
+### Changed
+
+- **A point just outside the outlines of the avalanche regions in Italy**, by 0.5 km at most, now gets the level of the region beside it, and a line says so. This is so in South Tyrol and Trentino too.
+- **`check_service_status`** now names these sources "Avalanche bulletins of Austria and Italy (the Alps)".
+
+### Fixed
+
+- **Avalanche danger, a region with two bulletins in one file:** the levels can differ. The more cautious one is now shown, and a line gives the other. Before, the first one in the file was shown.
+- **Avalanche danger, an error text of the service's text generator** is no longer shown as a description of the danger.
+
 ## [1.136.2] - 2026-12-28
 
 ### Fixed
