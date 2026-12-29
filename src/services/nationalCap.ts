@@ -293,6 +293,8 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // old host answered 404 for the same files on 2026-12-23, but it still serves the index.
     allowedHosts: ['publicalert.pagasa.dost.gov.ph', 'src.panahon.gov.ph'],
     allowedPathPrefixes: ['/output/', '/feeds/'],
+    // Since 2026-12-25 that host sends the wrong intermediate certificate; the HTTP seam has the right one
+    // (`src/utils/missingIntermediate.ts`).
     hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] }
   },
   id: {

@@ -189,9 +189,11 @@ class TunnelAgent extends https.Agent {
 
   constructor(
     private readonly proxy: URL,
-    private readonly signal: AbortSignal
+    private readonly signal: AbortSignal,
+    secureContext?: tls.SecureContext
   ) {
-    super({ keepAlive: false, maxSockets: Infinity });
+    // Node merges the agent's options into those of `createConnection`, so the origin's upgrade gets it.
+    super({ keepAlive: false, maxSockets: Infinity, ...(secureContext ? { secureContext } : {}) });
   }
 
   /** Stash the request: a refusal's status is delivered onto it, and `createConnection` never sees it. */
@@ -371,8 +373,12 @@ class TunnelAgent extends https.Agent {
 
 /**
  * An agent for one request that tunnels through `proxy`, and destroys its pending proxy socket
- * when `signal` aborts.
+ * when `signal` aborts. `secureContext` is for the origin's TLS only, never for the proxy's.
  */
-export function createTunnelAgent(proxy: URL, signal: AbortSignal): https.Agent {
-  return new TunnelAgent(proxy, signal);
+export function createTunnelAgent(
+  proxy: URL,
+  signal: AbortSignal,
+  secureContext?: tls.SecureContext
+): https.Agent {
+  return new TunnelAgent(proxy, signal, secureContext);
 }

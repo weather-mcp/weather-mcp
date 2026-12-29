@@ -49,6 +49,10 @@
  *   "No answer" is `request.res` absent and the socket's `bytesRead` where it was when the request got
  *   the socket. `error.response` cannot tell it: it is absent when a reset cuts a body off, and present
  *   when a plain close does. `bytesRead` also sees a status line or headers that broke off.
+ * - **A host that sends the wrong intermediate certificate** (`missingIntermediate.ts`) gets a TLS context
+ *   that has the right one: on a shared agent of its own with the same options, on the agent of its repeat,
+ *   and on its tunnel agent, there for the origin's TLS only. Every other host gets the agents above,
+ *   with the same options.
  * - A caller's own `signal` is chained in, and a caller's cancel stays axios's `ERR_CANCELED`.
  * - The deadline timer is ref'd (G114) and cleared on every settle path, with the caller-signal
  *   listener, so the timer itself holds a process for at most `timeout`.
@@ -68,10 +72,12 @@
 
 import http from 'node:http';
 import https from 'node:https';
+import type { SecureContext } from 'node:tls';
 import axios from 'axios';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import type { Socket } from 'node:net';
 import { logger } from './logger.js';
+import { completedContextFor } from './missingIntermediate.js';
 import { createTunnelAgent, tunnelProxyFor } from './proxyTunnel.js';
 import { remainingToolBudgetMs } from './toolBudget.js';
 
@@ -116,8 +122,22 @@ function notingReuse<A extends http.Agent>(agent: A): A {
 let nativeHttpAgent: http.Agent | undefined;
 let nativeHttpsAgent: https.Agent | undefined;
 
-/** The shared native-transport `https:` agent, built on first use. */
-function nativeHttpsAgentShared(): https.Agent {
+/** The shared agent of each host with a TLS context of its own; a pool key does not name the context. */
+const completedHttpsAgents = new WeakMap<SecureContext, https.Agent>();
+
+/** The shared native-transport `https:` agent for `href`, built on first use. */
+function nativeHttpsAgentShared(href: string): https.Agent {
+  const secureContext = completedContext(href);
+  if (secureContext !== undefined) {
+    let agent = completedHttpsAgents.get(secureContext);
+    if (agent === undefined) {
+      agent = notingReuse(
+        new https.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS, secureContext })
+      );
+      completedHttpsAgents.set(secureContext, agent);
+    }
+    return agent;
+  }
   nativeHttpsAgent ??= notingReuse(
     new https.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS })
   );
@@ -137,6 +157,11 @@ function resolvedHref(config: InternalAxiosRequestConfig): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The TLS context of a host whose server sends the wrong intermediate, else undefined. */
+function completedContext(href: string | undefined): SecureContext | undefined {
+  return href === undefined ? undefined : completedContextFor(new URL(href).hostname);
 }
 
 /**
@@ -173,7 +198,7 @@ function nativeAgentInjection(
     return undefined;
   }
   if (href.startsWith('https:')) {
-    return config.httpsAgent == null ? { httpsAgent: nativeHttpsAgentShared() } : undefined;
+    return config.httpsAgent == null ? { httpsAgent: nativeHttpsAgentShared(href) } : undefined;
   }
   if (href.startsWith('http:')) {
     return config.httpAgent == null ? { httpAgent: nativeHttpAgentShared() } : undefined;
@@ -182,11 +207,13 @@ function nativeAgentInjection(
 }
 
 /** An agent for one repeat: a new connection, closed after the answer, with the same connect limit. */
-function newConnectionAgent(first: NativeAgent): NativeAgent {
+function newConnectionAgent(first: NativeAgent, config: InternalAxiosRequestConfig): NativeAgent {
   const options = { keepAlive: false, timeout: CONNECT_TIMEOUT_MS };
-  return 'httpsAgent' in first
-    ? { httpsAgent: new https.Agent(options) }
-    : { httpAgent: new http.Agent(options) };
+  if ('httpAgent' in first) {
+    return { httpAgent: new http.Agent(options) };
+  }
+  const secureContext = completedContext(resolvedHref(config));
+  return { httpsAgent: new https.Agent(secureContext ? { ...options, secureContext } : options) };
 }
 
 /**
@@ -327,7 +354,7 @@ export function withRequestDeadline(inner?: AxiosAdapter): AxiosAdapter {
         });
         let repeated: Promise<AxiosResponse>;
         try {
-          repeated = send(newConnectionAgent(injected));
+          repeated = send(newConnectionAgent(injected, config));
         } catch (thrown) {
           repeated = Promise.reject(thrown);
         }
@@ -343,7 +370,7 @@ export function withRequestDeadline(inner?: AxiosAdapter): AxiosAdapter {
         } else {
           pending = send({
             proxy: false,
-            httpsAgent: createTunnelAgent(proxy, controller.signal)
+            httpsAgent: createTunnelAgent(proxy, controller.signal, completedContext(resolvedHref(config)))
           });
         }
       } catch (err) {
