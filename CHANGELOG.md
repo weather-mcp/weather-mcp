@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.142.0] - 2026-12-29
+
 ### Added
 
 - **Official warnings for Malaysia, with no key.** `get_alerts` and the alerts section of `get_weather_summary` said that Malaysia was not covered. They now show the warnings of MET Malaysia: thunderstorms, continuous rain, strong winds and rough seas, and tropical cyclones.
@@ -5570,7 +5572,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.142.0...HEAD
+[1.142.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.1...v1.142.0
 [1.141.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.0...v1.141.1
 [1.141.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.140.0...v1.141.0
 [1.140.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.139.1...v1.140.0
