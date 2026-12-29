@@ -214,6 +214,12 @@ describe('a kept warning takes no place from a printed one', () => {
     expect(text).toMatch(/5 more/);
   });
 
+  it('the hint names the limit of "full" only while the answer lists no more than that', async () => {
+    const hint = async (kept: number): Promise<string> => /Showing standard detail\. Use detail="full" to ([^*]*)/.exec((await secondOf('bw', completed(many(10, 'n'), many(kept, 'k')))).text)?.[1] ?? '';
+    expect(await hint(15)).toBe('list up to 25 warnings and to add any web link.');
+    expect(await hint(16)).toBe('add any web link.');
+  });
+
   it('the names of the areas that are not shown', async () => {
     const places = Array.from({ length: 40 }, (_, nth) => `Place ${String(nth).padStart(2, '0')}`);
     const plain = places.map((place, nth) => warning(`n${nth}`, { areaDesc: [place] }));

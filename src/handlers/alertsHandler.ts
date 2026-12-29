@@ -2593,10 +2593,14 @@ const COUNTS_ONLY_LINE =
 /** For counts beside those of an earlier read (`NationalCapResult.earlierRead`), which are never joined as translations. */
 const EARLIER_COUNTED_APART = 'Each earlier message counts separately, so the same warning can appear more than once.';
 
-/** What detail="full" adds to a national CAP answer; descriptions only when they are not printed already. */
-function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean): string {
+/**
+ * What detail="full" adds to a national CAP answer; descriptions only when they are not printed already, and its limit only
+ * when this answer does not list more warnings (`shownCount`), as one with kept warnings can.
+ */
+function standardDetailHint(descriptionsShown: boolean, hasTranslation: boolean, shownCount: number): string {
+  const listsMore = shownCount > FULL_DISPLAY_CAP ? '' : `list up to ${FULL_DISPLAY_CAP} warnings and to `;
   return descriptionsShown
-    ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link${hasTranslation ? ' and the full text of each translation' : ''}.*\n\n`
+    ? `*Showing standard detail. Use detail="full" to ${listsMore}add any web link${hasTranslation ? ' and the full text of each translation' : ''}.*\n\n`
     : `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
 }
 
@@ -2948,7 +2952,7 @@ async function handleNationalCapAlerts(
       output += remainderNote(remainder, 'warning', detail, capSeverityRank);
     }
     if (detail !== 'full') {
-      output += standardDetailHint(true, false);
+      output += standardDetailHint(true, false, shown.length);
     }
   };
 
@@ -3228,7 +3232,7 @@ async function handleNationalCapAlerts(
         const hasTranslation = shown.some(
           warning => (translationsOf.get(warning)?.length ?? 0) > 0
         );
-        output += standardDetailHint(shown.every(describes), hasTranslation);
+        output += standardDetailHint(shown.every(describes), hasTranslation, shown.length);
       }
     }
   }
