@@ -40,6 +40,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -594,6 +595,8 @@ describe('upstream response bounds on the real transport', () => {
     ['Czech river readings', 524_288, baseUrl => new ChmiRiversService({ baseUrl }).getReadings('0-203-1-200600')],
     ['Latvian station readings', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
     ['Latvian station list', 524_288, baseUrl => new LvgmcObservationsService({ baseUrl }).getStations()],
+    ['Latvian river station list', 1_048_576, baseUrl => new LvgmcRiversService({ baseUrl }).getStations()],
+    ['Latvian river readings', 1_048_576, baseUrl => new LvgmcRiversService({ baseUrl }).getReadings()],
     ['Belgian station readings', 1_048_576, baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
     ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
     ['Dutch station list', 6_291_456, baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],

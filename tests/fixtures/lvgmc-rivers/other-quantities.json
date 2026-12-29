@@ -1,0 +1,122 @@
+{
+"help": "https://data.gov.lv/dati/api/3/action/help_show?name=datastore_search",
+"success": true,
+"result": {
+"include_total": true,
+"limit": 700,
+"records_format": "objects",
+"resource_id": "de5f06e9-6f44-497d-8ec2-72a2483608e8",
+"sort": "DATETIME desc",
+"total_estimation_threshold": null,
+"records": [
+{
+"STATION_ID": "SALACGRI",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 518
+},
+{
+"STATION_ID": "RISE99MS",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 509
+},
+{
+"STATION_ID": "RIVE99PA",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 525
+},
+{
+"STATION_ID": "RIKO99PA",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 511
+},
+{
+"STATION_ID": "RIME99MS",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 518
+},
+{
+"STATION_ID": "RILP99PA",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 521
+},
+{
+"STATION_ID": "SEJU99MS",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 514
+},
+{
+"STATION_ID": "SEDA99MS",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 506
+},
+{
+"STATION_ID": "SERO99MS",
+"ABBREVIATION": "SEHL",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 520
+},
+{
+"STATION_ID": "HD073345",
+"ABBREVIATION": "WTEMD",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 3.3
+},
+{
+"STATION_ID": "HD073720",
+"ABBREVIATION": "WTEMD",
+"DATETIME": "2026-12-28T22:00:00",
+"VALUE": 2.1
+},
+{
+"STATION_ID": "HD073345",
+"ABBREVIATION": "WTEMD",
+"DATETIME": "2026-12-28T21:00:00",
+"VALUE": 3.3
+},
+{
+"STATION_ID": "HD073720",
+"ABBREVIATION": "WTEMD",
+"DATETIME": "2026-12-28T21:00:00",
+"VALUE": 2.1
+},
+{
+"STATION_ID": "HD073345",
+"ABBREVIATION": "WTEMD",
+"DATETIME": "2026-12-28T20:00:00",
+"VALUE": 3.3
+}
+],
+"fields": [
+{
+"id": "STATION_ID",
+"type": "text"
+},
+{
+"id": "ABBREVIATION",
+"type": "text"
+},
+{
+"id": "DATETIME",
+"type": "timestamp"
+},
+{
+"id": "VALUE",
+"type": "numeric"
+}
+],
+"_links": {
+"start": "/api/3/action/datastore_search?resource_id=de5f06e9-6f44-497d-8ec2-72a2483608e8&sort=DATETIME+desc&limit=3000",
+"next": "/api/3/action/datastore_search?resource_id=de5f06e9-6f44-497d-8ec2-72a2483608e8&sort=DATETIME+desc&limit=3000&offset=3000"
+},
+"total": 7164,
+"total_was_estimated": false
+}
+}

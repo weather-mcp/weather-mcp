@@ -515,6 +515,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'landslideWarnings.ts', state: 'partial' },
   { file: 'locationStore.ts', state: 'no-upstream' },
   { file: 'lvgmcObservations.ts', state: 'none' },
+  { file: 'lvgmcRivers.ts', state: 'none' },
   { file: 'metAlerts.ts', state: 'none' },
   { file: 'metMalaysia.ts', state: 'none' },
   { file: 'meteoalarm.ts', state: 'none' },

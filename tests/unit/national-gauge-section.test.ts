@@ -9,8 +9,7 @@ import { METRIC_PREFERENCES } from '../../src/config/units.js';
 import {
   buildNationalGaugeSection,
   fetchNationalGaugeSection,
-  nationalGaugeSectionText,
-  type NationalGaugeSource
+  nationalGaugeSectionText
 } from '../../src/handlers/nationalGaugeSection.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
@@ -19,6 +18,7 @@ import {
   selectNationalGauges,
   type NationalGauge,
   type NationalGaugeCountry,
+  type NationalGaugeSource,
   type NationalReadings,
   type NationalStation
 } from '../../src/utils/nationalGauges.js';

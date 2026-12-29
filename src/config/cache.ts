@@ -515,12 +515,13 @@ export const CacheConfig = {
     // quantity) or of one station (DWD, one key for each quantity and number; ARSO, KNMI and MET Norway, one for each
     // station; CHMI, one for each station and day), an empty list included. The stations report every 10 minutes, those of SMHI and
     // LVĢMC every hour. Age, choice and elevation are applied at read time; a failure
-    // is never written. CHMI's river gauges share it: the level and discharge of one station, one key for each.
+    // is never written. CHMI's river gauges share it: the level and discharge of one station, one key for each. So do
+    // LVĢMC's river levels: the newest rows of the country under one key.
     measuredReadings: 10 * MINUTE,
     // The parsed station lists of DMI, GeoSphere Austria, DWD, ARSO, CHMI (two), LVĢMC, RMI, KNMI and MET Norway, one key each: number, name, place and height, never a
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
     // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
-    // failure is never written. CHMI's list of river stations shares it, and so do the terrain heights at the KNMI and
+    // failure is never written. CHMI's and LVĢMC's lists of river stations share it (LVĢMC's is held as long as a reading when it is short), and so do the terrain heights at the KNMI and
     // MET Norway stations near a point, keyed by those stations. The station lists of the daily history of DWD (with its file
     // index) and GeoSphere Austria share it too, and a list that lacks many entries is held as long as a reading.
     measuredStations: 12 * HOUR,

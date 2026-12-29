@@ -93,6 +93,13 @@ export interface NationalStationSeries {
 /** The series by station number. */
 export type NationalReadings = ReadonlyMap<string, NationalStationSeries>;
 
+/** One national service: its list and its values, with no coordinate asked for. */
+export interface NationalGaugeSource {
+  readonly country: NationalGaugeCountry;
+  getStations(): Promise<NationalStation[]>;
+  getReadings(): Promise<NationalReadings>;
+}
+
 export type NationalGauge = NationalStation & NationalStationSeries;
 
 /** A value to show, judged at one clock. */

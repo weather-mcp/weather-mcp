@@ -44,16 +44,8 @@ import {
   selectNationalGauges,
   type NationalGauge,
   type NationalGaugeCountry,
-  type NationalReadings,
-  type NationalStation
+  type NationalGaugeSource
 } from '../utils/nationalGauges.js';
-
-/** One national service: its list and its values, with no coordinate asked for. */
-export interface NationalGaugeSource {
-  readonly country: NationalGaugeCountry;
-  getStations(): Promise<NationalStation[]>;
-  getReadings(): Promise<NationalReadings>;
-}
 
 /** What the requests gave, before any clock is applied. */
 export interface NationalGaugeParts {

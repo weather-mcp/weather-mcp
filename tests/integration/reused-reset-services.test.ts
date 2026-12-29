@@ -16,6 +16,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -144,6 +145,7 @@ const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitu
 const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 /** The Latvian list keeps stations by their dates, and its fixture was recorded at this instant (G408). */
 const LVGMC_RECORDED = Date.UTC(2026, 11, 28, 0, 38);
+const LVGMC_RIVERS_RECORDED = Date.UTC(2026, 11, 28, 23, 14);
 /** The same for the Belgian list. */
 const RMI_RECORDED = Date.UTC(2026, 11, 28, 19, 3);
 /** `read` with `Date.now` held at `nowMs`; the timers of the sockets stay real. */
@@ -203,6 +205,10 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new LvgmcObservationsService({ baseUrl }).getRows()],
   ['Latvian station list', 'the Latvian station readings service', () => fixture('lvgmc-observations/stations.json'),
     baseUrl => atClock(LVGMC_RECORDED, () => new LvgmcObservationsService({ baseUrl }).getStations())],
+  ['Latvian river station list', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/stations.json'),
+    baseUrl => atClock(LVGMC_RIVERS_RECORDED, () => new LvgmcRiversService({ baseUrl }).getStations())],
+  ['Latvian river readings', 'the Latvian river gauge service', () => fixture('lvgmc-rivers/readings.json'),
+    async baseUrl => [...(await new LvgmcRiversService({ baseUrl }).getReadings()).values()]],
   ['Belgian station readings', 'the Belgian station readings service', () => fixture('rmi-observations/readings.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiObservationsService({ baseUrl }).getRows())],
   ['Belgian station list', 'the Belgian station readings service', () => fixture('rmi-observations/stations.json'),

@@ -69,23 +69,23 @@ function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isStationId(id: unknown): id is string {
+export function isStationId(id: unknown): id is string {
   return typeof id === 'string' && /^[A-Z0-9]{2,20}$/.test(id);
 }
 
 /** The records of an answer for one table, or a fixed error. */
-function recordsOf(body: unknown, table: string, message: string): Node[] {
+export function recordsOf(body: unknown, table: string, message: string, maxRecords = LVGMC_MAX_RECORDS): Node[] {
   const result = isNode(body) && body.success === true ? body.result : undefined;
   if (!isNode(result) || result.resource_id !== table) throw new Error(message);
   const { records } = result;
-  if (!Array.isArray(records) || records.length > LVGMC_MAX_RECORDS) throw new Error(message);
+  if (!Array.isArray(records) || records.length > maxRecords) throw new Error(message);
   return records.filter(isNode);
 }
 
 const STAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00$/;
 
 /** A stamp with no zone, which is UTC. */
-function stampMs(text: unknown): number | undefined {
+export function stampMs(text: unknown): number | undefined {
   const match = typeof text === 'string' ? STAMP.exec(text) : null;
   return match === null ? undefined : utcMinuteStampMs(match.slice(1).join(''));
 }

@@ -41,6 +41,7 @@ import { ArsoObservationsService } from '../../src/services/arsoObservations.js'
 import { ChmiObservationsService } from '../../src/services/chmiObservations.js';
 import { ChmiRiversService } from '../../src/services/chmiRivers.js';
 import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.js';
+import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
@@ -477,6 +478,22 @@ const SITES: Site[] = [
     body: () => json('lvgmc-observations/stations.json'),
     // The list keeps stations by their dates, and the fixture was recorded at this instant.
     receivedAt: Date.UTC(2026, 11, 28, 0, 38)
+  },
+  {
+    name: 'lvgmcRivers getStations',
+    message: 'Latvian river station list request timed out',
+    make: () => new LvgmcRiversService(),
+    call: s => (s as LvgmcRiversService).getStations(),
+    body: () => json('lvgmc-rivers/stations.json'),
+    // The list keeps stations by their dates.
+    receivedAt: Date.UTC(2026, 11, 28, 23, 14)
+  },
+  {
+    name: 'lvgmcRivers getReadings',
+    message: 'Latvian river readings request timed out',
+    make: () => new LvgmcRiversService(),
+    call: s => (s as LvgmcRiversService).getReadings(),
+    body: () => json('lvgmc-rivers/readings.json')
   },
   {
     name: 'rmi getRows',
