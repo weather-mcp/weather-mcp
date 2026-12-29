@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official warnings for Malaysia, with no key.** `get_alerts` and the alerts section of `get_weather_summary` said that Malaysia was not covered. They now show the warnings of MET Malaysia: thunderstorms, continuous rain, strong winds and rough seas, and tropical cyclones.
+  - **For the whole country.** MET Malaysia names the districts in the text only. The server does not compare them with your place, so every place gets every warning. Read the text to see where it applies.
+  - **Never an all-clear.** The list can be incomplete, and earthquake, tsunami and river flood warnings are not in it. When it has no warning in force, or cannot be read, the answer says so and links to MET Malaysia's own site.
+
 ## [1.141.1] - 2026-12-29
 
 ### Fixed
