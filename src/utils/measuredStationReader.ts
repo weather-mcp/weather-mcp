@@ -1,6 +1,7 @@
 /**
  * One read of a measured-station source (FMI, DMI, GeoSphere Austria, SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI,
- * KNMI, MET Norway): the shared garnish reader with the fixed texts of one subject, a cache of its own and a circuit breaker of its own.
+ * KNMI, MET Norway) or of a station history source (DWD, GeoSphere Austria): the shared garnish reader with the fixed
+ * texts of one subject, a cache of its own and a circuit breaker of its own.
  *
  * A source with two reads builds two of these. With one breaker for both, a station list that answers
  * would clear the failures of the readings, and the one probe after a rest would go to one read while the
@@ -34,6 +35,8 @@ export interface MeasuredReadConfig<T> {
   responseType?: 'arraybuffer';
   /** Set for a source that limits its requests. */
   repeatOnReset?: false;
+  /** Most entries of the cache, for a source whose parsed answers are large. Default `CacheConfig.maxSize`. */
+  cacheEntries?: number;
   unusableMessage: string;
   parse: (body: unknown) => T;
 }
@@ -62,7 +65,7 @@ export function createMeasuredReader<T>(config: MeasuredReadConfig<T>): GarnishJ
     },
     unusableMessage: config.unusableMessage,
     parse: config.parse,
-    cache: new Cache<T>(CacheConfig.maxSize),
+    cache: new Cache<T>(config.cacheEntries ?? CacheConfig.maxSize),
     ...(CIRCUIT_BREAKER.enabled
       ? {
           breaker: createCircuitBreaker({

@@ -1,7 +1,8 @@
 /**
  * Text helpers shared by sections with station data: a short month-and-day label, a long date
- * and a precipitation amount in the preferred unit. Pure, no I/O and no clock. Used by the SMHI
- * and MeteoSwiss history sections, and `longDate` by the England river record in `eaGauges.ts`.
+ * and a precipitation amount in the preferred unit. Pure, no I/O and no clock. Used by the SMHI and
+ * MeteoSwiss history sections and by the shared table of the others (`stationHistoryTable.ts`), and
+ * `longDate` by the DWD notes and by the England river record in `eaGauges.ts`.
  */
 
 import type { UnitPreferences } from '../config/units.js';

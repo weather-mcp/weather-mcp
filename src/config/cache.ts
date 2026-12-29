@@ -521,7 +521,8 @@ export const CacheConfig = {
     // reading. 12 hours and not 24, because the GeoSphere reading request is built from its list, and the answer to
     // a retired number is not known. ARSO's list is held as long as a reading when stations are missing from it. A
     // failure is never written. CHMI's list of river stations shares it, and so do the terrain heights at the KNMI and
-    // MET Norway stations near a point, keyed by those stations.
+    // MET Norway stations near a point, keyed by those stations. The station lists of the daily history of DWD (with its file
+    // index) and GeoSphere Austria share it too, and a list that lacks many entries is held as long as a reading.
     measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.
@@ -550,6 +551,12 @@ export const CacheConfig = {
     meteoSwissRecent: 1 * HOUR,
     // MeteoSwiss daily files, earlier years: rewritten once a year. A failure is never written.
     meteoSwissHistorical: 24 * HOUR,
+    // Daily station values that still change: one DWD `recent` file (rewritten once a day), and a GeoSphere Austria
+    // answer whose range ends in the last 183 days (its check takes up to 6 months). A failure is never written.
+    stationHistoryRecent: 1 * HOUR,
+    // Daily station values that are settled: one DWD `historical` file, and a GeoSphere Austria answer for an older
+    // range. A day and not longer, so that a yearly rewrite is seen within a day. A failure is never written.
+    stationHistoryClosed: 24 * HOUR,
   },
 } as const;
 

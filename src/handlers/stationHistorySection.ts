@@ -1,0 +1,281 @@
+/**
+ * The runner of the measured station history sections of `get_historical_weather` for Germany and
+ * Austria: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
+ *
+ * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
+ * `finish` never rejects, and `''` means no section. Its absence asserts nothing, so no schema,
+ * description or doc may say the tool "checks" these stations. No retry.
+ *
+ * **Two phases,** because a station is used only when its elevation is near the point's, and the main
+ * answer carries that elevation. The first starts at once, beside the main lookup. The caller then calls
+ * `finish` with the elevation, or `abandon` when the main lookup failed. A caller that does neither
+ * leaves no timer and no unhandled rejection.
+ *
+ * **Routing, in this order** (each step ends with `''` when it fails):
+ * 1. The provider's box, a supplied country code of another country, and a range with a day before
+ *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53).
+ * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
+ *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
+ *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
+ * 3. The country's `prepare`: the lists and the stations in reach.
+ * 4. `finish`: an elevation that is not a finite number stops everything. Then the country's `read`: the
+ *    files and the text.
+ *
+ * **One request at a time.** Each `await` is deliberate. A country asks for its files through
+ * `context.once`, which asks for a thing once in a section, whatever the service's cache does, and
+ * remembers a failure too. It gives null for a failure and after a stop, so nothing is asked then.
+ *
+ * **The wait.** The clock decides, and the timer only wakes the wait (G293): a timer callback cannot run
+ * during a synchronous parse. So `finish` records the `performance.now()` instant at which the wait ends
+ * and arms one ref'd timer (G114) in the same run, and every read of the flag also tests the clock. The
+ * result is tested once more after the race. The preparation has no timer: each request has its own cap,
+ * and a slow main answer uses none of the limit. Once `finish` has started the wait, the preparation obeys
+ * it too. The callback is bound to the scheduling context (G201). Expiry and `abandon` set one flag.
+ * `markExpired` is the only writer of the expiry line, and writes it once; `abandon` writes none. The
+ * request in flight finishes and is cached for the next call.
+ *
+ * **Clock.** Read once and used in both phases, so midnight cannot split a section.
+ *
+ * **Logs.** The services log and mark each request failure (`loggedFailure.ts`); this module warns only
+ * for a failure nobody logged, with class and code only, and never after a stop. No coordinate, station
+ * or URL in any log line.
+ */
+
+import { AsyncResource } from 'node:async_hooks';
+import type { UnitPreferences } from '../config/units.js';
+import type { MeasuredProvider } from '../types/measuredStation.js';
+import { expectedDates } from '../utils/acisObserved.js';
+import type { CountryLookup } from '../utils/locationResolver.js';
+import { describeErrorForLogging, logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
+import { isCodeOfProvider, isCodeOutside, measuredProvidersAt } from '../utils/measuredNearby.js';
+import { stationHistoryTableDates } from '../utils/stationHistoryTable.js';
+
+/** The whole section waits at most this long once the main answer is ready. */
+export const STATION_HISTORY_WAIT_MS = 12_000;
+
+/** What one call works on. */
+export interface StationHistoryContext {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly startDate: string;
+  /** The earlier of the range's end and yesterday, UTC. Every read ends here, never at the raw end. */
+  readonly lastDate: string;
+  readonly tableDates: readonly string[];
+  readonly requestedDays: number;
+  readonly nowMs: number;
+  readonly prefs: UnitPreferences;
+  /** True once the section is stopped or its wait is over. Read before every request. */
+  isStopped(): boolean;
+  /** Asks for a thing once in this section. Null when it failed, or when the section had stopped before it was asked for. */
+  once<T>(key: string, read: () => Promise<T>): Promise<T | null>;
+}
+
+/** One country: where it is asked, and its two steps. */
+export interface StationHistoryCountry<P> {
+  /** Gives the box and the country codes. */
+  readonly provider: MeasuredProvider;
+  /** The `service` log field. */
+  readonly service: string;
+  /** The subject of the section's own log lines, e.g. `German station history section`. */
+  readonly label: string;
+  /** The lists and the stations in reach. Undefined means no section. A rejection ends the section. */
+  prepare(context: StationHistoryContext): Promise<P | undefined>;
+  /** The files and the text, `''` for none. */
+  read(context: StationHistoryContext, prepared: P, elevationM: number): Promise<string>;
+}
+
+export interface StationHistoryPlace {
+  latitude: number;
+  longitude: number;
+  /** The place's country code when the resolver already knows it, in any casing. Untrusted: a saved file can hold anything. */
+  countryCode: unknown;
+}
+
+/** A section whose preparation is running. */
+export interface StationHistoryHandle {
+  /**
+   * The section's text without a leading or trailing newline, or `''` for none. Never rejects. Only the
+   * first call can give text; a later one, or one after `abandon`, gives `''`.
+   *
+   * @param elevationM The point's elevation in metres from the main answer. Anything that is not a finite
+   *   number means no section.
+   */
+  finish(elevationM: unknown): Promise<string>;
+  /** Stops the section: no further request, lookup or log line of its own. */
+  abandon(): void;
+}
+
+const NO_SECTION: StationHistoryHandle = { finish: () => Promise.resolve(''), abandon: () => undefined };
+
+/** The stop flag and the clock of one section, and its own two log lines. */
+class SectionWait {
+  private stopped = false;
+  /** The `performance.now()` instant at which the wait ends. Absent until `finish` arms the timer. */
+  private endsAtMs: number | undefined;
+
+  constructor(
+    private readonly service: string,
+    private readonly label: string
+  ) {}
+
+  stop(): void {
+    this.stopped = true;
+  }
+
+  isStopped(): boolean {
+    if (!this.stopped && this.endsAtMs !== undefined && performance.now() >= this.endsAtMs) this.markExpired();
+    return this.stopped;
+  }
+
+  /** Warns for a failure that no service logged, never after a stop. */
+  warnOmitted(error: unknown): void {
+    if (this.isStopped() || wasLogged(error)) return;
+    const { name, code } = describeErrorForLogging(error);
+    logger.warn(`${this.label} omitted`, {
+      service: this.service,
+      reason: 'section',
+      errorClass: name,
+      ...(code !== undefined ? { code } : {})
+    });
+  }
+
+  /** The work's text, or `''` when the wait ends first. The work must not reject. */
+  async race(start: () => Promise<string>): Promise<string> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The end instant is set in the same run as the timer, so the clock and the timer start together.
+    this.endsAtMs = performance.now() + STATION_HISTORY_WAIT_MS;
+    // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
+    const expiry = new Promise<string>((resolve) => {
+      timer = setTimeout(
+        AsyncResource.bind(() => {
+          this.markExpired();
+          resolve('');
+        }),
+        STATION_HISTORY_WAIT_MS
+      );
+    });
+    try {
+      const text = await Promise.race([start(), expiry]);
+      // One test for every way the race can end: the last parse and the render can pass the limit.
+      return this.isStopped() ? '' : text;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Stops the section for an expiry and writes the one expiry line. A stopped section writes nothing. */
+  private markExpired(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    logger.info(`${this.label} omitted: wait expired`, { service: this.service });
+  }
+}
+
+function contextOf(
+  wait: SectionWait,
+  place: StationHistoryPlace,
+  range: { startDate: string; endDate: string },
+  prefs: UnitPreferences
+): StationHistoryContext | undefined {
+  const { startDate, endDate } = range;
+  const nowMs = Date.now();
+  const tableDates = stationHistoryTableDates(startDate, endDate, nowMs);
+  const lastDate = tableDates.at(-1);
+  if (lastDate === undefined) return undefined;
+
+  const asked = new Map<string, Promise<unknown>>();
+  const ask = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    if (wait.isStopped()) return null;
+    try {
+      return await read();
+    } catch (error) {
+      wait.warnOmitted(error);
+      return null;
+    }
+  };
+  return {
+    latitude: place.latitude,
+    longitude: place.longitude,
+    startDate,
+    lastDate,
+    tableDates,
+    requestedDays: expectedDates(startDate, endDate).length,
+    nowMs,
+    prefs,
+    isStopped: () => wait.isStopped(),
+    once: <T>(key: string, read: () => Promise<T>): Promise<T | null> => {
+      const answer = asked.get(key) ?? ask(read);
+      asked.set(key, answer);
+      return answer as Promise<T | null>;
+    }
+  };
+}
+
+/**
+ * Starts one country's section for a point and a range, and returns at once. Never throws.
+ *
+ * @param range First and last day, `YYYY-MM-DD`, both inclusive.
+ * @param lookupCountry The country of the point. With a supplied code it answers without a request.
+ */
+export function startStationHistory<P>(
+  country: StationHistoryCountry<P>,
+  place: StationHistoryPlace,
+  range: { startDate: string; endDate: string },
+  lookupCountry: CountryLookup,
+  prefs: UnitPreferences
+): StationHistoryHandle {
+  const { provider } = country;
+  // 1. The gates. None may throw: the code is tested by type (G261), and the dates have a catch.
+  if (!measuredProvidersAt(place.latitude, place.longitude).includes(provider)) return NO_SECTION;
+  if (isCodeOutside(place.countryCode, provider)) return NO_SECTION;
+  const wait = new SectionWait(country.service, country.label);
+  let context: StationHistoryContext;
+  try {
+    const made = contextOf(wait, place, range, prefs);
+    if (made === undefined) return NO_SECTION;
+    context = made;
+  } catch (error) {
+    wait.warnOmitted(error);
+    return NO_SECTION;
+  }
+
+  // 2-3. The rejection handler is attached here, so a caller that never finishes leaves none unhandled.
+  const prepare = async (): Promise<P | undefined> => {
+    const { countryCode } = await lookupCountry();
+    if (wait.isStopped() || !isCodeOfProvider(countryCode, provider)) return undefined;
+    return await country.prepare(context);
+  };
+  const preparation = prepare().catch((error: unknown) => {
+    wait.warnOmitted(error);
+    return undefined;
+  });
+
+  const work = async (elevationM: number): Promise<string> => {
+    try {
+      const prepared = await preparation;
+      return prepared === undefined || wait.isStopped() ? '' : await country.read(context, prepared, elevationM);
+    } catch (error) {
+      wait.warnOmitted(error);
+      return '';
+    }
+  };
+
+  let finished = false;
+  return {
+    async finish(elevationM: unknown): Promise<string> {
+      // Read and set in one synchronous run (G20).
+      if (finished || wait.isStopped()) return '';
+      finished = true;
+      if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
+        wait.stop();
+        return '';
+      }
+      return await wait.race(() => work(elevationM));
+    },
+    abandon(): void {
+      wait.stop();
+    }
+  };
+}
