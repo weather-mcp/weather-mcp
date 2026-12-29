@@ -1,6 +1,6 @@
 /**
  * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
- * Belgium and Czechia: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * Belgium, Czechia and Finland: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -46,6 +46,7 @@ import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
+import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
@@ -77,6 +78,13 @@ import {
   type DwdProduct,
   type DwdStationFiles
 } from '../utils/dwdDaily.js';
+import {
+  fmiNationalDate,
+  formatFmiHistory,
+  limitFmiCandidates,
+  listFmiCandidates,
+  type FmiDailyCandidate
+} from '../utils/fmiDaily.js';
 import {
   formatGeosphereHistory,
   limitGeosphereCandidates,
@@ -552,6 +560,34 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
       const mayAskShared = shared && (askedForPrecip.has(shared.station.stationId) || askedForPrecip.size < CHMI_DAILY_MAX_TRIES);
       if (precip === undefined && wasTooMany && mayAskShared) precip = (await attempt('precip', shared)).product;
       return formatChmiHistory(found?.product, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Finnish section needs of its service. */
+export type FinnishHistorySource = Pick<FmiDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Finland: one day of the whole country as the station list, then one request for up to four stations of each product.
+ * The day is the last due one of the range, so the places are those of that time. The text takes the place from the values.
+ */
+export function finnishStationHistory(source: FinnishHistorySource): StationHistoryCountry<FmiDailyCandidate[]> {
+  return {
+    provider: 'fmi',
+    service: 'FMI',
+    label: 'Finnish station history section',
+    async prepare({ latitude, longitude, lastDate, nowMs, once }) {
+      const national = await once('stations', () => source.getStations(fmiNationalDate(lastDate, nowMs)));
+      if (national === null) return undefined;
+      const candidates = listFmiCandidates(national.stations, latitude, longitude);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const tries = limitFmiCandidates(candidates, elevationM);
+      const ids = [...new Set([...tries.temperature, ...tries.precip])];
+      if (ids.length === 0) return '';
+      const days = await context.once('days', () => source.getDays(ids, context.startDate, context.lastDate));
+      return days === null || context.isStopped() ? '' : formatFmiHistory(tries, days, context, elevationM, context.prefs);
     }
   };
 }

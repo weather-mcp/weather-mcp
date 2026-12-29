@@ -1,6 +1,6 @@
 /**
  * The shared pure half of the measured station history sections of `get_historical_weather` for Germany,
- * Austria, Belgium and Czechia: the limits, the days, the coverage and the text. No I/O and no clock: the caller passes
+ * Austria, Belgium, Czechia and Finland: the limits, the days, the coverage and the text. No I/O and no clock: the caller passes
  * `nowMs`. The readers and the runner (`src/handlers/stationHistorySection.ts`) import from here, never
  * the reverse. Sweden and Switzerland have modules of their own (`smhiObserved.ts`, `meteoSwissObserved.ts`).
  *

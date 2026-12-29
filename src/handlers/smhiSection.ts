@@ -12,7 +12,8 @@
  *    box is a request filter only, never rendered (G53). An empty or missing code goes on.
  * 2. The station lists, high then precipitation. No candidate for either: no country lookup.
  * 3. The country is `se`: a positive test. Step 1 already passed, so the code always carries the
- *    geography (G99). The resolver logs a failed lookup itself (G244).
+ *    geography (G99). The resolver logs a failed lookup itself (G244). The caller can hand in the lookup that
+ *    the other sections of the answer use, because the Finnish box overlaps this one: one request, one line (G401).
  * 4. The files: the high's, then the low's from the high's station, then precipitation.
  * 5. `formatSmhiSection`.
  *
@@ -64,7 +65,7 @@ import {
   type SmhiSectionProduct
 } from '../utils/smhiObserved.js';
 import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
-import { isKnownOtherCountry, resolveCountryCode } from '../utils/locationResolver.js';
+import { isKnownOtherCountry, resolveCountryCode, type CountryLookup } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -185,8 +186,7 @@ async function findProduct(
 
 async function smhiWork(
   context: SectionContext,
-  nominatimService: NominatimService | undefined,
-  suppliedCountryCode: string | undefined,
+  lookupCountry: CountryLookup,
   prefs: UnitPreferences
 ): Promise<string> {
   const { state, latitude, longitude } = context;
@@ -197,7 +197,7 @@ async function smhiWork(
   if (state.isOver() || (highCandidates.length === 0 && precipCandidates.length === 0)) return '';
 
   // 3. Country is `se`, a positive test. The resolver warns on a failed lookup itself.
-  const { countryCode } = await resolveCountryCode(suppliedCountryCode, latitude, longitude, nominatimService);
+  const { countryCode } = await lookupCountry();
   if (countryCode?.toLowerCase() !== 'se') return '';
 
   // 4. The files, one after the other.
@@ -232,6 +232,8 @@ async function smhiWork(
  * @param endDate Last day of the range, `YYYY-MM-DD`, inclusive.
  * @param resolvedCountryCode The place's country code when the resolver already knows it (saved
  *   or geocoded location), in any casing.
+ * @param sharedLookup The country of the same point, shared with other sections of the answer. Without it the
+ *   section looks the country up itself.
  */
 export async function buildSmhiSection(
   service: SmhiSource,
@@ -241,7 +243,8 @@ export async function buildSmhiSection(
   startDate: string,
   endDate: string,
   resolvedCountryCode: string | undefined,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  sharedLookup?: CountryLookup
 ): Promise<string> {
   // 1. The gates before the timer. They are outside the catch of the work, so none may throw:
   // the code is tested by type (G261), and the date reader has its own catch.
@@ -270,9 +273,11 @@ export async function buildSmhiSection(
     return '';
   }
 
+  const lookupCountry =
+    sharedLookup ?? (() => resolveCountryCode(supplied, latitude, longitude, nominatimService));
   return runBoundedSection(
     SMHI_SECTION_WAIT_MS,
-    (state) => smhiWork({ ...gated, state }, nominatimService, supplied, prefs),
+    (state) => smhiWork({ ...gated, state }, lookupCountry, prefs),
     warnOmitted,
     () => logger.info('Swedish station section omitted: wait expired', { service: 'SMHI' })
   );

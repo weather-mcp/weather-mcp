@@ -81,6 +81,7 @@ import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../services/neaTwoHourForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
+import { FmiDailyService } from '../services/fmiDaily.js';
 import { FmiObservationsService } from '../services/fmiObservations.js';
 import { DmiObservationsService } from '../services/dmiObservations.js';
 import { GeosphereDailyService } from '../services/geosphereDaily.js';
@@ -429,6 +430,10 @@ const rmiDailyService = new RmiDailyService();
 // get_historical_weather only (the Measured by CHMI stations section), never to the summary.
 // No coordinate is sent, only station numbers and months.
 const chmiDailyService = new ChmiDailyService();
+// FMI daily station values for Finland (opendata.fmi.fi, keyless, CC BY 4.0): passed to
+// get_historical_weather only (the Measured by FMI stations section), never to the summary.
+// No coordinate of a place is sent, only station numbers, dates and one fixed box around the country.
+const fmiDailyService = new FmiDailyService();
 // Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
 // path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
@@ -1344,7 +1349,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService, fmiDailyService)
             );
 
           case 'get_weather_summary':

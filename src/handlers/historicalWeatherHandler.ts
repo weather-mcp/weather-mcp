@@ -35,11 +35,13 @@ import { startMeteoSwissSection } from './meteoSwissSection.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
+import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import {
   austrianStationHistory,
   belgianStationHistory,
   czechStationHistory,
+  finnishStationHistory,
   germanStationHistory,
   startStationHistory,
   type StationHistoryCountry,
@@ -186,9 +188,9 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth to fifteenth, trailing: only the get_historical_weather dispatch passes
+  // Sixth to sixteenth, trailing: only the get_historical_weather dispatch passes
   // them, so every other caller gets no storm-report, observed-days, Swedish, Swiss,
-  // Austrian, German, Belgian or Czech station section and no English rain section by construction (G93). The
+  // Austrian, German, Belgian, Czech or Finnish station section and no English rain section by construction (G93). The
   // Nominatim service only answers the country for the sections outside the US.
   spcService?: SpcService,
   acisService?: AcisService,
@@ -199,7 +201,8 @@ export async function handleGetHistoricalWeather(
   geosphereDailyService?: GeosphereDailyService,
   dwdDailyService?: DwdDailyService,
   rmiDailyService?: RmiDailyService,
-  chmiDailyService?: ChmiDailyService
+  chmiDailyService?: ChmiDailyService,
+  fmiDailyService?: FmiDailyService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A date that no place can have costs no lookup and a geocoder failure cannot hide it:
   // these refusals (format, calendar, floor, order, future, span) run on the raw
@@ -291,6 +294,14 @@ export async function handleGetHistoricalWeather(
       )
     : Promise.resolve('');
 
+  // The country of the point, looked up at most once for all sections that share it (G401): a place can be in
+  // several of their boxes, and near Tornio in the Swedish and the Finnish one.
+  // A saved file can hold anything as its code (G261).
+  const suppliedCode = typeof resolved.country_code === 'string' ? resolved.country_code : undefined;
+  let country: ReturnType<CountryLookup> | undefined;
+  const lookupCountry: CountryLookup = () =>
+    (country ??= resolveCountryCode(suppliedCode, latitude, longitude, nominatimService));
+
   // The Swedish station section (SMHI) starts beside them, on the same terms: never
   // rejects, appended to a successful result only. No smhiService, no section.
   const swedishSection = smhiService
@@ -302,7 +313,8 @@ export async function handleGetHistoricalWeather(
         start_date.split('T')[0],
         end_date.split('T')[0],
         resolved.country_code,
-        prefs
+        prefs,
+        lookupCountry
       )
     : Promise.resolve('');
 
@@ -321,15 +333,9 @@ export async function handleGetHistoricalWeather(
         prefs
       )
     : undefined;
-  // The station sections of Austria (GeoSphere Austria), Germany (DWD), Belgium (RMI) and Czechia (CHMI) start beside them
-  // on the terms of the Swiss one: they never throw, they wait for the elevation, and they end in finish()
-  // or abandon(). They ask for the country before the station list, and share one lookup (G401), because
-  // a place can be in several boxes. A service that is not passed has no section.
-  // A saved file can hold anything as its code (G261).
-  const suppliedCode = typeof resolved.country_code === 'string' ? resolved.country_code : undefined;
-  let country: ReturnType<CountryLookup> | undefined;
-  const lookupCountry: CountryLookup = () =>
-    (country ??= resolveCountryCode(suppliedCode, latitude, longitude, nominatimService));
+  // The station sections of Austria (GeoSphere Austria), Germany (DWD), Belgium (RMI), Czechia (CHMI) and Finland (FMI)
+  // start beside them on the terms of the Swiss one: they never throw, they wait for the elevation, and they end in finish()
+  // or abandon(). They ask for the country before the station list, by the shared lookup above. A service that is not passed has no section.
   const startHistory = <P>(historyCountry: StationHistoryCountry<P>): StationHistoryHandle =>
     startStationHistory(
       historyCountry,
@@ -342,7 +348,8 @@ export async function handleGetHistoricalWeather(
     ...(geosphereDailyService ? [startHistory(austrianStationHistory(geosphereDailyService))] : []),
     ...(dwdDailyService ? [startHistory(germanStationHistory(dwdDailyService))] : []),
     ...(rmiDailyService ? [startHistory(belgianStationHistory(rmiDailyService))] : []),
-    ...(chmiDailyService ? [startHistory(czechStationHistory(chmiDailyService))] : [])
+    ...(chmiDailyService ? [startHistory(czechStationHistory(chmiDailyService))] : []),
+    ...(fmiDailyService ? [startHistory(finnishStationHistory(fmiDailyService))] : [])
   ];
   // The English rain section (Environment Agency) starts beside them: never rejects, appended to
   // a successful result only, and only for a range that includes today or yesterday. No
