@@ -13516,6 +13516,23 @@ published steps.
 
 **Status:** active. Related: [G345]. Not lintable.
 
+## G423 — A server that sends the wrong intermediate certificate works in a browser and fails in Node
+
+**Found:** 2026-12-29, pagasa-certificate. **Trigger:** `UNABLE_TO_VERIFY_LEAF_SIGNATURE` from one host, often just after it renewed its certificate.
+
+**Rule:** compare the issuer of certificate 0 with the subject of certificate 1 (`openssl s_client -showcerts`). If they differ, add the public intermediate for that exact host in
+`src/utils/missingIntermediate.ts`, from the "CA Issuers" address in the leaf, checked against a root in Node's list. Never turn the check off, and never use `ca`: it replaces the
+whole default list, the user's `NODE_EXTRA_CA_CERTS` included. Never set `allowPartialTrustChain`: the intermediate would then count as a root.
+
+**Why:** Node does not fetch a missing intermediate. OpenSSL looks in its store before it looks at what the server sent, so an expired copy there breaks a repaired server
+(`CERT_HAS_EXPIRED`, measured). An agent's pool key does not name `secureContext`, so a host with its own context needs its own agent.
+
+**When a feed comes back, look at what it carries.** All 94 documents of the repaired feed were flood advisories, so its old "no active warnings nationwide" with a ✅ said more than the list can.
+
+**Verify:** `npx vitest run tests/integration/missing-intermediate.test.ts`.
+
+**Status:** active. Related: [G114], [G276]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
