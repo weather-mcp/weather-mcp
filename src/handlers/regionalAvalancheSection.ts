@@ -190,7 +190,7 @@ function higherLines({ higherNotInForce }: Rated, nowMs: number, distance: Dista
         .map(other => ` Its file has a second bulletin for that region, with other levels: ${levelsText(other, distance)}. The more cautious one is given.`)
         .join('');
       const clock = nowMs < startMs
-        ? `is valid from ${localTime(startMs)} local time, so the level above is the one in force until then`
+        ? `is valid from ${localTime(startMs)} local time`
         : `ended on ${localTime(endMs)} local time, and no newer one in force was read, so the danger may be higher than the level above`;
       return (
         `⚠️ *This place is also at the edge of ${name} (${service.area}), whose bulletin has ${levelsText(levels, distance)}.${second} ` +

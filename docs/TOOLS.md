@@ -1078,7 +1078,7 @@ The official service is named, with a link to its page, for every place in this 
 
   > ⚠️ *This place is also at the edge of Chiemgau Alps South (Salzburg), whose bulletin has 4 High above 2,000 m (about 6,500 ft). By this computer's clock that bulletin ended on 2026-12-27 17:00 local time, and no newer one in force was read, so the danger may be higher than the level above. Look at the service's page: https://lawine.salzburg.at/en*
 
-  For one that has not begun, the line gives the start of its validity and says that the level above is the one in force until then. The line at the top names the higher level too: `; Chiemgau Alps South, at the edge too, had 4 High above 2,000 m until 2026-12-27 17:00, no longer valid`. A lower or equal level that is over or has not begun is not named.
+  For one that has not begun, the line gives the start of its validity. The line at the top names the higher level too: `; Chiemgau Alps South, at the edge too, had 4 High above 2,000 m until 2026-12-27 17:00, no longer valid`. A lower or equal level that is over or has not begun is not named.
 - **A bulletin stays for 48 hours after its end**, with a line that says that it is no longer valid by your computer's clock. Beside a level in force of another region it is named only when its level is higher. The services publish at about 17:00 local time.
 - **`summary`** has the region, the levels and the validity only. **`standard`** adds the avalanche problems, the two texts on the danger and the time of publishing. **`full`** is the same as `standard`.
 - **Not all of the bulletin is shown.** The outlook, the snowpack and the weather texts are missing. Other slopes than those named can be dangerous too. Every answer with a level links to the whole bulletin.

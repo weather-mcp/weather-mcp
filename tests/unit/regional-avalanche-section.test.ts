@@ -580,7 +580,7 @@ describe('on an edge, a level in force and a higher one that is over or has not 
     "By this computer's clock that bulletin ended on 2026-12-27 17:00 local time, and no newer one in force was read, so the danger may be higher than the level " +
     "above. Look at the service's page: https://lawine.salzburg.at/en*";
   const BEGINS =
-    "By this computer's clock that bulletin is valid from 2026-12-27 20:00 local time, so the level above is the one in force until then. " +
+    "By this computer's clock that bulletin is valid from 2026-12-27 20:00 local time. " +
     "Look at the service's page: https://lawine.salzburg.at/en*";
 
   it.each(DETAILS)('is named in both places, word for word, at %s', detail => {
@@ -603,6 +603,15 @@ describe('on an edge, a level in force and a higher one that is over or has not 
         expect(allClear).toBe('rated');
         expect(footer.split('*Avalanche danger: ')).toHaveLength(3);
       }
+    }
+  });
+
+  it('makes no claim about the time between, when the level above ends before the higher one begins', () => {
+    const shorter = row('AT-07-06', hours(DECEMBER_START, DECEMBER + HOUR / 2), [rating('moderate', 'all_day')]);
+    for (const answer of both([row('AT-05-21', VALID['not begun'], HIGH)], [shorter])) {
+      const { section } = parts(answer, 'standard', DECEMBER, 'km');
+      expect(section).toContain(`${LINE}4 High above 2,000 m. ${BEGINS}`);
+      expect(section).not.toContain('until then');
     }
   });
 
