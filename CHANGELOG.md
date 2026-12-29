@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.3] - 2026-12-29
+
 ### Fixed
 
 - **Official warnings for the Philippines load again.** PAGASA's web server has had a new certificate since about 25 December 2026, but sends the wrong intermediate certificate with it. `get_alerts` and `get_weather_summary` could then not open any warning and only counted them as "could not be loaded". This package now brings the right public certificate for that one address. The connection is checked as strictly as before, your own certificate settings (`NODE_EXTRA_CA_CERTS`) still apply, and no other source is affected.
@@ -5607,7 +5609,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...HEAD
+[1.143.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...v1.143.3
 [1.143.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...v1.143.2
 [1.143.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.0...v1.143.1
 [1.143.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.142.0...v1.143.0
