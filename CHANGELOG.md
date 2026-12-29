@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.137.0] - 2026-12-28
+
 ### Added
 
 - **The avalanche danger level for the Italian Alps, with no key.** `get_alerts` and the alerts section of `get_weather_summary` had it for South Tyrol and Trentino. They now have it for Piedmont, Aosta Valley, Lombardy, Veneto and Friuli Venezia Giulia too, from AINEVA, the network of the Italian avalanche services. The section has the levels for the region of the place, with heights and times of day, the avalanche problems, and the service's own texts in English.
@@ -5494,7 +5496,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.137.0...HEAD
+[1.137.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.2...v1.137.0
 [1.136.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.1...v1.136.2
 [1.136.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.136.0...v1.136.1
 [1.136.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.135.2...v1.136.0
