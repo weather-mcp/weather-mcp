@@ -63,7 +63,7 @@ Every public source that the server reads, what it provides and where. All free,
 | [MSC GeoMet](https://api.weather.gc.ca/) | Environment and Climate Change Canada weather alerts and marine warnings, and a simplified copy of its public forecast zones | Canada and nearby waters |
 | [JMA](https://www.jma.go.jp/bosai/warning/) | Official Japanese weather warnings from the disaster-prevention XML feed, matched by class10 warning area — Government Standard Terms of Use; attribution `出典：気象庁ホームページ` | Japan |
 | [NDMA SACHET](https://sachet.ndma.gov.in/) | Official Indian warnings (CAP; polygon geometry served from a separate endpoint, so alerts are matched at country level) — public domain | India |
-| [PAGASA](https://publicalert.pagasa.dost.gov.ph/) | Official Philippine warnings (CAP, matched at country level) — CC BY 4.0 | Philippines |
+| [PAGASA](https://publicalert.pagasa.dost.gov.ph/) | Official Philippine warnings (CAP, matched at country level; the warnings themselves come from `src.panahon.gov.ph`, whose server sends the wrong intermediate certificate, so this package has the right one for that address) — CC BY 4.0 | Philippines |
 | [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required: shown as `Sumber: BMKG` with a link to the warning index and the access date | Indonesia |
 | [SMN-CONAGUA](https://smn.conagua.gob.mx/) | Official Mexican warnings (CAP, inline polygons; Spanish text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Mexico |
 | [INMET](https://portal.inmet.gov.br/) | Official Brazilian warnings (CAP, inline polygons; Portuguese text shown as published) — reproduction permitted with the source cited | Brazil |
