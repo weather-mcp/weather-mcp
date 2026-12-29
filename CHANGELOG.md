@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **US current conditions now name the wind gust in many reports where NWS leaves it out of its decoded values.** It is read from the raw text of the same report, and the line says so: `**Wind:** 21 mph from 320°, gusting to 34 mph (gust read from the raw text of the same report)`. This holds only when the text states the same wind speed and direction as NWS does. A gust that NWS gives is shown as before, and a wind line without a gust still does not mean that there was none. `get_weather_summary` shows the same line.
+
 ## [1.143.0] - 2026-12-29
 
 ### Added
