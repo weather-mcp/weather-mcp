@@ -569,7 +569,11 @@ export type RegionalAnswer = (RegionReading | { state: 'outside'; inItaly?: true
   todayUnread?: ReadonlyArray<{ service: AvalancheService; reason: NveFailureReason }>;
   /** The services whose file was read, for the credit. */
   credited: readonly AvalancheService[];
-  /** One text for each shown level, those of `higherNotInForce` and of the next bulletin too, the same for the same level in another answer. */
+  /**
+   * One text for each level that was read for a region of the place, shown or not, and for the next bulletin; the same for
+   * the same level in another answer. A level that is hidden behind a higher one is in it, or it would read as one more in
+   * a later answer that has lost the higher one.
+   */
   levelIds: readonly string[];
 };
 
@@ -792,7 +796,7 @@ export function regionalAnswer(
     ...answer,
     allClear: alone === 'keep' ? nextClear : alone,
     credited: isCredited ? services.filter(({ id }) => reads.get(id)?.ok) : [],
-    levelIds: [...(answer.state === 'rated' ? [answer, ...answer.higherNotInForce].flatMap(levelIdsOf) : []), ...(next?.state === 'rated' ? levelIdsOf(next) : [])],
+    levelIds: [...today.filter(isRated).flatMap(levelIdsOf), ...(next?.state === 'rated' ? levelIdsOf(next) : [])],
     ...(inMargin && { inMargin }),
     ...(next && { next }),
     ...(todayUnread.length > 0 && { todayUnread })

@@ -650,8 +650,8 @@ describe('on an edge, a level in force and a higher one that is over or has not 
     for (const answer of edge(['high', validTime], ['moderate', NOW_IN])) {
       expect(answer).toMatchObject({ region: { id: 'AT-07-06' }, bulletin: { levels: [{ level: 2 }] }, mayBeHigher: false, sameLevel: [], allClear: 'rated' });
       expect(named(answer)).toEqual([['AT-05-21', 4]]);
-      expect(answer.levelIds).toEqual([
-        `AT-07 ${Date.parse(NOW_IN.startTime)} 2 none all_day`, `AT-05 ${Date.parse(validTime.startTime)} 4 none all_day`
+      expect([...answer.levelIds].sort()).toEqual([
+        `AT-05 ${Date.parse(validTime.startTime)} 4 none all_day`, `AT-07 ${Date.parse(NOW_IN.startTime)} 2 none all_day`
       ]);
       expect(answer.credited.map(({ id }) => id).sort()).toEqual(['AT-05', 'AT-07']);
     }
@@ -664,9 +664,9 @@ describe('on an edge, a level in force and a higher one that is over or has not 
     ['none has begun: the higher one', ['high', LATER], ['moderate', LATER], 'AT-05-21'],
     ['one is over and one has not begun: the higher one', ['high', LATER], ['moderate', OVER], 'AT-05-21'],
     ['the same level, over: the one in force', ['moderate', OVER], ['moderate', NOW_IN], 'AT-07-06']
-  ])('names nothing when %s', (_, salzburg, tyrol, region) => {
+  ])('names nothing when %s, and keeps the hidden level in `levelIds`', (_, salzburg, tyrol, region) => {
     for (const answer of edge(salzburg, tyrol)) {
-      expect(answer).toMatchObject({ region: { id: region }, sameLevel: [], higherNotInForce: [], levelIds: { length: 1 } });
+      expect(answer).toMatchObject({ region: { id: region }, sameLevel: [], higherNotInForce: [], levelIds: { length: 2 } });
     }
   });
 

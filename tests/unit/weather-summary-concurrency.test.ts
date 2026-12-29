@@ -1240,14 +1240,14 @@ describe('the real services over a stubbed transport', () => {
       };
 
       /** The summary when `second` answers for one service from the second try on; undefined is a failed request. */
-      const twoTries = async (cache: boolean, changed: keyof typeof bodies, second: ReturnType<typeof bulletin> | undefined): Promise<string> => {
+      const twoTries = async (cache: boolean, changed: keyof typeof bodies, second: ReturnType<typeof bulletin> | undefined, first = bodies): Promise<string> => {
         (CacheConfig as { enabled: boolean }).enabled = cache;
         const asked: string[] = [];
         const getBulletin = async (service: keyof typeof bodies): Promise<unknown> => {
           asked.push(service);
           await new Promise(resolve => setTimeout(resolve, 500));
           const isSecond = service === changed && asked.filter(one => one === service).length > 1;
-          const body = isSecond ? second : bodies[service];
+          const body = isSecond ? second : first[service];
           const read = body && readOf(service, body);
           if (!read?.ok) throw new Error('down');
           return read.value;
@@ -1283,6 +1283,21 @@ describe('the real services over a stubbed transport', () => {
           expect(text).toContain('**Danger level: 2 Moderate**');
           expect(text).toContain(HIGHER);
         }
+      });
+
+      it.each([['fails', undefined], ['is damaged', damaged['AT-05']]] as const)('both levels are in force and Salzburg %s at the second try: its higher level stays', async (_name, second) => {
+        const first = { ...bodies, 'AT-05': bulletin('AT-05-21', 'high', NOW - 2 * HOUR) };
+        for (const cache of [true, false]) {
+          expect(await twoTries(cache, 'AT-05', second, first)).toContain('**Danger level: 4 High**');
+        }
+      });
+
+      it('a rating of Tyrol that is damaged at both tries keeps no old level of Salzburg beside its new bulletin', async () => {
+        const [tyrol] = bodies['AT-07'].bulletins;
+        const first = { ...bodies, 'AT-07': { bulletins: [{ ...tyrol, dangerRatings: [...tyrol.dangerRatings, { mainValue: '?', validTimePeriod: 'all_day' }] }] } };
+        const text = await twoTries(false, 'AT-05', bulletin('AT-05-21', 'low', NOW - HOUR), first);
+        expect(text).toContain('**Danger level: 2 Moderate**');
+        expect(text).not.toContain('4 High');
       });
 
       it('a new bulletin of Salzburg at the second try replaces the old level', async () => {
