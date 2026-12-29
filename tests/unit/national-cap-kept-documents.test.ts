@@ -412,6 +412,28 @@ describe('what a read of the same caller has shown to be over does not come back
     expect(ids(withKept?.()?.read)).toEqual(['B', 'X', 'D']);
     vi.setSystemTime(NOW + 10_000);
     expect(ids(withKept?.()?.read)).toEqual(['B', 'D']);
+    // Replaced in the list itself: over, and not a document that could not be read
+    expect(withKept?.()?.read.unavailableCount).toBe(0);
+  });
+
+  it.each(['one', 'two'])('an Update that is over when it is read still ends a warning that the same try read (%s)', async country => {
+    const service = build();
+    const documents = keptDocuments();
+    const get = async (): Promise<NationalCapResult> =>
+      withKeptDocuments(await finish(service.getWarnings(country, ...(country === 'two' ? [new Map()] : []))), documents);
+    const rest = (docs: Doc[], down: Record<string, Reply>): void => {
+      serve(country === 'one' ? [...docs, D] : docs, down);
+      serve([D], down, 'arabic');
+    };
+    rest([A, B], {});
+    await get();
+    rest([A, B, { ...X, msgType: 'Update', endsMs: -1000 }], { D: refused(503) });
+    const result = await get();
+    expect(ids(result)?.slice(0, 2)).toEqual(['A', 'B']);
+    const completed = result.withKept?.()?.read;
+    expect(ids(completed)).toEqual(['B', 'D']);
+    // A is out of an answer that is made of several reads, so that answer does not say that all was read
+    expect(completed?.unavailableCount).toBe(1);
   });
 
   it('a warning of the other edition, which was read, ends too between the read and the choice', async () => {
