@@ -50,10 +50,10 @@ function section(
   return formatNationalGaugeSection(shown, country, prefs, detail);
 }
 
-/** One gauge at Bern or Daugavpils, whose series are given. */
+/** One gauge at Bern, on a lake, or at Daugavpils, whose series are given. */
 const one = (country: NationalGaugeCountry, series: Partial<NationalGauge>, nowMs = SWISS_NOW, prefs = METRIC_PREFERENCES): string => {
   const [latitude, longitude] = country === 'ch' ? BERN : DAUGAVPILS;
-  const gauge: NationalGauge = { id: '1000', name: 'Test', water: null, latitude, longitude, ...series };
+  const gauge: NationalGauge = { id: '1000', name: 'Test', water: null, ...(country === 'ch' && { isLake: true as const }), latitude, longitude, ...series };
   return section([gauge], country, [latitude, longitude], nowMs, prefs);
 };
 const rows = (...entries: Array<[minutesAgo: number, value: number | null]>): NationalSeries => ({
@@ -64,7 +64,7 @@ const lines = (text: string, start: string): string[] => text.split('\n').filter
 const headings = (text: string): string[] => lines(text, '### ');
 
 const SWISS_FOOTER = (shown: string): string =>
-  `*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers and lakes within 25 km (${shown}). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. At a station that measures discharge no level is shown, because some of these levels differ from those on the office's own pages. Dams and power stations can change a reading within minutes. The values are raw and not checked. No flood level is given here, so a reading is not a flood warning or an all-clear. The office's own flood information is at https://www.hydrodaten.admin.ch/.*
+  `*Of the stations that could be read, the nearest with a recent reading on each of the nearest rivers and lakes within 25 km (${shown}). A nearer station can be missing. These are measured readings, separate from the modeled answer above, which may be for a different river. A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. A level is shown for lakes only, because the levels of some river stations differ from those on the office's own pages. Dams and power stations can change a reading within minutes. The values are raw and not checked. No flood level is given here, so a reading is not a flood warning or an all-clear. The office's own flood information is at https://www.hydrodaten.admin.ch/.*
 
 *Source: Federal Office for the Environment FOEN (BAFU), "Hydrologische Beobachtungen", https://data.bafu.admin.ch/dataproduct-water-observations. This server chose the stations and converted the units.*`;
 const LATVIAN_FOOTER = (shown: string): string =>
@@ -162,7 +162,7 @@ ${SWISS_FOOTER(THREE)}`);
 
   it('a dead station gives its water to the next one on it, also when the names differ in case', () => {
     const dead = (value: number | null, water = 'Aare') => SWISS_GAUGES.map(gauge =>
-      gauge.id === '2135' ? { ...gauge, water, level: rows([20, value]), flow: undefined } : gauge);
+      gauge.id === '2135' ? { ...gauge, water, isLake: true as const, level: rows([20, value]), flow: undefined } : gauge);
     expect(headings(section(dead(null), 'ch', BERN, SWISS_NOW, METRIC_PREFERENCES, 'full'))).toContain('### Aare, station Brügg, Aegerten');
     expect(headings(section(dead(500, 'AARE'), 'ch', BERN, SWISS_NOW, METRIC_PREFERENCES, 'full')).filter(line => /aare/i.test(line)))
       .toEqual(['### AARE, station Bern, Schönau']);
@@ -358,7 +358,17 @@ describe('the words', () => {
     else expect(text).toContain(line);
   });
 
-  it('a Swiss station with no discharge series keeps its level, and a Latvian one beside a discharge too', () => {
+  it.each(['standard', 'full'])('Bern with no discharge row at all shows none of its levels, and the footer stays true (%s)', detail => {
+    const partial = SWISS_GAUGES.map(gauge => ({ ...gauge, flow: undefined }));
+    expect(section(partial, 'ch', BERN, SWISS_NOW, METRIC_PREFERENCES, detail)).toBe('');
+    // At Zurich the lake is left, alone.
+    const zurich = section(partial, 'ch', ZURICH, SWISS_NOW, METRIC_PREFERENCES, detail);
+    expect(headings(zurich)).toEqual(['### Zürichsee, station Zürich']);
+    expect(zurich).toContain('A level is shown for lakes only');
+  });
+
+  it('a Swiss lake keeps its level, a station not known to be one does not, and a Latvian one keeps it beside a discharge too', () => {
+    expect(one('ch', { level: rows([10, 405.85]), isLake: undefined })).toBe('');
     expect(one('ch', { level: rows([10, 405.85]) })).toContain('- **Water level:** 405.85 m above sea level');
     expect(one('lv', { level: rows([10, 239]), flow: rows([10, 5]) })).toContain("- **Water level:** 2.39 m on the station's own scale");
   });

@@ -83,6 +83,27 @@ describe('the station list', () => {
   });
 });
 
+describe('which water is a lake', () => {
+  const lakeOf = (riverName: unknown): boolean | undefined =>
+    parseFoenStations(foenList(foenListRows().map(row => (row.no === '2135' ? { ...row, riverName } : row)))).find(({ id }) => id === '2135')!.isLake;
+
+  it.each(['Zürichsee', 'Bodensee (Untersee)', 'St. Moritzersee', 'Lac Léman', 'Lac des Brenets', 'Lago di Lugano'])('%s is one', name => {
+    expect(lakeOf(name)).toBe(true);
+  });
+
+  // Most are names in FOEN's list.
+  it.each(['Aare', 'Seez', 'Seezableitung', 'Flueseelibach', 'Lej Nair', 'Allaine', 'Seeweren', 'Rhein (Oberwasser)', 'Seebach (Abfluss)', '', null])('%s is not known to be one', name => {
+    expect(lakeOf(name)).toBeUndefined();
+  });
+
+  it('the recorded list: every lake, and no station with a discharge', () => {
+    const lakes = parseFoenStations(foenList()).filter(({ isLake }) => isLake);
+    expect(lakes.length).toBeGreaterThan(2);
+    const withFlow = new Set([...foenRows(), ...foenZurichRows()].filter(row => row.parameterName === 'Q').map(row => (row.station as { no: string }).no));
+    expect(lakes.filter(({ id }) => withFlow.has(id))).toEqual([]);
+  });
+});
+
 describe('the values', () => {
   it('level and discharge of a station as raw rows', () => {
     const bern = read(foenRows()).get('2135')!;

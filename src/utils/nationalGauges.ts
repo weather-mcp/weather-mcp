@@ -68,6 +68,8 @@ export interface NationalStation {
   name: string;
   /** The river or lake, one clean line, or null when the service names none. */
   water: string | null;
+  /** The service's own words say that the water is a lake. Absent means not known, never "a river". */
+  isLake?: true;
   latitude: number;
   longitude: number;
 }
@@ -153,8 +155,8 @@ interface NationalGaugeRow {
   levelUnitsPerMetre: number;
   /** Stands after a level, and says from what it is counted. */
   levelScale: string;
-  /** Whether a level is shown for a station that also measures discharge. */
-  levelBesideDischarge: boolean;
+  /** Whether a level is shown only for a station whose water is known to be a lake. */
+  levelOnLakesOnly: boolean;
   /** What a value stands for, with its age. */
   period: (age: string) => string;
   /** Whether the lowest and highest value of the hour are shown. */
@@ -181,15 +183,16 @@ export const NATIONAL_GAUGES: Readonly<Record<NationalGaugeCountry, NationalGaug
     levelUnitsPerMetre: 1,
     levelScale: ' above sea level',
     // On 2026-12-29 the 10-minute level of station 2635 stood 4.81 m, and that of Bern 0.07 m, above the office's own
-    // page, while the discharges agreed. Nothing in the data shows which stations have this fault. The one lake compared agreed.
-    levelBesideDischarge: false,
+    // page, while the discharges agreed. Nothing in the data shows which river stations have this fault, and a missing
+    // discharge proves nothing: its rows can be late. The recorded levels of 30 lakes agreed within 0.05 m.
+    levelOnLakesOnly: true,
     period: (age) => `10-minute mean, observed ${age}`,
     showsHour: true,
     byWater: true,
     chosen: 'the nearest with a recent reading on each of the nearest rivers and lakes',
     notes:
       "A level is the height of the water surface above sea level, not the depth, and the height of a station's zero can be wrong. " +
-      'At a station that measures discharge no level is shown, because some of these levels differ from those on the office\'s own pages. ' +
+      "A level is shown for lakes only, because the levels of some river stations differ from those on the office's own pages. " +
       'Dams and power stations can change a reading within minutes. ' +
       'The values are raw and not checked. ' +
       'No flood level is given here, so a reading is not a flood warning or an all-clear. ' +
@@ -206,7 +209,7 @@ export const NATIONAL_GAUGES: Readonly<Record<NationalGaugeCountry, NationalGaug
     levelRange: { min: -300, max: 2_000 },
     levelUnitsPerMetre: 100,
     levelScale: " on the station's own scale",
-    levelBesideDischarge: true,
+    levelOnLakesOnly: false,
     period: (age) => `mean of the hour that ended ${age}`,
     showsHour: false,
     byWater: false,
@@ -334,8 +337,9 @@ export function nationalStationsToAsk(stations: readonly NationalStation[], lati
 
 /**
  * The gauges to show, the nearest first: only stations with a value at `nowMs`, so that a dead one never takes the
- * place of a farther good one (G262). Where `levelBesideDischarge` is false, a station with a discharge series has no
- * level, also when that discharge cannot be shown: a level with a wrong zero must not come back then. Then, where the service names the water, the nearest on each; then `max` of them.
+ * place of a farther good one (G262); then, where the service names the water, the nearest on each; then `max` of them.
+ * Where `levelOnLakesOnly` is set, a level needs `isLake` and no discharge series beside it. A missing discharge alone is
+ * no reason to show one.
  */
 export function selectNationalGauges(
   gauges: readonly NationalGauge[],
@@ -345,10 +349,10 @@ export function selectNationalGauges(
   max: number,
   nowMs: number
 ): ShownGauge[] {
-  const { byWater, levelRange, levelBesideDischarge } = NATIONAL_GAUGES[country];
+  const { byWater, levelRange, levelOnLakesOnly } = NATIONAL_GAUGES[country];
   const showable = nationalStationsInReach(gauges, latitude, longitude).flatMap((gauge) => {
     const { id, name, water, distanceKm } = gauge;
-    const hasLevel = levelBesideDischarge || gauge.flow === undefined;
+    const hasLevel = !levelOnLakesOnly || (gauge.isLake === true && gauge.flow === undefined);
     const level = hasLevel ? readNationalSeries(gauge.level, levelRange, nowMs) : undefined;
     const flow = readNationalSeries(gauge.flow, NATIONAL_GAUGE_DISCHARGE_RANGE_CMS, nowMs);
     if (level === undefined && flow === undefined) return [];

@@ -52,6 +52,12 @@ const SERIES: ReadonlyMap<unknown, { readonly quantity: 'level' | 'flow'; readon
   ['Q', { quantity: 'flow' as const, units: ['m3/s', 'm\u00b3/s'] }]
 ]);
 const STATION_ID = /^\d{4}$/;
+/**
+ * The names that FOEN gives to lakes: `Zürichsee`, `Bodensee (Untersee)`, `Lac Léman`, `Lago Maggiore`. The list has no
+ * field for the kind of water. On the 1,341 rows of 2026-12-28 no such station had a discharge, and FOEN's map called
+ * every one of them that it shows a lake and no other one. A lake with another name (`Lej`, `Weiher`) is only not known.
+ */
+const LAKE_NAME = /^(?:Lac|Lago) |see(?: \([^()]*\))?$/i;
 const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** A place is readable this far outside the box, in degrees. */
 const PLACE_MARGIN_DEG = 0.5;
@@ -97,7 +103,7 @@ function rowsOf(body: unknown, table: string, message: string): unknown[] {
 }
 
 /**
- * The stations in service: number, name, water and place. Throws the fixed error on a wrong body, on more than
+ * The stations in service: number, name, water, place, and `isLake` where the name of the water says so. Throws the fixed error on a wrong body, on more than
  * `FOEN_MAX_STATIONS` rows and on fewer than `FOEN_MIN_STATIONS` readable stations in service. A row that cannot be read
  * is skipped. When two rows of one number differ, that station is dropped.
  */
@@ -115,7 +121,9 @@ export function parseFoenStations(body: unknown): NationalStation[] {
     const longitude = finiteNumber(row.longitude);
     if (name === undefined || latitude === null || longitude === null) continue;
     if (!isInNationalBox('ch', latitude, longitude, PLACE_MARGIN_DEG)) continue;
-    const station: NationalStation = { id, name, water: singleLineText(row.riverName) ?? null, latitude, longitude };
+    const water = singleLineText(row.riverName) ?? null;
+    const isLake = water !== null && LAKE_NAME.test(water);
+    const station: NationalStation = { id, name, water, ...(isLake && { isLake }), latitude, longitude };
     const held = byId.get(id);
     if (held === undefined) byId.set(id, station);
     else if (JSON.stringify(held) !== JSON.stringify(station)) inConflict.add(id);

@@ -3059,8 +3059,8 @@ The modeled answer is unaffected, and nothing in the result says that the sectio
 about the river. It is also absent, with no failure, where no station within 25 km has a reading that can be shown. A
 level or a discharge is left out when its newest value is over 6 hours old, has no number, no readable time or no known
 unit, is outside the range that it can have (a negative discharge, a Swiss level under 190 m), or is in conflict with
-another value for the same time. No older value is put in its place. A Swiss station that measures discharge never shows
-its level. When the model request itself fails, the call fails with the model's error and no gauges are shown.
+another value for the same time. No older value is put in its place. A Swiss river station never shows
+its level, so one whose discharge is missing is left out. When the model request itself fails, the call fails with the model's error and no gauges are shown.
 
 `stale, older than 3 hours` in the section is normal output, not a failure: the reading is shown with its age.
 

@@ -120,8 +120,12 @@ const LATVIAN: LatvianRow[] = [
   ['HD073803', 'Sloka', 56.9428, 23.6319, [26, 25, 25]]
 ];
 
+/** The lakes among them, as the parser marks them. */
+const LAKES = ['2209', '2028', '2043', '2032'];
+
 export const SWISS_GAUGES: readonly NationalGauge[] = SWISS.map(([id, name, water, latitude, longitude, level, flow]) => ({
   id, name, water, latitude, longitude,
+  ...(LAKES.includes(id) ? { isLake: true as const } : {}),
   ...(level.length > 0 ? { level: series(SWISS_START, 10, level) } : {}),
   ...(flow.length > 0 ? { flow: series(SWISS_START, 10, flow) } : {})
 }));
@@ -141,12 +145,12 @@ export function gaugeOf(id: string): NationalGauge {
 /** The gauges as a service gives them: a list, and the values by number. */
 export function splitGauges(gauges: readonly NationalGauge[]): { stations: NationalStation[]; readings: NationalReadings } {
   return {
-    stations: gauges.map(({ id, name, water, latitude, longitude }) => ({ id, name, water, latitude, longitude })),
+    stations: gauges.map(({ id, name, water, isLake, latitude, longitude }) => ({ id, name, water, ...(isLake && { isLake }), latitude, longitude })),
     readings: new Map(gauges.map(({ id, level, flow }) => [id, { ...(level && { level }), ...(flow && { flow }) }]))
   };
 }
 
-/** A gauge at Bern with one level at `atMs`, changed by `over`. */
+/** A gauge at Bern, a lake in Switzerland, with one level at `atMs`, changed by `over`. */
 export function madeGauge(
   country: NationalGaugeCountry,
   over: Partial<NationalGauge> & { id: string },
@@ -158,6 +162,7 @@ export function madeGauge(
     water: country === 'ch' ? `Water ${over.id}` : null,
     latitude: BERN[0],
     longitude: BERN[1],
+    ...(country === 'ch' ? { isLake: true as const } : {}),
     level: { rows: [{ atMs, value }], timeUnreadable: false },
     ...over
   };
