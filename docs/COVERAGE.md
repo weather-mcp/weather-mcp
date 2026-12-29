@@ -172,10 +172,10 @@ Japan resolves to one of the 143 areas JMA itself publishes warnings for; a poin
 
 MET Malaysia publishes **one warning list for the whole country**. Its areas stand in the text only, so the list is not compared with your point: every Malaysian place gets every warning, and you read the text to see which districts are meant.
 
-**There is never a ✅.** The list has held an old warning before, and we could not compare it with MET Malaysia's own site. An empty list says so and gives the address of that site. Earthquake, tsunami and river flood warnings are not in it, and it has no severity field.
+**There is never a ✅.** The list can be incomplete, so a warning can be missing. When there is no warning in force in it, the answer says so and gives the address of MET Malaysia's own site. Earthquake, tsunami and river flood warnings are not in it, and it has no severity field.
 
 - An end at midnight counts to the end of that day, because MET Malaysia uses midnight for a whole day.
-- A warning that is over by its own time, or that MET Malaysia has ended, is named in a line of its own and not counted.
+- A warning that is over by its own time, or that MET Malaysia has ended as a whole, stands in a line of its own with its text and is not counted. When its text gives a later end than the list, it stays a warning until then.
 - Sea warnings can have breaks between their periods. During a break the answer gives the next start.
 
 ### India

@@ -1401,8 +1401,8 @@ In `get_weather_summary` the alerts section shows the same text, and the other s
 a read fails, as described [above](#noaa-api-errors). When the first try could not look up the country and the second
 one finds Malaysia but cannot read the list, the summary keeps the first answer: it says that the country is not known, that no warnings were checked, and that this is not an all-clear.
 
-A list that was read only in part is no error. The answer shows what it has and states the doubt. Such a list is
-kept for 60 seconds, and a whole one for up to 5 minutes. The 60 seconds hold with `CACHE_ENABLED=false` too.
+A list that was read only in part is no error, and neither is a warning with no issue time or no text that can be read.
+The answer shows what it has and states the doubt. Such a list is kept for 60 seconds, and a whole one for up to 5 minutes. The 60 seconds hold with `CACHE_ENABLED=false` too.
 
 ### NVE Landslide Warning Errors
 
