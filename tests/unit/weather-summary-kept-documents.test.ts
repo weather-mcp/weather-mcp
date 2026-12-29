@@ -371,6 +371,41 @@ describe('the answer stays as it was', () => {
   });
 });
 
+/** The entry of a warning, up to the next one. */
+const entryOf = (text: string, id: string): string => text.split('**Headline:** ').find(part => part.startsWith(`HL-${id}\n`)) ?? '';
+/** Repeatable numbers from 0 to 1. */
+const randomOf = (seed: number) => (): number => (seed = (seed * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32;
+
+interface RandomCall { phases: Phase[]; times: typeof TWO; detail: string }
+/** A call with documents and lists that fail, and warnings that are new, over, cancelled, removed, near, far and too many. */
+function randomCall(country: string, random: () => number): RandomCall {
+  const isDrawn = NATIONAL_CAP_FEEDS[country].polygonSource === 'inline';
+  const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
+  const detail = pick(['standard', 'full']);
+  let count = 0;
+  const fresh = (): Doc => ({
+    id: `W${count++}`, severity: pick(['Severe', 'Moderate', 'Minor']),
+    ...(isDrawn && random() < 0.8 && { ring: pick(['over', 'near', 'far'] as const) }),
+    ...(random() < 0.1 && { endsMs: 20_000 })
+  });
+  const lists: Doc[][] = [[], ...others(country)].map(() => {
+    const isLong = random() < 0.12;
+    return Array.from({ length: 1 + Math.floor(random() * 5) + (isLong ? (detail === 'full' ? 22 : 7) : 0) }, fresh);
+  });
+  const phases = [0, 15_000, 40_000].map((fromMs): Phase => [fromMs, ...lists.map((docs, nth): Edition => {
+    if (fromMs > 0) {
+      const live = docs.filter(({ id, cancels }) => !cancels && !docs.some(other => other.cancels === id));
+      if (live.length > 0 && random() < 0.12) {
+        const { id } = pick(live);
+        lists[nth] = random() < 0.5 ? docs.filter(doc => doc.id !== id) : [...docs, { id: `C${count++}`, cancels: id }];
+      }
+      if (random() < 0.2) lists[nth] = [...lists[nth], fresh()];
+    }
+    return random() < 0.1 ? 'down' : lists[nth].map(doc => ({ ...doc, isDown: random() < 0.12 && (random() < 0.5 || 503) }));
+  })]);
+  return { phases, detail, times: pick([THREE, { current: 10_000, forecast: 10_000 }]) };
+}
+
 describe('against today, with the same calls', () => {
   it.each<[string, string, Phase[], typeof TWO]>([
     ['two tries', 'bw', swap('bw'), TWO],
@@ -381,5 +416,36 @@ describe('against today, with the same calls', () => {
     const [cured, today] = [await run(country, phases, { times }), await run(country, phases, { times, isToday: true })];
     expect(cured.requests).toEqual(today.requests);
     expect(cured.indexTimes).toHaveLength(times === THREE ? 3 : 2);
+  });
+
+  it('Indonesia, one request each second: the same requests in 50 random calls', async () => {
+    const random = randomOf(11);
+    for (let call = 0; call < 50; call++) {
+      const { phases, ...options } = randomCall('id', random);
+      const [cured, today] = [await run('id', phases, options), await run('id', phases, { ...options, isToday: true })];
+      expect(cured.requests).toEqual(today.requests);
+    }
+  });
+
+  it('no live warning is lost, there is no new ✅, and some calls gain one', async () => {
+    let gains = 0;
+    for (const [country, seed] of [['bw', 1], ['bh', 2], ['br', 3], ['mx', 4], ['do', 5]] as const) {
+      const random = randomOf(seed);
+      for (let call = 0; call < 40; call++) {
+        const { phases, ...options } = randomCall(country, random);
+        const [cured, today] = [await run(country, phases, options), await run(country, phases, { ...options, isToday: true })];
+        expect(cured.requests).toEqual(today.requests);
+        const lastMs = Math.max(...today.indexTimes);
+        const ended = new Set(phases.flatMap(([, ...editions]) => editions.flatMap(edition => (edition === 'down' ? [] : edition)))
+          .filter(({ endsMs = Infinity }) => endsMs <= lastMs).map(({ id }) => id));
+        for (const id of shown(today.text).filter(one => !ended.has(one))) {
+          expect(shown(cured.text)).toContain(id);
+          expect(entryOf(cured.text, id).includes(`DESC-${id}`)).toBe(entryOf(today.text, id).includes(`DESC-${id}`));
+        }
+        expect(cured.text.includes('✅') && !today.text.includes('✅')).toBe(false);
+        gains += shown(cured.text).some(id => !shown(today.text).includes(id)) ? 1 : 0;
+      }
+    }
+    expect(gains).toBeGreaterThanOrEqual(10);
   });
 });
