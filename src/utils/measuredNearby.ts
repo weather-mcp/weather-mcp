@@ -95,7 +95,7 @@ export const MEASURED_ELEVATION_RANGE_M = SWOB_ELEVATION_RANGE_M;
 
 const CC_BY = 'CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
 
-interface RequestBox {
+export interface RequestBox {
   readonly minLat: number;
   readonly maxLat: number;
   readonly minLon: number;
@@ -107,6 +107,8 @@ interface RequestBox {
  * A request filter, never a claim: it holds parts of all four neighbours (G53).
  */
 export const CHMI_BOX: RequestBox = { minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 };
+/** Latvia. The river section uses it too. */
+export const LVGMC_BOX: RequestBox = { minLat: 55.6, maxLat: 58.1, minLon: 20.9, maxLon: 28.3 };
 
 interface ProviderFacts {
   /** Where the provider is asked at all. Routing only (G53). Boxes of two providers can overlap. */
@@ -206,7 +208,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
   },
   lvgmc: {
     // Riga is in the Swedish box too, so a bare point there is looked up first.
-    boxes: [{ minLat: 55.6, maxLat: 58.1, minLon: 20.9, maxLon: 28.3 }],
+    boxes: [LVGMC_BOX],
     countryCodes: new Set(['lv']),
     name: 'Latvian Environment, Geology and Meteorology Centre',
     credit:

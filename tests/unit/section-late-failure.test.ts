@@ -14,6 +14,7 @@ import { buildEaRainSection } from '../../src/handlers/eaRainSection.js';
 import { buildFrenchGaugeSection } from '../../src/handlers/frenchGaugeSection.js';
 import { buildGermanGaugeSection } from '../../src/handlers/germanGaugeSection.js';
 import { buildMalaysiaForecastSection } from '../../src/handlers/malaysiaForecastSection.js';
+import { buildNationalGaugeSection } from '../../src/handlers/nationalGaugeSection.js';
 import { buildRipCurrentBlock } from '../../src/handlers/ripCurrentSection.js';
 import { buildSingaporeAirSection } from '../../src/handlers/singaporeAirSection.js';
 import { buildSingaporeForecastSection } from '../../src/handlers/singaporeForecastSection.js';
@@ -69,6 +70,11 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
     buildSwedishFlowSection({ getLatestFlow: read } as never, undefined, 56.0294, 14.1567, 'se', prefs, 'standard')],
   ['czech gauges', 'Czech river gauge section', 'ChmiRivers', 1, read =>
     buildCzechGaugeSection({ getStations: read } as never, undefined, 50.0755, 14.4378, 'cz', prefs, 'standard')],
+  // The list and the values are started together: the first failure ends the section, and the second is handled.
+  ['swiss gauges', 'Swiss river gauge section', 'FoenRivers', 1, read =>
+    buildNationalGaugeSection([{ country: 'ch', getStations: read, getReadings: read }], undefined, 46.948, 7.4474, 'ch', prefs, 'standard')],
+  ['latvian gauges', 'Latvian river gauge section', 'LvgmcRivers', 1, read =>
+    buildNationalGaugeSection([{ country: 'lv', getStations: read, getReadings: read }], undefined, 55.8747, 26.5362, 'lv', prefs, 'standard')],
   ['singapore air', 'Singapore air quality section', 'NEA', 2, read =>
     buildSingaporeAirSection({ getPsi: read, getPm25: read }, undefined, 1.35, 103.82, 'sg', prefs)],
   ['singapore', 'Singapore readings section', 'NEA', 4, read =>
