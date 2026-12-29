@@ -395,6 +395,25 @@ describe('what a read of the same caller has shown to be over does not come back
     expect(at).toEqual([['A', 'B', 'D'], ['B', 'D'], ['B']]);
   });
 
+  it.each(['one', 'two'])('a warning that an Update of the same list ended does not come back when the Update is over (%s)', async country => {
+    const service = build();
+    const documents = keptDocuments();
+    const get = async (): Promise<NationalCapResult> =>
+      withKeptDocuments(await finish(service.getWarnings(country, ...(country === 'two' ? [new Map()] : []))), documents);
+    const rest = (down: Record<string, Reply>): void => {
+      const docs = [A, B, { ...X, msgType: 'Update', endsMs: 10_000 }];
+      serve(country === 'one' ? [...docs, D] : docs, down);
+      serve([D], down, 'arabic');
+    };
+    rest({});
+    await get();
+    rest({ D: refused(503) });
+    const { withKept } = await get();
+    expect(ids(withKept?.()?.read)).toEqual(['B', 'X', 'D']);
+    vi.setSystemTime(NOW + 10_000);
+    expect(ids(withKept?.()?.read)).toEqual(['B', 'D']);
+  });
+
   it('a warning of the other edition, which was read, ends too between the read and the choice', async () => {
     const service = build();
     const documents = keptDocuments();

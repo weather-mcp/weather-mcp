@@ -1779,10 +1779,11 @@ export class NationalCapService {
       const { result, list } = await this.readEdition(countryCode, feed).catch((error: unknown) => {
         throw noteRefused(error, documents => rememberRefused(countryCode, error, documents));
       });
+      const readAt = this.now();
       completions.set(result, {
         remember: documents => rememberList(countryCode, list, documents),
         complete: documents => {
-          const filled = this.filledRead(countryCode, feed, list, documents);
+          const filled = this.filledRead(countryCode, feed, list, documents, readAt);
           return filled && { read: filled.read.result, count: filled.count };
         }
       });
@@ -1819,9 +1820,10 @@ export class NationalCapService {
     const result = this.withEarlierRead(joined, editions, outcomes, earlierLists);
     // A copy: another try of the caller changes its own map
     const listsNow: EarlierLists = new Map(earlierLists);
+    const readAt = this.now();
     completions.set(result, {
       remember,
-      complete: documents => this.fillEditions(editions, outcomes, listsNow, documents)
+      complete: documents => this.fillEditions(editions, outcomes, listsNow, documents, readAt)
     });
     return result;
   }
@@ -1846,18 +1848,19 @@ export class NationalCapService {
     editions: FeedEdition[],
     outcomes: PromiseSettledResult<EditionRead>[],
     earlierLists: EarlierLists,
-    documents: KeptDocuments
+    documents: KeptDocuments,
+    readAt: Date
   ): CompletedRead | undefined {
     const filledLists: EarlierLists = new Map(earlierLists);
     let keptCount = 0;
     const filledOutcomes = outcomes.map((outcome, index): PromiseSettledResult<EditionRead> => {
       const { key, feed } = editions[index];
       const list = outcome.status === 'fulfilled' ? outcome.value.list : earlierLists.get(key);
-      const filled = list && this.filledRead(key, feed, list, documents);
+      const filled = list && this.filledRead(key, feed, list, documents, readAt);
       if (!filled) {
         // A warning of the other edition can have ended since its read
         return outcome.status === 'fulfilled'
-          ? { status: 'fulfilled', value: { ...outcome.value, result: viewAt(outcome.value.list, this.now(), feed) } }
+          ? { status: 'fulfilled', value: { ...outcome.value, result: viewAt(withoutEndedAt(outcome.value.list, readAt), this.now(), feed) } }
           : outcome;
       }
       keptCount += filled.count;
@@ -1873,23 +1876,26 @@ export class NationalCapService {
 
   /**
    * One edition with the documents that this read lacks and an earlier one had (`fillFromKept`), and how many those are.
-   * Undefined when there is none, or when the view would be refused (`refusesEmptyView`). No request and no log line.
+   * Undefined when there is none, or when the view would be refused (`refusesEmptyView`). `readAt` is the time of the read,
+   * and the view is that of now, without what was ended then (`withoutEndedAt`). No request and no log line.
    */
   private filledRead(
     editionKey: string,
     feed: NationalCapFeed,
     list: CachedList,
-    documents: KeptDocuments
+    documents: KeptDocuments,
+    readAt: Date
   ): { read: EditionRead; count: number } | undefined {
     const now = this.now();
     const filled = fillFromKept(editionKey, list, documents, now);
     if (!filled) {
       return undefined;
     }
-    const result = viewAt(filled.list, now, feed);
-    return refusesEmptyView(filled.list, result.warnings, result.unavailableCount)
+    const standing = withoutEndedAt(filled.list, readAt);
+    const result = viewAt(standing, now, feed);
+    return refusesEmptyView(standing, result.warnings, result.unavailableCount)
       ? undefined
-      : { read: { result, list: filled.list }, count: filled.count };
+      : { read: { result, list: standing }, count: filled.count };
   }
 
   /**
@@ -2929,6 +2935,18 @@ function rememberRefused(editionKey: string, error: unknown, documents: KeptDocu
 const wasEnded = (warning: NationalCapWarning, endings: readonly NationalCapWarning[], now: Date): boolean =>
   filterActiveCapWarnings([warning], now).length > 0 &&
   endings.some(message => !filterActiveCapWarnings([warning, message], now).includes(warning));
+
+/**
+ * `list` without the warnings that another message of it ended at `readAt`: when that message is an `Update` that is over
+ * since then, the older warning would come back in an answer that is made later.
+ */
+function withoutEndedAt(list: CachedList, readAt: Date): CachedList {
+  const active = new Set(filterActiveCapWarnings(list.warnings, readAt));
+  return {
+    ...list,
+    warnings: list.warnings.filter(warning => active.has(warning) || filterActiveCapWarnings([warning], readAt).length === 0)
+  };
+}
 
 /**
  * Complete `list` with the kept record of each entry that has none, read under the same index identifier, date and link,
