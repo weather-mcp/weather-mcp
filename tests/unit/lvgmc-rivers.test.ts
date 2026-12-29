@@ -149,6 +149,7 @@ describe('the levels', () => {
     ['an empty body', () => ''],
     ['no fields', () => ({})],
     ['success false', () => ({ ...fixture('readings'), success: false })],
+    ['rows of which none can be read', () => ({ ...fixture('readings'), result: { ...fixture('readings').result, records: fixture('readings').result.records.map(() => ({ bad: true })) } })],
     ['the list', () => fixture('stations')],
     ['701 rows', () => { const body = fixture('readings'); body.result.records.push(body.result.records[0]!); return body; }],
     ['19 stations', () => {

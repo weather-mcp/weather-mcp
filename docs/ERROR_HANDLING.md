@@ -3040,7 +3040,8 @@ Latvia those of the whole country, in Switzerland those of at most 12 stations n
 silently** when:
 
 - the list or the readings fail, take longer than their limit (15 seconds each in Switzerland, 5 seconds each in
-  Latvia, or `API_TIMEOUT_MS` when that is lower), are too large or are not usable;
+  Latvia, or `API_TIMEOUT_MS` when that is lower), are too large or are not usable. A table with rows of which none
+  can be read is not usable, and is not kept as "no values";
 - the list and the readings have not both come within 6 seconds, the time for the country lookup included. The section
   runs beside the model request;
 - the country lookup fails. Raw coordinates need this lookup, but only when a station is within 25 km; a saved place or

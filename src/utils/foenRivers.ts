@@ -103,9 +103,9 @@ function rowsOf(body: unknown, table: string, message: string): unknown[] {
 }
 
 /**
- * The stations in service: number, name, water, place, and `isLake` where the name of the water says so. Throws the fixed error on a wrong body, on more than
- * `FOEN_MAX_STATIONS` rows and on fewer than `FOEN_MIN_STATIONS` readable stations in service. A row that cannot be read
- * is skipped. When two rows of one number differ, that station is dropped.
+ * The stations in service: number, name, water, place, and `isLake` where the name of the water says so. Throws the fixed
+ * error on a wrong body, on more than `FOEN_MAX_STATIONS` rows and on fewer than `FOEN_MIN_STATIONS` readable stations in
+ * service. A row that cannot be read is skipped. When two rows of one number differ, that station is dropped.
  */
 export function parseFoenStations(body: unknown): NationalStation[] {
   const rows = rowsOf(body, 'stations', FOEN_LIST_UNUSABLE_MESSAGE);
@@ -142,7 +142,9 @@ function instantMs(stamp: unknown): number | null {
 
 /**
  * The levels and discharges by station number, as raw rows. Throws the fixed error on a wrong body, on
- * `FOEN_ROW_LIMIT` rows or more, and on a station number that is not one of `ids`.
+ * `FOEN_ROW_LIMIT` rows or more, on a station number that is not one of `ids`, and on a table with rows of which none has
+ * a station, a series and a time that can be read: that is a changed format, not quiet stations. No rows at all, and rows
+ * with no usable value, are honest answers.
  */
 export function parseFoenReadings(body: unknown, ids: readonly string[]): NationalReadings {
   const rows = rowsOf(body, 'data_10min_mean', FOEN_READINGS_UNUSABLE_MESSAGE);
@@ -169,5 +171,7 @@ export function parseFoenReadings(body: unknown, ids: readonly string[]): Nation
     const usable = row.tsName === TEN_MINUTE_MEAN && units.includes(row.unitSymbol);
     series.rows.push({ atMs, value: usable ? finiteNumber(row.value) : null });
   }
+  const isReadable = [...readings.values()].some(({ level, flow }) => [level, flow].some((series) => series !== undefined && series.rows.length > 0));
+  if (rows.length > 0 && !isReadable) throw new Error(FOEN_READINGS_UNUSABLE_MESSAGE);
   return readings;
 }

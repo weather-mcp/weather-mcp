@@ -206,6 +206,15 @@ describe('FoenRiversService', () => {
       expect(asked()).toEqual([A, ['2085'], A]);
     });
 
+    it('a table of which no row can be read is a failure and is not held: the repaired answer is asked for and given', async () => {
+      const service = new FoenRiversService();
+      mockPost.mockImplementationOnce(() => ok(foenReadings([{ bad: true }])));
+      expect(await outcome(service.getReadings(A))).toBe('Swiss river readings returned an unusable response');
+      expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
+      expect(await service.getReadings(A)).toEqual(alone(A));
+      expect(asked()).toEqual([A, A]);
+    });
+
     it('a failure is not held, frees its stations and leaves the other request alone', async () => {
       const service = new FoenRiversService();
       let fail!: () => void;

@@ -143,6 +143,9 @@ describe('the values', () => {
     ['an error that is no list', () => ({ ...(foenReadings(foenRows()) as object), errors: 'x' })],
     ['the list', () => foenList()],
     ['10,000 rows', () => foenReadings(new Array(10_000).fill(foenRows()[0]))],
+    ['rows of which none can be read', () => foenReadings([{ bad: true }, null])],
+    ['rows of another quantity only', () => foenReadings(foenRows().map(row => ({ ...row, parameterName: 'Level' })))],
+    ['rows with no readable time', () => foenReadings(foenRows().map(row => ({ ...row, timestamp: 1_766_958_600 })))],
     ['a station that was not asked for', () => foenReadings([...foenRows(), { ...foenRows()[0], station: { no: '9999' } }])]
   ])('refuses %s', (_name, body) => {
     expect(() => parseFoenReadings(body(), idsOf(foenRows()))).toThrow(new Error(FOEN_READINGS_UNUSABLE_MESSAGE));
@@ -152,6 +155,9 @@ describe('the values', () => {
     const row = foenRows()[0];
     expect(read(Array.from({ length: 9_999 }, () => row)).size).toBe(1);
     expect(read([]).size).toBe(0);
+    // Null values, and one bad row beside good ones, are no changed format.
+    expect(read(foenRows().map(row => ({ ...row, value: null }))).get('2135')!.flow!.rows.every(({ value }) => value === null)).toBe(true);
+    expect(read([{ bad: true } as never, foenRows()[0]!]).size).toBe(1);
   });
 
   it.each<[string, Partial<FoenRow>]>([
