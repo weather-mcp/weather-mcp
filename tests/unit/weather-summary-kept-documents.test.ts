@@ -259,8 +259,8 @@ describe('the document of a warning fails at the second try', () => {
     expect(text).not.toMatch(/could not be loaded|could not be read|shortly before|✅/);
   });
 
-  it('27 countries were tried', () => {
-    expect(COUNTRIES).toHaveLength(27);
+  it('28 countries were tried', () => {
+    expect(COUNTRIES).toHaveLength(28);
   });
 
   it.each<[string, boolean | number]>([['404', true], ['503', 503], ['429', 429]])('the same for %s', async (_name, status) => {
