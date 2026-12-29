@@ -2811,8 +2811,12 @@ async function handleNationalCapAlerts(
   undrawn.sort(compareBySeverityThenExpiry);
   // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
   const showUndrawn = listUndrawn && undrawn.length > 0;
-  const undrawnBlock = (heading: string): string =>
-    `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase, UNDRAWN_LIST_CAP + moreShown)}\n`;
+  // The warnings that this answer prints as lines, for the private note.
+  let printedLines: NationalCapWarning[] = [];
+  const undrawnBlock = (heading: string): string => {
+    printedLines = undrawn.slice(0, UNDRAWN_LIST_CAP + moreShown);
+    return `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase, UNDRAWN_LIST_CAP + moreShown)}\n`;
+  };
   const notDrawnScope = `${undrawn.length} active warning${undrawn.length > 1 ? 's' : ''} in ${countryPhrase}, none drawn over this point`;
 
   // A remote place that this feed is not seen to serve: an empty answer is no all-clear there.
@@ -3077,7 +3081,10 @@ async function handleNationalCapAlerts(
         output += `\n${renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming)}`;
         output += joinedLine === '' ? '' : `\n${joinedLine.trimEnd()}\n`;
       }
-      if (showUndrawn) {
+      // With nothing for the place, "summary" prints these as lines. A kept warning for the place must not make a count
+      // of them, so an answer with kept ones has the lines, below its counts.
+      const listsUndrawn = showUndrawn && moreShown > 0;
+      if (showUndrawn && !listsUndrawn) {
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
       if (near.length > 0) {
@@ -3098,6 +3105,9 @@ async function handleNationalCapAlerts(
         output += `\n**Areas named:** ${areaNames([...matched, ...countryLevel], AREA_NAMES_CAP + moreShown)}\n`;
       }
       output += `\n${COUNTS_ONLY_LINE}`;
+      if (listsUndrawn) {
+        output += `*${statesHint}*\n\n${undrawnBlock('Also in force in')}`;
+      }
     } else {
       // The display cap is combined across the blocks, so a long
       // country-level list cannot push the matched warnings off the page.
@@ -3323,7 +3333,7 @@ async function handleNationalCapAlerts(
         ...listedOf([
           ...printedBlocks.flatMap(warning => translationsOf.get(warning) ?? []),
           // Mexico's list of lines, as far as it is printed
-          ...(showUndrawn && detail !== 'summary' ? undrawn.slice(0, UNDRAWN_LIST_CAP + moreShown) : [])
+          ...printedLines
         ]).map(entry => ({ ...entry, isLine: true as const })),
         ...listedOf(printedEarlier).map(entry => ({ ...entry, isEarlier: true as const }))
       ],

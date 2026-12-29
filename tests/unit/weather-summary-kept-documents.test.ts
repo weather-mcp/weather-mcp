@@ -269,6 +269,18 @@ describe('the document of a warning fails at the second try', () => {
     expect((await run('mx', phases, { isToday: true })).text).not.toContain('event A');
   });
 
+  it("Mexico at summary: the warnings that today's answer prints as lines stay lines", async () => {
+    const far: Doc = { ...E, ring: 'far', severity: 'Extreme' };
+    const phases = swap('mx', { ...A, ring: 'near' }).map(([fromMs, docs]): Phase => [fromMs, [...(docs as Doc[]).map(doc => (doc.id === 'B' ? { ...doc, ring: 'far' as const } : doc)), far]]);
+    const today = (await run('mx', phases, { detail: 'summary', isToday: true })).text;
+    const { text } = await run('mx', phases, { detail: 'summary' });
+    for (const line of ['- **Warning:** event E, Extreme: Land E', '- **Warning:** event B, Moderate: Land B']) {
+      expect(today).toContain(line);
+      expect(text).toContain(line);
+    }
+    expect(text).toContain('**Drawn within 5 km, not over your point:** Moderate: 1');
+  });
+
   it('Argentina: one of two warnings with equal texts that name the province, in one entry with both areas', async () => {
     const says = 'Tierra del Fuego';
     const phases = swap('ar', { ...A, ring: 'far', says }, 503).map(([fromMs, docs]): Phase =>

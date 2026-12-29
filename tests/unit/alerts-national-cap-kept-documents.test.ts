@@ -166,6 +166,27 @@ describe('a kept warning takes no place from a printed one', () => {
     expect(more.text).toContain('*1 more warning in force in Mexico not listed here.*');
   });
 
+  it.each([['over the point', OVER], ['beside it', NEAR], ['with no outline', []]])("Mexico's lines at summary stay lines when the kept one is %s", async (_name, ring) => {
+    const plain = many(10, 'n', { polygons: [FAR], areaDesc: ['Veracruz', 'Tabasco'] });
+    const { text, second, ...first } = await answerOf('mx', completed(plain, [warning('A', { polygons: ring.length > 0 ? [ring] : [] })]), 'summary');
+    const line = '- **Warning:** Event n3, Moderate: Veracruz; Tabasco';
+    expect([lines(text), lines(second?.text ?? '')]).toEqual([10, 10]);
+    expect(text).toContain(line);
+    expect(second?.text).toContain(line);
+    expect(second?.text).toContain('check the states it names');
+    expect(second?.text).toMatch(/(Matched to your location|not over your point|no usable geometry\)):\*\* Moderate: 1/);
+    // The lines are not counted a second time, and the hint on counts stands above them
+    expect(second?.text).not.toContain('**In force, not drawn over this point:**');
+    expect(second?.text.indexOf('*Counts only at')).toBeLessThan(second?.text.indexOf('**Also in force in Mexico') ?? 0);
+    expect(printsAllOf(second as Answer, first, NOW)).toBe(true);
+    expect(hasMoreForPlace(second as Answer, first, NOW)).toBe(true);
+    // The same warnings with nothing kept: counts, as before, and they do not stand for the lines
+    const counted = await answerOf('mx', read([...plain, warning('A', { polygons: [OVER] })]), 'summary');
+    expect(counted.text).toContain('**In force, not drawn over this point:** Moderate: 10');
+    expect(lines(counted.text)).toBe(0);
+    expect(printsAllOf(counted, first, NOW)).toBe(false);
+  });
+
   it.each(LIMITS)('the block of an edition that failed, at $detail', async ({ detail, limit }) => {
     const arabic = { editionLanguage: 'Arabic', sourceEdition: 'Arabic', countryCode: 'bh' };
     const plain = many(limit, 'n', arabic);

@@ -85,8 +85,8 @@ export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | '
 export interface AlertNote {
   parts: readonly AlertPart[];
   /**
-   * For a national feed: the warnings that the answer prints, not those that it only counts beyond its display limit. Empty
-   * at `summary`, which prints counts. Read by `printsAllOf` alone.
+   * For a national feed: the warnings that the answer prints, not those that it only counts beyond its display limit. At
+   * `summary` only the lines of Mexico's list can be in it, because the rest is counted there. Read by `printsAllOf` alone.
    */
   listed?: readonly ListedWarning[];
   /**
