@@ -95,7 +95,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { gustFromRawReport, observationFromRawReport, withRawValues } from '../utils/rawObservation.js';
+import { cloudsFromRawReport, gustFromRawReport, observationFromRawReport, withRawValues } from '../utils/rawObservation.js';
 import {
   isNoaaProductFailure,
   noNearbyStationError,
@@ -1450,8 +1450,15 @@ async function formatNOAACurrentConditions(
     output += `\n`;
   }
 
-  // Cloud cover details
-  if (props.cloudLayers && props.cloudLayers.length > 0) {
+  // Cloud cover details. NWS often drops the layers of a report whose text has them. Those are used on this
+  // line only: `props` stays as it is, so the heat line above and every other line know nothing of them.
+  // An empty list from which this server removed a damaged member is not one that NWS sent empty.
+  const cloudStationId = picked.station.properties.stationIdentifier;
+  const rawClouds = isReportOfStation(props, cloudStationId) && !picked.unreadable.includes('cloudLayers')
+    ? cloudsFromRawReport(picked.observation, cloudStationId)
+    : null;
+  const cloudLayers = rawClouds ?? props.cloudLayers;
+  if (cloudLayers && cloudLayers.length > 0) {
     const cloudDescriptions: { [key: string]: string } = {
       'FEW': 'Few clouds',
       'SCT': 'Scattered clouds',
@@ -1461,7 +1468,7 @@ async function formatNOAACurrentConditions(
       'SKC': 'Sky clear'
     };
 
-    const clouds = props.cloudLayers
+    const clouds = cloudLayers
       .filter(layer => layer.amount)
       .map(layer => {
         const desc = cloudDescriptions[layer.amount] || layer.amount;
@@ -1475,7 +1482,7 @@ async function formatNOAACurrentConditions(
       });
 
     if (clouds.length > 0) {
-      output += `**Cloud Cover:** ${clouds.join(', ')}\n`;
+      output += `**Cloud Cover:** ${clouds.join(', ')}${rawClouds === null ? '' : ' (read from the raw text of the same report)'}\n`;
     }
   }
 

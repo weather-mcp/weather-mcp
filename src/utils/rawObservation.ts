@@ -8,10 +8,12 @@
  *
  * One exception, `gustFromRawReport`: a gust may be read beside a wind that NWS decoded. NWS loses gusts
  * by time and not by value (nearly all or nearly none in the whole country for some minutes), and the lost
- * ones agree with their neighbours as well as the kept ones do. Every other single value stays unread. Pure.
+ * ones agree with their neighbours as well as the kept ones do. Every other single value stays unread.
+ *
+ * The cloud layers are lost in the same way. `cloudsFromRawReport` reads them, for the cloud line alone. Pure.
  */
 
-import type { ObservationResponse, QuantitativeValue } from '../types/noaa.js';
+import type { ObservationProperties, ObservationResponse, QuantitativeValue } from '../types/noaa.js';
 import { isCalendarDate } from './noaaForecastPeriod.js';
 import { isObservationCoreEmpty, isUsableObservationMember } from './observationCore.js';
 import { relativeHumidityFromDewpoint } from './units.js';
@@ -29,6 +31,24 @@ const PA_PER_INHG = 3386.389;
 /** Rounding differs by 0.36 km/h at most in recorded reports (17 and 24 kt); one knot is 1.8 km/h. */
 const SAME_WIND_KMH = 0.5;
 
+/**
+ * The groups of a report up to the altimeter, each in its exact form and in the order of a METAR, with
+ * nothing between them that is not known: a damaged cloud group (`SCT20`, `OV999`) fails the whole text.
+ * Group 1 holds the cloud groups.
+ */
+const WEATHER = '[+-]?(?:VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ|DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS){1,5}';
+const CLOUD = 'CLR|VV\\d{3}|(?:FEW|SCT|BKN|OVC)\\d{3}(?:CB|TCU)?';
+const REPORT_WITH_CLOUDS = new RegExp(
+  '^ (?:(?:AUTO|COR) )*(?:\\d{3}|VRB)\\d{2,3}(?:G\\d{2,3})?KT (?:\\d{3}V\\d{3} )?' +
+  '(?:(?:\\d{1,2} )?[MP]?\\d{1,2}(?:/\\d{1,2})?SM )?(?:R\\d{2}[LCR]?/[MP]?\\d{4}(?:V[MP]?\\d{4})?FT )*' +
+  `(?:${WEATHER} )*((?:(?:${CLOUD}) )+)M?\\d{2}/M?\\d{2} A\\d{4} (?:\\$ )?$`
+);
+/** By how much of the sky they cover, which a higher layer never has less of. */
+const CLOUD_AMOUNTS = ['FEW', 'SCT', 'BKN', 'OVC'];
+const METRES_PER_HUNDRED_FEET = 30.48;
+
+export type CloudLayers = NonNullable<ObservationProperties['cloudLayers']>;
+
 export interface RawReading {
   temperatureC: number;
   dewpointC: number;
@@ -41,6 +61,25 @@ export interface RawReading {
 
 interface CopyReading extends RawReading {
   tenths: { temperatureC: number; dewpointC: number } | null;
+  /** The cloud groups as written, or `''` when the report states none or they are not certain. */
+  clouds: string;
+}
+
+/** The cloud groups of `body` (what stands between the time and the remarks), when they fit each other. */
+function readClouds(body: string): string {
+  const groups = REPORT_WITH_CLOUDS.exec(body)?.[1].trim() ?? '';
+  const layers = groups.split(' ').map(group => ({ amount: group.slice(0, 3), hundredFeet: Number(group.slice(3, 6)) }));
+  if (layers.length === 1 && /^(?:CLR|VV)/.test(groups)) {
+    return groups;
+  }
+  const isInOrder = layers.every(({ amount, hundredFeet }, index) => {
+    const below = layers[index - 1];
+    return CLOUD_AMOUNTS.includes(amount) &&
+      // 000 is something on the ground that hides a part of the sky, not a cloud (NWS decodes `FEW000` as clear)
+      hundredFeet > (below?.hundredFeet ?? 0) &&
+      (below === undefined || (below.amount !== 'OVC' && CLOUD_AMOUNTS.indexOf(amount) >= CLOUD_AMOUNTS.indexOf(below.amount)));
+  });
+  return isInOrder ? groups : '';
 }
 
 /** A zero with a minus sign is a plain 0. */
@@ -119,14 +158,16 @@ function readCopy(copy: string, head: RegExp, at: Date): CopyReading | null {
   if (usedC < -65 || usedC > 57) {
     return null;
   }
-  return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg, tenths };
+  return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg, tenths, clouds: readClouds(body) };
 }
 
-/**
- * The reading in `raw`, or `null` when anything about it is not certain. NWS often sends the report
- * twice in one text: every copy must read, and state the same values.
- */
-export function readRawReport(raw: unknown, stationId: string, timestamp: string): RawReading | null {
+interface RawReport {
+  reading: RawReading;
+  /** As in `CopyReading`; `''` also when the copies differ. */
+  clouds: string;
+}
+
+function readReport(raw: unknown, stationId: string, timestamp: string): RawReport | null {
   if (
     typeof raw !== 'string' || raw.length > MAX_TEXT_LENGTH || !/^[A-Z][A-Z0-9]{3}$/.test(stationId) ||
     // `Date.parse` rolls 31 November to 1 December (G355)
@@ -143,12 +184,14 @@ export function readRawReport(raw: unknown, stationId: string, timestamp: string
   const at = new Date(timestamp);
   let first: CopyReading | null = null;
   let tenths: CopyReading['tenths'] = null;
+  let sameClouds = true;
   for (const copy of copies) {
     const read = readCopy(copy, head, at);
     if (read === null) {
       return null;
     }
     first ??= read;
+    sameClouds &&= read.clouds === first.clouds;
     if (
       read.temperatureC !== first.temperatureC || read.dewpointC !== first.dewpointC ||
       read.directionDeg !== first.directionDeg || read.windKt !== first.windKt ||
@@ -171,7 +214,18 @@ export function readRawReport(raw: unknown, stationId: string, timestamp: string
   }
   const { directionDeg, windKt, gustKt, altimeterInHg } = first;
   const { temperatureC, dewpointC } = tenths ?? first;
-  return { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg };
+  return {
+    reading: { temperatureC, dewpointC, directionDeg, windKt, gustKt, altimeterInHg },
+    clouds: sameClouds ? first.clouds : ''
+  };
+}
+
+/**
+ * The reading in `raw`, or `null` when anything about it is not certain. NWS often sends the report
+ * twice in one text: every copy must read, and state the same values.
+ */
+export function readRawReport(raw: unknown, stationId: string, timestamp: string): RawReading | null {
+  return readReport(raw, stationId, timestamp)?.reading ?? null;
 }
 
 /**
@@ -289,4 +343,32 @@ export function gustFromRawReport(entry: ObservationResponse, stationId: string)
     return null;
   }
   return quantity(kmh(reading.gustKt), 'km_h-1');
+}
+
+/**
+ * The cloud layers in the raw text of a report for which NWS gives an empty list of them, or `null`. In
+ * NWS's own form and rounding (10 m), so that they print as NWS's would; like NWS, without `CB` or `TCU`.
+ * All or nothing: the text must read in full, and every cloud group must be certain. For the cloud line
+ * only. The heat line asks the report itself, so a sky that NWS did not decode stays unknown there.
+ * The caller makes sure that NWS sent the empty list, not one whose members this server removed.
+ */
+export function cloudsFromRawReport(entry: ObservationResponse, stationId: string): CloudLayers | null {
+  if (!isUsableObservationMember(entry)) {
+    return null;
+  }
+  const { cloudLayers, rawMessage, timestamp } = entry.properties;
+  if (!Array.isArray(cloudLayers) || cloudLayers.length > 0) {
+    return null;
+  }
+  const clouds = readReport(rawMessage, stationId, timestamp)?.clouds ?? '';
+  if (clouds === '') {
+    return null;
+  }
+  return clouds.split(' ').map(group => {
+    const height = /\d{3}/.exec(group)?.[0];
+    return {
+      base: quantity(height === undefined ? null : Math.round(Number(height) * METRES_PER_HUNDRED_FEET / 10) * 10, 'm'),
+      amount: group.startsWith('VV') ? 'VV' : group.slice(0, 3)
+    };
+  });
 }
