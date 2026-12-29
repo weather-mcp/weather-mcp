@@ -1766,7 +1766,9 @@ has its own limit, with the same result
 (see [Swedish River Flow Section Failures](#swedish-river-flow-section-failures)). The Czech gauge section
 has one limit for its station list and one for a station's file: a list that is too large leaves the section
 out, a file that is too large leaves out only that station
-(see [Czech River Gauge Section Failures](#czech-river-gauge-section-failures)). Each NEA Singapore
+(see [Czech River Gauge Section Failures](#czech-river-gauge-section-failures)). The Swiss and the Latvian
+gauge section have a limit for each of their two requests, and an oversize answer to either leaves the section out
+(see [Swiss and Latvian Gauge Section Failures](#swiss-and-latvian-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. Each
@@ -3027,6 +3029,48 @@ is logged as one info line, `Czech river gauge section omitted: wait expired`. N
 coordinate, a station or a river. A failed answer is not cached, so the next call asks again, unless the service is
 resting: that is one more line, `Optional source resting after repeated failures`. The station list is kept for 12
 hours and a station's file for 10 minutes, also when they arrive after the wait. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
+
+### Swiss and Latvian Gauge Section Failures
+
+`get_river_conditions`'s `## Measured Rivers and Lakes (Switzerland)` section (FOEN) and its
+`## Measured Water Levels (Latvia)` section (LVĢMC), below the modeled answer, are garnish. They never fail the call and
+never make it an error result, and no request is retried. Each needs a national station list and the readings: in
+Latvia those of the whole country, in Switzerland those of at most 12 stations near the place. **The section is omitted
+silently** when:
+
+- the list or the readings fail, take longer than their limit (15 seconds each in Switzerland, 5 seconds each in
+  Latvia, or `API_TIMEOUT_MS` when that is lower), are too large or are not usable;
+- the list and the readings have not both come within 6 seconds, the time for the country lookup included. The section
+  runs beside the model request;
+- the country lookup fails. Raw coordinates need this lookup, but only when a station is within 25 km; a saved place or
+  a `city_name` normally carries its country already;
+- the service is resting. After three failed requests in a row the server sends it nothing for a minute or more, and
+  then tries one request. Each of the two services has a rest of its own.
+
+**FOEN's service is slow:** the values of 12 stations took about 5 seconds when this was written. So the first call for a
+place in Switzerland often has no section. The request is not stopped, and its answer is kept for 10 minutes, so the same
+call a few seconds later has the section.
+
+For a place known to be in another country, no request is made and there is no section. For raw coordinates across the
+border, FOEN gets a request for its station list only.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its absence says nothing
+about the river. It is also absent, with no failure, where no station within 25 km has a reading that can be shown. A
+level or a discharge is left out when its newest value is over 6 hours old, has no number, no readable time or no known
+unit, is outside the range that it can have (a negative discharge, a Swiss level under 190 m), or is in conflict with
+another value for the same time. No older value is put in its place. A Swiss station that measures discharge never shows
+its level. When the model request itself fails, the call fails with the model's error and no gauges are shown.
+
+`stale, older than 3 hours` in the section is normal output, not a failure: the reading is shown with its age.
+
+A failed request is logged once to stderr by the client, with the status and error code only. A failure the client did
+not log is logged once as `Swiss river gauge section omitted` or `Latvian river gauge section omitted`, with the error
+class and code. An expired 6-second wait is logged as one info line, with `: wait expired` after the same words. None of
+these lines carries a coordinate, a station or a river. A failed answer is not kept, so the next call asks again, unless
+the service is resting: that is one more line, `Optional source resting after repeated failures`. The station lists are
+kept for 12 hours, or 10 minutes when one is short, and the readings for 10 minutes. The Swiss answers are kept for 10
+minutes with `CACHE_ENABLED=false` too, because FOEN asks for no more than one load in 10 minutes. See
 [get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected

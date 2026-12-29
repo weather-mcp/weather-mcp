@@ -15,7 +15,7 @@ Being honest about what free public data can and can't do.
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt and the Dominican Republic country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
-| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, measured flow at SMHI stations in Sweden, and measured gauges of CHMI in Czechia, below the modeled answer) | Gauge observations + official flood stages via NWPS |
+| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded; measured gauges on the federal waterways in Germany and at the public stations in France, measured flow at SMHI stations in Sweden, and measured gauges of CHMI in Czechia, FOEN in Switzerland and LVĢMC in Latvia, below the modeled answer) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
 | Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor categories on every source; NOAA's drought outlook at the point, for one month and about three months |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
@@ -343,6 +343,22 @@ The measured river gauges for Czechia come from about 550 stations in the list o
 A reading over 6 hours old, or one that the institute marks as influenced (for example by ice), is not shown. The section is left out silently when the service cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river.
 
 For flood warnings in Czechia, use [get_alerts](TOOLS.md#3-get_alerts) or the institute's [flood service](https://hydro.chmi.cz/hpps/).
+
+### Switzerland: measured rivers and lakes
+
+The measured gauges for Switzerland come from about 235 stations of the Federal Office for the Environment (FOEN) on rivers, canals and lakes, within 25 km of the place. The section shows one station for each of the nearest waters. A station that measures discharge shows the discharge only, because at some of them the published level is not the one on FOEN's own pages. Lakes and the other stations show a level: the height of the water surface above sea level, not a depth. The values are raw 10-minute means, and dams and power stations can change them within minutes, so the lowest and the highest value of the last hour stand beside a reading when they differ. No flood level is given. A few places have no station in range, Zermatt for example.
+
+FOEN publishes these values late: they were 1.4 to 2.2 hours old when this was written. A reading over 6 hours old is not shown. The section is left out silently when the service cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river. The service often needs longer than the server waits; a second call a few seconds later normally has the section.
+
+For flood warnings in Switzerland, use [get_alerts](TOOLS.md#3-get_alerts) or FOEN's [hydrological data and forecasts](https://www.hydrodaten.admin.ch/).
+
+### Latvia: measured water levels
+
+The measured levels for Latvia come from about 74 stations of the Latvian Environment, Geology and Meteorology Centre (LVĢMC), within 25 km of the place. Each value is the mean of one hour. LVĢMC names the station, not the river: a station can stand on a river, on a lake, at a dam, or where the sea moves the level. A level is counted from the station's own zero: it is not a water depth, it can be below zero, and levels at two stations cannot be compared. No discharge and no flood level is given.
+
+A reading over 6 hours old is not shown. The section is left out silently when the portal cannot be reached or is slow, or when a country lookup is needed and fails, so its absence says nothing about the river.
+
+For flood warnings in Latvia, use [get_alerts](TOOLS.md#3-get_alerts).
 
 ## Wildfires
 
