@@ -130,7 +130,10 @@ export interface ChmiRiverReading {
   /** Whole minutes, floored, never below 0. */
   ageMinutes: number;
   stale: boolean;
-  /** The lowest and highest shown value of the hour up to the newest one, that one included, none over the age limit. */
+  /**
+   * The lowest and highest shown value of the hour up to the newest one, that one included, none over the age limit.
+   * Both are `value` when two different rows of that hour have one time.
+   */
   lowest: number;
   highest: number;
 }
@@ -303,7 +306,9 @@ function shownValue({ value, affected }: ChmiRiverRow, quantity: ChmiRiverQuanti
 /**
  * What one series shows at `nowMs`, or undefined for nothing: the newest row by its own time decides alone. Nothing
  * when a time was unreadable, when two different rows have the newest time, when that time is more than
- * `CHMI_RIVER_FUTURE_SKEW_MS` ahead or `CHMI_RIVER_MAX_AGE_MS` old, or when the value cannot be shown.
+ * `CHMI_RIVER_FUTURE_SKEW_MS` ahead or `CHMI_RIVER_MAX_AGE_MS` old, or when the value cannot be shown. Two different
+ * rows at an older time of the hour take only the range away: which of them is right is not known, and a wrong one would
+ * be its lowest or highest value (G419).
  */
 export function readChmiSeries(
   series: ChmiRiverSeries | undefined,
@@ -323,10 +328,11 @@ export function readChmiSeries(
   if (value === null) return undefined;
 
   // The age limit holds for each value of the range, at this clock.
-  const span = rows
-    .filter(({ atMs }) => newestAt - atMs <= CHMI_RIVER_SPAN_MS && nowMs - atMs <= CHMI_RIVER_MAX_AGE_MS)
-    .map((row) => shownValue(row, quantity))
-    .filter((shown) => shown !== null);
+  const hour = rows.filter(({ atMs }) => newestAt - atMs <= CHMI_RIVER_SPAN_MS && nowMs - atMs <= CHMI_RIVER_MAX_AGE_MS);
+  const isDoubtful = hour.some((row) =>
+    hour.some((other) => other.atMs === row.atMs && (other.value !== row.value || other.affected !== row.affected))
+  );
+  const span = isDoubtful ? [value] : hour.map((row) => shownValue(row, quantity)).filter((shown) => shown !== null);
   return {
     value,
     ageMinutes: Math.max(0, Math.floor(elapsedMs / MINUTE_MS)),

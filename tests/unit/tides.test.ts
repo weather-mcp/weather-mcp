@@ -544,6 +544,22 @@ describe('formatWaterLevelLines', () => {
     );
   });
 
+  it('two different heights at the newest time are no recent reading, in both orders', () => {
+    const rows = [reading(30, 5.0), reading(3, 1.2), reading(3, 9.9)];
+    for (const list of [rows, [...rows].reverse()]) {
+      expect(formatWaterLevelLines(near(), list, 'MLLW', NOW, 'UTC')).toBe(
+        '### Water level now\nStation Boston (8443970) published no recent reading.'
+      );
+    }
+  });
+
+  it('two equal heights at the newest time show the height, and two heights at an older time do not matter', () => {
+    const rows = [reading(30, 5.0), reading(30, 9.9), reading(3, 1.2), reading(3, 1.2)];
+    for (const list of [rows, [...rows].reverse()]) {
+      expect(formatWaterLevelLines(near(), list, 'MLLW', NOW, 'UTC')).toContain('**Water level:** 1.2 ft (0.37 m) above MLLW');
+    }
+  });
+
   it('refuses a reading stamped more than 5 minutes ahead and accepts one 5 minutes ahead', () => {
     expect(formatWaterLevelLines(near(), [reading(-6)], 'MLLW', NOW, 'UTC')).toContain('no recent reading');
     const edge = formatWaterLevelLines(near(), [reading(-5)], 'MLLW', NOW, 'UTC');

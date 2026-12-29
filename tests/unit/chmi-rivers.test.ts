@@ -673,3 +673,54 @@ describe('isInChmiRiverBox', () => {
     expect(isInChmiRiverBox(latitude, longitude)).toBe(inside);
   });
 });
+
+describe('two different values for one older time', () => {
+  const T = NOW - 10 * MIN;
+  const HOUR_LINE: Record<ChmiRiverQuantity, string> = {
+    level: '- **Level in the values of the hour up to that reading:**',
+    discharge: '- **Discharge in the values of the hour up to that reading:**'
+  };
+  const bothOrders = (quantity: ChmiRiverQuantity, rows: ChmiRiverRow[], nowMs = NOW) =>
+    [rows, [...rows].reverse()].map(list => read(quantity, list, nowMs));
+
+  it.each<[string, ChmiRiverQuantity, Array<[number, number | null, number | null]>]>([
+    ['two levels', 'level', [[T - 10 * MIN, 5, 0], [T - 10 * MIN, 900, 0]]],
+    ['two discharges', 'discharge', [[T - 10 * MIN, 5, 0], [T - 10 * MIN, 900, 0]]],
+    ['a value and a null', 'level', [[T - 10 * MIN, 900, 0], [T - 10 * MIN, null, 0]]],
+    ['one value under two marks', 'level', [[T - 10 * MIN, 900, 0], [T - 10 * MIN, 900, 1]]],
+    ['two values at exactly 60 min', 'level', [[T - 60 * MIN, 5, 0], [T - 60 * MIN, 900, 0]]]
+  ])('%s: the reading stays and the range is the reading alone, in both orders', (_name, quantity, twins) => {
+    const rows = parsedRows([T - 30 * MIN, 3, 0], ...twins, [T, 5, 0]);
+    for (const reading of bothOrders(quantity, rows)) {
+      expect(reading).toEqual({ value: 5, ageMinutes: 10, stale: false, lowest: 5, highest: 5 });
+    }
+  });
+
+  it.each<[string, Array<[number, number | null, number | null]>, number]>([
+    ['the same row twice', [[T - 10 * MIN, 9, 0], [T - 10 * MIN, 9, 0]], NOW],
+    ['two values 60 min and 1 ms before', [[T - 60 * MIN - 1, 5, 0], [T - 60 * MIN - 1, 900, 0], [T - 10 * MIN, 9, 0]], NOW],
+    // At this clock the row of T - 40 min is 6 h and 1 ms old, and the one of T - 10 min is not.
+    ['two values that are over 6 hours old', [[T - 40 * MIN, 5, 0], [T - 40 * MIN, 900, 0], [T - 10 * MIN, 9, 0]], T - 40 * MIN + 6 * HOUR + 1]
+  ])('%s: the range stays', (_name, rows, nowMs) => {
+    for (const reading of bothOrders('level', parsedRows(...rows, [T, 5, 0]), nowMs)) {
+      expect(reading).toMatchObject({ value: 5, lowest: 5, highest: 9 });
+    }
+  });
+
+  it.each<[ChmiRiverQuantity, ChmiRiverQuantity]>([['level', 'discharge'], ['discharge', 'level']])(
+    'the printed station has no range line for the %s, and keeps that of the %s', (doubtful, good) => {
+      const series = (quantity: ChmiRiverQuantity, twin: number): RawSeries => ({
+        tsConID: quantity === 'level' ? 'H' : 'Q',
+        unit: quantity === 'level' ? 'CM' : 'M3_S',
+        tsData: [rawRow(T - 20 * MIN, 20), rawRow(T - 10 * MIN, 5), rawRow(T - 10 * MIN, twin), rawRow(T, 5)]
+      });
+      const file = parseChmiRiverFile(riverFile('449000', [series(doubtful, 900), series(good, 5)]), riverId('449000'));
+      const lines = linesOf(section(at('449000'), new Map([[riverId('449000'), file]])));
+      expect(lines.some(line => line.startsWith('- **Water level:** 0.05 m '))).toBe(true);
+      expect(lines.some(line => line.startsWith('- **Discharge:** 5.0 m³/s '))).toBe(true);
+      expect(lines.filter(line => line.startsWith(HOUR_LINE[doubtful]))).toEqual([]);
+      expect(lines.filter(line => line.startsWith(HOUR_LINE[good]))).toHaveLength(1);
+      expect(lines.join()).not.toMatch(/900|9\.00/);
+    }
+  );
+});

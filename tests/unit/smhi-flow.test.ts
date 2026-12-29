@@ -427,3 +427,37 @@ describe('formatSmhiFlowSection', () => {
     expect(text).not.toMatch(/normal|\blow\b|safe|rising|falling/i);
   });
 });
+
+describe('two different values for one older time', () => {
+  const T = NOW - 10 * MIN;
+  const twin = (minutes: number, over: Row, other: Row): Row[] => [over, other].map((row) => v({ date: T - minutes * MIN, ...row }));
+  const newest = v({ value: 5 });
+  const RANGE = 'In the hour up to that reading';
+
+  it.each<[string, Row[]]>([
+    ['two values', twin(15, { value: 5 }, { value: 900 })],
+    ['a value and a null', twin(15, { value: 900 }, { value: null })],
+    ['one value under two letters', twin(15, { value: 900, quality: 'G' }, { value: 900, quality: 'O' })],
+    ['two values at exactly 60 min', twin(60, { value: 5 }, { value: 900 })]
+  ])('%s: the reading stays, with no range line, in both orders', (_name, twins) => {
+    const rows = [v({ date: T - 30 * MIN, value: 3 }), ...twins, newest];
+    for (const list of [rows, [...rows].reverse()]) {
+      expect(read(list)).toMatchObject({ value: 5, lowest: 5, highest: 5 });
+      const text = section(file(s({ value: list })));
+      expect(line(text, 'Discharge')).toBe('- **Discharge:** 5.0 m³/s (observed 10 minutes ago)');
+      expect(line(text, RANGE)).toBeUndefined();
+    }
+  });
+
+  it.each<[string, Row[]]>([
+    ['the same row twice', twin(15, { value: 9 }, { value: 9 })],
+    ['two values 60 min and 1 ms before', [
+      v({ date: T - 60 * MIN - 1, value: 5 }), v({ date: T - 60 * MIN - 1, value: 900 }), v({ date: T - 15 * MIN, value: 9 })
+    ]]
+  ])('%s: the range stays, in both orders', (_name, rows) => {
+    for (const list of [[...rows, newest], [newest, ...rows]]) {
+      expect(read(list)).toMatchObject({ value: 5, lowest: 5, highest: 9 });
+      expect(line(section(file(s({ value: list }))), RANGE)).toBe(`- **${RANGE}:** between 5.0 m³/s and 9.0 m³/s`);
+    }
+  });
+});

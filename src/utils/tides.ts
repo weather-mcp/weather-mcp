@@ -496,7 +496,8 @@ export function formatTideLines(
  * The water-level part: the newest reading, its time and age, the datum, and a preliminary note.
  * No reading, one older than 3 h, or one stamped more than 5 minutes ahead of `nowMs` gives the
  * no-recent-reading line. So does an unusable row (a time, no value) at or after the newest readable
- * instant: the older reading is never shown behind it.
+ * instant: the older reading is never shown behind it. And so do two different heights at the newest
+ * instant, because the order of the rows must not decide which one is shown.
  */
 export function formatWaterLevelLines(
   near: NearestStation,
@@ -512,6 +513,7 @@ export function formatWaterLevelLines(
   }
   if (
     latest === undefined ||
+    readings.some((r) => r.timeMs === latest?.timeMs && r.feet !== latest.feet) ||
     (unusableAtMs !== undefined && unusableAtMs >= latest.timeMs) ||
     latest.timeMs > nowMs + COOPS_FUTURE_SKEW_MS ||
     nowMs - latest.timeMs > WATER_LEVEL_MAX_AGE_HOURS * 3600 * 1000

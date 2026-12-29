@@ -110,7 +110,10 @@ export interface SmhiFlowReading {
   /** Whole minutes, floored, never below 0. */
   ageMinutes: number;
   stale: boolean;
-  /** The lowest and highest shown value of the hour up to the newest one, that one included. */
+  /**
+   * The lowest and highest shown value of the hour up to the newest one, that one included. Both are `value` when two
+   * different rows of that hour have one time.
+   */
   lowest: number;
   highest: number;
 }
@@ -211,7 +214,10 @@ function shownValue({ value, letter }: SmhiFlowRow): number | null {
   return letter !== null && SHOWN_LETTERS.has(letter) && isPlausible(value) ? value : null;
 }
 
-/** What a station shows at `nowMs`, or null to drop it. An older value never stands in for the newest one. */
+/**
+ * What a station shows at `nowMs`, or null to drop it. An older value never stands in for the newest one. Two different
+ * rows at the newest time drop the station; at an older time of the hour they take only the range away (G419).
+ */
 function readStation(
   station: SmhiFlowStation,
   nowMs: number
@@ -228,10 +234,11 @@ function readStation(
   const value = shownValue(newest);
   if (value === null) return null;
 
-  const span = rows
-    .filter(({ atMs }) => newestAt - atMs <= SMHI_FLOW_SPAN_MS)
-    .map(shownValue)
-    .filter((shown) => shown !== null);
+  const hour = rows.filter(({ atMs }) => newestAt - atMs <= SMHI_FLOW_SPAN_MS);
+  const isDoubtful = hour.some((row) =>
+    hour.some((other) => other.atMs === row.atMs && (other.value !== row.value || other.letter !== row.letter))
+  );
+  const span = isDoubtful ? [value] : hour.map(shownValue).filter((shown) => shown !== null);
   return {
     value,
     ageMinutes: Math.max(0, Math.floor(elapsedMs / MINUTE_MS)),
