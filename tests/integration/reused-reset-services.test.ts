@@ -19,6 +19,7 @@ import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.j
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
+import { DwdDailyService } from '../../src/services/dwdDaily.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -30,6 +31,7 @@ import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
 import { logger } from '../../src/utils/logger.js';
 import { clearProxyEnv } from '../helpers/sourceProbeEnv.js';
 import { startSourceProbeServer } from '../helpers/sourceProbeServer.js';
+import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 
 const TORONTO = readFileSync(new URL('../fixtures/eccc-swob/toronto.json', import.meta.url), 'utf8');
 const ENONTEKIO = readFileSync(new URL('../fixtures/fmi-observations/enontekio.xml', import.meta.url), 'utf8');
@@ -175,6 +177,14 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
   ['German station precipitation', 'the German station readings service', () => fixture('dwd-observations/rr_00433.zip'),
     baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')],
+  ['German daily stations', 'the German station history service', () => dwdStationList(),
+    async baseUrl => (await new DwdDailyService({ baseUrl }).getStations()).stations],
+  ['German daily files', 'the German station history service', () => dwdIndexPage(),
+    async baseUrl => [...(await new DwdDailyService({ baseUrl }).getIndex()).files]],
+  ['German daily values', 'the German station history service', () => recordedZip('recent-00433'),
+    async baseUrl => [...(await new DwdDailyService({ baseUrl }).getRecent('00433')).days]],
+  ['German checked daily values', 'the German station history service', () => recordedZip('historical-00433'),
+    async baseUrl => [...(await new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })).days]],
   ['Slovenian station list', 'the Slovenian station readings service', () => fixture('arso-observations/list.xml'),
     baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],
   ['Slovenian station readings', 'the Slovenian station readings service', () => fixture('arso-observations/ljubljana.xml'),

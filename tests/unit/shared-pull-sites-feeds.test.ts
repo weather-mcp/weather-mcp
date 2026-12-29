@@ -44,6 +44,7 @@ import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.j
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
+import { DwdDailyService } from '../../src/services/dwdDaily.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { SmhiHydroService } from '../../src/services/smhiHydro.js';
@@ -63,6 +64,7 @@ import { recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
 import { ID, landslideXml } from '../helpers/landslideFixture.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
 
 const clock = { now: () => Date.now() };
@@ -302,6 +304,34 @@ const SITES: Site[] = [
     make: () => new GeosphereDailyService(),
     call: s => (s as GeosphereDailyService).getStations(),
     body: () => stationListOf(recordedEntries())
+  },
+  {
+    name: 'dwd daily getStations',
+    message: 'German daily station list request timed out',
+    make: () => new DwdDailyService(),
+    call: s => (s as DwdDailyService).getStations(),
+    body: () => dwdStationList()
+  },
+  {
+    name: 'dwd daily getIndex',
+    message: 'German daily file index request timed out',
+    make: () => new DwdDailyService(),
+    call: s => (s as DwdDailyService).getIndex(),
+    body: () => dwdIndexPage()
+  },
+  {
+    name: 'dwd daily getRecent',
+    message: 'German daily station file (recent) request timed out',
+    make: () => new DwdDailyService(),
+    call: s => (s as DwdDailyService).getRecent('00433'),
+    body: () => recordedZip('recent-00433')
+  },
+  {
+    name: 'dwd daily getHistorical',
+    message: 'German daily station file (historical) request timed out',
+    make: () => new DwdDailyService(),
+    call: s => (s as DwdDailyService).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 }),
+    body: () => recordedZip('historical-00433')
   },
   {
     name: 'metalerts getWarnings',

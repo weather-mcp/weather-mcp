@@ -43,6 +43,7 @@ import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.j
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
+import { DwdDailyService } from '../../src/services/dwdDaily.js';
 import { DwdObservationsService } from '../../src/services/dwdObservations.js';
 import { SmhiCurrentService } from '../../src/services/smhiCurrent.js';
 import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
@@ -578,6 +579,10 @@ describe('upstream response bounds on the real transport', () => {
     ['German station temperatures', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('temperature', '00433')],
     ['German station winds', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('wind', '00433')],
     ['German station precipitation', 65_536, baseUrl => new DwdObservationsService({ baseUrl }).getFile('precipitation', '00433')],
+    ['German daily station list', 16_777_216, baseUrl => new DwdDailyService({ baseUrl }).getStations()],
+    ['German daily file index', 2_097_152, baseUrl => new DwdDailyService({ baseUrl }).getIndex()],
+    ['German daily station file (recent)', 16_777_216, baseUrl => new DwdDailyService({ baseUrl }).getRecent('00433')],
+    ['German daily station file (historical)', 16_777_216, baseUrl => new DwdDailyService({ baseUrl }).getHistorical({ stationId: '00433', firstDay: -8036, lastDay: 20_453 })],
     ['Austrian daily station list', 4_194_304, baseUrl => new GeosphereDailyService({ baseUrl }).getStations()],
     ['Austrian daily station values', 1_048_576, baseUrl => new GeosphereDailyService({ baseUrl }).getDays(['5904'], '2025-01-01', '2025-01-10')],
     ['Slovenian station list', 8_388_608, baseUrl => new ArsoObservationsService({ baseUrl }).getStations()],

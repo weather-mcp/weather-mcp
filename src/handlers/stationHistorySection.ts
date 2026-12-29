@@ -44,9 +44,21 @@
 
 import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
+import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
+import {
+  dwdProduct,
+  formatDwdHistory,
+  limitDwdCandidates,
+  listDwdStations,
+  needsDwdIndex,
+  withDwdFiles,
+  type DwdDailyCandidate,
+  type DwdProduct,
+  type DwdStationFiles
+} from '../utils/dwdDaily.js';
 import {
   formatGeosphereHistory,
   limitGeosphereCandidates,
@@ -57,7 +69,7 @@ import type { CountryLookup } from '../utils/locationResolver.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { isCodeOfProvider, isCodeOutside, measuredProvidersAt } from '../utils/measuredNearby.js';
-import { stationHistoryTableDates } from '../utils/stationHistoryTable.js';
+import { stationHistoryTableDates, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
 
 /** The whole section waits at most this long once the main answer is ready. */
 export const STATION_HISTORY_WAIT_MS = 12_000;
@@ -312,6 +324,64 @@ export function austrianStationHistory(source: AustrianHistorySource): StationHi
       const ids = asked.map(({ station }) => station.stationId);
       const days = await context.once('days', () => source.getDays(ids, context.startDate, context.lastDate));
       return days === null || context.isStopped() ? '' : formatGeosphereHistory(asked, days, context, context.prefs);
+    }
+  };
+}
+
+/** What the German section needs of its service. */
+export type GermanHistorySource = Pick<DwdDailyService, 'getStations' | 'getIndex' | 'getRecent' | 'getHistorical'>;
+
+/**
+ * Germany: the national list and, for an older range, the index of the historical files. Then the files of up to three
+ * stations for each product, one request at a time. A station whose file fails uses up its try, unlike in Switzerland,
+ * because some listed stations have no file. So a section sends 8 requests at most.
+ */
+export function germanStationHistory(source: GermanHistorySource): StationHistoryCountry<DwdDailyCandidate[]> {
+  /** All files of a station that hold days of the range, or null when one of them could not be read. */
+  const filesOf = async ({ once }: StationHistoryContext, { station, files }: DwdDailyCandidate): Promise<DwdStationFiles | null> => {
+    const { stationId } = station;
+    const read: DwdStationFiles = {};
+    const { historical } = files;
+    if (historical !== undefined) {
+      const file = await once(`historical-${stationId}`, () => source.getHistorical(historical));
+      if (file === null) return null;
+      read.historical = file;
+    }
+    if (files.recent) {
+      const file = await once(`recent-${stationId}`, () => source.getRecent(stationId));
+      if (file === null) return null;
+      read.recent = file;
+    }
+    return read;
+  };
+
+  return {
+    provider: 'dwd',
+    service: 'DWD',
+    label: 'German station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, nowMs, once }) {
+      const list = await once('stations', () => source.getStations());
+      if (list === null) return undefined;
+      const listed = listDwdStations(list.stations, latitude, longitude, startDate, lastDate, nowMs);
+      if (listed.length === 0) return undefined;
+      const index = needsDwdIndex(startDate, nowMs) ? await once('index', () => source.getIndex()) : undefined;
+      if (index === null) return undefined;
+      const candidates = withDwdFiles(listed, index, startDate, lastDate, nowMs);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const asked = limitDwdCandidates(candidates, elevationM);
+      const nearestWith = async (product: StationHistoryProductName): Promise<DwdProduct | undefined> => {
+        for (const candidate of asked) {
+          const files = await filesOf(context, candidate);
+          const found = files === null ? undefined : dwdProduct(product, files, context, elevationM);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatDwdHistory(temperature, precip, context, context.prefs);
     }
   };
 }
