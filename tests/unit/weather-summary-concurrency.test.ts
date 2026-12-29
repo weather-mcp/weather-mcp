@@ -92,7 +92,7 @@ import { withAlertNote, type AlertNote } from '../../src/utils/unreadParts.js';
 import { capDocument, shortList } from '../helpers/meteoAlarmShortList.js';
 import { TROMSO, recordedNve } from '../helpers/avalancheFixture.js';
 import { landslideXml } from '../helpers/landslideFixture.js';
-import { DECEMBER_START, HOUR, ST_ANTON, readOf, recordedCaaml } from '../helpers/regionalAvalancheFixture.js';
+import { CORTINA, DECEMBER_START, HOUR, ITALY_MIDNIGHT, ST_ANTON, readOf, recordedCaaml, withNext, withoutToday } from '../helpers/regionalAvalancheFixture.js';
 import { DAVOS, recordedSlf } from '../helpers/slfFixture.js';
 import { bulletinAt, readBulletin } from '../../src/utils/slfBulletin.js';
 
@@ -1221,6 +1221,115 @@ describe('the real services over a stubbed transport', () => {
         expect(text).toContain(`${UNREAD} (timed out)`);
         expect(asked).toEqual(['AT-07']);
         expect(endedAt).toBeLessThanOrEqual(7_000);
+      });
+    });
+
+    describe("Cortina in the evening, beside AINEVA's two bulletins", () => {
+      const TODAY = '**Danger level: 3 Considerable**, above the tree line';
+      const TOMORROW = '**Danger level: 3 Considerable**, above 2,200 m';
+      const NEXT = '**Next bulletin, valid from 2026-12-03 00:00 to 2026-12-04 00:00 local time:** 3 Considerable above 2,200 m';
+      const UNREAD = 'The avalanche bulletin of the AINEVA avalanche service Veneto could not be read';
+      const TODAY_UNREAD = 'The bulletin for today could not be read (not available)';
+      const ITALY = { slug: 'italy', code: 'IT' };
+      // The recorded files, moved to 19:00 in Italy on the day of these tests
+      const moved = (name: 'venetoDecember28' | 'venetoLatest') => {
+        const body = recordedCaaml(name);
+        const at = (time: unknown): string => new Date(Date.parse(time as string) + NOW + 5 * HOUR - ITALY_MIDNIGHT).toISOString();
+        for (const row of body.bulletins) {
+          const { startTime, endTime } = row.validTime as { startTime: string; endTime: string };
+          Object.assign(row, { publicationTime: at(row.publicationTime), validTime: { startTime: at(startTime), endTime: at(endTime) } });
+        }
+        return body;
+      };
+      const reads = {
+        both: withNext('IT-34', moved('venetoDecember28'), moved('venetoLatest')),
+        todayUnread: withoutToday('IT-34', moved('venetoLatest'))
+      };
+      type Veneto = keyof typeof reads | 'down';
+      const listOf = (...events: string[]): Reply => ({
+        data: {
+          warnings: events.map(event => {
+            const { alert } = FEED.warnings[0];
+            return event === 'unreadable' ? { uuid: 'x' } : { alert: { ...alert, identifier: `IT.${event}`, info: [{ ...alert.info[0], event }] } };
+          })
+        }
+      });
+      const isFeed = (url: string): boolean => url.endsWith('/feeds-italy');
+      let askedAt: number[];
+      beforeEach(() => { askedAt = []; });
+      const cortina = (veneto: Veneto[], feed: Array<Reply | 'hang'>, rest: Route = () => undefined): Promise<string> => {
+        const getBulletin = async (): Promise<unknown> => {
+          const given = veneto[Math.min(askedAt.push(Date.now() - NOW), veneto.length) - 1];
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const read = given === 'down' ? undefined : reads[given];
+          if (!read?.ok) throw new Error('down');
+          return read.value;
+        };
+        return shownFor({
+          at: CORTINA,
+          country: 'it',
+          reads: (url, nth) => (isFeed(url) ? feed[Math.min(nth, feed.length) - 1] : rest(url, nth)),
+          beside: [undefined, undefined, undefined, undefined, undefined, { getBulletin }]
+        });
+      };
+      const withDocuments: Route = url => {
+        if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), ITALY) };
+        return url.endsWith('/A') ? { status: 503, data: '' } : url.endsWith('/B') ? { data: capDocument('B') } : undefined;
+      };
+
+      describe.each<[Veneto, string]>([['down', UNREAD], ['todayUnread', TODAY_UNREAD]])('%s at the first try, and read at the second', (first, gap) => {
+        it.each([true, false])('the list is the same: the warning and both levels (cache: %s)', async cache => {
+          (CacheConfig as { enabled: boolean }).enabled = cache;
+          const text = await cortina([first, 'both'], [listOf('Wind A')]);
+          expect(askedAt).toHaveLength(2);
+          for (const part of ['Wind A', TODAY, NEXT]) expect(text).toContain(part);
+          expect(text).not.toContain(gap);
+          expect(text).not.toContain('✅');
+        });
+
+        it('the warning is unreadable then: the warning stays, with the first answer', async () => {
+          (CacheConfig as { enabled: boolean }).enabled = false;
+          const text = await cortina([first, 'both'], [listOf('Wind A'), listOf('unreadable')]);
+          expect(count(isFeed)).toBe(2);
+          expect(text).toContain('Wind A');
+          expect(text).toContain(gap);
+          expect(text).not.toContain('✅');
+        });
+
+        it('the short list stands in then, without the document of one warning: both warnings stay', async () => {
+          (CacheConfig as { enabled: boolean }).enabled = false;
+          const text = await cortina([first, 'both'], [listOf('Wind A', 'Wind B'), 'hang'], withDocuments);
+          expect(count(url => url.includes('legacy-atom'))).toBeGreaterThan(0);
+          for (const part of ['Wind A', 'Wind B', gap]) expect(text).toContain(part);
+        });
+      });
+
+      it.each<[Veneto, string]>([['down', UNREAD], ['todayUnread', TODAY_UNREAD]])(
+        '%s at the second try, which has one more warning: the warning, and no level of the first try', async (second, gap) => {
+          (CacheConfig as { enabled: boolean }).enabled = false;
+          const text = await cortina(['both', second], [{ code: 'ECONNABORTED' }], url => {
+            if (url.includes('legacy-atom')) return { data: shortList(['A', 'B'], new Date(NOW).toISOString(), ITALY) };
+            if (url.endsWith('/B') && early()) return { status: 503, data: '' };
+            const name = /feeds-italy\/(\w)$/.exec(url)?.[1];
+            return name ? { data: capDocument(name) } : undefined;
+          });
+          for (const part of ['Wind A', 'Wind B', gap]) expect(text).toContain(part);
+          expect(text).not.toContain(TODAY);
+          expect(text.includes(TOMORROW)).toBe(second === 'todayUnread');
+          expect(text).not.toContain('✅');
+        }
+      );
+
+      it("today's that stays unread is asked for at the times of a failed bulletin, and no ✅ comes for an empty list", async () => {
+        const text = await cortina(['todayUnread'], [listOf()]);
+        const times = askedAt;
+        expect(text).toContain(TODAY_UNREAD);
+        expect(text).not.toContain('✅');
+        askedAt = [];
+        vi.setSystemTime(NOW);
+        await cortina(['down'], [listOf()]);
+        expect(times).toHaveLength(2);
+        expect(askedAt).toEqual(times);
       });
     });
 

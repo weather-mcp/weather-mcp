@@ -31,25 +31,32 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { RegionalAvalancheError, RegionalAvalancheService, type ReadAvalancheServiceId } from '../../src/services/regionalAvalanche.js';
 import { logger } from '../../src/utils/logger.js';
-import { readRegionalBulletin, type AvalancheServiceId, type RegionalBulletinList } from '../../src/utils/regionalAvalanche.js';
+import { readRegionalBulletin, type AvalancheServiceId, type RegionalBulletinList, type RegionalRead } from '../../src/utils/regionalAvalanche.js';
 import { madeWarning, warningList, type ListFacts } from '../helpers/meteoAlarmAnswer.js';
 import {
   APRIL,
   BOLZANO,
   CANAZEI,
+  CORTINA,
   DECEMBER,
   DECEMBER_END,
   DECEMBER_START,
   GRAZ_HIGHLANDS,
   HOUR,
+  ITALIAN_DAY,
+  ITALY_EVENING,
   LECH,
   OBERGURGL,
   SALZBURG_TYROL,
   SOUTH_TYROL_TRENTINO,
+  TARVISIO,
   TYROL_VORARLBERG,
   VIENNA,
   changedCaaml,
-  recordedCaaml
+  friuli,
+  recordedCaaml,
+  withNext,
+  withoutToday
 } from '../helpers/regionalAvalancheFixture.js';
 
 type Point = { latitude: number; longitude: number };
@@ -379,6 +386,108 @@ describe('get_alerts', () => {
       expect(await failure(read)).toBe(today);
     }
     await vi.advanceTimersByTimeAsync(5_000);
+  });
+});
+
+describe('get_alerts in Italy, over the states of both files of AINEVA', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: ITALY_EVENING }));
+
+  type File = ReturnType<typeof friuli>;
+  const NO_WARNING = '✅ **No active weather alerts for Italy.**';
+  const LEVEL_BELOW = 'For avalanche danger see below.';
+  const level = (mainValue: string) => ({ dangerRatings: [{ mainValue, validTimePeriod: 'all_day' }] });
+  const nextDay = Date.parse(ITALIAN_DAY.next.startTime);
+  const endOfNext = Date.parse(ITALIAN_DAY.next.endTime);
+  const reading = (read: RegionalRead | { ok: false }): Read => async service => {
+    if (!read.ok) throw new RegionalAvalancheError(service as ReadAvalancheServiceId, 'not available');
+    return read.value;
+  };
+  const alone = (body: File): Read => async service => readRegionalBulletin(body, service)!;
+  const pair = (today: File, next: File): Read => reading(withNext('IT-36', today, next));
+  const lone = (next: File): Read => reading(withoutToday('IT-36', next));
+
+  /** `check`: whether the ✅ of an empty list may stay. */
+  const ROWS: Array<{ name: string; read: Read; now?: number; check: boolean; level?: true }> = [
+    { name: 'latest in force, with a level', read: alone(friuli('today', level('low'))), check: false, level: true },
+    { name: 'latest in force, without the region', read: alone(friuli('today')), check: true },
+    { name: 'latest in force, damaged for the region', read: alone(friuli('today', level('?'))), check: false },
+    { name: 'latest failed', read: reading({ ok: false }), check: false },
+    { name: 'latest over for an hour, without the region', read: alone(friuli('next')), now: endOfNext + HOUR, check: false },
+    { name: 'latest over for an hour, with a level', read: alone(friuli('next', level('high'))), now: endOfNext + HOUR, check: false, level: true },
+    { name: 'latest over for 15 days, with a level', read: alone(friuli('next', level('high'))), now: endOfNext + 15 * DAY, check: true },
+    ...(['?', 'no_snow', 'moderate', 'absent'] as const).flatMap(next => {
+      const body = friuli('next', next === 'absent' ? 'absent' : level(next));
+      const certain = next === 'no_snow' || next === 'absent';
+      return [
+        { name: `today a level, next ${next}`, read: pair(friuli('today', level('low')), body), check: false, level: true as const },
+        { name: `today without the region, next ${next}`, read: pair(friuli('today'), body), check: certain, ...(next === 'moderate' && { level: true as const }) },
+        { name: `today damaged, next ${next}`, read: pair(friuli('today', level('?')), body), check: false },
+        { name: `today a word, next ${next}`, read: pair(friuli('today', level('no_snow')), body), check: certain, ...(next === 'moderate' && { level: true as const }) },
+        { name: `today unread, next ${next}`, read: lone(body), check: false, ...(next === 'moderate' && { level: true as const }) },
+        { name: `midnight has passed, next ${next}`, read: pair(friuli('today', level('high')), body), now: nextDay, check: certain, ...(next === 'moderate' && { level: true as const }) }
+      ];
+    })
+  ];
+
+  it.each(ROWS)('$name: nothing of the answer is lost, and a ✅ stays only when it may', async ({ read, now = ITALY_EVENING, check, level: hasLevel = false }) => {
+    vi.setSystemTime(now);
+    for (const meteoAlarm of [alarm(), alarm(1), alarm(0, { unreadableCount: 1 })]) {
+      for (const detail of DETAILS) {
+        const place = { point: TARVISIO, country: 'it', meteoAlarm, detail };
+        const before = await ask(place);
+        const after = await ask({ ...place, read });
+        const hadCheck = before.includes('✅');
+        expect(after.includes('✅')).toBe(hadCheck && check);
+        expect(lostLines(before, after)).toEqual(hadCheck && !check ? [NO_WARNING] : []);
+        if (hadCheck) expect(after.includes(LEVEL_BELOW)).toBe(hasLevel);
+        expect(after.split(HEADING)).toHaveLength(2);
+      }
+    }
+  });
+
+  it("has a ✅ in no answer for Cortina with today's file unread, and the next level is no reason for one", async () => {
+    for (const read of [withNext('IT-34', recordedCaaml('venetoDecember28'), recordedCaaml('venetoLatest')), withoutToday('IT-34', recordedCaaml('venetoLatest'))]) {
+      const text = await ask({ point: CORTINA, country: 'it', read: reading(read) });
+      expect(text).toContain(`ℹ️ **No active weather alert for Italy in MeteoAlarm's list.** ${LEVEL_BELOW}\n\n`);
+      expect(text).not.toContain('✅');
+    }
+  });
+
+  describe('the Tonale Pass, on the edge of Lombardy and Trentino', () => {
+    const TONALE = { latitude: 46.258, longitude: 10.58 };
+    // Trentino's file runs from 17:00 to 17:00.
+    const row = (ids: string[], mainValue: string, validTime: object): File =>
+      ({ bulletins: [{ validTime, regions: ids.map(regionID => ({ regionID })), ...level(mainValue) }] });
+    const trentino = (mainValue: string) => row(['IT-32-TN-19'], mainValue, { startTime: '2026-12-28T16:00:00Z', endTime: '2026-12-29T16:00:00Z' });
+    const lombardy = (day: 'today' | 'next', mainValue: string) => row(['IT-25-BS-01', 'IT-25-SO-03'], mainValue, ITALIAN_DAY[day]);
+    const states: Record<string, Read> = {
+      'both files': reading(withNext('IT-25', lombardy('today', 'low'), lombardy('next', 'low'))),
+      'the next one alone': reading(withoutToday('IT-25', lombardy('next', 'low'))),
+      'today damaged': reading(withNext('IT-25', lombardy('today', '?'), lombardy('next', 'low'))),
+      'the next one damaged': reading(withNext('IT-25', lombardy('today', 'low'), lombardy('next', '?'))),
+      'a failure': reading({ ok: false })
+    };
+    it.each(Object.entries(states))("with %s of Lombardy: Trentino's higher level is there, and a least one when Lombardy's is not known", async (name, read) => {
+      const text = await ask({
+        point: TONALE, country: 'it', detail: 'summary',
+        read: service => (service === 'IT-25' ? read(service) : alone(trentino('considerable'))(service))
+      });
+      expect(text).toContain('**Avalanche danger (Trentino), ');
+      expect(text).toContain('**Danger level: 3 Considerable**');
+      expect(text.includes('*Another level for this place could not be read, so the danger may be higher.*')).toBe(
+        name !== 'both files' && name !== 'the next one damaged'
+      );
+      expect(text).not.toContain('✅');
+    });
+
+    it("has Lombardy's level, and a least one, when Trentino's is not read", async () => {
+      const text = await ask({
+        point: TONALE, country: 'it', detail: 'summary',
+        read: service => (service === 'IT-25' ? states['both files'](service) : reading({ ok: false })(service))
+      });
+      expect(text).toContain('1 Low (another level could not be read, so the danger may be higher), valid until 2026-12-29 00:00');
+      expect(text).toContain('from then 1 Low (another level could not be read, so the danger may be higher)');
+    });
   });
 });
 
