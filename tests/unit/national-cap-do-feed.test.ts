@@ -290,9 +290,9 @@ describe('the shipped entry', () => {
     expect(isNationalCapCountry('do')).toBe(true);
   });
 
-  it('is the only feed whose empty answer speaks for the feed alone', () => {
+  it('is, with Algeria, the only feed whose empty answer speaks for the feed alone', () => {
     const scoped = Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].scopeEmptyAnswerToFeed !== undefined);
-    expect(scoped).toEqual(['do']);
+    expect(scoped).toEqual(['do', 'dz']);
   });
 });
 

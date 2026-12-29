@@ -977,8 +977,9 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // people) is 0.5 km outside that of Jijel. The other 62 towns of the ten provinces warned on 2026-12-29 are
     // inside. One town is enough, because a drawn area must not decide that a warning is elsewhere.
     polygonSource: 'none',
-    // Each document has the same warning in French, English and Arabic.
+    // Each document has the same warning in French, English and Arabic, with one end in all 16 documents read.
     preferLanguage: 'en',
+    countLongerTranslation: true,
     publisher: 'Office National de la Météorologie',
     attribution: 'Office National de la Météorologie (Algeria), via its public CAP feed (CC BY 4.0)',
     allowedHosts: ['ametvigilance.meteo.dz'],
@@ -995,6 +996,7 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // writer has stopped, so an empty list does not prove that no warning is in force.
     withholdAllClear:
       "This server could not compare this list with the Algerian weather office's own warning map (https://ametvigilance.meteo.dz), so a warning can be missing here.",
+    scopeEmptyAnswerToFeed: true,
     // Google's API answers that it does not cover Algiers and Annaba (asked 2026-12-29), so this list hides none of
     // its alerts, and `GOOGLE_UNCONFIRMED_COUNTRIES` has no row for the country.
     // Up to 27 warnings were in the list, one for each province and period, and their texts differ only in the

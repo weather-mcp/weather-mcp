@@ -82,7 +82,7 @@ import {
 } from './capActiveFilter.js';
 import type { CapLifecycleView, CapOtherBlock, CapReference } from './capActiveFilter.js';
 import { statusWithoutContent } from './capStatus.js';
-import { isoDatePartRoundTrips } from './capTime.js';
+import { capInstantMs, isoDatePartRoundTrips } from './capTime.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1957,6 +1957,9 @@ function holdsUnreadShape(block: CapAlertInfo): boolean {
  * and never shown (`countOtherCapBlocks`). With `polygonSource: 'inline'` a block that holds only a circle or
  * a polygon that cannot be read goes there too (`holdsUnreadShape`): it can be over the point.
  *
+ * With `countLongerTranslation` the block of another language that ends last goes there too, when it ends later than the
+ * chosen one, with `onlyIfNotShown`.
+ *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
  * with one exception handled here: an inline document of which a `<polygon>`
  * failed to parse, whose ring count exceeded `MAX_RINGS_PER_WARNING`, or that
@@ -1969,7 +1972,7 @@ export function flattenCapAlert(
   doc: CapAlertDocument,
   feed: Pick<
     NationalCapFeed,
-    'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName' | 'referenceIdentifierSuffix'
+    'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName' | 'referenceIdentifierSuffix' | 'countLongerTranslation'
   >,
   countryCode: string
 ): NationalCapWarning | undefined {
@@ -2026,6 +2029,17 @@ export function flattenCapAlert(
     // A feed that reads no geometry lists every warning at country level, so nothing is missing there.
     if (feed.polygonSource !== 'none') {
       warning.polygonUnavailable = true;
+    }
+  }
+  if (feed.countLongerTranslation === true) {
+    // An end that names no certain moment is the last one
+    const endOf = ({ expires }: { expires?: string }): number => capInstantMs(expires) ?? Infinity;
+    const isCounted = new Set(otherInfoBlocks(doc.info ?? [], info));
+    const longest = (doc.info ?? [])
+      .filter(block => !isCounted.has(block) && hasInfoContent(block))
+      .reduce((last, block) => (endOf(block) > endOf(last) ? block : last), info);
+    if (longest !== info) {
+      otherBlocks.push({ expires: longest.expires, responseType: longest.responseType, onlyIfNotShown: true });
     }
   }
   if (otherBlocks.length > 0) {

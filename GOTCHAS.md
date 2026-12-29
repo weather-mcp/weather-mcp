@@ -10497,7 +10497,7 @@ warning names.
 
 **Verify:** `get_alerts` at Providenciales while a warning is in force: it is listed at country level.
 
-**Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the 2026-12-29, Algeria: 62 of 63 towns inside, one 0.5 km outside in two bulletins, so `'none'`; the list was also rewritten between its usual times (06:16Z).
+**Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the 2026-12-29, Algeria: 62 of 63 towns inside, one 0.5 km outside in two bulletins, so `'none'`; the list was also rewritten between its usual times (06:16Z). Algeria's three language blocks had one end in all 16 documents; `countLongerTranslation` is the guard for the day one differs.
 whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name. 2026-12-14, the
 Philippines: 47 of 62 archived documents fail, with 260 of 3,567 town tests more than 5 km outside (Vigan 9.4 km,
 Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline of 4 to 59 points. Without the

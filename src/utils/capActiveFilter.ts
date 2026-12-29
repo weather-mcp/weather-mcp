@@ -522,7 +522,8 @@ export interface CapOtherBlock {
   responseType?: string[];
   colour?: string;
   /**
-   * Set on the empty block that `chooseInfo` passed over. It counts only while the text of its message is
+   * Set on the empty block that `chooseInfo` passed over, and on a translation that ends later than the shown block
+   * (`countLongerTranslation`). It counts only while the text of its message is
    * not shown because that text has ended or is an all-clear: what the preferred language has to say is
    * not known, so the answer is then no all-clear.
    */

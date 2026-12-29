@@ -425,6 +425,12 @@ export interface NationalCapFeed {
    */
   scopeEmptyAnswerToFeed?: boolean;
   /**
+   * When `true`, a message whose block in another language ends later than the one that is shown counts as not loaded
+   * once the shown one has ended: one warning with two ends has no certain end. Default: off, and the end of the shown
+   * block is the end of the warning.
+   */
+  countLongerTranslation?: boolean;
+  /**
    * When `true`, an answer that cannot show every warning names the areas of the rest: those beyond the
    * display limit at `standard` and `full`, and all of them at `summary`, which prints counts only. Set it
    * for a country-level feed that often has more warnings in force than the limit and whose texts differ

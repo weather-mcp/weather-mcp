@@ -60,8 +60,8 @@ const INCOMPLETE = `⚠️ *${REASON} This is not a complete list.*`;
 const FOOTER =
   '*Data source: Office National de la Météorologie (Algeria), via its public CAP feed (CC BY 4.0); alerts shown unmodified as issued, times as published.*\n';
 const EMPTY =
-  'ℹ️ **No active weather alert found for this point. This is not an all-clear.**\n\n' +
-  `*Checked against Office National de la Météorologie's public CAP feed — no active warnings nationwide. ${REASON}*\n\n---\n${FOOTER}`;
+  "ℹ️ **No active warning found in Office National de la Météorologie's feed. This is not an all-clear.**\n\n" +
+  `*Checked against Office National de la Météorologie's public CAP feed. ${REASON}*\n\n---\n${FOOTER}`;
 const NOT_LOADED =
   '⚠️ *1 alert in the Office National de la Météorologie feed could not be loaded and is not shown — this is not an all-clear for those alerts.*';
 const NOW = new Date('2026-12-29T06:30:00Z');
@@ -82,6 +82,9 @@ interface Doc {
   sent: string;
   onset: string;
   expires: string;
+  /** The end in the French and the Arabic block, where it differs. */
+  frenchExpires?: string;
+  arabicExpires?: string;
   severity?: string;
   status?: string;
   description?: string;
@@ -109,10 +112,10 @@ const docUrl = (n: number): string => `${HOST}/CAPs/doc-${n}.xml`;
 const tag = (name: string, value: string | undefined): string => (value ? `<${name}>${value}</${name}>` : '');
 
 function docXml(d: Doc): string {
-  const info = (language: string, event: string, headline: string, description: string, province: string): string =>
+  const info = (language: string, event: string, headline: string, description: string, province: string, expires = d.expires): string =>
     `<info>${tag('language', language)}${tag('category', 'Met')}${tag('event', event)}${tag('urgency', 'Immediate')}` +
     tag('severity', d.severity ?? 'Moderate') + tag('certainty', 'Observed') + tag('effective', d.sent) +
-    tag('onset', d.onset) + tag('expires', d.expires) + tag('senderName', `Office (${language})`) +
+    tag('onset', d.onset) + tag('expires', expires) + tag('senderName', `Office (${language})`) +
     tag('headline', headline) + tag('description', description) + tag('instruction', `instruction ${language}`) +
     tag('web', 'https://example.invalid') + tag('contact', CONTACT) +
     `<area>${tag('areaDesc', province)}${tag('polygon', d.polygon ?? JIJEL_OUTLINE)}</area></info>`;
@@ -120,12 +123,12 @@ function docXml(d: Doc): string {
     '<?xml version="1.0" ?>\n<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' +
     tag('identifier', d.id) + tag('sender', SENDER) + tag('sent', d.sent) + tag('status', d.status ?? 'Actual') +
     tag('msgType', 'Alert') + tag('scope', 'Public') +
-    info('fr-FR', 'PLUIE', `Avertissement de PLUIE Modéré pour la wilaya : ${d.province}`, 'Averses de pluies.', d.province) +
+    info('fr-FR', 'PLUIE', `Avertissement de PLUIE Modéré pour la wilaya : ${d.province}`, 'Averses de pluies.', d.province, d.frenchExpires) +
     info(
       'en-US', 'Rain', `Rain Moderate warning for the wilaya: ${d.province}`,
       d.description ?? 'Rain showers that may cause localized flooding.', d.province
     ) +
-    info('ar-AR', 'أمطار', `تنبيه جوي ${d.province}`, 'أمطار غزيرة', d.arabicProvince ?? d.province) +
+    info('ar-AR', 'أمطار', `تنبيه جوي ${d.province}`, 'أمطار غزيرة', d.arabicProvince ?? d.province, d.arabicExpires) +
     '</alert>'
   );
 }
@@ -262,6 +265,8 @@ describe('the shipped entry', () => {
       strictIndexShape: true,
       discloseImpossibleExpiry: true,
       withholdAllClear: REASON,
+      scopeEmptyAnswerToFeed: true,
+      countLongerTranslation: true,
       nameAreasNotShown: true
     });
     expect(isNationalCapCountry('dz')).toBe(true);
@@ -364,6 +369,27 @@ describe.each(CALLERS)('Algeria, through %s', (_name, call) => {
       expect(lines(text)).toContain(NOT_LOADED);
       expect(text).not.toMatch(/✅|No active weather alert found/);
     }
+  });
+
+  it.each<[string, Partial<Doc>]>([
+    ['French', { frenchExpires: '2026-12-29T18:00:00+00:00' }],
+    ['Arabic', { arabicExpires: '2026-12-29T18:00:00+00:00', frenchExpires: '2026-12-29T11:00:00+00:00' }],
+    ['French, with no readable end', { frenchExpires: 'ce soir' }]
+  ])('a warning that ends later in another language counts as not loaded after its English end: %s', async (_, ends) => {
+    for (const detail of DETAILS) {
+      const doc = { ...JIJEL, ...ends };
+      serve(new Date('2026-12-29T11:59:00Z'), [doc]);
+      expect(await textOf(call, detail)).not.toContain('could not be loaded');
+      serve(new Date('2026-12-29T12:01:00Z'), [doc]);
+      const text = await textOf(call, detail);
+      expect(lines(text)).toContain(NOT_LOADED);
+      expect(text).not.toContain('✅');
+    }
+  });
+
+  it('a warning that ends earlier in another language ends with its English text', async () => {
+    serve(new Date('2026-12-29T12:01:00Z'), [{ ...JIJEL, frenchExpires: '2026-12-29T11:00:00+00:00' }]);
+    expect(await textOf(call, 'standard')).toContain(EMPTY);
   });
 
   it('with more warnings than the limit, every province is shown or named', async () => {
