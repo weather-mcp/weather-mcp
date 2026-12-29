@@ -78,7 +78,7 @@ export function chmiFileDay(nowMs: number): string {
  * The rows of a table with the cells of `columns` in that order. A row that is no list is left out. Throws
  * `message` when there is no table, a column is missing or there twice, or there are too many rows.
  */
-function rowsOf(body: unknown, columns: readonly string[], maxRows: number, message: string): unknown[][] {
+export function chmiTableRows(body: unknown, columns: readonly string[], maxRows: number, message: string): unknown[][] {
   const table = (body as { data?: { data?: { header?: unknown; values?: unknown } | null } | null } | null | undefined)?.data?.data;
   const header = table?.header;
   const values = table?.values;
@@ -98,7 +98,7 @@ function rowsOf(body: unknown, columns: readonly string[], maxRows: number, mess
 export function parseChmiStations(body: unknown): StationInfo[] {
   const columns = ['WSI', 'FULL_NAME', 'GEOGR2', 'GEOGR1', 'ELEVATION'];
   const stations: StationInfo[] = [];
-  for (const [stationId, name, lat, lon, height] of rowsOf(body, columns, CHMI_MAX_LIST_ROWS, CHMI_LIST_UNUSABLE_MESSAGE)) {
+  for (const [stationId, name, lat, lon, height] of chmiTableRows(body, columns, CHMI_MAX_LIST_ROWS, CHMI_LIST_UNUSABLE_MESSAGE)) {
     if (!isChmiStationId(stationId) || typeof name !== 'string' || name === '' || !isPlausiblePosition(lat, lon)) continue;
     const elevationM = height === 0 ? undefined : valueInRange(height, MEASURED_ELEVATION_RANGE_M);
     stations.push({
@@ -118,7 +118,7 @@ export function parseChmiStations(body: unknown): StationInfo[] {
 export function parseChmiQuantities(body: unknown): string[] {
   const columns = ['OBS_TYPE', 'WSI', 'EG_EL_ABBREVIATION'];
   const numbers = new Set<string>();
-  for (const [type, stationId, element] of rowsOf(body, columns, CHMI_MAX_QUANTITY_ROWS, CHMI_QUANTITIES_UNUSABLE_MESSAGE)) {
+  for (const [type, stationId, element] of chmiTableRows(body, columns, CHMI_MAX_QUANTITY_ROWS, CHMI_QUANTITIES_UNUSABLE_MESSAGE)) {
     if (type === '10M' && element === 'T' && isChmiStationId(stationId)) numbers.add(stationId);
   }
   if (numbers.size === 0) throw new Error(CHMI_QUANTITIES_UNUSABLE_MESSAGE);
@@ -139,7 +139,7 @@ function stampMs(text: unknown): number | undefined {
 export function chmiStationParser(stationId: string): (body: unknown) => ChmiValues {
   return (body) => {
     const columns = ['STATION', 'ELEMENT', 'DT', 'VAL', 'QUALITY'];
-    const rows = rowsOf(body, columns, CHMI_MAX_ROWS, CHMI_STATION_UNUSABLE_MESSAGE)
+    const rows = chmiTableRows(body, columns, CHMI_MAX_ROWS, CHMI_STATION_UNUSABLE_MESSAGE)
       .filter(([station]) => station === stationId)
       .map(([, element, stamp, value, quality]) => ({ element, atMs: stampMs(stamp), value, quality }))
       .filter((row) => row.atMs !== undefined);
