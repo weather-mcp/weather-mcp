@@ -18,6 +18,7 @@
 import type { UnitPreferences } from '../config/units.js';
 import { expectedDates } from './acisObserved.js';
 import { calculateDistance } from './distance.js';
+import { isWithinElevationLimit } from './elevationLimit.js';
 import { amountText, monthDayOf, printsAsZero } from './stationHistoryText.js';
 import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
 import { singleLineText } from './upstreamText.js';
@@ -166,7 +167,7 @@ export function stationsInReach<S extends { stationId: string; latitude: number;
 
 /** Whether a station's elevation is near enough to the point's. The limit itself passes. */
 export function isNearElevation(stationElevationM: number, elevationM: number): boolean {
-  return Math.abs(stationElevationM - elevationM) <= STATION_HISTORY_ELEVATION_LIMIT_M;
+  return isWithinElevationLimit(stationElevationM, elevationM, STATION_HISTORY_ELEVATION_LIMIT_M);
 }
 
 // ---------------------------------------------------------------------------

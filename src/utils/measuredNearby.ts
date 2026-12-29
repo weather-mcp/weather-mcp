@@ -33,6 +33,7 @@ import type { UnitPreferences } from '../config/units.js';
 import type { MeasuredProvider, StationInfo, StationPrecipitation, StationReading } from '../types/measuredStation.js';
 import { displayValue } from './displayBanding.js';
 import { calculateDistance } from './distance.js';
+import { isWithinElevationLimit } from './elevationLimit.js';
 import {
   distanceText,
   elevationText,
@@ -454,7 +455,7 @@ export function nearestStations(
       ({ station, distanceKm }) =>
         distanceKm <= MEASURED_RADIUS_KM &&
         station.elevationM !== undefined &&
-        Math.abs(station.elevationM - elevation) <= MEASURED_ELEVATION_DIFFERENCE_M
+        isWithinElevationLimit(station.elevationM, elevation, MEASURED_ELEVATION_DIFFERENCE_M)
     )
     .sort((a, b) => a.distanceKm - b.distanceKm || compareText(a.station.stationId, b.station.stationId))
     .slice(0, max)
@@ -510,7 +511,7 @@ export function selectMeasuredReading(
     if (valueInRange(reading.temperatureC, MEASURED_RANGES.temperature) === undefined) continue;
     if (!fitsMainTemperature(reading.temperatureC, mainTemperatureC)) continue;
     const height = valueInRange(reading.elevationM, MEASURED_ELEVATION_RANGE_M);
-    if (height === undefined || Math.abs(height - elevationM) > MEASURED_ELEVATION_DIFFERENCE_M) continue;
+    if (height === undefined || !isWithinElevationLimit(height, elevationM, MEASURED_ELEVATION_DIFFERENCE_M)) continue;
     const distanceKm = calculateDistance(latitude, longitude, reading.latitude, reading.longitude);
     if (!Number.isFinite(distanceKm) || distanceKm > MEASURED_RADIUS_KM) continue;
     if (

@@ -27,6 +27,7 @@
 
 import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
+import { isWithinElevationLimit } from './elevationLimit.js';
 import { expectedDates } from './acisObserved.js';
 import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
 import { amountText, monthDayOf } from './stationHistoryText.js';
@@ -440,7 +441,7 @@ export function limitMeteoSwissCandidates(
     return [];
   }
   return candidates
-    .filter(candidate => Math.abs(candidate.station.elevationM - elevationM) <= METEOSWISS_ELEVATION_LIMIT_M)
+    .filter(candidate => isWithinElevationLimit(candidate.station.elevationM, elevationM, METEOSWISS_ELEVATION_LIMIT_M))
     .slice(0, METEOSWISS_MAX_CANDIDATES);
 }
 
