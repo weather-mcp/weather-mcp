@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.1] - 2026-12-29
+
 ### Fixed
 
 - **US current conditions now name the wind gust in many reports where NWS leaves it out of its decoded values.** It is read from the raw text of the same report, and the line says so: `**Wind:** 21 mph from 320°, gusting to 34 mph (gust read from the raw text of the same report)`. This holds only when the text states the same wind speed and direction as NWS does. A gust that NWS gives is shown as before, and a wind line without a gust still does not mean that there was none. `get_weather_summary` shows the same line.
@@ -5588,7 +5590,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.1...HEAD
+[1.143.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.0...v1.143.1
 [1.143.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.142.0...v1.143.0
 [1.142.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.1...v1.142.0
 [1.141.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.141.0...v1.141.1
