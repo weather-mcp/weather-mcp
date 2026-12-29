@@ -97,6 +97,13 @@ describe('fmiDaysParser', () => {
     expect(oneOf('3.0', '1.0', text, '9.0')).toEqual([[3, 1, amount]]);
   });
 
+  it('gives no amount for a -1 beside temperatures that are refused', () => {
+    // [tmax, tmin]: the high under the low, too high, and a fill value
+    for (const [tmax, tmin] of [['1.0', '2.0'], ['80.0', 'NaN'], ['-999.0', '-999.0']]) {
+      expect(oneOf(tmax, tmin, '-1.0', '9.0')).toEqual([[null, null, null]]);
+    }
+  });
+
   it('gives no amount for a -1 on a day with no temperature: such a mark also stands on wet days', () => {
     expect(oneOf('NaN', 'NaN', '-1.0', '9.0')).toEqual([[null, null, null]]);
     expect(oneOf('NaN', '1.0', '-1.0', '9.0')).toEqual([[null, 1, 0]]);
@@ -229,10 +236,23 @@ describe('fmiNationalParser', () => {
     expect(() => fmiNationalParser(date)(madeDay(least - 1, date))).toThrow(FMI_DAILY_LIST_UNUSABLE_MESSAGE);
   });
 
-  it('counts a station at an impossible place as one of the stations', () => {
+  it('leaves out stations at an impossible place, which do not count as stations, and marks the list as damaged', () => {
     const at = '95.0 25.0';
-    const body = madeDay(100, DAY, (index) => (index === 0 ? { at } : {}), (index) => (index === 0 ? { at } : {}));
-    expect(fmiNationalParser(DAY)(body).stations).toHaveLength(99);
+    const withBad = (count: number, bad: number): string =>
+      madeDay(count, DAY, (index) => (index < bad ? { at } : {}), (index) => (index < bad ? { at } : {}));
+    expect(fmiNationalParser(DAY)(withBad(101, 1))).toMatchObject({ stations: { length: 100 }, isDamaged: true });
+    for (const body of [withBad(100, 1), withBad(100, 99)]) {
+      expect(() => fmiNationalParser(DAY)(body)).toThrow(FMI_DAILY_LIST_UNUSABLE_MESSAGE);
+    }
+  });
+
+  it('a list with a station number that cannot be read is damaged, and is kept for a short time whatever its day', () => {
+    const [whole, broken] = [nationalDay(), nationalDay().replaceAll('point-102033', 'point-10x033')].map(fmiNationalParser('2026-12-26'));
+    expect(broken.stations).toHaveLength(whole.stations.length - 1);
+    for (const now of ['2026-12-27T12:00:00Z', '2027-03-01T12:00:00Z']) {
+      expect([whole, broken].map((national) => isWholeFmiNationalDay(national, Date.parse(now)))).toEqual([true, false]);
+    }
+    expect(whole).not.toHaveProperty('isDamaged');
   });
 
   it.each<[string, string]>([

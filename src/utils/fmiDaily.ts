@@ -116,6 +116,8 @@ export interface FmiNationalDay {
   /** How many stations of the answer have a high, and how many an amount or a `-1`, whoever measured it. */
   withTemperature: number;
   withAmount: number;
+  /** An entry could not be read, so a station can be missing. */
+  isDamaged?: true;
 }
 
 /** One day of a station, with the place of that day. */
@@ -185,11 +187,14 @@ function dayOfRow({ timeMs }: Row): number | undefined {
 }
 
 /**
- * What `rrday` says: `-1` is none and `0` is less than 0.1 mm. A `-1` with no temperature beside it is no value: see
- * the module comment.
+ * What `rrday` says: `-1` is none and `0` is less than 0.1 mm. A `-1` with no temperature beside it that is
+ * shown is no value: see the module comment.
  */
 function amountOf({ rrday, tmax, tmin }: Row['values']): { precipMm: number | null; trace: boolean } {
-  if (rrday === -1) return { precipMm: tmax === undefined && tmin === undefined ? null : 0, trace: false };
+  if (rrday === -1) {
+    const { high, low } = plausibleHighLow(tmax, tmin);
+    return { precipMm: high === null && low === null ? null : 0, trace: false };
+  }
   const precipMm = plausibleAmount(rrday);
   return { precipMm, trace: precipMm === 0 };
 }
@@ -219,20 +224,21 @@ function isSameRow(a: Row, b: Row): boolean {
 /**
  * The parser of the national day. Refused: every refusal of the reader core, no station at all, a time that is not the
  * day asked for, and fewer stations than the least for that date. A station with no height, or with two different rows,
- * is left out, and still counts as one of the stations.
+ * is left out, and still counts as one of the stations. An entry with no usable number or place does not, and the list is
+ * then marked as damaged.
  */
 export function fmiNationalParser(date: string): (body: unknown) => FmiNationalDay {
   const asked = isoDayNumber(date);
   const unusable = (): Error => new Error(FMI_DAILY_LIST_UNUSABLE_MESSAGE);
   return (body) => {
     if (asked === undefined) throw unusable();
-    const { rows, badTimeRows, badPlaceRows } = parseFmiCoverage(body, LIST_COVERAGE);
+    const { rows, badTimeRows, unlistedRows, badPlaceRows } = parseFmiCoverage(body, LIST_COVERAGE);
     if (badTimeRows > 0 || rows.some((row) => dayOfRow(row) !== asked)) throw unusable();
     const found = byStation(rows);
     const least = date < OLD_STATIONS_BEFORE ? FMI_DAILY_MIN_OLD_STATIONS : FMI_DAILY_MIN_STATIONS;
-    if (found.size + badPlaceRows < least) throw unusable();
+    if (found.size < least) throw unusable();
 
-    const national: FmiNationalDay = { day: asked, stations: [], withTemperature: 0, withAmount: 0 };
+    const national: FmiNationalDay = { day: asked, stations: [], withTemperature: 0, withAmount: 0, ...(unlistedRows + badPlaceRows > 0 && { isDamaged: true }) };
     for (const [stationId, [first, ...others]] of found) {
       const hasTemperature = plausibleHighLow(first.values.tmax, first.values.tmin).high !== null;
       const hasAmount = amountOf(first.values).precipMm !== null;
@@ -249,9 +255,10 @@ export function fmiNationalParser(date: string): (body: unknown) => FmiNationalD
 
 /**
  * Whether a national day can be kept for long. A day of the last three can still lack values, amounts most of all,
- * and a station without one would not be a candidate.
+ * and a station without one would not be a candidate. A damaged list of any day can lack a station.
  */
-export function isWholeFmiNationalDay({ day, withTemperature, withAmount }: FmiNationalDay, nowMs: number): boolean {
+export function isWholeFmiNationalDay({ day, withTemperature, withAmount, isDamaged }: FmiNationalDay, nowMs: number): boolean {
+  if (isDamaged) return false;
   if (day < dayOfInstant(nowMs) - RECENT_LIST_DAYS) return true;
   return withTemperature >= FMI_DAILY_WHOLE_TEMPERATURES && withAmount >= FMI_DAILY_WHOLE_AMOUNTS;
 }

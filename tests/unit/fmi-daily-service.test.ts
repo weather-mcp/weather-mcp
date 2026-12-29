@@ -162,6 +162,19 @@ describe('FmiDailyService', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again after 10 minutes for an old day with a station number that cannot be read', async () => {
+    list = (day) => madeDay(day, 160, 0).replaceAll('point-1001"', 'point-1x01"');
+    const service = new FmiDailyService();
+    await service.getStations('1995-06-01');
+    list = (day) => madeDay(day, 160, 0);
+    vi.setSystemTime(NOW + 10 * MINUTE - 1);
+    const damaged = await service.getStations('1995-06-01');
+    vi.setSystemTime(NOW + 10 * MINUTE + 1);
+    const whole = await service.getStations('1995-06-01');
+    expect(whole.stations.length - damaged.stations.length).toBe(1);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
   it('tests how recent a national day is at the write, not when it was asked for', async () => {
     // Asked for on the third day after it, received on the fourth.
     vi.setSystemTime(new Date('2026-12-29T23:59:59Z'));
