@@ -194,7 +194,8 @@ describe('the times', () => {
     ['a zone of its own', { valid_to: '2026-12-29T15:00:00Z' }, '2026-12-29 15:00 (UTC)'],
     ['none', { valid_to: null }, 'MET Malaysia gives no end'],
     ['a broken one', { valid_to: 'x</b>' }, 'the end MET Malaysia gives cannot be used'],
-    ['one before the issue', { valid_to: '2026-12-29T10:00:00' }, 'the end MET Malaysia gives cannot be used']
+    ['one before the start', { valid_to: '2026-12-29T10:00:00' }, 'the end MET Malaysia gives cannot be used'],
+    ['one at the issue, with no start', { valid_from: null, valid_to: '2026-12-29T16:00:00' }, 'the end MET Malaysia gives cannot be used']
   ])('at the end: %s', async (_name, fields, end) => {
     const rows = [malaysiaRow(fields), noAdvisory()];
     expect(await textAt(rows, NOW)).toContain(`\n**Valid to:** ${end}\n`);
@@ -267,6 +268,17 @@ describe('many warnings', () => {
     expect(part.shown).toHaveLength(total);
     expect(part.contents).toHaveLength(total);
   });
+});
+
+it('a list that is held is judged again at each call', async () => {
+  const service = { getWarnings: async () => held };
+  const held = readList([malaysiaRow(), noAdvisory()]);
+  const at = async (time: string): Promise<string> => {
+    vi.setSystemTime(inMalaysia(time));
+    return (await handleMalaysiaWarnings(KUALA_LUMPUR, service, true, 'summary')).content[0].text;
+  };
+  expect(await at('2026-12-29T20:59:59')).toContain('⚠️ **1 warning in force in Malaysia**');
+  expect(await at('2026-12-29T21:00:00')).toContain(NONE);
 });
 
 it('active_only: false has one more line, that there is no history', async () => {
