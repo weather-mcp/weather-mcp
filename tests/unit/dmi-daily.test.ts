@@ -237,6 +237,21 @@ describe('the parser of the hourly values', () => {
     expect(plus({ value: 30, observed: '2025-06-01T10:10:00Z' })).toEqual([['2025-06-01', 1], ['2025-06-02', 1]]);
   });
 
+  it('does not take a row a part of a second after the hour for the hour', () => {
+    const dates = (observed: string): string[] => {
+      const body = madeHours(R, () => 1);
+      expect(body.features[0]!.properties.observed).toBe('2025-05-31T23:00:00Z');
+      body.features[0]!.properties.observed = observed;
+      return datesOf(dmiHourlyParser(R)(body));
+    };
+    for (const observed of ['2025-05-31T23:00:00.000Z', '2025-05-31T23:00:00.0000000Z', '2025-06-01T01:00:00.000000+02:00']) {
+      expect(dates(observed)).toEqual(['2025-06-01', '2025-06-02']);
+    }
+    for (const observed of ['2025-05-31T23:00:00.000001Z', '2025-05-31T23:00:00.0001Z', '2025-05-31T23:00:00.1Z', '2025-06-01T01:00:00.0000010+02:00']) {
+      expect(dates(observed)).toEqual(['2025-06-02']);
+    }
+  });
+
   it('refuses another station, another element and rows with no hour that is known', () => {
     const body = madeHours(R, () => 1);
     for (const over of [{ stationId: '1' }, { parameterId: 'temp_min_past1h' }]) {

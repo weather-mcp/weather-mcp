@@ -377,6 +377,9 @@ export function dmiDailyParser(request: DmiDailyRequest): (body: unknown) => Dmi
   };
 }
 
+/** A fraction of a second that is not 0. An instant in milliseconds loses the digits after the third. */
+const PART_OF_SECOND = /\.\d*[1-9]/;
+
 /** The value of one hour. An amount with a third decimal is none: the sum is made of whole hundredths. */
 function hourValue(element: DmiElement, value: unknown): DmiDayValue | null {
   const read = dayValue(element, value);
@@ -396,7 +399,7 @@ function sumInTenths(amounts: readonly number[]): number {
 /**
  * The parser of the hourly values: what they make of each day, by date, for the days on which every hour has one
  * value. The hours are compared as instants, so two values of one hour are seen however its time is written. A row at
- * another minute is passed over, and a time that cannot be read refuses the answer.
+ * another minute or a part of a second later is passed over, and a time that cannot be read refuses the answer.
  */
 export function dmiHourlyParser(request: DmiDailyRequest): (body: unknown) => DmiDayValues {
   const { stationId, element } = request;
@@ -411,7 +414,7 @@ export function dmiHourlyParser(request: DmiDailyRequest): (body: unknown) => Dm
     for (const { observed, value } of rows) {
       const endMs = dmiInstantMs(observed);
       if (endMs === undefined) throw new Error(DMI_HOURLY_UNUSABLE_MESSAGE);
-      if (!dayOfHour.has(endMs)) continue;
+      if (!dayOfHour.has(endMs) || PART_OF_SECOND.test(String(observed))) continue;
       const read = hourValue(element, value);
       const held = hours.get(endMs);
       const isSame = held === undefined || (held?.value === read?.value && held?.trace === read?.trace);
