@@ -13629,9 +13629,9 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** caching an answer that the text calls "today".
 
-**Rule:** end it at the first local midnight at the place after the request was sent (`localMidnightsBetween`, `src/utils/pastDays.ts`). The words are chosen when it is read, the value when it was asked for.
+**Rule:** end it at the first local midnight after the request was sent (`localMidnightsBetween`, `src/utils/pastDays.ts`). Three parts belong to it. (1) The midnight is that of the time zone that the report prints; the zone of the coordinates is only for a report with no readable one. (2) An answer that crossed the midnight on its way, an empty one too, is used once and never written, because it could replace the answer of the new day. (3) The handler tests the day again by the clock after its last wait, because another section can hold the answer over midnight. The words are chosen when it is read, the value when it was asked for.
 
-**Why:** yesterday's pollen stood as "for today" for up to six hours. The other forecasts already lost ended days at read; this one was left out.
+**Why:** yesterday's pollen stood as "for today" for up to six hours. The other forecasts already lost ended days at read; this one was left out. The first cure tested the day only when it read the cache, in the zone of the coordinates: near a border that was an hour late, a late empty answer hid the new day's pollen for six hours, and a slow section still printed the old day.
 
 **Verify:** `tests/unit/google-pollen-midnight.test.ts`.
 
