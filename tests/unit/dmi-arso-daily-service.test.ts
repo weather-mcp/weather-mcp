@@ -124,6 +124,7 @@ describe('requests, keys and ages', () => {
   type ListCase = [string, () => { getStations(from: string, to: string): Promise<unknown[]> }, () => unknown, () => unknown];
   const DAMAGES: Array<[string, Record<string, unknown>]> = [
     ['no elements', { parameterId: null }],
+    ['an element that is no text', { parameterId: [null, 'max_temp_w_date'] }],
     ['a period that ends before it starts', { validTo: '1990-01-01T00:00:00Z' }],
     ['no number', { stationId: null }]
   ];

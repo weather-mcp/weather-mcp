@@ -230,6 +230,8 @@ export interface DmiDailyStationList {
   isWhole: boolean;
 }
 
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
 /** One entry of the list. Undefined for one that is left out on purpose: the Faroe Islands, manual gauges, or not in the range. */
 function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): StationEntry | DamagedEntry | undefined {
   if (!isDmiFields(feature) || !isDmiFields(feature.properties)) return { damagedId: undefined };
@@ -250,7 +252,7 @@ function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): St
   const elevationM = hasNoHeight ? NaN : valueInRange(stationHeight, MEASURED_ELEVATION_RANGE_M);
   if (
     stationId === undefined || fromMs === undefined || toMs === undefined || title === undefined || place === undefined ||
-    elevationM === undefined || typeof type !== 'string' || !Array.isArray(parameterId) || (country !== 'DNK' && country !== 'GRL')
+    elevationM === undefined || typeof type !== 'string' || !isTextList(parameterId) || (country !== 'DNK' && country !== 'GRL')
   ) {
     return { damagedId: stationId };
   }

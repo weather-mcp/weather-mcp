@@ -340,7 +340,7 @@ describe('the station list', () => {
     const intact = [true, 'Bygholm Landbrugsskole, moved'];
     expect([read({}), read({}, true)]).toEqual([intact, intact]);
     for (const over of [
-      { parameterId: null }, { parameterId: 'acc_precip' }, { validFrom: 'soon' }, { validTo: 'x' }, { validTo: undefined }, { name: '' },
+      { parameterId: null }, { parameterId: 'acc_precip' }, { parameterId: [null, 'max_temp_w_date'] }, { parameterId: ['acc_precip', {}] }, { validFrom: 'soon' }, { validTo: 'x' }, { validTo: undefined }, { name: '' },
       { type: null }, { country: null }, { stationHeight: '25' }, { stationHeight: undefined },
       // A period that ends before it starts, or at once: in the range, before it and at its own start.
       { validTo: '2024-11-30T00:00:00Z' }, { validTo: '2024-12-04T00:00:00Z' }, { validTo: '2024-12-05T00:00:00Z' },
@@ -350,6 +350,9 @@ describe('the station list', () => {
       expect([read(over), read(over, true)]).toEqual([[false, 'absent'], [false, 'absent']]);
     }
     for (const isReversed of [false, true]) expect(read({}, isReversed, { type: 'Point' })).toEqual([false, 'absent']);
+    // The recording has a station with no type (30214). That is no damage.
+    expect(dmiStationList().features.find(({ properties }) => properties.stationId === '30214')!.properties.type).toBe('');
+    expect(read({ type: '' })).toEqual(intact);
     // A height that DMI does not know is no damage, but it is no older place either.
     for (const stationHeight of [null, 999]) {
       expect([read({ stationHeight }), read({ stationHeight }, true)]).toEqual([[true, 'absent'], [true, 'absent']]);
