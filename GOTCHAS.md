@@ -13568,6 +13568,18 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G427 — A folder listing and the file that it names can describe different moments
+
+**Trigger:** a publisher moves a file between folders, and a listing decides which address is asked.
+
+**Rule:** the listing is a hint. While the file can move, ask the other folder once when the first one has no file, inside the limit on files. Test with a listing that is older than the move, and with one that could not be read.
+
+**Why:** a listing is kept for 10 minutes. A move after it sends the only request to the old address, and a section that was there is gone.
+
+**Evidence:** 2026-12-30, small-faults-1231 (diff review B3), CHMI's month files on 4 January (`otherChmiMonthFolder`, `src/utils/chmiDaily.ts`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

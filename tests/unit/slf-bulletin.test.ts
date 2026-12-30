@@ -101,7 +101,7 @@ describe('the region of a point', () => {
     ['has a lower level and one that is not known', row => { row.properties.dangerRatings = [{ mainValue: 'low' }, { mainValue: 'extreme' }]; }, true],
     ['has a lower level alone', row => { row.properties.dangerRatings = [{ mainValue: 'low' }]; }, false],
     ['has neither a level nor a validity', row => { delete row.properties.validTime; }, false]
-  ])('on a shared edge, when the neighbour %s, says whether the danger may be higher', (_name, change, mayBeHigher) => {
+  ])('on a shared edge, when the neighbour %s, says whether the danger may be higher', (_name, change, isDoubtful) => {
     const body = recordedSlf();
     const { properties } = rowOf(body, TOGGENBURG_ID);
     const plateau = rowOf(body, PLATEAU_ID);
@@ -109,9 +109,10 @@ describe('the region of a point', () => {
     properties.dangerRatings = [{ mainValue: 'moderate' }];
     change(plateau);
     for (let turn = 0; turn < 2; turn++) {
-      expect(at(body, SHARED_EDGE)).toMatchObject({ state: 'rated', region: 'Toggenburg', levels: [{ level: 2 }], mayBeHigher });
+      expect(at(body, SHARED_EDGE)).toMatchObject({ state: 'rated', region: 'Toggenburg', levels: [{ level: 2 }], mayBeHigher: false });
+      expect((at(body, SHARED_EDGE) as SlfRated).isBesideDoubt).toBe(isDoubtful ? true : undefined);
       // A place inside the region has no neighbour
-      expect(at(body, DAVOS)).toMatchObject({ state: 'rated', mayBeHigher: false });
+      expect(rated(body).isBesideDoubt).toBeUndefined();
       body.features.reverse();
     }
   });

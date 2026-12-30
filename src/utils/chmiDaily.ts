@@ -474,6 +474,12 @@ export function chmiMonthFolder(stationId: string, month: string, nowMs: number,
   return month === lastMonth(nowMs) && page?.has(`${stationId}-${month}`) ? '' : month.slice(4);
 }
 
+/** The other folder that last month's file can be in while CHMI may move it. Undefined for every other month and time. */
+export function otherChmiMonthFolder(month: string, nowMs: number, folder: string): string | undefined {
+  if (month !== lastMonth(nowMs) || !needsChmiMonthPage([month], nowMs)) return undefined;
+  return folder === '' ? month.slice(4) : '';
+}
+
 /** Whether the files of a month are rewritten every day: the running month and the one before. */
 export function isChmiMonthOpen(month: string, nowMs: number): boolean {
   return month >= lastMonth(nowMs);

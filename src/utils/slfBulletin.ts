@@ -102,8 +102,10 @@ export interface SlfRated extends SlfPublished {
   words: readonly SlfWord[];
   publishedMs?: number;
   problems: Shortened<SlfProblemText>;
-  /** Another level for the region, or for its neighbour at an edge, could not be read, or was cut. */
+  /** Another level for the region could not be read, or was cut. */
   mayBeHigher: boolean;
+  /** The point is on an edge, and a level of the region on the other side could not be read. */
+  isBesideDoubt?: true;
 }
 
 export interface SlfWordOnly extends SlfPublished {
@@ -330,8 +332,9 @@ export function bulletinAt(list: SlfBulletinList, latitude: number, longitude: n
   if (rated.length > 0) {
     const highest = rated.reduce((best, one) => (one.levels[0].level > best.levels[0].level ? one : best));
     // On an edge the neighbour counts too: a level of it that could not be read may be the higher one.
-    const mayBeHigher = matches.some(reading => reading.state === 'unreadable' || (reading.state === 'rated' && reading.mayBeHigher));
-    return mayBeHigher ? { ...highest, mayBeHigher } : highest;
+    const isBesideDoubt = matches.some(reading =>
+      reading !== highest && (reading.state === 'unreadable' || (reading.state === 'rated' && reading.mayBeHigher)));
+    return isBesideDoubt ? { ...highest, isBesideDoubt } : highest;
   }
   // The region that holds the point, or its neighbour on an edge, can be one that was cut off or has no usable outline.
   if (list.trimmed || list.entries.some(({ rings }) => rings === undefined) || matches.some(({ state }) => state === 'unreadable')) {

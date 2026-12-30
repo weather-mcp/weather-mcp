@@ -12,7 +12,7 @@ import { SectionWaitExpiredError } from '../../src/utils/boundedSection.js';
 import { bulletinAt, readBulletin, type SlfAnswer } from '../../src/utils/slfBulletin.js';
 import { walkMarkdown } from '../helpers/markdownFences.js';
 import {
-  CHAMONIX, DAVOS, DAVOS_ID, MOMENTS, URSEREN_ID, ZURICH, recordedSlf, rowOf, type SlfBody
+  CHAMONIX, DAVOS, DAVOS_ID, MOMENTS, PLATEAU_ID, SHARED_EDGE, URSEREN_ID, ZURICH, recordedSlf, rowOf, type SlfBody
 } from '../helpers/slfFixture.js';
 
 const LINK = 'https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/';
@@ -97,8 +97,24 @@ describe('a region with a level', () => {
   it('says that it may be higher, at every detail', () => {
     for (const detail of DETAILS) {
       expect(davos({ dangerRatings: [{ mainValue: 'moderate' }, { mainValue: 'extreme' }] }, detail).section).toContain(
-        '**Danger level: 2 Moderate**, time of day not given here\n*Another level for this place could not be read, so the danger may be higher.*\n'
+        '**Danger level: 2 Moderate**, time of day not given here\n*Another level for this region could not be read, so the danger may be higher.*\n'
       );
+    }
+  });
+
+  it('says it of the region beside a point on an edge, in both places and at every detail', () => {
+    const NOTE = '*Your point is on the edge of another warning region, and a level of that region could not be read, so the danger may be higher.*\n';
+    const damaged = changed({ validTime: 'x' }, PLATEAU_ID);
+    for (const detail of DETAILS) {
+      const { topLine, section } = parts(answer(damaged, SHARED_EDGE), detail);
+      expect(topLine).toContain('Toggenburg:** ');
+      expect(topLine).toContain(' (another level could not be read, so the danger may be higher), valid until ');
+      expect(section).toContain(`${NOTE}**Valid:** `);
+      expect(section).not.toContain('for this region could not be read');
+      expect(parts(answer(recordedSlf(), SHARED_EDGE), detail).section).not.toContain(NOTE);
+      expect(parts(answer(damaged, DAVOS), detail).section).not.toContain(NOTE);
+      // The doubt of the region itself is not one of a region beside it
+      expect(davos({ dangerRatings: [{ mainValue: 'moderate' }, { mainValue: 'extreme' }] }, detail).section).not.toContain(NOTE);
     }
   });
 

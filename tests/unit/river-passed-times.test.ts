@@ -139,6 +139,15 @@ describe('points beyond the limit of 80 rows', () => {
     );
   });
 
+  it('name the earlier of two with one level, whatever their order in the list', async () => {
+    const at = (hour: number): string => new Date(start + hour * 3_600_000).toISOString();
+    const listed = Array.from({ length: 80 }, (_, i): Point => [at(i), 5, 2]);
+    for (const cut of [[[at(82), 26, 2], [at(85), 27, 2]], [[at(85), 27, 2], [at(82), 26, 2]]] as Point[][]) {
+      const lines = (await rows('ft', [...listed, ...cut]))!.split('\n');
+      expect(lines[80]).toBe('*…2 more forecast points. The highest level among them is first forecast for Dec 30, 2026, 11:00 AM: 26.00 ft 🔴🔴 MAJOR.*');
+    }
+  });
+
   it('name the level of a single one', async () => {
     expect(await last({ 80: 15.4 }, 81)).toBe('*…1 more forecast points. It is forecast for Dec 30, 2026, 9:00 AM: 15.40 ft 🟠 MINOR.*');
   });

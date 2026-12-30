@@ -118,7 +118,10 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
   output += levels.map(level => `**Danger level: ${levelText(level)}**, ${PERIOD_TEXT[level.period]}\n`).join('');
   output += words.map(({ word, period }) => `**SLF's entry also says "${word}"**, ${PERIOD_TEXT[period]}\n`).join('');
   if (mayBeHigher) {
-    output += '*Another level for this place could not be read, so the danger may be higher.*\n';
+    output += '*Another level for this region could not be read, so the danger may be higher.*\n';
+  }
+  if (answer.isBesideDoubt) {
+    output += '*Your point is on the edge of another warning region, and a level of that region could not be read, so the danger may be higher.*\n';
   }
   output += `**Valid:** ${swissTime(startMs)} to ${swissTime(endMs)} Swiss time\n`;
   output += clockLine([answer], nowMs);
@@ -133,7 +136,7 @@ function ratedSection(answer: SlfRated, detail: string, nowMs: number): string {
 function topLine(answer: SlfRated, nowMs: number): string {
   const levels = answer.levels.map(level => `${levelText(level)} ${PERIOD_TEXT[level.period]}`).join(', ');
   const note = clockLine([answer], nowMs) === '' ? '' : ' (see the note below)';
-  const higher = answer.mayBeHigher ? ' (another level could not be read, so the danger may be higher)' : '';
+  const higher = answer.mayBeHigher || answer.isBesideDoubt ? ' (another level could not be read, so the danger may be higher)' : '';
   return `**Avalanche danger (SLF), ${answer.region}:** ${levels}${higher}, valid until ${swissTime(answer.endMs)} Swiss time${note}. Details below.\n\n`;
 }
 
