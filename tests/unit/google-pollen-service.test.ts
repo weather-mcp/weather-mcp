@@ -116,7 +116,7 @@ describe('GooglePollenService', () => {
 
       const result = await service.getCurrentPollen(39.0997, -94.5786);
 
-      expect(result).toEqual(SAMPLE_DAILY_INFO.dailyInfo![0]);
+      expect(result?.daily).toEqual(SAMPLE_DAILY_INFO.dailyInfo![0]);
     });
   });
 

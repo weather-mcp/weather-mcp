@@ -27,8 +27,8 @@ import type {
   OpenMeteoAirQualityHourlyData,
   OpenMeteoAirQualityCurrentData
 } from '../types/openmeteo.js';
-import type { GooglePollenService } from '../services/googlePollen.js';
-import { GooglePollenKeyRejectedError } from '../services/googlePollen.js';
+import type { GooglePollenService, PollenDay } from '../services/googlePollen.js';
+import { GooglePollenKeyRejectedError, isPollenDayOver } from '../services/googlePollen.js';
 import type { GooglePollenDailyInfo } from '../types/googlePollen.js';
 import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
@@ -358,7 +358,7 @@ export async function handleGetAirQuality(
   //
   // The Google data is garnish, not contract: the whole fetch sits in one
   // try/catch and the air-quality call never fails because of it.
-  let googlePollen: GooglePollenDailyInfo | undefined;
+  let googlePollen: PollenDay | undefined;
   let googleKeyRejected = false;
 
   if (
@@ -368,7 +368,7 @@ export async function handleGetAirQuality(
     finiteCamsPollen(airQualityData.current).length === 0
   ) {
     try {
-      googlePollen = await googlePollenService.getCurrentPollen(latitude, longitude);
+      googlePollen = await googlePollenService.getCurrentPollen(latitude, longitude, airQualityData.timezone);
       if (!googlePollen) {
         // Expected outside Google's 65+ covered countries — not a fault.
         logger.info('Google Pollen returned no data for this location');
@@ -394,6 +394,10 @@ export async function handleGetAirQuality(
   const useUSAQI = await scalePromise;
   // Read here, after the last wait, so a slow section cannot make it stale.
   const nowMs = Date.now();
+  // The section says "for today", so a day that ended during the waits is left out. No second request.
+  const pollenToday = googlePollen && !isPollenDayOver(googlePollen.askedAt, nowMs, latitude, longitude, airQualityData.timezone)
+    ? googlePollen.daily
+    : undefined;
 
   // Format the air quality data for display
   const output = formatAirQuality(
@@ -403,7 +407,7 @@ export async function handleGetAirQuality(
     forecast,
     useUSAQI,
     nowMs,
-    googlePollen,
+    pollenToday,
     googleKeyRejected,
     aqhiSectionText(aqhiParts, latitude, longitude, nowMs),
     singaporeSection,
