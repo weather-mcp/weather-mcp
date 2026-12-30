@@ -23,7 +23,7 @@ import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
-import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
+import { keptDocuments, NATIONAL_CAP_FEEDS, NationalCapService, withKeptDocuments } from '../../src/services/nationalCap.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
@@ -52,6 +52,12 @@ interface Item {
   sharesFileOf?: number;
   /** Its file is not answered before this settles. */
   heldBy?: Promise<void>;
+  /** Its link names the file of that message. */
+  linksTo?: number;
+  /** The index has it no more. */
+  isGone?: boolean;
+  /** Its document does not answer. */
+  isDown?: boolean;
 }
 
 const DAMAGED = 0;
@@ -59,19 +65,24 @@ const DAMAGED = 0;
 function serve(items: Item[]): NationalCapService {
   mockGet.mockImplementation(async (url, config) => {
     if (url === NATIONAL_CAP_FEEDS.in.indexUrl) {
-      const entries = items.map((_, index) => `<item><guid isPermaLink="false">a${index}</guid><link>${BASE}doc-${index}</link></item>`);
+      const entries = items.map(({ isGone }, index) => isGone ? '' :
+        `<item><guid isPermaLink="false">a${index}</guid><link>${BASE}doc-${index}</link>` +
+        '<pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate></item>');
       return { status: 200, data: `<rss version="2.0"><channel><title>Test</title>${entries.join('')}</channel></rss>` };
     }
     const index = Number(url.slice(url.lastIndexOf('-') + 1));
-    const { severity, body, isLarge, copyOf = index, sharesFileOf, heldBy } = items[index];
+    const { severity, body, isLarge, copyOf = index, sharesFileOf, linksTo = sharesFileOf ?? index, heldBy } = items[index];
     if (url.includes('/doc-')) {
+      if (items[index].isDown) {
+        throw new Error('no answer');
+      }
       return {
         status: 200,
         data:
           `<alert><identifier>LP-${sharesFileOf ?? copyOf}</identifier><sender>Test-SDMA</sender><sent>2026-12-30T00:00:00+00:00</sent>` +
           '<status>Actual</status><msgType>Alert</msgType><info><language>en</language><event>Flood Warning</event>' +
           `<severity>${severity}</severity><expires>2099-01-01T00:00:00+00:00</expires><headline>Warning ${copyOf}.</headline>` +
-          `<parameter><valueName>Polygon URL</valueName><value>${BASE}polygon-${sharesFileOf ?? index}</value></parameter>` +
+          `<parameter><valueName>Polygon URL</valueName><value>${BASE}polygon-${linksTo}</value></parameter>` +
           '<area><areaDesc>Test District</areaDesc></area></info></alert>'
       };
     }
@@ -154,8 +165,8 @@ it.each([
   expect(printed(text)).not.toContain(DAMAGED);
 });
 
-it.each([['usual', false], ['large', true]])('is so from the cache too, and for a %s file', async (_, isLarge) => {
-  const service = serve(beside({ severity: 'Minor', body: JOINED, isLarge }, { severity: 'Extreme', body: OVER }, 10));
+it.each([['usual', JOINED, false], ['large', FAR + NESTED, true]])('is so from the cache too, and for a %s file', async (_, body, isLarge) => {
+  const service = serve(beside({ severity: 'Minor', body, isLarge }, { severity: 'Extreme', body: OVER }, 10));
   await service.getWarnings('in');
   const requests = mockGet.mock.calls.length;
   // Only the list is dropped, so the refresh takes the documents and the files from their caches (G7).
@@ -288,4 +299,138 @@ describe.each(['get_alerts', 'get_weather_summary'])('%s, on large drawings else
     expect(text).toContain(COUNTED);
     expect(text).toContain('1 more warning, mostly Minor.');
   });
+});
+
+describe.each(['get_alerts', 'get_weather_summary'])('%s, on the mark of a large file at a later refresh', tool => {
+  const MINUTE = 60_000;
+  const start = Date.now();
+  const at = (minutes: number): void => { vi.spyOn(Date, 'now').mockReturnValue(start + minutes * MINUTE); };
+  const asked = (index: number): number => mockGet.mock.calls.filter(([url]) => url.endsWith(`/polygon-${index}`)).length;
+  const drawings = async (service: NationalCapService): Promise<number> =>
+    new Set((await service.getWarnings('in')).warnings.flatMap(warning => warning.largeOutline ?? [])).size;
+  const match: Item = { severity: 'Extreme', body: OVER };
+  const large = (severity: string, body: string): Item => ({ severity, body, isLarge: true });
+  /** Beside other shapes only, so the file has no ring that can be used. */
+  const NO_RING = `<area>${OVER}</area>`;
+
+  it('stays when the limit of 24 drawings takes the drawing away, for each message of the file', async () => {
+    const damaged = large('Minor', FAR + NESTED);
+    const items = [...beside(damaged, large('Severe', FAR), 23), { ...damaged, sharesFileOf: DAMAGED }];
+    at(0);
+    const service = serve(items);
+    expect(printed(await answer(tool, 'standard', service))).toEqual([...upTo(10), 24]);
+    items.push(large('Extreme', FAR));
+    for (const minutes of [6, 12]) {
+      at(minutes);
+      // The new one takes one of the ten places. The two marked ones take none.
+      expect(printed(await answer(tool, 'standard', service))).toEqual([...upTo(9), 24, 25]);
+      expect(await drawings(service)).toBe(24);
+    }
+    // At the limit it is asked for at the usual size again, as in v1.144.0, and not at the larger one.
+    expect(asked(DAMAGED)).toBe(3);
+  });
+
+  it('stays while a file with no usable ring is asked for again, and the repaired file matches', async () => {
+    const items = beside(large('Minor', NO_RING), match, 10);
+    at(0);
+    const service = serve(items);
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10));
+    expect(asked(DAMAGED)).toBe(2);
+
+    at(6);
+    items[DAMAGED].heldBy = Promise.reject(new Error('no answer'));
+    items[DAMAGED].heldBy.catch(() => undefined);
+    const failed = await answer(tool, 'standard', service);
+    expect(printed(failed)).toEqual(upTo(10));
+    expect(failed).toContain('**Country-level warnings**');
+    expect(asked(DAMAGED)).toBe(4);
+
+    at(12);
+    items[DAMAGED].heldBy = undefined;
+    items[DAMAGED].body = OVER;
+    const repaired = await answer(tool, 'standard', service);
+    expect(repaired).toContain('11 active warnings matched to your location');
+    expect(asked(DAMAGED)).toBe(6);
+
+    // A drawing that can be used is not asked for again.
+    at(18);
+    expect(await answer(tool, 'standard', service)).toContain('11 active warnings matched to your location');
+    expect(asked(DAMAGED)).toBe(6);
+  });
+
+  it('stays when the file is repaired, so the new drawing never costs the headline', async () => {
+    const items = beside(large('Minor', NO_RING), match, 10);
+    items.push({ ...items[DAMAGED], sharesFileOf: DAMAGED });
+    at(0);
+    const service = serve(items);
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(11));
+    items[DAMAGED].body = FAR;
+    for (const minutes of [6, 12]) {
+      at(minutes);
+      const text = await answer(tool, 'standard', service);
+      expect(printed(text)).toEqual(upTo(11));
+      expect(text).toContain('*2 alerts have a very large area drawing that does not cover your point.');
+    }
+  });
+
+  it.each([['usual', false], ['large', true]])('stays past a day, when the %s file does not answer then', async (_, isLarge) => {
+    const items = beside({ severity: 'Minor', body: FAR + NESTED, isLarge }, match, 10);
+    const service = serve(items);
+    for (const minutes of [0, 23 * 60]) {
+      at(minutes);
+      expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10));
+    }
+    at(24 * 60 + 5);
+    items[DAMAGED].heldBy = Promise.reject(new Error('no answer'));
+    items[DAMAGED].heldBy.catch(() => undefined);
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10));
+  });
+
+  it('is of one link, and goes with the other caches', async () => {
+    const items = beside(large('Minor', FAR + NESTED), match, 10);
+    const service = serve(items);
+    for (const minutes of [0, 23 * 60]) {
+      at(minutes);
+      expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10));
+    }
+    at(24 * 60 + 5);
+    items.push({ ...large('Minor', FAR), isGone: true });
+    items[DAMAGED].linksTo = 11;
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10).slice(1));
+
+    service.clearCache();
+    items[DAMAGED].linksTo = DAMAGED;
+    items[DAMAGED].body = FAR;
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10).slice(1));
+  });
+
+  it.each([['the first one leaves', true], ['a new one comes before it in', false]])(
+    'stays when another message of the same file is asked for, because %s the list', async (_, isLeaving) => {
+      const items: Item[] = [large('Minor', NO_RING), { ...large('Minor', NO_RING), sharesFileOf: DAMAGED },
+        ...Array.from({ length: 10 }, () => match)];
+      items[DAMAGED].isGone = !isLeaving;
+      at(0);
+      const service = serve(items);
+      expect(printed(await answer(tool, 'standard', service))).toEqual(isLeaving ? upTo(11) : upTo(11).slice(1));
+      items[DAMAGED].isGone = isLeaving;
+      // The file does not answer now.
+      items[DAMAGED].heldBy = items[1].heldBy = Promise.reject(new Error('no answer'));
+      items[DAMAGED].heldBy.catch(() => undefined);
+      at(6);
+      expect(printed(await answer(tool, 'standard', service))).toEqual(isLeaving ? upTo(11).slice(1) : upTo(11));
+    }
+  );
+});
+
+it('stays on a document that the summary keeps from its first try', async () => {
+  const items: Item[] = [{ severity: 'Minor', body: `<area>${OVER}</area>`, isLarge: true }, { severity: 'Extreme', body: OVER }];
+  const documents = keptDocuments();
+  const service = serve(items);
+  withKeptDocuments(await service.getWarnings('in'), documents);
+  service.clearCache();
+  items[DAMAGED].isDown = true;
+  const second = withKeptDocuments(await service.getWarnings('in'), documents);
+  expect(second.warnings.map(({ headline }) => headline)).toEqual(['Warning 1.']);
+  const { read } = second.withKept?.() ?? {};
+  expect(read?.warnings.map(({ headline, isReread }) => [headline, isReread])).toEqual([['Warning 0.', true], ['Warning 1.', undefined]]);
 });

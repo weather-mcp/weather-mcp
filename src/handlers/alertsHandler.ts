@@ -3191,7 +3191,7 @@ async function handleNationalCapAlerts(
       // The same holds for one whose damaged linked file was read again (`isReread`), in both blocks: that can move it
       // here from the near block, or from the matched one.
       const isExtra = (warning: NationalCapWarning): boolean =>
-        matchedByLargeDrawing.has(warning) || warning.isReread === true || warning.largeOutline?.isReread === true;
+        matchedByLargeDrawing.has(warning) || warning.isReread === true;
       const takingPlace = new Set(matched.filter(warning => !isExtra(warning)).slice(0, displayCap));
       const shownMatched = matched.filter(warning => takingPlace.has(warning) || isExtra(warning));
       const countryLevelBudget = displayCap - takingPlace.size;

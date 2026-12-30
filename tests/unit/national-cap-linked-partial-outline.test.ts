@@ -19,7 +19,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
-import { parseLargeOutline, parsePolygonDocument } from '../../src/utils/capParse.js';
+import { parseCapDocument, parseLargeOutline, parsePolygonDocument } from '../../src/utils/capParse.js';
 import { logger } from '../../src/utils/logger.js';
 
 const NOW = new Date('2026-08-23T00:00:00Z');
@@ -234,13 +234,23 @@ it.each([
 describe.each([':alert', 'cap:alert', 'alert'])('a split number under the root <%s>', root => {
   it.each([
     ['nothing', ''], ['a tag in a comment', '<!-- <alert> -->'], ['a tag of its own', '<alert/>']
-  ])('with %s after it: no ✅, and not whole in both readers', async (_, after) => {
+  ])('with %s after it: no ✅, and no ring in both readers', async (_, after) => {
     const linked = `<polygon>1 <![CDATA[0,70 10,71 11,71 10,70]]></polygon>${after}`;
     const text = await newDelhi(linked, root);
     expect(text).not.toContain('✅');
     expect(text).toContain('Test headline');
     const xml = `<${root}>${linked}</${root}>`;
     expect(parsePolygonDocument(xml).failed).toBe(1);
-    expect(parseLargeOutline(xml, 1000).outline?.isComplete).toBe(false);
+    // No ring is left, so this counts as a failed read.
+    expect(parseLargeOutline(xml, 1000)).toEqual({ isTrimmed: false, isReread: true });
   });
+});
+
+it('starts the search for a split before the root only in an area file, and reads a warning document as before', () => {
+  const file = (inside: string): string => `<:alert>${inside}<!-- <alert> --></:alert>`;
+  // As in v1.144.0: another reading of the status would take this warning out of the answer.
+  expect(parseCapDocument(file('<status>Act <![CDATA[ual]]></status><info><headline>Fog</headline></info>'))).toMatchObject({
+    status: 'Actual', info: [{ headline: 'Fog' }]
+  });
+  expect(parsePolygonDocument(file('<polygon>1 <![CDATA[0,70 10,71 11,71 10,70]]></polygon>')).failed).toBe(1);
 });

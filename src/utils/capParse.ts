@@ -1506,11 +1506,23 @@ function statusText(value: unknown): string | undefined {
 /**
  * Whether a value in the document can be in pieces: CDATA or a processing instruction anywhere from the
  * root element on. Most national documents have an `<?xml-stylesheet` line above the root, and it can
- * split nothing. The search starts at the first `<` that can open an element. That is the root, whatever its prefix
- * is, or a text before it in a comment, and never a place after it. With none, the whole text is searched.
+ * split nothing. When no root start tag is found, the whole text is searched, so the check is never skipped.
  */
 function canHoldSplitValues(xml: string): boolean {
-  const from = Math.max(0, xml.search(/<[^?!]/));
+  const root = /<(?:[^\s<>/:]+:)?alert[\s/>]/.exec(xml);
+  return hasSplitMark(xml, root?.index ?? 0);
+}
+
+/**
+ * The same question for a linked area file, where a missed split can hide a warning. The search starts at the first `<`
+ * that can open an element. That is the root, whatever its prefix is, or a text before it in a comment, and never a
+ * place after it. A whole document keeps the search above: another start would change which warnings are shown.
+ */
+function canHoldSplitShapes(xml: string): boolean {
+  return hasSplitMark(xml, Math.max(0, xml.search(/<[^?!]/)));
+}
+
+function hasSplitMark(xml: string, from: number): boolean {
   return xml.indexOf('<![CDATA[', from) !== -1 || xml.indexOf('<?', from) !== -1;
 }
 
@@ -1635,7 +1647,7 @@ function withoutSplitValues(trimmed: RawRecord, kept: RawRecord): RawRecord {
  * The `alert` element of a document, and beside it the reading that keeps every space (`kept`) when a value in
  * it can be in pieces. The second reading costs as much as the first, so most documents have none.
  */
-function alertReadings(xml: string, maxBytes?: number): { alert: RawRecord; kept?: RawRecord } {
+function alertReadings(xml: string, canBeSplit: (xml: string) => boolean, maxBytes?: number): { alert: RawRecord; kept?: RawRecord } {
   const read = (tree: unknown): RawRecord => {
     if (!isPlainObject(tree) || !isPlainObject(tree.alert)) {
       throw new Error('CAP document has an unexpected shape');
@@ -1643,7 +1655,7 @@ function alertReadings(xml: string, maxBytes?: number): { alert: RawRecord; kept
     return tree.alert;
   };
   const alert = read(parseXml(xml, maxBytes));
-  return canHoldSplitValues(xml)
+  return canBeSplit(xml)
     ? { alert, kept: read(parseTree(spaceKeepingParser, withoutLeadingSpace(xml))) }
     : { alert };
 }
@@ -1661,7 +1673,7 @@ function alertReadings(xml: string, maxBytes?: number): { alert: RawRecord; kept
  * `polygonSource: 'inline'`, MeteoAlarm's documents of a country whose outlines are read, and NVE's.
  */
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
-  const { alert: trimmed, kept } = alertReadings(xml, maxBytes);
+  const { alert: trimmed, kept } = alertReadings(xml, canHoldSplitValues, maxBytes);
   const alert = kept ? withoutSplitValues(trimmed, kept) : trimmed;
 
   return {
@@ -1749,7 +1761,7 @@ function parsePolygonTexts(
   xml: string,
   maxBytes?: number
 ): { texts: string[]; hasOtherShape: boolean; isReread: boolean } {
-  const { alert, kept } = alertReadings(xml, maxBytes);
+  const { alert, kept } = alertReadings(xml, canHoldSplitShapes, maxBytes);
   // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
   const textsOf = ({ polygon }: RawRecord): string[] =>
     Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
@@ -1765,10 +1777,13 @@ function parsePolygonTexts(
 /**
  * Read a linked drawing file of at most `maxBytes`. A ring that cannot be read, a ring or point over the
  * limits and any other shape in the file leave the drawing incomplete; the rings that were read still count. No `outline`
- * when no ring can be used, but for a file with `isReread`. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
+ * when no ring can be used. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
  * log of the service. Throws the fixed texts of `parseXml` on a body that is no such file.
  */
-export function parseLargeOutline(xml: string, maxBytes: number): { outline?: LargeOutline; isTrimmed: boolean } {
+export function parseLargeOutline(
+  xml: string,
+  maxBytes: number
+): { outline?: LargeOutline; isTrimmed: boolean; isReread: boolean } {
   const { texts, hasOtherShape, isReread } = parsePolygonTexts(xml, maxBytes);
   const rings: PackedRing[] = [];
   let isComplete = !hasOtherShape;
@@ -1787,9 +1802,7 @@ export function parseLargeOutline(xml: string, maxBytes: number): { outline?: La
       rings.push(packRing(ring));
     }
   }
-  // A file that was read again keeps its mark also with no ring left.
-  const outline = { rings, isComplete, ...(isReread && { isReread }) };
-  return { ...((rings.length > 0 || isReread) && { outline }), isTrimmed };
+  return { ...(rings.length > 0 && { outline: { rings, isComplete } }), isTrimmed, isReread };
 }
 
 /**
