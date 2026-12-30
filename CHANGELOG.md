@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.145.0] - 2026-12-30
+
 ### Added
 
 - **Measured temperature, humidity and wind from a nearby weather station in 48 more countries, with no key.** Below the model values, `get_current_conditions` now shows the latest report of one station of the national weather service, as it already does in 14 places in Europe and Greenland. The new countries are Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
@@ -5736,7 +5738,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...HEAD
+[1.145.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...v1.145.0
 [1.144.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...v1.144.2
 [1.144.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...v1.144.1
 [1.144.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.144.0
