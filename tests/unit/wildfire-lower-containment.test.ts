@@ -23,9 +23,9 @@ const incident = (id: string, contained: unknown, km: number | null = 4.2, type 
   ...(km === null ? {} : { geometry: { x: BASE.longitude, y: north(km) } })
 });
 
-async function render(outlines: unknown[], incidents: unknown[]): Promise<string> {
+async function render(outlines: unknown[], incidents: unknown[], detail = 'standard'): Promise<string> {
   const result = await handleGetWildfireInfo(
-    BASE,
+    { ...BASE, detail },
     { queryFirePerimeters: async () => ({ features: outlines }), queryIncidentLocations: async () => ({ features: incidents }) } as never,
     {} as never, {} as never, undefined, { reverseCountry: async () => 'us' } as never
   );
@@ -83,9 +83,28 @@ describe('a mapped fire with a lower figure in the incident list', () => {
 
     const text = await render([ridge(100), ...done, far], [incident('abc-1', 40)]);
     expect(text).toContain('EXTREME DANGER');
-    expect(text).toContain('Far Creek, 30.2 km away, is not reported as contained either. Its entry is not among those listed above.\n');
+    expect(text).toContain('\nAnother wildfire, Far Creek, 30.2 km away, is not reported as contained either. Its entry is not among those listed above.\n');
     // Not when it is listed, and not when the outline itself says less than 100%.
     expect(await render([ridge(100), far], [incident('abc-1', 40)])).not.toContain('contained either');
     expect(await render([ridge(50), ...done, far], [incident('abc-1', 40)])).not.toContain('contained either');
+  });
+
+  it.each([['standard', 4], ['full', 24]] as const)('names one whose place came from the incident list, with the basis of its distance, at %s', async (detail, count) => {
+    const done = Array.from({ length: count }, (_, i) => outline({ name: `Done ${i}`, km: 5 + i, contained: 100 }));
+    const rescued = outline({ name: 'Rescued', km: null, contained: 100, id: 'res-2' });
+    const near = ridge(100);
+    const rows = [incident('res-2', 40, 32)];
+    expect(await render([near, ...done, rescued], rows, detail)).toContain('The fire that sets this level is Rescued, 32.0 km away.');
+    expect(await render([near, ...done, rescued], [...rows, incident('abc-1', 40)], detail)).toContain(
+      '\nAnother wildfire, Rescued, 32.0 km away, is not reported as contained either. Its entry is not among those listed above. ' +
+      'NIFC published no usable perimeter for it. Its distance is to the reported point of origin, and its edge can be nearer.\n'
+    );
+  });
+
+  it('never starts a line with the name of a displaced fire, and says when its type is not known', async () => {
+    const done = [1, 2, 3, 4].map(i => outline({ name: `Done ${i}`, km: 5 + i, contained: 100 }));
+    const text = await render([ridge(100), ...done, outline({ name: '1. Ridge', km: 32, contained: 10, type: '?' })], [incident('abc-1', 40)]);
+    expect(text).not.toMatch(/^1\. Ridge/m);
+    expect(text).toContain('Another wildfire, 1. Ridge, 32.0 km away, is not reported as contained either. Its entry is not among those listed above. It has no recognized type in these results.\n');
   });
 });

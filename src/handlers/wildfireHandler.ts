@@ -219,8 +219,11 @@ type OutlinedFire = {
   fire: WildfireInfo;
   distance: number | null;
   irwinIds: string[];
-  /** What the outline row itself says. `fire.containment` is the lower of this and the incident list. */
-  outlineContainment: number | null;
+  /**
+   * The figure without the lower one of the incident list: that of the outline row, but for a fire whose place came
+   * from the incident list too. `fire.containment` is never higher.
+   */
+  ownContainment: number | null;
 };
 
 /** Everything the NIFC renderers read, decided before any text is written. */
@@ -491,8 +494,8 @@ interface AssessedFire {
   name: string;
   distance: number | null;
   containment: number | null;
-  /** What the outline row itself says; the same as `containment` for a report. */
-  outlineContainment: number | null;
+  /** As in `OutlinedFire`; the same as `containment` for a report. */
+  ownContainment: number | null;
   /** True for a report with no outline, whose distance is to its point of origin. */
   reported: boolean;
   /** True for an outline of unknown type, assessed as a wildfire. */
@@ -519,7 +522,7 @@ function assessedFires(answer: NIFCAnswer): AssessedFire[] {
         name: f.fire.name,
         distance: f.distance,
         containment: f.fire.containment,
-        outlineContainment: f.outlineContainment,
+        ownContainment: f.ownContainment,
         reported: false,
         untypedOutline: f.fire.type === 'Unknown',
         // The largest published size, not the printed one: NIFC's mapped and reported sizes
@@ -535,7 +538,7 @@ function assessedFires(answer: NIFCAnswer): AssessedFire[] {
         name: f.name,
         distance: f.distance,
         containment: f.containment,
-        outlineContainment: f.containment,
+        ownContainment: f.containment,
         reported: true,
         untypedOutline: false,
         longUnreported: isLongUnreported(f, answer.nowMs),
@@ -662,10 +665,10 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
       blocks.push(`The fire that sets this level has no mapped outline. Its distance is to the reported point of origin, and its edge can be nearer.\n`);
     }
     // A nearer fire whose outline says 100% and whose incident row says less can set the level in place
-    // of this one. It would be named by the line above, so it keeps its name here.
-    const byOutline = located.find(f => !isShownContained(f.outlineContainment) && !f.longUnreported);
-    if (byOutline !== undefined && byOutline !== tierFire && !byOutline.shown) {
-      blocks.push(`${byOutline.name}, ${displayValue(byOutline.distance, 1).toFixed(1)} km away, is not reported as contained either. Its entry is not among those listed above.\n`);
+    // of this one. It would be named by the lines above, so it keeps its name and their notes here.
+    const displaced = located.find(f => !isShownContained(f.ownContainment) && !f.longUnreported);
+    if (displaced !== undefined && displaced !== tierFire && !displaced.shown) {
+      blocks.push(formatDisplacedFireLine(displaced));
     }
   } else if (longUnreported.length > 0) {
     blocks.push(NO_LEVEL_LINE);
@@ -691,6 +694,17 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
   }
 
   return `\n## Safety Assessment\n\n${blocks.join('\n')}\n`;
+}
+
+/** The fire that would set the level without the lower figures of the incident list. The feed's name never starts the line (G203). */
+function formatDisplacedFireLine(fire: LocatedFire): string {
+  let line = `Another wildfire, ${fire.name}, ${displayValue(fire.distance, 1).toFixed(1)} km away, is not reported as contained either. Its entry is not among those listed above.`;
+  if (fire.reported || fire.originFallback) {
+    line += fire.reported ? ' It has no mapped outline.' : ' NIFC published no usable perimeter for it.';
+    line += ' Its distance is to the reported point of origin, and its edge can be nearer.';
+  }
+  if (fire.untypedOutline) line += ' It has no recognized type in these results.';
+  return `${line}\n`;
 }
 
 /** True when a small report may be nearer than the fire that set the level, or nothing set one. */
@@ -947,6 +961,7 @@ async function formatNIFCWildfire(
         .map(facts => facts.containment)
         .filter(value => value !== null);
       const containment = outlineContainment === null ? null : Math.min(outlineContainment, ...listedContainments);
+      let ownContainment = outlineContainment;
       if (perimeterKm !== null) {
         fireDistance = perimeterKm;
         distanceBasis = 'perimeter';
@@ -959,6 +974,7 @@ async function formatNIFCWildfire(
         // section is no all-clear, would go.
         const reported = isShownContained(containment) ? null : reportedPointOfOutline(irwinIds, incidentRows, latitude, longitude, radius);
         origin = reported;
+        if (reported !== null) ownContainment = containment;
         fireDistance = reported === null ? null : reported.distance;
         distanceBasis = reported === null ? 'unlocated' : 'origin';
       }
@@ -1016,7 +1032,7 @@ async function formatNIFCWildfire(
           fire: fireInfo,
           distance: fireDistance,
           irwinIds,
-          outlineContainment
+          ownContainment
         });
       }
     }
