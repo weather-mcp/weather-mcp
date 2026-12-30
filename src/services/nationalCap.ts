@@ -2373,6 +2373,8 @@ export class NationalCapService {
       // are carried here, keeping document and polygon on the same injective
       // (identifier, stamp) pair and the same lifetime.
       const versionByWarning = new Map<NationalCapWarning, EntryVersion>();
+      // The loaded copies of each message that link one area file (`sharedFileKey`).
+      const loadedByFile = new Map<string, NationalCapWarning[]>();
       // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
       const fanOut = fetchConcurrency(feed);
       let pausedCount = 0;
@@ -2413,6 +2415,7 @@ export class NationalCapService {
                 token: this.versionToken(entry),
                 ttl: this.documentTtl(entry, feed)
               });
+              this.applyRereadMark(outcome.warning, versionByWarning.get(outcome.warning), loadedByFile, countryCode, feed);
               progress.documentsLoaded += 1;
               break;
             case 'unusable':
@@ -2470,11 +2473,6 @@ export class NationalCapService {
       );
       progress.siblings = siblings;
       const sharing = (warning: NationalCapWarning): NationalCapWarning[] => [warning, ...(siblings.get(warning) ?? [])];
-      for (const warning of needsPolygon) {
-        if (sharing(warning).some(each => this.hasRereadMark(each, versionByWarning.get(each), countryCode, feed))) {
-          warning.isReread = true;
-        }
-      }
       const keepMark = (warning: NationalCapWarning): void => {
         if (warning.isReread) {
           sharing(warning).forEach(each => this.keepRereadMark(each, versionByWarning.get(each), countryCode, feed));
@@ -2884,6 +2882,27 @@ export class NationalCapService {
     const isOther = (name: string, kept: unknown): boolean => name === key && (kept as FetchedFrom<unknown>).url !== url;
     this.documentCacheFor(countryCode, feed).deleteWhere(isOther);
     this.largeOutlines?.deleteWhere(isOther);
+  }
+
+  /**
+   * Give a kept mark to a warning as soon as its document is there, and to the loaded copies of it that link the same file:
+   * a caller can leave before the other documents are read, and its answer prints the marked ones too.
+   */
+  private applyRereadMark(
+    warning: NationalCapWarning,
+    version: EntryVersion | undefined,
+    loadedByFile: Map<string, NationalCapWarning[]>,
+    countryCode: string,
+    feed: NationalCapFeed
+  ): void {
+    const key = sharedFileKey(warning);
+    const copies = [...((key !== undefined && loadedByFile.get(key)) || []), warning];
+    if (key !== undefined) {
+      loadedByFile.set(key, copies);
+    }
+    if (this.hasRereadMark(warning, version, countryCode, feed) || copies.some(({ isReread }) => isReread)) {
+      copies.forEach(copy => { copy.isReread = true; });
+    }
   }
 
   /** Whether the area file of this version, under the same link, was read again. */
@@ -3575,6 +3594,14 @@ interface PolygonFetchPlan {
   siblings: Map<NationalCapWarning, NationalCapWarning[]>;
 }
 
+/** The name of the area file that the copies of one message share; undefined for a copy with no full identity or no link. */
+function sharedFileKey(warning: NationalCapWarning): string | undefined {
+  const identity = capIdentityKey(warning);
+  return identity === undefined || warning.linkedPolygonUrl === undefined
+    ? undefined
+    : JSON.stringify([identity, warning.linkedPolygonUrl]);
+}
+
 /**
  * The view's linked warnings still without geometry, one fetch per CAP identity and polygon URL: the
  * copy with the shortest document lifetime (`documentTtl`) is the representative, the first in index
@@ -3601,12 +3628,11 @@ function polygonFetchList(
     if (!candidates.has(warning)) {
       continue;
     }
-    const identity = capIdentityKey(warning);
-    if (identity === undefined) {
+    const key = sharedFileKey(warning);
+    if (key === undefined) {
       chosen.add(warning);
       continue;
     }
-    const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
     const copies = copiesByKey.get(key);
     if (copies === undefined) {
       copiesByKey.set(key, [warning]);

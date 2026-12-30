@@ -56,6 +56,8 @@ interface Item {
   linksTo?: number;
   /** The index has it no more. */
   isGone?: boolean;
+  /** Its document is not answered before this settles. */
+  docHeldBy?: Promise<void>;
   /** Its document does not answer. */
   isDown?: boolean;
 }
@@ -73,6 +75,7 @@ function serve(items: Item[]): NationalCapService {
     const index = Number(url.slice(url.lastIndexOf('-') + 1));
     const { severity, body, isLarge, copyOf = index, sharesFileOf, linksTo = sharesFileOf ?? index, heldBy } = items[index];
     if (url.includes('/doc-')) {
+      await items[index].docHeldBy;
       if (items[index].isDown) {
         throw new Error('no answer');
       }
@@ -198,11 +201,11 @@ describe.each(['get_alerts', 'get_weather_summary'])('%s, for a caller that leav
   const match: Item = { severity: 'Extreme', body: OVER };
 
   /** The answer 400 ms before the end of the caller's budget, while the file of `held` is on its way. */
-  async function early(service: NationalCapService): Promise<string> {
+  async function early(service: NationalCapService, detail = 'standard'): Promise<string> {
     let time = 0;
     return runWithToolBudget(55_000, async () => {
       time = 54_600;
-      return answer(tool, 'standard', service);
+      return answer(tool, detail, service);
     }, { now: () => time });
   }
 
@@ -240,6 +243,30 @@ describe.each(['get_alerts', 'get_weather_summary'])('%s, for a caller that leav
     const after = await answer(tool, 'standard', service);
     expect(printed(before)).toEqual(upTo(11));
     expect(printed(after)).toEqual(upTo(11));
+  });
+
+  it.each([
+    ['standard', 10, 'a usual file', false], ['full', 25, 'a usual file', false],
+    ['standard', 10, 'a large file', true], ['full', 25, 'a large file', true]
+  ])('prints, at %s detail with %i matches, the known messages of %s while another document is on its way', async (detail, limit, _, isLarge) => {
+    let release = (): void => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const items: Item[] = beside({ ...damaged, severity: 'Minor', isLarge }, match, limit);
+    const service = serve(items);
+    expect(printed(await answer(tool, detail, service))).toEqual(upTo(limit));
+
+    // Of the two new ones, the first shares the damaged file and the second is slow.
+    items.push({ ...items[DAMAGED], sharesFileOf: DAMAGED }, { severity: 'Minor', body: FAR, docHeldBy: held });
+    (service as unknown as { cache: { clear(): void } }).cache.clear();
+    const requests = mockGet.mock.calls.length;
+    const before = await early(service, detail);
+    expect(mockGet.mock.calls.slice(requests).map(([url]) => url)).toEqual([
+      NATIONAL_CAP_FEEDS.in.indexUrl, `${BASE}doc-${limit + 1}`, `${BASE}doc-${limit + 2}`
+    ]);
+    release();
+    const after = await answer(tool, detail, service);
+    expect(printed(before)).toEqual(upTo(limit + 1));
+    expect(printed(after)).toEqual(upTo(limit + 1));
   });
 
   it('leaves no drawing over the limit of 24 in the list, also for the second message of a file', async () => {
@@ -485,4 +512,18 @@ it('stays on a document that the summary keeps from its first try', async () => 
   expect(second.warnings.map(({ headline }) => headline)).toEqual(['Warning 1.']);
   const { read } = second.withKept?.() ?? {};
   expect(read?.warnings.map(({ headline, isReread }) => [headline, isReread])).toEqual([['Warning 0.', true], ['Warning 1.', undefined]]);
+});
+
+describe.each(['get_alerts', 'get_weather_summary'])('%s, on a shape whose prefix has U+FEFF at its end', tool => {
+  const HIDDEN = `<area>${OVER.replaceAll('polygon', 'a\uFEFF:polygon')}</area>`;
+
+  it.each([['usual', false], ['large', true]])('gives no ✅ and does not call the %s drawing whole', async (_, isLarge) => {
+    for (const detail of ['standard', 'full', 'summary']) {
+      const text = await answer(tool, detail, serve([{ severity: 'Extreme', body: FAR + HIDDEN, isLarge }]));
+      expect(text).not.toContain('✅');
+      expect(text).not.toContain('does not cover your point');
+      expect(text).toContain('Country-level');
+      expect(printed(text)).toEqual(detail === 'summary' ? [] : [DAMAGED]);
+    }
+  });
 });

@@ -208,6 +208,10 @@ describe('a shape with a damaged prefix', () => {
     ['a polygon with two prefixes', `${FAR}<a:b:polygon>${OVER}</a:b:polygon>`],
     ['a circle with two colons', FAR + CIRCLE.replaceAll('circle', 'a::circle')],
     ['a circle with a part after its name', FAR + CIRCLE.replaceAll('circle', 'circle:a')],
+    ['a polygon with U+FEFF in its prefix', `${FAR}<area><a\uFEFF:polygon>${OVER}</a\uFEFF:polygon></area>`],
+    ['a polygon with U+FEFF and a letter after its name', `${FAR}<area><polygon\uFEFFx>${OVER}</polygon\uFEFFx></area>`],
+    ['a polygon with U+FEFF inside its name', `${FAR}<area><poly\uFEFFgon>${OVER}</poly\uFEFFgon></area>`],
+    ['a circle with U+FEFF in its name', `${FAR}<area>${CIRCLE.replaceAll('circle', '\uFEFFcircle')}</area>`],
     ['such a circle inside another element', `${FAR}<area>${CIRCLE.replaceAll('circle', ':circle')}</area>`]
   ])('%s: no ✅, and not whole in both readers', async (_, linked) => {
     const text = await newDelhi(linked);
@@ -216,6 +220,33 @@ describe('a shape with a damaged prefix', () => {
     const xml = `<alert>${linked}</alert>`;
     expect(parsePolygonDocument(xml)).toMatchObject({ rings: [expect.anything()], failed: 1 });
     expect(parseLargeOutline(xml, 1000).outline?.isComplete).toBe(false);
+  });
+
+  // Each character that the installed parser lets through there. It cuts a name at some that its validator takes as a part.
+  it.each([
+    ['at the end of a prefix', 'a', ':polygon'], ['at the start of a name', '', 'polygon'], ['at the end of a name', 'polygon', '']
+  ])('counts a shape with any character up to U+FFFF %s', (_, before, after) => {
+    const missed: string[] = [];
+    let accepted = 0;
+    for (let code = 0x80; code <= 0xffff; code++) {
+      const name = before + String.fromCharCode(code) + after;
+      let failed: number;
+      try {
+        ({ failed } = parsePolygonDocument(`<alert>${FAR}<b><${name}>${OVER}</${name}></b></alert>`));
+      } catch {
+        continue;
+      }
+      accepted += 1;
+      if (failed === 0) {
+        missed.push(code.toString(16));
+      }
+    }
+    expect(accepted).toBeGreaterThan(50_000);
+    expect(missed).toEqual([]);
+  });
+
+  it('counts no shape in a longer name', () => {
+    expect(parsePolygonDocument(`<alert>${FAR}<polygons>1</polygons><a:circleCount>2</a:circleCount></alert>`).failed).toBe(0);
   });
 
   it('a polygon with an empty prefix alone is whole', () => {

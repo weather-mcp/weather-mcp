@@ -1742,11 +1742,25 @@ export function parsePolygonDocument(
   return { ...outline, failed, ...(isReread && { isReread }) };
 }
 
+/** The name of each start tag. As in the validator of the parser, only the four white space characters of XML end it. */
+const START_TAG_NAME = /<([^ \t\r\n<>/!?][^ \t\r\n<>/]*)/g;
+
 /**
- * The start tag of a shape, in any letter case. The parser takes a name off at its first colon, whatever stands before
- * it: `<:polygon>` is a polygon, and `<a:b:circle>` is `b:circle`. So a part between any two colons counts.
+ * How many start tags name a shape, in any letter case. The parser takes a name off at its first colon, whatever stands
+ * before it: `<:polygon>` is a polygon, and `<a:b:circle>` is `b:circle`. So a part between any two colons counts. The
+ * validator lets characters through at which the parser then cuts the name (U+FEFF), or that no reader sees, so a name
+ * is compared cut there and uncut, and with its ASCII characters only.
  */
-const SHAPE_TAG = /<(?:[^\s<>/]*:)?(?:polygon|circle)[\s/>:]/gi;
+function countShapeTags(xml: string): number {
+  let count = 0;
+  for (const [, name] of xml.matchAll(START_TAG_NAME)) {
+    const parts = [...name.split(':'), ...name.split(/[\s:]/)];
+    if (parts.some(part => /^(?:polygon|circle)$/i.test(part.replace(/[^!-~]/g, '')))) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 /**
  * The text of each `<polygon>` directly under the `<alert>` of a linked file, `''` for one with no plain text. One
@@ -1769,7 +1783,7 @@ function parsePolygonTexts(
   const texts = kept ? textsOf(writtenArea(alert, kept)) : joined;
   const hasCircle = alert.circle !== undefined;
   // Counted against the polygons of the file, before `writtenArea` adds an empty one.
-  const hasOtherShape = hasCircle || (xml.match(SHAPE_TAG)?.length ?? 0) > joined.length;
+  const hasOtherShape = hasCircle || countShapeTags(xml) > joined.length;
   const isReread = texts.some((text, index) => text !== joined[index]) || (hasOtherShape && !hasCircle);
   return { texts, hasOtherShape, isReread };
 }
