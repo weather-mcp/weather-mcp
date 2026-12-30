@@ -13625,6 +13625,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4]. Not lintable.
 
+## G442 — A stored answer for one day ends at local midnight, whatever its lifetime
+
+**Trigger:** caching an answer that the text calls "today".
+
+**Rule:** end it at the first local midnight at the place after the request was sent (`localMidnightsBetween`, `src/utils/pastDays.ts`). The words are chosen when it is read, the value when it was asked for.
+
+**Why:** yesterday's pollen stood as "for today" for up to six hours. The other forecasts already lost ended days at read; this one was left out.
+
+**Verify:** `tests/unit/google-pollen-midnight.test.ts`.
+
+**Evidence:** 2026-12-30, foundations-review-1231. Open: whether the `date` in Google's answer is the local day of the place was not measured.
+
+**Status:** active. Related: [G441].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
