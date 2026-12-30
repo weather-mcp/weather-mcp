@@ -1,0 +1,175 @@
+{
+"type": "FeatureCollection",
+"features": [
+{
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"id": "1274c1a2-46b0-4e71-b880-82c50cb9f44e",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 247,
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAAAIgAH6gweBAAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8QAu/0AmY3lDBwGB9H5//77l/+E0BPIAZDnrt/f/AMh9AAMn////40gSEvNlAAAP/yP+T/////////////////////H/1Kf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7L4Br7+3/AffE//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw=="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "PmflFW2pCAeJM/1omE9XH+RDGZ0PenhpLjI0p3UVdcHIDhRHGxp1mneoV6JejQENT+qWa9POVYfgGBlkT23ybA=="
+},
+"pubtime": "2026-12-30T04:20:03Z",
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"id": "ea330d60-d86d-4e8f-bf3d-3a183758df63",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:20:03Z",
+"integrity": {
+"method": "sha512",
+"value": "PmflFW2pCAeJM/1omE9XH+RDGZ0PenhpLjI0p3UVdcHIDhRHGxp1mneoV6JejQENT+qWa9POVYfgGBlkT23ybA=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAAAIgAH6gweBAAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8QAu/0AmY3lDBwGB9H5//77l/+E0BPIAZDnrt/f/AMh9AAMn////40gSEvNlAAAP/yP+T/////////////////////H/1Kf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7L4Br7+3/AffE//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw==",
+"size": 247
+},
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"id": "a469e3ac-3bc9-490b-b9a8-e334daf6e08a",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 247,
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAEAIgAH6gweAwAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8MAu/0AmY3lDBwGB9H6f/76L/+E0BPMAZDn1t6f/AMh9AAMn////40cRSxNlAAAP/yP+T/////////////////////H/VKf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7OYBX7+3/AfdM//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw=="
+},
+"datetime": "2026-12-30T03:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "3Ocjasvv7XYuq3NBTEUgR123kCUXSzhZUSHWnEOEdb9bwadGcAGBZkNAjwm9EkHwgnUO23SGxGI1Pmd8CbTDoA=="
+},
+"pubtime": "2026-12-30T03:31:10Z",
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"id": "f96a78be-bf03-4b42-809e-6deb0e4e5797",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:20:03Z",
+"integrity": {
+"method": "sha512",
+"value": "PmflFW2pCAeJM/1omE9XH+RDGZ0PenhpLjI0p3UVdcHIDhRHGxp1mneoV6JejQENT+qWa9POVYfgGBlkT23ybA=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAAAIgAH6gweBAAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8QAu/0AmY3lDBwGB9H5//77l/+E0BPIAZDnrt/f/AMh9AAMn////40gSEvNlAAAP/yP+T/////////////////////H/1Kf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7L4Br7+3/AffE//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw==",
+"size": 247
+},
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "25e8aadf-781c-4f3d-8b83-e99b65b23f19",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:31:10Z",
+"integrity": {
+"method": "sha512",
+"value": "3Ocjasvv7XYuq3NBTEUgR123kCUXSzhZUSHWnEOEdb9bwadGcAGBZkNAjwm9EkHwgnUO23SGxGI1Pmd8CbTDoA=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAEAIgAH6gweAwAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8MAu/0AmY3lDBwGB9H6f/76L/+E0BPMAZDn1t6f/AMh9AAMn////40cRSxNlAAAP/yP+T/////////////////////H/VKf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7OYBX7+3/AfdM//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw==",
+"size": 247
+},
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "b3355103-6a46-422f-af62-e7f0a77667bb",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+21.26666,
+-28.4,
+840
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:31:10Z",
+"integrity": {
+"method": "sha512",
+"value": "3Ocjasvv7XYuq3NBTEUgR123kCUXSzhZUSHWnEOEdb9bwadGcAGBZkNAjwm9EkHwgnUO23SGxGI1Pmd8CbTDoA=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgAA9wQAABYAABgAAAAAAAEAIgAH6gweAwAAAAALAAABgMGWx1AAAMoABOIAAANjg0MjQAAAAAAAAAAAAAAIjUKqgkpyOqJ6cQKSmggAAAAAAAAAAv1Y8MAu/0AmY3lDBwGB9H6f/76L/+E0BPMAZDn1t6f/AMh9AAMn////40cRSxNlAAAP/yP+T/////////////////////H/VKf//+/R/8AZP////////AMh+iAB6Z36IAHN9A+jBP7OYBX7+3/AfdM//////v0f/7///////////////////9+j//////////////////////+ANzc3Nw==",
+"size": 247
+},
+"wigos_station_identifier": "0-20000-0-68424",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/za-weathersa/data/core/weather/surface-based-observations/synop"
+}
+}
+],
+"numberMatched": 6,
+"numberReturned": 6
+}

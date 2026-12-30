@@ -1,0 +1,679 @@
+{
+"type": "FeatureCollection",
+"features": [
+{
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"id": "1caf4c5d-6948-4857-ade1-e90cac706361",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjxAEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "/hDGKATY4RJQhoBIJzlU0CNgVO4SA7/WxvLh/C+3LplMQM+PTs+P60w2dUtEjxf1CCPhOHnZhh1fRpcVHFgWMA=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24037030",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"id": "ccf1a087-f188-4808-8067-b4197b15c849",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"global-cache": "data-metoffice-noaa-global-cache",
+"integrity": {
+"method": "sha512",
+"value": "eSOKCJnipQQBkf9f0wi7jZM/M94DSgEfSDCat5F1a07j4JvdetPW1vsdR6Kct5fod6UfH6smfvpfZuhvmY0mOw=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24015220",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"id": "de311556-891c-4f5d-a583-c506bf6e4c07",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjxAEjm0JRXQweZD//4////////////////////9zg/////////+AZH/7d/tyXZ////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFQ8A3////////////////4Bkf/viN8C3f4BkPiN3///AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "TfZbtfJUWb9WB8CNFHLep63IdlMgrDUyjkjfw4NFzClJtvGLWOX8+SqczA6m9RFF44XpPlgRwwCRipHjndlWIQ=="
+},
+"pubtime": "2026-12-30T04:50:09Z",
+"wigos_station_identifier": "0-170-0-2401500086",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"id": "2335af6e-c4c6-46fd-a3d9-774d1106fb82",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEj4UxRPVEZIz//4////////////////////964/////////+AZH/7i6t+PM////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFTUAb////////////////4Bkf/viOM64uoBkPiOLr//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "ftEGSGSfW7IPtvojNlslUNHKVtmrieXS9JTDKvAa9bLaEr9FGBlCNEVxJclcApYwPOBYLO2t+5EV9+6WPgyOSg=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24015300",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"id": "5a44784f-4658-4bfd-b2c5-877099e676f9",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:50:08Z",
+"integrity": {
+"method": "sha512",
+"value": "eSOKCJnipQQBkf9f0wi7jZM/M94DSgEfSDCat5F1a07j4JvdetPW1vsdR6Kct5fod6UfH6smfvpfZuhvmY0mOw=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015220",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "2d89ec53-54c6-4e87-bbee-17f8d4f8d457",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:50:08Z",
+"integrity": {
+"method": "sha512",
+"value": "ftEGSGSfW7IPtvojNlslUNHKVtmrieXS9JTDKvAa9bLaEr9FGBlCNEVxJclcApYwPOBYLO2t+5EV9+6WPgyOSg=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEj4UxRPVEZIz//4////////////////////964/////////+AZH/7i6t+PM////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFTUAb////////////////4Bkf/viOM64uoBkPiOLr//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015300",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "03d03d9e-cb92-4e91-ae34-649c751bc077",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:50:08Z",
+"integrity": {
+"method": "sha512",
+"value": "/hDGKATY4RJQhoBIJzlU0CNgVO4SA7/WxvLh/C+3LplMQM+PTs+P60w2dUtEjxf1CCPhOHnZhh1fRpcVHFgWMA=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjxAEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24037030",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "38e90af8-0a19-4941-ab2e-baa29f3226ac",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T04:00:00Z",
+"pubtime": "2026-12-30T04:50:09Z",
+"integrity": {
+"method": "sha512",
+"value": "TfZbtfJUWb9WB8CNFHLep63IdlMgrDUyjkjfw4NFzClJtvGLWOX8+SqczA6m9RFF44XpPlgRwwCRipHjndlWIQ=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjxAEjm0JRXQweZD//4////////////////////9zg/////////+AZH/7d/tyXZ////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFQ8A3////////////////4Bkf/viN8C3f4BkPiN3///AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-2401500086",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"id": "2d92a7c1-d7a1-41a4-9f5d-39fc76f13905",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"global-cache": "kr-kma-global-cache",
+"integrity": {
+"method": "sha512",
+"value": "eSOKCJnipQQBkf9f0wi7jZM/M94DSgEfSDCat5F1a07j4JvdetPW1vsdR6Kct5fod6UfH6smfvpfZuhvmY0mOw=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24015220",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"id": "84a82829-1ec8-47c0-8936-f3ff9a5055dd",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjxAEj4UxRPVEZIz//4////////////////////964/////////+AZH/7i6t+PM////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFTUAb////////////////4Bkf/viOM64uoBkPiOLr//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"global-cache": "kr-kma-global-cache",
+"integrity": {
+"method": "sha512",
+"value": "ftEGSGSfW7IPtvojNlslUNHKVtmrieXS9JTDKvAa9bLaEr9FGBlCNEVxJclcApYwPOBYLO2t+5EV9+6WPgyOSg=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24015300",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"id": "1f9c8be4-26a3-47f6-9a1a-e2ab06fef864",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjxAEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"global-cache": "kr-kma-global-cache",
+"integrity": {
+"method": "sha512",
+"value": "/hDGKATY4RJQhoBIJzlU0CNgVO4SA7/WxvLh/C+3LplMQM+PTs+P60w2dUtEjxf1CCPhOHnZhh1fRpcVHFgWMA=="
+},
+"pubtime": "2026-12-30T04:50:08Z",
+"wigos_station_identifier": "0-170-0-24037030",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"id": "188aa44f-8811-4656-a949-534488243b94",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweBAAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjxAEjm0JRXQweZD//4////////////////////9zg/////////+AZH/7d/tyXZ////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFQ8A3////////////////4Bkf/viN8C3f4BkPiN3///AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T04:00:00Z",
+"global-cache": "kr-kma-global-cache",
+"integrity": {
+"method": "sha512",
+"value": "TfZbtfJUWb9WB8CNFHLep63IdlMgrDUyjkjfw4NFzClJtvGLWOX8+SqczA6m9RFF44XpPlgRwwCRipHjndlWIQ=="
+},
+"pubtime": "2026-12-30T04:50:09Z",
+"wigos_station_identifier": "0-170-0-2401500086",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"id": "df331852-4c9d-47de-bfda-2ff68694588d",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjwwEjm0JRXQweZD//4////////////////////9zj/////////+AZH/7ent0jY////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFMAAj////////////////4Bkf/viN/e3nYBkPiN53//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T03:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "AlB6Ik1BdKTlGDAKKTDs8S6EcdzVxYkcgYu0pCOocXGUPYYmnF68PRbM7xAh47GimYp+xTfVCTpvyl2i5X8ymQ=="
+},
+"pubtime": "2026-12-30T03:50:13Z",
+"wigos_station_identifier": "0-170-0-2401500086",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"id": "499d5531-169b-4af8-bfeb-68a87fee836f",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEj4UxRPVEZIz//4////////////////////965/////////+AZH/7jJt/zN////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFUgAf////////////////4Bkf/viOPG4yYBkPiOMn//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T03:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "FrYQnal50S9fi+bPO06pOpLyp75xx00iFZgwGXdobD6VdUd4QzQYzfx/UYwFLSgxcB+CQJKB6GiufetfkWEOZg=="
+},
+"pubtime": "2026-12-30T03:50:11Z",
+"wigos_station_identifier": "0-170-0-24015300",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"id": "0b21aa7b-1e8b-4684-ba28-93fb40389110",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T03:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "qTYESWY0AeIS2iEIx7GSHQ/3j/0VQi7sYrv5sJUbpsTSj0olyPP1vHZSAgKfYXzkogQaSqtXmJkjuE0N3pflYw=="
+},
+"pubtime": "2026-12-30T03:50:11Z",
+"wigos_station_identifier": "0-170-0-24015220",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"id": "5f23e6cb-9745-4a45-8714-33bcb886cbd9",
+"properties": {
+"content": {
+"encoding": "base64",
+"size": 308,
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjwwEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc="
+},
+"datetime": "2026-12-30T03:00:00Z",
+"integrity": {
+"method": "sha512",
+"value": "UQsIXVoVfCJw9fJxiB4AYk5vqU8Vyf5iPVp30f+Uk7P8Qz+0llhuVmzWkGeHNR8PCAz0z+/URb486mOFHppm9w=="
+},
+"pubtime": "2026-12-30T03:50:12Z",
+"wigos_station_identifier": "0-170-0-24037030",
+"global-cache": "data-metoffice-noaa-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+},
+"type": "Feature"
+},
+{
+"id": "9dd2b803-2f01-471a-b380-49266e6aeb70",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:13Z",
+"integrity": {
+"method": "sha512",
+"value": "AlB6Ik1BdKTlGDAKKTDs8S6EcdzVxYkcgYu0pCOocXGUPYYmnF68PRbM7xAh47GimYp+xTfVCTpvyl2i5X8ymQ=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjwwEjm0JRXQweZD//4////////////////////9zj/////////+AZH/7ent0jY////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFMAAj////////////////4Bkf/viN/e3nYBkPiN53//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-2401500086",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "9a8700b5-d87d-4c19-aa9e-68c661ddba6d",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:11Z",
+"integrity": {
+"method": "sha512",
+"value": "FrYQnal50S9fi+bPO06pOpLyp75xx00iFZgwGXdobD6VdUd4QzQYzfx/UYwFLSgxcB+CQJKB6GiufetfkWEOZg=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEj4UxRPVEZIz//4////////////////////965/////////+AZH/7jJt/zN////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFUgAf////////////////4Bkf/viOPG4yYBkPiOMn//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015300",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "eefdc8f9-8463-4bb0-b714-35bbede399df",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:12Z",
+"integrity": {
+"method": "sha512",
+"value": "UQsIXVoVfCJw9fJxiB4AYk5vqU8Vyf5iPVp30f+Uk7P8Qz+0llhuVmzWkGeHNR8PCAz0z+/URb486mOFHppm9w=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjwwEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24037030",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "5a221298-ad6f-4cf7-8c13-91ea9ba80b79",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:11Z",
+"integrity": {
+"method": "sha512",
+"value": "qTYESWY0AeIS2iEIx7GSHQ/3j/0VQi7sYrv5sJUbpsTSj0olyPP1vHZSAgKfYXzkogQaSqtXmJkjuE0N3pflYw=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015220",
+"global-cache": "cn-cma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "6511d32e-1a12-42e0-a363-48637e2e7b56",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.35528,
+5.55361,
+2712
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:13Z",
+"integrity": {
+"method": "sha512",
+"value": "AlB6Ik1BdKTlGDAKKTDs8S6EcdzVxYkcgYu0pCOocXGUPYYmnF68PRbM7xAh47GimYp+xTfVCTpvyl2i5X8ymQ=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUwMDA4NgAAAAAAAEw/////oDyqpySrIqkppKIgogAAAAAAAAAAAA/VjwwEjm0JRXQweZD//4////////////////////9zj/////////+AZH/7ent0jY////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFMAAj////////////////4Bkf/viN/e3nYBkPiN53//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-2401500086",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "5a7ac5af-ceb6-410d-a877-0498ae4c5dcc",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.49578,
+5.50939,
+2592
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:11Z",
+"integrity": {
+"method": "sha512",
+"value": "qTYESWY0AeIS2iEIx7GSHQ/3j/0VQi7sYrv5sJUbpsTSj0olyPP1vHZSAgKfYXzkogQaSqtXmJkjuE0N3pflYw=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUyMjAAAAAAAAAAAEwBbnF0oE6rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEjeLZRQZsdOD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015220",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "48394dba-cd7b-4962-a651-3fa69512d32a",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.51774,
+5.64326,
+2174
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:11Z",
+"integrity": {
+"method": "sha512",
+"value": "FrYQnal50S9fi+bPO06pOpLyp75xx00iFZgwGXdobD6VdUd4QzQYzfx/UYwFLSgxcB+CQJKB6GiufetfkWEOZg=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMTUzMDAAAAAAAAAAAEwBbnHE//+rJKYmIIAAAAAAAAAAAAAAAAAAAA/VjwwEj4UxRPVEZIz//4////////////////////965/////////+AZH/7jJt/zN////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFUgAf////////////////4Bkf/viOPG4yYBkPiOMn//AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24015300",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+},
+{
+"id": "502b27e6-b9c3-4a35-914a-986b1e91169d",
+"type": "Feature",
+"geometry": {
+"coordinates": [
+-73.23114,
+5.68172,
+2600
+],
+"type": "Point"
+},
+"properties": {
+"datetime": "2026-12-30T03:00:00Z",
+"pubtime": "2026-12-30T03:50:12Z",
+"integrity": {
+"method": "sha512",
+"value": "UQsIXVoVfCJw9fJxiB4AYk5vqU8Vyf5iPVp30f+Uk7P8Qz+0llhuVmzWkGeHNR8PCAz0z+/URb486mOFHppm9w=="
+},
+"content": {
+"encoding": "base64",
+"value": "QlVGUgABNAQAABYAAC8AAAAAAAYAIwAH6gweAwAAAAALAAABAMGWx1sAAQcAAAqgAAMjQwMzcwMzAAAAAAAAAAAEwBbsam//+ipgAAAAAAAAAAAAAAAAAAAAAAAA/VjwwEj/1hRdUsdTD//4////////////////////////////////+AZH////////////////////////////////////////////////////////////////////////////////////////////////////////////////8AyP/xQFf///////////////////4Bkf/vif////4BkPif////AMj/fEAAQDI////+AH////////////////////////////////////////////4Dc3Nzc=",
+"size": 308
+},
+"wigos_station_identifier": "0-170-0-24037030",
+"global-cache": "kr-kma-global-cache",
+"topic": "cache/a/wis2/co-ideam/data/core/weather/surface-based-observations/synop"
+}
+}
+],
+"numberMatched": 24,
+"numberReturned": 24
+}
