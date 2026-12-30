@@ -2466,6 +2466,12 @@ function formatGaugeDetails(
   // -999 values and a year-0001 validTime are suppressed rather than rendered raw).
   let forecastCategoryPublished = false;
   const forecastReading = readUsableStatus(gauge.status.forecast);
+  // Said at every `detail`, because only "full" has the line of the series that names these points.
+  const undatedLevel = highestUndatedLevel(stageflow?.forecast, gauge.flood);
+  const undatedText = undatedLevel === null
+    ? ''
+    : `a forecast point whose time cannot be used has the level ${describeFloodCategory(undatedLevel).marker} ${undatedLevel.toUpperCase()}; not an all-clear`;
+  const undatedClause = undatedText === '' ? '' : ` (${undatedText})`;
   if (gauge.status.forecast && forecastReading) {
     const forecast = gauge.status.forecast;
     output += `### Forecast\n`;
@@ -2486,23 +2492,28 @@ function formatGaugeDetails(
     forecastCategoryPublished = forecastCategory.published;
     // A passed "no flooding" is no all-clear, and neither is one beside a flood level that cannot be placed in time, so
     // it loses its check. Every category word and every other marker stays.
-    const losesCheck = hasPassed || hasUndatedFloodLevel(stageflow?.forecast, gauge.flood);
+    const losesCheck = hasPassed || undatedLevel !== null;
     const marker = losesCheck && forecastCategory.marker === '✅' ? '⚪' : forecastCategory.marker;
     const scope = hasPassed && forecastCategory.published ? PASSED_CATEGORY_SCOPE : '';
-    output += `**Forecasted Category:** ${marker} ${forecastCategory.text}${scope}\n\n`;
+    // Only a category that lies ahead and is as high already says what the point would add.
+    const categoryRank = hasPassed ? 0 : FLOOD_WORDS.indexOf(normalizeFloodCategory(forecast.floodCategory)) + 1;
+    const clause = undatedLevel !== null && FLOOD_LEVEL_RANK[undatedLevel] > categoryRank ? undatedClause : '';
+    output += `**Forecasted Category:** ${marker} ${forecastCategory.text}${scope}${clause}\n\n`;
   } else if (hasUnreadableTime(gauge.status.forecast)) {
     const forecastCategory = describeFloodCategory(gauge.status.forecast.floodCategory);
     forecastCategoryPublished = forecastCategory.published;
     output += `### Forecast\n`;
     output += `*NOAA sent a forecast with a time that this server cannot read, so its values are not shown.*\n`;
-    output += `**Forecasted Category:** ${formatUndatedCategory(forecastCategory)}\n\n`;
+    output += `**Forecasted Category:** ${formatUndatedCategory(forecastCategory)}${undatedClause}\n\n`;
   } else {
     const category = readBareCategory(gauge.status.forecast, 'forecast', now);
     if (category !== undefined) {
       forecastCategoryPublished = category.isReadable;
       output += `### Forecast\n`;
       output += `*NOAA sent no forecast value that can be shown.*\n`;
-      output += `${formatBareCategory(category, 'Forecasted Category')}\n`;
+      output += `${formatBareCategory(category, 'Forecasted Category').trimEnd()}${undatedClause}\n\n`;
+    } else if (undatedText !== '') {
+      output += `### Forecast\n*No forecast category is shown for this gauge, but ${undatedText}.*\n\n`;
     }
   }
 
@@ -2624,12 +2635,14 @@ const FLOOD_LEVEL_RANK: Readonly<Record<FloodLevel, number>> = { action: 1, mino
 
 const levelRank = (point: SeriesPoint): number => (point.level === null ? 0 : FLOOD_LEVEL_RANK[point.level]);
 
-/** True when a forecast point that cannot be placed in time has a flood level: it can lie ahead. At every `detail`. */
-function hasUndatedFloodLevel(series: StageFlowSeries | undefined, flood: NWPSGauge['flood']): boolean {
-  return series !== undefined && seriesPoints(series).points.some(sent => {
-    const point = readForecastPoint(sent, series, flood);
-    return point !== undefined && point.time === null && point.level !== null;
-  });
+/** The highest flood level among the forecast points that cannot be placed in time, or `null`. They can lie ahead. */
+function highestUndatedLevel(series: StageFlowSeries | undefined, flood: NWPSGauge['flood']): FloodLevel | null {
+  if (series === undefined) return null;
+  return seriesPoints(series).points
+    .flatMap(sent => readForecastPoint(sent, series, flood) ?? [])
+    .filter(point => point.time === null)
+    .reduce<SeriesPoint | null>((highest, point) => (highest === null || levelRank(point) > levelRank(highest) ? point : highest), null)
+    ?.level ?? null;
 }
 
 /** A series point that can be placed in time. */

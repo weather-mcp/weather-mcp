@@ -31,7 +31,8 @@ const series = (first: 'ft' | 'kcfs', points: Point[]): StageFlowSeries => ({
   data: points.map(([validTime, primary, secondary]) => ({ validTime, generatedTime: NOW, primary, secondary }))
 });
 
-interface Case { detail?: 'standard' | 'full'; forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
+type Detail = 'summary' | 'standard' | 'full';
+interface Case { detail?: Detail; forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
 
 /** One `### …` section of the gauge's block, without its heading; `undefined` when there is none. */
 async function sectionOf(heading: string, { detail = 'full', forecast, series: data, categories = LEVELS, onSeriesCall }: Case): Promise<string | undefined> {
@@ -197,18 +198,40 @@ describe('the category of a forecast with a flood level that cannot be placed in
   const forecast = (floodCategory: string): GaugeStatus => ({
     primary: 5, primaryUnit: 'ft', secondary: 2, secondaryUnit: 'kcfs', floodCategory, validTime: '2026-12-27T06:00:00Z'
   });
-  const category = async (points: Point[], detail: 'standard' | 'full' = 'full', word = 'no_flooding') =>
-    (await sectionOf('Forecast', { detail, forecast: forecast(word), series: series('ft', points) }))!.split('**Forecasted Category:** ')[1];
+  const category = async (points: Point[], detail: Detail = 'full', word = 'no_flooding', over: Partial<GaugeStatus> = {}) =>
+    (await sectionOf('Forecast', { detail, forecast: { ...forecast(word), ...over }, series: series('ft', points) }))!.split('**Forecasted Category:** ')[1];
+  const clause = (level: string): string => `(a forecast point whose time cannot be used has the level ${level}; not an all-clear)`;
 
-  it.each(['standard', 'full'] as const)('has no check at detail %s', async detail => {
+  it.each(['summary', 'standard', 'full'] as const)('has no check, and says the highest level, at detail %s', async detail => {
     // ACTION is the lowest level; 1970 and a time that names no moment are treated alike.
     for (const time of ['1970-01-01T00:00:00Z', 'soon', '2026-02-30T00:00:00Z']) {
-      expect(await category([['2026-12-27T06:00:00Z', 5, 2], [time, 9, 2]], detail)).toBe('⚪ NO FLOODING');
+      expect(await category([['2026-12-27T06:00:00Z', 5, 2], [time, 9, 2]], detail)).toBe(`⚪ NO FLOODING ${clause('🟡 ACTION')}`);
     }
+    expect(await category([['soon', 9, 2], ['soon', 26, 2], ['soon', 15, 2]], detail)).toBe(`⚪ NO FLOODING ${clause('🔴🔴 MAJOR')}`);
   });
 
-  it('keeps the mark of a flood word', async () => {
-    expect(await category([['soon', 26, 2]], 'full', 'minor')).toBe('🟠 MINOR');
+  it.each(['summary', 'standard', 'full'] as const)('is said when no category line is there, at detail %s', async detail => {
+    const over = { detail, series: series('ft', [['soon', 26, 2]]) };
+    const text = '*No forecast category is shown for this gauge, but a forecast point whose time cannot be used has the level 🔴🔴 MAJOR; not an all-clear.*';
+    expect(await sectionOf('Forecast', over)).toBe(text);
+    // NOAA's own row for "nothing here"
+    expect(await sectionOf('Forecast', { ...over, forecast: { ...forecast('not_defined'), primary: -999, secondary: -999, validTime: '0001-01-01T00:00:00Z' } })).toBe(text);
+    expect(await sectionOf('Forecast', { detail, series: series('ft', [['soon', 5, 2]]) })).toBeUndefined();
+  });
+
+  it('is said beside a lower flood word only', async () => {
+    expect(await category([['soon', 26, 2]], 'standard', 'minor')).toBe(`🟠 MINOR ${clause('🔴🔴 MAJOR')}`);
+    expect(await category([['soon', 15, 2]], 'standard', 'minor')).toBe('🟠 MINOR');
+    expect(await category([['soon', 15, 2]], 'standard', 'major')).toBe('🔴🔴 MAJOR');
+  });
+
+  it('is said beside a category that has passed, has no usable time or has no value', async () => {
+    const point: Point[] = [['soon', 15, 2]];
+    expect(await category(point, 'standard', 'major', { validTime: '2026-12-27T02:00:00Z' })).toBe(`🔴🔴 MAJOR (for a time that has passed) ${clause('🟠 MINOR')}`);
+    expect(await category(point, 'standard', 'no_flooding', { validTime: 'soon' })).toBe(`⚪ NO FLOODING (it is not known for what time) ${clause('🟠 MINOR')}`);
+    expect(await category(point, 'standard', 'action', { primary: -999, secondary: -999 })).toBe(
+      `🟡 ACTION in the forecast (NOAA sent no level or flow with it) ${clause('🟠 MINOR')}`
+    );
   });
 
   it.each<[string, Point]>([
