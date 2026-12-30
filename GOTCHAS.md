@@ -13876,6 +13876,16 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G451 — JMA's `0.0` has two meanings, by the kind of station
+
+**Trigger:** reading daily precipitation from the month pages of the Japan Meteorological Agency.
+
+**Rule:** at a main station (number of five digits) `0.0` is less than 0.5 mm and a dry day is `--`; an AMeDAS station (four digits) writes `0.0` for both, so say that it can be either. The two kinds of page have other columns too, so read by the headers, and take a page only when its breadcrumb and its day links name the station, the kind and the month. A page never says that the station moved.
+
+**Evidence:** 2026-12-30, station-history-jp (`src/utils/jmaDaily.ts`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
