@@ -188,7 +188,7 @@ get_weather_imagery({
 
 - **Location:** 35.4676, -97.5164
 - **Type:** Radar
-- **Coverage:** Global
+- **Coverage:** Partial: only where RainViewer receives a weather radar
 - **Resolution:** 13 frames
 - **Source:** RainViewer
 - **Animated:** Yes
@@ -208,11 +208,11 @@ get_weather_imagery({
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.4676,-97.5164,7
 
-*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
+*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles and expire within about two hours. Blank means no precipitation or no radar there; it does not show that a place is dry.*
 
 ---
 
-⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
+⚠️ **DISCLAIMER:** RainViewer states: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." For official forecasts, consult local meteorological services.
 
 ---
 *Generated: 2026-12-18T03:52:23.743Z*

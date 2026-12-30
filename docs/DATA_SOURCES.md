@@ -123,7 +123,7 @@ Every public source that the server reads, what it provides and where. All free,
 
 | Source | Provides | Coverage |
 |--------|----------|----------|
-| [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
+| [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Partial: only where it receives a weather radar, so not the open ocean and hardly any polar region |
 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
 | [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
 
