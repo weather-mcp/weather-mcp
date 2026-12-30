@@ -18,6 +18,7 @@
  */
 
 import { calculateDistance, bearingDegrees } from './distance.js';
+import { hasText } from './noaaForecastPeriod.js';
 import { windDirectionFromDegrees } from './units.js';
 import type { MetarObservation } from '../types/aviationWeather.js';
 
@@ -89,14 +90,24 @@ function ageInMinutes(observation: MetarObservation, now: Date): number {
   return (now.getTime() - observation.obsTime * 1000) / 60000;
 }
 
-/** Whether a row has what the choice and the heading need. A row without it leaves the search incomplete. */
-export function isUsableReport(row: MetarObservation): boolean {
-  return (
-    typeof row.icaoId === 'string' && row.icaoId !== '' &&
-    Number.isFinite(row.lat) && Math.abs(row.lat) <= 90 &&
-    Number.isFinite(row.lon) && Math.abs(row.lon) <= 180 &&
-    Number.isFinite(row.obsTime) && Number.isFinite(new Date(row.obsTime * 1000).getTime())
-  );
+/**
+ * One row of a METAR answer, or `null` when it lacks what the choice and the text need: the station, its place, the
+ * time and the raw report. A missing name is the station's identifier, and clouds that are no list are not given.
+ * The numbers stay as they came: each is tested where it is printed. The only reader of a row of the search.
+ */
+export function readMetarRow(value: unknown): MetarObservation | null {
+  const row = (value ?? {}) as Partial<MetarObservation>;
+  // 8.64e12 seconds: the last instant that a Date can hold.
+  const inRange = (n: unknown, limit: number): boolean => typeof n === 'number' && Math.abs(n) <= limit;
+  if (!hasText(row.icaoId) || !hasText(row.rawOb) || !inRange(row.lat, 90) || !inRange(row.lon, 180) || !inRange(row.obsTime, 8.64e12)) {
+    return null;
+  }
+  return {
+    ...(row as MetarObservation),
+    name: hasText(row.name) ? row.name : row.icaoId,
+    clouds: Array.isArray(row.clouds) ? row.clouds : undefined,
+    fltCat: hasText(row.fltCat) ? row.fltCat : undefined
+  };
 }
 
 /**
@@ -112,7 +123,7 @@ export function isUsableReport(row: MetarObservation): boolean {
  *
  * So a fresh report replaces an older one from a nearer station only near by, and a fresher but farther station does
  * not beat a nearer fresh one. Ties in distance resolve to the first station in input order. A future-dated report
- * (clock skew) counts as current. The input must hold only rows that pass `isUsableReport`.
+ * (clock skew) counts as current. The input must hold only rows from `readMetarRow`.
  *
  * @param tierDegrees - Radius of the widest search tier asked for so far, recorded on the result
  * @returns The chosen station, or null when none qualifies

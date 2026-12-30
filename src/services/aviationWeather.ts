@@ -57,7 +57,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { roundBoxOutward } from '../utils/tafForecast.js';
-import { isUsableReport } from '../utils/metarStation.js';
+import { readMetarRow } from '../utils/metarStation.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
 
@@ -200,16 +200,25 @@ function assertStationId(id: string): void {
 
 /**
  * Read a row endpoint's body (G4, G111). An empty or whitespace-only string is zero rows: that is
- * the API's 204, which axios delivers as `''`, never `null`. An array of plain objects is the rows.
- * Anything else, including an array holding a non-object, is a shape this service did not
- * recognise and throws a fixed, non-retryable error: it is never read as an empty answer.
+ * the API's 204, which axios delivers as `''`, never `null`. An array is the rows, whatever they are.
+ * Anything else is a shape this service did not recognise and throws a fixed, non-retryable
+ * error: it is never read as an empty answer.
  */
-function parseRows<T>(data: unknown): T[] {
+function parseList(data: unknown): unknown[] {
   if (typeof data === 'string' && data.trim().length === 0) {
     return [];
   }
-  if (Array.isArray(data) && data.every(isPlainObject)) {
-    return data as T[];
+  if (Array.isArray(data)) {
+    return data;
+  }
+  throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
+}
+
+/** `parseList` where one row that is no plain object makes the whole answer one that is not recognised. */
+function parseRows<T>(data: unknown): T[] {
+  const rows = parseList(data);
+  if (rows.every(isPlainObject)) {
+    return rows as T[];
   }
   throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
 }
@@ -295,9 +304,10 @@ export class AviationWeatherService {
    * decimals (`roundBoxOutward`): the AWC answers HTTP 400 to an edge with more
    * than 6 (G184). That one box is both the request and the cache key, so a
    * stored answer holds the whole box of every call that reads it. Returns `[]` for an empty bbox result
-   * (HTTP 204) rather than throwing. `retry` is false where an answer is at hand already.
+   * (HTTP 204) rather than throwing. A row that `readMetarRow` cannot read is `null`,
+   * so that the caller knows of it. `retry` is false where an answer is at hand already.
    */
-  async getMetarsInBoundingBox(bbox: BoundingBox, retry = true): Promise<MetarObservation[]> {
+  async getMetarsInBoundingBox(bbox: BoundingBox, retry = true): Promise<(MetarObservation | null)[]> {
     const requestBox = roundBoxOutward(clampBoundingBox(bbox), 2);
     const cacheKey = Cache.generateKey('metar-bbox', bboxParam(requestBox));
 
@@ -317,10 +327,10 @@ export class AviationWeatherService {
       },
       retry
     );
-    const observations = parseRows<MetarObservation>(data);
+    const observations = parseList(data).map(readMetarRow);
 
     // An answer with a row that cannot be read is not kept, so that the next call sees a repaired one.
-    if (CacheConfig.enabled && observations.every(isUsableReport)) {
+    if (CacheConfig.enabled && !observations.includes(null)) {
       this.cache.set(cacheKey, observations, CacheConfig.ttl.metarObservations);
     }
 

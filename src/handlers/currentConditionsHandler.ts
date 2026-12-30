@@ -51,7 +51,6 @@ import {
   FRESH_MAX_AGE_MINUTES,
   SEARCH_TIERS,
   isSearchDone,
-  isUsableReport,
   pickNearestStation,
   parseVisibilityMiles,
   parseWindDirection,
@@ -2272,7 +2271,7 @@ async function findMetarStation(
           ? aviationWeatherService.getMetarsInBoundingBox(box, false)
           : aviationWeatherService.getMetarsInBoundingBox(box));
         for (const row of rows) {
-          if (!isUsableReport(row)) {
+          if (row === null) {
             complete = false;
           } else if (!(row.obsTime <= (seen.get(row.icaoId)?.obsTime ?? -Infinity))) {
             seen.set(row.icaoId, row);

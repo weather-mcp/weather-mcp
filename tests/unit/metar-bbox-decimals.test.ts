@@ -148,16 +148,16 @@ describe('getMetarsInBoundingBox request box (G184)', () => {
     }
   });
 
-  it('a damaged answer is an error, and one with a damaged row is given but not kept', async () => {
+  it('an answer that is no list is an error, and one with a damaged row has a null for it and is not kept', async () => {
     const service = new AviationWeatherService();
     const box = { minLat: 40, minLon: -100, maxLat: 45, maxLon: -95 };
-    for (const data of [{ error: 'bad' }, [null], 'oops']) {
+    for (const data of [{ error: 'bad' }, 'oops']) {
       mockGet.mockImplementationOnce(() => Promise.resolve({ data, status: 200 }));
       await expect(service.getMetarsInBoundingBox(box)).rejects.toThrow('unexpected response');
     }
     mockGet.mockImplementation(() => Promise.resolve({ data: [{ icaoId: 'KAAA', lat: null, lon: 1, obsTime: 1 }], status: 200 }));
     mockGet.mockClear();
-    await service.getMetarsInBoundingBox(box);
+    expect(await service.getMetarsInBoundingBox(box)).toEqual([null]);
     await service.getMetarsInBoundingBox(box);
     expect(mockGet).toHaveBeenCalledTimes(2);
   });

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
+import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeather.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { textOf } from '../helpers/toolResult.js';
@@ -148,7 +149,7 @@ describe('one choice from every report seen', () => {
   });
 
   it('a row that cannot be read is no complete search, and with no other report it is an error', async () => {
-    const bad = { ...station('BADD', 0.1, 0, 20), lat: null } as unknown as MetarObservation;
+    const bad = null as unknown as MetarObservation; // The service's word for a row that it cannot read.
     const text = await ask(0, 0, from([station('HELD', 0.01, 0, 120)], [bad]));
     expect(shown(text)).toBe('HELD (HELD)');
     expect(text).toContain('— the search for a more recent report nearby was not complete.');
@@ -179,5 +180,49 @@ describe('one choice from every report seen', () => {
       })
     });
     expect(text).toContain('**Observation is 1.5 hours ago**');
+  });
+});
+
+describe('a damaged row, through the service', () => {
+  const raw = (id: string, lat: number, minutes: number, more: object = {}) => ({ ...station(id, lat, 0, minutes), rawOb: `METAR ${id}`, ...more });
+  /** The real service with its transport replaced: the first box, then the wider ones. */
+  function real(...answers: unknown[]) {
+    const aviation = new AviationWeatherService();
+    const request = vi.fn(async () => answers.length > 1 ? answers.shift() : answers[0]);
+    (aviation as unknown as { makeRequest: unknown }).makeRequest = request;
+    return { aviation, request };
+  }
+  const held = raw('HELD', 0.1, 120);
+  const NOT_COMPLETE = 'the search for a more recent report nearby was not complete';
+
+  it.each([
+    ['null', null], ['a text', 'x'], ['no place', raw('BADD', 0.2, 10, { lat: null })], ['a place as a text', raw('BADD', 0.2, 10, { lat: '0.2' })],
+    ['no time', raw('BADD', 0.2, 10, { obsTime: undefined })], ['no raw report', raw('BADD', 0.2, 10, { rawOb: undefined })], ['no station', raw('', 0.2, 10)]
+  ])('%s: its good neighbours stay, and the answer is not stored', async (_name, bad) => {
+    const first = real([raw('FRST', 0.01, 10), bad]);
+    expect(shown(await ask(0, 0, first.aviation))).toBe('FRST (FRST)');
+    await ask(0, 0, first.aviation);
+    expect(first.request).toHaveBeenCalledTimes(2);
+    expect(shown(await ask(0, 0, real([held], [held, bad, raw('GOOD', 0.6, 10)]).aviation))).toBe('GOOD (GOOD)');
+    const alone = await ask(0, 0, real([held], [bad]).aviation);
+    expect(shown(alone)).toBe('HELD (HELD)');
+    expect(alone).toContain(NOT_COMPLETE);
+    await expect(ask(0, 0, real([bad]).aviation)).rejects.toThrow('currently unavailable');
+  });
+
+  it('a missing name is the identifier, and clouds that are no list are not given', async () => {
+    const good = real([held], [held, raw('GOOD', 0.6, 10, { name: undefined, clouds: {}, fltCat: {} })]);
+    const text = await ask(0, 0, good.aviation);
+    expect(shown(text)).toBe('GOOD (GOOD)');
+    expect(text).not.toMatch(/undefined|object|\*\*Sky/);
+    expect(await ask(0, 0, good.aviation)).toBe(text);
+    expect(good.request).toHaveBeenCalledTimes(2);
+  });
+
+  it('an answer that is no list is a failed request', async () => {
+    const text = await ask(0, 0, real([held], { error: 'bad' }).aviation);
+    expect(shown(text)).toBe('HELD (HELD)');
+    expect(text).toContain(NOT_COMPLETE);
+    await expect(ask(0, 0, real({ error: 'bad' }).aviation)).rejects.toThrow('unexpected response');
   });
 });
