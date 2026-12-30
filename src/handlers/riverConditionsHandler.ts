@@ -648,6 +648,9 @@ function withinCanadaArmDeadline(
   });
 }
 
+/** How many US gauges `detail="full"` shows. */
+const NWPS_FULL_GAUGES = 25;
+
 /**
  * The US path: NWPS gauge observations, flood categories, and crest history.
  * Byte-identical to the pre-global behavior — `radius` and the Search Radius
@@ -792,7 +795,7 @@ async function formatNOAARiverConditions(
       // Show details for nearest gauges. detail="full" lifts the cap to 25 (still
       // capped, not unbounded — see D2 in docs/output-completeness-plan.md); the
       // remainder note stays accurate at every level, including full.
-      const maxGaugesToShow = detail === 'full' ? 25 : 5;
+      const maxGaugesToShow = detail === 'full' ? NWPS_FULL_GAUGES : 5;
       const crestCap = detail === 'full' ? 25 : 3;
       const gaugesToShow = gaugesWithDistance.slice(0, maxGaugesToShow);
 
@@ -853,6 +856,7 @@ async function formatNOAARiverConditions(
 
       // One clock for the whole report, read after the last wait: a time can pass while the requests run (G385).
       const now = Date.now();
+      output += formatUnshownFloods(gaugesWithDistance, maxGaugesToShow, detail, now);
       for (const { gauge, distance } of gaugesToShow) {
         const stageflow = stageflowByLid.get(gauge.lid);
         // G7 — spread the BBOX gauge and take ONLY `flood` from the detail response.
@@ -2754,4 +2758,118 @@ function describeFloodCategory(category: string | null | undefined): FloodCatego
   if (normalized === 'moderate') return { marker: '🔴', text, published: true };
   if (normalized === 'major') return { marker: '🔴🔴', text, published: true };
   return { marker: '⚪', text, published: true };
+}
+
+/** The flood words of NOAA, from the lowest up. */
+const FLOOD_WORDS: readonly string[] = ['action', 'minor', 'moderate', 'major'];
+
+/**
+ * The words that name no flood: NOAA's whole list without the flood words (all 12,970 gauges on 2026-11-11, and
+ * 2,905 again on 2026-12-29). `low threshold` is low water. The list of NOAA is not closed, so any other word is
+ * said to be unknown and never taken for "no flood".
+ */
+const WORDS_WITHOUT_FLOOD: ReadonlySet<string> = new Set([
+  '', 'not defined', 'no flooding', 'low threshold', 'out of service', 'obs not current', 'fcst not current'
+]);
+
+/** What the category of one status says about a gauge that has no block of its own. */
+interface UnshownCategory {
+  /** The place of the word in `FLOOD_WORDS`, from 1 up; 0 for a word that this server cannot read or does not know. */
+  rank: number;
+  text: string;
+}
+
+/**
+ * Read one status by the rules of the gauge block: a placeholder has no category, an old reading and a passed or
+ * undated time are said, and a category that is no text is a finding. `undefined` when there is nothing to say.
+ */
+function readUnshownCategory(
+  status: GaugeStatus | undefined,
+  kind: 'observed' | 'forecast',
+  now: number
+): UnshownCategory | undefined {
+  if (status === undefined || status === null) return undefined;
+  const undated: boolean = hasUnreadableTime(status);
+  const isPlaceholder = !undated && !isUsableForecast(status);
+  const word = normalizeFloodCategory(status.floodCategory);
+  if (isUnreadableCategory(status.floodCategory)) {
+    // The block of a gauge says so for the observation even when the rest of it is a placeholder.
+    return isPlaceholder && kind === 'forecast'
+      ? undefined
+      : { rank: 0, text: `${kind === 'observed' ? 'a category' : 'a forecast category'} that cannot be read` };
+  }
+  if (isPlaceholder || WORDS_WITHOUT_FLOOD.has(word)) return undefined;
+
+  const rank = FLOOD_WORDS.indexOf(word) + 1;
+  const name = rank > 0 ? word.toUpperCase() : `"${shortLine(word)}"`;
+  if (kind === 'forecast') {
+    if (undated) return { rank, text: `${name} in a forecast (it is not known for what time)` };
+    return { rank, text: `${name} in ${Date.parse(status.validTime) < now ? 'a forecast whose time has passed' : 'the forecast'}` };
+  }
+  if (undated) return { rank, text: `${name} (it is not known for what time)` };
+  const age = readingAge(status.validTime, now);
+  return { rank, text: age === null ? `${name} now` : `${name} in a reading that is ${age} old` };
+}
+
+/** Upstream text of one line, short enough for a list of names. */
+function shortLine(value: unknown): string {
+  const text = singleLineText(value) ?? '';
+  return text.length > 100 ? `${text.slice(0, 99)}…` : text;
+}
+
+/**
+ * The lines above the gauge blocks that name the gauges in the radius with a flood category and no block. The list
+ * of NOAA has the category of every gauge, so without them five blocks with a ✅ can stand above a cut that hides a
+ * gauge in major flood. Empty when there is none. The worst category goes first and then the nearest; the names are
+ * limited, and what the limit leaves out is counted by category.
+ */
+function formatUnshownFloods(
+  gauges: ReadonlyArray<{ gauge: NWPSGauge; distance: number }>,
+  shownCount: number,
+  detail: DetailLevel,
+  now: number
+): string {
+  const unshown = gauges.slice(shownCount);
+  const found = unshown.flatMap(({ gauge, distance }, index) => {
+    const categories = [
+      readUnshownCategory(gauge.status.observed, 'observed', now),
+      readUnshownCategory(gauge.status.forecast, 'forecast', now)
+    ].filter(category => category !== undefined);
+    if (categories.length === 0) return [];
+    const place = `${shortLine(gauge.name) || shortLine(gauge.lid)}, ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)`;
+    return [{
+      rank: Math.max(...categories.map(({ rank }) => rank)),
+      atFull: shownCount + index < NWPS_FULL_GAUGES,
+      line: `${place}: ${categories.map(({ text }) => text).join(', ')}`
+    }];
+  });
+  if (found.length === 0) return '';
+
+  const limit = detail === 'full' ? 10 : 5;
+  // A stable sort: the gauges are sorted by distance already.
+  const floods = found.filter(({ rank }) => rank > 0).sort((a, b) => b.rank - a.rank);
+  const unknown = found.filter(({ rank }) => rank === 0);
+  const list = (entries: typeof found): string => entries.slice(0, limit).map(({ line }) => line).join('; ');
+  const total = `${unshown.length} gauge${unshown.length > 1 ? 's' : ''}`;
+  const ofTotal = (count: number): string => count === unshown.length ? `the ${total}` : `${count} of the ${total}`;
+
+  let output = '';
+  if (floods.length > 0) {
+    const cut = floods.slice(limit);
+    const counts = [...FLOOD_WORDS.keys()].reverse()
+      .map(index => ({ word: FLOOD_WORDS[index].toUpperCase(), count: cut.filter(({ rank }) => rank === index + 1).length }))
+      .filter(({ count }) => count > 0)
+      .map(({ word, count }) => `${count} ${word}`);
+    output += `${describeFloodCategory(FLOOD_WORDS[floods[0].rank - 1]).marker} **Not shown below: NOAA gives a flood category of ACTION or higher for ${ofTotal(floods.length)} further away.** `;
+    output += `${floods.length > 1 ? 'The worst first: ' : ''}${list(floods)}${cut.length > 0 ? `; and ${cut.length} more (${counts.join(', ')})` : ''}.\n\n`;
+  }
+  if (unknown.length > 0) {
+    const more = unknown.length - limit;
+    output += `⚪ **Not shown below: for ${ofTotal(unknown.length)} further away NOAA sent a flood category that this server cannot read or does not know. That is not an all-clear.** `;
+    output += `${list(unknown)}${more > 0 ? `; and ${more} more` : ''}.\n\n`;
+  }
+  const advice = detail !== 'full' && found.some(({ atFull }) => atFull)
+    ? `Use \`detail="full"\` to show the nearest ${NWPS_FULL_GAUGES} gauges.`
+    : 'To see such a gauge, ask for a place nearer to it.';
+  return `${output}*${advice}*\n\n`;
 }

@@ -1,0 +1,181 @@
+/**
+ * US gauges in the radius that have no block of their own and have a flood category are named above the
+ * blocks (safety review of 2026-12-30, S1). Through `handleGetRiverConditions`, with the service stubbed.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
+import { logger } from '../../src/utils/logger.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { NWPSGauge } from '../../src/types/noaa.js';
+
+const BOSTON = { latitude: 42.3601, longitude: -71.0589 };
+const NOW = '2026-11-10T12:00:00Z';
+const FRESH = '2026-11-10T11:00:00Z';
+const AHEAD = '2026-11-11T12:00:00Z';
+
+type Detail = 'summary' | 'standard' | 'full';
+
+function status(category: unknown, validTime = FRESH, primary = 4.2): Record<string, unknown> {
+  return { primary, secondary: 0.05, validTime, primaryUnit: 'ft', secondaryUnit: 'kcfs', floodCategory: category };
+}
+const placeholder = (category: unknown): Record<string, unknown> => ({
+  primary: -999, secondary: -999, validTime: '0001-01-01T00:00:00Z', primaryUnit: '', secondaryUnit: '', floodCategory: category
+});
+const quiet = { observed: status('no_flooding'), forecast: status('no_flooding', AHEAD) };
+
+/** The gauges stand 1.11 km apart to the north, in the order given. */
+function gauges(statuses: ReadonlyArray<Record<string, unknown>>, name?: string): NWPSGauge[] {
+  return statuses.map((entry, i) => ({
+    lid: `G${i + 1}`,
+    name: i >= 5 && name !== undefined ? name : `Gauge ${i + 1}`,
+    latitude: BOSTON.latitude + 0.01 * (i + 1),
+    longitude: BOSTON.longitude,
+    state: { abbreviation: 'MA', name: 'Massachusetts' },
+    status: entry
+  }) as unknown as NWPSGauge);
+}
+const beyondFive = (...rest: Array<Record<string, unknown>>): NWPSGauge[] =>
+  gauges([quiet, quiet, quiet, quiet, quiet, ...rest]);
+
+async function render(list: NWPSGauge[], detail: Detail = 'standard'): Promise<string> {
+  const noaa = {
+    getNWPSGaugesInBoundingBox: vi.fn(async () => list),
+    getNWPSGauge: vi.fn(async () => ({})),
+    getNWPSStageFlow: vi.fn(async () => ({}))
+  } as unknown as NOAAService;
+  const result = await handleGetRiverConditions(
+    { ...BOSTON, radius: 100, source: 'noaa', detail }, noaa, {} as unknown as LocationStore, {} as unknown as GeocodingService
+  );
+  expect(result.isError).toBeUndefined();
+  return result.content[0].text;
+}
+
+/** What stands between the count of the gauges and the first gauge block. */
+function above(text: string): string {
+  const start = text.indexOf('**\n\n', text.indexOf('📊 **Found')) + 4;
+  return text.slice(start, text.indexOf('## Gauge 1\n'));
+}
+
+const FULL_ADVICE = '*Use `detail="full"` to show the nearest 25 gauges.*\n\n';
+const NEAR_ADVICE = '*To see such a gauge, ask for a place nearer to it.*\n\n';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(NOW));
+  for (const level of ['info', 'warn', 'error', 'debug'] as const) vi.spyOn(logger, level).mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('US gauges with a flood category and no block', () => {
+  it.each(['summary', 'standard'] as const)('names them at %s, the worst first and then the nearest', async detail => {
+    const text = await render(beyondFive(
+      { observed: status('action'), forecast: status('moderate', AHEAD) },
+      { observed: status('major'), forecast: status('major', AHEAD) },
+      { observed: status('moderate') },
+      quiet
+    ), detail);
+    expect(above(text)).toBe(
+      '🔴🔴 **Not shown below: NOAA gives a flood category of ACTION or higher for 3 of the 4 gauges further away.** ' +
+      'The worst first: Gauge 7, 7.8 km (4.8 mi): MAJOR now, MAJOR in the forecast; ' +
+      'Gauge 6, 6.7 km (4.1 mi): ACTION now, MODERATE in the forecast; ' +
+      `Gauge 8, 8.9 km (5.5 mi): MODERATE now.\n\n${FULL_ADVICE}`
+    );
+  });
+
+  it('adds nothing when every gauge has a block', async () => {
+    const list = gauges([quiet, { observed: status('major') }]);
+    expect(above(await render(list))).toBe('');
+    expect(above(await render(beyondFive({ observed: status('major') }), 'full'))).toBe('');
+  });
+
+  it.each(['no_flooding', 'not_defined', 'low_threshold', 'out_of_service', 'obs_not_current', 'fcst_not_current', '', null, undefined])(
+    'says nothing about the category %s',
+    async category => {
+      const text = await render(beyondFive({ observed: status(category), forecast: status(category, AHEAD) }));
+      expect(above(text)).toBe('');
+      expect(text).toContain('*Note: 1 additional gauge found within radius (showing nearest 5 only — use detail="full" for more)*');
+    }
+  );
+
+  it('says that a reading is old and that a forecast has passed, and keeps the category', async () => {
+    const text = await render(beyondFive(
+      { observed: status('minor', '2026-11-08T12:00:00Z'), forecast: status('major', '2026-11-10T06:00:00Z') }
+    ));
+    expect(above(text)).toBe(
+      '🔴🔴 **Not shown below: NOAA gives a flood category of ACTION or higher for the 1 gauge further away.** ' +
+      `Gauge 6, 6.7 km (4.1 mi): MINOR in a reading that is 2 days old, MAJOR in a forecast whose time has passed.\n\n${FULL_ADVICE}`
+    );
+  });
+
+  it('keeps a category whose time cannot be read', async () => {
+    const text = await render(beyondFive({ observed: status('moderate', '2026-02-30T00:00:00Z'), forecast: status('minor', 'soon') }));
+    expect(above(text)).toContain(
+      'Gauge 6, 6.7 km (4.1 mi): MODERATE (it is not known for what time), MINOR in a forecast (it is not known for what time).'
+    );
+  });
+
+  it('names a category that is no text and a word that is not known, and gives neither a level', async () => {
+    const text = await render(beyondFive(
+      { observed: status(4) },
+      { observed: status('no_flooding'), forecast: status('record_flooding', AHEAD) },
+      { observed: placeholder({ a: 1 }) }
+    ));
+    expect(above(text)).toBe(
+      '⚪ **Not shown below: for the 3 gauges further away NOAA sent a flood category that this server cannot read or does not know. That is not an all-clear.** ' +
+      'Gauge 6, 6.7 km (4.1 mi): a category that cannot be read; ' +
+      'Gauge 7, 7.8 km (4.8 mi): "record flooding" in the forecast; ' +
+      `Gauge 8, 8.9 km (5.5 mi): a category that cannot be read.\n\n${FULL_ADVICE}`
+    );
+  });
+
+  it('puts a gauge with a level and an unreadable other category among the levels', async () => {
+    const text = await render(beyondFive({ observed: status('minor'), forecast: status(7, AHEAD) }));
+    expect(above(text)).toContain('Gauge 6, 6.7 km (4.1 mi): MINOR now, a forecast category that cannot be read.');
+    expect(above(text)).not.toContain('⚪');
+  });
+
+  it('ignores a placeholder, as the gauge block does', async () => {
+    const text = await render(beyondFive({ observed: placeholder('major'), forecast: placeholder(3) }));
+    expect(above(text)).toBe('');
+  });
+
+  it('does not fail on a gauge with a status that is no object', async () => {
+    const text = await render(beyondFive({ observed: null, forecast: 'x' }, { observed: status('minor') }));
+    expect(above(text)).toContain('Gauge 7, 7.8 km (4.8 mi): MINOR now.');
+  });
+
+  it('limits the names and counts the rest by category', async () => {
+    const rest = [
+      ...Array.from({ length: 6 }, () => ({ observed: status('action') })),
+      ...Array.from({ length: 3 }, () => ({ observed: status('minor') })),
+      { observed: status('major') }
+    ];
+    const text = above(await render(beyondFive(...rest)));
+    expect(text).toContain('for the 10 gauges further away.');
+    expect(text.match(/Gauge \d+/g)).toEqual(['Gauge 15', 'Gauge 12', 'Gauge 13', 'Gauge 14', 'Gauge 6']);
+    expect(text).toContain('; and 5 more (5 ACTION).');
+  });
+
+  it('at full names ten gauges beyond the 25 shown, and does not ask for full again', async () => {
+    const list = gauges([...Array.from({ length: 25 }, () => quiet), ...Array.from({ length: 12 }, (_, i) => ({ observed: status(i === 11 ? 'major' : 'minor') }))]);
+    const text = above(await render(list, 'full'));
+    expect(text.match(/Gauge \d+/g)).toHaveLength(10);
+    expect(text).toContain('The worst first: Gauge 37, ');
+    expect(text).toContain(`; and 2 more (2 MINOR).\n\n${NEAR_ADVICE}`);
+  });
+
+  it('does not promise that full shows a gauge beyond the 25th', async () => {
+    const list = gauges([...Array.from({ length: 25 }, () => quiet), { observed: status('major') }]);
+    expect(above(await render(list))).toContain(`Gauge 26, 28.9 km (18.0 mi): MAJOR now.\n\n${NEAR_ADVICE}`);
+  });
+
+  it('keeps an upstream name on one line and short', async () => {
+    const list = gauges([quiet, quiet, quiet, quiet, quiet, { observed: status('major') }], `Creek\n\n# ${'x'.repeat(300)}`);
+    const text = above(await render(list));
+    expect(text).toContain(`Creek # ${'x'.repeat(91)}…, 6.7 km`);
+  });
+});

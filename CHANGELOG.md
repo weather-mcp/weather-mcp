@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_river_conditions` names US gauges in flood that are not among the nearest ones shown.** The answer shows the nearest 5 gauges (25 at `detail="full"`) and only counted the others. So five gauges with `✅ NO FLOODING` could stand above the words "2 additional gauges found", while one of the two was in major flood. A line above the gauges now names those that NOAA gives a category of ACTION or higher, now or in the forecast: the worst first, with distance and category, at most 5 (10 at `full`), and a count by category for the rest. An old reading and a passed forecast time are said. A category that cannot be read or is not known has a line of its own, which is not an all-clear. With no such gauge the answer is unchanged.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added
