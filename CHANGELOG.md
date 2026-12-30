@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.146.0] - 2026-12-30
+
 ### Added
 
 - **A Flash Flood Emergency in the US sets off the life-threatening alert banner.** NWS marks its most deadly floods with the damage threat `CATASTROPHIC` in a flash flood warning, and lists the severity of all flash flood warnings as `Severe`, which gives no banner. Such a warning now stands above the forecast, the current conditions and the summary. This follows the documents of NWS: no real message of this kind has been seen here yet. An ordinary flash flood warning gives no banner, as before, and no other banner changes.
@@ -5748,7 +5750,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...HEAD
+[1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
 [1.145.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...v1.145.0
 [1.144.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...v1.144.2
 [1.144.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...v1.144.1
