@@ -58,11 +58,25 @@ describe('requests, keys and ages', () => {
       ['https://keskkonnaandmed.envir.ee/f_kliima_jaam_vaatlus', {
         params: {
           select: 'jaam_kood,jaam_nimi,jaam_periood_algus,jaam_periood_lopp,laiuskraad,pikkuskraad,korgus_merepinnast_m',
-          element_kood: 'in.(DTAX,DTAN,DPREC)', limit: 20_000
+          element_kood: 'in.(DTAX,DTAN,DPREC)', order: 'jaam_periood_algus', limit: 20_000
         }
       }],
       ['https://keskkonnaandmed.envir.ee/f_kliima_paev', { params: estonianDailyParams(RAIN) }]
     ]);
+  });
+
+  it('refuses a part of the rows, and keeps nothing of it', async () => {
+    const service = new EstonianDailyService();
+    const reads: Array<[() => Promise<unknown>, string]> = [
+      [() => service.getStations(), 'Estonian daily station list returned an unusable response'],
+      [() => service.getDays(RAIN), 'Estonian daily station values returned an unusable response']
+    ];
+    for (const [read, message] of reads) {
+      mockGet.mockImplementationOnce(async (url: string) => ({ status: 206, data: url.endsWith('f_kliima_paev') ? values : stations }));
+      await expect(read()).rejects.toThrow(message);
+      await read();
+    }
+    expect(mockGet).toHaveBeenCalledTimes(4);
   });
 
   it('every part of the question is in the key', async () => {

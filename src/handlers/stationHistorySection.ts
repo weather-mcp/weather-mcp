@@ -850,7 +850,7 @@ export type EstonianHistorySource = Pick<EstonianDailyService, 'getStations' | '
 
 /**
  * Estonia: the station list, then one request for each product and station, up to three stations for each product. So a
- * section sends 7 requests at most. A range that starts before May 2009 has none: precipitation covered other hours then.
+ * section reads 7 times at most (the seam can repeat a read once on a connection that the server had closed). A range that starts before May 2009 has none: precipitation covered other hours then.
  */
 export function estonianStationHistory(source: EstonianHistorySource): StationHistoryCountry<EstonianDailyCandidate[]> {
   return {
