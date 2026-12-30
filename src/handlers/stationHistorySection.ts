@@ -18,7 +18,8 @@
  *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
  *    Estonia, Canada and Japan have no such provider and hand in an area of their own. Canada's boxes lie inside the country, off the
  *    border; a place that brings the code `ca` itself is tested against one wide box instead (`boxWithCode`).
- *    Japan's station list is in the code, so its last gate is a station in reach (`isPossible`): South Korea or Taiwan sends nothing.
+ *    Japan's station list is in the code, so its last gate before the lookup is a station in reach
+ *    (`isPossible`): a place with none, as Busan or Taipei, sends nothing. Near a Japanese station the lookup decides, as elsewhere.
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -913,7 +914,7 @@ export type JapaneseHistorySource = Pick<JmaDailyService, 'getMonth'>;
  * Japan: no list to ask for, it is in the code. Then the month pages of up to two stations for each product, one page
  * after the other; a page has all three values, so a station that high and low have read is not asked for again. A
  * section asks for 6 pages at most, and a station is begun only when all its months fit. A range over more than three
- * calendar months has none.
+ * calendar months up to yesterday has none.
  */
 export function japaneseStationHistory(source: JapaneseHistorySource): StationHistoryCountry<JmaDailyCandidate[]> {
   const candidatesOf = ({ latitude, longitude, startDate, lastDate }: StationHistoryContext): JmaDailyCandidate[] =>

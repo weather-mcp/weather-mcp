@@ -14,6 +14,8 @@
  * keys. `src/utils/jmaDaily.ts` builds the query, parses and chooses.
  *
  * **Cache.** A page for an hour when its month ended in the last 60 days or runs still, else for a day. 64 pages at most.
+ * **The running day** is on the page too, and a value there would be that of the hours so far. An answer keeps only the days that were over in Japan
+ * when its request started, and the key of the running month carries the date there, so after midnight it is asked again.
  * Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
  *
  * **What is sent:** the numbers of a station and its area, a year and a month. Never a coordinate. No message or log
@@ -22,10 +24,20 @@
 
 import { CacheConfig } from '../config/cache.js';
 import type { GarnishJsonReader } from '../utils/garnishJsonReader.js';
-import { JMA_DAILY_MAX_RESPONSE_BYTES, JMA_DAILY_UNUSABLE_MESSAGE, isJmaDailyRequest, jmaDailyPage, jmaMonthParser, type JmaDailyRequest, type JmaDay } from '../utils/jmaDaily.js';
+import {
+  JMA_DAILY_MAX_RESPONSE_BYTES,
+  JMA_DAILY_UNUSABLE_MESSAGE,
+  daysOverAt,
+  isJmaDailyRequest,
+  japaneseDate,
+  jmaDailyPage,
+  jmaMonthParser,
+  type JmaDailyRequest,
+  type JmaDay
+} from '../utils/jmaDaily.js';
 import { createMeasuredReader } from '../utils/measuredStationReader.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
-import { dayOfInstant, isoDayNumber } from '../utils/stationHistoryTable.js';
+import { dayOfInstant } from '../utils/stationHistoryTable.js';
 
 /** Base URL of the pages. */
 const JMA_PAST_WEATHER_URL = 'https://www.data.jma.go.jp/stats/etrn/view';
@@ -75,17 +87,24 @@ export class JmaDailyService {
     });
   }
 
-  /** The days of one station and month. */
+  /** The days of one station and month that are over in Japan. */
   async getMonth(request: JmaDailyRequest): Promise<JmaDay[]> {
     // They go into a URL and a key (G5).
     if (!isJmaDailyRequest(request)) throw new Error(REQUEST_UNUSABLE_MESSAGE);
     const { stationId, area, month } = request;
-    const isRecent = isoDayNumber(`${month}-28`)! >= dayOfInstant(Date.now()) - JMA_DAILY_RECENT_DAYS;
+    const now = Date.now();
+    const [year, monthNumber] = month.split('-').map(Number) as [number, number];
+    const lastDay = dayOfInstant(Date.UTC(year, monthNumber, 0));
+    const isRecent = lastDay >= dayOfInstant(now) - JMA_DAILY_RECENT_DAYS;
     const ttl = isRecent ? CacheConfig.ttl.stationHistoryRecent : CacheConfig.ttl.stationHistoryClosed;
     const { path, params } = jmaDailyPage(request);
-    return this.pages.pull('getMonth', `jma-daily-${area}-${stationId}-${month}`, ttl, async () => {
+    const today = japaneseDate(now);
+    const asOf = month === today.slice(0, 7) ? `-until-${today}` : '';
+    return this.pages.pull('getMonth', `jma-daily-${area}-${stationId}-${month}${asOf}`, ttl, async () => {
       await this.spacer.reserve();
-      return this.pages.read('getMonth', path, params, jmaMonthParser(request));
+      const startedAt = Date.now();
+      const parse = jmaMonthParser(request);
+      return this.pages.read('getMonth', path, params, (body) => daysOverAt(parse(body), startedAt));
     });
   }
 }

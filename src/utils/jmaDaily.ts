@@ -13,11 +13,15 @@
  *   as a normal one. `]` too many are missing. `#` is doubtful. `×`, `///` and a blank are no value. Any other text is no value.
  * - **`0.0` has two meanings.** At a main station it fell, but under 0.5 mm: a trace. An AMeDAS station has the same `0.0`
  *   for a dry day, and never `--`, so there it is a zero with a note.
- * - **A page is read by its headers, and is whole or refused:** it names the station and month asked for, has one table
- *   with one column for each value, and one row for each day of the month. The two kinds of station have other columns.
+ * - **A page is read by its headers, and is whole or refused:** it has one table with one column for each value, and one
+ *   row for each day of the month. The two kinds of station have other columns.
+ * - **A page says what it is about in two places,** and both must name the area, station and month asked for: its breadcrumb,
+ *   and the link of each day to its hourly values, which names the day too. A link elsewhere proves nothing. A row without
+ *   a link is a day to come. It is blank, and it has no values here whatever stands in it.
+ * - **The running day is never used** (`daysOverAt`). Its row was blank at 03:00 in Japan, and JMA does not promise that.
  * - **A page does not say that a station moved.** The station list does. A range over a move of 0.5 km or more, or one that
  *   starts before the first listed place, does not use the station.
- * - JMA states no limit for requests. Ours: a range within three calendar months, and six pages for each answer.
+ * - JMA states no limit for requests. Ours: a range within three calendar months, up to yesterday, and six pages for each answer.
  */
 
 import type { UnitPreferences } from '../config/units.js';
@@ -27,6 +31,7 @@ import type { RequestBox } from './measuredNearby.js';
 import {
   STATION_HISTORY_MOVED_KM,
   calendarDay,
+  dayOfInstant,
   dayText,
   formatStationHistory,
   hasStationHistoryCoverage,
@@ -50,7 +55,7 @@ export const JAPAN_AREA: { readonly boxes: readonly RequestBox[]; readonly count
 export const JAPAN_UTC_OFFSET_HOURS = 9;
 /** Largest page the service accepts (38 kB measured). */
 export const JMA_DAILY_MAX_RESPONSE_BYTES = 512 * 1024;
-/** Most calendar months that a range may touch. */
+/** Most calendar months that a range may touch, up to yesterday in Japan. */
 export const JMA_DAILY_MAX_MONTHS = 3;
 /** Most pages for one section, failed ones included. */
 export const JMA_DAILY_MAX_PAGES = 6;
@@ -139,7 +144,8 @@ const MAX_COLUMNS = 40;
 
 interface Cell {
   isHeader: boolean;
-  text: string;
+  /** What stands between the tags of the cell, with its own markup. */
+  html: string;
   columns: number;
   rows: number;
 }
@@ -149,9 +155,13 @@ const unusable = (): Error => new Error(JMA_DAILY_UNUSABLE_MESSAGE);
 /** A text with no tags and no white space. */
 const bareText = (html: string): string => html.replace(/<[^<>]*>/g, '').replace(/&nbsp;|\s/g, '');
 
+/** A span of a cell in any spelling that HTML allows, 1 when there is none. A second one or an odd one refuses the page. */
 function spanOf(attributes: string, name: 'colspan' | 'rowspan'): number {
-  const value = new RegExp(`\\b${name}=["']?(\\d{1,2})\\b`).exec(attributes)?.[1];
-  return value === undefined ? 1 : Number(value);
+  const named = attributes.match(new RegExp(name, 'gi')) ?? [];
+  if (named.length === 0) return 1;
+  const value = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["']?)\\s*(\\d{1,2})\\s*\\1(?=\\s|$)`, 'i').exec(attributes)?.[2];
+  if (named.length > 1 || value === undefined || Number(value) === 0) throw unusable();
+  return Number(value);
 }
 
 /** The pieces of a text that each end with `end`. Anything but white space behind the last one refuses the page. */
@@ -176,7 +186,7 @@ function tableRows(html: string): Cell[][] {
       const [, tag, attributes = '', inner = ''] = /^\s*<(t[hd])\b([^<>]*)>([\s\S]*)$/.exec(cell) ?? [];
       // A second start tag inside is a cell, a row or a table that was never closed.
       if (tag === undefined || /<t(?:[hdr]|able)\b/.test(inner)) throw unusable();
-      return { isHeader: tag === 'th', text: bareText(inner), columns: spanOf(attributes, 'colspan'), rows: spanOf(attributes, 'rowspan') };
+      return { isHeader: tag === 'th', html: inner, columns: spanOf(attributes, 'colspan'), rows: spanOf(attributes, 'rowspan') };
     });
   });
 }
@@ -190,11 +200,11 @@ function columnTexts(headerRows: readonly Cell[][]): string[] {
   const free = Array.from({ length: width }, () => 0);
   headerRows.forEach((row, index) => {
     let column = 0;
-    for (const { text, columns, rows } of row) {
+    for (const { html, columns, rows } of row) {
       while (column < width && free[column]! > index) column++;
       for (let end = column + columns; column < end; column++) {
         if (column >= width || free[column] !== index) throw unusable();
-        texts[column] += text;
+        texts[column] += bareText(html);
         free[column] = index + rows;
       }
     }
@@ -209,9 +219,15 @@ function columnOf(texts: readonly string[], names: readonly string[]): number {
   return found[0]!;
 }
 
-/** A cell with a number and the mark behind it, or undefined for one with no number. */
+/** The text of a cell with a value. Markup could join two texts to one number, so it refuses the page. */
+function valueText({ html }: Cell): string {
+  if (/[<>]/.test(html)) throw unusable();
+  return html.trim();
+}
+
+/** A cell with one number and the mark behind it, or undefined for one with anything else. */
 function markedNumber(text: string): { value: number; mark: string } | undefined {
-  const match = /^(-?\d{1,4}(?:\.\d)?)([)\]#]?)$/.exec(text);
+  const match = /^(-?\d{1,4}(?:\.\d)?)\s?([)\]#]?)$/.exec(text);
   return match ? { value: Number(match[1]), mark: match[2]! } : undefined;
 }
 
@@ -224,8 +240,8 @@ function temperatureOf(text: string): { value: number | null; isIncomplete: bool
 /** What the amount says: see the module comment. */
 function amountOf(text: string, isMain: boolean): Pick<JmaDay, 'precipMm' | 'trace' | 'estimatedPrecip' | 'hasUnclearAmount'> {
   const none = { precipMm: null, trace: false } as const;
-  const isDry = text === '--' || text === '--)';
-  const read = isDry ? { value: 0, mark: text.slice(2) } : markedNumber(text);
+  const isDry = /^--(?:\s?\))?$/.test(text);
+  const read = isDry ? { value: 0, mark: text.slice(2).trim() } : markedNumber(text);
   if (/[\]#]/.test(text)) return { ...none, hasUnclearAmount: true };
   if (read === undefined || read.value < 0 || read.value > MAX_AMOUNT_MM) return none;
   return {
@@ -235,39 +251,76 @@ function amountOf(text: string, isMain: boolean): Pick<JmaDay, 'precipMm' | 'tra
   };
 }
 
+/** What a link names: the query up to the day. JMA writes the month with two digits, and the day without a zero. */
+function queryOf({ stationId, area, month }: JmaDailyRequest, day: string): string {
+  const [year, monthNumber] = month.split('-') as [string, string];
+  return `prec_no=${area}&block_no=${stationId}&year=${year}&month=${monthNumber}&day=${day}&`;
+}
+
+const withPlainAnd = (html: string): string => html.replace(/&amp;/g, '&');
+
+/** Refuses a page whose breadcrumb is not that of the request. It is the one link to the search with the search's name. */
+function checkBreadcrumb(body: string, request: JmaDailyRequest): void {
+  const links = [...body.matchAll(/<li>\s*<a href="\.\.\/index\.php\?([^"<>]*)">過去の気象データ検索<\/a>/g)];
+  if (links.length !== 1 || !withPlainAnd(links[0]![1]!).startsWith(queryOf(request, ''))) throw unusable();
+}
+
+/** Whether the first cell of a row links to the hourly values of the day. Anything but that link or the bare number refuses the page. */
+function hasDayLink({ html }: Cell, request: JmaDailyRequest, day: number): boolean {
+  const text = html.trim();
+  if (text === String(day)) return false;
+  const [, query, shown] = /^<div class="a_print"><a href="hourly_[as]1\.php\?([^"<>]*)">(\d{1,2})<\/a><\/div>$/.exec(text) ?? [];
+  if (query === undefined || shown !== String(day) || !withPlainAnd(query).startsWith(queryOf(request, String(day)))) throw unusable();
+  return true;
+}
+
 /** The parser of one month page: every day of the month, ascending. A day with nothing on the page has no values. */
 export function jmaMonthParser(request: JmaDailyRequest): (body: unknown) => JmaDay[] {
-  const { stationId, area, month } = request;
+  const { stationId, month } = request;
   const [year, monthNumber] = month.split('-').map(Number) as [number, number];
-  // The page's own link back to the search names what the page is about.
-  const link = new RegExp(`index\\.php\\?prec_no=${area}&(?:amp;)?block_no=${stationId}&(?:amp;)?year=${year}&(?:amp;)?month=0?${monthNumber}&`);
   return (body) => {
-    if (typeof body !== 'string' || !link.test(body)) throw unusable();
+    if (typeof body !== 'string') throw unusable();
+    checkBreadcrumb(body, request);
     const rows = tableRows(body);
     const firstDataRow = rows.findIndex((cells) => cells.some(({ isHeader }) => !isHeader));
     if (firstDataRow < 1) throw unusable();
-    const texts = columnTexts(rows.slice(0, firstDataRow));
-    const columns = { high: columnOf(texts, COLUMNS.high), low: columnOf(texts, COLUMNS.low), precip: columnOf(texts, COLUMNS.precip) };
-    if (texts[0] !== DAY_COLUMN) throw unusable();
+    const headers = columnTexts(rows.slice(0, firstDataRow));
+    const columns = { high: columnOf(headers, COLUMNS.high), low: columnOf(headers, COLUMNS.low), precip: columnOf(headers, COLUMNS.precip) };
+    if (headers[0] !== DAY_COLUMN) throw unusable();
 
     const days = rows.slice(firstDataRow).map((cells, index): JmaDay => {
       const day = calendarDay(year, monthNumber, index + 1);
-      const isPlain = cells.length === texts.length && cells.every(({ isHeader, columns: wide, rows: high }) => !isHeader && wide === 1 && high === 1);
-      if (day === undefined || !isPlain || cells[0]!.text !== String(index + 1)) throw unusable();
-      const high = temperatureOf(cells[columns.high]!.text);
-      const low = temperatureOf(cells[columns.low]!.text);
+      const isPlain = cells.length === headers.length && cells.every(({ isHeader, columns: wide, rows: high }) => !isHeader && wide === 1 && high === 1);
+      if (day === undefined || !isPlain) throw unusable();
+      const isLinked = hasDayLink(cells[0]!, request, index + 1);
+      const texts = { high: valueText(cells[columns.high]!), low: valueText(cells[columns.low]!), precip: valueText(cells[columns.precip]!) };
+      // Nothing proves whose values these are.
+      if (!isLinked) return { date: dayText(day), high: null, low: null, precipMm: null, trace: false };
+      const high = temperatureOf(texts.high);
+      const low = temperatureOf(texts.low);
       return {
         date: dayText(day),
         ...plausibleHighLow(high.value, low.value),
         ...(high.isIncomplete && { estimatedHigh: true }),
         ...(low.isIncomplete && { estimatedLow: true }),
-        ...amountOf(cells[columns.precip]!.text, isMainStation(stationId))
+        ...amountOf(texts.precip, isMainStation(stationId))
       };
     });
     // The next day must be one of another month, or the page was cut.
     if (days.length === 0 || calendarDay(year, monthNumber, days.length + 1) !== undefined) throw unusable();
     return days;
   };
+}
+
+/** The date in Japan at an instant. */
+export function japaneseDate(atMs: number): string {
+  return dayText(dayOfInstant(atMs + JAPAN_UTC_OFFSET_HOURS * 3_600_000));
+}
+
+/** The days that were over in Japan at an instant: that of the request, not of the answer. */
+export function daysOverAt(days: readonly JmaDay[], atMs: number): JmaDay[] {
+  const today = japaneseDate(atMs);
+  return days.filter(({ date }) => date < today);
 }
 
 // ---------------------------------------------------------------------------

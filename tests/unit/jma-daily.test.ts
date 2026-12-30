@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JmaStationRow } from '../../src/data/jmaStations.js';
 import {
+  daysOverAt,
   isJmaDailyRequest,
   jmaDailyPage,
   jmaMonthParser,
@@ -75,6 +76,7 @@ describe('what a cell says', () => {
 
 describe('a page is whole or refused', () => {
   const page = madeJmaPage(TOKYO);
+  const rowOf = (day: number): string => page.split('\n').find((line) => line.includes(`&day=${day}&`))! + '\n';
   const parse = (body: unknown, request = TOKYO) => (): unknown => jmaMonthParser(request)(body);
 
   it('takes the made page', () => {
@@ -87,8 +89,8 @@ describe('a page is whole or refused', () => {
     ['no table', () => page.replace('tablefix1', 'other')],
     ['two tables', () => page + page],
     ['a table that does not end', () => page.replace('</table>', '')],
-    ['a missing last day', () => page.replace(/<tr class="mtx"><td class="data_0_0"><div class="a_print"><a href="hourly.php">30<[^\n]*\n/, '')],
-    ['a missing first day', () => page.replace(/<tr class="mtx"><td class="data_0_0"><div class="a_print"><a href="hourly.php">1<[^\n]*\n/, '')],
+    ['a missing last day', () => page.replace(rowOf(30), '')],
+    ['a missing first day', () => page.replace(rowOf(1), '')],
     ['a row with one cell less', () => page.replace('<td class="data_0_0">10.0</td>', '')],
     ['a cell over two columns', () => page.replace('<td class="data_0_0">10.0</td>', '<td class="data_0_0" colspan="2">10.0</td>')],
     ['a cell that was not closed', () => page.replace('10.0</td>', '10.0')],
@@ -96,6 +98,19 @@ describe('a page is whole or refused', () => {
     ['another unit', () => page.replace('気温(℃)', '気温(K)')],
     ['another name', () => page.replace('最高', '最大')],
     ['the high twice', () => page.replace('最低', '最高')],
+    ['a day number twice, with all rows', () => page.replace('>2</a>', '>1</a>')],
+    ['a bare day number twice, with all rows', () => page.replace(/<div class="a_print"><a [^>]*>2<\/a><\/div>/, '1')],
+    ['two rows that changed places', () => page.replace(rowOf(4), '@').replace(rowOf(9), rowOf(4)).replace('@', rowOf(9))],
+    ['two numbers that markup would join', () => page.replace('>10.0<', '>1<br>0.0<')],
+    ['a number in markup', () => page.replace('>10.0<', '><b>10.0</b><')],
+    ['a cell over two columns, with spaces', () => page.replace('<td class="data_0_0">10.0</td>', '<td class="data_0_0" colspan = "2">10.0</td>')],
+    ['a cell over two columns, in capitals', () => page.replace('<td class="data_0_0">10.0</td>', '<td COLSPAN=2 class="data_0_0">10.0</td>')],
+    ['a cell over two rows', () => page.replace('<td class="data_0_0">10.0</td>', "<td rowspan ='2'>10.0</td>")],
+    ['a span twice', () => page.replace('<td class="data_0_0">10.0</td>', '<td colspan="1" colspan="2">10.0</td>')],
+    ['a span that is no number', () => page.replace('<td class="data_0_0">10.0</td>', '<td colspan="x">10.0</td>')],
+    ['no breadcrumb', () => page.replace('過去の気象データ検索', 'x')],
+    ['a breadcrumb of another station', () => page.replace('block_no=47662', 'block_no=47670')],
+    ['two breadcrumbs', () => page + page.split('\n')[0]],
     ['a header that leaves a hole', () => page.replace('colspan="3"', 'colspan="2"')]
   ])('%s', (_name, body) => {
     expect(body()).not.toBe(page);
@@ -106,6 +121,38 @@ describe('a page is whole or refused', () => {
     for (const other of [{ stationId: '47670' }, { area: '46' }, { month: '2026-10' }, { month: '2025-11' }]) {
       expect(parse(page, { ...TOKYO, ...other })).toThrow(REFUSED);
     }
+  });
+
+  it.each([['area', 'prec_no=44', 'prec_no=62'], ['station', 'block_no=47662', 'block_no=47670'], ['year', 'year=2026', 'year=2025'], ['month', 'month=11', 'month=10'], ['day', 'day=7&', 'day=8&']])(
+    'a link of one day with another %s', (_name, from, to) => {
+      expect(parse(page.replace(rowOf(7), rowOf(7).replace(from, to)))).toThrow(REFUSED);
+    }
+  );
+
+  it('a recorded page of Osaka is never one of Tokyo, whatever links stand beside it', () => {
+    const osaka = jmaPage('osaka-2026-12');
+    const tokyo = { ...OSAKA_DECEMBER, area: '44', stationId: '47662' };
+    const ask = (body: string) => () => jmaMonthParser(tokyo)(body);
+    const link = '<a href="../index.php?prec_no=44&block_no=47662&year=2026&month=12&day=&view=">Tokyo</a>';
+    expect(ask(osaka + link)).toThrow(REFUSED);
+    // Its breadcrumb alone says Tokyo; the days still say Osaka.
+    expect(ask(osaka.replace('index.php?prec_no=62&block_no=47772', 'index.php?prec_no=44&block_no=47662'))).toThrow(REFUSED);
+    expect(jmaMonthParser(OSAKA_DECEMBER)(osaka + link)).toEqual(jmaMonthParser(OSAKA_DECEMBER)(osaka));
+  });
+
+  it('takes a span of 1 in any spelling, and a day to come without a link', () => {
+    expect(parse(page.replace('<td class="data_0_0">10.0</td>', '<td ColSpan = 1>10.0</td>'))()).toEqual(parse(page)());
+    expect(jmaMonthParser(OSAKA_DECEMBER)(jmaPage('osaka-2026-12'))).toHaveLength(31);
+  });
+
+  it('a day without its link has no values, whatever stands in the row', () => {
+    const days = jmaMonthParser(TOKYO)(page.replace(/<div class="a_print"><a [^>]*>7<\/a><\/div>/, '7'));
+    expect(days[6]).toEqual({ date: '2026-11-07', high: null, low: null, precipMm: null, trace: false });
+    expect(days[7]).toMatchObject({ high: 10, low: 1, precipMm: 2.5 });
+  });
+
+  it('white space never joins two numbers', () => {
+    expect(firstDay(TOKYO, { high: '1 0.0', precip: '2 .5' })).toMatchObject({ high: null, precipMm: null });
   });
 
   it('the columns follow the header, not their place', () => {
@@ -133,6 +180,15 @@ describe('the request', () => {
     expect(jmaMonths('2026-11-30', '2026-12-01')).toEqual(['2026-11', '2026-12']);
     expect(jmaMonths('2025-12-05', '2026-02-01')).toEqual(['2025-12', '2026-01', '2026-02']);
     expect(jmaMonths('2026-12-05', '2026-12-05')).toEqual(['2026-12']);
+  });
+});
+
+describe('the days that are over in Japan', () => {
+  it('ends with yesterday there, by the instant of the request', () => {
+    const days = jmaMonthParser(OSAKA_DECEMBER)(jmaPage('osaka-2026-12'));
+    expect(daysOverAt(days, Date.parse('2026-12-30T14:59:59Z')).at(-1)?.date).toBe('2026-12-29');
+    expect(daysOverAt(days, Date.parse('2026-12-30T15:00:00Z')).at(-1)?.date).toBe('2026-12-30');
+    expect(daysOverAt(days, Date.parse('2027-01-01T00:00:00Z'))).toEqual(days);
   });
 });
 

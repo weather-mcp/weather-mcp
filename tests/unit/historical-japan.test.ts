@@ -247,7 +247,7 @@ describe('who is asked', () => {
     await quiet(HABOMAI, MID_DECEMBER, { savedCode: 'ru' }, 0);
   });
 
-  it('nobody for a range over four calendar months or before 1991', async () => {
+  it('nobody for a range over four calendar months up to yesterday or before 1991', async () => {
     await quiet(OSAKA, { start_date: '2026-08-31', end_date: '2026-11-01' }, {}, 0);
     await quiet(OSAKA, { start_date: '1990-12-31', end_date: '1991-01-05' }, {}, 0);
   });

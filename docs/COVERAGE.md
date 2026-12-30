@@ -363,7 +363,7 @@ It is left out silently in the same cases as the German one.
 
 The measured Japanese values on historical weather come from **stations of the Japan Meteorological Agency (JMA), not the requested point**, with the same limits of 25 km and 200 m. The server's list has 1,349 stations: 158 main ones, and the automatic stations of the AMeDAS network, of which many measure precipitation alone. Each value covers 00:00 to 24:00 Japan time on the date.
 
-**The dates must lie in three calendar months at most.** JMA offers these values as one web page for each station and month, and no other source goes back more than a week. To keep the load small, the server asks for six pages at most for one answer, one a second. A longer range has no section: ask for a part of it.
+**The dates up to yesterday must lie in three calendar months at most.** JMA offers these values as one web page for each station and month, and no other source goes back more than a week. To keep the load small, the server asks for six pages at most for one answer, one a second. A longer range has no section: ask for a part of it.
 
 **Main stations start on 1 January 1991, the others on 1 January 2010.** Precipitation of 1990 and earlier can cover other hours of the day. The AMeDAS stations took their high and low from hourly readings until 2002 and from 10-minute ones after that; the last of them changed to today's way in October 2009.
 

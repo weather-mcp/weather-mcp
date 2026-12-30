@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Measured past weather from stations in Japan, with no key.** For a place in Japan, `get_historical_weather` now ends with the daily high, low and precipitation measured at stations of the Japan Meteorological Agency (JMA), below the model values. High and low come from one station, and precipitation from its own nearest one, within 25 km and within 200 m of the elevation of your point.
   - The days are calendar days in Japan, and values run through yesterday there.
-  - The dates must lie in three calendar months at most. JMA has these values as one web page for each station and month, and the server asks for six pages at most, one a second.
+  - The dates up to yesterday must lie in three calendar months at most. JMA has these values as one web page for each station and month, and the server asks for six pages at most, one a second.
   - Main stations go back to 1991 and the other automatic stations to 2010. JMA measured in other ways before.
   - Less than 0.5 mm reads `trace` at a main station. The other stations do not tell it from a dry day, and the answer says so. A value that JMA does not trust reads `no value`.
   - JMA receives the numbers of a station and its area, a year and a month, never your place.

@@ -2433,10 +2433,10 @@ same content as the German ones.
 one, with one to three requests as a rule and six at most: one page for each station and month (6 seconds at most
 for each). Two requests start at least one second apart, whichever call asks. There is no station list to ask for,
 because it is part of the server. When a page fails, the next station is tried, two for each product at most. A
-range that touches more than three calendar months, or starts before 1991, sends no request.
+range that touches more than three calendar months up to yesterday, or starts before 1991, sends no request.
 
-A page is read by the names of its columns. It is refused, never read as "no value", when it is about another
-station or month, when a column is missing or stands twice, when a row has another number of cells, or when a day of
+A page is read by the names of its columns. It is refused, never read as "no value", when its breadcrumb or the link
+of one of its days names another station, month or day, when a value has markup in it, when a column is missing or stands twice, when a row has another number of cells, or when a day of
 the month is missing. If JMA changes the form of its pages, the section is therefore left out.
 
 The log lines are `Japanese daily station values request failed`, `Japanese station history section omitted` and

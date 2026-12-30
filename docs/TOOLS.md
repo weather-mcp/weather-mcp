@@ -2217,7 +2217,7 @@ Sapporo from 26 to 30 December 2026, in metric units:
 It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
 `no value`. These points are different:
 
-- **Which dates.** Three calendar months at most, from 1 January 1991 at main stations and from 1 January 2010 at
+- **Which dates.** Three calendar months at most up to yesterday, from 1 January 1991 at main stations and from 1 January 2010 at
   the others. A longer or older range has no section. See [Coverage](COVERAGE.md#measured-values-in-japan).
 - **Yesterday** is yesterday in Japan. Its values are usually there from about 01:00 Japan time.
 - **Stations.** The server tries the nearest two stations for the high and low, and the nearest two for
@@ -2229,7 +2229,7 @@ It works like the German section above, with the same limits of 25 km and 200 m,
 - **What is sent.** JMA receives the numbers of a station and its area, a year and a month, and no coordinate. For
   raw coordinates near a Japanese station, the server looks the country up with Nominatim first.
 - **Caching.** The page of a month that ended in the last 60 days, or still runs, is kept for 1 hour, an older one
-  for 24 hours.
+  for 24 hours. The page of the running month is asked for again after midnight in Japan.
 - **When it is absent.** As for Germany. See
   [Error handling](ERROR_HANDLING.md#japanese-station-history-section-failures).
 - **Licence.** Public Data License (Version 1.0). The last line of the section is the credit.
