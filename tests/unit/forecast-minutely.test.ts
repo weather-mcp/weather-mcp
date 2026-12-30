@@ -249,6 +249,36 @@ describe('get_forecast granularity "minutely"', () => {
       expect(text).toContain(`${label('2026-10-01T20:00')}–${label('2026-10-01T21:00')}: 80%\n`);
     });
 
+    it('no row is over when the answer, or the alert banner after it, came after the quarter ended', async () => {
+      const ten = hrrrResponse([2.5, 2.5, 0, 0, 0, 0, 0, 0, 0, 0], Array(10).fill(10));
+      if (ten.minutely_15) ten.minutely_15.time = [DETROIT_TIMES[0], ...DETROIT_STAMPS, '2026-10-01T21:45'];
+      const starts = [...DETROIT_TIMES.slice(1), '2026-10-01T21:30'].map(t => label(t));
+      const later = NOW + 10 * 60 * 1000 + 1000; // 19:45:01
+      const answer = vi.fn(async () => { vi.setSystemTime(later); return covered(ten); });
+      const alerts = vi.fn(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        vi.setSystemTime(later);
+        return alertCollection();
+      });
+      const lateAnswer = await run({ ...US_POINT, granularity: 'minutely' }, fakes({ openMeteo: buildOpenMeteoFake(answer) }));
+      vi.setSystemTime(NOW);
+      const lateBanner = await run({ ...US_POINT, granularity: 'minutely' }, fakes({
+        openMeteo: buildOpenMeteoFake(vi.fn().mockResolvedValue(covered(ten))), noaa: buildNoaaFake(alerts)
+      }), true);
+      expect(alerts).toHaveBeenCalled();
+      for (const result of [lateAnswer, lateBanner]) {
+        expect(tableRows(textOf(result))).toEqual(starts.map(t => [t, 'none']));
+      }
+    });
+
+    it('a series about tomorrow is no nowcast', async () => {
+      const response = hrrrResponse(LIVE_PRECIP, LIVE_PROB);
+      if (response.minutely_15) response.minutely_15.time = DETROIT_STAMPS.map(t => t.replace('10-01', '10-02'));
+      await expect(run({ ...US_POINT, granularity: 'minutely' }, fakes({
+        openMeteo: buildOpenMeteoFake(vi.fn().mockResolvedValue(covered(response)))
+      }))).rejects.toThrow('No 15-minute forecast data');
+    });
+
     it('drops quarters that have already ended', async () => {
       vi.setSystemTime(Date.UTC(2026, 9, 1, 23, 50)); // 19:50 EDT: 19:30 has ended, 19:45 is live
       const rows = tableRows(textOf(await run({ ...US_POINT, granularity: 'minutely' }, fakes())));

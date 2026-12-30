@@ -485,7 +485,7 @@ describe('the 15-minute table', () => {
     const text = await minutely(nowcast('America/Denver', -25200, '2027-03-14T08:30Z', 2));
     expect(table(text)).toEqual(['1:30 AM none', '1:45 AM none', '3:00 AM heavy', '3:15 AM none', '3:30 AM none', '3:45 AM none', '4:00 AM none', '4:15 AM none']);
     expect(zones(text)).toBe('MST, then MDT');
-    expect(chances(text)).toBe('1:00 AM–3:00 AM: 10% · 3:00 AM–4:00 AM: 50%');
+    expect(chances(text)).toBe('1:00 AM MST–3:00 AM MDT: 10% · 3:00 AM–4:00 AM: 50%');
   });
 
   it('autumn: 1:45 AM is followed by 1:00 AM', async () => {
@@ -493,13 +493,16 @@ describe('the 15-minute table', () => {
     const text = await minutely(nowcast('America/Denver', -21600, '2027-11-07T07:30Z', 2));
     expect(table(text).slice(0, 4)).toEqual(['1:30 AM none', '1:45 AM none', '1:00 AM heavy', '1:15 AM none']);
     expect(zones(text)).toBe('MDT, then MST');
-    expect(chances(text)).toBe('1:00 AM–1:00 AM: 10% · 1:00 AM–2:00 AM: 50%');
+    expect(chances(text)).toBe('1:00 AM MDT–1:00 AM MST: 10% · 1:00 AM–2:00 AM: 50%');
   });
 
-  it('a table that ends before the change, and an ordinary day, have one name', async () => {
+  it('an ordinary day has one name, and a table that ends at the change names the clock of its last chance too', async () => {
     at('2027-03-14T07:00:00Z');
     const before = await minutely(nowcast('America/Denver', -25200, '2027-03-14T07:00Z', 0));
-    expect([zones(before), table(before)[0], table(before)[7]]).toEqual(['MST', '12:00 AM heavy', '1:45 AM none']);
+    expect([zones(before), table(before)[0], table(before)[7]]).toEqual(['MST, then MDT', '12:00 AM heavy', '1:45 AM none']);
+    expect(chances(before)).toBe('12:00 AM–1:00 AM: 30% · 1:00 AM MST–3:00 AM MDT: 70%');
+    const rowsOnly = await forecast(nowcast('America/Denver', -25200, '2027-03-14T07:00Z', 0), { granularity: 'minutely', source: undefined, days: undefined, detail: undefined, include_precipitation_probability: false });
+    expect(zones(rowsOnly)).toBe('MST');
     at('2027-01-14T07:00:00Z');
     expect(zones(await minutely(nowcast('America/Denver', -25200, '2027-01-14T07:00Z', 0)))).toBe('MST');
   });

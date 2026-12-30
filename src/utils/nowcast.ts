@@ -124,9 +124,10 @@ export const NOWCAST_QUARTERS = 8;
 
 /**
  * Quarters asked for. The answer starts at the stamp of the last full quarter of an hour, and an amount belongs to
- * the 15 minutes that **end** at its stamp (Open-Meteo's documentation, read 2026-12-30), so the first one is over.
+ * the 15 minutes that **end** at its stamp (Open-Meteo's documentation, read 2026-12-30), so the first one is over. One more is for a
+ * quarter that ends while the answer is on its way or waits for the other sections.
  */
-export const NOWCAST_REQUEST_QUARTERS = NOWCAST_QUARTERS + 1;
+export const NOWCAST_REQUEST_QUARTERS = NOWCAST_QUARTERS + 2;
 
 /**
  * Epoch ms of a quarter's stamp, which is its end. `localIso` is Open-Meteo `timezone=auto` local time
@@ -137,18 +138,29 @@ export function quarterEpochMs(localIso: string, utcOffsetSeconds: number): numb
   return isReadable(localIso, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${localIso}Z`) - utcOffsetSeconds * 1000 : NaN;
 }
 
-/** Indices of the quarters that are not over at `nowMs`, at most `NOWCAST_QUARTERS`. The stamp is the end. */
+/**
+ * Indices of the quarters of the next two hours, from the one that is running at `nowMs`. The stamp is the end.
+ * Empty when the first quarter that is not over has not begun: such a series is not about the next two hours.
+ * A quarter out of order is left out.
+ */
 export function liveQuarterIndices(
   times: readonly string[],
   utcOffsetSeconds: number,
   nowMs: number
 ): number[] {
   const out: number[] = [];
+  let lastEnd = nowMs;
+  let limit = nowMs + QUARTER_MS;
   times.forEach((t, i) => {
     const end = quarterEpochMs(t, utcOffsetSeconds);
-    if (out.length < NOWCAST_QUARTERS && Number.isFinite(end) && end > nowMs) {
-      out.push(i);
+    if (!(end > lastEnd)) return;
+    if (out.length === 0) {
+      if (end > limit) limit = -Infinity;
+      else limit = end + (NOWCAST_QUARTERS - 1) * QUARTER_MS;
     }
+    if (end > limit) return;
+    out.push(i);
+    lastEnd = end;
   });
   return out;
 }

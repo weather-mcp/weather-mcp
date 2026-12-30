@@ -147,7 +147,7 @@ describe('OpenMeteoService.getNowcast', () => {
         latitude: MICHIGAN.lat,
         longitude: MICHIGAN.lon,
         minutely_15: 'precipitation,precipitation_probability',
-        forecast_minutely_15: 9,
+        forecast_minutely_15: 10,
         models: 'gfs_hrrr',
         timezone: 'auto'
       });
@@ -174,6 +174,43 @@ describe('OpenMeteoService.getNowcast', () => {
       const calls = answerWith(service, 200, hrrrCovered());
       await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW);
       // 23:35Z -> the next boundary is 23:45Z, ten minutes on.
+      vi.setSystemTime(NOW + 10 * 60 * 1000 + 1);
+      await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW + 10 * 60 * 1000 + 1);
+      expect(calls).toHaveLength(2);
+    });
+
+    it('an answer that was on its way over a boundary, and one about another day, are not kept', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const calls = answerWith(service, 200, hrrrCovered());
+      const client = (service as unknown as { makeNowcastRequest: (p: unknown) => Promise<unknown> });
+      const send = client.makeNowcastRequest.bind(service);
+      client.makeNowcastRequest = async p => {
+        const answer = await send(p);
+        vi.setSystemTime(NOW + 10 * 60 * 1000);
+        return answer;
+      };
+      await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW);
+      client.makeNowcastRequest = send;
+      await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW + 10 * 60 * 1000);
+      expect(calls).toHaveLength(2);
+
+      const tomorrow = hrrrCovered();
+      tomorrow.minutely_15!.time = tomorrow.minutely_15!.time!.map(t => t.replace('10-01', '10-02'));
+      const other = answerWith(service, 200, tomorrow);
+      await service.getNowcast(KRAKOW.lat, KRAKOW.lon, NOW + 10 * 60 * 1000);
+      await service.getNowcast(KRAKOW.lat, KRAKOW.lon, NOW + 10 * 60 * 1000);
+      expect(other).toHaveLength(2);
+    });
+
+    it('is kept for what is left of the quarter at its arrival', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const calls = answerWith(service, 200, hrrrCovered());
+      const client = (service as unknown as { makeNowcastRequest: (p: unknown) => Promise<unknown> });
+      const send = client.makeNowcastRequest.bind(service);
+      client.makeNowcastRequest = async p => { vi.setSystemTime(NOW + 5 * 60 * 1000); return send(p); };
+      await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW);
       vi.setSystemTime(NOW + 10 * 60 * 1000 + 1);
       await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW + 10 * 60 * 1000 + 1);
       expect(calls).toHaveLength(2);

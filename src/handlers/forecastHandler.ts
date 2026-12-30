@@ -943,7 +943,9 @@ export async function handleGetForecast(
         prefs,
         // A forced source never changes authority, so `openmeteo` never asks the radar.
         requestedSource === 'auto' ? nordicNowcast : undefined,
-        resolved.country_code
+        resolved.country_code,
+        // Everything this answer waits for below. None of them rejects.
+        Promise.all([spcPromise, singaporeForecastPromise, discussionPromise, bannerPromise])
       );
     } else if (ensemble_spread) {
       // The spread short-circuits routing exactly as the comparison does (D2):
@@ -1280,7 +1282,8 @@ async function answerMinutely(
   include_precipitation_probability: boolean,
   prefs: UnitPreferences,
   nordicNowcast: NordicNowcastDeps | undefined,
-  countryCode: string | undefined
+  countryCode: string | undefined,
+  otherSections: Promise<unknown>
 ): Promise<ForecastAnswer> {
   const radar = nordicNowcast
     ? await resolveNordicNowcast(nordicNowcast, latitude, longitude, countryCode, prefs)
@@ -1289,7 +1292,7 @@ async function answerMinutely(
     return { content: [{ type: 'text', text: radar.text }] };
   }
   if (radar === undefined || radar.status === 'not-asked') {
-    return formatMinutelyNowcast(openMeteoService, latitude, longitude, include_precipitation_probability, prefs);
+    return formatMinutelyNowcast(openMeteoService, latitude, longitude, include_precipitation_probability, prefs, otherSections);
   }
 
   const { status } = radar;
@@ -1300,6 +1303,7 @@ async function answerMinutely(
     longitude,
     include_precipitation_probability,
     prefs,
+    otherSections,
     () => {
       modelCovers = false;
       if (status === 'failed') {
@@ -1326,6 +1330,8 @@ async function answerMinutely(
  * computed in mm and no number is shown, so the output is unit-invariant
  * apart from the time format.
  *
+ * The rows are chosen after the last wait of the whole answer (`otherSections`), so none is over.
+ *
  * `onNotCovered` replaces the not-covered text, where the radar step has already said something about the place.
  */
 async function formatMinutelyNowcast(
@@ -1334,16 +1340,18 @@ async function formatMinutelyNowcast(
   longitude: number,
   include_precipitation_probability: boolean,
   prefs: UnitPreferences,
+  otherSections: Promise<unknown>,
   onNotCovered?: () => ForecastAnswer
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  const nowMs = Date.now();
-  const nowcast = await openMeteoService.getNowcast(latitude, longitude, nowMs);
+  const nowcast = await openMeteoService.getNowcast(latitude, longitude, Date.now());
 
   if (nowcast.status === 'not-covered') {
     if (onNotCovered) return onNotCovered();
     return { content: [{ type: 'text', text: NOWCAST_NOT_COVERED_TEXT }] };
   }
 
+  await otherSections;
+  const nowMs = Date.now();
   const { model, response } = nowcast;
   const times = response.minutely_15?.time ?? [];
   const precipitation = response.minutely_15?.precipitation ?? [];
@@ -1364,7 +1372,7 @@ async function formatMinutelyNowcast(
   // The stamp is the end of the quarter; a row is named by its start.
   const endOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
   const startOf = (index: number): number => endOf(index) - QUARTER_MS;
-  const zoneAt = zoneOfAnswer(offset, timezone, startOf(live[0]), startOf(live[live.length - 1]), process.versions.tz);
+  const zoneAt = zoneOfAnswer(offset, timezone, startOf(live[0]), endOf(live[live.length - 1]), process.versions.tz);
   const timeLabel = (ms: number): string => formatLuxonTime(
     // Without a zone, the digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
     zoneAt
@@ -1372,8 +1380,13 @@ async function formatMinutelyNowcast(
       : DateTime.fromMillis(ms + (offset ?? 0) * 1000, { zone: 'Etc/UTC' }),
     prefs
   );
-  const lastMs = startOf(live[live.length - 1]);
-  const lastName = zoneAt ? DateTime.fromMillis(lastMs, { zone: zoneAt(lastMs) }).offsetNameShort ?? zoneName : zoneName;
+  const zoneNameAt = (ms: number): string =>
+    zoneAt ? DateTime.fromMillis(ms, { zone: zoneAt(ms) }).offsetNameShort ?? zoneName : zoneName;
+  const chances = include_precipitation_probability
+    ? hourlyProbabilities(times, probability, live).map(({ index, percent }) => ({ from: endOf(index) - 4 * QUARTER_MS, to: endOf(index), percent }))
+    : [];
+  // The last time that is printed: the start of the last row, or the end of the last hour with a chance.
+  const lastName = zoneNameAt(Math.max(startOf(live[live.length - 1]), ...chances.map(({ to }) => to)));
   const zoneNames = lastName === zoneName ? zoneName : `${zoneName}, then ${lastName}`;
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
@@ -1386,12 +1399,13 @@ async function formatMinutelyNowcast(
   });
   output += '\n';
 
-  if (include_precipitation_probability) {
-    const hourly = hourlyProbabilities(times, probability, live);
-    if (hourly.length > 0) {
-      const parts = hourly.map(({ index, percent }) => `${timeLabel(endOf(index) - 4 * QUARTER_MS)}–${timeLabel(endOf(index))}: ${percent}%`);
-      output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
-    }
+  if (chances.length > 0) {
+    const parts = chances.map(({ from, to, percent }) => {
+      // Across a clock change the two ends have two clocks, and can read the same.
+      const [first, last] = zoneNameAt(from) === zoneNameAt(to) ? ['', ''] : [` ${zoneNameAt(from)}`, ` ${zoneNameAt(to)}`];
+      return `${timeLabel(from)}${first}–${timeLabel(to)}${last}: ${percent}%`;
+    });
+    output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
   }
 
   output += '*Bands are this server\'s heuristic for the 15-minute amount: none · trace · light · moderate · heavy (thresholds in docs/TOOLS.md).*\n\n';

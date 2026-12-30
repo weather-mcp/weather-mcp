@@ -246,6 +246,14 @@ describe('liveQuarterIndices', () => {
     expect(liveQuarterIndices(nine, offset, end0 + 5 * min)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(liveQuarterIndices(nine, offset, end0 - 5 * min)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
+
+  it('is empty when the series has not begun, and never reaches past two hours or back in time', () => {
+    expect(liveQuarterIndices(times, offset, end0 - 15 * min)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(times, offset, end0 - 15 * min - 1)).toEqual([]);
+    expect(liveQuarterIndices(times.map(t => t.replace('10-01', '10-02')), offset, end0 - 5 * min)).toEqual([]);
+    expect(liveQuarterIndices([...times, '2026-10-01T16:45', '2026-10-01T17:00'], offset, end0 - 5 * min)).toEqual([0, 1, 2, 3]);
+    expect(liveQuarterIndices([times[0], times[2], times[1]], offset, end0 - 5 * min)).toEqual([0, 1]);
+  });
 });
 
 describe('hourlyProbabilities', () => {

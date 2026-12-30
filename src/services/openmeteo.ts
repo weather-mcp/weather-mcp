@@ -66,8 +66,10 @@ import { ENSEMBLE_MODEL } from '../utils/ensembleSpread.js';
 import { isInCamsEuropeBox } from '../utils/airQuality.js';
 import {
   classifyNowcastResponse,
+  liveQuarterIndices,
   msUntilNextQuarter,
   NOWCAST_REQUEST_QUARTERS,
+  QUARTER_MS,
   selectNowcastModel,
   type NowcastModel
 } from '../utils/nowcast.js';
@@ -1657,7 +1659,8 @@ export class OpenMeteoService {
    * signature.
    *
    * Caching: a covered series expires at the next UTC quarter boundary,
-   * because its window starts at the request's current quarter. A not-covered
+   * because its window starts at the request's current quarter; one that was on its way
+   * over a boundary is not kept. A not-covered
    * answer is a null sentinel under its own key for
    * `CacheConfig.ttl.nowcastCoverage` (G7: the two never share a key).
    *
@@ -1701,13 +1704,20 @@ export class OpenMeteoService {
       timezone: 'auto'
     };
 
+    const sentAt = Date.now();
     const response = await this.makeNowcastRequest(params);
+    const receivedMs = nowMs + (Date.now() - sentAt);
     const outcome = classifyNowcastResponse(response.status, response.data);
 
     if (outcome === 'covered') {
       const body = response.data as OpenMeteoNowcastResponse;
-      if (CacheConfig.enabled) {
-        this.cache.set(dataKey, body, msUntilNextQuarter(nowMs));
+      // Kept only for the quarter in which it was asked for, and only when it is about the next two hours.
+      const { minutely_15: series, utc_offset_seconds: offset } = body;
+      const isCurrent =
+        Math.floor(receivedMs / QUARTER_MS) === Math.floor(nowMs / QUARTER_MS) &&
+        liveQuarterIndices(series?.time ?? [], offset ?? 0, receivedMs).length > 0;
+      if (CacheConfig.enabled && isCurrent) {
+        this.cache.set(dataKey, body, msUntilNextQuarter(receivedMs));
       }
       return { status: 'covered', model, response: body };
     }
