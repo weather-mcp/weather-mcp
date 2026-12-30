@@ -74,7 +74,9 @@ import {
   formatLuxonTime,
   formatTemperatureFromC,
   formatWindFromMps,
+  formatAmount,
   formatPrecipFromMm,
+  formatWetPrecipFromMm,
   precipitationDisplayValue,
 } from '../utils/unitFormat.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -2027,7 +2029,7 @@ async function formatMetnoForecast(
     }
 
     if (day.precipitationMm != null && day.precipitationMm > 0) {
-      output += `**Precipitation:** ${formatPrecipFromMm(day.precipitationMm, prefs)}\n`;
+      output += `**Precipitation:** ${formatWetPrecipFromMm(day.precipitationMm, prefs)}\n`;
     }
 
     if (day.windSpeedMaxMps != null) {
@@ -2601,7 +2603,7 @@ async function formatOpenMeteoForecast(
 
       const precipitation = hourly.precipitation?.[i];
       if (precipitation != null && precipitation > 0) {
-        output += `**Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+        output += `**Precipitation:** ${formatAmount(precipitation, precipU, 2)}\n`;
         shownForHour.precipitation = true;
       }
 
@@ -2740,7 +2742,7 @@ async function formatOpenMeteoForecast(
 
       const precipitationSum = daily.precipitation_sum?.[i];
       if (precipitationSum != null && precipitationSum > 0) {
-        output += `**Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+        output += `**Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
         const wetHours = finiteSampleAt(daily.precipitation_hours, i);
         if (wetHours !== undefined && Math.round(wetHours) >= 1) {
           output += `**Hours with Precipitation:** ${Math.round(wetHours)}\n`;

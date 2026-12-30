@@ -18,6 +18,7 @@ import {
   formatTemperatureQV,
   formatWindSpeedQV,
   formatPressureFromPa,
+  formatAmount,
   snowfallToPrecipUnit,
 } from '../utils/unitFormat.js';
 import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/displayThresholds.js';
@@ -579,13 +580,13 @@ export async function handleGetHistoricalWeather(
 
             const precipitation = weatherData.hourly.precipitation?.[i];
             if (precipitation != null && precipitation > 0) {
-              output += `- **Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+              output += `- **Precipitation:** ${formatAmount(precipitation, precipU, 2)}\n`;
               shownForHour.precipitation = true;
             }
 
             const snowfall = weatherData.hourly.snowfall?.[i];
             if (snowfall != null && snowfall > 0) {
-              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfall, prefs).toFixed(1)} ${precipU}\n`;
+              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfall, prefs), precipU, 1)}\n`;
               shownForHour.snowfall = true;
             }
 
@@ -693,12 +694,12 @@ export async function handleGetHistoricalWeather(
 
             const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             if (precipitationSum != null) {
-              output += `- **Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+              output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }
 
             const snowfallSum = weatherData.daily.snowfall_sum?.[i];
             if (snowfallSum != null && snowfallSum > 0) {
-              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfallSum, prefs).toFixed(1)} ${precipU}\n`;
+              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfallSum, prefs), precipU, 1)}\n`;
             }
             output += pastSnowDepthRow(
               finiteSampleAt(weatherData.daily.snow_depth_max, i),
