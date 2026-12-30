@@ -2219,10 +2219,10 @@ export class NationalCapService {
       });
     }
     if (withheld.otherBlocks > 0) {
-      logger.warn('National CAP alerts with a second text in one language not shown', {
+      logger.warn('National CAP alerts with another text that is not shown', {
         country: countryCode,
         count: withheld.otherBlocks,
-        reason: 'second-info-block',
+        reason: 'other-info-block',
         securityEvent: true
       });
     }
