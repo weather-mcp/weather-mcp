@@ -116,6 +116,12 @@ describe('get_marine_conditions: ocean current speed', () => {
     expect(text).not.toContain('the way the water flows');
   });
 
+  it.each([[undefined], ['ft/s']])('leaves the section out for a current that does not flow in the unit %s', async unit => {
+    const text = await renderBody(body(unit, { ocean_current_velocity: 0, ocean_current_direction: 90 }));
+    expect(text).toContain('**Significant Wave Height:**');
+    expect(text).not.toContain('Ocean Currents');
+  });
+
   it('leaves the section out when the speed has no unit and there is no direction', async () => {
     const text = await renderBody(body(undefined, { ocean_current_direction: null }));
     expect(text).not.toContain('Ocean Currents');

@@ -166,6 +166,13 @@ describe('storm-report section: the night before the first SPC day', () => {
     expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('06:00', '12:00 AM')}`, REST));
   });
 
+  it('chooses the ten nearest among the reports of that night, not before', async () => {
+    const evening = Array.from({ length: 10 }, () => at('0559').replace('46.1', '46.01'));
+    const text = await sectionFor(quiet, 'imperial', published(dayFile([...evening, at('0600')])));
+    expect(text).toBe(section('imperial', `${NIGHT_HEADING}${nightLine('06:00', '12:00 AM')}`, REST));
+    expect(text).not.toContain('more within');
+  });
+
   it.each([
     ['none', []],
     ['only reports of the evening before', [at('0559'), at('2300')]],
