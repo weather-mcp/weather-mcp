@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.150.0] - 2026-12-30
+
 ### Fixed
 
 - **`get_river_conditions` counts US forecast points that have a flow and no stage.** In a series that gives stages, NOAA can send a point with the flow alone. Such a point was left out without a word, also when its flow was at a flood level. A line now counts it and names the highest level, by the flow: `1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 7:00 AM, 14000 cfs 🟠 MINOR.` When NOAA gives no level to compare a flow with, the line says that the server could not compare it. Points whose time has passed have a line of their own. This is at `detail="full"`, where the series is shown.
@@ -5810,7 +5812,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.150.0...HEAD
+[1.150.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...v1.150.0
 [1.149.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...v1.149.0
 [1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0
 [1.147.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.1
