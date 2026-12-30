@@ -16,21 +16,21 @@ const NIGHT = '2026-06-30';
 const DAY = '2026-07-01';
 const NIGHT_HEADING = `### ${NIGHT} (only reports from after midnight local time on ${DAY})`;
 
-const file = (longitude: number, ...times: string[]): StormReportDayResult => ({
+const file = (place: typeof BORDER, ...times: string[]): StormReportDayResult => ({
   status: 'published',
   file: parseStormReportCsv([
     'Time,F_Scale,Location,County,State,Lat,Lon,Comments',
     'Time,Speed,Location,County,State,Lat,Lon,Comments',
     'Time,Size,Location,County,State,Lat,Lon,Comments',
-    ...times.map((time) => `${time},100,Brule,Keith,NE,41.1,${longitude},(LBF)`),
+    ...times.map((time) => `${time},100,Brule,Keith,NE,${place.latitude},${place.longitude},(LBF)`),
     '',
   ].join('\n')),
 });
 
 /** The section, for an archive that names `zone`, with one report at `nightTime` in the file of the day before. */
-async function sectionOf(place: typeof BORDER, zone: string | undefined, offsetSeconds: number, nightTime: string, dayTimes: string[] = []) {
+async function sectionOf(place: typeof BORDER, zone: string | undefined, offsetSeconds: number, nightTime: string, dayTimes: string[] = [], date = DAY) {
   const events: string[] = [];
-  const times = Array.from({ length: 60 }, (_, hour) => new Date(Date.UTC(2026, 6, 1, hour)).toISOString().slice(0, 16));
+  const times = Array.from({ length: 60 }, (_, hour) => new Date(Date.parse(`${date}T00:00Z`) + hour * 3_600_000).toISOString().slice(0, 16));
   const openMeteo = {
     getArchiveZone: vi.fn().mockImplementation(() => {
       events.push('zone');
@@ -50,11 +50,11 @@ async function sectionOf(place: typeof BORDER, zone: string | undefined, offsetS
   const spc = {
     getStormReports: vi.fn((day: string) => {
       events.push(day);
-      return Promise.resolve(day === NIGHT ? file(place.longitude, nightTime) : file(place.longitude, ...dayTimes));
+      return Promise.resolve(day === date ? file(place, ...dayTimes) : file(place, nightTime));
     }),
   };
   const result = await handleGetHistoricalWeather(
-    { ...place, start_date: DAY, end_date: DAY },
+    { ...place, start_date: date, end_date: date },
     {} as never, openMeteo as never, {} as never, {} as never, spc as never
   );
   const text = result.content.map((block) => block.text).join('\n');
@@ -99,14 +99,26 @@ describe('storm-report section: the clock of the main answer', () => {
     expect((await sectionOf(BORDER, 'America/Denver', 0, '0630')).text).toContain('06:30 UTC (12:30 AM MDT on Jul 1)');
   });
 
-  it('keeps the zone of the coordinates when the answer names none', async () => {
-    expect((await sectionOf(BORDER, undefined, -25200, '0630')).text).toContain('06:30 UTC (12:30 AM MDT on Jul 1)');
+  // The rows are then in the offset of today, which is an hour off the summer clock of our zone.
+  it('follows the one offset of the rows when the answer names no zone', async () => {
+    expect((await sectionOf(BORDER, undefined, -25200, '0630')).text).not.toContain(NIGHT_HEADING);
+    expect((await sectionOf(BORDER, undefined, -25200, '0730')).text).toContain('07:30 UTC (12:30 AM UTC-7 on Jul 1)');
+  });
+
+  // Our zone has no summer time, so the range is not asked for in UTC, and the named zone had another offset in January.
+  it('follows the one offset of the rows when the zone that the answer names had another one in the range', async () => {
+    vi.setSystemTime(new Date('2026-07-10T18:00:00Z'));
+    const page = { latitude: 36.9, longitude: -111.5 };
+    expect(guessTimezoneFromCoords(page.latitude, page.longitude)).toBe('America/Phoenix');
+    const inJanuary = async (time: string): Promise<string> => (await sectionOf(page, 'America/Denver', -21600, time, [], '2026-01-05')).text;
+    expect(await inJanuary('0630')).toContain('06:30 UTC (12:30 AM UTC-6 on Jan 5)');
+    expect(await inJanuary('0530')).toContain('### 2026-01-05\nNo storm reports within 25 miles.\n');
   });
 
   it('asks for the files at once, not after the main answer', async () => {
     const { events } = await sectionOf(BORDER, 'America/Chicago', 0, '0530');
-    expect(events.indexOf(NIGHT)).toBeLessThan(events.indexOf('main asked'));
-    expect(events.indexOf(DAY)).toBeLessThan(events.indexOf('main asked'));
-    expect(events).toContain('main done');
+    const asked = events.slice(0, events.indexOf('main asked'));
+    expect(asked.filter((event) => event !== 'zone').sort()).toEqual([NIGHT, DAY]);
+    expect(events.at(-1)).toBe('main done');
   });
 });

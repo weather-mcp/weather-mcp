@@ -17,6 +17,7 @@ import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 import { parseStormReportCsv, type StormReportFile } from '../../src/utils/stormReports.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { DateTime, Settings } from 'luxon';
 import { logger } from '../../src/utils/logger.js';
 
 const NEVADA_MO = { latitude: 37.8392, longitude: -94.3547 };
@@ -298,16 +299,24 @@ describe('get_historical_weather SPC storm-report section', () => {
       f.openMeteo.getHistoricalWeather.mockResolvedValue({ ...archiveResponse(), utc_offset_seconds: -32400, timezone: 'America/Adak' });
       return f;
     };
+    /** The clock of this computer. Luxon keeps the zone it saw first, so its caches go too (G303). */
+    const setHost = (zone: string | undefined): string => {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+      Settings.resetCaches();
+      return DateTime.fromISO('2026-06-01T18:00Z').toISODate() ?? '';
+    };
     try {
+      expect(setHost('UTC')).toBe('2026-06-01');
       const first = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
-      process.env.TZ = 'Asia/Tokyo';
+      expect(setHost('Asia/Tokyo')).toBe('2026-06-02');
       const second = await call({ ...ATKA, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)), inAdak());
       const row = (t: string) => t.split('\n').find((l) => l.startsWith('- **Damaging wind**'));
       expect(row(first)).toMatch(/03:00 UTC \(\d{1,2}:\d{2} [AP]M HA[DS]T\)/);
       expect(row(first)).toBe(row(second));
       expect(row(first)).not.toMatch(/[\u202f\u00a0]/);
     } finally {
-      process.env.TZ = original;
+      setHost(original);
     }
   });
 });

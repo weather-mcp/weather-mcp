@@ -55,7 +55,7 @@ import {
 import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
-import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
+import { cutToNow, offsetLabel, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
   clockChangeNote,
   dayStart,
@@ -74,6 +74,7 @@ import {
   formatWallClockDate,
   formatWallClockDateTime,
   clockZoneOfAnswer,
+  isUsableOffset,
   guessTimezoneFromCoords,
   uncorrectedZoneFromCoords,
   zoneClock,
@@ -493,13 +494,14 @@ export async function handleGetHistoricalWeather(
         const place = past
           ? { ...placeClock(routingNow.getTime(), offsetNow(rangeZone) * 60, rangeZone, rangeZone), rowClock: routingNow.toISOString().slice(0, 16) }
           : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
-        // Without `past` the rows have the offset of the answer. Our zone gives the same clock when it has that offset now
-        // and in the whole range; else the zone of the answer does.
+        // Without `past` the rows have one offset, that of the answer. A named zone is their clock only when it has that
+        // offset now and in the whole range; else the offset itself is.
+        const rowOffset: unknown = received.utc_offset_seconds;
+        const isRowClock = (zone: string): boolean => planIn(zone).form === 'today' && offsetNow(zone) * 60 === rowOffset;
+        const answerZone = clockZoneOfAnswer(received.timezone, rowOffset, latitude, longitude, routingNow.getTime());
         archiveRowZone = past
           ? rangeZone
-          : oursIsToday && offsetNow(ourZone) * 60 === received.utc_offset_seconds
-            ? ourZone
-            : clockZoneOfAnswer(received.timezone, received.utc_offset_seconds, latitude, longitude, routingNow.getTime());
+          : [ourZone, answerZone].find(isRowClock) ?? (isUsableOffset(rowOffset) ? offsetLabel(rowOffset) : answerZone);
         // Only where the answer's own offset disagrees with our zone; else refused above. Never with `past`.
         if (firstDate > place.date) {
           throw notBegunError(place.date, place.zone);
