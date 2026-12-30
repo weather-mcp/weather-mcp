@@ -1400,9 +1400,9 @@ async function formatNOAACurrentConditions(
       ? props.windSpeed.value * 0.621371
       : props.windSpeed.value * 2.23694; // m/s to mph
     const windDir = props.windDirection?.value ?? null;
-    output += `**Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}`;
+    let wind = formatWindSpeedQV(props.windSpeed, prefs);
     if (windDir !== null) {
-      output += ` from ${Math.round(windDir)}°`;
+      wind += ` from ${Math.round(windDir)}°`;
     }
 
     // NWS often drops the gust of a report whose text has it. Used on this line only: nothing is computed from it.
@@ -1411,6 +1411,8 @@ async function formatNOAACurrentConditions(
       ? gustFromRawReport(picked.observation, stationId)
       : null;
     const gust = rawGust ?? props.windGust;
+    if (isCalmReport(windDir, props.windSpeed.value, gust?.value)) wind = 'calm';
+    output += `**Wind:** ${wind}`;
 
     // Add wind gust if available and significant
     if (gust && gust.value !== null) {
@@ -2207,6 +2209,14 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   return layers.join(', ');
 }
 
+/**
+ * Direction 0 with speed 0 is the code of a report for calm (`00000KT`); north is 360. A light wind that rounds to 0
+ * keeps its direction, and a report with a gust is shown as it came.
+ */
+function isCalmReport(direction: unknown, speed: number, gust: number | null | undefined): boolean {
+  return direction === 0 && speed === 0 && !(gust != null && gust > 0);
+}
+
 /** Message shown when no station within any search tier can answer for this point. */
 function noStationMessage(prefs: UnitPreferences, droughtSuffix = ''): string {
   const far = withLabel(convertDistanceFromKm(250, prefs), distanceLabel(prefs), 0);
@@ -2434,7 +2444,9 @@ async function formatMetarCurrentConditions(
     );
 
     let wind: string;
-    if (windDirection === 'variable') {
+    if (isCalmReport(windDirection, obs.wspd, obs.wgst)) {
+      wind = 'calm';
+    } else if (windDirection === 'variable') {
       // No compass point for a wind that has no direction.
       wind = `Variable at ${speed}`;
     } else if (windDirection !== undefined) {

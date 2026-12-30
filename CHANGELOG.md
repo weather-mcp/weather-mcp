@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **When MET Norway stands in for another forecast, today's values say from which hour on they count.** Its forecast starts at the running hour. In Tokyo at 8:10 PM the high of the evening, 16°C, stood as the high of a day that had reached 20°C. The day now has the line `Only for the hours from 8:00 PM on, not for the whole day.`
 - **The storm outlook line for the US (SPC) no longer loses the minutes of its start.** The outlook of 1630 UTC starts at 11:30 AM in Dallas, and the line said `11 AM`. The 24-hour clock was right.
 - **A very small amount of rain or snow no longer reads as none.** An hour or a day with 0.1 mm printed `Precipitation: 0.00 in`. It now reads `under 0.01 in`, in the forecasts from Open-Meteo and MET Norway and in past weather. Snowfall in past weather has the same cure (`under 0.1 in`).
+- **A calm no longer has a wind direction.** A weather station reports calm as direction 0 with speed 0, and current conditions printed `N (0°) at 0 mph` or `0 mph from 0°`. The line now reads `calm`.
 
 ## [1.144.0] - 2026-12-29
 
