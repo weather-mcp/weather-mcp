@@ -1432,7 +1432,7 @@ local storm reports (tornado, damaging wind, hail) near the point:
 
 - One block per SPC report day. A report day runs 12:00 UTC on its date to 12:00 UTC the next
   day, so a late-evening local event can belong to the previous date's block. Each row shows the
-  time in UTC and in the point's local zone. When the local date is not the date of the block, the row
+  time in UTC and on the local clock that the rest of the answer uses. When the local date is not the date of the block, the row
   names it: `09:59 UTC (3:59 AM CST on Dec 13)`.
 - The first hours of your first date, in local time, are in the file of the day before. That file is read too, and
   its reports from after local midnight stand first, under
@@ -1477,8 +1477,10 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
 - **Hour of the reading.** Many volunteer stations are read once a day, often at 7 or 8 AM, and the
   values stand at the date of the reading. For such a station a line says so: `*This station is read at
   about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning
-  reading is most often that of the day before the date.*` The values and their dates are as the station
-  reported them. A station that is read at midnight has no such line, and neither has one whose record
+  reading is most often that of the day before the date.*` The sentence on the high is there only when a high in the answer
+  comes from such a reading. The line says `on some of these days` when other days have no such hour, and
+  speaks of `some of these values` when the high and the low were read at different hours. The values and their
+  dates are as the station reported them. A station that is read at midnight has no such line, and neither has one whose record
   gives no hour, as in many old records.
 - **Rows.** One table row per day when the requested range is up to 31 days. A longer range shows
   `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
@@ -2836,7 +2838,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 - For a reading over 6 hours old, an `**Age:**` line (`44 hours. This reading is old and does not show the river now.`). Its flood category stays and reads `(at the time of the reading; the state now is not known)`, never with a ✅, and the percentage line begins `This old stage was` or `This old flow was`. The 6 hours are this server's own number
 - For a reading or a forecast with a time that cannot be read (a date that does not exist, or no time zone), a line that says so in place of the values. Its flood category stays and reads `(it is not known for what time)`, never with a ✅. Such points of the forecast series are counted, with the highest flood level among them
 - A `**Status:**` line per gauge: `❌ Out of Service` where NOAA reports the gauge out of service (a reading it still carries is shown, with its observation time), `✅ Active` otherwise. When NOAA sends a flood category that is no text, the category line reads `⚪ NOAA sent a category that this server cannot read. That is not an all-clear`; for the current category the status is then `⚪ Not known`, because the service state comes from the same value
-- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second)
+- Streamflow data (kcfs and cfs, thousands of and single cubic feet per second). A flow under half a cubic foot per second reads `0.4 cfs` or `under 0.1 cfs`, never `0 cfs`
 - Distance to each gauge from query location
 - River and location names, safety assessment for recreation
 - Recent historic crests, where NOAA records them — year and stage, plus the flow when NOAA recorded one (many older crests have no flow on record and show the stage alone; a crest with no height on record shows its flow alone, `2025: 9100 cfs`)
