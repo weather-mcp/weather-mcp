@@ -193,14 +193,14 @@ describe('a wave period that displays as 0.0 s is absent', () => {
     );
     expectNoaaReport(text);
     expect(text).toContain('**Significant Wave Height:** 1.2m');
-    expect(text).not.toContain('**Wave Period:**');
+    expect(text).not.toContain('Wave Period:**');
     expect(text).not.toContain('choppy (short period)');
   });
 
   it('3b zero at now inside a varying period (kills: whole-series period rule)', async () => {
     const text = await render(gridpoint({ waveHeight: varying(M, 1.4, 1.2), wavePeriod: varying(S, 5, 0) }), NOW);
     expectNoaaReport(text);
-    expect(text).not.toContain('**Wave Period:**');
+    expect(text).not.toContain('Wave Period:**');
     expect(text).not.toContain('choppy (short period)');
   });
 
@@ -217,7 +217,7 @@ describe('a wave period that displays as 0.0 s is absent', () => {
     const text = await render(gridpoint({ waveHeight: varying(M, 1.4, 1.2), wavePeriod: varying(S, 7, 5) }), NOW);
     expectNoaaReport(text);
     expect(text).toContain('and choppy (short period)');
-    expect(text).toContain('**Wave Period:** 5.0s');
+    expect(text).toContain('**Primary Wave Period:** 5.0s');
   });
 });
 
@@ -304,7 +304,7 @@ describe('captured NWS gridpoints', () => {
     const text = await render(captured('AKQ-89-58'), Date.parse('2026-11-25T12:00:00Z'));
     expectNoaaReport(text);
     expect(text).toContain('**Significant Wave Height:** 1.2m (4.0ft)');
-    expect(text).not.toContain('**Wave Period:**');
+    expect(text).not.toContain('Wave Period:**');
     expect(text).not.toContain('**Wave Direction:**');
     expect(text).not.toContain('choppy');
   });

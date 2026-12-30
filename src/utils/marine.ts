@@ -13,7 +13,7 @@ import type { OpenMeteoMarineHourlyData } from '../types/openmeteo.js';
  */
 export interface NOAAMarineConditions {
   waveHeight: number; // meters — required: no height, no NOAA report
-  wavePeriod?: number; // seconds
+  wavePeriod?: number; // seconds; NWS's primary period, that of the main waves and not the mean of all
   waveDirection?: number; // degrees
   windSpeed?: number; // km/h
   windDirection?: number; // degrees

@@ -265,6 +265,6 @@ describe('handleGetMarineConditions passes the request time to the NOAA reader',
     const text = result.content.map(c => ('text' in c ? c.text : '')).join('\n');
     expect(text).toContain('**Significant Wave Height:** 0.9m');
     expect(text).not.toContain('2.1m');
-    expect(text).toContain('**Wave Period:** 5');
+    expect(text).toContain('**Primary Wave Period:** 5');
   });
 });

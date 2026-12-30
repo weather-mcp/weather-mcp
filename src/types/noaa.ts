@@ -333,7 +333,7 @@ export interface GridpointSevereWeather {
  */
 export interface GridpointMarineForecast {
   waveHeight?: GridpointDataSeries; // Significant wave height (m)
-  wavePeriod?: GridpointDataSeries; // Wave period (seconds)
+  wavePeriod?: GridpointDataSeries; // Primary period: that of the main waves, not the mean of all (seconds)
   wavePeriod2?: GridpointDataSeries; // Secondary wave period (seconds)
   waveDirection?: GridpointDataSeries; // Wave direction (degrees)
   windWaveHeight?: GridpointDataSeries; // Wind-generated wave height (m)

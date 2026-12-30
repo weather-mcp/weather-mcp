@@ -267,7 +267,9 @@ function formatNOAAMarineConditions(
   }
 
   if (data.wavePeriod !== undefined) {
-    output += `**Wave Period:** ${formatWavePeriod(data.wavePeriod)}\n`;
+    // NWS's own name for this grid. It is the period of the main waves (the swell off the coast), not the mean of all
+    // waves, although the height above is that of all waves together.
+    output += `**Primary Wave Period:** ${formatWavePeriod(data.wavePeriod)}\n`;
   }
 
   output += `\n`;
