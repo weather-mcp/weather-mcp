@@ -29,6 +29,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
+import { isReusableGrid } from '../utils/riverDischarge.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
 import { clockZoneOfAnswer, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
@@ -2559,22 +2560,36 @@ export class OpenMeteoService {
     // Check cache first
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-flood', roundedCoords, forecastDays);
-      const cached = this.cache.get(cacheKey);
-      if (cached) {
-        return cached as OpenMeteoFloodResponse[];
+      // The reader splits a stored answer by its own clock, so one that lost days is still right. One with no day left
+      // is a miss.
+      const cached = this.cache.get(cacheKey) as OpenMeteoFloodResponse[] | undefined;
+      const sentAt = new Date();
+      if (cached && isReusableGrid(cached, latitudes.length, sentAt, sentAt)) {
+        return cached;
       }
 
-      const response = await this.makeRequestToFlood<OpenMeteoFloodResponse | OpenMeteoFloodResponse[]>('/flood', params);
-      const normalized = Array.isArray(response) ? response : [response];
+      const normalized = await this.fetchFloodCells(params, latitudes.length);
 
-      this.cache.set(cacheKey, normalized, CacheConfig.ttl.floodDischarge);
+      // A damaged answer, or one that crossed a local midnight on its way, is served once and never stored.
+      if (isReusableGrid(normalized, latitudes.length, sentAt, new Date())) {
+        this.cache.set(cacheKey, normalized, CacheConfig.ttl.floodDischarge);
+      }
 
       return normalized;
     }
 
     // No caching
+    return this.fetchFloodCells(params, latitudes.length);
+  }
+
+  /** The cells of one answer. With another number of them than asked for, nobody knows which belongs to which point. */
+  private async fetchFloodCells(params: Record<string, string | number>, count: number): Promise<OpenMeteoFloodResponse[]> {
     const response = await this.makeRequestToFlood<OpenMeteoFloodResponse | OpenMeteoFloodResponse[]>('/flood', params);
-    return Array.isArray(response) ? response : [response];
+    const cells = Array.isArray(response) ? response : [response];
+    if (cells.length !== count) {
+      throw new ServiceUnavailableError('OpenMeteo', new Error('River discharge answer has another number of cells'));
+    }
+    return cells;
   }
 
   /**

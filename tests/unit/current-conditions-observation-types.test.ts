@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NO_NWS_FIRE_INDEX_LINE } from '../../src/utils/fireWeather.js';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { isSunUp } from '../../src/utils/astronomy.js';
@@ -810,7 +811,7 @@ describe('17. a time with no zone is not read, though it parses (P2)', () => {
     expect(isSunUp(US_COORDS.latitude, US_COORDS.longitude, new Date(ZONE_FREE))).toBe(false);
     const { text, fakes } = await renderAt(DATED, GRIDPOINT);
     expect(lineStarting(text, '🥵')).toContain('but the sun was down at observation time');
-    expect(text).toContain('**Seasonal Fire Risk:** Low\nLow regional fire risk.');
+    expect(text).toContain(NO_NWS_FIRE_INDEX_LINE);
     expect(text).toContain('## 📊 Climate Context');
     expect(fakes.openMeteo.getClimateNormals).toHaveBeenCalledTimes(1);
   });
@@ -818,8 +819,8 @@ describe('17. a time with no zone is not read, though it parses (P2)', () => {
   it('takes the full-sun caveat and has no season and no normals', async () => {
     const { text, fakes } = await renderAt(ZONE_FREE, GRIDPOINT);
     expect(lineStarting(text, '🥵')).toBe(FULL_SUN_HEAT_LINE);
-    // The heading is followed at once by the atmospheric lines (A2).
-    expect(text).toContain('\n## Fire Weather\n\n**Atmospheric Monitoring:**\n**Mixing Height:** ');
+    // The line on the missing indices names no season, so an unread time does not remove it.
+    expect(text).toContain(`\n## Fire Weather\n\n${NO_NWS_FIRE_INDEX_LINE}\n\n**Atmospheric Monitoring:**\n**Mixing Height:** `);
     expect(text).not.toContain('Seasonal Fire Risk');
     expect(text).not.toContain('fire weather threats');
     expect(text).not.toContain('regional fire risk');

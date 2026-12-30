@@ -281,6 +281,12 @@ export function readableTimezone(timezone: unknown, latitude: number, longitude:
 /** The most hours that a zone is from UTC. An offset beyond it is no offset. */
 const MAX_OFFSET_MINUTES = 14 * 60;
 
+/** True for an offset that a clock can be read by: whole minutes, 14 hours at most. */
+export function isUsableOffset(offsetSeconds: unknown): offsetSeconds is number {
+  // The remainder before any division: a tiny number divided by 60 is 0. NaN and Infinity have none.
+  return typeof offsetSeconds === 'number' && offsetSeconds % 60 === 0 && Math.abs(offsetSeconds) <= MAX_OFFSET_MINUTES * 60;
+}
+
 /**
  * The zone to read the clock of an upstream answer in, also when this Node does not know the name that it gives.
  * The result is a clock and not a name: where the source gave a text, print that text.
@@ -307,10 +313,8 @@ export function clockZoneOfAnswer(
 ): string {
   if (typeof timezone === 'string' && IANAZone.isValidZone(timezone)) return timezone;
   const guess = presentZone(zoneNameFromCoords(latitude, longitude), nowMs, process.versions.tz);
-  // The remainder before the division: a tiny number divided by 60 is 0. NaN and Infinity have none.
-  if (typeof offsetSeconds !== 'number' || offsetSeconds % 60 !== 0) return guess;
+  if (!isUsableOffset(offsetSeconds)) return guess;
   const minutes = offsetSeconds / 60;
-  if (Math.abs(minutes) > MAX_OFFSET_MINUTES) return guess;
   const guessHasOtherRules = timezone === 'America/Coyhaique' && minutes === -180;
   if (!guessHasOtherRules && IANAZone.create(guess).offset(nowMs) === minutes) return guess;
   // Sign and digits apart: rounding a negative number down would make -03:30 of it -04:30.

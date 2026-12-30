@@ -352,7 +352,7 @@ export function getNormalsTableCacheKey(latitude: number, longitude: number): st
  *
  * @param actual - Actual temperature value
  * @param normal - Normal (average) temperature value
- * @returns Departure with sign (e.g., +10, -5), or '' when the difference is not finite
+ * @returns Departure with sign (e.g., +10, -5), '0' when it rounds to zero, or '' when the difference is not finite
  */
 export function calculateDeparture(actual: number, normal: number): string {
   const difference = finiteOrNull(actual - normal);
@@ -360,7 +360,16 @@ export function calculateDeparture(actual: number, normal: number): string {
     return '';
   }
   const departure = Math.round(difference);
-  return departure >= 0 ? `+${departure}` : `${departure}`;
+  // The sign is that of the displayed value: a 0 has none, and `${-0}` is '0'.
+  return departure > 0 ? `+${departure}` : `${departure}`;
+}
+
+/** One departure line; the word comes from the displayed value, so a 0 is neither warmer nor cooler. */
+function departureLine(label: string, actual: number, normal: number, tempU: string): string {
+  const departure = calculateDeparture(actual, normal);
+  if (departure === '') return '';
+  if (departure === '0') return `**${label} Departure:** near normal\n`;
+  return `**${label} Departure:** ${departure}${tempU} (${departure.startsWith('+') ? 'warmer' : 'cooler'} than normal)\n`;
 }
 
 /**
@@ -437,29 +446,10 @@ export function formatNormals(
   if (currentTemp) {
     // A departure compares against the normal, so it goes with an omitted normal.
     if (currentTemp.high !== undefined && normalHigh !== null) {
-      const departure = calculateDeparture(currentTemp.high, normalHigh);
-      if (departure !== '') {
-        output += `**High Departure:** ${departure}${tempU}`;
-        if (departure.startsWith('+')) {
-          output += ` (warmer than normal)`;
-        } else if (departure.startsWith('-')) {
-          output += ` (cooler than normal)`;
-        }
-        output += `\n`;
-      }
+      output += departureLine('High', currentTemp.high, normalHigh, tempU);
     }
-
     if (currentTemp.low !== undefined && normalLow !== null) {
-      const departure = calculateDeparture(currentTemp.low, normalLow);
-      if (departure !== '') {
-        output += `**Low Departure:** ${departure}${tempU}`;
-        if (departure.startsWith('+')) {
-          output += ` (warmer than normal)`;
-        } else if (departure.startsWith('-')) {
-          output += ` (cooler than normal)`;
-        }
-        output += `\n`;
-      }
+      output += departureLine('Low', currentTemp.low, normalLow, tempU);
     }
   }
 

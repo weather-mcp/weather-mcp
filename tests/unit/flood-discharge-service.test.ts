@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 
 // Private members reached by name through the class, so a rename fails the typecheck.
@@ -240,6 +241,95 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
   });
 
   describe('Cache Behavior', () => {
+    // The fixture runs from 12 to 14 July; its clock is that of Chicago.
+    const at = (iso: string): void => { vi.setSystemTime(new Date(iso)); };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      at('2026-07-13T18:00:00Z');
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const ask = (): Promise<OpenMeteoFloodResponse[]> => service.getRiverDischarge([35.125], [-90.125]);
+    const spyOnRequest = () => vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood');
+    const spyOnWrite = () => vi.spyOn((service as unknown as { cache: { set: (...args: unknown[]) => void } }).cache, 'set');
+
+    it('uses a stored answer while one of its days is left, and asks again when none is', async () => {
+      const spy = spyOnRequest().mockResolvedValue(buildFloodResponse());
+      at('2026-07-15T04:50:00Z'); // 11:50 PM on 14 July
+      await ask();
+      at('2026-07-15T04:59:00Z');
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(1);
+      at('2026-07-15T05:01:00Z'); // 12:01 AM on 15 July, some minutes later
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses a stored answer after midnight when a day is left', async () => {
+      const spy = spyOnRequest().mockResolvedValue(buildFloodResponse());
+      at('2026-07-14T04:50:00Z');
+      await ask();
+      at('2026-07-14T05:10:00Z');
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not store an answer that was on its way over local midnight', async () => {
+      const spy = spyOnRequest().mockImplementation(async () => {
+        at('2026-07-14T05:00:10Z');
+        return buildFloodResponse();
+      });
+      at('2026-07-14T04:59:50Z');
+      const write = spyOnWrite();
+      await ask();
+      expect(write).not.toHaveBeenCalled();
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['is null', null],
+      ['is text', 'busy'],
+      ['has no readable clock', { ...buildFloodResponse(), timezone: null, utc_offset_seconds: 1e16 }],
+      ['has no place', { ...buildFloodResponse(), latitude: undefined }],
+      ['has a longitude out of range', { ...buildFloodResponse(), longitude: 200 }],
+      ['has a series that is no list', { ...buildFloodResponse(), daily: { ...buildFloodResponse().daily, river_discharge: 'bad' } }],
+      ['has a day with two values', { ...buildFloodResponse(), daily: { time: ['2026-07-14', '2026-07-14'], river_discharge: [1, 2] } }],
+      ['has text for a value', { ...buildFloodResponse(), daily: { ...buildFloodResponse().daily, river_discharge: [1, '2', 3] } }],
+      ['has a series that is too short', { ...buildFloodResponse(), daily: { ...buildFloodResponse().daily, river_discharge: [1] } }],
+    ])('gives an answer in which a cell %s, and does not store it', async (_name, damaged) => {
+      const answer = [buildFloodResponse(), damaged];
+      const write = spyOnWrite();
+      const spy = spyOnRequest().mockResolvedValue(answer);
+      const twice = (): Promise<OpenMeteoFloodResponse[]> => service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      expect(await twice()).toEqual(answer);
+      expect(write).not.toHaveBeenCalled(); // a second request alone does not prove it: the read refuses the entry too
+      await twice();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([0, 1, 3])('an answer with %s cells for 2 points is a failed request, and the next call asks again', async count => {
+      const good = [buildFloodResponse(), buildFloodResponse()];
+      const spy = spyOnRequest().mockResolvedValueOnce(Array(count).fill(buildFloodResponse())).mockResolvedValue(good);
+      const write = spyOnWrite();
+      const askTwo = (): Promise<OpenMeteoFloodResponse[]> => service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      await expect(askTwo()).rejects.toThrow(ServiceUnavailableError);
+      expect(write).not.toHaveBeenCalled();
+      expect(await askTwo()).toEqual(good);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again when one of several cells has no day left', async () => {
+      const ended = buildFloodResponse();
+      ended.daily!.time = ['2026-07-10', '2026-07-11', '2026-07-12'];
+      const spy = spyOnRequest().mockResolvedValue([buildFloodResponse(), ended]);
+      await service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      await service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
     it('should cache the response and avoid a second network call on cache hit', async () => {
       const spy = vi
         .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')

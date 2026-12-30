@@ -179,6 +179,8 @@ describe('the model answer after a failed country lookup', () => {
   /** Nine cells; with `flow` the centre one has a river. */
   const cells = (flow?: number): unknown[] =>
     Array.from({ length: 9 }, () => ({
+      latitude: 51.5,
+      longitude: -0.1,
       utc_offset_seconds: 0,
       daily: { time: ['2026-12-23', '2026-12-24', '2026-12-25'], river_discharge: [flow ?? null, flow ?? null, flow ?? null] }
     }));

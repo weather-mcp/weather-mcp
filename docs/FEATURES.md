@@ -83,7 +83,7 @@ Save "home", "work", or "cabin" once, then ask *"what's the weather at home?"* L
 
 ## Climate context
 
-Optional 30-year climate normals show how today compares: *"10°F warmer than normal for this date."* For US locations (a place resolved to the US, or US coordinates) the normals are NCEI's official 1991-2020 station normals from the nearest qualifying station within 25 km, with no key needed (with an `NCEI_API_TOKEN`, NCEI's own service answers first with its 1981-2010 normals).
+Optional 30-year climate normals show how today compares: *"10°F warmer than normal for this date."* A difference that rounds to 0 reads `near normal`. For US locations (a place resolved to the US, or US coordinates) the normals are NCEI's official 1991-2020 station normals from the nearest qualifying station within 25 km, with no key needed (with an `NCEI_API_TOKEN`, NCEI's own service answers first with its 1981-2010 normals).
 
 They also carry the record high/low for the date and the year it was set: *"is this a record high?"* The normals and the records each name their station and its distance, and a records station that stopped reporting shows its last year (`records 1840–2003`).
 

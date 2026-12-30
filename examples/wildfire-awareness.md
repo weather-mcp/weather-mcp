@@ -168,13 +168,13 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 **And the fire-weather side of it** (using `get_current_conditions` with `include_fire_weather`):
 
 <!-- answer-3 -->
-**NOAA's seasonal fire risk is Low for now (winter), so Haines, Grassland Fire Danger, and Red Flag Threat are not being calculated.** The station reports 34°F, with a wind chill of 27°F.
+**The National Weather Service gives no fire danger index for this point right now (Haines, Grassland Fire Danger, Red Flag Threat). That says nothing about the fire risk.** The station reports 34°F, with a wind chill of 27°F.
 
 The report does give a smoke-dispersion picture: a **688 ft mixing height (very poor dispersion)** with a 10 mph transport wind. If something did ignite, the smoke would tend to sit low rather than lift away.
 
-A Low seasonal rating does not mean wet ground. On the US Drought Monitor map of 2026-12-08, **51% of Denver County is in D2 Severe Drought** and 100% is at least abnormally dry (D0). The drought area is unchanged from four weeks earlier. These are shares of the county's area, not a reading at your point.
+Drought is a separate measure. On the US Drought Monitor map of 2026-12-08, **51% of Denver County is in D2 Severe Drought** and 100% is at least abnormally dry (D0). The drought area is unchanged from four weeks earlier. These are shares of the county's area, not a reading at your point.
 
-Note where these numbers come from: NOAA **publishes** fire-weather indices for US points, so on this path the server reports them rather than deriving anything.
+Note where these numbers come from: NOAA **publishes** fire-weather indices for US points, so on this path the server reports them when there are any, and makes no rating of its own when there are none.
 <!-- /answer-3 -->
 
 <!-- capture:denver-fire-weather -->
@@ -211,15 +211,11 @@ get_current_conditions({
 
 ## Fire Weather
 
-ℹ️ **Seasonal Fire Risk:** Low
-
-Winter season with minimal fire risk due to cold temperatures, snow cover, or high humidity. Fire danger indices are calculated during dry, warm periods with elevated fire potential.
+ℹ️ **Fire danger indices:** NWS gives none here for this hour (Haines Index, Grassland Fire Danger, Red Flag Threat). That says nothing about the fire risk.
 
 - **Atmospheric Monitoring:**
 - **Mixing Height:** 594 ft (very poor dispersion)
 - **Transport Wind:** 13 mph (moderate smoke transport)
-
-*Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
 
 🏜️ **Drought (US Drought Monitor, map of 2026-12-15):** Denver County, CO — 51% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
 

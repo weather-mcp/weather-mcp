@@ -411,6 +411,36 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
     });
   });
 
+  describe('the period of the current precipitation', () => {
+    async function label(interval: unknown, unit?: string): Promise<string | undefined> {
+      const response = buildOpenMeteoCurrentResponse({ precipitation: 0.5, interval: interval as number });
+      response.current_units = { ...response.current_units, interval: unit };
+      const text = textOf(await callCurrentConditions({ ...LONDON, units: 'imperial' }, buildFakes(response)));
+      expect(text).not.toContain('**Current:**');
+      return /## Recent Precipitation\n\*\*(.+?):\*\* 0\.50 in/.exec(text)?.[1];
+    }
+
+    it.each([
+      [900, 'Last 15 minutes'],
+      [60, 'Last minute'],
+      [3600, 'Last hour'],
+      [10800, 'Last 3 hours'],
+      [5400, 'Last 90 minutes'],
+      [86400, 'Last 24 hours'],
+    ])('an interval of %s seconds reads "%s"', async (interval, expected) => {
+      expect(await label(interval, 'seconds')).toBe(expected);
+      expect(await label(interval)).toBe(expected);
+    });
+
+    it.each([undefined, null, 0, -900, 100, NaN, Infinity, 86460, 90000, '900'])('names no period for %s', async interval => {
+      expect(await label(interval, 'seconds')).toBe('Amount (period not stated)');
+    });
+
+    it('names no period for a unit that is not seconds', async () => {
+      expect(await label(900, 'minutes')).toBe('Amount (period not stated)');
+    });
+  });
+
   describe('snowfall cm-to-mm conversion (D1)', () => {
     it('converts metric snowfall from cm to mm on display', async () => {
       // API reports snowfall in cm even under precipitation_unit=mm — 0.14 cm

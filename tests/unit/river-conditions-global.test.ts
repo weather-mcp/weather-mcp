@@ -65,7 +65,7 @@ const FORECAST_DAYS_DEFAULT = 7;
  * Build the daily `time` array the Flood API returns for a `past_days=31`
  * request: 31 days ending yesterday, then today, then `forecastDays - 1` more
  * days (today is forecast day 1). Computed relative to the real clock in UTC
- * — these fixtures always use `utc_offset_seconds: 0` — so `findTodayIndex`
+ * — these fixtures always use `utc_offset_seconds: 0` — so `splitCellDays`
  * resolves "today" to index 31 without any drift against the actual date.
  */
 function buildTimeArray(forecastDays: number = FORECAST_DAYS_DEFAULT): string[] {

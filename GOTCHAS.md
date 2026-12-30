@@ -13716,6 +13716,33 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Evidence:** 2026-12-30, forecast-review-1231.
 
 **Status:** active. Related: [G283], [G284].
+## G438 — A choice made from the past hides what is about to happen
+
+**Trigger:** choosing a station, a cell or a word ("steady", "minor") from past values, beside a forecast.
+
+**Rule:** when the past is under the limit, let today and the forecast decide. When it is not, keep the choice and name the other place in one line. A word for the trend looks back only, so leave it out beside a rise ahead.
+
+**Why:** the GloFAS cell was chosen by its 31-day mean, so a dry bed in flood was called minor drainage, or was lost to a trickle beside it.
+
+**Verify:** `tests/unit/river-dry-bed-surge.test.ts`.
+
+**Evidence:** 2026-12-30, observed-review-1231, `pickChannelCell` (`src/utils/riverDischarge.ts`).
+
+**Status:** active. Not lintable.
+
+## G441 — A value in memory is not a value in the answer
+
+**Trigger:** leaving a line out because the answer "already has" a greater value, or choosing from a dated series that the text then reads again.
+
+**Rule:** compare only with what this answer prints at this detail. Split a dated series by the local date once, for the choice and the text together. "No day before today" is an empty history, never the whole series, and an absent mean is not 0. Two values that print the same are equal. Read the clock after the last wait. Check a raw grid once at the entry: a damaged cell is an empty slot, and an answer with one never says "none".
+
+**Why:** a neighbour's surge was dropped because the shown cell had a greater peak in a series, or on a day, that no row prints; and yesterday's peak read "from today on" in a stored answer after midnight.
+
+**Verify:** `tests/unit/river-dry-bed-surge.test.ts`.
+
+**Evidence:** 2026-12-30, observed-review-1231, `splitCellDays` (`src/utils/riverDischarge.ts`).
+
+**Status:** active. Related: [G422], [G438].
 
 ## Graveyard
 

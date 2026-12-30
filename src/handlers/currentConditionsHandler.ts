@@ -130,7 +130,7 @@ import {
   getCurrentFireWeatherValue,
   formatMixingHeight,
   interpretTransportWind,
-  getFireWeatherContext,
+  NO_NWS_FIRE_INDEX_LINE,
   calculateFosbergIndex,
   getFosbergCategory,
   describeVpd,
@@ -1555,29 +1555,12 @@ async function formatNOAACurrentConditions(
         kphToMph
       );
 
-      // Get fire weather context. With no readable time there is no season, so
-      // the seasonal block below is left out and only `hasIndices` is read.
-      const context = getFireWeatherContext(
-        latitude,
-        longitude,
-        isUndated ? '' : props.timestamp,
-        timezone,
-        hainesValue,
-        grasslandValue,
-        redFlagValue,
-        props.relativeHumidity?.value ?? null
-      );
+      const hasIndices = hainesValue !== null || grasslandValue !== null || redFlagValue !== null;
 
       output += `\n## Fire Weather\n\n`;
 
-      // If no fire danger indices, show contextual explanation. An undated
-      // reading has no season to rate, and "Low" would be a claim.
-      if (!context.hasIndices && !isUndated) {
-        const riskEmoji = context.seasonalRisk === 'Low' ? 'ℹ️' :
-                         context.seasonalRisk === 'Moderate' ? '🟡' :
-                         context.seasonalRisk === 'Elevated' ? '🟠' : '🔴';
-        output += `${riskEmoji} **Seasonal Fire Risk:** ${context.seasonalRisk}\n`;
-        output += `${context.explanatoryText}\n\n`;
+      if (!hasIndices) {
+        output += `${NO_NWS_FIRE_INDEX_LINE}\n\n`;
       }
 
       // Display fire danger indices if available
@@ -1617,7 +1600,7 @@ async function formatNOAACurrentConditions(
 
       // Atmospheric monitoring (always show if available)
       if (mixingHeightFt !== null || transportWindMph !== null) {
-        if (!context.hasIndices) {
+        if (!hasIndices) {
           output += `**Atmospheric Monitoring:**\n`;
         }
 
@@ -1630,11 +1613,7 @@ async function formatNOAACurrentConditions(
         if (transportWindMph !== null) {
           output += `**Transport Wind:** ${interpretTransportWind(transportWindMph)}\n`;
         }
-
-        if (!context.hasIndices) {
-          output += `\n*Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*\n`;
-        }
-      } else if (!context.hasIndices) {
+      } else if (!hasIndices) {
         // No data at all available
         output += `No atmospheric monitoring data available for this location.\n`;
       }
@@ -1758,9 +1737,8 @@ function formatFosbergIndexLines(ffwi: number): string {
  * Fire Weather Index computed by this server from current values, plus dryness
  * context (D5), carrying the derivation disclosure (D6).
  *
- * `getFireWeatherContext` — US geography boxes and northern-hemisphere
- * seasonality — is deliberately never called here; the index reflects actual
- * current conditions and is hemisphere-proof by construction.
+ * No season and no region enters it; the index reflects actual current
+ * conditions and is hemisphere-proof by construction.
  *
  * Sustained wind feeds the index; gusts are display context only and are
  * already rendered above, so inputs are not repeated in this section.
@@ -1871,6 +1849,17 @@ function formatOpenMeteoTime(
   const sameClock =
     formatInTimezone(pinned, zone, 'medium', timeFormat) === formatInTimezone(time, zone, 'medium', timeFormat);
   return formatInTimezoneWithZone(sameClock ? pinned : time, zone, 'medium', timeFormat);
+}
+
+/**
+ * The label of Open-Meteo's "current" amount, which is a total of the `interval` seconds that end at the reading.
+ * Without a readable whole number of minutes, up to a day, no period is named.
+ */
+function precipitationPeriodLabel(interval: unknown, unit: unknown): string {
+  const minutes = typeof interval === 'number' && (unit === undefined || unit === 'seconds') ? interval / 60 : NaN;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 24 * 60) return 'Amount (period not stated)';
+  if (minutes % 60 !== 0) return minutes === 1 ? 'Last minute' : `Last ${minutes} minutes`;
+  return minutes === 60 ? 'Last hour' : `Last ${minutes / 60} hours`;
 }
 
 /** Called once with the elevation of the answer, unchecked, and its unrounded temperature in °C. */
@@ -2014,7 +2003,7 @@ async function formatOpenMeteoCurrentConditions(
 
   // Precipitation section (only when there is something worth reporting).
   // Gated on a trace floor rather than `> 0`: raw drizzle otherwise renders
-  // an all-zero section at display precision (e.g. "**Current:** 0.00 in").
+  // an all-zero section at display precision (e.g. "**Last 15 minutes:** 0.00 in").
   const precipDecimals = prefs.precipitation === 'mm' ? 1 : 2;
   const traceFloor = DisplayThresholds.precipitation.traceFloor[prefs.precipitation];
   // Snowfall is the other field (besides pressure_msl) that Open-Meteo does
@@ -2026,7 +2015,7 @@ async function formatOpenMeteoCurrentConditions(
     : undefined;
   if (current.precipitation != null && current.precipitation >= traceFloor) {
     output += `\n## Recent Precipitation\n`;
-    output += `**Current:** ${withLabel(current.precipitation, precipU, precipDecimals)}\n`;
+    output += `**${precipitationPeriodLabel(current.interval, response.current_units?.interval)}:** ${withLabel(current.precipitation, precipU, precipDecimals)}\n`;
 
     if (current.rain != null && current.rain >= traceFloor) {
       output += `**Rain:** ${withLabel(current.rain, precipU, precipDecimals)}\n`;

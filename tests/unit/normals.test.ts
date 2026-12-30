@@ -76,6 +76,30 @@ function repeat<T>(value: T, n: number): T[] {
 }
 
 describe('Climate Normals Utilities', () => {
+  describe('a departure of 0 in the displayed unit', () => {
+    const normals = { tempHigh: 65, tempLow: 45, precipitation: 0.12, source: 'Open-Meteo' as const, month: 6, day: 15 };
+
+    it('reads near normal, neither warmer nor cooler', () => {
+      const output = formatNormals(normals, { high: 65, low: 45 });
+      expect(output).toContain('**High Departure:** near normal\n**Low Departure:** near normal\n');
+      expect(output).not.toMatch(/[+-]0|warmer|cooler/);
+    });
+
+    it('keeps the words at 1 and -1', () => {
+      const output = formatNormals(normals, { high: 66, low: 44 });
+      expect(output).toContain('**High Departure:** +1°F (warmer than normal)\n**Low Departure:** -1°F (cooler than normal)\n');
+    });
+
+    it('holds in Celsius, and for a difference that rounds to 0 from below', () => {
+      const metric = METRIC_PREFERENCES;
+      expect(formatNormals(normals, { high: 18, low: 8 }, metric)).toContain(
+        '**High Departure:** near normal\n**Low Departure:** +1°C (warmer than normal)\n'
+      );
+      expect(calculateDeparture(64.6, 65)).toBe('0');
+      expect(calculateDeparture(65.4, 65)).toBe('0');
+    });
+  });
+
   describe('calculateDeparture', () => {
     it('should calculate positive departure', () => {
       const departure = calculateDeparture(75, 65);
@@ -92,7 +116,7 @@ describe('Climate Normals Utilities', () => {
     it('should handle zero departure', () => {
       const departure = calculateDeparture(65, 65);
 
-      expect(departure).toBe('+0');
+      expect(departure).toBe('0');
     });
 
     it('should round to nearest integer', () => {
