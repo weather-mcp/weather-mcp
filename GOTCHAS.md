@@ -13567,6 +13567,28 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G428 — A complete series of daily values can be estimates that nobody marked
+
+**Trigger:** a new source of daily station values, or a series with no gap at all.
+
+**Rule:** compare the daily values with the station's own hourly measurements before they are called measured. A complete series proves nothing. Compare the stated hours of a day too: sum the hours both ways and see which one fits. DMI's `climateData` fills gaps and corrects values with no mark, so `confirmedDmiDays` (`src/utils/dmiDaily.ts`) shows only a day that the hours (`metObs`) confirm.
+
+**Why:** station 06052 had 365 daily highs in 2025 and no hourly measurement. In the Faroe Islands DMI states 06 to 06 UTC, but the amounts are the sums of 00 to 24 UTC, on 285 of 285 days.
+
+**Evidence:** 2026-12-30, station-history-dk-si. Also seen there: DMI refuses `sortorder=observed,ASC` with 400.
+
+**Status:** active. Not lintable.
+
+## G429 — An archive that answers for fewer stations than asked, and in another form for one day
+
+**Trigger:** a request with several stations or for a single day to ARSO's archive, or to any interface with no documentation.
+
+**Rule:** count what comes back against what was asked for. ARSO's archive answers for the first two station numbers and leaves out the rest without a word, and a question for one day has another form with no date in it. Ask for two at most, and from the day before the range.
+
+**Evidence:** 2026-12-30, station-history-dk-si (`src/utils/arsoDaily.ts`, `tests/fixtures/arso-daily/one-day-form.xml`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
