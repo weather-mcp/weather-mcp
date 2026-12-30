@@ -814,7 +814,8 @@ export type CanadianHistorySource = Pick<EcccDailyService, 'getStations' | 'getD
 
 /**
  * Canada: the national list, then up to four stations for each product, one request for each station with all three
- * values. A station that high and low have read is not asked for again. A section sends 9 requests at most.
+ * values. A station that high and low have read is not asked for again. So a section reads 9 times
+ * at most (the seam can repeat a read once on a connection that the server had closed).
  */
 export function canadianStationHistory(source: CanadianHistorySource): StationHistoryCountry<EcccDailyCandidate[]> {
   return {

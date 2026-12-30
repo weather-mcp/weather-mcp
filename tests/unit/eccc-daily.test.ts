@@ -38,7 +38,9 @@ describe('the area', () => {
     ['Toronto', 43.65, -79.38], ['Vancouver', 49.28, -123.12], ['Victoria', 48.43, -123.37], ['Iqaluit', 63.75, -68.52],
     ['Rosetown', 51.55, -107.99], ['Halifax', 44.65, -63.57], ['Montreal', 45.5, -73.57], ['Ottawa', 45.42, -75.7],
     ['Kingston', 44.23, -76.49], ['Thunder Bay', 48.38, -89.25], ['Hamilton', 43.25, -79.87], ['Winnipeg', 49.9, -97.14],
-    ["St. John's", 47.56, -52.71], ['Saint John', 45.27, -66.06], ['Whitehorse', 60.72, -135.05], ['Prince Rupert', 54.31, -130.32]
+    ["St. John's", 47.56, -52.71], ['Saint John', 45.27, -66.06], ['Whitehorse', 60.72, -135.05], ['Prince Rupert', 54.31, -130.32],
+    ['Alert', 82.5, -62.33], ['Grise Fiord', 76.42, -82.9], ['Clyde River', 70.47, -68.59], ['Pangnirtung', 66.15, -65.71],
+    ['Cape Dyer', 66.65, -61.38], ['Fortune', 47.07, -55.82], ['Point May', 46.9, -55.94], ['Port aux Basques', 47.57, -59.14]
   ])('holds %s', (_, latitude, longitude) => {
     expect(isInArea(latitude, longitude)).toBe(true);
   });
@@ -50,7 +52,10 @@ describe('the area', () => {
     ['Northwest Angle', 49.35, -95.07], ['Pembina', 48.97, -97.24], ['Massena', 44.93, -74.89], ['Ogdensburg', 44.69, -75.49],
     ['Cape Vincent', 44.13, -76.33], ['Derby Line', 45.0, -72.1], ['Madawaska', 47.36, -68.33], ['Houlton', 46.13, -67.84],
     ['Eastport', 44.91, -66.99], ['Ketchikan', 55.34, -131.65], ['Hyder', 55.92, -130.02], ['Skagway', 59.46, -135.31],
-    ['Haines', 59.24, -135.45], ['Eagle', 64.79, -141.2], ['Sumas', 49.0, -122.26], ['Erie', 42.13, -80.09]
+    ['Haines', 59.24, -135.45], ['Eagle', 64.79, -141.2], ['Sumas', 49.0, -122.26], ['Erie', 42.13, -80.09],
+    ['Saint-Pierre', 46.78, -56.17], ['Miquelon', 47.1, -56.38], ['Langlade', 46.83, -56.33], ['Sisimiut', 66.94, -53.67],
+    ['Upernavik', 72.79, -56.15], ['Pituffik', 76.53, -68.7], ['Qaanaaq', 77.47, -69.23], ['Siorapaluk', 77.79, -70.76],
+    ['Cape Alexander', 78.18, -73.04], ['Hall Land', 81.7, -61.5], ['Nuuk', 64.18, -51.72]
   ])('leaves %s out', (_, latitude, longitude) => {
     expect(isInArea(latitude, longitude)).toBe(false);
   });
@@ -113,6 +118,22 @@ describe('the station list', () => {
   it('drops both of two stations with one number', () => {
     const body = ecccStationList([madeStation('1000001', 50, -100), madeStation('1000001', 60, -110), madeStation('1000001', 60, -110)]);
     expect(parseEcccDailyStations(body)).toMatchObject({ isWhole: false, stations: { length: 5_000 } });
+  });
+
+  it.each([
+    ['no days', { DLY_FIRST_DATE: null, DLY_LAST_DATE: null }],
+    ['no height', { ELEVATION: null }],
+    ['the height 0', { ELEVATION: '0.00' }],
+    ['no name', { STATION_NAME: null }],
+    ['an unknown kind', { STATION_TYPE: 'Climate-Robot' }],
+    ['an unreadable date', { HLY_LAST_DATE: 'today' }]
+  ])('never uses a number that stands twice, when the other entry has %s, in either order', (_, over) => {
+    const pair = [madeStation('1000001', 50, -100), madeStation('1000001', 60, -110, over)];
+    for (const entries of [pair, [...pair].reverse()]) {
+      const { stations, isWhole } = parseEcccDailyStations(ecccStationList(entries));
+      expect(stations.some(({ stationId }) => stationId === '1000001')).toBe(false);
+      expect(isWhole).toBe(false);
+    }
   });
 
   it.each([
@@ -226,6 +247,18 @@ describe('the notes on the hours', () => {
     expect(sectionAt({ HLY_FIRST_DATE: '2026-11-02 00:00:00' }, '2026-11-01', '2026-11-05')).toContain(GENERAL);
     expect(sectionAt({ HLY_LAST_DATE: '2026-11-01 00:00:00' }, '2026-11-01', '2026-11-05')).toContain(GENERAL);
     expect(sectionAt({ STATION_TYPE: 'Climate-Staffed' }, '2026-11-01', '2026-11-05')).toContain(GENERAL);
+  });
+
+  it('a record that has ended states no hours after its last date; one that still runs does, up to three days on', () => {
+    const closed = { HLY_LAST_DATE: '2026-11-01 00:00:00' };
+    expect(sectionAt(closed, '2026-10-28', '2026-11-01')).not.toContain(GENERAL);
+    for (const end of ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']) expect(sectionAt(closed, '2026-10-28', end)).toContain(GENERAL);
+    // The clock says 30 December. The range ends yesterday.
+    const until = (last: string, end = '2026-12-29'): string => sectionAt({ HLY_LAST_DATE: `${last} 00:00:00` }, '2026-12-20', end);
+    expect(until('2026-12-28')).not.toContain(GENERAL);
+    expect(until('2026-12-27')).not.toContain(GENERAL);
+    expect(until('2026-12-26')).toContain(GENERAL);
+    expect(until('2026-12-26', '2026-12-26')).not.toContain(GENERAL);
   });
 
   it('adds the older hours when a day is before July 1961', () => {

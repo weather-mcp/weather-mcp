@@ -2394,8 +2394,9 @@ expired`, with the same content as the German ones.
 ### Canadian Station History Section Failures
 
 `get_historical_weather`'s `## Measured at climate stations (Environment Canada)` section follows the same rules
-as the German one, with two requests as a rule and nine at most: the station list and the values of one station
-at a time (10 seconds at most for each). When the list fails, the section is left out. When a request for values
+as the German one, with two reads as a rule and nine at most: the station list and the values of one station
+at a time (10 seconds at most for each; one is repeated once when the server had closed the reused connection).
+When the list fails, the section is left out. When a request for values
 fails, the next station is tried, four for each product at most.
 
 An answer that is not whole is refused, never read as "no value": the server compares the number of rows with the

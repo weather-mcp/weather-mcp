@@ -7,6 +7,7 @@
  * - **The boxes lie inside Canada, off the border.** They hold no US land, so a US point sends nothing, not even a country
  *   lookup. The price is a strip along the border where a point without a country code has no section (Windsor, Sarnia,
  *   Sault Ste. Marie, Niagara Falls). A place that brings the code `ca` is tested against one wide box instead.
+ *   They hold no land of Greenland or of Saint-Pierre and Miquelon either, and no station in use is lost by that.
  *   Measured on 2026-12-30 against the polygons of `geo-tz` 8.1.10, at 0.01 degrees near the border. Measure again before an edge moves.
  * - **An answer is whole or refused:** `numberMatched` must equal the rows, and there must be no `next` link. GeoMet sends
  *   that link whenever the rows equal `limit`, so the limit is one more than the days asked for.
@@ -25,6 +26,7 @@ import type { UnitPreferences } from '../config/units.js';
 import { MEASURED_ELEVATION_RANGE_M, decimalOf, isPlausiblePosition, valueInRange, type RequestBox } from './measuredNearby.js';
 import {
   STATION_HISTORY_MIN_COVERAGE,
+  dayOfInstant,
   dayText,
   formatStationHistory,
   hasStationHistoryCoverage,
@@ -71,8 +73,11 @@ export const ECCC_DAILY_AREA = {
   // All of Canada, and much of the US: only for a place that brings the code itself.
   boxWithCode: box(41.6, 83.2, -141.1, -52.5),
   boxes: [
-    // The territories and the far north. The Alaska Panhandle ends at 60.4 N.
-    box(60.5, 83.2, -140.5, -52.6),
+    // The territories and the far north, off Greenland. The Alaska Panhandle ends at 60.4 N.
+    box(60.5, 75, -140.5, -60.5),
+    box(75, 81, -140.5, -74.2),
+    box(81, 82, -140.5, -65.7),
+    box(82, 83.2, -140.5, -61.6),
     // The north of British Columbia east of the Panhandle, to Labrador.
     box(55, 60.5, -129.7, -52.6),
     box(54.6, 55, -129.9, -52.6),
@@ -96,9 +101,12 @@ export const ECCC_DAILY_AREA = {
     box(43.1, 43.45, -82, -79.22),
     box(42.7, 43.1, -82, -79.4),
     box(42.25, 42.7, -82.4, -81.3),
-    // The Atlantic provinces.
+    // The Atlantic provinces, around Saint-Pierre and Miquelon (46.7 to 47.2 N, 56.05 to 56.5 W).
     box(47.5, 48.4, -70, -52.6),
-    box(45, 47.5, -66.9, -52.6),
+    box(47.2, 47.5, -66.9, -52.6),
+    box(46.7, 47.2, -66.9, -56.5),
+    box(46.7, 47.2, -56.05, -52.6),
+    box(45, 46.7, -66.9, -52.6),
     box(43.2, 45, -66.5, -59)
   ]
 } as const;
@@ -222,13 +230,24 @@ const AROUND_THE_CLOCK = new Set<unknown>(['Climate-Auto', 'Aviation-Staffed', '
 
 /**
  * The parser of the national list. A station with no daily values or no height is left out, and the list is still whole.
- * An entry that cannot be read, has an unknown kind or shares its number with another makes the list not whole.
+ * An entry that cannot be read or has an unknown kind makes the list not whole. So does a number that stands twice, whatever
+ * else its entries hold: no entry with that number is used, because the values could be those of the other place.
  */
 export function parseEcccDailyStations(body: unknown): EcccDailyStationList {
-  const found = new Map<string, EcccDailyStation | null>();
-  let isWhole = true;
-  for (const { properties, geometry } of wholeCollection(body, ECCC_DAILY_LIST_UNUSABLE_MESSAGE)) {
-    const row = isObject(properties) ? properties : {};
+  const features = wholeCollection(body, ECCC_DAILY_LIST_UNUSABLE_MESSAGE);
+  const rowOf = ({ properties }: Fields): Fields => (isObject(properties) ? properties : {});
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const feature of features) {
+    const stationId = rowOf(feature).CLIMATE_IDENTIFIER;
+    if (!isEcccClimateId(stationId)) continue;
+    (seen.has(stationId) ? repeated : seen).add(stationId);
+  }
+  const stations: EcccDailyStation[] = [];
+  let isWhole = repeated.size === 0;
+  for (const feature of features) {
+    const row = rowOf(feature);
+    const { geometry } = feature;
     const stationId = row.CLIMATE_IDENTIFIER;
     const [longitude, latitude] = isObject(geometry) && Array.isArray(geometry.coordinates) ? (geometry.coordinates as unknown[]) : [];
     const daily = spanOf(row.DLY_FIRST_DATE, row.DLY_LAST_DATE);
@@ -240,14 +259,9 @@ export function parseEcccDailyStations(body: unknown): EcccDailyStationList {
       isWhole = false;
       continue;
     }
-    if (found.has(stationId)) {
-      found.set(stationId, null);
-      isWhole = false;
-      continue;
-    }
     const elevationM = valueInRange(decimalOf(row.ELEVATION), MEASURED_ELEVATION_RANGE_M);
-    if (daily === null || elevationM === undefined || elevationM === 0) continue;
-    found.set(stationId, {
+    if (repeated.has(stationId) || daily === null || elevationM === undefined || elevationM === 0) continue;
+    stations.push({
       stationId,
       name: row.STATION_NAME,
       latitude: latitude as number,
@@ -258,7 +272,6 @@ export function parseEcccDailyStations(body: unknown): EcccDailyStationList {
       givesPrecip: row.STATION_TYPE !== 'Aviation-Auto'
     });
   }
-  const stations = [...found.values()].filter((station) => station !== null);
   if (stations.length < ECCC_DAILY_MIN_STATIONS) throw new Error(ECCC_DAILY_LIST_UNUSABLE_MESSAGE);
   return { stations, isWhole };
 }
@@ -391,23 +404,29 @@ const OLD_HOURS =
   "At stations that worked around the clock, ECCC's day ended at 06:00 UTC on the next day from 1 July 1961 on. Before that, high and " +
   'precipitation ended at 12:00 UTC on the next day and the low at 00:00 UTC, and before June 1957 half an hour later.';
 
-/** Whether ECCC states the hours of all these days: the station has an hourly record over them, in the present form of the day. */
-function hasStatedHours(hourly: EcccProduct['hourly'], dates: readonly string[]): boolean {
+/**
+ * Whether ECCC states the hours of all these days: the station has an hourly record over them, in the present form of the day.
+ * The lag of the list counts only for a record that still runs. One that has ended, ends on its last date.
+ */
+function hasStatedHours(hourly: EcccProduct['hourly'], dates: readonly string[], nowMs: number): boolean {
   const [first, last] = [dates[0], dates.at(-1)];
   if (hourly === undefined || first === undefined || last === undefined || first < PRESENT_DAY_FROM) return false;
-  return isoDayNumber(first)! >= hourly.firstDay && isoDayNumber(last)! <= hourly.lastDay + ECCC_DAILY_LIST_LAG_DAYS;
+  const isRunning = hourly.lastDay >= dayOfInstant(nowMs) - ECCC_DAILY_LIST_LAG_DAYS;
+  const lastDay = hourly.lastDay + (isRunning ? ECCC_DAILY_LIST_LAG_DAYS : 0);
+  return isoDayNumber(first)! >= hourly.firstDay && isoDayNumber(last)! <= lastDay;
 }
 
 function hoursNotes(
   { temperatureLabel, temperatureDates, precipDates }: StationHistoryShown,
   temperature: EcccProduct | undefined,
-  precip: EcccProduct | undefined
+  precip: EcccProduct | undefined,
+  nowMs: number
 ): string[] {
   const parts = [
     ...(temperatureLabel ? [{ label: temperatureLabel, isPlural: temperatureLabel === 'High and low', dates: temperatureDates, hourly: temperature?.hourly }] : []),
     ...(precipDates.length > 0 ? [{ label: 'Precipitation', isPlural: false, dates: precipDates, hourly: precip?.hourly }] : [])
   ];
-  const stated = parts.filter(({ hourly, dates }) => hasStatedHours(hourly, dates));
+  const stated = parts.filter(({ hourly, dates }) => hasStatedHours(hourly, dates, nowMs));
   const others = parts.filter((part) => !stated.includes(part));
   const join = (list: typeof parts): string =>
     list.map(({ label }, index) => (index === 0 ? label : label.toLowerCase())).join(' and ').replace('High and low and', 'High, low and');
@@ -441,7 +460,7 @@ function unclearNote(precip: EcccProduct | undefined, tableDates: readonly strin
 export function formatEcccHistory(
   temperature: EcccProduct | undefined,
   precip: EcccProduct | undefined,
-  { tableDates, requestedDays }: EcccHistoryRange,
+  { tableDates, requestedDays, nowMs }: EcccHistoryRange,
   prefs: UnitPreferences
 ): string {
   return formatStationHistory(
@@ -452,7 +471,7 @@ export function formatEcccHistory(
       tableDates,
       requestedDays,
       notes: (shown) => ({
-        hours: hoursNotes(shown, temperature, precip),
+        hours: hoursNotes(shown, temperature, precip, nowMs),
         later: shown.precipDates.length > 0 ? unclearNote(precip, tableDates) : []
       }),
       traceNote: 'trace: less than 0.2 mm.',
