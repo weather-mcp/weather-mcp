@@ -27,6 +27,8 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { localMidnightsBetween } from '../utils/pastDays.js';
+import { zoneNameFromCoords } from '../utils/timezone.js';
 import type { GooglePollenDailyInfo, GooglePollenResponse } from '../types/googlePollen.js';
 
 /**
@@ -84,12 +86,18 @@ const KEY_REJECTION_MARKERS = ['API_KEY_INVALID', 'API key not valid', 'PERMISSI
 // takes over, which still ends at a silent no-section — safe degradation.
 const LOCATION_UNAVAILABLE_MARKER = 'Information is unavailable for this location';
 
+/** The answer for one day, and when it was asked for (epoch ms). */
+interface StoredPollenDay {
+  daily: GooglePollenDailyInfo;
+  askedAt: number;
+}
+
 export class GooglePollenService {
   private client: AxiosInstance;
   // Cached value distinguishes "not yet cached" (Cache.get -> undefined) from
   // a cached "no data for this location" result (Cache.get -> null) so an
   // uncovered region isn't re-probed for the TTL — see getCurrentPollen.
-  private cache: Cache<GooglePollenDailyInfo | null>;
+  private cache: Cache<StoredPollenDay | null>;
   private readonly apiKey: string | undefined;
 
   constructor(config: GooglePollenServiceConfig = {}) {
@@ -141,6 +149,11 @@ export class GooglePollenService {
    * empty/absent `dailyInfo`) — that outcome is cached as a null sentinel so
    * the same location isn't re-probed for the TTL. **No retries.**
    *
+   * The answer is one day and is shown as today's, so a stored one ends at the
+   * first local midnight after it was asked for. The day is counted from that
+   * instant and not read from the answer's own `date`: whether that is the
+   * local day of the place has not been measured.
+   *
    * @throws {GooglePollenKeyRejectedError} the configured key was rejected
    * @throws {Error} no key configured, invalid coordinates, or any other failure
    */
@@ -161,17 +174,21 @@ export class GooglePollenService {
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
-      if (cached !== undefined) {
+      const isDayOver = cached != null &&
+        localMidnightsBetween(cached.askedAt, Date.now(), zoneNameFromCoords(latitude, longitude)) > 0;
+      if (cached !== undefined && !isDayOver) {
         const redacted = redactCoordinatesForLogging(latitude, longitude);
         logger.info('Google Pollen cache hit', { lat: redacted.lat, lon: redacted.lon });
-        return cached === null ? undefined : cached;
+        return cached?.daily;
       }
     }
 
+    // Before the request, so an answer that was on its way over midnight is not used again.
+    const askedAt = Date.now();
     const dailyInfo = await this.fetchCurrentPollen(latitude, longitude);
 
     if (CacheConfig.enabled) {
-      this.cache.set(cacheKey, dailyInfo ?? null, CacheConfig.ttl.googlePollen);
+      this.cache.set(cacheKey, dailyInfo ? { daily: dailyInfo, askedAt } : null, CacheConfig.ttl.googlePollen);
     }
 
     return dailyInfo;
