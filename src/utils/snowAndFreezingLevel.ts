@@ -84,13 +84,14 @@ export function groupHoursByDay(time: string[], startIndex: number): Map<string,
   return days;
 }
 
-/** The block, or '' when no day has a line. `groundM` is the answer's own `elevation`, always metres. */
+/** The block, or '' when no day has a line. `groundM` is the answer's own `elevation`, always metres. `isShort` is true for a date with hours missing from the list. */
 export function renderSnowAndFreezingLevelByDay(
   hourly: SnowAndFreezingLevelHours | undefined,
   units: SnowAndFreezingLevelUnits | undefined,
   groundM: number | null | undefined,
   startIndex: number,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  isShort: (date: string) => boolean = () => false
 ): string {
   const time = hourly?.time;
   if (!hourly || !time) return '';
@@ -104,7 +105,7 @@ export function renderSnowAndFreezingLevelByDay(
     const isCut = hours[0] > 0 && dateText(time[hours[0] - 1]) === date;
     const level = freezingLevelText(hourly, units, hours, groundM, isCut, prefs);
     const parts = [depth && `snow on the ground ${depth}`, level].filter(Boolean);
-    if (parts.length > 0) lines += `- **${dayLabel(date)}:** ${parts.join(' · ')}\n`;
+    if (parts.length > 0) lines += `- **${dayLabel(date)}:** ${parts.join(' · ')}${isShort(date) ? ' (hours missing, so the lowest and highest can be others)' : ''}\n`;
   }
   return lines && `**Snow and freezing level by day:**\n${lines}\n${NOTE}\n\n`;
 }

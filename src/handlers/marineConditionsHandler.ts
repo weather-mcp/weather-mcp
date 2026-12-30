@@ -433,15 +433,18 @@ function formatOpenMeteoMarineConditions(
     current.ocean_current_velocity,
     data.current_units?.ocean_current_velocity
   );
-  if (currentVelocity !== undefined || current.ocean_current_direction != null) {
+  // Slack water flows nowhere, but the model still sends a direction with a speed of 0.
+  const currentDirection = current.ocean_current_velocity === 0 ? undefined : current.ocean_current_direction;
+  if (currentVelocity !== undefined || currentDirection != null) {
     output += `## 🌀 Ocean Currents\n\n`;
 
     if (currentVelocity !== undefined) {
       output += `**Velocity:** ${currentVelocity}\n`;
     }
 
-    if (current.ocean_current_direction != null) {
-      output += `**Direction:** ${formatDirection(current.ocean_current_direction)}\n`;
+    if (currentDirection != null) {
+      // Waves and wind are named by where they come from. A current is named by where it goes, so the line says it.
+      output += `**Direction:** ${formatDirection(currentDirection)}, the way the water flows\n`;
     }
 
     output += `\n`;

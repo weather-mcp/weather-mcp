@@ -946,7 +946,7 @@ describe('get_aviation_weather — SIGMETs', () => {
     expect(sigmets).toBe(
       [
         'No SIGMET with a usable area contains this point (1 of 2 current SIGMETs tested).',
-        `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
+        `- Region MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
         CLOSING
       ].join('\n\n')
     );
@@ -957,8 +957,8 @@ describe('get_aviation_weather — SIGMETs', () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: twelve }).service);
     const lines = part(text, '### SIGMETs').split('\n').filter(line => line.startsWith('- '));
     expect(lines).toHaveLength(11);
-    expect(lines[0]).toBe(`- MHTG CENTRAL AMERICAN, VA, series 1 ${MHTG_FROM_KJFK}`);
-    expect(lines[9]).toBe(`- MHTG CENTRAL AMERICAN, VA, series 10 ${MHTG_FROM_KJFK}`);
+    expect(lines[0]).toBe(`- Region MHTG CENTRAL AMERICAN, VA, series 1 ${MHTG_FROM_KJFK}`);
+    expect(lines[9]).toBe(`- Region MHTG CENTRAL AMERICAN, VA, series 10 ${MHTG_FROM_KJFK}`);
     expect(lines[10]).toBe('- and 2 more');
     expect(part(text, '### SIGMETs')).not.toContain(SIGMET_CATEGORICAL);
   });
@@ -972,7 +972,7 @@ describe('get_aviation_weather — SIGMETs', () => {
   it('lists a match and then the untestable ones, with no none-line', async () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [sigmet({}), oneVertexSigmet({})] }).service);
     expect(part(text, '### SIGMETs')).toBe(
-      [KJFK_SIGMET_BLOCK, `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`, CLOSING].join('\n\n')
+      [KJFK_SIGMET_BLOCK, `- Region MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`, CLOSING].join('\n\n')
     );
   });
 
@@ -1039,9 +1039,9 @@ describe('get_aviation_weather — SIGMETs', () => {
       [
         'No SIGMET with a usable area contains this point (1 of 4 current SIGMETs tested).',
         [
-          '- KZNY NEW YORK, TS, series N1 (nearest stated point 17 nm NNE of this point)',
-          `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
-          '- RJJJ FUKUOKA, TURB, series T01 (nearest stated point 5,158 nm NW of this point)'
+          '- Region KZNY NEW YORK, TS, series N1 (nearest stated point 17 nm NNE of this point)',
+          `- Region MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
+          '- Region RJJJ FUKUOKA, TURB, series T01 (nearest stated point 5,158 nm NW of this point)'
         ].join('\n'),
         CLOSING
       ].join('\n\n')
@@ -1051,7 +1051,7 @@ describe('get_aviation_weather — SIGMETs', () => {
   it('says less than 1 nm for a vertex at the point itself', async () => {
     const atStation = oneVertexSigmet({ coords: [{ lat: KJFK_INFO.lat as number, lon: KJFK_INFO.lon as number }] });
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [atStation] }).service);
-    expect(part(text, '### SIGMETs')).toContain('\n- MHTG CENTRAL AMERICAN, VA, series 4 (nearest stated point less than 1 nm N of this point)\n');
+    expect(part(text, '### SIGMETs')).toContain('\n- Region MHTG CENTRAL AMERICAN, VA, series 4 (nearest stated point less than 1 nm N of this point)\n');
   });
 
   it('logs a geometry-only untestable SIGMET at INFO, never as a warn (claude-MAJOR-2)', async () => {
@@ -1706,7 +1706,7 @@ describe('get_aviation_weather — single-line upstream fields', () => {
   it('collapses an untestable SIGMET\'s FIR, hazard and series', async () => {
     const bare = oneVertexSigmet({ firName: 'MHTG\nCENTRAL', hazard: 'V\nA', seriesId: '4\n\n## x' });
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [bare] }).service);
-    expect(part(text, '### SIGMETs')).toContain(`\n- MHTG CENTRAL, V A, series 4 ## x ${MHTG_FROM_KJFK}\n`);
+    expect(part(text, '### SIGMETs')).toContain(`\n- Region MHTG CENTRAL, V A, series 4 ## x ${MHTG_FROM_KJFK}\n`);
   });
 
   it('collapses a matched G-AIRMET\'s due-to line', async () => {

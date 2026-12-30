@@ -68,7 +68,9 @@ export class EstonianDailyService {
       service: 'Keskkonnaagentuur',
       contact: 'the Estonian station history service',
       baseUrl,
-      cacheEntries: ESTONIAN_DAILY_MAX_ANSWERS
+      cacheEntries: ESTONIAN_DAILY_MAX_ANSWERS,
+      // The interface answers 206 with a part of the rows when it knows that there are more.
+      wholeOnly: true
     } as const;
     this.stations = createMeasuredReader<EstonianDailyStationList>({
       ...common,

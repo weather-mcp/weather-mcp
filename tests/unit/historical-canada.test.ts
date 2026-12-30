@@ -33,6 +33,8 @@ const BARRIE: Place = { latitude: 44.39, longitude: -79.69, elevationM: 230 };
 const HALIFAX: Place = { latitude: 44.65, longitude: -63.57, elevationM: 20 };
 const WINDSOR: Place = { latitude: 42.31, longitude: -83.04, elevationM: 185 };
 const DETROIT: Place = { latitude: 42.33, longitude: -83.05, elevationM: 185 };
+const SAINT_PIERRE: Place = { latitude: 46.78, longitude: -56.17, elevationM: 20 };
+const SISIMIUT: Place = { latitude: 66.94, longitude: -53.67, elevationM: 20 };
 const DENVER: Place = { latitude: 39.74, longitude: -104.99, elevationM: 1600 };
 
 interface Range {
@@ -262,7 +264,7 @@ describe('who is asked', () => {
   const quiet = async (place: Place, options: Omit<RunOptions, 'eccc'>, lookups: number): Promise<void> => {
     const [eccc, seen] = [canadian(), [] as string[]];
     expect(await run(place, NOVEMBER, { ...options, eccc, lookups: seen })).toBe(await run(place, NOVEMBER, options));
-    expect(eccc.calls.filter((call) => call !== 'stations' || lookups === 0)).toEqual([]);
+    expect(eccc.calls).toEqual([]);
     expect(seen).toHaveLength(lookups);
   };
 
@@ -275,6 +277,10 @@ describe('who is asked', () => {
     }
     // Outside the wide box too.
     await quiet(DENVER, { savedCode: 'CA' }, 0);
+  });
+
+  it('nobody for Saint-Pierre and Sisimiut, and no lookup', async () => {
+    for (const place of [SAINT_PIERRE, SISIMIUT]) await quiet(place, { country: 'fr' }, 0);
   });
 
   it.each(['CA', 'ca'])('Windsor with the code %s has the section, with no lookup', async (savedCode) => {

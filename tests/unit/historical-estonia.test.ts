@@ -191,13 +191,31 @@ describe('Estonia', () => {
     expect(await sectionOf(VORU, { start_date: '2009-05-01', end_date: '2009-05-10' }, { ee: make() })).toContain('| 2009-05-01 |');
   });
 
-  it('ends with yesterday, and a missing yesterday does not count in the morning', async () => {
-    const dates = expectedDates('2026-12-25', '2026-12-28');
-    const ee = estonian((request) => estonianRows(request, dates, () => 3));
-    vi.setSystemTime(Date.parse('2026-12-30T04:00:00Z'));
-    const section = await sectionOf(VORU, { start_date: '2026-12-25', end_date: '2026-12-29' }, { ee });
-    expect(rowsOf(section).at(-1)).toBe('| 2026-12-29 | no value | no value | no value |');
+  it.each([['2026-12-30T11:59:59Z', 4], ['2026-12-30T12:00:00Z', 0]])('three of four days are enough while yesterday is not due (%s)', async (now, rows) => {
+    const ee = estonian((request) => estonianRows(request, expectedDates('2026-12-26', '2026-12-28'), () => 3));
+    vi.setSystemTime(Date.parse(now));
+    const shown = rowsOf(await sectionOf(VORU, { start_date: '2026-12-26', end_date: '2026-12-29' }, { ee }));
+    expect(shown).toHaveLength(rows);
+    if (rows > 0) expect(shown.at(-1)).toBe('| 2026-12-29 | no value | no value | no value |');
   });
+
+  it('shows a value of yesterday that came early', async () => {
+    vi.setSystemTime(Date.parse('2026-12-30T04:00:00Z'));
+    const ee = estonian((request) => estonianRows(request, ['2026-12-29'], () => 3));
+    const section = await sectionOf(VORU, { start_date: '2026-12-29', end_date: '2026-12-29' }, { ee });
+    expect(rowsOf(section)).toEqual(['| 2026-12-29 | 3°C | 3°C | 3.0 mm |']);
+  });
+
+  it.each([['2026-10-30', 0, true], ['2026-10-29', 0, true], ['2026-10-28', 0, false], ['2026-10-29', 1, false]])(
+    'the line on corrections goes by the last value shown (range to %s, %i days missing at its end)', async (end, missing, hasLine) => {
+      const range = { start_date: '2026-10-19', end_date: end };
+      const dates = expectedDates(range.start_date, end);
+      const ee = estonian((request) => estonianRows(request, dates.slice(0, dates.length - missing), () => 3));
+      const section = await sectionOf(VORU, range, { ee });
+      expect(section).toContain('| 2026-10-28 | 3°C');
+      expect(section.includes('can still correct')).toBe(hasLine);
+    }
+  );
 
   it('a station with too few days or a failed request brings in the next one, for that product alone', async () => {
     const dates = expectedDates('2026-11-01', '2026-11-10');
@@ -218,7 +236,44 @@ describe('Estonia', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('sends at most seven requests', async () => {
+  /** Made stations at the latitude of the point, this many degrees to the east. */
+  const eastward = (ee: Fake, ...degrees: number[]): Fake => {
+    const { getStations } = ee.service;
+    ee.service.getStations = async () => {
+      const [first] = await getStations();
+      return degrees.map((east, index) => ({
+        ...first!, stationId: `MADE0${index + 1}`, name: `Made ${index + 1}`,
+        places: [{ latitude: VORU.latitude, longitude: VORU.longitude + east, elevationM: 80, from: '1991-01-01', to: '3999-12-31' }]
+      }));
+    };
+    return ee;
+  };
+  const four: Rows = (request) => estonianRows(request, expectedDates('2026-11-01', '2026-11-10'), () => 4);
+
+  it('measures the distance to the east too, and takes no station beyond 25 km', async () => {
+    const near = eastward(estonian(four), 0.45, 0.2);
+    expect(await sectionOf(VORU, MID_NOVEMBER, { ee: near })).toContain('*High, low and precipitation: Made 2, 11.8 km from the point');
+    expect(near.calls.filter((call) => call.includes('MADE01'))).toEqual([]);
+    expect(await sectionOf(VORU, MID_NOVEMBER, { ee: eastward(estonian(four), 0.45) })).toBe('');
+  });
+
+  it('reads one station and product at a time, also on the way to the next station', async () => {
+    const ee = eastward(estonian((request) => (request.stationId === 'MADE02' ? four(request) : [])), 0.1, 0.2);
+    const { getDays } = ee.service;
+    let [open, most] = [0, 0];
+    ee.service.getDays = async (request) => {
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setImmediate(resolve));
+      const days = await getDays(request);
+      open--;
+      return days;
+    };
+    expect(await sectionOf(VORU, MID_NOVEMBER, { ee })).toContain('Made 2');
+    expect(most).toBe(1);
+    expect(ee.calls.map((call) => call.split(' ').slice(0, 2).join(' '))).toEqual(['stations', 'temperature MADE01', 'temperature MADE02', 'precip MADE01', 'precip MADE02']);
+  });
+
+  it('reads seven times at most', async () => {
     const ee = estonian(() => []);
     // Four made stations in reach.
     const { getStations } = ee.service;

@@ -721,6 +721,22 @@ describe('section copy', () => {
     ).toContain('(nearest 1° grid cell, 0°, 180°).');
   });
 
+  it('aurora section, a number above 0 near the equator says what it is worth', () => {
+    const LOW = "*NOAA's grid can give a few percent at the equator. Aurora is not expected overhead within 5° of it, " +
+      'so this number is no sign of aurora here.*';
+    const low = parseOvation(header({ coordinates: [[282, 0, 8], [282, -5, 2], [282, 5, 0], [282, -6, 2], [282, 20, 4]] }));
+    const at = (latitude: number): string =>
+      formatAuroraSection({ placeLabel: 'P', latitude, longitude: -78.47, grid: ok(low), sunAltitudeDeg: undefined });
+    expect(at(-0.18)).toBe([
+      '## Aurora at P', '',
+      "**8%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 21:52Z (nearest 1° grid cell, 0°, 78°W).",
+      LOW, CLOUD
+    ].join('\n'));
+    expect(at(-5)).toContain(LOW);
+    // Beyond 5°, and for a 0, nothing is added.
+    for (const latitude of [-5.01, -6, 20, 5]) expect(at(latitude)).not.toContain('at the equator');
+  });
+
   it('aurora section, a cell with no value is not an all-clear', () => {
     expect(
       formatAuroraSection({ placeLabel: 'X', latitude: 10, longitude: 10, grid: ok(grid), sunAltitudeDeg: undefined })

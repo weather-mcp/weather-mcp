@@ -50,7 +50,7 @@ import {
   missingRowsLine,
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
-import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
+import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, missingRows, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
 import { isReadable, offsetLabel } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
@@ -2568,6 +2568,10 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
+    const missing = missingRows(forecast.hourly.time, forecast.daily?.time, {
+      offsetSeconds: forecast.utc_offset_seconds, zone: timezone, zoneData: process.versions.tz
+    });
+    if (missing.any) output += '*Hours are missing from this list: the source left them out, or sent a time that cannot be read.*\n\n';
     output += pressureTrendLines(placeHours.sourceTime, hourly.pressure_msl, start, prefs);
     const visibilityLines = Array.from({ length: numHours }, (_, row) =>
       poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
@@ -2656,7 +2660,7 @@ async function formatOpenMeteoForecast(
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
     // range, not only the hours the display cap shows. The snow block counts today from the first row; the
     // heat and cold block counts all of today.
-    output += renderSnowAndFreezingLevelByDay(hourly, forecast.hourly_units, forecast.elevation, start, prefs);
+    output += renderSnowAndFreezingLevelByDay(hourly, forecast.hourly_units, forecast.elevation, start, prefs, missing.on);
     output += renderThermalStressByDay(thermalLines, timezone);
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset

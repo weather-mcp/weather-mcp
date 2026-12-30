@@ -75,7 +75,7 @@ get_marine_conditions({
 ## 🌀 Ocean Currents
 
 - **Velocity:** 0.19 m/s (0.38 knots)
-- **Direction:** S (180°)
+- **Direction:** S (180°), the way the water flows
 
 ---
 

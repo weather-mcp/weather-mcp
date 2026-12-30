@@ -102,7 +102,8 @@ describe.each([
 
   it('adds nothing else: the text without the new lines is the text without the series', async () => {
     const before = await ask({ ...range, ...US }, body(undefined, undefined));
-    expect(before.toLowerCase()).not.toContain('snow on');
+    // These lists are far shorter than the range, and the line that says so by hour names the snow too.
+    expect(before.replace(/^- \*\*Hours missing:\*\*.*\n/m, '').toLowerCase()).not.toContain('snow on');
     expect(without(await ask({ ...range, ...US }, body([0.4, 0.4, null, 0.3], 'm')))).toBe(before);
   });
 });
@@ -118,6 +119,7 @@ it.each([
       '- **Period:** 2010-12-24 to 2010-12-26',
       '- **Location:** 60.2000°N, 24.9000°E (36ft elevation)',
       '- **Number of observations:** 2',
+      '- **Hours missing:** some hours are missing from the answer of the source, so a stronger gust, or less or more snow on the ground, is possible',
       '- **Strongest gust:** 30 mph, in the hour to Dec 24, 2010, 12:00 AM (model value for the grid cell, not a measured peak)',
       '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)',
       '',

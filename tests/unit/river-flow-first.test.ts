@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
+import { crestText } from '../../src/utils/nwpsReading.js';
 import type { FloodCategories, GaugeStatus, NWPSGauge, NWPSStageFlowResponse, StageFlowSeries } from '../../src/types/noaa.js';
 
 type Flood = NonNullable<NWPSGauge['flood']>;
@@ -253,7 +254,7 @@ describe('a value whose unit cannot be read has no name', () => {
     );
     expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9.0 ft\n**Minor Flood:** 14.0 ft\n**Moderate Flood:** 20.0 ft\n**Major Flood:** 25.0 ft');
     expect(section(block, 'Forecast')).toBe(
-      `**Valid Time:** Dec 27, 2026, 1:00 AM\n**Forecasted Reading:** 26.00 ${note}\n**Forecasted Category:** ✅ NO FLOODING`
+      `**Valid Time:** Dec 27, 2026, 1:00 AM\n**Forecasted Reading:** 26.00 ${note}\n**Forecasted Category:** ⚪ NO FLOODING`
     );
     expect(section(block, 'Forecast Series')).toBe(
       "*NOAA sent 2 forecast points with a unit that this server cannot read. They are not listed, and no flood level is marked. That is not an all-clear: see NOAA's category above.*"
@@ -297,9 +298,50 @@ describe('a value whose unit cannot be read has no name', () => {
     expect(section(block, 'Forecast')).toContain('**Forecasted Flow:** 2.30 kcfs\n');
   });
 
+  it.each([
+    [0.004, '0.00 kcfs (4 cfs)'],
+    [0.0049, '0.00 kcfs (5 cfs)'],
+    [0.0004, '0.00 kcfs (0.4 cfs)'],
+    [0.00004, '0.00 kcfs (under 0.1 cfs)'],
+    [0, '0.00 kcfs'],
+    [0.005, '0.01 kcfs'],
+    [2.3, '2.30 kcfs']
+  ])('does not print a small forecast flow as no flow: %f kcfs', async (flow, shown) => {
+    const block = await gaugeBlock(made(status(2350, 'cfs', 9.1, 'ft'), status(9.1, 'ft', flow, 'kcfs', later), undefined));
+    expect(section(block, 'Forecast')).toContain(`**Forecasted Flow:** ${shown}\n`);
+  });
+
+  it.each([
+    [0.4, 'cfs', '0.00 kcfs (0.4 cfs)', '0.4 cfs'],
+    [0.0004, 'kcfs', '0.00 kcfs (0.4 cfs)', '0.4 cfs'],
+    [0.02, 'cfs', '0.00 kcfs (under 0.1 cfs)', 'under 0.1 cfs'],
+    [0.6, 'cfs', '0.00 kcfs (1 cfs)', '1 cfs'],
+    [0, 'cfs', '0.00 kcfs (0 cfs)', '0 cfs']
+  ])('does not print a small observed flow as no flow, in the reading and in the series: %f %s', async (flow, unit, shown, point) => {
+    const block = await gaugeBlock(made(status(flow, unit, 9.1, 'ft'), undefined, undefined, {
+      forecast: series(unit, 'ft', ['2026-12-27T06:00:00Z', flow, 9.1])
+    }));
+    expect(section(block, 'Current Conditions')).toContain(`**Flow Rate:** ${shown}\n`);
+    expect(section(block, 'Forecast Series')).toMatch(new RegExp(`\\b${point.replace('.', '\\.')}`));
+    expect(section(block, 'Forecast Series')).toContain(`:** ${point}`);
+  });
+
   it('keeps the second of two values in feet apart', async () => {
     const block = await gaugeBlock(made(status(4.5, 'ft', 9.1, 'ft'), undefined, undefined));
     expect(section(block, 'Current Conditions')).toContain(`**River Stage:** 4.50 ft\n**Reading:** 9.10 ${note}\n`);
+  });
+});
+
+describe('the flow of a historic crest', () => {
+  it.each([
+    [7.45, 0.4, '7.45 ft (0.4 cfs)'],
+    [7.45, 0.04, '7.45 ft (under 0.1 cfs)'],
+    [-1, 0.4, '0.4 cfs'],
+    [7.45, 0.5, '7.45 ft (1 cfs)'],
+    [7.45, 0, '7.45 ft'],
+    [7.45, -9999, '7.45 ft']
+  ])('never reads as 0 when it is above 0: %f ft, %f cfs', (stage, flow, shown) => {
+    expect(crestText({ stage, flow, occurredTime: '2020-03-15T00:00:00Z' }, 'ft', 'cfs')).toBe(shown);
   });
 });
 

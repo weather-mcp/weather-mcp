@@ -127,7 +127,7 @@ describe('SIGMETs that are issued and not valid yet', () => {
 
     it('keeps one with a start before now among the current names', () => {
       const text = render([{ ...sigmet('X', -600, 0), validTimeTo: null } as unknown as SigmetAdvisory]);
-      expect(text).toContain('\n- KZDV DENVER, TURB, series X\n');
+      expect(text).toContain('\n- Region KZDV DENVER, TURB, series X\n');
     });
 
     it('goes before the other later ones and has as many names as the current ones', () => {
@@ -139,6 +139,12 @@ describe('SIGMETs that are issued and not valid yet', () => {
       expect(series([...others, ...bad.slice(0, 2)])).toEqual(['B0', 'B1', 'F0', 'F1', 'F2']);
       expect(series([...others, ...bad.slice(0, 7)])).toEqual(bad.slice(0, 7).map(({ seriesId }) => seriesId));
     });
+  });
+
+  it('never starts the line of a current one with the text of the feed', () => {
+    const row = { ...sigmet('X', -600, 7200, []), firName: '1. North' } as SigmetAdvisory;
+    expect(render([row])).toContain('\n- Region 1. North, TURB, series X\n');
+    expect(render([{ ...row, firName: undefined } as unknown as SigmetAdvisory])).toContain('\n- FIR not stated, TURB, series X\n');
   });
 
   it('never starts a list line of a later one with the text of the feed', () => {

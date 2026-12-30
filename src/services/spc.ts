@@ -216,15 +216,18 @@ export class SpcService {
             }
           }
           if (CacheConfig.enabled) {
+            const wholeFileTtl = stormReportTtlMs(
+              reportDay,
+              nowMs,
+              CacheConfig.ttl.stormReportsFinal,
+              CacheConfig.ttl.stormReportsFilling
+            );
+            // A file with rows that could not be read, or over the row limit, is asked for again soon, so that a corrected one is seen.
+            const isDamaged = result.status === 'published' && (result.file.skippedRows > 0 || result.file.trimmed);
             this.reportCache.set(
               cacheKey,
               result,
-              stormReportTtlMs(
-                reportDay,
-                nowMs,
-                CacheConfig.ttl.stormReportsFinal,
-                CacheConfig.ttl.stormReportsFilling
-              )
+              isDamaged ? Math.min(wholeFileTtl, CacheConfig.ttl.currentConditions) : wholeFileTtl
             );
           }
           return result;

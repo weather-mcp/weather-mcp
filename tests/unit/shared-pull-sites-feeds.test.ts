@@ -917,13 +917,13 @@ describe.each(SITES)('$name', site => {
     const reference = await captureFailure(() => site.call(site.make()));
 
     mockGet.mockReset();
-    mockGet.mockResolvedValue({ data: site.body() });
+    mockGet.mockResolvedValue({ status: 200, data: site.body() });
     if (site.receivedAt !== undefined) vi.spyOn(Date, 'now').mockReturnValue(site.receivedAt);
     const expected = await site.call(site.make());
     if (site.receivedAt !== undefined) vi.mocked(Date.now).mockRestore();
 
     mockGet.mockReset();
-    const upstream = deferred<{ data: unknown }>();
+    const upstream = deferred<{ status: number; data: unknown }>();
     mockGet.mockReturnValue(upstream.promise);
     const service = site.make(); // before fake timers (G133)
     vi.useFakeTimers(site.receivedAt === undefined ? {} : { now: site.receivedAt });
@@ -949,7 +949,7 @@ describe.each(SITES)('$name', site => {
     expect(vi.mocked(logger.error).mock.calls.map(c => [...c])).toEqual(reference.error);
     expect(secondSettled).not.toHaveBeenCalled();
 
-    upstream.resolve({ data: site.body() });
+    upstream.resolve({ status: 200, data: site.body() });
     await expect(second).resolves.toEqual(expected);
     expect(mockGet).toHaveBeenCalledTimes(1);
   });

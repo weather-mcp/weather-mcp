@@ -43,7 +43,9 @@ const CREST_NOT_RECORDED: ReadonlySet<number> = new Set([-1, -0.999]);
 export function crestText(crest: HistoricCrest, stageUnits: string, flowUnits: string): string | null {
   const { stage, flow } = crest;
   if (!isRealValue(stage)) return null;
-  const flowText = isRealValue(flow) && flow !== 0 && !CREST_NOT_RECORDED.has(flow) ? `${flow.toFixed(0)} ${flowUnits}` : null;
+  const flowText = isRealValue(flow) && flow !== 0 && !CREST_NOT_RECORDED.has(flow)
+    ? smallFlowText(flow, flowUnits) ?? `${flow.toFixed(0)} ${flowUnits}`
+    : null;
   if (flowText !== null && CREST_NOT_RECORDED.has(stage)) return flowText;
   const stageText = `${stage.toFixed(2)} ${stageUnits}`;
   return flowText === null ? stageText : `${stageText} (${flowText})`;
@@ -81,6 +83,16 @@ export function isUnreadableValidTime(validTime: unknown): boolean {
   if (validTime.trim() === '' || capInstantMs(validTime) !== undefined) return false;
   const year = /^\s*(\d{4})-/.exec(validTime);
   return year === null || Number(year[1]) >= 2000;
+}
+
+/**
+ * True for the time of a series point that is NOAA's "nothing here": absent, empty, or the first moment of the year
+ * 0001 in any spelling (no seconds, a fraction of zeros, an offset of zero). A point with a value and any other time before 2000 is a finding: it cannot be placed in time, so it is
+ * counted and never dropped without a word.
+ */
+export function isPlaceholderTime(validTime: unknown): boolean {
+  if (typeof validTime !== 'string') return validTime === undefined || validTime === null;
+  return /^(?:0001-01-01T00:00(?::00(?:[.,]0+)?)?(?:Z|[+-]00(?::?00)?)?)?$/i.test(validTime.trim());
 }
 
 /** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */
@@ -184,11 +196,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** True for a point with a time that has nothing to show, because a value of it was sent and is no number. */
+/** True for a point, not NOAA's row for "nothing here", that has nothing to show, because a value of it was sent and is no number. */
 function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): boolean {
   const values: unknown[] = [point.primary, point.secondary];
   if (values.every(value => value === undefined || value === null || typeof value === 'number')) return false;
-  if (!hasPlausibleValidTime(point.validTime) && !isUnreadableValidTime(point.validTime)) return false;
+  if (isPlaceholderTime(point.validTime)) return false;
   const { first, stageFt, flowKcfs } = readSeriesPoint(point, series);
   return (first === 'flow' ? flowKcfs ?? stageFt : stageFt) === undefined;
 }
@@ -196,6 +208,18 @@ function hasLostNumber(point: StageFlowDataPoint, series: StageFlowSeries): bool
 /** A flow in whole cfs: the one number that every line prints and every flood mark compares. */
 export function flowCfs(kcfs: number): number {
   return displayValue(kcfs * 1000, 0);
+}
+
+/** A flow above 0 that rounds to 0, with one decimal or as a bound, so that it never reads as none. Else `undefined`. */
+function smallFlowText(flow: number, units: string): string | undefined {
+  if (flow <= 0 || displayValue(flow, 0) !== 0) return undefined;
+  const tenths = displayValue(flow, 1);
+  return tenths > 0 ? `${tenths.toFixed(1)} ${units}` : `under 0.1 ${units}`;
+}
+
+/** The same flow as text. */
+export function flowCfsText(kcfs: number): string {
+  return smallFlowText(kcfs * 1000, 'cfs') ?? `${flowCfs(kcfs)} cfs`;
 }
 
 /** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002). */

@@ -838,7 +838,8 @@ export type CanadianHistorySource = Pick<EcccDailyService, 'getStations' | 'getD
 
 /**
  * Canada: the national list, then up to four stations for each product, one request for each station with all three
- * values. A station that high and low have read is not asked for again. A section sends 9 requests at most.
+ * values. A station that high and low have read is not asked for again. So a section reads 9 times
+ * at most (the seam can repeat a read once on a connection that the server had closed).
  */
 export function canadianStationHistory(source: CanadianHistorySource): StationHistoryCountry<EcccDailyCandidate[]> {
   return {
@@ -874,7 +875,7 @@ export type EstonianHistorySource = Pick<EstonianDailyService, 'getStations' | '
 
 /**
  * Estonia: the station list, then one request for each product and station, up to three stations for each product. So a
- * section sends 7 requests at most. A range that starts before May 2009 has none: precipitation covered other hours then.
+ * section reads 7 times at most (the seam can repeat a read once on a connection that the server had closed). A range that starts before May 2009 has none: precipitation covered other hours then.
  */
 export function estonianStationHistory(source: EstonianHistorySource): StationHistoryCountry<EstonianDailyCandidate[]> {
   return {

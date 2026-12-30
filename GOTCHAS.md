@@ -13784,6 +13784,98 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G443 — A daily value stands at the date of its reading, not at the day it measured
+
+**Trigger:** printing or comparing daily highs, lows or precipitation of a station or a model.
+
+**Rule:** find out which hours a date covers, from data as well as from words, and say it. ACIS: ask with `add: 't'` for the hour of the reading (24 is midnight, 0 is midnight or not known, -1 is none). Open-Meteo: a daily value covers the labels 00:00 to 23:00, so for rain, snow and gusts, which are of the hour before the stamp, 23:00 to 23:00 local time.
+
+**Why:** a US volunteer station that is read at 7 AM writes yesterday's high at today's date. The record showed it with no word.
+
+**Evidence:** 2026-12-30, number-audit. 67 days around Minneapolis: the highs of four morning stations fit the airport's day before with 0.99, the same date with 0.80 to 0.84. Open-Meteo: 61 days at 5 places, the labels 00:00 to 23:00 on every day.
+
+**Status:** active. Not lintable.
+
+## G444 — The first hours of a local date are in the storm report file of the day before
+
+**Trigger:** reading SPC storm reports, or any product whose day does not begin at local midnight, for one local date.
+
+**Rule:** read the file of the day before too, take only the reports whose local date is in the range, and let "none" speak only for the hours of its own file.
+
+**Why:** an SPC file runs from 12:00 UTC to 12:00 UTC. A request for December 13 alone read "No storm reports" although hail fell at 3:59 AM that day.
+
+**Evidence:** 2026-12-30, number-audit (Campti, Louisiana; `src/handlers/stormReportsSection.ts`).
+
+**Status:** active. Not lintable.
+
+## G445 — A direction needs its convention as well as its degrees
+
+**Trigger:** printing a direction.
+
+**Rule:** waves and wind are named by where they come from, a current by where it goes; say so where both stand in one answer. A speed of 0 has no direction, although Open-Meteo sends one.
+
+**Evidence:** 2026-12-30, number-audit (Miami: `N (356°)` under the Gulf Stream; Waimea: 0.0 km/h with 90°).
+
+**Status:** active. Not lintable.
+
+## G446 — GeoMet links a next page whenever the rows equal the limit
+
+**Trigger:** reading an OGC API collection of ECCC GeoMet whole.
+
+**Rule:** ask for one row more than the most that can come, and accept the answer only when `numberMatched` equals the rows and there is no `next` link.
+
+**Why:** with `limit` equal to the number of rows the server links a next page that is empty, so a whole answer looks cut.
+
+**Evidence:** 2026-12-30, station-history-ca (`src/utils/ecccDaily.ts`).
+
+**Status:** active. Not lintable.
+
+## G447 — ECCC's daily precipitation is 0 with a flag that says it is not 0
+
+**Trigger:** reading `climate-daily`, or any source with a value and a flag beside it.
+
+**Rule:** read the flag before the value. `C` and `L` stand with a 0 although there was precipitation of an uncertain amount; `A` is an amount of several days, `F` an accumulated and estimated one, `T` a trace, `M` missing, `E` estimated.
+
+**Why:** the 0 alone reads as a dry day.
+
+**Evidence:** 2026-12-30, station-history-ca (Midhurst near Barrie, July 1985).
+
+**Status:** active. Not lintable.
+
+## G448 — tz-lookup cannot tell Canada from the US near the border
+
+**Trigger:** using a zone name as a sign of a country.
+
+**Rule:** do not. For a source that must send nothing for US places, use boxes that hold no land of the other country, measured against real polygons (`geo-tz`), and accept a strip without the feature.
+
+**Why:** its grid is coarse. The zone was that of the other country up to 43 km from the border.
+
+**Evidence:** 2026-12-30, station-history-ca (`ECCC_DAILY_AREA`).
+
+**Status:** active. Not lintable.
+
+## G449 — The hours of a daily value can change on one date, for a whole country, with no sign in the data
+
+**Trigger:** stating the hours of a daily value for an old range.
+
+**Rule:** compare the daily table with the hourly one in several years, not only in the present one, and give no value from before the change.
+
+**Why:** Estonia's daily precipitation covered 06:00 to 06:00 UTC until 30 April 2009 and 18:00 to 18:00 UTC from 1 May 2009 on. No field says so.
+
+**Evidence:** 2026-12-30, station-history-ee (`src/utils/estonianDaily.ts`).
+
+**Status:** active. Not lintable.
+
+## G450 — A table can keep the first value beside its correction
+
+**Trigger:** two rows for one station, day and quantity.
+
+**Rule:** take the one with the later time of publication. The order of the rows says nothing, and a rule that refuses both loses a good day.
+
+**Evidence:** 2026-12-30, station-history-ee (Keskkonnaagentuur's daily table).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

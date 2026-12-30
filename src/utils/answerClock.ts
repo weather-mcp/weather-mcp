@@ -49,6 +49,42 @@ export function isWholeHourlyAxis(time: readonly unknown[]): boolean {
   return at.length > 0 && at.every((ms, i) => (i === 0 ? ms % DAY_MS === 0 : ms - at[i - 1] === HOUR_MS));
 }
 
+/** Above this many hours no answer is asked for (31 days at most), so a list with such a span is damaged. */
+const MAX_LIST_HOURS = 1000;
+
+/**
+ * Which hours the source left out of an hourly list: `any` for the whole list, `on` for one date as the list is
+ * printed. The list must hold each hour of the `dates` asked for or kept, and of every date between its own labels; an
+ * hour after `until` (a label of the source) is not due. `clock` is what `hoursOnPlaceClock` got for this list, and a
+ * missing hour counts for the date that its row would have there. Where that date is not certain (a label that cannot
+ * be read, or a list out of order), every date counts. An hour that comes twice is not missing. `dates` that are no
+ * list are passed over, and so is an entry that is no date.
+ */
+export function missingRows(
+  time: readonly unknown[],
+  dates: unknown,
+  clock: { offsetSeconds?: unknown; zone?: unknown; zoneData?: string; until?: string } = {}
+): { any: boolean; on: (date: string) => boolean } {
+  const all = { any: true, on: () => true };
+  if (time.length === 0) return { any: false, on: () => false };
+  const at = time.map(readAsUtc);
+  if (!at.every(Number.isFinite)) return all;
+  const known = (Array.isArray(dates) ? dates : []).filter(date => isReadable(date, 'YYYY-MM-DD'));
+  const days = [...at.map(ms => Math.floor(ms / DAY_MS) * DAY_MS), ...known.map(date => readAsUtc(`${date}T00:00`))];
+  const first = Math.min(...days);
+  const hours = (Math.max(...days) + DAY_MS - first) / HOUR_MS;
+  if (hours > MAX_LIST_HOURS) return all;
+
+  const sent = new Set(at);
+  const until = clock.until === undefined ? Infinity : readAsUtc(clock.until);
+  const gone = Array.from({ length: hours }, (_, i) => first + i * HOUR_MS).filter(ms => !sent.has(ms) && !(ms > until));
+  if (gone.length > 0 && !at.every((ms, i) => ms % HOUR_MS === 0 && (i === 0 || ms > at[i - 1]))) return all;
+  const shift = typeof clock.offsetSeconds === 'number' ? Math.trunc(clock.offsetSeconds / 3600) * HOUR_MS : 0;
+  const zoneAt = zoneOfAnswer(clock.offsetSeconds, clock.zone, at[0] - shift, at[at.length - 1] - shift, clock.zoneData);
+  const short = new Set(gone.map(ms => (zoneAt ? wallClock(ms - shift, zoneAt(ms - shift)) : new Date(ms).toISOString()).slice(0, 10)));
+  return { any: gone.length > 0, on: date => short.has(date) };
+}
+
 /** The wall clock at an instant, as `2027-03-14T03:00`. */
 function wallClock(ms: number, zone: string): string {
   return new Date(ms + IANAZone.create(zone).offset(ms) * 60_000).toISOString().slice(0, 16);

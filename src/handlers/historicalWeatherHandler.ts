@@ -61,7 +61,7 @@ import {
 import { buildEaRainSection } from './eaRainSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
-import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
+import { cutToNow, offsetLabel, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
   clockChangeNote,
   dayStart,
@@ -79,6 +79,8 @@ import {
   formatNamedDateTimeInZone,
   formatWallClockDate,
   formatWallClockDateTime,
+  clockZoneOfAnswer,
+  isUsableOffset,
   guessTimezoneFromCoords,
   uncorrectedZoneFromCoords,
   zoneClock,
@@ -89,7 +91,7 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { hoursOnPlaceClock } from '../utils/answerClock.js';
+import { hoursOnPlaceClock, missingRows } from '../utils/answerClock.js';
 import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
@@ -302,6 +304,11 @@ export async function handleGetHistoricalWeather(
 
   // The SPC storm-report section starts now, beside the main lookup, and never
   // rejects; it is appended to a successful result only. No spcService, no section.
+  // Its local dates and times are on the clock of the main answer, so it gets that zone when the lookup is over.
+  let settleStormZone: (zone: string | undefined) => void = () => undefined;
+  const stormZone = new Promise<string | undefined>((resolve) => {
+    settleStormZone = resolve;
+  });
   const stormSection = spcService
     ? resolveStormReportsSection(
         spcService,
@@ -310,7 +317,8 @@ export async function handleGetHistoricalWeather(
         start_date.split('T')[0],
         end_date.split('T')[0],
         resolved.country_code,
-        prefs
+        prefs,
+        stormZone
       )
     : Promise.resolve('');
 
@@ -408,6 +416,8 @@ export async function handleGetHistoricalWeather(
     : Promise.resolve('');
   // Set by the archive answer of this call. The NOAA path leaves it unset: no section of these countries, nor a Swiss one.
   let archiveElevationM: unknown;
+  // The zone of the archive rows. The NOAA path leaves it unset: its rows are in the zone of the coordinates.
+  let archiveRowZone: string | undefined;
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
     // NOAA's observation API only covers US stations, so recent dates route there
@@ -496,6 +506,14 @@ export async function handleGetHistoricalWeather(
         const place = past
           ? { ...placeClock(routingNow.getTime(), offsetNow(rangeZone) * 60, rangeZone, rangeZone), rowClock: routingNow.toISOString().slice(0, 16) }
           : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
+        // Without `past` the rows have one offset, that of the answer. A named zone is their clock only when it has that
+        // offset now and in the whole range; else the offset itself is.
+        const rowOffset: unknown = received.utc_offset_seconds;
+        const isRowClock = (zone: string): boolean => planIn(zone).form === 'today' && offsetNow(zone) * 60 === rowOffset;
+        const answerZone = clockZoneOfAnswer(received.timezone, rowOffset, latitude, longitude, routingNow.getTime());
+        archiveRowZone = past
+          ? rangeZone
+          : [ourZone, answerZone].find(isRowClock) ?? (isUsableOffset(rowOffset) ? offsetLabel(rowOffset) : answerZone);
         // Only where the answer's own offset disagrees with our zone; else refused above. Never with `past`.
         if (firstDate > place.date) {
           throw notBegunError(place.date, place.zone);
@@ -571,6 +589,11 @@ export async function handleGetHistoricalWeather(
             dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, rangeClock) : undefined),
             prefs.temperature
           ));
+          // By the list as received, before any change of clock. Hours after now are cut, so they are not due. An answer in
+          // UTC is refused when it is not whole, so it has no dates to compare with.
+          if (missingRows(received.hourly?.time ?? [], past ? [] : [firstDate, endsAheadOfUtc ? utcDate : lastDate], { until: place.rowClock }).any) {
+            output += '- **Hours missing:** some hours are missing from the answer of the source, so a stronger gust, or less or more snow on the ground, is possible\n';
+          }
           output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
@@ -970,7 +993,9 @@ export async function handleGetHistoricalWeather(
   let result: Awaited<ReturnType<typeof main>>;
   try {
     result = await main();
+    settleStormZone(archiveRowZone);
   } catch (error) {
+    settleStormZone(undefined);
     swissSection?.abandon();
     stationHistories.forEach((history) => history.abandon());
     throw error;

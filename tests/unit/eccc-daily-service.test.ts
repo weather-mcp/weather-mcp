@@ -96,6 +96,17 @@ describe('requests, keys and ages', () => {
     expect(mockGet).toHaveBeenCalledTimes(3);
   });
 
+  it('refuses a part of an answer (206), and asks again', async () => {
+    const service = new EcccDailyService();
+    mockGet.mockImplementationOnce(async () => ({ status: 206, data: ecccStationList() }));
+    await expect(service.getStations()).rejects.toThrow();
+    await expect(service.getStations()).resolves.not.toHaveLength(0);
+    mockGet.mockImplementationOnce(async () => ({ status: 206, data: ecccDays('toronto-2026-11') }));
+    await expect(service.getDays(NOVEMBER)).rejects.toThrow();
+    mockGet.mockImplementationOnce(async () => ({ status: 200, data: ecccDays('toronto-2026-11') }));
+    await expect(service.getDays(NOVEMBER)).resolves.toHaveLength(30);
+  });
+
   it('sends nothing that is no station number or no date', async () => {
     const service = new EcccDailyService();
     for (const over of [{ stationId: '61/8355' }, { stationId: '6158355&x=1' }, { endDate: '2026-02-30' }, { endDate: '2026-10-01' }]) {

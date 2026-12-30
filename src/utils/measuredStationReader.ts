@@ -35,6 +35,8 @@ export interface MeasuredReadConfig<T> {
   responseType?: 'arraybuffer';
   /** Set for a source that limits its requests. */
   repeatOnReset?: false;
+  /** See `GarnishJsonReaderConfig`. */
+  wholeOnly?: true;
   /** Most entries of the cache, for a source whose parsed answers are large. Default `CacheConfig.maxSize`. */
   cacheEntries?: number;
   unusableMessage: string;
@@ -52,6 +54,7 @@ export function createMeasuredReader<T>(config: MeasuredReadConfig<T>): GarnishJ
     ...(config.accept === undefined ? {} : { accept: config.accept }),
     ...(config.responseType === undefined ? {} : { responseType: config.responseType }),
     ...(config.repeatOnReset === false ? { repeatOnReset: false } : {}),
+    ...(config.wholeOnly === true ? { wholeOnly: true } : {}),
     messages: {
       tooLarge: `${label} response too large`,
       status: (s) => {
