@@ -13625,6 +13625,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4]. Not lintable.
 
+## G437 — A BUFR report has no check sum, and WIS2 has traps of its own
+
+**Trigger:** reading station reports from WIS2 messages, or any BUFR data.
+
+**Rule:** compare the `integrity` hash of the message with the report's bytes before decoding. Read the period (004025) before the first wind speed, because the wind is not always a 10-minute mean. Take the publisher from the topic and test it against the country.
+
+**Why:** 4.8 % of damaged reports still decode, to other values. With the hash, none of 20,000 did.
+
+**Also:** Global Replay's `datetime` filters on the time of publication, not of the observation. Each report comes about three times, once from each global cache. `properties=` cannot ask for `content` (400). Japan's messages have no station number. Chile's names have one and the same byte sequence for every accented letter, so they cannot be repaired. IEM's decoded values for Belarus are wrong by up to 49 °C.
+
+**Evidence:** 2026-12-30, wis2-stations (`src/utils/bufrSynop.ts`, `src/utils/wis2Observations.ts`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
