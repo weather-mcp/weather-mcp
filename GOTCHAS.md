@@ -13639,6 +13639,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4].
 
+## G435 — A UV of 0 at the end of the data is not always sunset
+
+**Trigger:** deciding from hourly UV values whether a day's peak is known.
+
+**Rule:** a last value of 0 ends the day's sun only from noon on. Before noon it is the night before sunrise, and the peak is not known.
+
+**Why:** the last day of the air quality forecast often ends before sunrise. It read `UV 0 (Low)` in recorded answers for six cities.
+
+**Verify:** `tests/unit/air-quality-uv-incomplete-day.test.ts`.
+
+**Evidence:** 2026-12-30, safety-review-2 (N1).
+
+**Status:** active. Related: [G4].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
