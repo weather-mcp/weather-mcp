@@ -2524,7 +2524,9 @@ export class NationalCapService {
           const lacksDocument = progress.failed.size > 0 || progress.settled.size < progress.entryCount;
           const byPriority = (lacksDocument ? tooLarge.filter(warning => keptOf(warning) !== undefined) : tooLarge)
             .map(warning => ({ warning, first: sharing(warning).sort(compareBySeverityThenExpiry)[0] }))
-            .sort((a, b) => compareBySeverityThenExpiry(a.first, b.first))
+            // A marked one last: it is printed without its drawing too, so it takes no place from another one here either.
+            .sort((a, b) => Number(a.warning.isReread === true) - Number(b.warning.isReread === true) ||
+              compareBySeverityThenExpiry(a.first, b.first))
             .map(({ warning }) => warning);
           if (byPriority.length < tooLarge.length) {
             logger.info('National CAP large drawings not read while a document is missing', {

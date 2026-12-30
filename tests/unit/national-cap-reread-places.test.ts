@@ -330,6 +330,20 @@ describe.each(['get_alerts', 'get_weather_summary'])('%s, on the mark of a large
     expect(asked(DAMAGED)).toBe(3);
   });
 
+  it('takes no place in the limit of 24 drawings from a warning without it', async () => {
+    const items = [large('Extreme', RECOVERED), ...Array.from({ length: 24 }, () => large('Severe', FAR))];
+    items[24].body = OVER;
+    at(0);
+    const service = serve(items);
+    // The file of the last one is over the limit, so its drawing is not known and ten others stand before it.
+    expect(printed(await answer(tool, 'standard', service))).toEqual(upTo(10));
+    at(6);
+    const text = await answer(tool, 'standard', service);
+    expect(text).toContain('1 active warning matched to your location');
+    expect(printed(text)).toEqual([...upTo(10), 24]);
+    expect(await drawings(service)).toBe(24);
+  });
+
   it('stays while a file with no usable ring is asked for again, and the repaired file matches', async () => {
     const items = beside(large('Minor', NO_RING), match, 10);
     at(0);
@@ -371,6 +385,44 @@ describe.each(['get_alerts', 'get_weather_summary'])('%s, on the mark of a large
       expect(printed(text)).toEqual(upTo(11));
       expect(text).toContain('*2 alerts have a very large area drawing that does not cover your point.');
     }
+  });
+
+  /** The large file comes back sound and under 2 MB, with that ring. v1.144.0 goes on with the drawing that it has. */
+  async function repairedTo(body: string, others: Item[], detail = 'standard'): Promise<string> {
+    const items = [large('Minor', NO_RING), ...others];
+    at(0);
+    const service = serve(items);
+    await answer(tool, detail, service);
+    items[DAMAGED] = { severity: 'Minor', body };
+    at(6);
+    return answer(tool, detail, service);
+  }
+
+  it('keeps the warning at country level when the repaired file is small and far away', async () => {
+    const alone = await repairedTo(FAR, []);
+    expect(printed(alone)).toEqual([DAMAGED]);
+    expect(alone).not.toContain('✅');
+    expect(alone).toContain('*1 alert has an area drawing that does not cover your point. It is still listed here, because its area file was damaged when this server read it.*');
+    expect(alone).toContain('*matched at country level (the area drawings do not cover your point)');
+    expect(alone).not.toMatch(/could not be loaded|no usable area geometry/);
+
+    expect(printed(await repairedTo(FAR, Array.from({ length: 10 }, () => match)))).toEqual(upTo(10));
+
+    const beside = await repairedTo(FAR, [{ severity: 'Minor', body: CIRCLE }, { severity: 'Minor', body: FAR }]);
+    expect(printed(beside)).toEqual([DAMAGED, 1]);
+    expect(beside).toContain('*Area geometry for 1 alert could not be loaded or parsed, so it is treated');
+    expect(beside).toContain('(no usable area geometry for these alerts, or a drawing from a file that was damaged)');
+
+    const counts = await repairedTo(FAR, [], 'summary');
+    expect(counts).not.toContain('✅');
+    expect(counts).toContain('**Country-level (no usable geometry, or a drawing that does not cover your point and is very large or was damaged):** Minor: 1');
+  });
+
+  it.each([['near', NEAR, NEAR], ['matched', OVER, OVER]])('prints it where its rings put it: %s, past the limit of that block', async (_, body, other) => {
+    const text = await repairedTo(body, Array.from({ length: 11 }, () => ({ severity: 'Severe', body: other })));
+    expect(printed(text)).toEqual(upTo(10));
+    expect(text).toContain('1 more warning, mostly Severe.');
+    expect(text).not.toContain('was damaged');
   });
 
   it.each([['usual', false], ['large', true]])('stays past a day, when the %s file does not answer then', async (_, isLarge) => {

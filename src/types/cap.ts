@@ -218,7 +218,8 @@ export interface NationalCapWarning {
   /**
    * The linked file holds a polygon that markup splits, or a shape that is not directly under its root, so the
    * place of the warning in the answer can be another one than a plain reading gives. The render always prints
-   * it, and it takes no place from another warning.
+   * it, and it takes no place from another warning. It stays set when the file is repaired, and then the warning is
+   * still never left out by its drawing.
    */
   isReread?: true;
   /** Language code of this variant. */
