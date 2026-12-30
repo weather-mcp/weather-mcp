@@ -26,6 +26,7 @@
 
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import { alertsToolPointer } from './alertsToolPointer.js';
+import { capInstantMs } from './capTime.js';
 import { nwsTestStatusLabel, type NwsTestStatus } from './nwsTestStatus.js';
 import { formatInTimezone } from './timezone.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
@@ -46,7 +47,10 @@ export interface CriticalAlertCandidate {
   certainty?: string;
   response?: string;
   senderName?: string;
+  /** When the message ends or is renewed. A long warning can end much later (`ends`). */
   expires?: string;
+  /** When the hazard ends. NWS sends `null` when it is not known. */
+  ends?: string | null;
 }
 
 /**
@@ -197,11 +201,16 @@ export function selectCriticalAlert(
 }
 
 /**
- * Format `expires` for the `in effect until …` clause, or `undefined`.
+ * Format the end of the alert for the `in effect until …` clause, or `undefined`.
  *
- * All-or-nothing: an absent, unparseable or unzoned expiry drops the clause
- * rather than rendering a partial value or a raw ISO string. `Invalid Date` in
- * a life-threatening banner is worse than no expiry at all.
+ * The later of `ends` and `expires`. NWS writes a new message before `expires`
+ * while the hazard goes on to `ends`, so `expires` alone can name an end that is
+ * hours too early. A time that is absent or names no certain moment leaves the
+ * other one to answer.
+ *
+ * All-or-nothing: with neither, the clause is dropped rather than rendering a
+ * partial value or a raw ISO string. `Invalid Date` in a life-threatening banner
+ * is worse than no expiry at all.
  *
  * The `'full'` style is what carries the **date** as well as the time
  * ("September 3, 2026 at 8:15 PM EDT"). A time alone would be ambiguous on the
@@ -212,17 +221,14 @@ export function selectCriticalAlert(
  * correct time under an explicit zone label is more useful than silence, and a
  * caller that forgets to pass a zone should not silently lose the expiry.
  */
-function formatExpiry(expires: string | undefined, timezone?: string): string | undefined {
-  if (typeof expires !== 'string' || expires.trim().length === 0) {
-    return undefined;
-  }
-
-  if (Number.isNaN(Date.parse(expires))) {
+function formatExpiry(a: CriticalAlertCandidate, timezone?: string): string | undefined {
+  const moments = [a.ends, a.expires].map(capInstantMs).filter(ms => ms !== undefined);
+  if (moments.length === 0) {
     return undefined;
   }
 
   const zone = timezone && isSupportedTimezone(timezone) ? timezone : 'UTC';
-  const formatted = formatInTimezone(expires, zone, 'full');
+  const formatted = formatInTimezone(new Date(Math.max(...moments)).toISOString(), zone, 'full');
 
   // formatInTimezone never throws — it falls back to `new Date(...)`, which
   // renders "Invalid Date" for anything it cannot parse. Catching that here is
@@ -262,7 +268,7 @@ export function isCriticalAlertBanner(text: string): boolean {
  * The banner, or `''` when there is nothing to warn about.
  *
  * Every byte of this block is server-authored except four interpolated fields —
- * `event`, `senderName`, the formatted `expires`, and `response` — each of
+ * `event`, `senderName`, the formatted end, and `response` — each of
  * which is sanitized or validated above. Absence of the banner claims nothing:
  * it is a positive assertion only, which is what makes the silent-omit failure
  * posture in `src/handlers/criticalAlertBanner.ts` safe (D1).
@@ -282,7 +288,7 @@ export function formatCriticalAlertBanner(
 
   const event = sanitizeField(a.event);
   const senderName = sanitizeField(a.senderName);
-  const expiry = formatExpiry(a.expires, timezone);
+  const expiry = formatExpiry(a, timezone);
   const response =
     typeof a.response === 'string' && CAP_RESPONSE_VALUES.includes(a.response)
       ? a.response

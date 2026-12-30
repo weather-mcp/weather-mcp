@@ -4576,6 +4576,10 @@ Call `get_alerts` for the full official text (3 active alerts for this point).
 ---
 ```
 
+The time after "in effect until" is the later of the two that NWS gives: when the
+message ends or is renewed (`expires`), and when the danger ends (`ends`). With only
+one readable, that one is shown, and with none the words are left out.
+
 When the forecast or the observation fails, the banner stands above the error with
 the place that was used. A request with coordinates has no place line there, as on
 an answer that worked.
