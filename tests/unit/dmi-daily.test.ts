@@ -154,6 +154,7 @@ describe('the parser of the daily values', () => {
     refused(change({ stationId: '06180' }));
     refused(change({ parameterId: 'min_temp' }));
     refused({ ...madeDays(R, () => 20), numberReturned: 4 });
+    refused({ ...madeDays(R, () => 20), numberMatched: 4 });
     refused(madeDays(request({ country: 'GRL', startDate: '2025-06-01', endDate: '2025-06-03' }), () => 20));
     refused('<html>');
     refused(collection([null as never]));
@@ -241,7 +242,7 @@ describe('the test of a day', () => {
 });
 
 describe('the station list', () => {
-  const parse = (body: unknown, from = '2024-05-01', to = '2025-05-01') => dmiDailyStationsParser(from, to)(body);
+  const parse = (body: unknown, from = '2024-05-01', to = '2025-05-01') => dmiDailyStationsParser(from, to)(body).stations;
   const nuuk = (stations: ReturnType<typeof parse>) => stations.find(({ stationId }) => stationId === '04250');
 
   it('has Denmark and Greenland, with no manual gauge and nothing of the Faroe Islands', () => {
@@ -288,6 +289,42 @@ describe('the station list', () => {
     const entry = twice.features.find(({ properties }) => properties.stationId === '04250' && properties.validTo === null)!;
     twice.features.push({ ...entry, geometry: { type: 'Point', coordinates: [-51.9, 64.2] } });
     expect(nuuk(december(twice))).toBeUndefined();
+  });
+
+  it('does not bring back an older place when the entry of the present one cannot be read', () => {
+    const read = (over: Record<string, unknown>, isReversed = false, geometry?: unknown) => {
+      const body = dmiStationList();
+      const last = body.features.find(({ properties }) => properties.stationId === '06102' && properties.validTo === null)!;
+      Object.assign(last.properties, over);
+      if (geometry !== undefined) last.geometry = geometry;
+      if (isReversed) body.features.reverse();
+      const { stations, isWhole } = dmiDailyStationsParser('2024-12-01', '2024-12-10')(body);
+      return [isWhole, stations.find(({ stationId }) => stationId === '06102')?.moved];
+    };
+    expect([read({}), read({}, true)]).toEqual([[true, true], [true, true]]);
+    for (const over of [
+      { parameterId: null }, { parameterId: 'acc_precip' }, { validFrom: 'soon' }, { validTo: 'x' }, { validTo: undefined }, { name: '' },
+      { type: null }, { country: null }, { stationHeight: '25' }, { stationHeight: undefined }
+    ]) {
+      expect([read(over), read(over, true)]).toEqual([[false, undefined], [false, undefined]]);
+    }
+    expect(read({}, false, { type: 'Point' })).toEqual([false, undefined]);
+    // A height that DMI does not know is no damage, but it is no older place either.
+    for (const stationHeight of [null, 999]) expect(read({ stationHeight })).toEqual([true, undefined]);
+    // The entry of the time before the move: which one is the present one is then not certain.
+    const body = dmiStationList();
+    body.features.push({ properties: { stationId: '06186' } }, null as never);
+    const { stations, isWhole } = dmiDailyStationsParser('2024-12-01', '2024-12-10')(body);
+    expect([isWhole, stations.some(({ stationId }) => stationId === '06186')]).toEqual([false, false]);
+  });
+
+  it('is whole in both recordings, although DMI puts a link to a next page on every answer', () => {
+    const next = { links: [{ rel: 'next', href: 'https://example.org/items?offset=1' }] };
+    expect(dmiDailyStationsParser('2024-05-01', '2025-05-01')({ ...dmiStationList(), ...next }).isWhole).toBe(true);
+    expect(dmiDailyStationsParser('2026-12-20', '2026-12-29')(dmiStationList('2026-12')).isWhole).toBe(true);
+    const count = dmiStationList().features.length;
+    expect(parse({ ...dmiStationList(), numberMatched: count })).not.toEqual([]);
+    expect(() => parse({ ...dmiStationList(), numberMatched: count + 1 })).toThrow(DMI_DAILY_LIST_UNUSABLE_MESSAGE);
   });
 
   it('is refused when it is cut, short or no list', () => {

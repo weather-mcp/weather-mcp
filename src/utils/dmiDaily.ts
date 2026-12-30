@@ -215,32 +215,49 @@ interface StationEntry {
   station: DmiDailyStation;
   fromMs: number;
 }
+/** An entry of the range that cannot be read, with its station number when that can be. */
+interface DamagedEntry {
+  damagedId: string | undefined;
+}
 
-/** One entry of the list, or undefined for one that is not used: another country, manual gauges, no height, or not in the range. */
-function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): StationEntry | undefined {
-  if (!isDmiFields(feature) || !isDmiFields(feature.properties)) return undefined;
+/** The stations of a range, and whether every entry of the list could be read. */
+export interface DmiDailyStationList {
+  stations: DmiDailyStation[];
+  isWhole: boolean;
+}
+
+/** One entry of the list. Undefined for one that is left out on purpose: the Faroe Islands, manual gauges, or not in the range. */
+function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): StationEntry | DamagedEntry | undefined {
+  if (!isDmiFields(feature) || !isDmiFields(feature.properties)) return { damagedId: undefined };
   const { stationId: id, name, country, type, stationHeight, parameterId, validFrom, validTo } = feature.properties;
-  if (country !== 'DNK' && country !== 'GRL') return undefined;
+  if (country === 'FRO') return undefined;
   // Their day is another one (12:00 to 12:00 UTC in Greenland), and no hourly value can confirm them.
   if (typeof type === 'string' && type.startsWith('Manual')) return undefined;
   const stationId = dmiStationIdOf(id);
-  const place = dmiPlaceOf(feature.geometry);
-  const elevationM = valueInRange(stationHeight, MEASURED_ELEVATION_RANGE_M);
   const fromMs = dmiInstantMs(validFrom);
   const toMs = validTo === null ? Infinity : dmiInstantMs(validTo);
-  if (stationId === undefined || fromMs === undefined || toMs === undefined || !Array.isArray(parameterId)) return undefined;
-  if (fromMs >= rangeEndMs || toMs <= rangeStartMs) return undefined;
+  if ((fromMs !== undefined && fromMs >= rangeEndMs) || (toMs !== undefined && toMs <= rangeStartMs)) return undefined;
+  const title = singleLineText(name);
+  const place = dmiPlaceOf(feature.geometry);
+  // DMI writes null or 999 for a height that it does not know. That is no damage.
+  const hasNoHeight = stationHeight === null || stationHeight === DMI_HEIGHT_FILLER;
+  const elevationM = hasNoHeight ? NaN : valueInRange(stationHeight, MEASURED_ELEVATION_RANGE_M);
+  if (
+    stationId === undefined || fromMs === undefined || toMs === undefined || title === undefined || place === undefined ||
+    elevationM === undefined || typeof type !== 'string' || !Array.isArray(parameterId) || (country !== 'DNK' && country !== 'GRL')
+  ) {
+    return { damagedId: stationId };
+  }
   const has = (element: DmiElement): boolean => parameterId.includes(PARAMETERS[element].daily);
-  const isUsable = place !== undefined && elevationM !== undefined && elevationM !== DMI_HEIGHT_FILLER;
   return {
     fromMs,
     station: {
       stationId,
-      name: singleLineText(name) ?? '',
-      // An entry with no place or height still counts as the last one of its station: an older place would be wrong.
-      latitude: isUsable ? place.latitude : NaN,
-      longitude: isUsable ? place.longitude : NaN,
-      elevationM: isUsable ? elevationM : NaN,
+      name: title,
+      // An entry with no height still counts as the last one of its station: an older place would be wrong.
+      latitude: hasNoHeight ? NaN : place.latitude,
+      longitude: hasNoHeight ? NaN : place.longitude,
+      elevationM,
       country,
       hasTemperature: has('high'),
       hasAmount: has('precip')
@@ -254,22 +271,29 @@ const kmBetween = (a: DmiDailyStation, b: DmiDailyStation): number =>
 
 /**
  * The parser of the station list: one station for each number, as it stood in the last part of the range. Refused: a
- * body that is no whole list, and one with few usable stations. A number with two different last places is left out.
+ * body that is no whole list, and one with few usable stations. Left out: a number with two different last places, and
+ * one with an entry that cannot be read, because that entry can be its last place. Such a list is not whole.
  */
-export function dmiDailyStationsParser(startDate: string, endDate: string): (body: unknown) => DmiDailyStation[] {
+export function dmiDailyStationsParser(startDate: string, endDate: string): (body: unknown) => DmiDailyStationList {
   const rangeStartMs = Date.parse(`${startDate}T00:00:00Z`);
   const rangeEndMs = Date.parse(`${endDate}T00:00:00Z`) + DAY_MS;
   return (body) => {
     const byId = new Map<string, StationEntry[]>();
-    for (const feature of dmiFeaturesOf(body, LIST_LIMIT, DMI_DAILY_LIST_UNUSABLE_MESSAGE)) {
+    const damagedIds = new Set<string | undefined>();
+    for (const feature of wholeFeaturesOf(body, LIST_LIMIT, DMI_DAILY_LIST_UNUSABLE_MESSAGE)) {
       const entry = entryOf(feature, rangeStartMs, rangeEndMs);
       if (entry === undefined) continue;
+      if ('damagedId' in entry) {
+        damagedIds.add(entry.damagedId);
+        continue;
+      }
       const held = byId.get(entry.station.stationId);
       if (held === undefined) byId.set(entry.station.stationId, [entry]);
       else held.push(entry);
     }
     const stations: DmiDailyStation[] = [];
-    for (const entries of byId.values()) {
+    for (const [stationId, entries] of byId) {
+      if (damagedIds.has(stationId)) continue;
       const lastFromMs = Math.max(...entries.map(({ fromMs }) => fromMs));
       const [last, ...others] = entries.filter(({ fromMs }) => fromMs === lastFromMs);
       if (!isPlaced(last) || others.some(({ station }) => JSON.stringify(station) !== JSON.stringify(last.station))) continue;
@@ -277,13 +301,24 @@ export function dmiDailyStationsParser(startDate: string, endDate: string): (bod
       if (last.station.hasTemperature || last.station.hasAmount) stations.push({ ...last.station, ...(moved && { moved: true }) });
     }
     if (stations.length < DMI_DAILY_MIN_STATIONS) throw new Error(DMI_DAILY_LIST_UNUSABLE_MESSAGE);
-    return stations;
+    return { stations, isWhole: damagedIds.size === 0 };
   };
+}
+
+/**
+ * The features of an answer that has all of them. `numberMatched` says when there are more; DMI does not send it today. Its
+ * `next` link says nothing: it stands on every answer, also on the last one.
+ */
+function wholeFeaturesOf(body: unknown, limit: number, message: string): unknown[] {
+  const features = dmiFeaturesOf(body, limit, message);
+  const matched = isDmiFields(body) ? body.numberMatched : undefined;
+  if (typeof matched === 'number' && matched > features.length) throw new Error(message);
+  return features;
 }
 
 /** The properties of each row. A row that cannot be read, or of another station or element, refuses the answer. */
 function rowsOf(body: unknown, limit: number, message: string, stationId: string, parameterId: string): Array<Record<string, unknown>> {
-  return dmiFeaturesOf(body, limit, message).map((feature) => {
+  return wholeFeaturesOf(body, limit, message).map((feature) => {
     const row = isDmiFields(feature) ? feature.properties : undefined;
     if (!isDmiFields(row) || row.stationId !== stationId || row.parameterId !== parameterId) throw new Error(message);
     return row;

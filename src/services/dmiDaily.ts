@@ -10,7 +10,7 @@
  * **Three-layer split.** This module names the source: the base URL, the paths, the timeouts, the fixed messages, the
  * caches and their keys. `src/utils/dmiDaily.ts` builds the queries, parses and chooses.
  *
- * **Cache.** The station list of a range for 12 hours. The values for an hour when the range ends in the last 60 days,
+ * **Cache.** The station list of a range for 12 hours, or 10 minutes when an entry of it cannot be read. The values for an hour when the range ends in the last 60 days,
  * else for a day. The hours are kept as what they make of each day, not as they came. 32 station lists and 32 answers of
  * each kind of value at most. What was asked is in the key. Reads and writes follow `CacheConfig.enabled` (in the
  * reader). A failure is never cached.
@@ -37,6 +37,7 @@ import {
   isDmiDailyRequest,
   type DmiDailyRequest,
   type DmiDailyStation,
+  type DmiDailyStationList,
   type DmiDayValues
 } from '../utils/dmiDaily.js';
 import type { GarnishJsonReader } from '../utils/garnishJsonReader.js';
@@ -65,7 +66,7 @@ export interface DmiDailyServiceConfig {
 }
 
 export class DmiDailyService {
-  private stations: GarnishJsonReader<DmiDailyStation[]>;
+  private stations: GarnishJsonReader<DmiDailyStationList>;
   private daily: GarnishJsonReader<DmiDayValues>;
   private hourly: GarnishJsonReader<DmiDayValues>;
 
@@ -82,7 +83,7 @@ export class DmiDailyService {
     const noParser = (message: string) => (): never => {
       throw new Error(message);
     };
-    this.stations = createMeasuredReader<DmiDailyStation[]>({
+    this.stations = createMeasuredReader<DmiDailyStationList>({
       ...common,
       label: 'Danish daily station list',
       maxBytes: DMI_DAILY_LIST_MAX_RESPONSE_BYTES,
@@ -109,9 +110,11 @@ export class DmiDailyService {
   async getStations(startDate: string, endDate: string): Promise<DmiDailyStation[]> {
     // They go into a URL and a key (G5).
     if (!isDmiDailyRange(startDate, endDate)) throw new Error(REQUEST_UNUSABLE_MESSAGE);
-    return this.stations.pull('getStations', `dmi-daily-stations-${startDate}-${endDate}`, CacheConfig.ttl.measuredStations, () =>
+    const ttlFor = ({ isWhole }: DmiDailyStationList): number => (isWhole ? CacheConfig.ttl.measuredStations : CacheConfig.ttl.measuredReadings);
+    const list = await this.stations.pull('getStations', `dmi-daily-stations-${startDate}-${endDate}`, ttlFor, () =>
       this.stations.read('getStations', STATIONS_PATH, dmiDailyStationParams(startDate, endDate), dmiDailyStationsParser(startDate, endDate))
     );
+    return list.stations;
   }
 
   /** DMI's daily values. Some of them are estimates: use them only with `confirmedDmiDays`. */

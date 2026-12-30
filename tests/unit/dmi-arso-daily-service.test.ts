@@ -121,6 +121,32 @@ describe('requests, keys and ages', () => {
     expect(mockGet).toHaveBeenCalledTimes(6);
   });
 
+  it.each<[string, () => { getStations(from: string, to: string): Promise<unknown[]> }, () => unknown, () => unknown]>([
+    ['DMI', () => new DmiDailyService(), () => dmiStationList('2026-12'), () => {
+      const body = dmiStationList('2026-12');
+      body.features.find(({ properties }) => properties.stationId === '06186')!.properties.parameterId = null;
+      return body;
+    }],
+    ['ARSO', () => new ArsoDailyService(), () => arsoFixture('stations-2026-12'), () => arsoFixture('stations-2026-12').replace(/_1895:\{[^}]*\}/, '_1895:{ name:"bad", lat:null}')]
+  ])('%s: keeps a list with a damaged entry for 10 minutes and a whole one for 12 hours', async (_name, make, whole, damaged) => {
+    const service = make();
+    const ask = () => service.getStations('2026-12-20', '2026-12-29');
+    mockGet.mockImplementationOnce(async () => ({ status: 200, data: damaged() })).mockImplementation(async () => ({ status: 200, data: whole() }));
+    const { length } = await ask();
+    vi.setSystemTime(NOW + HOUR / 6 - 1);
+    expect(await ask()).toHaveLength(length);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(NOW + HOUR / 6 + 1);
+    expect(await ask()).toHaveLength(length + 1);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(NOW + HOUR / 6 + 12 * HOUR);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(NOW + HOUR / 6 + 12 * HOUR + 2);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
   it('sends nothing that is no number or no date', async () => {
     const dmi = new DmiDailyService();
     const arso = new ArsoDailyService();

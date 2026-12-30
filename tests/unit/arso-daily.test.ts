@@ -101,7 +101,7 @@ describe('the values', () => {
 });
 
 describe('the station list', () => {
-  const stations = (): ArsoDailyStation[] => parseArsoDailyStations(arsoFixture('stations-2026-12'));
+  const stations = (): ArsoDailyStation[] => parseArsoDailyStations(arsoFixture('stations-2026-12')).stations;
 
   it('has no test station and no buoy', () => {
     expect(stations()).toHaveLength(292);
@@ -113,10 +113,29 @@ describe('the station list', () => {
 
   it('keeps a colon inside a name, and is refused when it is short or damaged', () => {
     const body = arsoFixture('stations-2026-12');
-    expect(parseArsoDailyStations(body.replace('name:"Trojane - Limovce"', 'name:"Trojane, lat:1 {x}"'))[0]!.name).toBe('Trojane, lat:1 {x}');
+    expect(parseArsoDailyStations(body.replace('name:"Trojane - Limovce"', 'name:"Trojane, lat:1 {x}"')).stations[0]!.name).toBe('Trojane, lat:1 {x}');
     for (const bad of [body.slice(0, -40), wrapped('{ points:{}}'), wrapped('[]'), null, body.replace('alt:673', 'alt:673, alt:674')]) {
       expect(() => parseArsoDailyStations(bad)).toThrow(ARSO_DAILY_LIST_UNUSABLE_MESSAGE);
     }
+  });
+
+  it('says when an entry cannot be read, and leaves only that one out', () => {
+    const body = arsoFixture('stations-2026-12');
+    expect(parseArsoDailyStations(body).isWhole).toBe(true);
+    const entry = /_1895:\{[^}]*\}/.exec(body)![0];
+    const changed = (now: string): unknown => {
+      const list = parseArsoDailyStations(body.replace(entry, now));
+      return [list.isWhole, list.stations.length, list.stations.some(({ stationId }) => stationId === '1895')];
+    };
+    for (const damaged of [
+      '_1895:{ name:"bad", lat:null}', '_1895:null', entry.replace('alt:299', 'alt:"299"'), entry.replace(/type:\d/, 'type:""'),
+      entry.replace(/name:"[^"]*"/, 'name:""'), entry.replace(/lon:[\d.]+/, 'lon:500'), entry.replace('_1895', '_01895')
+    ]) {
+      expect(changed(damaged)).toEqual([false, 291, false]);
+    }
+    // Left out on purpose: no damage.
+    expect(changed(entry.replace('alt:299', 'alt:0'))).toEqual([true, 291, false]);
+    expect(changed(entry.replace(/name:"[^"]*"/, 'name:"TEST7"'))).toEqual([true, 291, false]);
   });
 
   it('puts the observer before the automatic station at one place, and gives four at most', () => {

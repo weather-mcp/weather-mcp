@@ -62,7 +62,7 @@ function danish(hours: Body = recordedHours, days: Body = recordedDays, stations
   const service = {
     getStations: async (from: string, to: string) => {
       calls.push(`stations ${from} ${to}`);
-      return dmiDailyStationsParser(from, to)(stations());
+      return dmiDailyStationsParser(from, to)(stations()).stations;
     },
     getHours: async (request: DmiDailyRequest) => {
       calls.push(`hours ${nameOf(request)}`);
@@ -81,7 +81,7 @@ function slovenian(body: (ids: readonly string[]) => string = () => arsoFixture(
   const service = {
     getStations: async (from: string, to: string) => {
       calls.push(`stations ${from} ${to}`);
-      return parseArsoDailyStations(arsoFixture('stations-2026-12'));
+      return parseArsoDailyStations(arsoFixture('stations-2026-12')).stations;
     },
     getDays: async (ids: readonly string[], startDate: string, endDate: string) => {
       calls.push(`days ${ids.join(',')} ${startDate} ${endDate}`);

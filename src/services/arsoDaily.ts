@@ -10,7 +10,7 @@
  * **Three-layer split.** This module names the source: the base URL, the paths, the timeouts, the fixed messages, the
  * caches and their keys. `src/utils/arsoDaily.ts` builds the queries, parses and chooses.
  *
- * **Cache.** The station list of a range for 12 hours. The values for an hour when the range ends in the last 60 days,
+ * **Cache.** The station list of a range for 12 hours, or 10 minutes when an entry of it cannot be read. The values for an hour when the range ends in the last 60 days,
  * because many stations send theirs once a month, else for a day. 32 answers of each at most. What was asked is in the
  * key. Reads and writes follow `CacheConfig.enabled` (in the reader). A failure is never cached.
  *
@@ -31,7 +31,8 @@ import {
   isArsoArchiveId,
   isArsoDailyRange,
   parseArsoDailyStations,
-  type ArsoDailyStation
+  type ArsoDailyStation,
+  type ArsoDailyStationList
 } from '../utils/arsoDaily.js';
 import type { GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import { createMeasuredReader } from '../utils/measuredStationReader.js';
@@ -61,7 +62,7 @@ export interface ArsoDailyServiceConfig {
 }
 
 export class ArsoDailyService {
-  private stations: GarnishJsonReader<ArsoDailyStation[]>;
+  private stations: GarnishJsonReader<ArsoDailyStationList>;
   private values: GarnishJsonReader<Map<string, StationHistoryDay[]>>;
 
   constructor(config: ArsoDailyServiceConfig = {}) {
@@ -73,7 +74,7 @@ export class ArsoDailyService {
       accept: 'text/xml',
       cacheEntries: ARSO_DAILY_MAX_ANSWERS
     } as const;
-    this.stations = createMeasuredReader<ArsoDailyStation[]>({
+    this.stations = createMeasuredReader<ArsoDailyStationList>({
       ...common,
       label: 'Slovenian daily station list',
       timeoutMs: Math.min(timeout, ARSO_DAILY_LIST_TIMEOUT_MS),
@@ -98,9 +99,11 @@ export class ArsoDailyService {
   async getStations(startDate: string, endDate: string): Promise<ArsoDailyStation[]> {
     // They go into a URL and a key (G5).
     if (!isArsoDailyRange(startDate, endDate)) throw new Error(REQUEST_UNUSABLE_MESSAGE);
-    return this.stations.pull('getStations', `arso-daily-stations-${startDate}-${endDate}`, CacheConfig.ttl.measuredStations, () =>
+    const ttlFor = ({ isWhole }: ArsoDailyStationList): number => (isWhole ? CacheConfig.ttl.measuredStations : CacheConfig.ttl.measuredReadings);
+    const list = await this.stations.pull('getStations', `arso-daily-stations-${startDate}-${endDate}`, ttlFor, () =>
       this.stations.read('getStations', '/locations.xml', arsoDailyStationParams(startDate, endDate))
     );
+    return list.stations;
   }
 
   /** The days of one or two stations by number, `YYYY-MM-DD` to `YYYY-MM-DD`, both inclusive. */

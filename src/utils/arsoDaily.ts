@@ -173,15 +173,22 @@ function archiveObject(body: unknown): Fields | undefined {
 /** The number in a name such as `_1895`. A leading zero is refused: `_01895` would be a second name of one station or day. */
 const numberOf = (name: string): string | undefined => /^_(0|[1-9]\d*)$/.exec(name)?.[1];
 
-function stationOf(name: string, entry: unknown): ArsoDailyStation | undefined {
+/** The stations of a range, and whether every entry of the list could be read. */
+export interface ArsoDailyStationList {
+  stations: ArsoDailyStation[];
+  isWhole: boolean;
+}
+
+/** One entry of the list: `left-out` for a test station or a buoy, `damaged` for one that cannot be read. */
+function stationOf(name: string, entry: unknown): ArsoDailyStation | 'left-out' | 'damaged' {
   const stationId = numberOf(name);
-  if (!isArsoArchiveId(stationId) || !isFields(entry)) return undefined;
-  const { lat, lon, type } = entry;
+  if (!isArsoArchiveId(stationId) || !isFields(entry)) return 'damaged';
+  const { lat, lon, alt, type } = entry;
   const title = singleLineText(entry.name);
-  const elevationM = valueInRange(entry.alt, MEASURED_ELEVATION_RANGE_M);
   // A height of 0 is a buoy.
-  if (title === undefined || /^TEST\d*$/i.test(title) || !elevationM || !isPlausiblePosition(lat, lon)) return undefined;
-  if (typeof type !== 'number') return undefined;
+  if ((title !== undefined && /^TEST\d*$/i.test(title)) || alt === 0) return 'left-out';
+  const elevationM = valueInRange(alt, MEASURED_ELEVATION_RANGE_M);
+  if (title === undefined || elevationM === undefined || !isPlausiblePosition(lat, lon) || typeof type !== 'number') return 'damaged';
   return {
     stationId,
     name: title,
@@ -194,13 +201,12 @@ function stationOf(name: string, entry: unknown): ArsoDailyStation | undefined {
 }
 
 /** The parser of the station list. A list with few usable stations is refused, and so never cached. */
-export function parseArsoDailyStations(body: unknown): ArsoDailyStation[] {
+export function parseArsoDailyStations(body: unknown): ArsoDailyStationList {
   const points = archiveObject(body)?.points;
-  const stations = isFields(points)
-    ? Object.entries(points).flatMap(([name, entry]) => stationOf(name, entry) ?? [])
-    : [];
+  const entries = isFields(points) ? Object.entries(points).map(([name, entry]) => stationOf(name, entry)) : [];
+  const stations = entries.filter((entry) => typeof entry !== 'string');
   if (stations.length < ARSO_DAILY_MIN_STATIONS) throw new Error(ARSO_DAILY_LIST_UNUSABLE_MESSAGE);
-  return stations;
+  return { stations, isWhole: !entries.includes('damaged') };
 }
 
 /** The column of each quantity, or undefined when one is missing or has another unit. */
