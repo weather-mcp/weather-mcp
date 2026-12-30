@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.144.0] - 2026-12-29
+
 ### Added
 
 - **Measured past weather for Denmark, Greenland and Slovenia, with no key.** `get_historical_weather` now ends with the daily high, low and precipitation measured at stations near the place, below the model values, as it already does for Germany, Austria, Belgium, Czechia and Finland. The values are from the Danish Meteorological Institute (DMI) and the Slovenian Environment Agency (ARSO).
@@ -5657,7 +5659,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...HEAD
+[1.144.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.144.0
 [1.143.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...v1.143.7
 [1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6
 [1.143.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...v1.143.5
