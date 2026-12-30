@@ -439,3 +439,22 @@ describe('OpenMeteoService diff-lock — getForecast and getModelComparison unaf
     expect(ttl).toBe(CacheConfig.ttl.forecast);
   });
 });
+
+describe('OpenMeteoService.getEnsembleSpread() — a daily high from any member will do', () => {
+  const ask = (series: Record<string, number[]>): Promise<OpenMeteoEnsembleResponse> => {
+    const service = new OpenMeteoService();
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToEnsemble')
+      .mockResolvedValue({ ...buildMemberlessResponse(), daily: { time: ['2026-08-16'], ...series } });
+    return service.getEnsembleSpread(39.7392, -104.9903);
+  };
+
+  it('answers when only the first member has no series', async () => {
+    const answer = await ask({ precipitation_sum_member01: [0], temperature_2m_max_member02: [84], temperature_2m_max_member03: [85] });
+    expect(answer.daily.temperature_2m_max_member02).toEqual([84]);
+  });
+
+  it('refuses members that give no high at all', async () => {
+    await expect(ask({ temperature_2m_max: [84], precipitation_sum_member01: [0], temperature_2m_min_member02: [60] }))
+      .rejects.toThrow('No ensemble spread data available');
+  });
+});

@@ -124,8 +124,8 @@ type Kind = keyof typeof NAMES;
 const KINDS: [Kind, string, string][] = [['compare_models', 'agreement', 'Good'], ['ensemble_spread', 'confidence', 'High']];
 
 /** Two days from one row per day: the values by name, in order. `undefined` on both days leaves the series out. */
-async function twoDays(kind: Kind, rows: [Row, Row], detail: string): Promise<{ first: string; days: [string, string]; all: string }> {
-  const block: Record<string, unknown> = { time: TIME };
+async function twoDays(kind: Kind, rows: [Row, Row], detail: string, more: Record<string, unknown> = {}): Promise<{ first: string; days: [string, string]; all: string }> {
+  const block: Record<string, unknown> = { time: TIME, ...more };
   for (const variable of Object.keys(FULL)) {
     NAMES[kind].forEach((name, i) => {
       const cells = rows.map(row => (variable in row ? row[variable][i] : FULL[variable]));
@@ -175,6 +175,42 @@ describe.each(KINDS)('%s: each day has its own word, basis and count', (kind, no
     const { days } = await twoDays(kind, [{ weather_code: only() }, {}], detail);
     expect(days[0]).toContain('**Conditions:** not given\n');
     expect(days[1]).not.toContain('not given');
+  });
+});
+
+describe('compare_models: like is compared with like', () => {
+  const _ = null;
+  const ask = (temperature_2m_max: Row[string], precipitation_sum: Row[string], detail: string): ReturnType<typeof twoDays> =>
+    twoDays('compare_models', [{ temperature_2m_max, precipitation_sum }, {}], detail);
+
+  it.each([
+    ['two others gave the amounts', [_, _, 0, 0, _], '0 of the 2'], ['four amounts, one of them from a high', [_, 0, 0, 0, 0], '1 of the 2']
+  ])('%s: the word is for temperature only', async (_name, amounts, count) => {
+    const reason = `${count} models with a daily high gave an amount)`;
+    const long = await ask([20, 20, _, _, _], amounts, 'full');
+    expect(long.first).toContain('could not be compared on 1 of 2 days');
+    expect(long.days[0]).toContain(`**Agreement:** Good (temperature only; agreement on precipitation is not known, because ${reason}`);
+    expect((await ask([20, 20, _, _, _], amounts, 'summary')).days[0]).toContain(`Good agreement on temperature only, precipitation not known (${reason}`);
+  });
+
+  it('the same two models gave both: the word is for both, and an amount without a high does not move it', async () => {
+    for (const amounts of [[0, 0, _, _, _], [0, 0, 8, 8, _]]) {
+      const { days } = await ask([20, 20, _, _, _], amounts, 'full');
+      expect(days[0]).toContain('**Agreement:** Good\n');
+      expect(days[0]).toContain(`**Precipitation:** ${amounts[2] === _ ? '0 of 2' : '2 of 4'} models`);
+    }
+    expect((await ask([20, 20, _, _, _], [0, 8, 0, 0, 0], 'full')).days[0]).toContain('**Agreement:** Moderate\n');
+  });
+
+  it('a code of the blend alone is not given as the conditions of the models', async () => {
+    const row: Row = { weather_code: only() };
+    const blend = { temperature_2m_max_best_match: [20, 20], weather_code_best_match: [0, 0] };
+    const short = await twoDays('compare_models', [row, {}], 'summary', blend);
+    expect(short.days[0]).toContain('conditions not given, high 20°C');
+    expect(short.days[1]).toContain('WX-0, high 20°C');
+    const long = await twoDays('compare_models', [row, {}], 'standard', blend);
+    expect(long.days[0]).toContain('**Best match:** High 20°C — WX-0\n');
+    expect(long.days[0]).toContain('**Conditions:** not given\n');
   });
 });
 

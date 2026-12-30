@@ -62,7 +62,7 @@ import { UnitPreferences, IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../co
 import { openMeteoUnitParams } from '../utils/unitFormat.js';
 import { SEA_LEVEL_PAST_HOURS, SEA_LEVEL_FORECAST_HOURS } from '../utils/modelledTide.js';
 import { COMPARISON_MODELS } from '../utils/modelComparison.js';
-import { ENSEMBLE_MODEL } from '../utils/ensembleSpread.js';
+import { ENSEMBLE_MODEL, ensembleMembers, memberKey } from '../utils/ensembleSpread.js';
 import { isInCamsEuropeBox } from '../utils/airQuality.js';
 import {
   classifyNowcastResponse,
@@ -2084,7 +2084,7 @@ export class OpenMeteoService {
    * Validate that a single-model ensemble response contains usable member
    * data.
    *
-   * Requires non-empty `daily.time` AND a `temperature_2m_max_member01` key.
+   * Requires non-empty `daily.time` AND a daily high series of any member.
    * Fails loudly with `DataNotFoundError` rather than mis-parsing on two
    * shapes it must never silently accept (design "Upstream verification" h):
    *
@@ -2109,7 +2109,8 @@ export class OpenMeteoService {
       );
     }
 
-    if (!Array.isArray(response.daily.temperature_2m_max_member01)) {
+    const { daily } = response;
+    if (!ensembleMembers(daily).members.some(member => Array.isArray(daily[memberKey('temperature_2m_max', member)]))) {
       throw new DataNotFoundError(
         'OpenMeteo',
         'No ensemble spread data available for the specified location'

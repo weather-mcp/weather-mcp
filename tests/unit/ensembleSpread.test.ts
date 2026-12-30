@@ -114,6 +114,18 @@ describe('ensembleMembers', () => {
 });
 
 describe('members with no value', () => {
+  it('a series that is no list gives no value, for any variable', () => {
+    const variables = { high: 'temperature_2m_max', low: 'temperature_2m_min', wet: 'precipitation_sum', code: 'weather_code' };
+    const cells: Record<string, unknown> = {};
+    for (const name of Object.values(variables)) {
+      for (let n = 1; n <= 5; n++) cells[`${name}_member0${n}`] = n <= 3 ? { 0: 0 } : [0];
+    }
+    for (let n = 1; n <= 5; n++) cells[`wind_speed_10m_max_member0${n}`] = [4];
+    const [day] = buildEnsembleSpread(daily(['d1'], cells as Record<string, number[]>), 'F', 'inch').days;
+    expect([day.participantCount, day.temperature.low.count, day.precipitation.participantCount, day.conditions.participantCount]).toEqual([2, 2, 2, 2]);
+    expect([day.totalMembers, day.precipitationCompared]).toEqual([5, false]);
+  });
+
   it('entries that are not finite numbers count for nothing', () => {
     const d = daily(['d1'], {
       temperature_2m_max_member01: [80], temperature_2m_max_member02: [NaN], temperature_2m_max_member03: [Infinity], temperature_2m_max_member04: [82]

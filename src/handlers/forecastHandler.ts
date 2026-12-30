@@ -2903,9 +2903,16 @@ function gaveAnAmount(count: number, of: number, noun: string): string {
   return `${count} of ${of} ${noun}s gave an amount`;
 }
 
+/** The same for the models whose amounts count for the agreement: those that gave a high. */
+function modelsWithAmount({ comparedAmounts, participantCount, totalModels }: DayComparison): string {
+  return participantCount < totalModels
+    ? `${comparedAmounts} of the ${participantCount} models with a daily high gave an amount`
+    : gaveAnAmount(comparedAmounts, totalModels, 'model');
+}
+
 /** The end of a day's short line: nothing, or that the word is for the temperature only, and why. */
-function shortBasis(compared: boolean, count: number, of: number, noun: string): string {
-  return compared ? '' : ` on temperature only, precipitation not known (${gaveAnAmount(count, of, noun)})`;
+function shortBasis(compared: boolean, reason: string): string {
+  return compared ? '' : ` on temperature only, precipitation not known (${reason})`;
 }
 
 /** Words for a day with no weather code from any model or member. */
@@ -3015,12 +3022,13 @@ function summaryDayLine(
   if (day.participantCount < 2) {
     return `- **${label}:** only ${day.participantCount} ${plural(day.participantCount, 'model', 'models')} with data\n`;
   }
-  const conditions = day.bestMatch?.code !== null && day.bestMatch !== null
-    ? describeCode(day.bestMatch.code as number)
-    : day.conditions.participantCount === 0 ? NO_CONDITIONS : BUCKET_LABELS[day.conditions.bucket];
+  const blend = day.bestMatch?.code ?? null;
+  const conditions = day.conditions.participantCount === 0
+    ? NO_CONDITIONS
+    : blend !== null ? describeCode(blend) : BUCKET_LABELS[day.conditions.bucket];
   const highs = rangeText(day.temperature.high.min, day.temperature.high.max, tempU);
   const models = shortCount(day.participantCount, day.totalModels, 'model');
-  const basis = shortBasis(day.precipitationCompared, day.precipitation.wetParticipantCount, day.totalModels, 'model');
+  const basis = shortBasis(day.precipitationCompared, modelsWithAmount(day));
   return `- **${label}:** ${conditions}, high ${highs}${models} — ${day.agreement} agreement${basis}\n`;
 }
 
@@ -3066,8 +3074,7 @@ function standardDayBlock(
     agreementLine += ` — models broadly split`;
   }
   if (!day.precipitationCompared) {
-    const given = gaveAnAmount(day.precipitation.wetParticipantCount, day.totalModels, 'model');
-    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${given})`;
+    agreementLine += ` (temperature only; agreement on precipitation is not known, because ${modelsWithAmount(day)})`;
   }
   output += `${agreementLine}\n`;
 
@@ -3348,7 +3355,7 @@ function ensembleSummaryDayLine(
     ? sentenceCase(NO_CONDITIONS)
     : `${words} (${Math.round(day.conditions.percentage)}% of ${codeMembers(day)})`;
   const highs = rangeText(day.temperature.high.p25, day.temperature.high.p75, tempU);
-  const basis = shortBasis(day.precipitationCompared, day.precipitation.participantCount, day.totalMembers, 'member');
+  const basis = shortBasis(day.precipitationCompared, gaveAnAmount(day.precipitation.participantCount, day.totalMembers, 'member'));
   const confidence = day.temperatureCompared
     ? `${day.confidence} confidence${basis}`
     : `confidence not known, only ${day.participantCount} of ${day.totalMembers} members gave a temperature`;

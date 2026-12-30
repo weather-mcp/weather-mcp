@@ -75,7 +75,7 @@ const MEMBER_VARIABLES = [
 type MemberVariable = (typeof MEMBER_VARIABLES)[number];
 
 /** The key of one member's series, zero-padded to two digits at least (verified upstream shape b). */
-function memberKey(variable: MemberVariable, member: number): string {
+export function memberKey(variable: MemberVariable, member: number): string {
   return `${variable}_member${String(member).padStart(2, '0')}`;
 }
 
@@ -98,7 +98,8 @@ export function ensembleMembers(daily: RawEnsembleDaily): { members: number[]; t
 /** The finite values of one variable on one day, over the members that gave one. */
 function valuesAtDay(daily: RawEnsembleDaily, variable: MemberVariable, members: number[], index: number): number[] {
   return members.flatMap(member => {
-    const value = daily[memberKey(variable, member)]?.[index];
+    const series = daily[memberKey(variable, member)];
+    const value = Array.isArray(series) ? series[index] : undefined;
     return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
   });
 }

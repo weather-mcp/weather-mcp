@@ -299,7 +299,9 @@ export interface DayComparison {
   conditions: ConditionsComparison;
   /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
   agreement: AgreementLabel;
-  /** False when too few models gave an amount (`enoughToCompare`); the renders then name the basis. */
+  /** Models that gave a high and an amount: only these amounts count for the agreement. */
+  comparedAmounts: number;
+  /** False when `comparedAmounts` is too few (`enoughToCompare`); the renders then name the basis. */
   precipitationCompared: boolean;
 }
 
@@ -455,9 +457,10 @@ function buildDay(
   };
 
   const conditions = buildConditionsConsensus(codeValues, models);
-  const precipitationCompared = enoughToCompare(precipitation.wetParticipantCount, participantCount);
+  const compared = precipValues.filter(v => highValues.some(high => high.model === v.model));
+  const precipitationCompared = enoughToCompare(compared.length, participantCount);
   const agreement = precipitationCompared
-    ? computeAgreement(band, precipitation.wetCount, precipitation.wetParticipantCount)
+    ? computeAgreement(band, compared.filter(v => v.value >= threshold).length, compared.length)
     : computeAgreement(band, 0, 0);
 
   const bestMatchHighVal = bag.bestMatchHigh[index];
@@ -484,6 +487,7 @@ function buildDay(
     wind,
     conditions,
     agreement,
+    comparedAmounts: compared.length,
     precipitationCompared
   };
 }
