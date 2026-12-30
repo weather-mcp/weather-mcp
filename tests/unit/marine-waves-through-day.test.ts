@@ -171,6 +171,23 @@ describe('get_marine_conditions waves through the day', () => {
     expect(forecastSection(without)).toBe(intro(5) + DATES.map((_, d) => `${heading(d)}${OLD_LINES[d]}\n`).join(''));
   });
 
+  it('names the blocks by the 24-hour clock when the server setting asks for it, and changes nothing else', async () => {
+    const twelve = await render(body(5));
+    vi.stubEnv('WEATHER_TIME_FORMAT', '24h');
+    vi.resetModules();
+    try {
+      const { handleGetMarineConditions: handle } = await import('../../src/handlers/marineConditionsHandler.js');
+      const text = (await handle({ ...OCEAN, forecast: true }, noaaService, { getMarine: getMarineMock } as never, {} as never, {} as never)).content[0].text;
+      const names = (value: string): string[] => value.match(/^ {3}- .*?(?=: )/gm) ?? [];
+      expect(names(text)).toEqual([1, 2, 3].flatMap(() => ['   - 00:00 \u2013 05:00', '   - 06:00 \u2013 11:00', '   - 12:00 \u2013 17:00', '   - 18:00 \u2013 23:00']));
+      const plain = (value: string): string => forecastSection(value).replace(/^ {3}- .*?: /gm, '   - ');
+      expect(plain(text)).toBe(plain(twelve));
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   describe('the caveat', () => {
     it('stands after day 1 of 1', async () => {
       expect(forecastSection(await render(body(1)))).toBe(

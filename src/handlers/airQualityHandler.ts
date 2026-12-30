@@ -178,8 +178,8 @@ function uvStrongHoursLine(
     while (end + 1 < n && bandUv(uvOf(entries[end + 1])!, 0).shown >= STRONG_UV_SHOWN) {
       end++;
     }
-    const first = formatHour(parseInt(times[entries[k]].slice(11, 13), 10), timeFormat);
-    const last = formatHour(parseInt(times[entries[end]].slice(11, 13), 10), timeFormat);
+    const first = formatHour(times[entries[k]], timeFormat);
+    const last = formatHour(times[entries[end]], timeFormat);
     runs.push(end === k ? first : `${first} through ${last}`);
     k = end + 1;
   }
@@ -953,9 +953,9 @@ function formatHourlyForecast(
       }
       hoursKnown += periodIndices.length - missing;
 
-      const startHour = parseInt(times[periodIndices[0]].slice(11, 13), 10);
-      const endHour = parseInt(times[periodIndices[periodIndices.length - 1]].slice(11, 13), 10);
-      const label = `- **${formatHour(startHour, timeFormat)} – ${formatHour(endHour, timeFormat)}:**`;
+      const start = times[periodIndices[0]];
+      const end = times[periodIndices[periodIndices.length - 1]];
+      const label = `- **${formatHour(start, timeFormat)} – ${formatHour(end, timeFormat)}:**`;
       if (maxAQI === -Infinity) {
         output += `${label} not known (hours missing)\n`;
         continue;
@@ -1012,10 +1012,12 @@ function resolveForecastScaleIsUs(
 }
 
 /**
- * Format a local hour (0-23) as a label of the chosen clock: `6 PM` or `18:00`
+ * The hour of a local stamp (`2026-12-22T18:45`) on the chosen clock: `6 PM`, or `18:45` with the minutes of the
+ * stamp, which are not 00 where the offset has a part hour.
  */
-function formatHour(hour: number, timeFormat: '12h' | '24h'): string {
-  if (timeFormat === '24h') return `${String(hour).padStart(2, '0')}:00`;
+function formatHour(stamp: string, timeFormat: '12h' | '24h'): string {
+  if (timeFormat === '24h') return stamp.slice(11, 16);
+  const hour = parseInt(stamp.slice(11, 13), 10);
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${h12} ${hour < 12 ? 'AM' : 'PM'}`;
 }

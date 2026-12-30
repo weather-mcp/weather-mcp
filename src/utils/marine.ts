@@ -120,7 +120,11 @@ export const WAVES_THROUGH_DAY_DAYS = 3;
 export const WAVES_THROUGH_DAY_CAVEAT =
   '*These ranges are modelled wave height only. They leave out wind, currents, tide and weather, and single waves can be about twice the height shown. The lowest range is the lowest modelled waves, not a statement that the sea is safe.*';
 
-const BLOCK_LABELS = ['12 AM \u2013 5 AM', '6 AM \u2013 11 AM', '12 PM \u2013 5 PM', '6 PM \u2013 11 PM'];
+/** Open-Meteo stamps every hourly row at a whole hour, also where the offset has a part hour. */
+const BLOCK_LABELS = {
+  '12h': ['12 AM \u2013 5 AM', '6 AM \u2013 11 AM', '12 PM \u2013 5 PM', '6 PM \u2013 11 PM'],
+  '24h': ['00:00 \u2013 05:00', '06:00 \u2013 11:00', '12:00 \u2013 17:00', '18:00 \u2013 23:00']
+};
 const HOURLY_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2})/;
 
 /**
@@ -132,16 +136,21 @@ const HOURLY_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2})/;
  * read lower than the sea will be. `undefined` when no block is known, and for
  * any body that cannot be read. Pure: no clock, no zone.
  */
-export function wavesThroughDay(hourly: OpenMeteoMarineHourlyData | undefined, date: string): string | undefined {
+export function wavesThroughDay(
+  hourly: OpenMeteoMarineHourlyData | undefined,
+  date: string,
+  timeFormat: '12h' | '24h' = '12h'
+): string | undefined {
+  const labels = BLOCK_LABELS[timeFormat];
   if (hourly === undefined || hourly === null || typeof hourly !== 'object') return undefined;
   const times: unknown = hourly.time;
   const heights: unknown = hourly.wave_height;
   if (!Array.isArray(times) || !Array.isArray(heights)) return undefined;
 
-  const seen: Set<number>[] = BLOCK_LABELS.map(() => new Set<number>());
-  const spoiled: boolean[] = BLOCK_LABELS.map(() => false);
-  const low: number[] = BLOCK_LABELS.map(() => Infinity);
-  const high: number[] = BLOCK_LABELS.map(() => -Infinity);
+  const seen: Set<number>[] = labels.map(() => new Set<number>());
+  const spoiled: boolean[] = labels.map(() => false);
+  const low: number[] = labels.map(() => Infinity);
+  const high: number[] = labels.map(() => -Infinity);
 
   for (let i = 0; i < times.length; i++) {
     const time: unknown = times[i];
@@ -162,7 +171,7 @@ export function wavesThroughDay(hourly: OpenMeteoMarineHourlyData | undefined, d
 
   let known = 0;
   let text = '  \u2022 Wave height through the day:\n';
-  BLOCK_LABELS.forEach((label, block) => {
+  labels.forEach((label, block) => {
     const complete = seen[block].size === 6 && !spoiled[block];
     if (complete) known++;
     const range = complete ? formatWaveHeightRange(low[block], high[block]) : 'not known (hours missing)';

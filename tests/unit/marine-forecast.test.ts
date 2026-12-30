@@ -295,7 +295,7 @@ describe('get_marine_conditions NOAA path', () => {
     });
 
     it.each([
-      ['marine', false], ['land', true], [undefined, true]
+      ['marine', false], ['land', true], [undefined, true], ['Marine', true], ['MARINE', true], ['marine ', true]
     ])('stands only when NWS does not say that the point itself is on the water (%s)', async (type, shown) => {
       getGridpointDataMock.mockResolvedValue(buildNOAAGridpointResponse());
       getPointDataMock.mockResolvedValue({ properties: { type } });
@@ -303,6 +303,7 @@ describe('get_marine_conditions NOAA path', () => {
       const text = (await callHandler({ ...LAKE_MICHIGAN_COORDS })).content[0].text;
 
       expect(text.includes('the nearest covered water body')).toBe(shown);
+      expect(getPointDataMock).toHaveBeenCalledWith(43.0, -86.0, 0);
       expect(text).toContain('# Marine Conditions Report - Lake Michigan');
       expect(text).toContain('**Region:** Lake Michigan');
     });

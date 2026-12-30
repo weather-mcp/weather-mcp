@@ -380,7 +380,7 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
       const text = textOf(result);
 
       // 1012 hPa ~= 29.88 inHg — NOT "1012 inHg".
-      expect(text).toContain('**Pressure:** 29.88 inHg');
+      expect(text).toContain('**Pressure:** 29.88 inHg (sea level)\n');
       expect(text).not.toContain('1012 inHg');
     });
 
@@ -389,7 +389,7 @@ describe('handleGetCurrentConditions — Open-Meteo formatter', () => {
       const fakes = buildFakes(response);
 
       const result = await callCurrentConditions({ ...LONDON, units: 'metric' }, fakes);
-      expect(textOf(result)).toContain('**Pressure:** 1012 hPa');
+      expect(textOf(result)).toContain('**Pressure:** 1012 hPa (sea level)\n');
     });
   });
 

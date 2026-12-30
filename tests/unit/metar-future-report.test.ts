@@ -181,7 +181,7 @@ describe('an airport report behind the clock reads as before', () => {
       '**Wind:** S (180°) at 28 km/h',
       '**Visibility:** 9.7 km',
       '**Sky:** Few clouds at 7620m',
-      '**Pressure:** 1015 hPa',
+      '**Pressure:** 1015 hPa (altimeter setting)',
       '**Flight category:** VFR',
       '',
       '`METAR LEZL (the raw text of the fixture)`',

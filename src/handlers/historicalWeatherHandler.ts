@@ -672,7 +672,7 @@ export async function handleGetHistoricalWeather(
             const pressureMsl = weatherData.hourly.pressure_msl?.[i];
             if (pressureMsl != null) {
               // Open-Meteo returns pressure_msl in hPa regardless of unit params
-              output += `- **Pressure:** ${formatPressureFromPa(pressureMsl * 100, prefs)}\n`;
+              output += `- **Pressure:** ${formatPressureFromPa(pressureMsl * 100, prefs)} (sea level)\n`;
             }
 
             const cloudCover = weatherData.hourly.cloud_cover?.[i];

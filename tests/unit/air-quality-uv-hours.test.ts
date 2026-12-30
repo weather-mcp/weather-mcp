@@ -271,6 +271,41 @@ describe('get_air_quality UV hours line', () => {
     expect(block).not.toContain('**UV 3 or higher:**');
   });
 
+  describe('in a place with a part-hour offset', () => {
+    // The source moves the hourly rows by whole hours, and the server puts them on the clock of the place.
+    const at = async (offset: number, zone: string, timeFormat?: '12h' | '24h', handle = handleGetAirQuality): Promise<string> => {
+      const uv = dayUv(9, 12, 8);
+      uv[15] = 5;
+      getAirQualityMock.mockResolvedValue({ ...build([{ date: '2026-12-22', uv }], '2026-12-22T00:00'), utc_offset_seconds: offset, timezone: zone });
+      const N = undefined;
+      return (await handle({ ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService, N, N, N, N, N, timeFormat)).content[0].text;
+    };
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    it.each([
+      ['+05:45', 20700, 'Asia/Kathmandu', '09:45 through 12:45, and 15:45', ['00:45 – 05:45', '06:45 – 11:45', '12:45 – 17:45', '18:45 – 23:45'], '9 AM through 12 PM, and 3 PM', '6 AM – 11 AM'],
+      // Cut toward zero, -03:30 is -3 in the rows: each stands 30 minutes late, and the first falls on the day before.
+      ['-03:30', -12600, 'America/St_Johns', '08:30 through 11:30, and 14:30', ['00:30 – 05:30', '06:30 – 11:30', '12:30 – 17:30', '18:30 – 22:30'], '8 AM through 11 AM, and 2 PM', '6 AM – 11 AM']
+    ])('prints the minutes of the stamps on the 24-hour clock (%s)', async (_label, offset, zone, uv24, periods, uv12, period12) => {
+      const text = await at(offset, zone, '24h');
+      expect(text).toContain(`${LINE}${uv24}\n`);
+      for (const period of periods) expect(text).toContain(`- **${period}:**`);
+      const twelve = await at(offset, zone, '12h');
+      expect(twelve).toContain(`${LINE}${uv12}\n`);
+      expect(twelve).toContain(`- **${period12}:**`);
+    });
+
+    it('does so when the server setting asks for it', async () => {
+      vi.stubEnv('WEATHER_TIME_FORMAT', '24h');
+      vi.resetModules();
+      const { handleGetAirQuality: handle } = await import('../../src/handlers/airQualityHandler.js');
+      expect(await at(20700, 'Asia/Kathmandu', undefined, handle)).toContain(`${LINE}09:45 through 12:45, and 15:45\n`);
+    });
+  });
+
   describe('footnote', () => {
     it('appears once, after the coverage note, as its own paragraph, with two qualifying days', async () => {
       const text = await render([

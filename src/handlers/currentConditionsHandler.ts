@@ -2009,7 +2009,7 @@ async function formatOpenMeteoCurrentConditions(
     // Pressure is the one field Open-Meteo does NOT convert: openMeteoUnitParams
     // only carries temperature/wind/precipitation, so pressure_msl always comes
     // back in hPa regardless of preference. Convert it here (hPa -> Pa -> prefs).
-    output += `**Pressure:** ${formatPressureFromPa(current.pressure_msl * 100, prefs)}\n`;
+    output += `**Pressure:** ${formatPressureFromPa(current.pressure_msl * 100, prefs)} (sea level)\n`;
   }
 
   if (current.cloud_cover != null) {
@@ -2506,8 +2506,8 @@ async function formatMetarCurrentConditions(
   if (obs.altim != null && Number.isFinite(obs.altim)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.altim * 100, prefs)}`;
     output += obs.slp != null && Number.isFinite(obs.slp)
-      ? ` (sea level ${formatPressureFromPa(obs.slp * 100, prefs)})\n`
-      : `\n`;
+      ? ` (altimeter setting; sea level ${formatPressureFromPa(obs.slp * 100, prefs)})\n`
+      : ` (altimeter setting)\n`;
   } else if (obs.slp != null && Number.isFinite(obs.slp)) {
     output += `**Pressure:** ${formatPressureFromPa(obs.slp * 100, prefs)} (sea level)\n`;
   }

@@ -813,7 +813,12 @@ describe.each<{
 
     it.each([['null', null], ['NaN', NaN]])('slp %s: the altimeter alone', async (_shape, slp) => {
       const lines = await metarLines({ altim: 1015, slp }, units);
-      expect(linesStarting(lines, '**Pressure:**')).toEqual([`**Pressure:** ${altimeter}`]);
+      expect(linesStarting(lines, '**Pressure:**')).toEqual([`**Pressure:** ${altimeter} (altimeter setting)`]);
+    });
+
+    it('altim and slp: both, each with its name', async () => {
+      const lines = await metarLines({ altim: 1015, slp: 1016 }, units);
+      expect(linesStarting(lines, '**Pressure:**')).toEqual([`**Pressure:** ${altimeter} (altimeter setting; sea level ${seaLevel})`]);
     });
 
     it.each([['null', null], ['NaN', NaN]])('altim and slp both %s: no pressure line', async (_shape, value) => {

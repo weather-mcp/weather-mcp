@@ -602,7 +602,7 @@ describe('a stage-first gauge', () => {
     expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9000 cfs\n**Minor Flood:** 13000 cfs\n**Moderate Flood:** 18000 cfs\n**Major Flood:** 22000 cfs' +
       `\n\n*NOAA publishes these levels as flows only, so the stage of this gauge is not compared with them. ${caution}`);
     expect(section(block, 'Forecast Series')).toBe(
-      `*This forecast is a stage and NOAA's thresholds for this gauge are flows, so no flood level is marked here. That is not an all-clear${see}.*\n` +
+      `*The points with a stage have no flood level marked here, because NOAA's thresholds for this gauge are flows. That is not an all-clear${see}.*\n` +
         '- **Dec 27, 2026, 1:00 AM:** 8.99 ft\n- **Dec 27, 2026, 7:00 AM:** 14.20 ft\n' +
         '*1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 1:00 PM, 99000 cfs 🔴🔴 MAJOR.*');
   });

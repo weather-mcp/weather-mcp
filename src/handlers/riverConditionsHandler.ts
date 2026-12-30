@@ -2618,7 +2618,13 @@ const NOT_COMPARED = ' (not compared)';
  * "below action". Every point counts, listed or not: a passed point that was compared must not hide a listed one that
  * was not. Empty when every point was compared, or the gauge has no real threshold.
  */
-function formatNoMarksNote(first: NwpsQuantity | null, points: SeriesPoint[], flood: NWPSGauge['flood'], categoryPrinted: boolean): string {
+function formatNoMarksNote(
+  first: NwpsQuantity | null,
+  points: SeriesPoint[],
+  flood: NWPSGauge['flood'],
+  categoryPrinted: boolean,
+  isLevelBelow: boolean
+): string {
   const count = points.filter(point => point.comparedAs === null).length;
   if (count === 0) return '';
   const hasFlowLevels = hasRealThreshold(flood?.categories, 'flow');
@@ -2627,6 +2633,9 @@ function formatNoMarksNote(first: NwpsQuantity | null, points: SeriesPoint[], fl
   if (count < points.length) {
     const them = count === 1 ? 'it' : 'them';
     return `*This server could not compare ${count} of these ${points.length} forecast points with NOAA's thresholds for this gauge, so no flood level is given for ${them}. That is not an all-clear${seeCategory}.*\n`;
+  }
+  if (first === 'stage' && isLevelBelow) {
+    return `*The points with a stage have no flood level marked here, because NOAA's thresholds for this gauge are flows. That is not an all-clear${seeCategory}.*\n`;
   }
   let reason = "This server cannot compare this forecast with NOAA's thresholds for this gauge";
   if (first === 'stage') {
@@ -2728,32 +2737,32 @@ function formatCutPointsNote(cut: DatedPoint[], timezone: string): string {
   return `*…${cut.length} more forecast points${level}*\n`;
 }
 
-/** A forecast point that has a value and a usable time and is not listed, because the number of its line is absent. */
+/** A point of a stage-first series with a usable time and a flow, not listed because it has no stage. */
 interface UnlistedPoint {
   validTime: string;
   time: number;
-  flowText?: string;
+  flowText: string;
   comparedAs: NwpsQuantity | null;
   level: FloodLevel | null;
 }
 
 /**
- * The points with a usable time and a real value that `readForecastPoint` leaves out: in a stage-first series those
- * with a flow and no stage. Compared by the flow, as `readUndatedPoints` does. One with text where a number belongs
- * is counted among the damaged points.
+ * The points of a stage-first series with a usable time, a flow and no stage, which `readForecastPoint` leaves out.
+ * Compared by the flow, as `readUndatedPoints` does, so all points of one gauge are compared or none is. One with
+ * text where a number belongs is counted among the damaged points.
  */
 function readUnlistedPoints(series: StageFlowSeries, sent: StageFlowDataPoint[], flood: NWPSGauge['flood']): UnlistedPoint[] {
   const unlisted: UnlistedPoint[] = [];
   for (const point of sent) {
     const values: unknown[] = [point.primary, point.secondary];
     if (values.some(value => value !== undefined && value !== null && typeof value !== 'number')) continue;
-    if (!isRealValue(point.primary) && !isRealValue(point.secondary)) continue;
-    if (!hasPlausibleValidTime(point.validTime) || readForecastPoint(point, series, flood) !== undefined) continue;
+    if (!hasPlausibleValidTime(point.validTime)) continue;
     const reading = readSeriesPoint(point, series);
+    if (reading.first !== 'stage' || reading.stageFt !== undefined || reading.flowKcfs === undefined) continue;
     unlisted.push({
       validTime: point.validTime,
       time: Date.parse(point.validTime),
-      flowText: reading.flowKcfs === undefined ? undefined : flowCfsText(reading.flowKcfs),
+      flowText: flowCfsText(reading.flowKcfs),
       ...deriveFloodLevel({ ...reading, first: 'flow' }, flood)
     });
   }
@@ -2762,10 +2771,10 @@ function readUnlistedPoints(series: StageFlowSeries, sent: StageFlowDataPoint[],
 
 /**
  * The lines that stand for them: one for the times ahead, one for those that have passed, so that a passed level never
- * hides one that is still to come. Each names the highest flood level, ahead at the time when it is first forecast.
+ * hides one that is still to come. Each names the highest flood level, at the time when it is first forecast, or says that
+ * the flows could not be compared.
  */
-function formatUnlistedPointsNote(points: UnlistedPoint[], first: NwpsQuantity | null, timezone: string, now: number): string {
-  const missing = first === 'stage' ? 'no stage' : 'no value that this server can name';
+function formatUnlistedPointsNote(points: UnlistedPoint[], timezone: string, now: number): string {
   const rank = (level: FloodLevel | null): number => (level === null ? 0 : FLOOD_LEVEL_RANK[level]);
   return [false, true].map(hasPassed => {
     const group = points.filter(point => point.time < now === hasPassed);
@@ -2773,15 +2782,16 @@ function formatUnlistedPointsNote(points: UnlistedPoint[], first: NwpsQuantity |
     const highest = group.reduce((best, point) =>
       rank(point.level) > rank(best.level) || (rank(point.level) === rank(best.level) && point.time < best.time) ? point : best);
     const one = group.length === 1;
-    const isCompared = group.every(point => point.comparedAs !== null);
-    const whose = one ? 'Its level' : isCompared ? 'The highest level among them' : 'The highest level among those that could be compared';
+    const notCompared = group.some(point => point.comparedAs === null)
+      ? ` This server could not compare ${one ? 'its flow' : 'their flows'} with NOAA's thresholds for this gauge.`
+      : '';
     const level = highest.level === null
-      ? ''
-      : ` ${whose}: ${formatStamp(highest.validTime, timezone)}, ${highest.flowText} ${describeFloodCategory(highest.level).marker} ${highest.level.toUpperCase()}.`;
+      ? notCompared
+      : ` ${one ? 'Its level' : 'The highest level among them'}: ${formatStamp(highest.validTime, timezone)}, ${highest.flowText} ${describeFloodCategory(highest.level).marker} ${highest.level.toUpperCase()}.`;
     const passed = hasPassed ? ' whose time has passed' : '';
     const count = one
-      ? `1 forecast point${passed} has ${missing} and is not listed.`
-      : `${group.length} forecast points${passed} have ${missing} and are not listed.`;
+      ? `1 forecast point${passed} has no stage and is not listed.`
+      : `${group.length} forecast points${passed} have no stage and are not listed.`;
     return `*${count} That is not an all-clear.${level}*\n`;
   }).join('');
 }
@@ -2813,7 +2823,7 @@ function formatForecastSeries(
   if (points.length === 0 && unlisted.length === 0 && undated.count === 0 && damaged === '') return '';
 
   let output = `### Forecast Series\n`;
-  const noMarksNote = formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted);
+  const noMarksNote = formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted, unlisted.some(point => point.level !== null));
   output += noMarksNote;
   const isMixed = noMarksNote !== '' && points.some(point => point.comparedAs !== null);
   const dated = points.filter((point): point is DatedPoint => point.time !== null);
@@ -2823,7 +2833,7 @@ function formatForecastSeries(
   }
   output += formatCutPointsNote(ahead.slice(FORECAST_SERIES_CAP), timezone);
   output += formatPassedPointsNote(dated.filter(point => point.time < now), timezone);
-  output += formatUnlistedPointsNote(unlisted, firstQuantity(series?.primaryUnits), timezone, now);
+  output += formatUnlistedPointsNote(unlisted, timezone, now);
   output += formatUndatedPointsNote(undated);
   output += damaged;
   return `${output}\n`;

@@ -43,6 +43,7 @@ import {
 import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
@@ -500,11 +501,12 @@ function formatOpenMeteoMarineConditions(
       // lists and their one caveat come from the same decision. A no-data day gets no list and
       // still counts as one of the days.
       const waveLists: (string | undefined)[] = [];
+      const { timeFormat } = resolveUnitPreferences(undefined);
       let lastListIdx = -1;
       for (let i = 0; i <= lastIdx && i < WAVES_THROUGH_DAY_DAYS; i++) {
         const list = finiteSampleAt(daily.wave_height_max, i) === undefined
           ? undefined
-          : wavesThroughDay(data.hourly, daily.time[i]);
+          : wavesThroughDay(data.hourly, daily.time[i], timeFormat);
         waveLists.push(list);
         if (list !== undefined) {
           lastListIdx = i;
