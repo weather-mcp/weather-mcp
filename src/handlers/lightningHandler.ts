@@ -108,6 +108,9 @@ const STRIKE_TYPE_HEURISTIC_NOTE =
   '*Cloud-to-ground here means a peak current above 20 kA. That split is this server\'s estimate, ' +
   'not a classification Blitzortung publishes.*';
 
+/** The decimals a peak current prints with, and is compared with. */
+const AMPLITUDE_DECIMALS = 1;
+
 /**
  * Calculate lightning activity statistics
  */
@@ -127,9 +130,10 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
   // Strike type is this server's heuristic, not a classification the feed publishes: a strike with
   // a peak current above 20 kA counts as cloud-to-ground. It is computed only over the strikes that
   // carry a strength (a sent 0 is a reading, G56); when none does, the type is unknown (null), never 0.
+  // The printed number decides, so a strike shown as 20.0 kA is always in-cloud.
   const withStrength = strikes.filter((s): s is LightningStrike & { amplitude: number } => s.amplitude != null);
   const cloudToGround = withStrength.length > 0
-    ? withStrength.filter(s => Math.abs(s.amplitude) > 20).length
+    ? withStrength.filter(s => Math.abs(displayValue(s.amplitude, AMPLITUDE_DECIMALS)) > 20).length
     : null;
   const intraCloud = cloudToGround === null ? null : withStrength.length - cloudToGround;
 
@@ -759,7 +763,7 @@ export function formatLightningActivityResponse(
         lines.push(`- **Polarity:** ${strike.polarity > 0 ? '+' : '−'} (${strike.polarity > 0 ? 'Positive' : 'Negative'})`);
       }
       if (strike.amplitude != null) {
-        lines.push(`- **Amplitude:** ${strike.amplitude.toFixed(1)} kA`);
+        lines.push(`- **Amplitude:** ${strike.amplitude.toFixed(AMPLITUDE_DECIMALS)} kA`);
       }
       if (strike.stationCount) {
         lines.push(`- **Detected by:** ${strike.stationCount} stations`);
