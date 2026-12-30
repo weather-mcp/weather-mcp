@@ -66,9 +66,30 @@ describe('get_marine_conditions: ocean current speed', () => {
     ['kn', 3.13, '1.61 m/s (3.13 knots)'],
     ['mp/h', 3.6, '1.61 m/s (3.13 knots)'],
     ['mph', 3.6, '1.61 m/s (3.13 knots)'],
+    ['km/h', 5.8, '1.61 m/s (3.13 knots)'],
     ['km/h', 0, '0.00 m/s (0.00 knots)']
-  ])('reads %s', (unit, value, shown) => {
+  ])('reads %s, with no direction too', async (unit, value, shown) => {
     expect(formatCurrentVelocity(value, unit)).toBe(shown);
+    const text = await renderBody(body(unit, { ocean_current_velocity: value, ocean_current_direction: null }));
+    expect(text).toContain(`## 🌀 Ocean Currents\n\n**Velocity:** ${shown}\n\n`);
+  });
+
+  it.each([
+    [22.9, 'km/h', '6.36 m/s (12.37 knots)'],
+    [3.32, 'mp/h', '1.48 m/s (2.89 knots)'],
+    [2.76, 'm/s', '2.76 m/s (5.37 knots)']
+  ])('converts to knots exactly: %f %s', (value, unit, shown) => {
+    expect(formatCurrentVelocity(value, unit)).toBe(shown);
+  });
+
+  it.each([
+    [-3.6, 'km/h'],
+    [1e308, 'm/s'],
+    [Infinity, 'kn']
+  ])('prints no speed for %f %s, and keeps the direction', async (value, unit) => {
+    const text = await renderBody(body(unit, { ocean_current_velocity: value }));
+    expect(text).toContain('## 🌀 Ocean Currents\n\n**Direction:** N (4°)');
+    expect(text).not.toContain('**Velocity:**');
   });
 
   it.each([[undefined], [null], [''], ['undefined'], ['ft/s'], [3.6]])(
