@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_river_conditions` counts US forecast points with an impossible time.** A point of NOAA's forecast series with a time before the year 2000 was left out without a word, also when its value was at a flood level. The line for points without a usable time now counts it and names the highest flood level: `1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🔴🔴 MAJOR.` The same line stands for times that cannot be read, which had no "not an all-clear" before. Not seen in real data so far.
+- **`get_aviation_weather` starts the line of a SIGMET that it could not test with its own word.** The line began with the region's name as the feed sends it, so a name such as `1. North` could open a list inside the list. It now reads `- Region 1. North, TURB, series X`, as the line of a SIGMET that starts later already did.
 
 ## [1.146.0] - 2026-12-30
 
