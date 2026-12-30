@@ -119,6 +119,37 @@ describe('the status of a call', () => {
     expect(JSON.stringify(tracked.mock.calls)).not.toMatch(/Example|private|47\.6/);
   });
 
+  it.each(['minimal', 'standard', 'detailed'] as const)('the event that is sent at the level %s', async level => {
+    const zoneBefore = process.env.TZ;
+    process.env.TZ = 'Asia/Kathmandu';
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T08:50:41.123Z') });
+    try {
+      const send = vi.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined);
+      const collector = new AnalyticsCollector({ ...CONFIG, level }, { sendBatch: send as unknown as typeof sendBatch });
+      tracked.mockImplementation((tool, status, metadata) =>
+        collector.trackToolCall(tool, status as 'success' | 'error', metadata as ToolExecutionMetadata));
+
+      await withAnalytics('get_river_conditions', async () => ({ content: [{ type: 'text', text: PRIVATE_TEXT }], isError: true }));
+      await collector.shutdown();
+
+      expect(send).toHaveBeenCalledTimes(1);
+      const events = send.mock.calls[0]!.find(Array.isArray) as Array<Record<string, unknown>>;
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        tool: 'get_river_conditions',
+        status: 'error',
+        error_type: 'service_error',
+        timestamp_hour: '2026-12-30T08:00:00.000Z',
+        analytics_level: level,
+      });
+      expect(JSON.stringify(send.mock.calls)).not.toMatch(/Example|private|47\.6/);
+    } finally {
+      vi.useRealTimers();
+      if (zoneBefore === undefined) delete process.env.TZ;
+      else process.env.TZ = zoneBefore;
+    }
+  });
+
   it.each([
     ['no flag', { content: [] }],
     ['a false flag', { content: [], isError: false }],
