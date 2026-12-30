@@ -18,7 +18,7 @@ import {
   crestText,
   deriveFloodLevel,
   firstQuantity,
-  flowCfs,
+  flowCfsText,
   flowThresholdCfs,
   flowTrend,
   hasPlausibleValidTime,
@@ -2355,7 +2355,7 @@ function formatGaugeDetails(
     }
 
     if (observed.flowKcfs !== undefined) {
-      output += `**Flow Rate:** ${observed.flowKcfs.toFixed(2)} kcfs (${flowCfs(observed.flowKcfs)} cfs)${flowTrendText ? `  ${flowTrendText}` : ''}\n`;
+      output += `**Flow Rate:** ${observed.flowKcfs.toFixed(2)} kcfs (${flowCfsText(observed.flowKcfs)})${flowTrendText ? `  ${flowTrendText}` : ''}\n`;
     } else if (flowTrendText) {
       output += `**Trend:** ${flowTrendText}\n`;
     }
@@ -2487,7 +2487,9 @@ function formatGaugeDetails(
     }
 
     if (forecastReading.flowKcfs !== undefined) {
-      output += `**Forecasted Flow:** ${forecastReading.flowKcfs.toFixed(2)} kcfs\n`;
+      // A small stream would read as no flow at all.
+      const kcfsText = forecastReading.flowKcfs.toFixed(2);
+      output += `**Forecasted Flow:** ${kcfsText} kcfs${kcfsText === '0.00' && forecastReading.flowKcfs > 0 ? ` (${flowCfsText(forecastReading.flowKcfs)})` : ''}\n`;
     }
     output += formatUnnamedValues('Forecasted Reading', forecastReading);
 
@@ -2590,7 +2592,7 @@ function readForecastPoint(
   const reading = readSeriesPoint(point, series);
   const { comparedAs, level } = deriveFloodLevel(reading, flood);
   const stageText = reading.stageFt === undefined ? undefined : `${reading.stageFt.toFixed(2)} ft`;
-  const flowText = reading.flowKcfs === undefined ? undefined : `${flowCfs(reading.flowKcfs)} cfs`;
+  const flowText = reading.flowKcfs === undefined ? undefined : flowCfsText(reading.flowKcfs);
 
   let value: string | undefined;
   if (reading.first === 'stage') {

@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_space_weather` says what an aurora chance at the equator is worth.** NOAA's grid can give a few percent right at the equator, so Quito could read `8%`. The number is NOAA's and stays. Within 5° of the equator a line under a number above 0 now says that aurora is not expected overhead there, so the number is no sign of aurora.
 - **`get_forecast` and `get_historical_weather` say when hours are missing from the hourly data.** If the source leaves out whole rows, a highest or lowest value can be wrong, and nothing said so. The hourly forecast now has a line above its rows (`Hours are missing from this list: …`). A missing first or last hour or day counts too. The days concerned are marked in its snow and freezing level block and beside the heat and cold lines, also in the daily forecast (`a worse hour is possible`). Hourly past weather has a line above the strongest gust and the snow on the ground. Answers from complete data are unchanged, on days with a clock change too. Not seen in real data so far.
 
+## [1.147.0] - 2026-12-30
+
+### Fixed
+
+- **`get_historical_weather` says when a US station is read in the morning.** Many volunteer stations are read once a day, often at 7 or 8 AM, so the high at a date is most often that of the day before. The official daily record showed such values with no word about it. A line now gives the hour of the reading: `This station is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning reading is most often that of the day before the date.` When the high and the low are read at different hours, or an amount covers several days, the line is worded for that. The values are unchanged, and a station that is read at midnight has no such line.
+- **`get_historical_weather` names the local date of a US storm report from the night.** The day of these reports ends at 12:00 UTC on the next date, so a report from 3:59 AM on December 13 stood under `2026-12-12` with the clock time alone. It now reads `09:59 UTC (3:59 AM CST on Dec 13)`.
+- **`get_historical_weather` finds the US storm reports from the first hours of the first date.** They are in NOAA's file of the day before, so a request for December 13 alone said `No storm reports within 25 miles` with a hail report from 3:59 AM on that date in the other file. That file is now read too. Its reports from after local midnight stand first, under a heading of their own, and so does a line when it could not be read. The sentence for December 13 then speaks only for the hours from 12:00 UTC on, also when it is a later date of the range. The times and dates of the reports are now on the same clock as the rest of the answer, also at places near a time zone border where the two differed. Where that clock is one fixed offset, the time reads `12:30 AM UTC-7`. A file with rows that could not be read, or with too many reports to list, is asked for again after 15 minutes at most, so that a corrected one is seen. An answer with nothing to add is unchanged.
+- **`get_marine_conditions` says that an ocean current's direction is the way the water flows.** Waves and wind are named by where they come from, and a current by where it goes. The answer printed both alike, so `Direction: N` under the Gulf Stream could be read as a current from the north. It now reads `**Direction:** N (356°), the way the water flows`. The number is the same as before. When the model gives a speed of 0, the direction is left out: `0.00 m/s` toward the east says nothing.
+- **`get_river_conditions` no longer prints a small flow in the US as no flow.** A forecast of 4 cubic feet per second now reads `**Forecasted Flow:** 0.00 kcfs (4 cfs)`, as the observed flow already does; before, it read `0.00 kcfs`. A flow under half a cubic foot per second, observed, forecast or of a historic crest, reads `(0.4 cfs)` or `(under 0.1 cfs)`, no longer `(0 cfs)`. Every other flow is unchanged.
+
 ## [1.146.0] - 2026-12-30
 
 ### Added
@@ -5758,7 +5768,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.0...HEAD
+[1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
 [1.145.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...v1.145.0
 [1.144.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...v1.144.2

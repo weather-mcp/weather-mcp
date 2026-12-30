@@ -13784,6 +13784,40 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G443 — A daily value stands at the date of its reading, not at the day it measured
+
+**Trigger:** printing or comparing daily highs, lows or precipitation of a station or a model.
+
+**Rule:** find out which hours a date covers, from data as well as from words, and say it. ACIS: ask with `add: 't'` for the hour of the reading (24 is midnight, 0 is midnight or not known, -1 is none). Open-Meteo: a daily value covers the labels 00:00 to 23:00, so for rain, snow and gusts, which are of the hour before the stamp, 23:00 to 23:00 local time.
+
+**Why:** a US volunteer station that is read at 7 AM writes yesterday's high at today's date. The record showed it with no word.
+
+**Evidence:** 2026-12-30, number-audit. 67 days around Minneapolis: the highs of four morning stations fit the airport's day before with 0.99, the same date with 0.80 to 0.84. Open-Meteo: 61 days at 5 places, the labels 00:00 to 23:00 on every day.
+
+**Status:** active. Not lintable.
+
+## G444 — The first hours of a local date are in the storm report file of the day before
+
+**Trigger:** reading SPC storm reports, or any product whose day does not begin at local midnight, for one local date.
+
+**Rule:** read the file of the day before too, take only the reports whose local date is in the range, and let "none" speak only for the hours of its own file.
+
+**Why:** an SPC file runs from 12:00 UTC to 12:00 UTC. A request for December 13 alone read "No storm reports" although hail fell at 3:59 AM that day.
+
+**Evidence:** 2026-12-30, number-audit (Campti, Louisiana; `src/handlers/stormReportsSection.ts`).
+
+**Status:** active. Not lintable.
+
+## G445 — A direction needs its convention as well as its degrees
+
+**Trigger:** printing a direction.
+
+**Rule:** waves and wind are named by where they come from, a current by where it goes; say so where both stand in one answer. A speed of 0 has no direction, although Open-Meteo sends one.
+
+**Evidence:** 2026-12-30, number-audit (Miami: `N (356°)` under the Gulf Stream; Waimea: 0.0 km/h with 90°).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
