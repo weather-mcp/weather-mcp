@@ -44,6 +44,7 @@
 
 import { DateTime } from 'luxon';
 import { logger } from './logger.js';
+import { dayHours, dayStart } from './pastClock.js';
 import type {
   MetnoForecastResponse,
   MetnoTimeseriesEntry,
@@ -100,6 +101,11 @@ export interface MetnoDailyForecast {
   hoursCovered: number;
   /** `hoursCovered` reaches a whole day. A leading partial day is kept; see `aggregateMetnoDaily`. */
   complete: boolean;
+  /**
+   * Set when hours of the local date are in no window, by its real length (23 or 25 hours on a clock change):
+   * `start` when they are before `startsAt`, else `some`.
+   */
+  missing?: 'start' | 'some';
   /** Highest temperature, °C. */
   temperatureMaxC?: number;
   /** Lowest temperature, °C. */
@@ -333,9 +339,16 @@ export function aggregateMetnoDaily(
     else byDate.set(item.date, [item]);
   }
 
+  const windows = prepared
+    .filter(item => windowFor(item) !== undefined)
+    .map(item => ({ fromMs: item.epochMs, toMs: item.epochMs + item.windowHours * 3_600_000 }));
   const days: MetnoDailyForecast[] = [...byDate.keys()]
     .sort()
-    .map(date => buildDay(date, byDate.get(date) ?? []));
+    .map(date => {
+      const entries = byDate.get(date) ?? [];
+      const missing = missingPart(date, entries[0]?.epochMs, windows, timezone);
+      return { ...buildDay(date, entries), ...(missing !== undefined ? { missing } : {}) };
+    });
 
   // Trailing partial days go, however many there are; the leading one stays.
   while (days.length > 0 && days[days.length - 1]?.complete === false) {
@@ -357,6 +370,24 @@ export function aggregateMetnoDaily(
     entriesAggregated: prepared.length,
     entriesTrimmed,
   };
+}
+
+/**
+ * Which part of a local date no window of the series reaches, by the real length of that date. A window that began on
+ * the evening before counts for the hours it reaches into: with 6-hour steps most local days begin inside one.
+ */
+function missingPart(
+  date: string,
+  firstMs: number | undefined,
+  windows: ReadonlyArray<{ fromMs: number; toMs: number }>,
+  timezone: string
+): MetnoDailyForecast['missing'] {
+  const start = dayStart(date, timezone);
+  const end = start + dayHours(date, timezone) * 3_600_000;
+  const isCovered = (fromMs: number, toMs: number): boolean =>
+    windows.reduce((sum, w) => sum + Math.max(0, Math.min(w.toMs, toMs) - Math.max(w.fromMs, fromMs)), 0) >= toMs - fromMs;
+  if (firstMs !== undefined && firstMs > start && !isCovered(start, firstMs)) return 'start';
+  return isCovered(start, end) ? undefined : 'some';
 }
 
 /** Fold one local day's entries into a single record. */

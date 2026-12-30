@@ -22,6 +22,18 @@ function series(start: string, count: number, leaveOut: (iso: string) => boolean
   } as unknown as MetnoForecastResponse;
 }
 
+/** Steps of six hours from `start`. */
+function sixHourly(start: string, count: number): MetnoForecastResponse {
+  return {
+    properties: {
+      timeseries: Array.from({ length: count }, (_, i) => ({
+        time: new Date(Date.parse(start) + i * 6 * HOUR).toISOString().replace('.000', ''),
+        data: { instant: { details: { air_temperature: 11 } }, next_6_hours: { details: { precipitation_amount: 0, air_temperature_max: 12, air_temperature_min: 9 } } }
+      }))
+    }
+  } as unknown as MetnoForecastResponse;
+}
+
 async function days(body: MetnoForecastResponse, zone = 'Asia/Tokyo', args: Record<string, unknown> = {}, place = TOKYO): Promise<string[]> {
   const text = textOf(await handleGetForecast(
     { ...place, days: 3, ...args }, NONE,
@@ -57,5 +69,30 @@ describe('a MET Norway day without all its hours', () => {
     const text = (await days(series('2026-03-28T23:00:00Z', 48), 'Europe/Berlin', {}, berlin)).join();
     expect(text).toContain('Sunday, March 29');
     expect(text).not.toMatch(/\*Only|\*Some/);
+  });
+
+  describe('a day of 25 hours', () => {
+    const berlin = { latitude: 52.52, longitude: 13.4 };
+    const sunday = async (body: MetnoForecastResponse) =>
+      (await days(body, 'Europe/Berlin', {}, berlin)).find(day => day.startsWith('Sunday, October 25')) ?? '';
+
+    it('says so when it has 24 of them', async () => {
+      expect(await sunday(series('2026-10-24T23:00:00Z', 60))).toContain('*Only for the hours from 1:00 AM on, not for the whole day.*');
+      const hole = series('2026-10-24T22:00:00Z', 60);
+      delete hole.properties!.timeseries![3].data!.next_1_hours;
+      expect(await sunday(hole)).toContain('*Some hours of this day are missing from these values.*');
+    });
+
+    it('says nothing when it has them all, by the hour and in windows of six hours', async () => {
+      expect(await sunday(series('2026-10-24T22:00:00Z', 60))).not.toMatch(/\*Only|\*Some/);
+      expect(await sunday(sixHourly('2026-10-24T18:00:00Z', 12))).not.toMatch(/\*Only|\*Some/);
+    });
+  });
+
+  it('windows of six hours: only a day whose beginning is in no window says so', async () => {
+    const [today, next] = await days(sixHourly('2026-04-09T18:00:00Z', 13));
+    expect(today).toContain('*Only for the hours from 3:00 AM on, not for the whole day.*');
+    expect(next).toMatch(/^Saturday, April 11\n/);
+    expect(next).not.toMatch(/\*Only|\*Some/);
   });
 });

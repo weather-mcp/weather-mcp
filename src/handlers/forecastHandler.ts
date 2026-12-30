@@ -142,7 +142,6 @@ import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } fro
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { describeMetnoSymbol, type MetnoDailyForecast } from '../utils/metnoParse.js';
-import { dayHours, dayStart } from '../utils/pastClock.js';
 import {
   NOWCAST_MODELS,
   bandForQuarter,
@@ -2070,15 +2069,14 @@ async function formatMetnoForecast(
 
 /**
  * The line for a MET Norway day that does not have all its hours, or `''`. The series starts at the running hour, so
- * the values of today are those of the hours left. A day of 23 hours has them all and is not `complete`.
+ * the values of today are those of the hours left. `complete` does not decide this: it means 24 hours.
  */
 function partOfDayLine(day: MetnoDailyForecast, timezone: string, prefs: UnitPreferences): string {
-  if (day.complete) return '';
+  if (day.missing === undefined) return '';
   const start = DateTime.fromISO(day.startsAt, { zone: timezone });
-  if (start.isValid && start.toMillis() > dayStart(day.date, timezone)) {
-    return `*Only for the hours from ${formatLuxonTime(start, prefs)} on, not for the whole day.*\n`;
-  }
-  return day.hoursCovered >= dayHours(day.date, timezone) ? '' : '*Some hours of this day are missing from these values.*\n';
+  return day.missing === 'start' && start.isValid
+    ? `*Only for the hours from ${formatLuxonTime(start, prefs)} on, not for the whole day.*\n`
+    : '*Some hours of this day are missing from these values.*\n';
 }
 
 /** Everything one Open-Meteo forecast call and its MET Norway fallback need. */
