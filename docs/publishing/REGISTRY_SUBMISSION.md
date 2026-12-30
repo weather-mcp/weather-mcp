@@ -46,34 +46,27 @@ This server uses two MCP registries:
 
 ### Submission Process
 
-#### Step 1: Clone the Registry Repository
+The server is already listed. Each release adds its new version by hand, after npm serves that version. There is no pull request and no review. CI cannot do this step: GitHub Actions signs in as the `io.github.weather-mcp/*` namespace, and this server is registered under `io.github.dgahagan/*`.
+
+You need the `mcp-publisher` binary in the project root (it is not in git) and a `server.json` with the new version. [PUBLISHING.md, step 5](./PUBLISHING.md#step-5-update-official-mcp-registry) says how to get the binary and lists the common errors.
+
+From the project root:
 
 ```bash
-cd ~
-git clone https://github.com/modelcontextprotocol/registry.git
-cd registry
+# Always log in first: the token expires between releases
+./mcp-publisher login github
+
+# Then publish the version in server.json
+./mcp-publisher publish
 ```
 
-#### Step 2: Build the Publisher CLI
+The login shows a code to enter at https://github.com/login/device. Sign in as `dgahagan`, the owner of the namespace.
+
+To check the result, look for the new version with `"isLatest": true`:
 
 ```bash
-make publisher
+curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp" | python3 -m json.tool
 ```
-
-#### Step 3: Run the Publisher
-
-```bash
-./bin/mcp-publisher --help
-```
-
-Follow the prompts to:
-- Authenticate with GitHub (you'll use `io.github.dgahagan` namespace)
-- Point to your `server.json` file
-- Submit for review
-
-#### Step 4: Create Pull Request
-
-The publisher CLI will guide you through creating a PR to add your server to the registry.
 
 ### Namespace
 
@@ -124,7 +117,7 @@ Glama's own guide: https://glama.ai/mcp/faq
 
 ### Monitor Your Listings
 
-- **GitHub Registry:** Check your PR status and respond to feedback
+- **GitHub Registry:** Check that the newest version has `"isLatest": true`
 - **Glama:** Watch for user reviews and questions
 
 ### Update Your README
@@ -141,7 +134,8 @@ When you release new versions:
 
 1. Release the npm package as [PUBLISHING.md](./PUBLISHING.md) says: the pushed tag publishes it, never a manual `npm publish`
 2. Create GitHub release
-3. Registries will automatically detect updates
+3. Publish the new version to the MCP registry by hand (section 1). It does not detect a new npm version
+4. Glama reads the repository itself, so it needs no step
 
 ---
 
@@ -168,13 +162,12 @@ When you release new versions:
 ## Quick Start Commands
 
 ```bash
-# For GitHub Registry (after cloning registry repo)
-cd ~/registry
-make publisher
-./bin/mcp-publisher
+# For the MCP registry, from the project root
+./mcp-publisher login github
+./mcp-publisher publish
 
 # Verify submissions
-# Check GitHub Registry: https://github.com/modelcontextprotocol/registry
+# Check the MCP registry: https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp
 # Check Glama: https://glama.ai/mcp/servers
 ```
 
