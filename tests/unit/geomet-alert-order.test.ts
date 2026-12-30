@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
-import { geoMetColourCounts, isForPointZone, sortGeoMetAlerts } from '../../src/utils/geoMetAlertOrder.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { geoMetColourCounts, isForPointZone, selectGeoMetAlerts, type GeoMetSelection } from '../../src/utils/geoMetAlertOrder.js';
 import { logger } from '../../src/utils/logger.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
@@ -42,7 +43,12 @@ function alert(id: string, { type = 'warning', colour, minutesAgo = 10, publishe
   } as unknown as GeoMetAlertFeature;
 }
 const many = (n: number, spec: Spec): GeoMetAlertFeature[] => Array.from({ length: n }, (_, i) => alert(`m${i}`, { ...spec, minutesAgo: 5 + i }));
-const ids = (alerts: readonly GeoMetAlertFeature[]): string[] => sortGeoMetAlerts(alerts, LAT, LON, 1).map(({ id }) => id ?? '');
+const names = (alerts: readonly GeoMetAlertFeature[]): string[] => alerts.map(({ id }) => id ?? '');
+const select = (alerts: readonly GeoMetAlertFeature[], limit: number): GeoMetSelection => selectGeoMetAlerts(alerts, LAT, LON, limit);
+/** The order by severity: at limit n the last shown one is number n. */
+const ids = (alerts: readonly GeoMetAlertFeature[]): string[] =>
+  alerts.slice(1).map((_, i) => names(select(alerts, i + 1).shown).at(-1) ?? '')
+    .concat(names(alerts).filter(id => !names(select(alerts, alerts.length - 1).shown).includes(id)));
 
 async function render(alerts: GeoMetAlertFeature[], detail: 'summary' | 'standard' | 'full'): Promise<string> {
   const geoMet = { getAlerts: async () => alerts, getMarineZones: async () => [] } as unknown as GeoMetService;
@@ -92,23 +98,37 @@ describe('the order of the Canadian alerts that are more than the display limit'
     for (const bad of [null, undefined, 'x', { type: 'Polygon' }, { type: 'Point', coordinates: [LON, LAT] }]) expect(inside(bad)).toBe(false);
   });
 
-  it('never cuts an alert behind a milder one of its type, for every pair of lists', () => {
-    const severity = (colour: unknown): number => ['Yellow', 'Orange', 'Red'].indexOf(String(colour));
-    const colours = ['Red', 'Orange', 'Yellow'];
+  it('cuts no alert behind a milder one of its type and keeps every alert of the old choice, for every list', () => {
+    const colours = ['Yellow', 'Orange', 'Red'];
     // A fixed sequence, so that the test is the same on every run.
     let seed = 7;
     const next = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+    const typeRank = (a: GeoMetAlertFeature): number => ['warning', 'advisory'].indexOf(String(a.properties.alert_type));
     for (let round = 0; round < 300; round++) {
-      const list = Array.from({ length: 14 }, (_, i) => alert(`r${i}`, {
+      const list = Array.from({ length: 11 + next(20) }, (_, i) => alert(`r${i}`, {
         type: ['warning', 'advisory'][next(2)], colour: colours[next(3)], minutesAgo: next(500), geometry: next(3) === 0 ? HERE : AWAY
       }));
-      const sorted = sortGeoMetAlerts(list, LAT, LON, 10);
-      for (const cut of sorted.slice(10)) {
-        for (const shown of sorted.slice(0, 10).filter(({ properties }) => properties.alert_type === cut.properties.alert_type)) {
-          expect(severity(shown.properties.risk_colour_en)).toBeGreaterThanOrEqual(severity(cut.properties.risk_colour_en));
+      const { shown, kept, leftOut } = select(list, 10);
+      expect(names([...shown, ...kept, ...leftOut]).sort()).toEqual(names(list).sort());
+      expect(shown).toHaveLength(10);
+      expect(kept.length).toBeLessThanOrEqual(10);
+      for (const cut of [...kept, ...leftOut]) {
+        for (const above of shown.filter(a => typeRank(a) === typeRank(cut))) {
+          expect(colours.indexOf(String(above.properties.risk_colour_en))).toBeGreaterThanOrEqual(colours.indexOf(String(cut.properties.risk_colour_en)));
         }
       }
+      // The choice of v1.144.0: type, then the newest.
+      const old = [...list].sort((a, b) => typeRank(a) - typeRank(b) ||
+        Date.parse(String(b.properties.publication_datetime)) - Date.parse(String(a.properties.publication_datetime))).slice(0, 10);
+      expect(names([...shown, ...kept])).toEqual(expect.arrayContaining(names(old)));
     }
+  });
+
+  it.each<{ published: unknown }>(
+    ['2026-02-30T08:00Z', '2026-12-30T13:00:00', 'soon', 7, {}, { toString: 1 }].map(published => ({ published }))
+  )('takes $published for no time', ({ published }) => {
+    const list = [...many(9, { colour: 'Yellow' }), alert('valid', { colour: 'Yellow', minutesAgo: 900 }), alert('bad', { colour: 'Yellow', published })];
+    expect(names(select(list, 10).shown).at(-1)).toBe('valid');
   });
 });
 
@@ -118,7 +138,8 @@ describe('get_alerts in Canada', () => {
   it('shows the Red warning of the point first and names the colours of those not shown', async () => {
     const text = await render(storm, 'standard');
     expect(text).toContain('⚠️ **12 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
-    expect(text).toContain('*…and 2 more alerts (2 Yellow). Use detail="full" to see more.*\n\n');
+    expect(text).toContain('**More alerts:**\n\n🔶 **alert m9** (warning)\n');
+    expect(text).toContain('*…and 1 more alert (1 Yellow). Use detail="full" to see more.*\n\n');
   });
 
   it('names a colour and the zone of the point behind the limit', async () => {
@@ -133,10 +154,33 @@ describe('get_alerts in Canada', () => {
     expect(await render(many(26, {}), 'full')).toContain('*…and 1 more alert.*');
   });
 
-  it('keeps the order of type and time in a list that is shown whole', () => {
+  it.each([['standard', 10], ['full', 25]] as const)('keeps the text of a warning that a Red one moves down, at %s', async (detail, limit) => {
+    const list = [
+      ...many(limit - 1, { colour: 'Yellow' }), alert('ICE', { colour: 'Yellow', minutesAgo: 40 }),
+      alert('OLD', { colour: 'Yellow', minutesAgo: 50 }), alert('RED', { colour: 'Red', minutesAgo: 9999 })
+    ];
+    const text = await render(list, detail);
+    expect(text.indexOf('alert RED')).toBeLessThan(text.indexOf('alert m0'));
+    expect(text).toMatch(/\*\*More alerts:\*\*\n\n🔶 \*\*alert ICE\*\* \(warning\)\n\n---\n\*\*Area:\*\* Zone ICE\n/);
+    expect(text).not.toContain('alert OLD');
+    expect(text).toContain('*…and 1 more alert (1 Yellow).');
+    // With nothing left over there is no line for the rest.
+    expect(await render(list.filter(({ id }) => id !== 'OLD'), detail)).not.toContain('…and');
+  });
+
+  it.each([['standard', 10], ['full', 25]] as const)('reads a type with spaces and capitals as that type, at %s', async (detail, limit) => {
+    const text = await render([...many(limit, { colour: 'Yellow' }), alert('RED', { type: ' Warning ', colour: 'Red', minutesAgo: 9999 })], detail);
+    expect(text).toContain('found**\n\n🔶 **alert RED** (Warning)\n');
+    expect(await render([...many(2, {}), alert('x', { type: ' Warning ' })], 'summary')).toContain('**By type:** Warning: 3\n');
+  });
+
+  it('keeps the order of type and time in a list that is shown whole, with a time that cannot be read too', () => {
     const list = [alert('red-here', { colour: 'Red', minutesAgo: 60, geometry: HERE }), alert('watch', { type: 'watch' }), alert('yellow', { colour: 'Yellow', minutesAgo: 1 })];
-    expect(sortGeoMetAlerts(list, LAT, LON, 3).map(({ id }) => id)).toEqual(['yellow', 'red-here', 'watch']);
-    expect(sortGeoMetAlerts(list, LAT, LON, 2).map(({ id }) => id)).toEqual(['red-here', 'yellow', 'watch']);
+    expect(names(select(list, 3).shown)).toEqual(['yellow', 'red-here', 'watch']);
+    expect(names(select(list, 2).shown)).toEqual(['red-here', 'yellow']);
+    const damaged = [alert('A', { minutesAgo: 90 }), alert('B', { published: 'soon' }), alert('C', { minutesAgo: 5 })];
+    expect(names(select(damaged, 3).shown)).toEqual(['A', 'B', 'C']);
+    expect(names(select([alert('x', { published: { toString: 1 } }), alert('y')], 2).shown)).toEqual(['x', 'y']);
   });
 
   it('counts the colours at summary, the most severe first', async () => {
@@ -148,5 +192,18 @@ describe('get_alerts in Canada', () => {
     expect(geoMetColourCounts([alert('a', { colour: '# Purple' }), alert('b', { colour: 'Yellow' })])).toEqual([
       { colour: 'Yellow', count: 1 }, { colour: 'another colour', count: 1 }
     ]);
+  });
+
+  it('keeps the text of every warning through get_weather_summary too', async () => {
+    const list = [...many(9, { colour: 'Yellow' }), alert('ICE', { colour: 'Yellow', minutesAgo: 40 }), alert('RED', { colour: 'Red', minutesAgo: 9999 })];
+    const geoMet = { getAlerts: async () => list, getMarineZones: async () => [] } as unknown as GeoMetService;
+    const none = {} as never;
+    const result = await handleGetWeatherSummary(
+      { latitude: LAT, longitude: LON, include: ['alerts'], detail: 'standard' }, none, none, none, none, none, undefined, geoMet,
+      { reverseCountry: async () => 'ca' } as unknown as NominatimService
+    );
+    const text = result.content[0].text ?? '';
+    for (const { id } of list) expect(text).toContain(`**alert ${id}** (warning)`);
+    expect(text.indexOf('alert RED')).toBeLessThan(text.indexOf('alert m0'));
   });
 });

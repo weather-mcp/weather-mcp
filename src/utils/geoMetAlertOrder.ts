@@ -4,11 +4,13 @@
  *
  * GeoMet sends one row for each alert and forecast zone, for a box around the point, so a storm can give more rows
  * than the answer shows. Such a list is sorted by type, then by Environment Canada's colour, then the rows whose area
- * holds the point, then the newest. The display limit cuts the end of that list, so a row that is left out never has
- * a higher colour than a shown row of its own type. A list that is shown whole keeps the order of type and time.
+ * holds the point, then the newest, and its first rows are shown. The rows that stood first in the order of type and
+ * time alone are shown after them: a Red alert moves up, and it never takes the text of another warning away. A list
+ * that is shown whole keeps the order of type and time.
  */
 
 import type { GeoMetAlertFeature } from '../types/geomet.js';
+import { capInstantMs } from './capTime.js';
 import { polygonsContain, readPolygons } from './ecccMarineZones.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -25,10 +27,9 @@ const TYPE_ORDER = new Map([['warning', 0], ['watch', 1], ['advisory', 2], ['sta
 const COLOUR_ORDER = new Map([['red', 0], ['orange', 1], ['yellow', 3]]);
 const UNKNOWN_COLOUR_RANK = 2;
 
-/** `alert_type` can have any JSON type (G197): one that is no text ranks as absent. */
-function typeRank(alert: GeoMetAlertFeature): number {
-  const type: unknown = alert.properties.alert_type;
-  return (typeof type === 'string' ? TYPE_ORDER.get(type.toLowerCase()) : undefined) ?? 4;
+/** The type in lower case and on one line, as every place that prints, counts or sorts by it reads it; '' for none. */
+export function geoMetAlertType(alert: GeoMetAlertFeature): string {
+  return (singleLineText(alert.properties.alert_type) ?? '').toLowerCase();
 }
 
 /** The colour on one line, or `undefined` when there is none. */
@@ -40,10 +41,9 @@ function colourRank(alert: GeoMetAlertFeature): number {
   return COLOUR_ORDER.get(colourOf(alert)?.toLowerCase() ?? '') ?? UNKNOWN_COLOUR_RANK;
 }
 
-/** When the alert was published; an absent or unreadable time is the oldest, so the order is always the same. */
+/** When the alert was published. A time that names no certain moment is the oldest. */
 function publishedMs(alert: GeoMetAlertFeature): number {
-  const ms = new Date(alert.properties.publication_datetime ?? 0).getTime();
-  return Number.isFinite(ms) ? ms : 0;
+  return capInstantMs(alert.properties.publication_datetime) ?? 0;
 }
 
 /** Whether the area of the alert holds the point. An area that cannot be read does not. */
@@ -52,28 +52,65 @@ export function isForPointZone(alert: GeoMetAlertFeature, latitude: number, long
 }
 
 /**
- * The alerts in display order. More than `limit` of them: type, colour, the zone of the point, the newest.
- * No more than `limit`: type, then the newest. The input is not changed.
+ * The order of type and then time that a list shown whole has. It is kept as it was, with its lenient reading of both
+ * fields, because an answer that is not cut must not change. Two rows with a time that cannot be read stay as they stand.
  */
-export function sortGeoMetAlerts(
-  alerts: readonly GeoMetAlertFeature[],
-  latitude: number,
-  longitude: number,
-  limit: number
-): GeoMetAlertFeature[] {
-  const isCut = alerts.length > limit;
+function byTypeAndTime(alerts: readonly GeoMetAlertFeature[]): GeoMetAlertFeature[] {
+  const rank = ({ properties: { alert_type: type } }: GeoMetAlertFeature): number =>
+    (typeof type === 'string' ? TYPE_ORDER.get(type.toLowerCase()) : undefined) ?? 4;
+  const time = ({ properties: { publication_datetime: published } }: GeoMetAlertFeature): number => {
+    try {
+      return published ? new Date(published).getTime() : 0;
+    } catch {
+      return Number.NaN; // An object that cannot be turned into a text.
+    }
+  };
+  return [...alerts].sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
+}
+
+/** The alerts by type, colour, the zone of the point and then the newest. */
+function bySeverity(alerts: readonly GeoMetAlertFeature[], latitude: number, longitude: number): GeoMetAlertFeature[] {
   return alerts
     .map(alert => ({
       alert,
       ranks: [
-        typeRank(alert),
-        isCut ? colourRank(alert) : 0,
-        isCut && isForPointZone(alert, latitude, longitude) ? 0 : 1,
+        TYPE_ORDER.get(geoMetAlertType(alert)) ?? 4,
+        colourRank(alert),
+        isForPointZone(alert, latitude, longitude) ? 0 : 1,
         -publishedMs(alert)
       ]
     }))
     .sort((a, b) => a.ranks.map((rank, i) => rank - b.ranks[i]).find(difference => difference !== 0) ?? 0)
     .map(({ alert }) => alert);
+}
+
+/** What an answer shows of a list of alerts. Every alert is in one of the three. */
+export interface GeoMetSelection {
+  /** The first `limit` alerts. */
+  shown: GeoMetAlertFeature[];
+  /** At most `limit` more: those that the order of type and time alone puts among the first `limit`. */
+  kept: GeoMetAlertFeature[];
+  /** Those that are only counted. */
+  leftOut: GeoMetAlertFeature[];
+}
+
+/** Choose the alerts that an answer shows. The input is not changed. */
+export function selectGeoMetAlerts(
+  alerts: readonly GeoMetAlertFeature[],
+  latitude: number,
+  longitude: number,
+  limit: number
+): GeoMetSelection {
+  const plain = byTypeAndTime(alerts);
+  if (alerts.length <= limit) return { shown: plain, kept: [], leftOut: [] };
+  const sorted = bySeverity(alerts, latitude, longitude);
+  const first = new Set(plain.slice(0, limit));
+  const rest = sorted.slice(limit);
+  return {
+    shown: sorted.slice(0, limit),
+    kept: rest.filter(alert => first.has(alert)),
+    leftOut: rest.filter(alert => !first.has(alert))
+  };
 }
 
 /** The colour in the words of this server, so that a count never prints text of the feed. */
