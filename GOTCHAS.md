@@ -12762,7 +12762,7 @@ Dominican Republic was not.
 
 **The national feeds with `polygonSource: 'inline'` and India's linked file keep the evidence too** (2026-12-27). An area with no polygon, or a circle, beside a polygon makes the outline partial. A ring that encloses no area does **not** on the national feeds: 11 of 104 recorded Indonesian documents have such a sliver, and each would be listed for the whole country. Two blocks in one language that differ only in an unreadable part are no longer copies, so the second counts as not loaded. Check a feed's circles before you set `polygonSource: 'inline'`.
 
-**Count the shapes in the raw text, not only under the element that you read.** In India's linked file a polygon or circle inside another element, or a `<Polygon>`, was passed over beside a good polygon, and the drawing looked whole (2026-12-29).
+**Count the shapes in the raw text, not only under the element that you read.** In India's linked file a polygon or circle inside another element, or a `<Polygon>`, was passed over beside a good polygon, and the drawing looked whole (2026-12-29). The parser takes a name off at its first colon and its validator accepts `<:polygon>`, `<a::circle>` and `<a:b:polygon>`, so the count must see a shape name between any two colons, and it is compared with the polygons of the file before a repair adds one.
 
 **A test for "has content" is not a test for "can be ignored":** a block with only a circle or an unreadable polygon says nothing to show, but it can be over the point (`holdsUnreadShape`).
 

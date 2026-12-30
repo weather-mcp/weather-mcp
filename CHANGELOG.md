@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A damaged area file can no longer hide an Indian warning.** India's SACHET publishes the area of each warning as a separate file. When a number in such a file was cut in two by certain XML marks, the server joined the parts, and the result could be a closed area in a wrong place. A person inside the real area could then read "no active warnings". The same could happen when a file had a second area in a place where the server did not look. Now such a file never leaves a warning out: the warning stays in the list at country level. None of the 15 files recorded on 30 December 2026 has this damage, and the answers from them are unchanged.
+- **A damaged area file can no longer hide an Indian warning.** India's SACHET publishes the area of each warning as a separate file. When a number in such a file was cut in two by certain XML marks, the server joined the parts, and the result could be a closed area in a wrong place. A person inside the real area could then read "no active warnings". The same could happen when a file had a second area in a place where the server did not look. Now such a file never leaves a warning out: the warning stays in the list at country level. It is always shown there and does not count against the limit of 10 or 25 warnings, so no other warning loses its place. None of the 15 files recorded on 30 December 2026 has this damage, and the answers from them are unchanged.
 
 ## [1.144.0] - 2026-12-29
 

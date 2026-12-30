@@ -900,6 +900,7 @@ export interface CapAreaFields {
   polygonUnavailable?: boolean;
   geometryTrimmed?: boolean;
   ringsDropped?: number;
+  isReread?: true;
 }
 
 /**
@@ -913,7 +914,7 @@ export interface CapAreaFields {
  * byte-equal copies give one ring set. An incomplete-geometry flag
  * (`polygonUnavailable`, `geometryTrimmed`) on either copy carries to the
  * merge, so a partial union is never used for exclusion (G8); `ringsDropped`
- * takes the larger count. Returns a new record and never mutates either input.
+ * takes the larger count, and `isReread` of either copy stays. Returns a new record and never mutates either input.
  */
 export function mergeCapAreas<T extends CapAreaFields>(first: T, duplicate: T): T {
   const areaDesc = [...first.areaDesc];
@@ -941,6 +942,9 @@ export function mergeCapAreas<T extends CapAreaFields>(first: T, duplicate: T): 
   const ringsDropped = Math.max(first.ringsDropped ?? 0, duplicate.ringsDropped ?? 0);
   if (ringsDropped > 0) {
     merged.ringsDropped = ringsDropped;
+  }
+  if (duplicate.isReread) {
+    merged.isReread = true;
   }
   return merged;
 }

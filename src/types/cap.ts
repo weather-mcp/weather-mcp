@@ -215,6 +215,12 @@ export interface NationalCapWarning {
    * `polygonUnavailable`, which is always set alongside it.
    */
   ringsDropped?: number;
+  /**
+   * The linked file holds a polygon that markup splits, or a shape that is not directly under its root, so the
+   * place of the warning in the answer can be another one than a plain reading gives. The render always prints
+   * it, and it takes no place from another warning.
+   */
+  isReread?: true;
   /** Language code of this variant. */
   language?: string;
   /** ISO 3166-1 alpha-2 country code of the issuing authority. */

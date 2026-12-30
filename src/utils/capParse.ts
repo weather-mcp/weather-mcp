@@ -1723,14 +1723,18 @@ export function parsePolygonDocument(
   xml: string,
   maxPointsPerRing?: number,
   maxBytes?: number
-): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number } {
-  const { texts, hasOtherShape } = parsePolygonTexts(xml, maxBytes);
+): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number; isReread?: true } {
+  const { texts, hasOtherShape, isReread } = parsePolygonTexts(xml, maxBytes);
   const outline = buildRings(texts, maxPointsPerRing);
-  return texts.length > 0 && hasOtherShape ? { ...outline, failed: outline.failed + 1 } : outline;
+  const failed = outline.failed + (texts.length > 0 && hasOtherShape ? 1 : 0);
+  return { ...outline, failed, ...(isReread && { isReread }) };
 }
 
-/** The start tag of a shape, in any letter case and with any prefix. */
-const SHAPE_TAG = /<(?:[^\s<>/:]+:)?(?:polygon|circle)[\s/>]/gi;
+/**
+ * The start tag of a shape, in any letter case. The parser takes a name off at its first colon, whatever stands before
+ * it: `<:polygon>` is a polygon, and `<a:b:circle>` is `b:circle`. So a part between any two colons counts.
+ */
+const SHAPE_TAG = /<(?:[^\s<>/]*:)?(?:polygon|circle)[\s/>:]/gi;
 
 /**
  * The text of each `<polygon>` directly under the `<alert>` of a linked file, `''` for one with no plain text. One
@@ -1738,24 +1742,34 @@ const SHAPE_TAG = /<(?:[^\s<>/:]+:)?(?:polygon|circle)[\s/>]/gi;
  * closes no ring, and a ring that only this reading gives has an empty text after it.
  * `hasOtherShape`: the file has more shapes than these polygons, so they are not the whole drawing. A `<circle>`, a
  * polygon deeper in the file or in a comment, and a `<Polygon>` count.
+ * `isReread`: only that reading or that count may have changed what the file says (a `<circle>` directly under the
+ * `<alert>` was always seen).
  */
-function parsePolygonTexts(xml: string, maxBytes?: number): { texts: string[]; hasOtherShape: boolean } {
+function parsePolygonTexts(
+  xml: string,
+  maxBytes?: number
+): { texts: string[]; hasOtherShape: boolean; isReread: boolean } {
   const { alert, kept } = alertReadings(xml, maxBytes);
-  const { polygon } = kept ? writtenArea(alert, kept) : alert;
   // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
-  const texts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
-  // An empty text that `writtenArea` added can hide a shape from this count, but it fails by itself.
-  return { texts, hasOtherShape: (xml.match(SHAPE_TAG)?.length ?? 0) > texts.length };
+  const textsOf = ({ polygon }: RawRecord): string[] =>
+    Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
+  const joined = textsOf(alert);
+  const texts = kept ? textsOf(writtenArea(alert, kept)) : joined;
+  const hasCircle = alert.circle !== undefined;
+  // Counted against the polygons of the file, before `writtenArea` adds an empty one.
+  const hasOtherShape = hasCircle || (xml.match(SHAPE_TAG)?.length ?? 0) > joined.length;
+  const isReread = texts.some((text, index) => text !== joined[index]) || (hasOtherShape && !hasCircle);
+  return { texts, hasOtherShape, isReread };
 }
 
 /**
  * Read a linked drawing file of at most `maxBytes`. A ring that cannot be read, a ring or point over the
  * limits and any other shape in the file leave the drawing incomplete; the rings that were read still count. No `outline`
- * when no ring can be used. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
+ * when no ring can be used, but for a file with `isReread`. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
  * log of the service. Throws the fixed texts of `parseXml` on a body that is no such file.
  */
 export function parseLargeOutline(xml: string, maxBytes: number): { outline?: LargeOutline; isTrimmed: boolean } {
-  const { texts, hasOtherShape } = parsePolygonTexts(xml, maxBytes);
+  const { texts, hasOtherShape, isReread } = parsePolygonTexts(xml, maxBytes);
   const rings: PackedRing[] = [];
   let isComplete = !hasOtherShape;
   let isTrimmed = false;
@@ -1773,7 +1787,9 @@ export function parseLargeOutline(xml: string, maxBytes: number): { outline?: La
       rings.push(packRing(ring));
     }
   }
-  return { ...(rings.length > 0 && { outline: { rings, isComplete } }), isTrimmed };
+  // A file that was read again keeps its mark also with no ring left.
+  const outline = { rings, isComplete, ...(isReread && { isReread }) };
+  return { ...((rings.length > 0 || isReread) && { outline }), isTrimmed };
 }
 
 /**

@@ -199,3 +199,33 @@ it.each(['<circle>1,1 5</circle>', `<area>${FAR}</area>`, `<Polygon>${OVER}</Pol
     expect(parseLargeOutline(`<alert>${FAR}${extra}</alert>`, 1000).outline).toMatchObject({ isComplete: false });
   }
 );
+
+/** The XML parser takes a name off at its first colon, and its validator lets all of these names through. */
+describe('a shape with a damaged prefix', () => {
+  it.each([
+    ['a circle with an empty prefix', FAR + CIRCLE.replaceAll('circle', ':circle')],
+    ['a polygon with an empty prefix beside a circle', FAR.replaceAll('polygon', ':polygon') + CIRCLE],
+    ['a polygon with two prefixes', `${FAR}<a:b:polygon>${OVER}</a:b:polygon>`],
+    ['a circle with two colons', FAR + CIRCLE.replaceAll('circle', 'a::circle')],
+    ['a circle with a part after its name', FAR + CIRCLE.replaceAll('circle', 'circle:a')],
+    ['such a circle inside another element', `${FAR}<area>${CIRCLE.replaceAll('circle', ':circle')}</area>`]
+  ])('%s: no ✅, and not whole in both readers', async (_, linked) => {
+    const text = await newDelhi(linked);
+    expect(text).not.toContain('✅');
+    expect(text).toContain('Test headline');
+    const xml = `<alert>${linked}</alert>`;
+    expect(parsePolygonDocument(xml)).toMatchObject({ rings: [expect.anything()], failed: 1 });
+    expect(parseLargeOutline(xml, 1000).outline?.isComplete).toBe(false);
+  });
+
+  it('a polygon with an empty prefix alone is whole', () => {
+    expect(parsePolygonDocument(`<alert>${FAR.replaceAll('polygon', ':polygon')}</alert>`).failed).toBe(0);
+  });
+});
+
+it.each([
+  ['', 1], [CIRCLE, 2], [CIRCLE.repeat(2), 2], [`<area>${CIRCLE}</area>`, 2], [`<area>${CIRCLE.repeat(2)}</area>`, 2]
+])('a recovered ring and "%s": %i failed', (circles, failed) => {
+  const xml = `<alert><polygon>10,70 <![CDATA[10,71]]> 11,71 10,70</polygon>${circles}</alert>`;
+  expect(parsePolygonDocument(xml).failed).toBe(failed);
+});

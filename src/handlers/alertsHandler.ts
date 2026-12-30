@@ -3187,14 +3187,19 @@ async function handleNationalCapAlerts(
       // The naming block takes what the other two leave. The near block has a limit of its own.
       // A warning that only a large drawing puts over the point is always shown and takes no place. Else it would push
       // out one that stands before it at country level, and the answer would hide a warning because a drawing was read.
-      const takingPlace = new Set(matched.filter(warning => !matchedByLargeDrawing.has(warning)).slice(0, displayCap));
-      const shownMatched = matched.filter(warning => takingPlace.has(warning) || matchedByLargeDrawing.has(warning));
+      // The same holds for one whose damaged linked file was read again (`isReread`), in both blocks: that can move it
+      // here from the near block, or from the matched one.
+      const isExtra = (warning: NationalCapWarning): boolean =>
+        matchedByLargeDrawing.has(warning) || warning.isReread === true || warning.largeOutline?.isReread === true;
+      const takingPlace = new Set(matched.filter(warning => !isExtra(warning)).slice(0, displayCap));
+      const shownMatched = matched.filter(warning => takingPlace.has(warning) || isExtra(warning));
       const countryLevelBudget = displayCap - takingPlace.size;
-      const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
-      const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
+      const takingCountryPlace = new Set(countryLevel.filter(warning => !isExtra(warning)).slice(0, countryLevelBudget));
+      const shownCountryLevel = countryLevel.filter(warning => takingCountryPlace.has(warning) || isExtra(warning));
+      const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - takingCountryPlace.size));
       const remainder = [
         ...matched.filter(warning => !shownMatched.includes(warning)),
-        ...countryLevel.slice(shownCountryLevel.length),
+        ...countryLevel.filter(warning => !shownCountryLevel.includes(warning)),
         ...naming.slice(shownNaming.length)
       ];
 

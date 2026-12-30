@@ -32,6 +32,8 @@ export interface LargeOutline {
   rings: readonly PackedRing[];
   /** Whether every part of the file could be read. Only then may an answer say that the drawing leaves a point out. */
   isComplete: boolean;
+  /** As `isReread` of the warning (`NationalCapWarning`). Such a drawing can have no ring. */
+  isReread?: true;
 }
 
 export function packRing(ring: ReadonlyArray<readonly [number, number]>): PackedRing {
@@ -71,6 +73,7 @@ export function joinLargeOutlines(first: LargeOutline | undefined, second: Large
   }
   return {
     rings: [...(first?.rings ?? []), ...(second?.rings ?? [])],
-    isComplete: first?.isComplete === true && second?.isComplete === true
+    isComplete: first?.isComplete === true && second?.isComplete === true,
+    ...((first?.isReread || second?.isReread) && { isReread: true })
   };
 }

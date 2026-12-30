@@ -2941,6 +2941,9 @@ export class NationalCapService {
     parsed: PolygonCacheEntry,
     countryCode: string
   ): void {
+    if (parsed.isReread) {
+      warning.isReread = true;
+    }
     if (parsed.trimmed) {
       // A partial ring set must never be used for exclusion — a point covered
       // only by the ring beyond the cap must not read as "elsewhere".
@@ -3315,6 +3318,8 @@ interface PolygonCacheEntry {
   rings: Array<Array<[number, number]>>;
   trimmed: boolean;
   failed: number;
+  /** As `isReread` of the warning. */
+  isReread?: true;
 }
 
 /**
@@ -3548,8 +3553,8 @@ function polygonFetchList(
 /**
  * Give each sibling its representative's geometry outcome after the polygon stage: the rings (each
  * copied, so no two records share an array), or the missing-geometry state (`polygonUnavailable`,
- * `geometryTrimmed`, `ringsDropped`, and a large drawing, which is shared). Each copy then keeps its own record with the geometry the one
- * shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
+ * `geometryTrimmed`, `ringsDropped`, and a large drawing, which is shared), and `isReread`. Each copy then keeps its
+ * own record with the geometry the one shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
  * ORs the same flags, so the merged record is the same as with one copy.
  */
 function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalCapWarning[]>): void {
@@ -3567,6 +3572,9 @@ function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalC
       }
       if (representative.ringsDropped !== undefined) {
         copy.ringsDropped = representative.ringsDropped;
+      }
+      if (representative.isReread) {
+        copy.isReread = true;
       }
     }
   }
