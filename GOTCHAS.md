@@ -13625,6 +13625,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Related: [G4]. Not lintable.
 
+## G438 — A choice made from the past hides what is about to happen
+
+**Trigger:** choosing a station, a cell or a word ("steady", "minor") from past values, beside a forecast.
+
+**Rule:** when the past is under the limit, let today and the forecast decide. When it is not, keep the choice and name the other place in one line. A word for the trend looks back only, so leave it out beside a rise ahead.
+
+**Why:** the GloFAS cell was chosen by its 31-day mean, so a dry bed in flood was called minor drainage, or was lost to a trickle beside it.
+
+**Verify:** `tests/unit/river-dry-bed-surge.test.ts`.
+
+**Evidence:** 2026-12-30, observed-review-1231, `pickChannelCell` (`src/utils/riverDischarge.ts`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
