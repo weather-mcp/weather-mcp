@@ -48,6 +48,8 @@ export interface StationReading {
   observedAtMs: number;
   temperatureC: number;
   humidityPct?: number;
+  /** Set only by the reader of WIS2 reports, and only when there is no humidity. */
+  dewPointC?: number;
   /** The mean wind, km/h: of the 10 minutes before the row, or of `windPeriodMinutes`. */
   windKmh?: number;
   /** Set when the mean is of the hour that ends at `observedAtMs`. Absent: a 10-minute mean. */

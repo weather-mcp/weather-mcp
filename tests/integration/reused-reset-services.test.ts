@@ -24,6 +24,7 @@ import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { Wis2ObservationsService } from '../../src/services/wis2Observations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdDailyService } from '../../src/services/dwdDaily.js';
@@ -252,6 +253,8 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     baseUrl => atClock(RMI_RECORDED, () => new RmiObservationsService({ baseUrl }).getRows())],
   ['Belgian station list', 'the Belgian station readings service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiObservationsService({ baseUrl }).getStations())],
+  ['WIS2 station reports', 'the WIS2 station reports service', () => fixture('wis2/south-africa.json'),
+    baseUrl => new Wis2ObservationsService({ baseUrl }).getReadingsNear(-28.42, 21.26)],
   ['Dutch station list', 'the Dutch station readings service', () => fixture('meteogate-observations/netherlands.json'),
     baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],
   ['Norwegian station heights', 'the Norwegian station readings service', () => Buffer.from('{"elevation":[90]}'),
