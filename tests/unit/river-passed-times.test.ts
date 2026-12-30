@@ -32,10 +32,10 @@ const series = (first: 'ft' | 'kcfs', points: Point[]): StageFlowSeries => ({
 });
 
 type Detail = 'summary' | 'standard' | 'full';
-interface Case { detail?: Detail; forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
+interface Case { detail?: Detail; noThresholds?: boolean; forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
 
 /** One `### …` section of the gauge's block, without its heading; `undefined` when there is none. */
-async function sectionOf(heading: string, { detail = 'full', forecast, series: data, categories = LEVELS, onSeriesCall }: Case): Promise<string | undefined> {
+async function sectionOf(heading: string, { detail = 'full', noThresholds = false, forecast, series: data, categories = LEVELS, onSeriesCall }: Case): Promise<string | undefined> {
   const observed: GaugeStatus = {
     primary: 4.5, primaryUnit: 'ft', secondary: 2, secondaryUnit: 'kcfs', floodCategory: 'no_flooding', validTime: '2026-12-27T01:30:00Z'
   };
@@ -45,7 +45,10 @@ async function sectionOf(heading: string, { detail = 'full', forecast, series: d
   };
   const noaa = {
     getNWPSGaugesInBoundingBox: async () => [gauge],
-    getNWPSGauge: async () => ({ ...gauge, flood: { stageUnits: 'ft', flowUnits: 'cfs', categories } }),
+    getNWPSGauge: async () => {
+      if (noThresholds) throw new Error('timeout');
+      return { ...gauge, flood: { stageUnits: 'ft', flowUnits: 'cfs', categories } };
+    },
     getNWPSStageFlow: async () => {
       onSeriesCall?.();
       return { forecast: data };
@@ -95,7 +98,7 @@ describe('points of the series that have passed', () => {
   });
 
   it('are not counted when they have no value or no time at all', async () => {
-    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, 2], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', -999, 2], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
+    expect(await rows('ft', [['2026-12-26T18:00:00Z', -999, 2], ['0001-01-01T00:00:00Z', 26, 2], ['2026-02-30T00:00:00Z', -999, null], ['2026-12-27T06:00:00Z', 7, 2]])).toBe(
       '- **Dec 27, 2026, 1:00 AM:** 7.00 ft'
     );
   });
@@ -216,7 +219,55 @@ describe('the category of a forecast with a flood level that cannot be placed in
     expect(await sectionOf('Forecast', over)).toBe(text);
     // NOAA's own row for "nothing here"
     expect(await sectionOf('Forecast', { ...over, forecast: { ...forecast('not_defined'), primary: -999, secondary: -999, validTime: '0001-01-01T00:00:00Z' } })).toBe(text);
-    expect(await sectionOf('Forecast', { detail, series: series('ft', [['soon', 5, 2]]) })).toBeUndefined();
+    expect(await sectionOf('Forecast', { detail, series: series('ft', [['0001-01-01T00:00:00Z', 26, 2]]) })).toBeUndefined();
+  });
+
+  it.each([null, -999])('reads the flow of a point with the stage %s', async stage => {
+    for (const detail of ['summary', 'standard', 'full'] as const) {
+      expect(await category([['1970-01-01T00:00:00Z', stage, 30]], detail)).toBe(`⚪ NO FLOODING ${clause('🔴🔴 MAJOR')}`);
+    }
+    expect(await rows('ft', [['1970-01-01T00:00:00Z', stage, 30]])).toBe(
+      '*1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🔴🔴 MAJOR.*'
+    );
+  });
+
+  it('is counted when it is below ACTION, and the check stays', async () => {
+    const text = '✅ NO FLOODING (1 forecast point has no time that can be used; not an all-clear)';
+    expect(await category([['soon', 8.9, 2]], 'summary')).toBe(text);
+    expect(await category([['soon', 8.9, 2]], 'standard')).toBe(text);
+    // The section of the series says it there.
+    expect(await category([['soon', 8.9, 2]], 'full')).toBe('✅ NO FLOODING');
+  });
+
+  it.each<[string, Partial<Case>, Point]>([
+    ['the thresholds did not come', { noThresholds: true }, ['soon', 26, 2]],
+    ['NOAA has no threshold for a flow', { categories: { major: { stage: 25, flow: -9999 } } }, ['soon', null, 30]]
+  ])('takes the check away when no level is known: %s', async (_label, over, point) => {
+    for (const [detail, text] of [
+      ['summary', ' (2 forecast points have no time that can be used; not an all-clear)'],
+      ['standard', ' (2 forecast points have no time that can be used; not an all-clear)'], ['full', '']
+    ] as const) {
+      const block = await sectionOf('Forecast', { ...over, detail, forecast: forecast('no_flooding'), series: series('ft', [point, point]) });
+      expect(block!.split('**Forecasted Category:** ')[1]).toBe(`⚪ NO FLOODING${text}`);
+    }
+    expect(await rows('ft', [point], over)).toContain('*1 forecast point has no time that this server can use and is not listed. That is not an all-clear.*');
+  });
+
+  it('is counted when no category line is there', async () => {
+    expect(await sectionOf('Forecast', { detail: 'standard', series: series('ft', [['soon', 5, 2]]) })).toBe(
+      '*No forecast category is shown for this gauge, but 1 forecast point has no time that can be used; not an all-clear.*'
+    );
+  });
+
+  it.each([
+    '0001-01-01T00:00:00Z', '0001-01-01T00:00:00.000Z', '0001-01-01T00:00Z', '0001-01-01T00:00:00+00:00', '0001-01-01T00:00:00.0-00:00',
+    '0001-01-01T00:00:00+0000', '0001-01-01t00:00:00z', '0001-01-01T00:00:00'
+  ])('is not made from NOAA\'s "no time" written as %s', async time => {
+    expect(await category([[time, 26, 2]], 'standard')).toBe('✅ NO FLOODING');
+  });
+
+  it.each(['0001-01-01T00:00:00.001Z', '0001-01-01T00:00:01Z', '0001-01-01T00:00:00+01:00', '0001-01-02T00:00:00.000Z'])('is made from another time of that year: %s', async time => {
+    expect(await category([[time, 26, 2]], 'standard')).toBe(`⚪ NO FLOODING ${clause('🔴🔴 MAJOR')}`);
   });
 
   it('is said beside a lower flood word only', async () => {

@@ -85,12 +85,12 @@ export function isUnreadableValidTime(validTime: unknown): boolean {
 
 /**
  * True for the time of a series point that is NOAA's "nothing here": absent, empty, or the first moment of the year
- * 0001. A point with a value and any other time before 2000 is a finding: it cannot be placed in time, so it is
+ * 0001 in any spelling (no seconds, a fraction of zeros, an offset of zero). A point with a value and any other time before 2000 is a finding: it cannot be placed in time, so it is
  * counted and never dropped without a word.
  */
 export function isPlaceholderTime(validTime: unknown): boolean {
   if (typeof validTime !== 'string') return validTime === undefined || validTime === null;
-  return /^(?:0001-01-01T00:00:00(?:Z|\+00:00)?)?$/.test(validTime.trim());
+  return /^(?:0001-01-01T00:00(?::00(?:[.,]0+)?)?(?:Z|[+-]00(?::?00)?)?)?$/i.test(validTime.trim());
 }
 
 /** Over this age a reading is old: the limit of the English gauges too, and this server's own number. */

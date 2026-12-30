@@ -253,7 +253,7 @@ describe('a value whose unit cannot be read has no name', () => {
     );
     expect(section(block, 'Flood Stages')).toBe('**Action Stage:** 9.0 ft\n**Minor Flood:** 14.0 ft\n**Moderate Flood:** 20.0 ft\n**Major Flood:** 25.0 ft');
     expect(section(block, 'Forecast')).toBe(
-      `**Valid Time:** Dec 27, 2026, 1:00 AM\n**Forecasted Reading:** 26.00 ${note}\n**Forecasted Category:** ✅ NO FLOODING`
+      `**Valid Time:** Dec 27, 2026, 1:00 AM\n**Forecasted Reading:** 26.00 ${note}\n**Forecasted Category:** ⚪ NO FLOODING`
     );
     expect(section(block, 'Forecast Series')).toBe(
       "*NOAA sent 2 forecast points with a unit that this server cannot read. They are not listed, and no flood level is marked. That is not an all-clear: see NOAA's category above.*"
