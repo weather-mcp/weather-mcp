@@ -231,7 +231,9 @@ export async function resolveForecastThermalStress(
     // a day that fails the gates can reach a band.
     const dates = placeHours.block === sourceSeries ? passing : daily.time.slice(0, count);
 
-    const missing = missingRows(sourceSeries.time);
+    const missing = missingRows(sourceSeries.time, daily.time.slice(0, count), {
+      offsetSeconds: hours.utc_offset_seconds, zone, zoneData: process.versions.tz
+    });
     const peaks = pickDailyThermalPeaks(placeHours.block, dates, DisplayThresholds.temperature.showHeatIndex);
     for (const date of dates) {
       const peak = peaks.get(date);

@@ -559,8 +559,9 @@ export async function handleGetHistoricalWeather(
             dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, rangeClock) : undefined),
             prefs.temperature
           ));
-          // By the list as received, before the cut at now and before any change of clock.
-          if (missingRows(received.hourly?.time ?? []).any) {
+          // By the list as received, before any change of clock. Hours after now are cut, so they are not due. An answer in
+          // UTC is refused when it is not whole, so it has no dates to compare with.
+          if (missingRows(received.hourly?.time ?? [], past ? [] : [firstDate, endsAheadOfUtc ? utcDate : lastDate], { until: place.rowClock }).any) {
             output += '- **Hours missing:** some hours are missing from the answer of the source, so a stronger gust, or less or more snow on the ground, is possible\n';
           }
           output += headerItem(strongestGustHeader(

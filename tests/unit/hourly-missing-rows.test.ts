@@ -25,22 +25,38 @@ afterEach(() => vi.useRealTimers());
 
 describe('missingRows', () => {
   const two = labels('2026-01-10', 2);
+  const DATES = ['2026-01-10', '2026-01-11'];
   it.each<[string, unknown[], boolean, boolean, boolean]>([
     ['whole', two, false, false, false],
     ['empty', [], false, false, false],
     ['an hour twice', [...two.slice(0, 5), two[4], ...two.slice(5)], false, false, false],
     ['a gap on the second day', two.filter((_, i) => i !== 30), true, false, true],
     ['no first hour', two.slice(1), true, true, false],
+    ['no last hour', two.slice(0, 47), true, false, true],
+    ['no first day', two.slice(24), true, true, false],
+    ['no last day', two.slice(0, 24), true, false, true],
+    ['an hour twice and a gap: the clock of the rows is not certain', [...two.slice(0, 5), two[4], ...two.slice(5, 47)], true, true, true],
+    ['a label of another century', [...two, '9999-01-01T00:00'], true, true, true],
     ['a time that cannot be read', two.map((t, i) => (i === 30 ? 'soon' : t)), true, true, true]
   ])('%s', (_label, time, any, first, second) => {
-    const missing = missingRows(time);
+    const missing = missingRows(time, DATES);
     expect([missing.any, missing.on('2026-01-10'), missing.on('2026-01-11')]).toEqual([any, first, second]);
   });
 
   it('sees a whole day that is left out', () => {
     const three = labels('2026-01-10', 3).filter(t => !t.startsWith('2026-01-11'));
-    const missing = missingRows(three);
+    const missing = missingRows(three, []);
     expect([missing.any, missing.on('2026-01-10'), missing.on('2026-01-11'), missing.on('2026-01-12')]).toEqual([true, false, true, false]);
+  });
+
+  it('does not wait for an hour that is still to come', () => {
+    expect(missingRows(two.slice(0, 40), DATES, { until: '2026-01-11T15:00' }).any).toBe(false);
+    expect(missingRows(two.slice(0, 39), DATES, { until: '2026-01-11T15:00' }).any).toBe(true);
+  });
+
+  it.each(['1960-01-01', '1969-12-31', '2020-01-01'])('has no gap for an hour that comes twice from %s on', first => {
+    const days = labels(first, 3);
+    expect(missingRows([...days.slice(0, 2), days[1], ...days.slice(2)], [first]).any).toBe(false);
   });
 });
 
@@ -78,6 +94,28 @@ describe('the hourly forecast', () => {
     expect(text.split(WORST_NOTE)).toHaveLength(2);
   });
 
+  it.each([[[47]], [Array.from({ length: 24 }, (_, i) => 24 + i)]])('says that the end of the list is missing', async gone => {
+    const text = await forecast(gone);
+    expect(text).toContain(LIST_LINE);
+    if (gone.length > 1) return;
+    expect(text).toContain(`- **Sunday, January 11:** snow on the ground 30 cm${SNOW_NOTE}\n`);
+    expect(text).toContain(`- **Sunday, January 11:** ${WORST_NOTE}\n`);
+    expect(text.split(WORST_NOTE)).toHaveLength(2);
+  });
+
+  // The source's 11 PM of 8 March is midnight of 9 March there, and its midnight of 2 November is 11 PM of 1 November.
+  it.each([
+    [23, -25200, '2026-03-08', 'Monday, March 9', 'Sunday, March 8'],
+    [24, -21600, '2026-11-01', 'Sunday, November 1', 'Monday, November 2']
+  ])('marks the day of the place over a clock change: row %s from %s', async (row, offset, first, marked, whole) => {
+    vi.setSystemTime(new Date(Date.parse(`${first}T06:20Z`) - offset * 1000));
+    const text = await forecast([row], { timezone: 'America/Denver', offset, first });
+    expect(text).toContain(`- **${marked}:** snow on the ground 30 cm${SNOW_NOTE}\n`);
+    expect(text).toContain(`- **${whole}:** snow on the ground 30 cm\n`);
+    expect(text).toContain(`- **${marked}:** ${WORST_NOTE}\n`);
+    expect(text).not.toContain(`- **${whole}:** ${WORST_NOTE}`);
+  });
+
   it.each([
     ['a whole list', { timezone: 'America/Regina', offset: -21600, first: '2026-01-10' }],
     ['half an hour in the offset', { timezone: 'Asia/Kolkata', offset: 19800, first: '2026-01-11' }],
@@ -109,6 +147,10 @@ describe('hourly past weather', () => {
     const text = await past([30]);
     expect(text).toContain(`${PAST_LINE}- **Strongest gust:**`);
     expect(text).toContain('- **Snow on the ground:**');
+  });
+
+  it.each([['last hour', 71, 1], ['first day', 0, 24], ['last day', 48, 24]])('says that the %s is missing', async (_label, from, count) => {
+    expect(await past(Array.from({ length: count }, (_, i) => from + i))).toContain(PAST_LINE);
   });
 
   it('says nothing with a whole list', async () => {
