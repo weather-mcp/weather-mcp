@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
+import { crestText } from '../../src/utils/nwpsReading.js';
 import type { FloodCategories, GaugeStatus, NWPSGauge, NWPSStageFlowResponse, StageFlowSeries } from '../../src/types/noaa.js';
 
 type Flood = NonNullable<NWPSGauge['flood']>;
@@ -328,6 +329,19 @@ describe('a value whose unit cannot be read has no name', () => {
   it('keeps the second of two values in feet apart', async () => {
     const block = await gaugeBlock(made(status(4.5, 'ft', 9.1, 'ft'), undefined, undefined));
     expect(section(block, 'Current Conditions')).toContain(`**River Stage:** 4.50 ft\n**Reading:** 9.10 ${note}\n`);
+  });
+});
+
+describe('the flow of a historic crest', () => {
+  it.each([
+    [7.45, 0.4, '7.45 ft (0.4 cfs)'],
+    [7.45, 0.04, '7.45 ft (under 0.1 cfs)'],
+    [-1, 0.4, '0.4 cfs'],
+    [7.45, 0.5, '7.45 ft (1 cfs)'],
+    [7.45, 0, '7.45 ft'],
+    [7.45, -9999, '7.45 ft']
+  ])('never reads as 0 when it is above 0: %f ft, %f cfs', (stage, flow, shown) => {
+    expect(crestText({ stage, flow, occurredTime: '2020-03-15T00:00:00Z' }, 'ft', 'cfs')).toBe(shown);
   });
 });
 
