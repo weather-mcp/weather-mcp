@@ -107,7 +107,7 @@ describe('the first hour of the air-quality forecast', () => {
     const data = series();
     for (const values of Object.values(data) as unknown[][]) values.splice(14, 1);
     const text = await render(data, '2025-01-10T12:00', '2025-01-10T20:05:00Z');
-    expect(firstPeriod(text)).toBe('- **12 PM – 5 PM:** US AQI 50 (Good)');
+    expect(firstPeriod(text)).toBe('- **12 PM – 5 PM:** US AQI 50 (Good); 1 of 6 hours missing');
     expect(hours(text)).toBe(35);
   });
 

@@ -232,11 +232,11 @@ describe('get_air_quality UV hours line', () => {
     expect(dayBlock(text, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
   });
 
-  it('gives the normal range on a 23-entry spring-forward day', async () => {
+  it('says hours not known when a row is missing, even at night; a real 23-hour day has all its rows', async () => {
     const text = await render([{ date: '2026-12-22', uv: withHours(dayUv(9, 17, 8), { 23: 0.4 }), skipHours: [2] }]);
     const block = dayBlock(text, 'Tuesday, Dec 22');
-    expect(block).toContain(`\n${LINE}9 AM through 5 PM\n`);
-    expect(block).not.toContain('hours not known');
+    expect(block).toContain(`\n${NOT_KNOWN}\n`);
+    expect(block).toContain('**12 AM – 5 AM:** US AQI 50-55 (Moderate); 1 of 6 hours missing');
   });
 
   it('gives the range on a 25-entry fall-back day', async () => {
