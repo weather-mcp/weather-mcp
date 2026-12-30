@@ -1,4 +1,5 @@
 import type { CapOtherBlock, CapReference } from '../utils/capActiveFilter.js';
+import type { LargeOutline } from '../utils/largeOutline.js';
 
 /**
  * Types for CAP 1.2 alert feeds shared by the NDMA SACHET (India),
@@ -197,6 +198,11 @@ export interface NationalCapWarning {
   polygons: Array<Array<[number, number]>>;
   /** True if polygon geometry was expected but could not be fetched/parsed, or if a part of the outline cannot be read. */
   polygonUnavailable?: boolean;
+  /**
+   * A drawing that was over the usual size limit (`maxLargeOutlineBytes`). It can only show that the warning
+   * covers a point, never that it does not, so `polygonUnavailable` stays set beside it and `polygons` empty.
+   */
+  largeOutline?: LargeOutline;
   /** URL to the linked polygon (SACHET "Polygon URL" parameter). */
   linkedPolygonUrl?: string;
   /** True if the polygon set was trimmed due to size limits. */
@@ -334,6 +340,12 @@ export interface NationalCapFeed {
    * of the largest body measured in the feed.
    */
   maxDocumentBytes?: number;
+  /**
+   * Maximum byte size of a linked polygon document that was over the usual limit and is asked for once more,
+   * after all others and for a bounded time. Its drawing only places a warning over a point and never takes
+   * one out of an answer (`src/utils/largeOutline.ts`). Default: none, so such a drawing is not read.
+   */
+  maxLargeOutlineBytes?: number;
   /**
    * Concurrent document and linked-polygon fetches per refresh. Default: 6. Set lower beside a
    * raised `maxDocumentBytes`, so raw text in flight stays bounded.

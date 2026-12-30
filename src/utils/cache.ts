@@ -135,6 +135,15 @@ export class Cache<T = unknown> {
     return removed;
   }
 
+  /** Remove every entry for which `test` holds. It counts nothing in the statistics but the size, as with `delete`. */
+  deleteWhere(test: (key: string, value: T) => boolean): void {
+    for (const [key, { value }] of this.cache) {
+      if (test(key, value)) {
+        this.delete(key);
+      }
+    }
+  }
+
   /**
    * Clear all entries from the cache
    */

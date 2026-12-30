@@ -43,4 +43,13 @@ describe('Cache.delete', () => {
     expect(cache.delete('')).toBe(true);
     expect(cache.get('')).toBeUndefined();
   });
+
+  it('deleteWhere removes the entries that its test names, and counts no eviction and no miss', () => {
+    cache = new Cache<string>(10, 2_147_483_647);
+    ['a', 'b', 'c'].forEach(key => cache.set(key, key, 60_000));
+    cache.deleteWhere((key, value) => key !== 'b' || value !== 'b');
+
+    expect(cache.getStats()).toMatchObject({ size: 1, evictions: 0, hits: 0, misses: 0 });
+    expect(['a', 'b', 'c'].map(key => cache.get(key))).toEqual([undefined, 'b', undefined]);
+  });
 });

@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Slovenia: back to 1961 in the larger towns, and to 1955 in Ljubljana.** The high and low of the last two days are usually still missing.
   - The Faroe Islands have no such section, because the hours of DMI's daily values there do not fit its own description.
 
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` now match large Indian warnings to your location.** India's SACHET publishes the area of each warning as a separate file, and the files for large states are over our 2 MB limit: 3 of 15 on 30 December 2026. These warnings were shown, but only as "country-level", with the note that they may not affect your location. So a person in Lucknow read that about a severe fog warning that names Lucknow. Files of up to 12 MB are now read, and a warning whose area covers your point is in the first group. No warning is left out because of such a file: when its area does not cover your point, the warning stays in the list, and the answer says so. A warning that is in the first group because of such a file is always shown and does not count against the limit of 10 or 25 warnings, so it pushes no other one out. At most 24 of these files are read for one list, those of the most severe warnings first. While a warning of the list itself cannot be loaded, no such file is read, so that there is time to ask for that warning again. The first call can take some seconds longer.
+- **An Indian warning whose area file was replaced and then put back is compared with the new content.** When the file in between could not be read, the old area could answer for up to a day, and it could leave the warning out.
+
+### Documentation
+
+- The documents said that Indian warnings are not compared with your location. They have been since SACHET began to serve the area files in December 2026.
+
 ## [1.143.6] - 2026-12-29
 
 ### Fixed

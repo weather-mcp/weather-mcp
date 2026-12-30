@@ -180,7 +180,7 @@ MET Malaysia publishes **one warning list for the whole country**. Its areas sta
 
 ### India
 
-**Indian alerts are currently country-level**: SACHET publishes each alert's geometry from a separate endpoint that is not reliably reachable from servers, so Indian warnings are listed with an explicit note that they may not affect your exact location, exactly as Europe's are.
+**Indian alerts are matched to your location by the area that SACHET draws**, which it publishes in a separate file for each alert. A warning whose drawing covers your point comes first. A drawing over 2 MB (often those for Uttar Pradesh or Punjab, up to 12 MB) is used only to find that a warning covers your point: when it does not, the warning stays listed at country level and the answer says so. A warning whose drawing cannot be loaded is listed at country level too, with a note that it may not affect your exact location. Before December 2026 SACHET refused most requests for these files, and it can do so again.
 
 ### Warnings listed for the whole country
 
