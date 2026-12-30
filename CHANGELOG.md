@@ -10,13 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_weather_imagery` no longer calls the radar global or a blank place dry.** RainViewer has data only where it receives a weather radar, and a blank tile can mean no rain or no radar. The text, the note beside a composite map and the tool description now say so, with RainViewer's own words on the open ocean and the polar regions.
-- **`get_weather_imagery` gives the age of the radar picture.** From 30 minutes it says that the picture is old and does not show the present state, and the heading no longer says "Current". A time that cannot be read, or that is ahead of the clock, is named. When RainViewer's list is old, its forecast frames are no longer taken for observed ones. Beyond 85.05° latitude the note no longer says that the marker is at the requested location.
-- **`compare_models` and `ensemble_spread` no longer read missing values as agreement.** With no precipitation amount from the models, the answer said "Good across all days" or "High". When no more than half of the models or members give an amount, the word is now for temperature only, and the answer says that precipitation is not known. A missing low, wind or weather condition is named; missing conditions read as "Clear (0% of members)" or "mixed conditions" before. A day with a temperature from no more than half of the members has no confidence word.
+- **`get_weather_imagery` gives the age of the radar picture.** From 30 minutes it says that the picture is old and does not show the present state, and the heading no longer says "Current". A time that is ahead of the clock is named. The text, the animation and the map speak of the same newest frame, chosen by its time, and the age is read after the map is made. When RainViewer's list is old, its forecast frames are no longer taken for observed ones. Beyond 85.05° latitude the note no longer says that the marker is at the requested location.
+- **`compare_models` and `ensemble_spread` no longer read missing values as agreement.** With no precipitation amount from the models, the answer said "Good across all days" or "High". When no more than half of the models or members give an amount, the word is now for temperature only, and the answer says that precipitation is not known. A missing low, wind or weather condition is named; missing conditions read as "Clear (0% of members)" or "mixed conditions" before. A day with a temperature from no more than half of the members has no confidence word. All counts of the ensemble are out of the same members, also when the source leaves a member out for one value, and a share of the weather conditions says when only some members gave one.
+- **A place row without a name or a position no longer ends a place search.** Such rows of Nominatim, Open-Meteo and the US Census are left out. When a source sends only such rows, the next source is asked.
 - **`search_location` names the kind of place correctly.** A country and a city from Nominatim both read "First-order administrative division". They now read "Country" and "City".
 - `save_location` says that the coordinates were not used when a `location_query` is given too.
 - The normal precipitation says that it is for one day.
 - `get_agricultural_weather` names the year in the season lines when the season crosses a year.
-- The seasonal outlook no longer lists a month that has ended.
+- The seasonal outlook no longer lists a month that has ended at the place.
 
 ## [1.144.0] - 2026-12-29
 

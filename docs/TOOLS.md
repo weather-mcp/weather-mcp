@@ -295,7 +295,9 @@ mean temperature and total precipitation are forecast to sit from normal.
   12 months are shown; if the upstream ever returns more, the rest are dropped
   under a note saying so.
 - **Months that have ended.** A month that is over at the place is not listed.
-  The running month is. If no month is left, the section says so.
+  The running month is. If no month is left, the section says so. The date is
+  that of the place when the answer is sent; for a named place in Finland, Sweden,
+  Norway, Denmark or Åland it is that of the country.
 - **Global, US included.** SEAS5 serves every point, so `source: "auto"` at
   a US point takes the seasonal model, not NOAA, and `"openmeteo"` does the
   same. There is no MET Norway fallback.
@@ -415,7 +417,9 @@ whole degrees, as the first line prints it, so the two never disagree.
 
 When no more than half of the members give an amount, the confidence word is for
 the temperature only, and the day and the first line say so. When no more than
-half give a daily high, the day has no confidence word.
+half give a daily high, the day has no confidence word. Every count is out of all
+members that the answer holds for any value. When only some of them give a weather
+condition, the share says so: `100% of the 1 of 50 members with a weather code`.
 
 Interactions, each deliberate:
 
@@ -2568,7 +2572,7 @@ Provides access to weather imagery from two sources: precipitation/radar tiles f
 - Up to 2 hours of historical radar frames when animated
 - An interactive-map link (RainViewer's live map for radar/precipitation, NASA Worldview for satellite) for viewing the imagery layered over a base map in the browser
 
-**Radar coverage and age.** RainViewer has data only where it receives a weather radar. It says itself: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." A radar tile is blank where there is no precipitation and also where there is no radar, and the server cannot tell the two apart, so a blank place does not show that it is dry. The age of the newest observed frame stands beside its time. From 30 minutes (a limit of this project), the answer says that the picture is old and does not show the present state, and its heading is `Latest Radar Frame Received` in place of `Current Imagery`. The same heading is used when the time of the frame cannot be read or is more than 5 minutes ahead of the server's clock; the answer then says that the age is not known.
+**Radar coverage and age.** RainViewer has data only where it receives a weather radar. It says itself: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." A radar tile is blank where there is no precipitation and also where there is no radar, and the server cannot tell the two apart, so a blank place does not show that it is dry. The age of the newest observed frame stands beside its time. From 30 minutes (a limit of this project), the answer says that the picture is old and does not show the present state, and its heading is `Latest Radar Frame Received` in place of `Current Imagery`. The newest observed frame is chosen by its time, once for the text, the animation and the composite map; a forecast frame never counts, and one that is more than 5 minutes ahead of the server's clock counts only when there is no other. The answer then has the same heading and says that the age is not known. The age is read after the map is made. When RainViewer sends a time that cannot be read, its whole list is refused with an error, and there is no picture.
 
 **Note:** Satellite imagery comes from the geostationary satellite whose sub-point is nearest the requested longitude: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E). The boundaries are 106.2°W (GOES-East | GOES-West), 178.25°W (GOES-West | Himawari-9) and 32.75°E (GOES-East | Himawari-9); a point exactly on a boundary goes to the first of the pair, and both 180 and -180 go to Himawari-9. Much of Europe, Africa, the Middle East and western India lies outside every disk or at its edge, so a frame there may be blank or partly blank (no Meteosat layer is served). Tile URLs are transparent overlays (blank where there is no precipitation or no radar) and RainViewer frames expire after roughly 2 hours — for a durable, human-viewable picture, use `composite: true` or the interactive-map link.
 
