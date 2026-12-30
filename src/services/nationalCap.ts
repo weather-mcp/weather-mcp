@@ -99,7 +99,8 @@
  * counted unavailable, never fetched, and logged once per refresh as a count.
  *
  * **Drawings over the size limit (IN).** With `maxLargeOutlineBytes`, a linked polygon file that is too
- * large is asked for once more after all others, for at most 12 s and 24 drawings in one refresh, two at once
+ * large is asked for once more after all others, for at most 12 s and 24 drawings in one refresh, two at once,
+ * and not while a listed document is missing
  * (`loadLargeOutline`). It is kept in a small form (`src/utils/largeOutline.ts`) in a cache of its own. It
  * can only place a warning over a point: `polygonUnavailable` stays set, so no warning leaves an answer by it.
  *
@@ -1600,7 +1601,7 @@ export class NationalCapService {
     url: string,
     countryCode: string,
     feed: NationalCapFeed,
-    options: { timeout?: number; signal?: AbortSignal; isDocument?: boolean; maxBytes?: number } = {}
+    options: { timeout?: number | (() => number); signal?: AbortSignal; isDocument?: boolean; maxBytes?: number } = {}
   ): Promise<string> {
     const maxBytes = options.maxBytes ?? feed.maxDocumentBytes;
     const pauseMs = options.isDocument === true ? documentPauseMs(feed) : 0;
@@ -1611,10 +1612,12 @@ export class NationalCapService {
       pausedRequests.add(paused);
       throw paused;
     }
+    // A function reads the clock here, after the wait above and with no `await` before the request. It can throw.
+    const timeout = typeof options.timeout === 'function' ? options.timeout() : options.timeout;
     try {
       const repairs = feed.repairLatin1Bytes === true;
       const response = await this.client.get<unknown>(url, {
-        timeout: options.timeout,
+        timeout,
         signal: options.signal,
         ...(maxBytes !== undefined
           ? { maxContentLength: maxBytes, maxBodyLength: maxBytes }
@@ -2494,10 +2497,22 @@ export class NationalCapService {
         if (tooLarge.length > 0) {
           const passEndsAt = performance.now() + LARGE_OUTLINE_PASS_MS;
           const passOver = (): boolean => refreshOver() || performance.now() >= passEndsAt;
-          const byPriority = tooLarge
+          const versionOf = (warning: NationalCapWarning): EntryVersion | undefined => versionByWarning.get(warning);
+          const keptOf = (warning: NationalCapWarning): LargeOutline | undefined =>
+            this.keptLargeOutline(warning, versionOf(warning), countryCode, feed);
+          // The summary asks a second time for a list that lacks a document, if enough of its time is left. A drawing
+          // must not use up that time, so such a refresh uses only the drawings that are kept already.
+          const lacksDocument = progress.failed.size > 0 || progress.settled.size < progress.entryCount;
+          const byPriority = (lacksDocument ? tooLarge.filter(warning => keptOf(warning) !== undefined) : tooLarge)
             .map(warning => ({ warning, first: [warning, ...(siblings.get(warning) ?? [])].sort(compareBySeverityThenExpiry)[0] }))
             .sort((a, b) => compareBySeverityThenExpiry(a.first, b.first))
             .map(({ warning }) => warning);
+          if (byPriority.length < tooLarge.length) {
+            logger.info('National CAP large drawings not read while a document is missing', {
+              country: countryCode,
+              count: tooLarge.length - byPriority.length
+            });
+          }
           const chosen = byPriority.slice(0, LARGE_OUTLINE_CACHE_ENTRIES);
           if (chosen.length < byPriority.length) {
             logger.warn('National CAP large drawings over the limit for one refresh', {
@@ -2507,10 +2522,10 @@ export class NationalCapService {
               securityEvent: true
             });
           }
-          const versionOf = (warning: NationalCapWarning): EntryVersion | undefined => versionByWarning.get(warning);
-          // The kept ones first: they need no request, and a new one then never pushes them out of the cache.
+          // The others leave the cache first. A new one would else push out one that the list still holds.
+          this.largeOutlines?.retain(new Set(chosen.map(warning => polygonKey(countryCode, versionOf(warning)?.token ?? ''))));
           for (const warning of chosen) {
-            warning.largeOutline = this.keptLargeOutline(warning, versionOf(warning), countryCode, feed);
+            warning.largeOutline = keptOf(warning);
           }
           await this.runBounded(
             chosen.filter(warning => warning.largeOutline === undefined),
@@ -2712,6 +2727,9 @@ export class NationalCapService {
       logger.warn('National CAP document had an unusable shape', { country: countryCode });
       return { kind: 'unusable' };
     }
+    if (CacheConfig.enabled && feed.polygonSource === 'linked-parameter') {
+      this.dropOtherDrawings(record, this.versionToken(entry), countryCode, feed);
+    }
 
     if (feed.utcStampedAs !== undefined) {
       // Before the cache write, so a later read does not judge again: it could come too late to prove
@@ -2773,7 +2791,7 @@ export class NationalCapService {
     if (!url) {
       return;
     }
-    const key = Cache.generateKey('nationalcap', 'poly', countryCode, version.token);
+    const key = polygonKey(countryCode, version.token);
     const polygonUrl = upgradeFeedLink(url, feed);
 
     if (CacheConfig.enabled) {
@@ -2826,6 +2844,21 @@ export class NationalCapService {
     this.applyRings(warning, parsed, countryCode);
   }
 
+  /**
+   * Forget the drawing of this version that was read under another link than the document names now. Not left to the
+   * read of the new drawing, which can fail: the link can change back later, and its file can have changed by then.
+   */
+  private dropOtherDrawings(record: NationalCapWarning, token: string, countryCode: string, feed: NationalCapFeed): void {
+    const key = polygonKey(countryCode, token);
+    const url = record.linkedPolygonUrl === undefined ? undefined : upgradeFeedLink(record.linkedPolygonUrl, feed);
+    for (const drawings of [this.documentCacheFor(countryCode, feed) as Cache<FetchedFrom<unknown>>, this.largeOutlines]) {
+      const kept = drawings?.get(key);
+      if (kept && kept.url !== url) {
+        drawings?.delete(key);
+      }
+    }
+  }
+
   /** The kept large drawing of this version, read under the same link. */
   private keptLargeOutline(
     warning: NationalCapWarning,
@@ -2836,7 +2869,7 @@ export class NationalCapService {
     if (!CacheConfig.enabled || !version || warning.linkedPolygonUrl === undefined) {
       return undefined;
     }
-    const kept = this.largeOutlines?.get(Cache.generateKey('nationalcap', 'poly', countryCode, version.token));
+    const kept = this.largeOutlines?.get(polygonKey(countryCode, version.token));
     return kept?.url === upgradeFeedLink(warning.linkedPolygonUrl, feed) ? kept.body : undefined;
   }
 
@@ -2869,7 +2902,10 @@ export class NationalCapService {
     let outline: LargeOutline | undefined;
     let isTrimmed = false;
     try {
-      const timeout = Math.max(1, Math.min(this.documentTimeout, Math.floor(endsAt - performance.now())));
+      const timeout = (): number => {
+        refuseWhenOver();
+        return Math.max(1, Math.min(this.documentTimeout, Math.floor(endsAt - performance.now())));
+      };
       const xml = await this.fetchText(url, countryCode, feed, { timeout, signal, isDocument: true, maxBytes });
       refuseWhenOver();
       ({ outline, isTrimmed } = parseLargeOutline(xml, maxBytes));
@@ -2893,7 +2929,7 @@ export class NationalCapService {
       });
     }
     if (CacheConfig.enabled) {
-      const key = Cache.generateKey('nationalcap', 'poly', countryCode, version.token);
+      const key = polygonKey(countryCode, version.token);
       this.largeOutlines ??= new Cache(LARGE_OUTLINE_CACHE_ENTRIES);
       this.largeOutlines.set(key, { url, body: outline }, version.ttl);
       this.documentCacheFor(countryCode, feed).delete(key);
@@ -3541,6 +3577,10 @@ function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalC
 /** An index entry's stamp as published, trimmed; `''` when the index gives none. */
 function indexStamp(entry: NormalizedCapIndexEntry): string {
   return entry.published?.trim() ?? '';
+}
+
+function polygonKey(countryCode: string, token: string): string {
+  return Cache.generateKey('nationalcap', 'poly', countryCode, token);
 }
 
 function listKeyFor(countryCode: string): string {

@@ -135,6 +135,15 @@ export class Cache<T = unknown> {
     return removed;
   }
 
+  /** Remove every entry whose key is not in `keys`. Not counted in `stats.evictions`, as with `delete`. */
+  retain(keys: ReadonlySet<string>): void {
+    for (const key of this.cache.keys()) {
+      if (!keys.has(key)) {
+        this.delete(key);
+      }
+    }
+  }
+
   /**
    * Clear all entries from the cache
    */
