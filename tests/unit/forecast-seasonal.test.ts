@@ -259,16 +259,18 @@ describe('get_forecast granularity "seasonal": render', () => {
   it('a Finnish place near Sweden has the Finnish date', async () => {
     // Midnight has passed in Finland and not in Sweden, whose clock the coordinates give
     vi.setSystemTime(new Date('2026-11-30T22:30:00Z'));
-    const at = async (country_code: string): Promise<string> => {
+    let asked = 0;
+    const at = async (country_code: string, city_name: string): Promise<string> => {
       const place = { name: 'X', display_name: 'X', latitude: 69.05, longitude: 20.79, country_code, confidence: 'high', source: 'nominatim' };
-      const result = await handleGetForecast({ city_name: `Kilpis ${country_code}`, granularity: 'seasonal' },
+      const result = await handleGetForecast({ city_name, granularity: 'seasonal' },
         noaaFake() as unknown as NOAAService, omFake() as unknown as OpenMeteoService,
-        {} as unknown as LocationStore, { geocode: () => Promise.resolve([place]) } as unknown as GeocodingService);
+        {} as unknown as LocationStore, { geocode: () => { asked++; return Promise.resolve([place]); } } as unknown as GeocodingService);
       return result.content.map(c => (c.type === 'text' ? c.text : '')).join('');
     };
-    expect(await at('fi')).not.toContain('Nov 2026');
-    expect(await at('FI')).not.toContain('Nov 2026');
-    expect(await at('se')).toContain('Nov 2026');
+    expect(await at('fi', 'Kilpis one')).not.toContain('Nov 2026');
+    expect(await at('FI', 'Kilpis two')).not.toContain('Nov 2026');
+    expect(await at('se', 'Kilpis three')).toContain('Nov 2026');
+    expect(asked).toBe(3); // a place kept from an earlier name would hide its country code
   });
 
   it('the month is chosen after the last wait, the alert banner', async () => {
