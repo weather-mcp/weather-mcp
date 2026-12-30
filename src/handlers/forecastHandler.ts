@@ -139,7 +139,8 @@ import { alertsToolPointer } from '../utils/alertsToolPointer.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { isSignificantGust } from '../utils/gustRule.js';
-import { describeMetnoSymbol } from '../utils/metnoParse.js';
+import { describeMetnoSymbol, type MetnoDailyForecast } from '../utils/metnoParse.js';
+import { dayHours, dayStart } from '../utils/pastClock.js';
 import {
   NOWCAST_MODELS,
   bandForQuarter,
@@ -2005,6 +2006,7 @@ async function formatMetnoForecast(
   for (const day of served) {
     const dt = DateTime.fromISO(day.date, { zone: aggregate.timezone });
     output += `## ${dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' })}\n`;
+    output += partOfDayLine(day, aggregate.timezone, prefs);
 
     // A day the model did not publish a half of drops only that half; the
     // survivor still renders, matching the Open-Meteo formatter's behaviour.
@@ -2048,6 +2050,19 @@ async function formatMetnoForecast(
   output += `*Licence: CC BY 4.0 (${METNO_LICENCE_URL}). This server calculated the daily values from MET Norway's forecast and converted the units where needed.*\n`;
 
   return { content: [{ type: 'text', text: output }] };
+}
+
+/**
+ * The line for a MET Norway day that does not have all its hours, or `''`. The series starts at the running hour, so
+ * the values of today are those of the hours left. A day of 23 hours has them all and is not `complete`.
+ */
+function partOfDayLine(day: MetnoDailyForecast, timezone: string, prefs: UnitPreferences): string {
+  if (day.complete) return '';
+  const start = DateTime.fromISO(day.startsAt, { zone: timezone });
+  if (start.isValid && start.toMillis() > dayStart(day.date, timezone)) {
+    return `*Only for the hours from ${formatLuxonTime(start, prefs)} on, not for the whole day.*\n`;
+  }
+  return day.hoursCovered >= dayHours(day.date, timezone) ? '' : '*Some hours of this day are missing from these values.*\n';
 }
 
 /** Everything one Open-Meteo forecast call and its MET Norway fallback need. */

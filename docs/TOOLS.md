@@ -127,7 +127,9 @@ plainly:
   authority.
 - **MET Norway's horizon is shorter.** It publishes about nine days against
   Open-Meteo's sixteen, so a `days: 14` request answered by the fallback renders
-  nine days **and a line saying it served nine of the fourteen requested**. It
+  nine days **and a line saying it served nine of the fourteen requested**. The
+  forecast starts at the running hour, so the values of today are for the hours
+  left, and a line under that day says from which hour on. MET Norway
   publishes no hourly product through this path either: a `granularity: "hourly"`
   request renders the daily view with a sentence saying so, rather than a
   fabricated hourly series.
