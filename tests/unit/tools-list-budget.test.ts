@@ -293,6 +293,9 @@ type FingerprintEntry = {
  * defaults, 50 / 25 / 25, and a declared single default made a default-filling
  * client search 50 km in Great Britain and Canada).
  *
+ * Since moved, deliberately, by a decision of the owner (2026-12-30): get_agricultural_weather
+ * loses wind_speed_unit, pressure_unit, distance_unit and time_format, which had no effect.
+ *
  * The four projected fields are exactly what `deriveFingerprint` below
  * derives. Nothing else is locked: descriptions are Contract 2's job, and
  * `type`/`minimum`/`maximum` are deliberately outside the fingerprint — say
@@ -314,17 +317,13 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     defaults: {},
   },
   get_agricultural_weather: {
-    params: ['base_temperature', 'city_name', 'crop', 'distance_unit', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'start_date', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
+    params: ['base_temperature', 'city_name', 'crop', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'start_date', 'temperature_unit', 'units'],
     required: [],
     enums: {
       crop: ['corn', 'cotton', 'soybean', 'wheat'],
-      distance_unit: ['km', 'mi'],
       precipitation_unit: ['inch', 'mm'],
-      pressure_unit: ['hPa', 'inHg'],
       temperature_unit: ['C', 'F'],
-      time_format: ['12h', '24h'],
       units: ['imperial', 'metric'],
-      wind_speed_unit: ['kmh', 'kn', 'mph', 'ms'],
     },
     defaults: {},
   },

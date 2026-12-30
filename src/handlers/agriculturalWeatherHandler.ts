@@ -62,7 +62,9 @@ export async function handleGetAgriculturalWeather(
   geocodingService: GeocodingService,
   now: Date = new Date()
 ): Promise<{ content: Array<{ type: 'text'; text: string }> }> {
-  const prefs = resolveUnitPreferences(args as UnitArgs | null | undefined);
+  // Only the units that this answer prints. Another one, which the schema had until 2026-12-30, is not read.
+  const { units, temperature_unit, precipitation_unit } = (args ?? {}) as UnitArgs;
+  const prefs = resolveUnitPreferences({ units, temperature_unit, precipitation_unit });
   const { crop, baseTemperatureC, startDate } = validateAgriculturalWeatherParams(args, prefs, now);
 
   const resolved = await resolveLocationAsync((args ?? {}) as LocationInput, locationStore, geocodingService);

@@ -1049,7 +1049,9 @@ export const TOOL_DEFINITIONS = {
       type: 'object' as const,
       properties: {
         ...LOCATION_SCHEMA_PROPERTIES,
-        ...UNIT_SCHEMA_PROPERTIES,
+        units: UNIT_SCHEMA_PROPERTIES.units,
+        temperature_unit: UNIT_SCHEMA_PROPERTIES.temperature_unit,
+        precipitation_unit: UNIT_SCHEMA_PROPERTIES.precipitation_unit,
         crop: {
           type: 'string' as const,
           description: 'Crop for the GDD base and cap (project heuristic).',

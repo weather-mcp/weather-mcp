@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `get_agricultural_weather` now asks for `temperature_unit` beside `base_temperature`: `10` alone is 10 °F with the default units.
   - `get_marine_conditions` says that NOAA's answers (the Great Lakes and some US bays) have no daily forecast, `get_weather_imagery` that satellite is never animated, and `search_location` names all of its sources.
   - The numbers of days and rows are declared as whole numbers, because a fraction was always refused.
+- `get_agricultural_weather` no longer lists `wind_speed_unit`, `pressure_unit`, `distance_unit` and `time_format`. They had no effect there. A call that still sends one gets the same answer as without it, also when the value is not a valid one.
 - `save_location` says that the coordinates were not used when a `location_query` is given too.
 - The normal precipitation says that it is for one day.
 - `get_agricultural_weather` names the year in the season lines when the season crosses a year.

@@ -3515,7 +3515,7 @@ In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `agricul
 - `crop` (optional): `corn` | `soybean` | `wheat` | `cotton` — sets the GDD base and cap (table below)
 - `base_temperature` (optional): A custom GDD base, in the call's temperature unit. Send `temperature_unit` with it: without a unit, `10` is read in the server's own setting, 10 °F by default. It replaces the crop's base and drops any cap
 - `start_date` (optional): The planting date, `YYYY-MM-DD`, for a season-to-date GDD total
-- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the GDD unit (°F-days or °C-days), the base and the soil temperatures. The precipitation unit sets ET0 and precipitation (in, 2 decimals; mm, 1 decimal), and under `inch` the soil temperature depths also show inches. The other unit parameters are accepted and change nothing here
+- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the GDD unit (°F-days or °C-days), the base and the soil temperatures. The precipitation unit sets ET0 and precipitation (in, 2 decimals; mm, 1 decimal), and under `inch` the soil temperature depths also show inches. The other unit parameters are not in the tool's list; one that is sent is ignored
 
 There is no `days`, `detail` or `source` parameter: the horizon is always 7 days and the model is always ICON. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
 
@@ -4894,7 +4894,7 @@ Every tool that takes a location accepts `location_name`: the 15 weather `get_*`
 
 Weather output defaults to **imperial** units and can be switched to **metric** either server-wide (environment variables) or per request (tool parameters). Precedence, highest first: a per-call `*_unit` override → a per-call `units` preset → a per-unit env override → the `WEATHER_UNITS` env default → imperial.
 
-**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`, `get_agricultural_weather`; `get_climate_trend` takes `units`, `temperature_unit` and `precipitation_unit` only):
+**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`; `get_agricultural_weather` and `get_climate_trend` take `units`, `temperature_unit` and `precipitation_unit` only):
 
 | Parameter | Values | Applies to |
 |-----------|--------|------------|

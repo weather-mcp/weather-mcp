@@ -263,6 +263,19 @@ describe('get_agricultural_weather — dispatch under ENABLED_TOOLS=all', () => 
     expect(h.agri.forecast).toHaveBeenCalledWith(41.6, -93.6);
   });
 
+  it('a caller that still sends one of the four removed unit options gets the same answer', async () => {
+    const h = await setup('all');
+    const { text: plain } = await call(h, 'get_agricultural_weather', { ...IOWA, units: 'metric' });
+    const sent = { wind_speed_unit: 'kn', pressure_unit: 'hPa', distance_unit: 'km', time_format: '24h' };
+    for (const options of [sent, { wind_speed_unit: 'knots?', pressure_unit: 1, distance_unit: {}, time_format: 'x' }]) {
+      const { result, text } = await call(h, 'get_agricultural_weather', { ...IOWA, units: 'metric', ...options });
+      expect(result.isError).toBeUndefined();
+      expect(text).toBe(plain);
+    }
+    const { text: refused } = await call(h, 'get_agricultural_weather', { ...IOWA, precipitation_unit: 'x' });
+    expect(refused).toContain('Invalid precipitation_unit');
+  });
+
   it('the forecast rejecting gives isError: true and no archive call', async () => {
     const h = await setup('all', { forecastFails: true });
     const { result, text } = await call(h, 'get_agricultural_weather', { ...IOWA, crop: 'corn', start_date: '2026-12-01' });
