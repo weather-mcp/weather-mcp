@@ -46,21 +46,20 @@ import { UnitPreferences } from '../config/units.js';
 import {
   buildProbeGrid,
   pickChannelCell,
-  findTodayIndex,
-  pastWindowValues,
-  recentWindowValues,
   classifyDischargeTrend,
   formatDischargeTrend,
   classifyAgainstRecentMean,
   describeMinorDrainage,
   formatMeanLabel,
+  printedForecastRows,
+  type CellDays,
+  PROBE_GRID_CENTER_INDEX,
   formatPeakAheadNote,
   formatSnapNote,
   formatSurgingNeighborNote,
   formatDischarge,
   formatMeasuredDischarge,
-  formatDischargeValue,
-  PROBE_GRID_CENTER_INDEX
+  formatDischargeValue
 } from '../utils/riverDischarge.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import type { EAStationThresholds } from '../services/environmentAgency.js';
@@ -109,7 +108,6 @@ import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
 import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, StageFlowSeries, FloodCategories } from '../types/noaa.js';
-import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
 import type { DetailLevel } from '../utils/validation.js';
 import { toolText } from '../utils/toolMention.js';
 
@@ -1900,26 +1898,6 @@ const OPENMETEO_MODEL_CAVEAT =
   'recent history and the forecast ensemble.';
 
 /**
- * Locate the most recent real reading at or before today, so a null value for
- * today falls back to the latest actual observation rather than reading as zero.
- */
-function findLatestRealValue(
-  series: Array<number | null> | undefined,
-  todayIndex: number
-): { value: number; index: number } | undefined {
-  if (!series) {
-    return undefined;
-  }
-  for (let i = Math.min(todayIndex, series.length - 1); i >= 0; i--) {
-    const value = series[i];
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return { value, index: i };
-    }
-  }
-  return undefined;
-}
-
-/**
  * The global path: GloFAS modeled discharge, snapped to the river channel and
  * presented against its own recent history (design D3/D4/D6).
  */
@@ -1963,7 +1941,8 @@ async function formatOpenMeteoRiverConditions(
     output += `${ECCC_NOT_ASKED_MODEL_NOTE}\n\n`;
   }
 
-  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX, new Date(), { latitude, longitude });
+  const isFull = detail === 'full';
+  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX, new Date(), { latitude, longitude }, isFull);
 
   if (!pick) {
     // Ocean, desert, or anywhere else GloFAS models no channel. The API returns
@@ -1976,10 +1955,8 @@ async function formatOpenMeteoRiverConditions(
     return output + formatOpenMeteoFooter();
   }
 
-  const cell = cells[pick.index];
-  const daily = cell.daily;
-  const series = daily?.river_discharge;
-  const todayIndex = findTodayIndex(daily?.time, cell.utc_offset_seconds);
+  // From here on only `days` speaks: the choice above and the text below share one split and one clock.
+  const { days } = pick;
 
   const snapNote = formatSnapNote(pick.snapDistanceKm, pick.snapBearing);
   if (snapNote) {
@@ -1989,69 +1966,44 @@ async function formatOpenMeteoRiverConditions(
   // A bed that was dry in the past window and has water from today on is never called minor drainage.
   const minorDrainage = describeMinorDrainage(pick.meanDischarge);
   if (pick.peakAhead) {
-    output += `${formatPeakAheadNote(pick.peakAhead, pick.meanDischarge, prefs)}\n\n`;
+    output += `${formatPeakAheadNote(pick.peakAhead, days.history, prefs)}\n\n`;
   } else if (minorDrainage) {
     output += `⚠️ **${minorDrainage}**\n\n`;
   }
   if (pick.surgingNeighbor) {
-    output += `${formatSurgingNeighborNote(pick.surgingNeighbor, prefs)}\n\n`;
+    output += `${formatSurgingNeighborNote(pick.surgingNeighbor, pick.peakAhead === undefined, prefs)}\n\n`;
   }
 
   output += `## Current Discharge\n\n`;
 
-  const latest = findLatestRealValue(series, todayIndex);
-  if (!latest) {
+  if (!days.current) {
     output += `*No current discharge value available for this cell.*\n\n`;
   } else {
-    const trend = classifyDischargeTrend(recentWindowValues(series, todayIndex, 7));
+    const trend = classifyDischargeTrend(days.recent);
     // The trend looks back only, so "steady" beside a surge ahead would describe the wrong days.
     const isMisleading = pick.peakAhead !== undefined && trend?.direction === 'steady';
     const trendClause = trend && !isMisleading ? `  ${formatDischargeTrend(trend)}` : '';
-    output += `**Discharge:** ${formatDischarge(latest.value, prefs)}${trendClause}\n`;
+    output += `**Discharge:** ${formatDischarge(days.current.value, prefs)}${trendClause}\n`;
 
     // A null value for today falls back to the latest real day — say which.
-    const latestDate = daily?.time?.[latest.index];
-    if (latest.index !== todayIndex && latestDate) {
-      output += `**As of:** ${latestDate} (most recent modeled day)\n`;
+    if (days.current.date !== days.today) {
+      output += `**As of:** ${days.current.date} (most recent modeled day)\n`;
     }
 
-    // With no day before today there is no history, and the forecast is not one.
-    const pastValues = todayIndex > 0 ? pastWindowValues(series, todayIndex) : [];
-    const mean31 = meanOfSeries(pastValues);
-    const context = classifyAgainstRecentMean(latest.value, mean31);
+    const mean31 = days.history.mean;
+    const context = classifyAgainstRecentMean(days.current.value, mean31);
     if (context && mean31 !== undefined) {
       // Em-dash rather than parentheses: the discharge value already carries its
       // own imperial parenthetical, and nesting them reads badly.
       output += `**vs. recent history:** ${context.label} `;
-      output += `— ${formatMeanLabel(pastValues.filter(isRealNumber).length)} ${formatDischarge(mean31, prefs)}\n`;
+      output += `— ${formatMeanLabel(days.history.days)} ${formatDischarge(mean31, prefs)}\n`;
     }
     output += `\n`;
   }
 
-  output += formatEnsembleForecast(cell, todayIndex, detail, prefs);
+  output += formatEnsembleForecast(days, isFull, prefs);
 
   return output + formatOpenMeteoFooter();
-}
-
-/** Mean of the real values in a series, or undefined when there are none. */
-function meanOfSeries(values: Array<number | null>): number | undefined {
-  let sum = 0;
-  let count = 0;
-  for (const value of values) {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      sum += value;
-      count++;
-    }
-  }
-  return count === 0 ? undefined : sum / count;
-}
-
-/** Forecast rows rendered below detail="full". */
-const FORECAST_SUMMARY_DAYS = 7;
-
-/** True for a real, present numeric reading in a nullable model series. */
-function isRealNumber(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /** Discharge in whichever unit the resolved preferences call for. */
@@ -2093,60 +2045,16 @@ function formatDayLabel(iso: string): string {
  * repeating a dual-unit parenthetical on every median, band, and envelope value
  * would be unreadable. The headline Current Discharge line keeps both.
  */
-function formatEnsembleForecast(
-  cell: OpenMeteoFloodResponse,
-  todayIndex: number,
-  detail: DetailLevel,
-  prefs: UnitPreferences
-): string {
-  const daily = cell.daily;
-  const time = daily?.time;
-  const median = daily?.river_discharge_median ?? daily?.river_discharge;
-  if (!time || !median) {
+function formatEnsembleForecast(days: CellDays, isFull: boolean, prefs: UnitPreferences): string {
+  if (!days.forecast) {
     return '';
   }
-
-  const p25 = daily?.river_discharge_p25;
-  const p75 = daily?.river_discharge_p75;
-  const low = daily?.river_discharge_min;
-  const high = daily?.river_discharge_max;
-
   // `forecast_days=N` returns N days starting with the location's local today
   // (live-verified: forecast_days=1 returns today and nothing else), so day 1
   // of the ensemble is today. Today therefore appears both here and under
   // Current Discharge — and legitimately differs, since the current level is
   // the deterministic run while this row is the ensemble median.
-  const start = todayIndex;
-
-  // Trim trailing days the model returned as null rather than rendering them as
-  // 0 m³/s (same null-horizon handling as the marine and air-quality paths).
-  let end = Math.min(time.length, median.length);
-  while (end > start && !isRealNumber(median[end - 1])) {
-    end--;
-  }
-  const trimmedDays = Math.min(time.length, median.length) - end;
-
-  const rows: string[] = [];
-  for (let i = start; i < end; i++) {
-    const value = median[i];
-    if (!isRealNumber(value)) {
-      continue; // interior gap — skip the day rather than invent a zero
-    }
-
-    let row = `- **${formatDayLabel(time[i])}:** ${forecastValue(value, prefs)}`;
-
-    if (isRealNumber(p25?.[i]) && isRealNumber(p75?.[i])) {
-      row += ` · p25–p75 ${forecastValue(p25[i] as number, prefs)}–${forecastValue(p75[i] as number, prefs)}`;
-    }
-
-    // The full min/max envelope is detail="full" only — it is much wider than
-    // the interquartile band and would swamp the summary view.
-    if (detail === 'full' && isRealNumber(low?.[i]) && isRealNumber(high?.[i])) {
-      row += ` · range ${forecastValue(low[i] as number, prefs)}–${forecastValue(high[i] as number, prefs)}`;
-    }
-
-    rows.push(row);
-  }
+  const { rows, trimmedDays } = days.forecast;
 
   if (rows.length === 0) {
     // Reachable when the whole horizon is null, or when local "today" has
@@ -2159,14 +2067,25 @@ function formatEnsembleForecast(
     return empty;
   }
 
-  const cap = detail === 'full' ? rows.length : FORECAST_SUMMARY_DAYS;
-  const shown = rows.slice(0, cap);
+  const shown = printedForecastRows(rows, isFull);
+  const lines = shown.map(({ date, median, p25, p75, min, max }) => {
+    let line = `- **${formatDayLabel(date)}:** ${forecastValue(median, prefs)}`;
+    if (p25 !== undefined && p75 !== undefined) {
+      line += ` · p25–p75 ${forecastValue(p25, prefs)}–${forecastValue(p75, prefs)}`;
+    }
+    // The full min/max envelope is detail="full" only — it is much wider than
+    // the interquartile band and would swamp the summary view.
+    if (isFull && min !== undefined && max !== undefined) {
+      line += ` · range ${forecastValue(min, prefs)}–${forecastValue(max, prefs)}`;
+    }
+    return line;
+  });
 
   let output = `## Ensemble Forecast\n\n`;
   output += `Daily median with the p25–p75 ensemble band, in ${dischargeUnitLabel(prefs)}, starting today. `;
   output += `Members stay tightly clustered for the first few days and diverge from about `;
   output += `day 4, so a near-zero band early on reflects that clustering, not certainty.\n\n`;
-  output += `${shown.join('\n')}\n`;
+  output += `${lines.join('\n')}\n`;
 
   if (rows.length > shown.length) {
     const remaining = rows.length - shown.length;

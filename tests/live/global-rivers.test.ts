@@ -54,7 +54,7 @@ const REQUEST_LON = 6.9603;
 /**
  * "YYYY-MM-DD" for a day `offsetDays` from the actual current UTC calendar
  * date. Built from `new Date()` at call time (not a fixed clock) because
- * `findTodayIndex` resolves "today" against the real clock — the fixture has
+ * `splitCellDays` resolves "today" against the real clock — the fixture has
  * to track it.
  */
 function isoDateForOffset(offsetDays: number): string {

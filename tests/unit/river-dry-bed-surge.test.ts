@@ -26,6 +26,10 @@ interface Bed {
   /** From today on, 7 days. */
   ahead: Values;
   p75?: Values;
+  median?: Values;
+  p25?: Values;
+  /** Fields to take out of the answer. */
+  without?: Array<'river_discharge' | 'river_discharge_median' | 'river_discharge_p75'>;
 }
 
 const flat = (value: number): Bed => ({ past: value, ahead: Array(7).fill(value) });
@@ -38,7 +42,7 @@ function cells(beds: Record<number, Bed>, rest: Bed): OpenMeteoFloodResponse[] {
   return buildProbeGrid(WADI.latitude, WADI.longitude).map((point, i) => {
     const bed = beds[i] ?? rest;
     const past: Values = typeof bed.past === 'number' ? Array(31).fill(bed.past) : bed.past;
-    return {
+    const cell: OpenMeteoFloodResponse = {
       ...point,
       generationtime_ms: 0.1,
       utc_offset_seconds: 0,
@@ -47,18 +51,20 @@ function cells(beds: Record<number, Bed>, rest: Bed): OpenMeteoFloodResponse[] {
       daily: {
         time,
         river_discharge: [...past, ...bed.ahead],
-        river_discharge_median: pad(bed.ahead),
-        river_discharge_p25: pad(bed.ahead),
+        river_discharge_median: pad(bed.median ?? bed.ahead),
+        river_discharge_p25: pad(bed.p25 ?? bed.ahead),
         river_discharge_p75: pad(bed.p75 ?? bed.ahead),
       },
     };
+    for (const field of bed.without ?? []) delete cell.daily?.[field];
+    return cell;
   });
 }
 
-async function render(grid: OpenMeteoFloodResponse[], point = WADI): Promise<string> {
+async function render(grid: OpenMeteoFloodResponse[], point = WADI, more: Record<string, unknown> = {}): Promise<string> {
   const openMeteo = { getRiverDischarge: vi.fn().mockResolvedValue(grid) };
   return textOf(await handleGetRiverConditions(
-    { ...point, source: 'openmeteo', units: 'metric' },
+    { ...point, source: 'openmeteo', units: 'metric', ...more },
     {} as unknown as NOAAService,
     {} as unknown as LocationStore,
     {} as unknown as GeocodingService,
@@ -77,7 +83,7 @@ describe('no river near by in the past 31 days', () => {
   it('a flood today at the point is not minor drainage', async () => {
     const text = await render(cells({ [CENTER]: { past: 0.05, ahead: FLOOD } }, flat(0.01)));
     expect(text).toContain(
-      '⚠️ **The model has less than 0.10 m³/s here on average over the past 31 days, but its values from today on reach ' +
+      '⚠️ **The model\'s 31-day mean here is 0.05 m³/s, but its values from today on reach ' +
       '450 m³/s on 2026-12-31.** Modeled values, the p75 of the ensemble included; not a flood level and not a warning.'
     );
     expect(text).toContain('**Discharge:** 300 m³/s');
@@ -189,7 +195,196 @@ describe('the words around the choice', () => {
       daily.time = daily.time?.slice(31);
       daily.river_discharge = daily.river_discharge?.slice(31);
       daily.river_discharge_median = daily.river_discharge;
+      delete daily.river_discharge_p25;
+      delete daily.river_discharge_p75;
     }
     expect(await render(grid)).not.toContain('vs. recent history');
+  });
+});
+
+const NONE: Bed = { past: Array(31).fill(null), ahead: Array(7).fill(null) };
+const NO_PAST: Values = Array(31).fill(null);
+const quiet = (value: number, second: number): Values => [value, second, value, value, value, value, value];
+const ANOTHER = 'Another channel nearby';
+
+describe('the peak comes from every series that is there', () => {
+  const DRY = Array(7).fill(0.02) as Values;
+  const SOLO: Array<[string, Bed]> = [
+    ['the daily run', { past: 0.02, ahead: quiet(0.02, 450), median: DRY, p75: DRY }],
+    ['the median', { past: 0.02, ahead: DRY, median: quiet(0.02, 450), p75: DRY }],
+    ['the p75', { past: 0.02, ahead: DRY, median: DRY, p75: quiet(0.02, 450) }],
+    ['the median with no daily run', { past: NO_PAST, ahead: DRY, median: quiet(0.02, 450), p75: DRY, without: ['river_discharge'] }],
+    ['the daily run with no ensemble', { past: 0.02, ahead: quiet(0.02, 450), without: ['river_discharge_median', 'river_discharge_p75'] }],
+  ];
+  it.each(SOLO)('%s alone', async (_name, bed) => {
+    const text = await render(cells({ [CENTER]: bed }, NONE));
+    expect(text).toContain('but its values from today on reach 450 m³/s on 2026-12-31.**');
+    expect(text).not.toContain(MINOR_DRAINAGE_LABEL);
+  });
+
+  it('names the first of two equal days', async () => {
+    const twice: Values = [0.02, 450, 0.02, 450, 0.02, 0.02, 0.02];
+    expect(await render(cells({ [CENTER]: { past: 0.02, ahead: twice } }, NONE))).toContain('450 m³/s on 2026-12-31');
+  });
+});
+
+describe('little or no history', () => {
+  it('a series that starts today is chosen by its days ahead, and not called a mean', async () => {
+    const grid = cells({ [CENTER]: { past: 0, ahead: quiet(250, 250) }, [EAST]: { past: 0, ahead: quiet(0, 450) } }, flat(0));
+    for (const { daily } of grid) {
+      if (!daily) continue;
+      daily.time = daily.time.slice(31);
+      for (const field of ['river_discharge', 'river_discharge_median', 'river_discharge_p25', 'river_discharge_p75'] as const) {
+        daily[field] = daily[field]?.slice(31);
+      }
+    }
+    const text = await render(grid);
+    expect(text).toContain('km E of requested point');
+    expect(text).toContain('The model has no values here for the past 31 days, but its values from today on reach 450 m³/s');
+    expect(text).not.toMatch(/mean|average/);
+  });
+
+  it('small water with no history is shown, and no water is not', async () => {
+    const small = await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0.01, 0.09) } }, NONE));
+    expect(small).toContain('no values here for the past 31 days, but its values from today on reach 0.09 m³/s on 2026-12-31');
+    expect(small).not.toContain(MINOR_DRAINAGE_LABEL);
+    expect(await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0, 0) } }, NONE))).toContain('No river data');
+    expect(await render(cells({}, NONE))).toContain('No river data');
+  });
+
+  it('a neighbor with no history has no "sharp rise"', async () => {
+    const text = await render(cells({ [CENTER]: flat(50), [EAST]: { past: NO_PAST, ahead: quiet(10, 10) } }, NONE));
+    expect(text).not.toContain(ANOTHER);
+    // A history of 0 is a history.
+    expect(await render(cells({ [CENTER]: flat(50), [EAST]: { past: 0, ahead: quiet(10, 10) } }, NONE))).toContain(ANOTHER);
+  });
+
+  it('says how many days the mean has, for a mean of 0 too', async () => {
+    const one: Values = [0, ...(Array(30).fill(null) as Values)];
+    expect(await render(cells({ [CENTER]: { past: one, ahead: quiet(0, 450) } }, NONE)))
+      .toContain("The model's mean of 1 of the last 31 days here is 0.00 m³/s, but");
+  });
+
+  it('never prints two numbers for the mean that contradict each other', async () => {
+    const past: Values = [...(Array(30).fill(0.1) as Values), 0.09];
+    const text = await render(cells({ [CENTER]: { past, ahead: quiet(0.1, 450) } }, NONE));
+    expect(text).toContain("The model's 31-day mean here is 0.10 m³/s, but");
+    expect(text).toContain('— 31-day mean 0.10 m³/s');
+    expect(text).not.toContain('less than');
+  });
+});
+
+describe('the limits hold for values that arithmetic moves a little', () => {
+  // The sum of twelve 0.1 divided by twelve is 0.09999999999999999.
+  const past = (value: number, days: number): Values => [...(Array(31 - days).fill(null) as Values), ...(Array(days).fill(value) as Values)];
+
+  it('a mean of 0.10 keeps the choice at every number of days, 0.09 does not', async () => {
+    for (let days = 1; days <= 31; days++) {
+      const grid = (mean: number): OpenMeteoFloodResponse[] =>
+        cells({ [CENTER]: { past: past(mean, days), ahead: quiet(mean, mean) }, [EAST]: { past: 0, ahead: quiet(0, 450) } }, NONE);
+      expect(pickChannelCell(grid(0.1), CENTER, NOW)?.index).toBe(CENTER);
+      expect(await render(grid(0.1))).not.toContain(MINOR_DRAINAGE_LABEL);
+      expect(pickChannelCell(grid(0.09), CENTER, NOW)?.index).toBe(EAST);
+    }
+  });
+
+  it.each([
+    [0.1, 1, true], [0.1, 0.99, false],
+    [0.2, 2, true], [0.2, 1.99, false],
+    [0.55, 5.5, true], [0.55, 5.49, false],
+    [0, 1, true], [0, 0.99, false],
+  ])('a neighbor from %s to %s m³/s is named: %s', async (from, to, isNamed) => {
+    const text = await render(cells({ [CENTER]: flat(50), [EAST]: { past: from, ahead: quiet(from, to) } }, NONE));
+    expect(text.includes(ANOTHER)).toBe(isNamed);
+  });
+
+  it('a mean with one day over a tenth of the peak is not within the tolerance', async () => {
+    const more: Values = [...(Array(30).fill(0.2) as Values), 0.21];
+    const text = await render(cells({ [CENTER]: flat(50), [EAST]: { past: more, ahead: quiet(0.2, 2) } }, NONE));
+    expect(text).not.toContain(ANOTHER);
+  });
+});
+
+describe('only a rise that this answer prints replaces the line on a neighbor', () => {
+  const dry: Bed = { past: 0, ahead: quiet(0, 450) };
+  const steady: Values = Array(7).fill(50) as Values;
+
+  it('not a daily run of tomorrow, which no row prints', async () => {
+    const hidden: Bed = { past: 50, ahead: quiet(50, 900), median: steady, p25: steady, p75: steady };
+    const text = await render(cells({ [CENTER]: hidden, [EAST]: dry }, NONE));
+    expect(text).not.toContain('900');
+    expect(text).toContain(ANOTHER);
+  });
+
+  it('not a day after the last row, but the same day at detail "full"', async () => {
+    const grid = cells({ [CENTER]: flat(50), [EAST]: dry }, NONE);
+    for (const [i, { daily }] of grid.entries()) {
+      daily?.time.push('2027-01-06');
+      for (const field of ['river_discharge', 'river_discharge_median', 'river_discharge_p25', 'river_discharge_p75'] as const) {
+        daily?.[field]?.push(i === CENTER ? 900 : null);
+      }
+    }
+    expect(await render(grid)).toContain(ANOTHER);
+    const full = await render(grid, WADI, { detail: 'full' });
+    expect(full).toContain('**Jan 6:** 900');
+    expect(full).not.toContain(ANOTHER);
+  });
+
+  it('not a p75 whose p25 is missing, which no row prints', async () => {
+    const grid = cells({ [CENTER]: { past: 50, ahead: steady, p75: quiet(50, 900) }, [EAST]: dry }, NONE);
+    expect(await render(grid)).not.toContain(ANOTHER);
+    delete grid[CENTER].daily?.river_discharge_p25;
+    expect(await render(grid)).toContain(ANOTHER);
+    // A median that is printed counts, with its band or without.
+    const median = cells({ [CENTER]: { past: 50, ahead: quiet(50, 900) }, [EAST]: dry }, NONE);
+    delete median[CENTER].daily?.river_discharge_p25;
+    expect(await render(median)).not.toContain(ANOTHER);
+  });
+
+  it.each([[899, false], [900, true], [901, true]])('beside a printed 900 a neighbor of %s is named: %s', async (peak, isNamed) => {
+    const text = await render(cells({ [CENTER]: { past: 50, ahead: quiet(50, 900) }, [EAST]: { past: 0, ahead: quiet(0, peak) } }, NONE));
+    expect(text.includes(ANOTHER)).toBe(isNamed);
+  });
+
+  it('an equal dry bed is named with words that fit a choice by the days ahead', async () => {
+    const text = await render(cells({ [CENTER]: dry, [EAST]: dry }, NONE));
+    expect(text).toContain('The figures below are for another channel.');
+    expect(text).not.toContain('highest mean');
+  });
+});
+
+describe('days, dates and places', () => {
+  it('after midnight yesterday is over: no value ahead, and the history has 31 days', async () => {
+    const grid = cells({ [CENTER]: { past: 0, ahead: [450, 0] } }, NONE);
+    for (const { daily } of grid) daily?.time.splice(33);
+    vi.setSystemTime(new Date('2026-12-31T00:05:00Z'));
+    const text = await render(grid);
+    expect(text).toContain('**Discharge:** 0.00 m³/s');
+    expect(text).toContain('31-day mean 14.5 m³/s');
+    expect(text).not.toContain('from today on');
+
+    vi.setSystemTime(new Date('2027-01-01T00:05:00Z'));
+    const ended = await render(grid);
+    expect(ended).toContain('**As of:** 2026-12-31 (most recent modeled day)');
+    expect(ended).toContain('No modeled forecast days were returned');
+    expect(ended).not.toContain('from today on');
+  });
+
+  it('a peak on a day that is no calendar date is named without a day, on one line', async () => {
+    for (const label of ['unreadable day\nextra row', '2026-02-30', '']) {
+      const grid = cells({ [CENTER]: flat(50), [EAST]: { past: 0, ahead: [0, 450, 20, 0, 0, 0, 0] } }, NONE);
+      if (grid[EAST].daily) grid[EAST].daily.time[32] = label;
+      const lines = (await render(grid)).split('\n');
+      expect(lines.filter(line => line.includes('extra row'))).toEqual([]);
+      expect(lines.filter(line => line.includes(ANOTHER))).toEqual([expect.stringContaining('reach 450 m³/s. The figures')]);
+    }
+  });
+
+  it('a cell less than 1 km away is not the requested point', async () => {
+    const grid = cells({ [CENTER]: flat(50), [EAST]: { past: 0, ahead: FLOOD } }, NONE);
+    grid[EAST].longitude = WADI.longitude + 0.002;
+    const text = await render(grid);
+    expect(text).toContain('in the model:** less than 1 km E of requested point, ');
+    expect(text).not.toContain('at the requested point itself');
   });
 });

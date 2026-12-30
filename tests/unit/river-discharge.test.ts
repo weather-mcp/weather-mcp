@@ -5,9 +5,7 @@ import {
   MINOR_DRAINAGE_THRESHOLD_CMS,
   MINOR_DRAINAGE_LABEL,
   buildProbeGrid,
-  findTodayIndex,
-  pastWindowValues,
-  recentWindowValues,
+  splitCellDays,
   pickChannelCell,
   describeMinorDrainage,
   classifyDischargeTrend,
@@ -118,64 +116,64 @@ describe('buildProbeGrid', () => {
   });
 });
 
-describe('findTodayIndex', () => {
-  it('finds today well past index 0 in a past+forecast series', () => {
-    const time = buildTimeArray(31, 7);
-    expect(findTodayIndex(time, 0, NOW)).toBe(31);
-    expect(time[31]).toBe('2026-08-12');
+describe('splitCellDays', () => {
+  /** A cell whose value on each day is its position in the series, from 1. */
+  function numbered(past: number, forecast: number, over: Partial<OpenMeteoFloodResponse> = {}): OpenMeteoFloodResponse {
+    const cell = { ...buildCell(0, 0, 0, { past, forecast }), ...over };
+    cell.daily = { time: buildTimeArray(past, forecast), river_discharge: Array.from({ length: past + forecast }, (_, i) => i + 1) };
+    return cell;
+  }
+  const rowDates = (cell: OpenMeteoFloodResponse, now = NOW): string[] =>
+    (splitCellDays(cell, now)?.forecast?.rows ?? []).map(row => row.date);
+
+  it('puts the 31 days before today in the history and today in the days ahead', () => {
+    const days = splitCellDays(numbered(31, 7), NOW);
+    expect(days?.today).toBe('2026-08-12');
+    expect(days?.history).toEqual({ mean: 16, days: 31 });
+    expect(days?.current).toEqual({ value: 32, date: '2026-08-12' });
+    expect(days?.recent).toEqual([26, 27, 28, 29, 30, 31, 32]);
+    expect(days?.peak).toEqual({ value: 38, date: '2026-08-18' });
+    expect(rowDates(numbered(31, 7))).toHaveLength(7);
   });
 
-  it('honors a negative UTC offset that has not yet rolled the local date', () => {
-    // 18:00Z minus 6h is still 2026-08-12 locally.
-    const time = buildTimeArray(31, 7);
-    expect(findTodayIndex(time, -21600, NOW)).toBe(31);
+  it('takes the date of the place by its zone, and by the offset when the zone cannot be read', () => {
+    // 18:00Z is 04:00 on the 13th in Sydney.
+    for (const over of [{ timezone: 'Australia/Sydney' }, { timezone: 'Not/AZone', utc_offset_seconds: 36000 }]) {
+      const days = splitCellDays(numbered(31, 7, over), NOW);
+      expect(days?.today).toBe('2026-08-13');
+      // Still 31 days, without the oldest of the 32.
+      expect(days?.history).toEqual({ mean: 17, days: 31 });
+    }
   });
 
-  it('honors a positive UTC offset that has already rolled the local date', () => {
-    // 18:00Z plus 10h is 2026-08-13 locally — one day further into the array.
-    const time = buildTimeArray(31, 7);
-    expect(findTodayIndex(time, 36000, NOW)).toBe(32);
+  it('has no history when the series starts today', () => {
+    const days = splitCellDays(numbered(0, 3), NOW);
+    expect(days?.history).toEqual({ mean: undefined, days: 0 });
+    expect(days?.recent).toEqual([1]);
+    expect(days?.peak?.value).toBe(3);
   });
 
-  it('falls back to the latest day at or before today when today is absent', () => {
-    const time = ['2026-08-08', '2026-08-09', '2026-08-10'];
-    expect(findTodayIndex(time, 0, NOW)).toBe(2);
+  it('has no day ahead when the series has ended, and names the day of the newest value', () => {
+    const days = splitCellDays(numbered(31, 0), NOW);
+    expect(days?.peak).toBeUndefined();
+    expect(days?.forecast).toEqual({ rows: [], trimmedDays: 0 });
+    expect(days?.current).toEqual({ value: 31, date: '2026-08-11' });
   });
 
-  it('returns 0 when the whole series lies in the future', () => {
-    const time = ['2026-08-20', '2026-08-21'];
-    expect(findTodayIndex(time, 0, NOW)).toBe(0);
+  it('dates nothing by a label that is no calendar date', () => {
+    const cell = numbered(31, 7);
+    cell.daily!.time[30] = '2026-02-30';
+    cell.daily!.time[37] = '2026-08-18\nextra';
+    const days = splitCellDays(cell, NOW);
+    expect(days?.history.days).toBe(30);
+    // Its value stays the peak, because the day before it is ahead.
+    expect(days?.peak).toEqual({ value: 38 });
+    expect(rowDates(cell)).toHaveLength(6);
   });
 
-  it('returns 0 for an empty or missing array', () => {
-    expect(findTodayIndex([], 0, NOW)).toBe(0);
-    expect(findTodayIndex(undefined, 0, NOW)).toBe(0);
-  });
-});
-
-describe('window slicing', () => {
-  it('pastWindowValues takes everything before today', () => {
-    const series = [1, 2, 3, 4, 5];
-    expect(pastWindowValues(series, 3)).toEqual([1, 2, 3]);
-  });
-
-  it('pastWindowValues falls back to the whole series when today is index 0', () => {
-    const series = [1, 2, 3];
-    expect(pastWindowValues(series, 0)).toEqual([1, 2, 3]);
-  });
-
-  it('recentWindowValues takes the trailing days up to and including today', () => {
-    const series = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-    expect(recentWindowValues(series, 7, 7)).toEqual([2, 3, 4, 5, 6, 7, 8]);
-  });
-
-  it('recentWindowValues clamps at the start of a short series', () => {
-    expect(recentWindowValues([1, 2, 3], 2, 7)).toEqual([1, 2, 3]);
-  });
-
-  it('returns an empty array for a missing series', () => {
-    expect(pastWindowValues(undefined, 3)).toEqual([]);
-    expect(recentWindowValues(undefined, 3)).toEqual([]);
+  it('is undefined without a list of days', () => {
+    expect(splitCellDays(undefined, NOW)).toBeUndefined();
+    expect(splitCellDays({ ...buildCell(0, 0, 1), daily: undefined }, NOW)).toBeUndefined();
   });
 });
 

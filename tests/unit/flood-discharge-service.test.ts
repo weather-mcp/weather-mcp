@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 
@@ -240,6 +240,59 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
   });
 
   describe('Cache Behavior', () => {
+    // The fixture runs from 12 to 14 July; its clock is that of Chicago.
+    const at = (iso: string): void => { vi.setSystemTime(new Date(iso)); };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      at('2026-07-13T18:00:00Z');
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const ask = (): Promise<OpenMeteoFloodResponse[]> => service.getRiverDischarge([35.125], [-90.125]);
+    const spyOnRequest = () => vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood');
+
+    it('uses a stored answer while one of its days is left, and asks again when none is', async () => {
+      const spy = spyOnRequest().mockResolvedValue(buildFloodResponse());
+      at('2026-07-15T04:50:00Z'); // 11:50 PM on 14 July
+      await ask();
+      at('2026-07-15T04:59:00Z');
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(1);
+      at('2026-07-15T05:01:00Z'); // 12:01 AM on 15 July, some minutes later
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses a stored answer after midnight when a day is left', async () => {
+      const spy = spyOnRequest().mockResolvedValue(buildFloodResponse());
+      at('2026-07-14T04:50:00Z');
+      await ask();
+      at('2026-07-14T05:10:00Z');
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not store an answer that was on its way over local midnight', async () => {
+      const spy = spyOnRequest().mockImplementation(async () => {
+        at('2026-07-14T05:00:10Z');
+        return buildFloodResponse();
+      });
+      at('2026-07-14T04:59:50Z');
+      await ask();
+      await ask();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again when one of several cells has no day left', async () => {
+      const ended = buildFloodResponse();
+      ended.daily!.time = ['2026-07-10', '2026-07-11', '2026-07-12'];
+      const spy = spyOnRequest().mockResolvedValue([buildFloodResponse(), ended]);
+      await service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      await service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
     it('should cache the response and avoid a second network call on cache hit', async () => {
       const spy = vi
         .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
