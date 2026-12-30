@@ -977,10 +977,7 @@ describe('get_aviation_weather — SIGMETs', () => {
   });
 
   it('(c) treats a non-empty feed with nothing current as unconfirmed, never as none (codex-R1)', async () => {
-    const expired = [
-      sigmet({ validTimeTo: epoch('2026-11-28T17:00:00Z') }),
-      sigmet({ validTimeFrom: epoch('2026-11-28T19:00:00Z'), validTimeTo: epoch('2026-11-28T23:00:00Z') })
-    ];
+    const expired = [sigmet({ validTimeTo: epoch('2026-11-28T17:00:00Z') })];
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: expired }).service);
     const sigmets = part(text, '### SIGMETs');
     expect(sigmets).not.toContain(SIGMET_CATEGORICAL);

@@ -131,6 +131,8 @@ export interface UntestableSigmet {
    * check, not a distance cut-off: nothing is filtered by it.
    */
   nearest?: NearestVertex;
+  /** Epoch ms of its start, only when it is issued and not valid yet. */
+  startsMs?: number;
 }
 
 export interface UntestableGAirmet {
@@ -143,6 +145,11 @@ export interface SigmetEvaluation {
   status: 'ok' | 'empty-feed' | 'overflow';
   /** Current SIGMETs whose area contains the point, in feed order. */
   matches: SigmetAdvisory[];
+  /**
+   * SIGMETs whose area contains the point, that are issued and not valid yet, the first to start first.
+   * Never among `matches`. Absent when there is none.
+   */
+  upcoming?: SigmetAdvisory[];
   /** SIGMETs valid now, whatever their geometry — the positive control. */
   currentCount: number;
   untestable: UntestableSigmet[];
@@ -400,11 +407,15 @@ function gairmetName(item: unknown, reason: UntestableReason): UntestableGAirmet
 }
 
 /**
- * Which SIGMETs contain the point and are valid now.
+ * Which SIGMETs contain the point and are valid now, and which are issued and start later.
  *
  * Valid when `validTimeFrom * 1000 <= now < validTimeTo * 1000`, both finite
  * numbers (epoch seconds); otherwise the advisory is untestable for validity,
- * never silently valid or expired. Validity is decided before geometry.
+ * never silently valid or expired. Validity is decided before geometry. One that
+ * starts after now is tested too: over the point it is `upcoming`, and with an
+ * area that cannot be read it is untestable with its start. One that starts
+ * after now and ends at or before its own start has no readable validity. One
+ * that has ended is ignored.
  *
  * `untestable` is ordered nearest first: an item untestable for its geometry
  * carries the distance and bearing of its nearest readable vertex; the rest
@@ -426,6 +437,7 @@ export function evaluateSigmets(
   const nowMs = now.getTime();
   const matches: SigmetAdvisory[] = [];
   const untestable: UntestableSigmet[] = [];
+  const upcoming: Array<{ item: SigmetAdvisory; from: number }> = [];
   let currentCount = 0;
 
   for (const item of items) {
@@ -439,22 +451,38 @@ export function evaluateSigmets(
       untestable.push(sigmetName(item, 'validity'));
       continue;
     }
-    if (!(from * 1000 <= nowMs && nowMs < to * 1000)) continue;
-    currentCount++;
+    const isUpcoming = from * 1000 > nowMs;
+    if (isUpcoming && to <= from) {
+      untestable.push(sigmetName(item, 'validity'));
+      continue;
+    }
+    if (!isUpcoming && nowMs >= to * 1000) continue;
+    if (!isUpcoming) currentCount++;
 
     const rings = readRings(item.coords);
     if (!rings.ok) {
       const nearest = rings.reason === 'geometry' ? nearestVertex(item.coords, latitude, longitude) : undefined;
-      untestable.push(sigmetName(item, rings.reason, nearest));
+      untestable.push({
+        ...sigmetName(item, rings.reason, nearest),
+        ...(isUpcoming ? { startsMs: from * 1000 } : {})
+      });
       continue;
     }
     if (containsPoint(rings.rings, latitude, longitude)) {
-      matches.push(item);
+      if (isUpcoming) upcoming.push({ item, from });
+      else matches.push(item);
     }
   }
 
   untestable.sort(byNearest);
-  return { status: 'ok', matches, currentCount, untestable };
+  upcoming.sort((a, b) => a.from - b.from);
+  return {
+    status: 'ok',
+    matches,
+    ...(upcoming.length > 0 ? { upcoming: upcoming.map(({ item }) => item) } : {}),
+    currentCount,
+    untestable
+  };
 }
 
 /**

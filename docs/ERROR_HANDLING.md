@@ -1608,7 +1608,10 @@ also withheld when:
   an all-clear.*;
 - an advisory's area or valid time could not be read — the part names it (at most 10, then
   `and <n> more`) and says *These could not be tested against this point. This is not an all-clear
-  for them.*;
+  for them.* One that starts later is named with its start, and one that ends at or before its own
+  later start has no readable valid time;
+- a SIGMET over the point is issued and starts later — the sentence then reads *No SIGMET that is valid
+  now contains this point.*, and the SIGMET follows with its start;
 - the feed held more than 2,000 advisories — none is evaluated, and the part says so;
 - the G-AIRMET feed is changing forecast cycles — matches in the current and the next snapshot are
   listed, and the part says the snapshot is incomplete and to ask again in a few minutes;

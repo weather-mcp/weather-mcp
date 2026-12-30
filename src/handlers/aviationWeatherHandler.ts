@@ -641,7 +641,8 @@ function untestableSigmetName(item: UntestableSigmet): string {
   const name = [
     singleLineText(item.firName) ?? 'FIR not stated',
     singleLineText(item.hazard) ?? 'hazard not stated',
-    series !== undefined ? `series ${series}` : 'series not stated'
+    series !== undefined ? `series ${series}` : 'series not stated',
+    ...(item.startsMs !== undefined ? [`not valid yet, starts ${formatZulu(item.startsMs) ?? 'at an unreadable time'}`] : [])
   ].join(', ');
   if (item.nearest === undefined) {
     return name;
@@ -685,7 +686,8 @@ function logUntestable(feed: 'SIGMET' | 'G-AIRMET', untestable: ReadonlyArray<{ 
   }
 }
 
-function sigmetMatchBlock(advisory: SigmetAdvisory): string {
+/** One SIGMET over the point. For one that is not valid yet the start is said first, so that the block is true alone. */
+function sigmetMatchBlock(advisory: SigmetAdvisory, isUpcoming: boolean): string {
   const qualifier = singleLineText(advisory.qualifier);
   const title = `**${hazardLabel(advisory.hazard)}${qualifier !== undefined ? `, ${qualifier}` : ''}**`;
   const fir = singleLineText(advisory.firName);
@@ -698,6 +700,9 @@ function sigmetMatchBlock(advisory: SigmetAdvisory): string {
   ].filter((part): part is string => part !== undefined);
 
   const lines = [`${title} — ${where.join(', ')}`];
+  if (isUpcoming && isFiniteNumber(advisory.validTimeFrom)) {
+    lines.push(`**Not valid yet:** starts ${formatZulu(advisory.validTimeFrom * 1000) ?? 'at an unreadable time'}`);
+  }
   const altitude = formatSigmetAltitude(advisory);
   if (altitude !== undefined) {
     lines.push(`**Altitude:** ${altitude}`);
@@ -736,23 +741,35 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
   }
 
   logUntestable('SIGMET', evaluation.untestable);
-  const blocks: string[] = evaluation.matches.map(sigmetMatchBlock);
+  const blocks: string[] = evaluation.matches.map(advisory => sigmetMatchBlock(advisory, false));
   const untestable = evaluation.untestable.map(untestableSigmetName);
 
+  const upcoming = evaluation.upcoming ?? [];
+  // With an issued SIGMET that starts later, "no SIGMET" is true only of now, so the sentence says so.
+  const validNow = upcoming.length > 0 || evaluation.untestable.some(item => item.startsMs !== undefined)
+    ? ' that is valid now'
+    : '';
+  const isCurrentUntested = (item: UntestableSigmet): boolean => item.reason !== 'validity' && item.startsMs === undefined;
   if (evaluation.matches.length === 0) {
     if (evaluation.currentCount === 0) {
       blocks.push(SIGMET_NO_CURRENT_SENTENCE);
-    } else if (untestable.length > 0) {
-      // Only geometry and bounds items were counted current; validity items never were.
-      const tested = evaluation.currentCount - evaluation.untestable.filter(item => item.reason !== 'validity').length;
+    } else if (evaluation.untestable.some(item => item.startsMs === undefined)) {
+      // Only geometry and bounds items were counted current; validity items and items not valid yet never were.
+      const tested = evaluation.currentCount - evaluation.untestable.filter(isCurrentUntested).length;
       blocks.push(
-        `No SIGMET with a usable area contains this point (${tested} of ${plural(evaluation.currentCount, 'current SIGMET', 'current SIGMETs')} tested).`
+        `No SIGMET with a usable area${validNow} contains this point (${tested} of ${plural(evaluation.currentCount, 'current SIGMET', 'current SIGMETs')} tested).`
       );
     } else {
       blocks.push(
-        `No SIGMET contains this point. ${plural(evaluation.currentCount, 'SIGMET is', 'SIGMETs are')} current in the feed. ${SIGMET_SOURCE_SENTENCE}`
+        `No SIGMET${validNow} contains this point. ${plural(evaluation.currentCount, 'SIGMET is', 'SIGMETs are')} current in the feed. ${SIGMET_SOURCE_SENTENCE}`
       );
     }
+  }
+  if (upcoming.length > 0) {
+    blocks.push(
+      `**Issued and not valid yet:** ${plural(upcoming.length, 'SIGMET', 'SIGMETs')} for an area that contains this point.`,
+      ...upcoming.map(advisory => sigmetMatchBlock(advisory, true))
+    );
   }
   if (untestable.length > 0) {
     blocks.push(...untestableLines(untestable));
@@ -1112,7 +1129,8 @@ export async function handleGetAviationWeather(
 
   const sections = [
     renderAviationHeader(reference),
-    renderHazardsSection(sigmets, gairmets, reference, at),
+    // The clock is read again after the last wait: an advisory can start or end while the requests run (G385).
+    renderHazardsSection(sigmets, gairmets, reference, now()),
     renderTafSection(tafOutcome, reference)
   ];
   if (metarOutcome !== undefined) {
