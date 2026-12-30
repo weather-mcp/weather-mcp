@@ -880,6 +880,7 @@ function formatHourlyForecast(
 
   const aqiScale = scaleIsUs ? 'US' : 'EU';
   let uvLinePrinted = false;
+  let hoursKnown = 0;
 
   for (const date of dayOrder) {
     const indices = dayIndices.get(date)!;
@@ -947,32 +948,39 @@ function formatHourlyForecast(
     for (const [, periodIndices] of [...periods.entries()].sort((a, b) => a[0] - b[0])) {
       let minAQI = Infinity;
       let maxAQI = -Infinity;
+      let missing = 0;
       for (const i of periodIndices) {
         const value = aqiAt(i);
-        if (value !== undefined) {
+        if (value === undefined) {
+          missing++;
+        } else {
           minAQI = Math.min(minAQI, value);
           maxAQI = Math.max(maxAQI, value);
         }
       }
-      if (maxAQI === -Infinity) {
-        continue;
-      }
+      hoursKnown += periodIndices.length - missing;
 
       const startHour = parseInt(times[periodIndices[0]].slice(11, 13), 10);
       const endHour = parseInt(times[periodIndices[periodIndices.length - 1]].slice(11, 13), 10);
+      const label = `- **${formatHour(startHour)} – ${formatHour(endHour)}:**`;
+      if (maxAQI === -Infinity) {
+        output += `${label} not known (hours missing)\n`;
+        continue;
+      }
+
       const { shown, category } = bandAqi(maxAQI, scaleIsUs);
       const range = Math.round(minAQI) === shown
         ? `${shown}`
         : `${Math.round(minAQI)}-${shown}`;
 
-      output += `- **${formatHour(startHour)} – ${formatHour(endHour)}:** ${aqiScale} AQI ${range} (${category.level})\n`;
+      const gap = missing === 0 ? '' : `; ${missing} of ${periodIndices.length} hours missing`;
+      output += `${label} ${aqiScale} AQI ${range} (${category.level})${gap}\n`;
     }
 
     output += `\n`;
   }
 
-  const hoursShown = lastIdx - startIdx + 1;
-  output += `*Forecast covers ${hoursShown} hours across ${dayOrder.length} day(s). `;
+  output += `*Forecast covers ${hoursKnown} hours across ${dayOrder.length} day(s). `;
   output += `Each period's category reflects its peak AQI.*\n`;
   if (lastIdx < times.length - 1) {
     const missing = times.length - 1 - lastIdx;
