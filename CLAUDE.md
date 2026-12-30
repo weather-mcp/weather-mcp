@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.147.0 (Production Ready)
+- **Version:** 1.147.1 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -772,15 +772,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.147.0 — Production Ready ✅
-- **Test Coverage:** 42,649 tests, 100% pass rate
+- **Version:** 1.147.1 — Production Ready ✅
+- **Test Coverage:** 42,745 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.147.1:** River forecasts, hourly lists and the lightning rate say what is missing or not known
 - **New in v1.147.0:** Past weather in the US names the hour of a station's reading and finds the storm reports of the night
 - **New in v1.146.0:** The alert banner also appears for a US Flash Flood Emergency
-- **New in v1.145.0:** Measured station readings in 48 more countries, ocean currents at the right speed and many smaller corrections
 
 ## Useful References
 
@@ -805,7 +805,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-30 (v1.147.0)
+**Last Updated:** 2026-12-30 (v1.147.1)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

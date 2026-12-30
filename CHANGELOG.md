@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.147.1] - 2026-12-30
+
 ### Fixed
 
 - **`get_river_conditions` counts US forecast points with an impossible time.** A point of NOAA's forecast series with a time before the year 2000 was left out without a word, also when its value was at a flood level. The line for points without a usable time now counts it and names the highest flood level: `1 forecast point has no time that this server can use and is not listed. That is not an all-clear. Its level: 🔴🔴 MAJOR.` The same line stands for times that cannot be read, which had no "not an all-clear" before. When such a point is at a flood level, NOAA's `Forecasted Category: NO FLOODING` of that gauge has ⚪ in place of ✅, and the highest such level is said beside it at every `detail`, also when no category is shown or a lower one is. A point with a flow and no stage is compared with NOAA's flow levels. When a point has no level, none that can be known or none above NOAA's own category, `summary` and `standard` say `1 forecast point has no time that can be used; not an all-clear`, and the ✅ goes when the level cannot be known. Not seen in real data so far.
@@ -5768,7 +5770,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...HEAD
+[1.147.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.1
 [1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
 [1.145.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.2...v1.145.0
