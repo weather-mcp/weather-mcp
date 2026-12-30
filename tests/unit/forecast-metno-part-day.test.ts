@@ -78,9 +78,11 @@ describe('a MET Norway day without all its hours', () => {
 
     it('says so when it has 24 of them', async () => {
       expect(await sunday(series('2026-10-24T23:00:00Z', 60))).toContain('*Only for the hours from 1:00 AM on, not for the whole day.*');
-      const hole = series('2026-10-24T22:00:00Z', 60);
-      delete hole.properties!.timeseries![3].data!.next_1_hours;
-      expect(await sunday(hole)).toContain('*Some hours of this day are missing from these values.*');
+      for (const hour of [3, 24]) {
+        const hole = series('2026-10-24T22:00:00Z', 60);
+        delete hole.properties!.timeseries![hour].data!.next_1_hours;
+        expect(await sunday(hole)).toContain('*Some hours of this day are missing from these values.*');
+      }
     });
 
     it('says nothing when it has them all, by the hour and in windows of six hours', async () => {
