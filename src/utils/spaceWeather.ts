@@ -796,9 +796,10 @@ export interface AuroraSectionInput {
 }
 
 /**
- * The low-latitude limit of the aurora sentence, in degrees. The lowest overhead aurora reported in the three
- * strongest storms (1859, 1872, 1921) was at a magnetic latitude of about 20° (Shanghai and Jacobabad, 1872), and the
- * magnetic equator is nowhere more than about 13° from the geographic one. So 5° has a margin.
+ * The low-latitude limit of the aurora sentence, in degrees; a project limit.
+ * Confirmed: in the storm of 1859 the edge of the aurora oval was at a magnetic latitude of about 25.1° (arXiv 2008.13180).
+ * Not confirmed: overhead aurora at about 20° magnetic in 1872 (seen only in a search extract), and a magnetic equator
+ * at most about 13° from the geographic one (from memory). So the text says "not expected", never "never seen".
  */
 export const NO_OVERHEAD_AURORA_LATITUDE_DEG = 5;
 
@@ -807,8 +808,8 @@ export const NO_OVERHEAD_AURORA_LATITUDE_DEG = 5;
  * 2026-12-24, up to 4 on 2026-12-30). The number stays as sent; this says what it is worth.
  */
 const LOW_LATITUDE_LINE =
-  `*NOAA's grid can give a few percent at the equator. No aurora overhead is known from within ${NO_OVERHEAD_AURORA_LATITUDE_DEG}° of it, ` +
-  'not even in the strongest storms on record, so this number is no sign of aurora here.*';
+  `*NOAA's grid can give a few percent at the equator. Aurora is not expected overhead within ${NO_OVERHEAD_AURORA_LATITUDE_DEG}° of it, ` +
+  'so this number is no sign of aurora here.*';
 
 export function formatAuroraSection(input: AuroraSectionInput): string {
   const heading = `Aurora at ${input.placeLabel}`;

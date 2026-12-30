@@ -722,8 +722,8 @@ describe('section copy', () => {
   });
 
   it('aurora section, a number above 0 near the equator says what it is worth', () => {
-    const LOW = "*NOAA's grid can give a few percent at the equator. No aurora overhead is known from within 5° of it, " +
-      'not even in the strongest storms on record, so this number is no sign of aurora here.*';
+    const LOW = "*NOAA's grid can give a few percent at the equator. Aurora is not expected overhead within 5° of it, " +
+      'so this number is no sign of aurora here.*';
     const low = parseOvation(header({ coordinates: [[282, 0, 8], [282, -5, 2], [282, 5, 0], [282, -6, 2], [282, 20, 4]] }));
     const at = (latitude: number): string =>
       formatAuroraSection({ placeLabel: 'P', latitude, longitude: -78.47, grid: ok(low), sunAltitudeDeg: undefined });
