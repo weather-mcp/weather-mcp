@@ -251,10 +251,10 @@ function amountOf(text: string, isMain: boolean): Pick<JmaDay, 'precipMm' | 'tra
   };
 }
 
-/** What a link names: the query up to the day. JMA writes the month with two digits, and the day without a zero. */
-function queryOf({ stationId, area, month }: JmaDailyRequest, day: string): string {
+/** The whole query of a link, with the view that JMA gives it. JMA writes the month with two digits, and the day without a zero. */
+function queryOf({ stationId, area, month }: JmaDailyRequest, day: string, view: string): string {
   const [year, monthNumber] = month.split('-') as [string, string];
-  return `prec_no=${area}&block_no=${stationId}&year=${year}&month=${monthNumber}&day=${day}&`;
+  return `prec_no=${area}&block_no=${stationId}&year=${year}&month=${monthNumber}&day=${day}&view=${view}`;
 }
 
 const withPlainAnd = (html: string): string => html.replace(/&amp;/g, '&');
@@ -262,15 +262,17 @@ const withPlainAnd = (html: string): string => html.replace(/&amp;/g, '&');
 /** Refuses a page whose breadcrumb is not that of the request. It is the one link to the search with the search's name. */
 function checkBreadcrumb(body: string, request: JmaDailyRequest): void {
   const links = [...body.matchAll(/<li>\s*<a href="\.\.\/index\.php\?([^"<>]*)">過去の気象データ検索<\/a>/g)];
-  if (links.length !== 1 || !withPlainAnd(links[0]![1]!).startsWith(queryOf(request, ''))) throw unusable();
+  if (links.length !== 1 || withPlainAnd(links[0]![1]!) !== queryOf(request, '', '')) throw unusable();
 }
 
 /** Whether the first cell of a row links to the hourly values of the day. Anything but that link or the bare number refuses the page. */
 function hasDayLink({ html }: Cell, request: JmaDailyRequest, day: number): boolean {
   const text = html.trim();
   if (text === String(day)) return false;
-  const [, query, shown] = /^<div class="a_print"><a href="hourly_[as]1\.php\?([^"<>]*)">(\d{1,2})<\/a><\/div>$/.exec(text) ?? [];
-  if (query === undefined || shown !== String(day) || !withPlainAnd(query).startsWith(queryOf(request, String(day)))) throw unusable();
+  const [, kind, query, shown] = /^<div class="a_print"><a href="hourly_([as])1\.php\?([^"<>]*)">(\d{1,2})<\/a><\/div>$/.exec(text) ?? [];
+  if (query === undefined || shown !== String(day) || withPlainAnd(query) !== queryOf(request, String(day), 'p1')) throw unusable();
+  // The two kinds of station give `0.0` another meaning.
+  if (kind !== (isMainStation(request.stationId) ? 's' : 'a')) throw unusable();
   return true;
 }
 

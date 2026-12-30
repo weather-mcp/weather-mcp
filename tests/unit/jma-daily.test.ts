@@ -87,7 +87,7 @@ describe('a page is whole or refused', () => {
     ['no text', () => 7],
     ['another page', () => '<html></html>'],
     ['no table', () => page.replace('tablefix1', 'other')],
-    ['two tables', () => page + page],
+    ['two tables', () => page + page.slice(page.indexOf('<table'))],
     ['a table that does not end', () => page.replace('</table>', '')],
     ['a missing last day', () => page.replace(rowOf(30), '')],
     ['a missing first day', () => page.replace(rowOf(1), '')],
@@ -138,6 +138,28 @@ describe('a page is whole or refused', () => {
     // Its breadcrumb alone says Tokyo; the days still say Osaka.
     expect(ask(osaka.replace('index.php?prec_no=62&block_no=47772', 'index.php?prec_no=44&block_no=47662'))).toThrow(REFUSED);
     expect(jmaMonthParser(OSAKA_DECEMBER)(osaka + link)).toEqual(jmaMonthParser(OSAKA_DECEMBER)(osaka));
+  });
+
+  it.each(['&', '&amp;'])('a link that names a second station or day behind the first, joined by %s', (and) => {
+    const second = `${and}prec_no=62${and}block_no=47772&view=`;
+    const breadcrumb = page.split('\n')[0]!;
+    const row = rowOf(7);
+    expect(parse(page.replace(breadcrumb, breadcrumb.replace('&view=', second)))).toThrow(REFUSED);
+    expect(parse(page.replace(row, row.replace('&view=', second)))).toThrow(REFUSED);
+    expect(parse(page.replace(row, row.replace('&view=', `${and}day=8&view=`)))).toThrow(REFUSED);
+    expect(parse(page.replace(row, row.replace('view=p1', `view=p1${and}day=8`)))).toThrow(REFUSED);
+    expect(parse(page.replaceAll('&', and))()).toHaveLength(30);
+  });
+
+  it('a page of the other kind of station, in both directions', () => {
+    const asked = (page: string, from: JmaDailyRequest, to: JmaDailyRequest): string => {
+      const query = ({ stationId, area, month }: JmaDailyRequest): string => `prec_no=${area}&block_no=${stationId}&year=${month.slice(0, 4)}&month=${month.slice(5)}`;
+      return page.replaceAll(query(from), query(to));
+    };
+    const amedasZero = asked(jmaPage('hakone-2019-10'), HAKONE_OCTOBER, OSAKA_DECEMBER);
+    expect(() => jmaMonthParser(OSAKA_DECEMBER)(amedasZero)).toThrow(REFUSED);
+    const amedas = { ...HAKONE_OCTOBER, month: '2026-12' };
+    expect(() => jmaMonthParser(amedas)(asked(jmaPage('osaka-2026-12'), OSAKA_DECEMBER, amedas))).toThrow(REFUSED);
   });
 
   it('takes a span of 1 in any spelling, and a day to come without a link', () => {
