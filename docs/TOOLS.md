@@ -1333,6 +1333,11 @@ off there, and in Cochrane every date since then. Such an answer has no `Timezon
   the days. In the first hour after a day of 23 hours, those 24 hours are not over: the day has no row yet, and a note
   says so.
 
+**The last hour of an evening.** In daily rows, precipitation, snowfall and the strongest gust of a date cover 23:00 on
+the evening before to 23:00 on the date. The source stamps an hour's rain and gust with the end of the hour, and counts
+the hour stamped 00:00 to the day that starts then. So rain or a gust between 23:00 and 24:00 stands at the next date,
+in the forecast's daily values from Open-Meteo too. Hourly rows give the right hour.
+
 **Header.** The lines under the title (period, location, count, source and so on) are a list, for
 recent US dates too, so a client that renders Markdown shows each on its own line.
 
