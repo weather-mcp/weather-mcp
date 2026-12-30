@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A gust of exactly 1.2 times the wind is now shown in the forecast and in the hourly rows of past weather,** as in the current conditions since v1.143.2.
 - **A measuring station whose temperature differs by exactly 25 °C from the main answer is no longer left out by a rounding error.**
 - **Lightning: the split at 20 kA uses the printed current,** so a strike shown as `20.0 kA` is always counted as in-cloud.
+- **Past weather in Czechia keeps its section of measured values in the first days of a month.** CHMI moves the file of the month before to another folder, usually on the 3rd, but later after a weekend (on 5 October 2026). From the 4th on, the server looked only in the new folder, so the section could be missing, for example on 4 January 2027. It now checks where the file is until the 7th.
+- **US river forecasts name a flood level that lies beyond the listed points.** With `detail: "full"` the first 80 forecast points are listed. The line for the rest said only how many there are. It now also names the highest flood level among them and the time for which it is first forecast.
 
 ## [1.143.5] - 2026-12-29
 

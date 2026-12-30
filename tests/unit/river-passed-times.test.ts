@@ -117,6 +117,33 @@ describe('points of the series that have passed', () => {
   });
 });
 
+describe('points beyond the limit of 80 rows', () => {
+  const start = Date.parse('2026-12-27T06:00:00Z');
+  /** 85 hourly points of 5 ft, with other stages at some places. */
+  const last = async (stages: Record<number, number>, count = 85): Promise<string | undefined> => {
+    const points = Array.from({ length: count }, (_, i): Point => [new Date(start + i * 3_600_000).toISOString(), stages[i] ?? 5, 2]);
+    const lines = (await rows('ft', points))!.split('\n');
+    expect(lines.filter(line => line.startsWith('- **'))).toHaveLength(80);
+    return lines[80];
+  };
+
+  it('are counted as before when none of them has a flood level', async () => {
+    expect(await last({})).toBe('*…5 more forecast points*');
+    // The listed ones have marks of their own
+    expect(await last({ 79: 26 })).toBe('*…5 more forecast points*');
+  });
+
+  it('name the highest level among them, at the time when it is first forecast', async () => {
+    expect(await last({ 80: 15.4, 82: 26, 84: 27 })).toBe(
+      '*…5 more forecast points. The highest level among them is first forecast for Dec 30, 2026, 11:00 AM: 26.00 ft 🔴🔴 MAJOR.*'
+    );
+  });
+
+  it('name the level of a single one', async () => {
+    expect(await last({ 80: 15.4 }, 81)).toBe('*…1 more forecast points. It is forecast for Dec 30, 2026, 9:00 AM: 15.40 ft 🟠 MINOR.*');
+  });
+});
+
 describe('points whose time cannot be read', () => {
   it('are counted, with the highest level among them and no value', async () => {
     expect(await rows('ft', [

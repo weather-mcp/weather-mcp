@@ -2653,6 +2653,20 @@ function formatPassedPointsNote(passed: DatedPoint[], timezone: string): string 
   return `*${count}${level}*\n`;
 }
 
+/**
+ * The line that stands for the points beyond the display limit. They lie ahead, so the highest flood level among
+ * them is named, with the time at which it is first forecast.
+ */
+function formatCutPointsNote(cut: DatedPoint[], timezone: string): string {
+  if (cut.length === 0) return '';
+  const highest = cut.reduce((best, point) =>
+    levelRank(point) > levelRank(best) || (levelRank(point) === levelRank(best) && point.time < best.time) ? point : best);
+  const level = highest.level === null
+    ? ''
+    : `. ${cut.length === 1 ? 'It is' : 'The highest level among them is first'} forecast for ${formatStamp(highest.validTime, timezone)}: ${highest.text}.`;
+  return `*…${cut.length} more forecast points${level}*\n`;
+}
+
 /** The `### Forecast Series` section, or nothing when NOAA sent no point with a value. */
 function formatForecastSeries(
   series: StageFlowSeries | undefined,
@@ -2686,9 +2700,7 @@ function formatForecastSeries(
   for (const point of ahead.slice(0, FORECAST_SERIES_CAP)) {
     output += `- **${formatStamp(point.validTime, timezone)}:** ${point.text}${isMixed && point.comparedAs === null ? NOT_COMPARED : ''}\n`;
   }
-  if (ahead.length > FORECAST_SERIES_CAP) {
-    output += `*…${ahead.length - FORECAST_SERIES_CAP} more forecast points*\n`;
-  }
+  output += formatCutPointsNote(ahead.slice(FORECAST_SERIES_CAP), timezone);
   output += formatPassedPointsNote(dated.filter(point => point.time < now), timezone);
   output += formatUndatedPointsNote(points.filter(point => point.time === null));
   output += damaged;
