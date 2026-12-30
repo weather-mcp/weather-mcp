@@ -78,6 +78,7 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
@@ -579,8 +580,7 @@ export async function handleGetHistoricalWeather(
               }
               output += `\n`;
               const windGust = finiteSampleAt(weatherData.hourly.wind_gusts_10m, i);
-              // gust > 1.2 x wind, in whole numbers: 12 * 1.2 is 14.399..., so 14.4 would pass.
-              if (windGust !== undefined && windGust * 5 > windSpeed * 6) {
+              if (windGust !== undefined && isSignificantGust(windGust, windSpeed)) {
                 output += `- **Wind Gusts:** ${Math.round(windGust)} ${windU}\n`;
               }
             }

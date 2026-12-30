@@ -1,5 +1,6 @@
 /**
- * Whether the wind line of current conditions, and of the NOAA marine answer, names the gust: from 1.2 times the wind on. Pure.
+ * Whether a gust is named beside the wind: from 1.2 times the wind on. For current conditions, the NOAA marine answer, the
+ * Open-Meteo and MET Norway forecast rows and the hourly rows of past weather. Pure.
  *
  * Neither a unit conversion nor `wind * 1.2` is exact in binary: 12 * 1.2 is 14.399999999999999, and
  * 54 * 1.2 is 64.8. With a bare `>` the wind speed alone decided whether a gust of exactly 1.2 times the
