@@ -169,7 +169,9 @@ cannot. It shows the next two hours in eight 15-minute steps, in local time. Eac
 row is named by the start of its 15 minutes, and the first row is the quarter of an hour that is running:
 `8:45 PM` is 8:45 to 9:00 PM.
 When the clocks change inside the two hours, the header names both zones, such
-as `local time (MST, then MDT)`.
+as `local time (MST, then MDT)`, and an hourly chance across the change names
+both, such as `1:00 AM MDT–1:00 AM MST: 60%`. Quarters that end while the answer
+is on its way are left out. A series that does not begin now gives an error, not a table.
 
 - **Coverage.** Native 15-minute precipitation exists only behind two regional
   models: **HRRR** (NOAA; the contiguous US and nearby Canada and Mexico,
@@ -542,11 +544,16 @@ point, observation time and age. It includes the station elevation when
 available.
 
 Caveats are surfaced, not buried:
-- **Far station** — the nearest reporting station is 100–250 km away.
+- **Far station** — the nearest reporting station is 100–250 km away. When a
+  nearer one has only an older report, the line says
+  `Nearest station with a report of the last 90 minutes`.
 - **Stale observation** — nothing nearby has reported in the last 90 minutes
   (accepted up to 6 hours; beyond that the station is not used). A fresh report
   from a station within 100 km is taken in place of an older one from a nearer
-  station. If that second look fails, the older report is shown and the line says so.
+  station.
+- **Search not complete** — a wider request failed, or a report could not be
+  read. The station at hand is shown, and the line says that the search was not
+  complete. With no station at hand it is an error, never "no station".
 - **SPECI** — the report was issued off the hourly cycle.
 - **No station** — nothing within 250 km yields a friendly message, not an
   error, and never a silent fallback to model data.
@@ -1247,7 +1254,7 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
   - ✓ Hourly data for ranges up to 31 days, both dates included
   - ✓ Daily summaries from 32 days
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
-  - In hourly rows, precipitation, snowfall, gusts and the word for rain or snow are for the hour that ends at the time shown, and a line above the rows says so. So the row at 12:00 AM has the rain of the last hour of the day before, and the last hour of the range is in no row
+  - In hourly rows, precipitation, snowfall, gusts and a word for precipitation or a thunderstorm are for the hour that ends at the time shown, and a line above the rows says so. So the row at 12:00 AM has the rain of the last hour of the day before, and the last hour of the range is in no row
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
@@ -3858,7 +3865,7 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 ```
 
 **Rain, its chance and gusts are for the hour before.** Open-Meteo gives precipitation, its chance, snowfall and
-gusts for the hour that **ends** at the time shown. The same is true of a word for rain or snow under Conditions. So `2:00 PM`
+gusts for the hour that **ends** at the time shown. The same is true of a word for precipitation or a thunderstorm under Conditions. So `2:00 PM`
 with rain means rain between 1 and 2 PM. Temperature, humidity, wind, visibility, cloud and fog are the values at that
 time. One line above the rows says this and names only the values that the rows print. The hourly rows of
 `get_historical_weather` have the same line. The NOAA hourly forecast has hours that **start** at the time shown.
