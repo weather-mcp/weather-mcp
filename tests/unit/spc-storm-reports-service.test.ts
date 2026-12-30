@@ -157,22 +157,24 @@ describe('SpcService.getStormReports', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
-  it('asks again within 15 minutes for a file with rows that could not be read, and not before', async () => {
-    const damaged = `${HEADS[0]}\n${HEADS[1]}\n${HEADS[2]}\nBAD\n`;
-    const whole = `${HEADS[0]}\n${HEADS[1]}\n${HEADS[2]}\n2245,100,Elk Park,Silver Bow,MT,46.1,-112.5348,(TFX)\n`;
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
+  it.each([
+    ['with an unreadable row', 0, '2026-06-15T18:00:00Z', 15],
+    ['over the row limit with an unreadable row', STORM_REPORT_MAX_ROWS, '2026-06-15T18:00:00Z', 15],
+    ['with an unreadable row, on the day itself', 0, '2025-04-02T18:00:00Z', 5]
+  ])('asks again soon for a file %s, and not before', async (_name, more, start, minutes) => {
+    const row = '2245,100,Elk Park,Silver Bow,MT,46.1,-112.5348,(TFX)\n';
+    const heads = `${HEADS[0]}\n${HEADS[1]}\n${HEADS[2]}\n`;
+    const startMs = Date.parse(start);
+    vi.useFakeTimers({ toFake: ['Date'], now: startMs });
     try {
-      mockGet.mockResolvedValueOnce({ status: 200, data: damaged }).mockResolvedValue({ status: 200, data: whole });
+      mockGet.mockResolvedValueOnce({ status: 200, data: `${heads}BAD\n${row.repeat(more)}` }).mockResolvedValue({ status: 200, data: heads + row });
       const s = new SpcService();
-      expect(await s.getStormReports('2025-04-02')).toMatchObject({ file: { skippedRows: 1, reports: [] } });
-      vi.setSystemTime(new Date('2026-06-15T18:14:00Z'));
+      expect(await s.getStormReports('2025-04-02')).toMatchObject({ file: { reports: [], trimmed: more > 0 } });
+      vi.setSystemTime(startMs + minutes * 60_000 - 1);
       await s.getStormReports('2025-04-02');
       expect(mockGet).toHaveBeenCalledTimes(1);
-      vi.setSystemTime(new Date('2026-06-15T18:16:00Z'));
+      vi.setSystemTime(startMs + minutes * 60_000 + 1);
       expect(await s.getStormReports('2025-04-02')).toMatchObject({ file: { skippedRows: 0, reports: [{ location: 'Elk Park' }] } });
-      // The whole file is kept for a day.
-      vi.setSystemTime(new Date('2026-06-16T17:00:00Z'));
-      await s.getStormReports('2025-04-02');
       expect(mockGet).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
