@@ -48,6 +48,7 @@ import {
   RADAR_BLANK_SENTENCE,
   RADAR_COVERAGE,
   RADAR_GAPS_SENTENCE,
+  newestRadarFrame,
   radarFrameAge,
   radarFrameTimeText,
   radarFrameWarning
@@ -142,26 +143,6 @@ function markerPlaceText(latitude: number): string {
 /** The GIBS attribution every composite carries (radar and satellite). */
 const GIBS_ATTRIBUTION =
   "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*";
-
-/**
- * The most recent frame that has actually been observed.
- *
- * With `animated: true` RainViewer may append nowcast (forecast) frames after
- * the observed ones, and a forecast tile is not what "the latest radar" means
- * — so pick the newest frame at or before now, which is exactly the frame a
- * non-animated request returns. Falls back to the last frame if every
- * timestamp somehow reads as future (clock skew).
- */
-function latestObservedFrame(frames: ImageryFrame[]): ImageryFrame | undefined {
-  if (frames.length === 0) {
-    return undefined;
-  }
-  const now = Date.now();
-  // A forecast frame of a stale list lies in the past too, so its kind decides, not its time.
-  const published = frames.filter((frame) => frame.forecast !== true);
-  const observed = published.filter((frame) => frame.timestamp.getTime() <= now);
-  return observed.length > 0 ? observed[observed.length - 1] : published[published.length - 1];
-}
 
 /** Edge length of a composited map, in pixels. */
 const COMPOSITE_SIZE = 512;
@@ -607,6 +588,20 @@ export async function handleGetWeatherImagery(
     }
   }
 
+  // The map is made before the text, so that the age in both is read from the clock after the last wait (G385).
+  const radarFrame = typedArgs.composite === true ? result.newestFrame : undefined;
+  let radarMap: Awaited<ReturnType<typeof renderComposite>> | undefined;
+  if (radarFrame !== undefined) {
+    try {
+      radarMap = await renderComposite(radarFrame, resolved.latitude, resolved.longitude);
+    } catch (error) {
+      logger.warn('Composite imagery unavailable, returning URL-based output', {
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+    answer = { ...result, generatedAt: new Date() };
+  }
+
   let formatted = formatWeatherImageryResponse(answer, detail);
   const content: ImageryContentBlock[] = [];
 
@@ -628,27 +623,12 @@ export async function handleGetWeatherImagery(
         });
         formatted += COMPOSITE_UNAVAILABLE_NOTE;
       }
+    } else if (radarFrame !== undefined && radarMap !== undefined) {
+      const { base64, zoom, outlines } = radarMap;
+      formatted += compositeAttachmentLines(radarFrame, zoom, result.animated, outlines, resolved.latitude, answer.generatedAt);
+      content.push({ type: 'image', data: base64, mimeType: 'image/png' });
     } else {
-      const frame = latestObservedFrame(result.frames);
-
-      if (!frame) {
-        formatted += COMPOSITE_UNAVAILABLE_NOTE;
-      } else {
-        try {
-          const { base64, zoom, outlines } = await renderComposite(
-            frame,
-            resolved.latitude,
-            resolved.longitude
-          );
-          formatted += compositeAttachmentLines(frame, zoom, result.animated, outlines, resolved.latitude, result.generatedAt);
-          content.push({ type: 'image', data: base64, mimeType: 'image/png' });
-        } catch (error) {
-          logger.warn('Composite imagery unavailable, returning URL-based output', {
-            error: error instanceof Error ? error.message : String(error)
-          });
-          formatted += COMPOSITE_UNAVAILABLE_NOTE;
-        }
-      }
+      formatted += COMPOSITE_UNAVAILABLE_NOTE;
     }
   }
 
@@ -720,6 +700,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
         source: 'RainViewer',
         animated,
         frames,
+        newestFrame: newestRadarFrame(frames, new Date()),
         generatedAt: new Date(),
         disclaimer: `${RADAR_GAPS_SENTENCE} For official forecasts, consult local meteorological services.`
       };
@@ -812,8 +793,7 @@ export function formatWeatherImageryResponse(
   lines.push('');
 
   const radar = response.type !== 'satellite';
-  // The newest frame that is no forecast: RainViewer lists the frames oldest first.
-  const newest = radar ? response.frames.filter((frame) => frame.forecast !== true).pop() : undefined;
+  const newest = radar ? response.newestFrame ?? response.frames[0] : undefined;
   const newestWarning = newest && radarFrameWarning(newest.timestamp, response.generatedAt);
 
   // Display frames

@@ -7,6 +7,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { newestRadarFrame } from '../utils/radarFrame.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { WEB_MERCATOR_MAX_LATITUDE, webMercatorTileIndex } from '../utils/webMercator.js';
 import { RainViewerResponse, RainViewerFrame, ImageryFrame } from '../types/imagery.js';
@@ -250,7 +251,6 @@ export class RainViewerService {
       return [];
     }
 
-    const latestFrame = data.radar.past[data.radar.past.length - 1];
 
     // If animated, return all past frames plus any forecast (nowcast) frames.
     // Missing/empty nowcast is the normal case — yields exactly today's behavior.
@@ -263,7 +263,7 @@ export class RainViewerService {
 
       const forecastFrames = this.convertNowcastFrames(
         data.radar.nowcast,
-        latestFrame.time,
+        data.radar.past[data.radar.past.length - 1].time,
         latitude,
         longitude
       );
@@ -272,7 +272,9 @@ export class RainViewerService {
     }
 
     // Otherwise, return only the most recent PAST frame (never nowcast)
-    return this.convertFrames([latestFrame], latitude, longitude);
+    const past = data.radar.past.map(frame => ({ ...frame, timestamp: new Date(frame.time * 1000) }));
+    const newest = newestRadarFrame(past, new Date());
+    return newest === undefined ? [] : this.convertFrames([newest], latitude, longitude);
   }
 }
 

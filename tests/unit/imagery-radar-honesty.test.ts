@@ -5,14 +5,14 @@ import type { ImageryFrame } from '../../src/types/imagery.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 
-const { radarFrames } = vi.hoisted(() => ({ radarFrames: vi.fn() }));
+const { radarFrames, whileMapIsMade } = vi.hoisted(() => ({ radarFrames: vi.fn(), whileMapIsMade: vi.fn() }));
 vi.mock('../../src/services/rainviewer.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/rainviewer.js')>()),
   rainViewerService: { getPrecipitationRadar: radarFrames }
 }));
 vi.mock('../../src/services/basemap.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/basemap.js')>()),
-  basemapService: { getBaseWindow: () => Promise.resolve(new PNG({ width: 512, height: 512 })) }
+  basemapService: { getBaseWindow: () => { whileMapIsMade(); return Promise.resolve(new PNG({ width: 512, height: 512 })); } }
 }));
 vi.mock('axios', async (importOriginal) => {
   const actual = await importOriginal<typeof import('axios')>();
@@ -93,10 +93,7 @@ describe('age', () => {
     expect(ahead).toContain("(ahead of this server's clock, so the age of this picture is not known)");
     expect(ahead).toContain('do not read it as the present state');
     expect(ahead).not.toContain('Current Imagery');
-    for (const args of [{}, { animated: true }]) {
-      const text = await ask(args, [frame(10), frame(NaN)].slice(args.animated ? 0 : 1));
-      expect(text).toContain('not readable, so the age of this picture is not known');
-    }
+    expect(await ask({}, [frame(NaN)])).toContain('not readable, so the age of this picture is not known');
   });
 
   it('animated: the newest observed frame decides, never a forecast frame of a stale list', async () => {
@@ -109,6 +106,66 @@ describe('age', () => {
     expect(text).toContain('radar frame 2026-12-29T23:25:00.000Z');
     expect(text).toContain('This radar picture is old');
   });
+});
+
+/** The main text of an answer and the note of its map, apart. */
+const blocks = (text: string): { main: string; map: string } => {
+  const at = text.indexOf('**Composited map attached:**');
+  return at < 0 ? { main: text, map: '' } : { main: text.slice(0, at), map: text.slice(at) };
+};
+const OLD = 'This radar picture is old and does not show the present state.';
+
+describe('each block says it for itself', () => {
+  it.each([{}, { animated: true }])('an old picture, %o, with and without the map', async (args) => {
+    const frames = args.animated ? [frame(425), frame(415)] : [frame(415)];
+    for (const composite of [false, true]) {
+      const { main, map } = blocks(await ask({ ...args, composite }, frames));
+      for (const block of composite ? [main, map] : [main]) {
+        expect(block).toContain('(about 6 h 55 min old)');
+        expect(block).toContain(OLD);
+        expect(block).toContain(BLANK);
+      }
+    }
+  });
+});
+
+describe('one choice of the newest frame, for the text and the map', () => {
+  /** The service with a list as RainViewer sends it: `[minutes ago, path]`. */
+  const viaService = async (args: Record<string, unknown>, past: [number, string][], nowcast: [number, string][] = []): Promise<string> => {
+    const service = new RainViewerService();
+    const list = (rows: [number, string][]): object[] => rows.map(([ago, id]) => ({ time: NOW.getTime() / 1000 - ago * 60, path: `/v2/radar/${id}` }));
+    (service as unknown as { client: { get: unknown } }).client.get =
+      () => Promise.resolve({ data: { radar: { past: list(past), nowcast: list(nowcast) } } });
+    return ask(args, await service.getPrecipitationRadar(0, -30, args.animated === true));
+  };
+
+  it.each([
+    ['a frame 4 min ahead is new', [[60, 'b1'], [-4, 'b2']], [], '2026-12-30T06:29:00.000Z (about 0 min old)'],
+    ['a list out of order', [[5, 'b3'], [60, 'b4']], [[1, 'b5']], '2026-12-30T06:20:00.000Z (about 5 min old)'],
+    ['a frame far ahead beside a good one', [[5, 'b6'], [-60, 'b7']], [], '2026-12-30T06:20:00.000Z (about 5 min old)']
+  ] as [string, [number, string][], [number, string][], string][])('%s', async (_name, past, nowcast, time) => {
+    const moving = blocks(await viaService({ animated: true, composite: true }, past, nowcast));
+    expect(moving.main).toContain(`**Newest frame:** ${time}`);
+    expect(moving.map).toContain(`radar frame ${time}`);
+    const still = blocks(await viaService({ composite: true }, past, nowcast));
+    expect(still.main).toContain(`**Timestamp:** ${time}`);
+    expect(still.map).toContain(`radar frame ${time}`);
+    for (const block of [moving.main, moving.map, still.main, still.map]) expect(block).not.toContain('⚠️ **Th');
+  });
+});
+
+it('the age is read after the map is made: a frame that turns old meanwhile is called old', async () => {
+  for (const args of [{}, { animated: true }]) {
+    vi.setSystemTime(NOW);
+    whileMapIsMade.mockImplementationOnce(() => vi.setSystemTime(NOW.getTime() + 2000));
+    const { main, map } = blocks(await ask({ ...args, composite: true }, [frame(40), frame(30 - 1 / 60)].slice(args.animated ? 0 : 1)));
+    for (const block of [main, map]) {
+      expect(block).toContain('(about 30 min old)');
+      expect(block).toContain(OLD);
+    }
+    expect(main).not.toContain('Current Imagery');
+    expect(main).toContain('*Generated: 2026-12-30T06:25:02.000Z*');
+  }
 });
 
 describe('beyond the map', () => {

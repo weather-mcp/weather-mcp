@@ -85,6 +85,8 @@ export interface WeatherImageryResponse {
   source: string;
   animated: boolean;
   frames: ImageryFrame[];
+  /** Radar only: the newest observed frame (`newestRadarFrame`), chosen once for the text and the map. */
+  newestFrame?: ImageryFrame;
   generatedAt: Date;
   disclaimer?: string;
 }

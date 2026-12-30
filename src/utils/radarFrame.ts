@@ -68,3 +68,20 @@ export function radarFrameWarning(at: Date, now: Date): string | undefined {
       return '⚠️ **The age of this radar picture is not known, so do not read it as the present state.**';
   }
 }
+
+/**
+ * The newest observed frame, by time and not by its place in the list: the one that every text and the map
+ * speak of. A forecast frame is never one. A frame ahead of the clock (over the skew) or with no readable
+ * time is taken only when there is no other.
+ */
+export function newestRadarFrame<T extends { timestamp: Date; forecast?: true }>(
+  frames: readonly T[],
+  now: Date
+): T | undefined {
+  const published = frames.filter(frame => frame.forecast !== true);
+  const dated = published.filter(frame => 'minutes' in radarFrameAge(frame.timestamp, now));
+  return (dated.length > 0 ? dated : published).reduce<T | undefined>(
+    (newest, frame) => (newest !== undefined && newest.timestamp > frame.timestamp ? newest : frame),
+    undefined
+  );
+}
