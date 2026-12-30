@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_marine_conditions` printed ocean currents 3.6 times too fast.** Open-Meteo sends the speed in km/h, and the server printed the number as m/s. A current of 5.8 km/h off Miami read `5.80 m/s (11.27 knots)`; it now reads `1.61 m/s (3.13 knots)`. The server now reads the unit from the answer. If the answer names no unit that the server knows, the speed is left out and the direction stays. Wave heights, wave periods and directions were always right. The example in `examples/boating-and-marine.md` had the same error and is corrected.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added

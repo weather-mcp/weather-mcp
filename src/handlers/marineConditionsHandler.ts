@@ -428,12 +428,16 @@ function formatOpenMeteoMarineConditions(
     output += `\n`;
   }
 
-  // Ocean Currents
-  if (current.ocean_current_velocity != null || current.ocean_current_direction != null) {
+  // Ocean Currents. The request sets no unit, so the speed is read by the unit in the answer.
+  const currentVelocity = formatCurrentVelocity(
+    current.ocean_current_velocity,
+    data.current_units?.ocean_current_velocity
+  );
+  if (currentVelocity !== undefined || current.ocean_current_direction != null) {
     output += `## 🌀 Ocean Currents\n\n`;
 
-    if (current.ocean_current_velocity != null) {
-      output += `**Velocity:** ${formatCurrentVelocity(current.ocean_current_velocity)}\n`;
+    if (currentVelocity !== undefined) {
+      output += `**Velocity:** ${currentVelocity}\n`;
     }
 
     if (current.ocean_current_direction != null) {
