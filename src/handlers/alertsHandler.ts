@@ -129,6 +129,7 @@ import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
 import { largeOutlineCovers } from '../utils/largeOutline.js';
+import { geoMetColourCounts, geoMetLeftOut, sortGeoMetAlerts } from '../utils/geoMetAlertOrder.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -4057,22 +4058,6 @@ function renderNationalCapWarning(
   return output + `\n`;
 }
 
-/** GeoMet alert_type display rank: warning > watch > advisory > statement. */
-const GEOMET_TYPE_ORDER: Record<string, number> = {
-  'warning': 0,
-  'watch': 1,
-  'advisory': 2,
-  'statement': 3
-};
-
-// `alert_type` arrives from a 200 body with whatever JSON type the upstream sent (G197):
-// a non-string reads as absent (rank 4, the default emoji), and the alert still renders.
-// Own-key lookup (G117): `constructor` or `__proto__` would otherwise read an inherited member.
-function geoMetTypeRank(alertType: unknown): number {
-  const key = typeof alertType === 'string' ? alertType.toLowerCase() : '';
-  return Object.hasOwn(GEOMET_TYPE_ORDER, key) ? GEOMET_TYPE_ORDER[key] : 4;
-}
-
 function geoMetTypeEmoji(alertType: unknown): string {
   switch (typeof alertType === 'string' ? alertType.toLowerCase() : '') {
     case 'warning':
@@ -4191,20 +4176,8 @@ async function handleGeoMetAlerts(
       output += geoMetIncompleteNoteText(incomplete);
     }
 
-    // Sort by alert_type rank (warning > watch > advisory > statement), then recency.
-    const sorted = [...alerts].sort((a, b) => {
-      const byType = geoMetTypeRank(a.properties.alert_type) - geoMetTypeRank(b.properties.alert_type);
-      if (byType !== 0) {
-        return byType;
-      }
-      const aPublished = a.properties.publication_datetime
-        ? new Date(a.properties.publication_datetime).getTime()
-        : 0;
-      const bPublished = b.properties.publication_datetime
-        ? new Date(b.properties.publication_datetime).getTime()
-        : 0;
-      return bPublished - aPublished;
-    });
+    const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+    const sorted = sortGeoMetAlerts(alerts, resolved.latitude, resolved.longitude, cap);
 
     if (detail === 'summary') {
       const byType = new Map<string, number>();
@@ -4215,9 +4188,12 @@ async function handleGeoMetAlerts(
       output += `**By type:** ${[...byType.entries()]
         .map(([alertType, count]) => `${capitalize(alertType)}: ${count}`)
         .join(' | ')}\n`;
+      const colours = geoMetColourCounts(sorted);
+      if (colours.length > 0) {
+        output += `\n**By colour:** ${colours.map(({ colour, count }) => `${capitalize(colour)}: ${count}`).join(' | ')}\n`;
+      }
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the alerts themselves.*\n\n`;
     } else {
-      const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
       const shown = sorted.slice(0, cap);
       const remainder = sorted.length - shown.length;
 
@@ -4272,7 +4248,8 @@ async function handleGeoMetAlerts(
 
       if (remainder > 0) {
         const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-        output += `*…and ${remainder} more alert${remainder > 1 ? 's' : ''}.${hint}*\n\n`;
+        const leftOut = geoMetLeftOut(sorted.slice(cap), resolved.latitude, resolved.longitude);
+        output += `*…and ${remainder} more alert${remainder > 1 ? 's' : ''}${leftOut}.${hint}*\n\n`;
       }
     }
   }
