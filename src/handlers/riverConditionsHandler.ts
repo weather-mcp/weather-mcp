@@ -2321,7 +2321,15 @@ function formatGaugeDetails(
   // restored to service would read out of service for a day, and it is absent whenever
   // the detail fetch fails (G7, RF-27 D4).
   const outOfService = normalizeFloodCategory(gauge.status.observed?.floodCategory) === 'out of service';
-  output += `**Status:** ${outOfService ? '❌ Out of Service' : '✅ Active'}\n\n`;
+  // A category that cannot be read could say "out of service", so then the state is not known.
+  const isObservedCategoryUnreadable = isUnreadableCategory(gauge.status.observed?.floodCategory);
+  output += isObservedCategoryUnreadable
+    ? `**Status:** ⚪ Not known (NOAA sent a status that this server cannot read)\n\n`
+    : `**Status:** ${outOfService ? '❌ Out of Service' : '✅ Active'}\n\n`;
+  // What the lines on missing thresholds say when no category stands above them.
+  const noCategoryText = isObservedCategoryUnreadable
+    ? 'It sent a flood category that this server cannot read.'
+    : 'It publishes no flood category for it either.';
 
   // Whether this gauge block printed a **Flood Category:** line carrying a category
   // NOAA actually published. The no-thresholds line below cites that line only when
@@ -2419,7 +2427,7 @@ function formatGaugeDetails(
         output += `*NOAA publishes these levels as flows only, so the stage of this gauge is not compared with them. `;
         output += observedCategoryPublished
           ? `That is not an absence of flood risk — the **Flood Category:** line above comes from NOAA's own status.*\n\n`
-          : `It publishes no flood category for it either. That is not an all-clear: nothing here says whether this river is in flood.*\n\n`;
+          : `${noCategoryText} That is not an all-clear: nothing here says whether this river is in flood.*\n\n`;
       }
 
       // The reading relative to the action level, of the kind that NOAA sends first: a stage over the action stage,
@@ -2446,7 +2454,7 @@ function formatGaugeDetails(
       if (observedCategoryPublished) {
         output += `*NOAA publishes no flood-stage thresholds for this gauge. That is an absence of published thresholds, not an absence of flood risk — the **Flood Category:** line above comes from NOAA's own status.*\n\n`;
       } else {
-        output += `*NOAA publishes no flood-stage thresholds for this gauge. It publishes no flood category for it either. Neither absence is an all-clear: nothing here says whether this river is in flood.*\n\n`;
+        output += `*NOAA publishes no flood-stage thresholds for this gauge. ${noCategoryText} ${isObservedCategoryUnreadable ? 'That is not' : 'Neither absence is'} an all-clear: nothing here says whether this river is in flood.*\n\n`;
       }
     }
   }
@@ -2687,9 +2695,17 @@ function formatForecastSeries(
   return `${output}\n`;
 }
 
-/** NWPS uses underscore-delimited categories (e.g. "no_flooding", "not_defined"). */
-function normalizeFloodCategory(category: string | null | undefined): string {
-  return (category ?? '').toLowerCase().replace(/_/g, ' ').trim();
+/**
+ * True for a category that was sent and is no text (a number, an object). It is not "no category": NOAA sent a finding
+ * that this server cannot read.
+ */
+function isUnreadableCategory(category: unknown): boolean {
+  return category !== undefined && category !== null && typeof category !== 'string';
+}
+
+/** NWPS uses underscore-delimited categories (e.g. "no_flooding", "not_defined"). A value that is no text gives ''. */
+function normalizeFloodCategory(category: unknown): string {
+  return (typeof category === 'string' ? category : '').toLowerCase().replace(/_/g, ' ').trim();
 }
 
 /** The marker and text a flood category renders as, and whether NOAA published one. */
@@ -2707,9 +2723,13 @@ interface FloodCategoryDisplay {
  * neutral marker and the lower-case words `no category published`: NOAA sent no
  * finding, so this must never render `✅` or the words `NO FLOODING` (RF-27 D3). The
  * lower case keeps the words from reading as one of NOAA's own upper-cased codes.
+ * A value that is no text says so instead, with the same neutral marker.
  * Every other value keeps its marker and its upper-cased NOAA name.
  */
 function describeFloodCategory(category: string | null | undefined): FloodCategoryDisplay {
+  if (isUnreadableCategory(category)) {
+    return { marker: '⚪', text: 'NOAA sent a category that this server cannot read. That is not an all-clear', published: false };
+  }
   const normalized = normalizeFloodCategory(category);
   if (normalized === '' || normalized === 'not defined') {
     return { marker: '⚪', text: 'no category published', published: false };
