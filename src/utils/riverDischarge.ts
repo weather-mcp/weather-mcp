@@ -15,6 +15,7 @@ import { IANAZone } from 'luxon';
 import { calculateDistance, bearingDegrees, compassPoint } from './distance.js';
 import { cubicMetersPerSecondToCubicFeetPerSecond } from './units.js';
 import { addCalendarDays, localDateOf } from './pastDays.js';
+import { isUsableOffset } from './timezone.js';
 import type { UnitPreferences } from '../config/units.js';
 import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
 
@@ -263,13 +264,16 @@ function readRiverCell(raw: unknown): { cell?: RiverCell; isWhole: boolean } {
   ];
   const labels: unknown = daily?.time;
   if (
-    !isWithin(latitude, 90) || !isWithin(longitude, 180) || (zone === undefined && !isWithin(offset, 86400)) ||
+    !isWithin(latitude, 90) || !isWithin(longitude, 180) || (zone === undefined && !isUsableOffset(offset)) ||
     !Array.isArray(labels) || !lists.some(Array.isArray)
   ) {
     return { isWhole: false };
   }
 
-  let isWhole = lists.every(list => list === undefined || list === null || Array.isArray(list));
+  // Null is the own "no value" of the source. Anything else that is no number is damage, and so is another length.
+  let isWhole = lists.every(list => list === undefined || list === null || (
+    Array.isArray(list) && list.length === labels.length && list.every(value => value === null || Number.isFinite(value))
+  ));
   const byDate = new Map<string, RiverDay>();
   const undated: RiverDay[] = [];
   const clashes: Array<() => void> = [];
@@ -299,7 +303,7 @@ function readRiverCell(raw: unknown): { cell?: RiverCell; isWhole: boolean } {
     return { isWhole: false };
   }
   const days = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
-  const cell = { latitude, longitude, timezone: zone, offsetSeconds: realNumber(offset) ?? 0, days, undated };
+  const cell = { latitude, longitude, timezone: zone, offsetSeconds: isUsableOffset(offset) ? offset : 0, days, undated };
   return { cell, isWhole: isWhole && clashes.length === 0 };
 }
 

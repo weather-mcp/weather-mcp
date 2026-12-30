@@ -2088,7 +2088,7 @@ function formatEnsembleForecast(days: CellDays, isFull: boolean, prefs: UnitPref
     // Say so rather than dropping the section without explanation.
     let empty = `## Ensemble Forecast\n\n`;
     empty += trimmedDays > 0
-      ? `*The model returned no values for the ${trimmedDays} requested forecast day${trimmedDays > 1 ? 's' : ''}.*\n`
+      ? `*The model returned no median for the ${trimmedDays} requested forecast day${trimmedDays > 1 ? 's' : ''}.*\n`
       : `*No modeled forecast days were returned for this location.*\n`;
     return empty;
   }
@@ -2119,7 +2119,7 @@ function formatEnsembleForecast(days: CellDays, isFull: boolean, prefs: UnitPref
   }
 
   if (trimmedDays > 0) {
-    output += `\n*Note: ${trimmedDays} further day${trimmedDays > 1 ? 's' : ''} returned no modeled values and ${trimmedDays > 1 ? 'were' : 'was'} omitted*\n`;
+    output += `\n*Note: ${trimmedDays} further day${trimmedDays > 1 ? 's' : ''} returned no median and ${trimmedDays > 1 ? 'were' : 'was'} omitted*\n`;
   }
 
   return output;

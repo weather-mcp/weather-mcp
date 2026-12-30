@@ -2557,8 +2557,7 @@ export class OpenMeteoService {
         return cached;
       }
 
-      const response = await this.makeRequestToFlood<OpenMeteoFloodResponse | OpenMeteoFloodResponse[]>('/flood', params);
-      const normalized = Array.isArray(response) ? response : [response];
+      const normalized = await this.fetchFloodCells(params, latitudes.length);
 
       // A damaged answer, or one that crossed a local midnight on its way, is served once and never stored.
       if (isReusableGrid(normalized, latitudes.length, sentAt, new Date())) {
@@ -2569,8 +2568,17 @@ export class OpenMeteoService {
     }
 
     // No caching
+    return this.fetchFloodCells(params, latitudes.length);
+  }
+
+  /** The cells of one answer. With another number of them than asked for, nobody knows which belongs to which point. */
+  private async fetchFloodCells(params: Record<string, string | number>, count: number): Promise<OpenMeteoFloodResponse[]> {
     const response = await this.makeRequestToFlood<OpenMeteoFloodResponse | OpenMeteoFloodResponse[]>('/flood', params);
-    return Array.isArray(response) ? response : [response];
+    const cells = Array.isArray(response) ? response : [response];
+    if (cells.length !== count) {
+      throw new ServiceUnavailableError('OpenMeteo', new Error('River discharge answer has another number of cells'));
+    }
+    return cells;
   }
 
   /**

@@ -440,6 +440,37 @@ describe('the second review', () => {
     }
   });
 
+  it.each([
+    ['text', [...NO_PAST, '450', ...Array(6).fill(null)]],
+    ['nothing', []],
+    ['too few', [null]],
+    ['too many', [...Array(38).fill(null), 450]],
+  ])('a series with %s in it is damage, never "no river"', async (_name, series) => {
+    const sea = cells({}, NONE);
+    const text = await render(damage(sea, CENTER, { ...sea[CENTER], daily: { ...sea[CENTER].daily, river_discharge: series } }));
+    expect(text).toContain(PARTLY);
+    expect(text).not.toContain('No river data');
+  });
+
+  it.each([[-86400, true], [50401, true], [50460, true], [90, true], [50400, false], [-43200, false], [20700, false]])(
+    'with no zone an offset of %s seconds is damage: %s', async (offset, isDamage) => {
+      const grid = cells({ [CENTER]: flat(50) }, NONE);
+      const text = await render(damage(grid, CENTER, { ...grid[CENTER], timezone: 'local', utc_offset_seconds: offset }));
+      expect(text.includes(PARTLY)).toBe(isDamage);
+      expect(text.includes('**Discharge:** 50.0 m³/s')).toBe(!isDamage);
+    }
+  );
+
+  it('the table says "no median", not "no values", under a peak from another series', async () => {
+    const none = await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0, 450), median: NONE.ahead } }, NONE));
+    expect(none).toContain('reach 450 m³/s');
+    expect(none).toContain('*The model returned no median for the 7 requested forecast days.*');
+    const median: Values = [0, 0, 0, 0, 0, 0, null];
+    const last = await render(cells({ [CENTER]: { past: 0, ahead: [0, 0, 0, 0, 0, 0, 450], median } }, NONE));
+    expect(last).toContain('reach 450 m³/s');
+    expect(last).toContain('*Note: 1 further day returned no median and was omitted*');
+  });
+
   it('a peak with no history does not take the place of a neighbor\'s rise', async () => {
     const text = await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0, 900) }, [EAST]: dry }, NONE));
     expect(text).toContain('no values here for the past 31 days, but its values from today on reach 900');
