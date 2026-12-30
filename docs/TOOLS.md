@@ -350,9 +350,12 @@ times differ and are not shown.
 The agreement word of a day (`Good`, `Moderate`, `Low`) rests on the daily high
 and on precipitation. When no more than half of the models give an amount, the
 word is for the temperature only: the day says so with the count, and the first
-line says that the agreement is not known for the whole. A low, a wind or a
+line says that the agreement is not known for the whole. Only the amounts of the
+models that gave a daily high count for the word; the `**Precipitation:**` line
+counts every amount. A low, a wind or a
 weather condition that no model gives is named as not given, and a low or a wind
-from fewer models than the high has its own count.
+from fewer models than the high has its own count. A condition that only the
+`best_match` blend gives stands on its own line, never as that of the models.
 
 The agreement band (`tight` / `moderate` / `divergent`) is keyed on the spread
 **as displayed** — the whole degree the line prints — so the number and its
