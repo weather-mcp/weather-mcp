@@ -68,11 +68,13 @@ describe('NOAA historical output with unusable observation members', () => {
     expect(text).not.toContain('Invalid Date');
   });
 
-  it('answers an all-bad list as no data, identical to an empty list, with no isError', async () => {
+  it('says of an all-bad list how many there were, unlike an empty list, with no isError', async () => {
     const bad = await run([null, {}]);
     const empty = await run([]);
-    expect(bad.text).toContain('No historical observations found for the specified date range (');
-    expect(bad.text).toBe(empty.text);
+    expect(bad.text).toBe(
+      'No observation can be shown for the specified date range (2025-11-07 to 2025-11-09). NOAA sent 2 observations, but none of them could be read.'
+    );
+    expect(empty.text).toContain('No historical observations found for the specified date range (');
     expect(bad.result).not.toHaveProperty('isError');
   });
 

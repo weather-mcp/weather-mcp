@@ -776,8 +776,23 @@ export async function handleGetHistoricalWeather(
           fields: [...badFields],
         });
       }
+      // NOAA sends the newest rows first, so a full answer can have lost the start of the
+      // range. The count is NOAA's own, before unreadable members are dropped.
+      const rowLimit = Math.min(limit, FormatConstants.maxNoaaObservations);
+      const isFull = observations.features.length >= rowLimit;
       if (usable.length === 0) {
-        return noObservationsResult();
+        // The station did send reports, so the reasons of an empty answer do not apply.
+        let text = `No observation can be shown for the specified date range (${start_date} to ${end_date}). `;
+        text += dropped === 1
+          ? `NOAA sent 1 observation, but it could not be read.`
+          : `NOAA sent ${dropped} observations, but none of them could be read.`;
+        if (isFull) {
+          text += `\n\nThe limit of ${rowLimit} observation${rowLimit === 1 ? '' : 's'} was reached, so there may be older ones in the range. To see them, ask for fewer days at a time`;
+          text += rowLimit < FormatConstants.maxNoaaObservations
+            ? ` or raise \`limit\` (at most ${FormatConstants.maxNoaaObservations} for recent US dates).`
+            : `.`;
+        }
+        return prependLocationLine({ content: [{ type: 'text' as const, text }] }, resolved);
       }
 
       // NOAA timestamps are instants: print them in the location's zone. `new Date` is the
@@ -796,10 +811,7 @@ export async function handleGetHistoricalWeather(
           : `*${dropped} observations in NOAA's answer could not be read and are not shown.*\n\n`;
       }
 
-      // NOAA sends the newest rows first, so a full answer can have lost the start of the
-      // range. The count is NOAA's own, before unreadable members are dropped.
-      const rowLimit = Math.min(limit, FormatConstants.maxNoaaObservations);
-      if (observations.features.length >= rowLimit) {
+      if (isFull) {
         const times = usable.map(obs => new Date(obs.properties.timestamp).getTime());
         const at = (ms: number): string => formatNamedDateTimeInZone(new Date(ms), prefs.timeFormat, timeZone);
         output += `**Rows cover:** ${at(Math.min(...times))} to ${at(Math.max(...times))}\n\n`;

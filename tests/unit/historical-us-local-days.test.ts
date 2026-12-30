@@ -427,7 +427,8 @@ describe('a day that has just begun and has no report yet', () => {
     const earlier = await ask(makeSpies(), '2026-12-24T07:07:00Z', { ...DENVER, ...days('2026-12-23', '2026-12-24') });
     expect(earlier).toContain('No historical observations found');
     const unreadable = await ask(makeSpies([{ properties: { timestamp: 'x' } }]), '2026-12-24T07:07:00Z', TODAY);
-    expect(unreadable).toContain('No historical observations found');
+    expect(unreadable).toContain('NOAA sent 1 observation, but it could not be read.');
+    expect(unreadable).not.toContain('No observations yet');
   });
 });
 
