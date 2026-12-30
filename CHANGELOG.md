@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_weather_summary` no longer loses a European warning without a word.** When a part of the alerts cannot be read, the summary asks again later in the same call and shows one of the answers. A MeteoAlarm warning that only another of those reads had was then missing: for example, its document failed at the later read, or MeteoAlarm's short list took the place of the full one. The answer now names each such warning in one block, with its level, area, time of issue and end (five at most, the highest level first; the rest are counted). The block says that the warning may be over, changed or replaced, and that this is not an all-clear. Where the answer has a ✅, the block stands directly above it. Nothing else in the answer changes, no request is added, and `get_alerts` is the same as before.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added

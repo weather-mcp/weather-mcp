@@ -224,6 +224,10 @@ read the whole source, or, for MeteoAlarm and the national feeds, its end time h
 an answer that has all warnings of another one, and one more for the point, is shown, also when the level could not be read in it. It then says so, and `get_alerts` gives the level. "For the point" is a warning that the answer
 places over it, within 5 km of it, or in no clear area; one that it lists or counts as elsewhere is no reason. Neither is one that has ended or that a later try showed to be over (its source was read whole without it, or has a message that
 cancels it), and an answer with an older level that differs from one read later, or with the days from before midnight, is not shown for a warning.
+MeteoAlarm warnings are never mixed. When another read of the call listed one that the shown answer lacks, a block below that answer names it, or directly above its ✅:
+`⚠️ **Another read of MeteoAlarm in this same call also listed 1 warning that this answer does not have in the same form. This is not an all-clear.** It may be over, changed or replaced by now. Check https://www.meteoalarm.org.`
+Each warning has a line with its level, areas, time of issue and end: five at most, the highest level first, then the count of the rest. A warning is left out only when its end has passed, or when a read of the
+call has it as over (cancelled in the full feed, green, or a test). One that the shown answer has from MET Norway or NVE is left out too. A cancellation in a short list does not count, so such a warning is named as one that may be over.
 A short list of MeteoAlarm in place
 of a country's full one counts as a whole answer, so the full list is not asked for again. A source that never answered is asked again when its request has ended (30 seconds
 by default). So an alert source that stalls for only a second or more can make the summary take about 30 seconds, and one that never answers

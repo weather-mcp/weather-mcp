@@ -2156,9 +2156,9 @@ async function handleMeteoAlarmAlerts(
   }
 
   return noteParts(
-    prependLocationLine({
+    withAlertNote(prependLocationLine({
       content: [{ type: 'text', text: output }]
-    }, resolved),
+    }, resolved), { parts: [], meteoAlarm: listed }),
     [
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),

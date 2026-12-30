@@ -35,6 +35,7 @@ import { ApiError, ServiceUnavailableError, errorTextForCaller, CallerInputError
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts, NOAA_NO_ACTIVE_ALERTS_LINE } from './alertsHandler.js';
+import { withOtherReads } from './otherReads.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
 import type { AvalancheForecastService } from '../services/avalancheForecast.js';
@@ -315,6 +316,9 @@ const wouldAskAgain = (tried: AlertsTry, lacks: typeof lacksSomething): boolean 
  * In Norway NVE's avalanche level can be left out for a warning that only another try has (`withLostWarning`). That
  * step comes after the last try and moves none.
  *
+ * After all of that, a block names the MeteoAlarm warnings that another try had and the chosen answer lacks
+ * (`withOtherReads`). It changes no other byte of that answer.
+ *
  * Not asked again when no section stands before the alerts (in a row, they would have been asked at once too),
  * or when less than `MIN_RETRY_ATTEMPT_MS` of the budget is left.
  */
@@ -403,7 +407,9 @@ async function askAlertsAgainAfter(
   if ('error' in shown) {
     throw shown.error;
   }
-  return shown.result;
+  const others = tries.flatMap(tried => (tried !== shown && 'result' in tried ? tried.note ?? [] : []));
+  const [first, ...rest] = shown.result.content;
+  return { content: [{ ...first, text: withOtherReads(first.text, shown.note, others, Date.now()) }, ...rest] };
 }
 
 export async function handleGetWeatherSummary(

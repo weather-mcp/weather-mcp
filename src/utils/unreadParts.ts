@@ -10,6 +10,8 @@
  * Pure and I/O-free.
  */
 
+import type { MeteoAlarmWarning } from '../types/meteoalarm.js';
+
 /**
  * What one warning says, for a source that can give one identifier to different warnings (G239). `text` is all of it
  * but the areas. Those stay apart, because the copies of one message are one warning with the areas of all, so a
@@ -86,6 +88,8 @@ export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | '
 
 export interface AlertNote {
   parts: readonly AlertPart[];
+  /** The MeteoAlarm warnings that the answer prints or counts. Read by `withOtherReads` alone, after the choice. */
+  meteoAlarm?: readonly MeteoAlarmWarning[];
   /**
    * For a national feed: the warnings that the answer prints, not those that it only counts beyond its display limit. At
    * `summary` only the lines of Mexico's list can be in it, because the rest is counted there. Read by `printsAllOf` alone.
