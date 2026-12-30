@@ -12383,6 +12383,7 @@ the horizon all day" in Paris.
 - **One list of times has several readers.** An hour on 31 November was cured in its heading and still printed `Invalid DateTime` in the snow line and counted as
   1 December in the pressure line. Find every reader of the list, and plant the bad hour with a value in each.
 - **For NWS observation times the check is in `isUsableObservationMember` (`src/utils/observationCore.ts`, 2026-12-28).** A new reader of such a time asks that function and has no calendar check of its own.
+- **`zonedInstantMs` (`src/utils/noaaForecastPeriod.ts`) is the one reader of a time with a zone,** for NWS reports and G-AIRMET. Do not copy its pattern.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts tests/unit/saved-location-dates.test.ts`. Related: [G272].
 
@@ -13511,7 +13512,7 @@ area. NVE deletes old versions of its service without notice.
 whether a tie was printed.
 
 **Rule:** give the edge a margin far above the rounding error and far below the step of the published values, in one shared function: `isWithinElevationLimit`
-(`src/utils/elevationLimit.ts`) and `isSignificantGust` (`src/utils/gustRule.ts`). Decide the tie so that nothing shown today disappears, and prove it with every pair of the
+(`src/utils/elevationLimit.ts`) `fitsMainTemperature` (the 25 °C limit) and `isSignificantGust` (`src/utils/gustRule.ts`, every gust line). Decide the tie so that nothing shown today disappears, and prove it with every pair of the
 published steps.
 
 **Status:** active. Related: [G345]. Not lintable.
