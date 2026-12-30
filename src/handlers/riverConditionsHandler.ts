@@ -2192,6 +2192,8 @@ function formatStamp(validTime: string, timezone: string): string {
  * true, and nobody has measured since.
  */
 const OLD_CATEGORY_SCOPE = ' (at the time of the reading; the state now is not known)';
+/** The same for a reading that is stamped later than now. */
+const AHEAD_CATEGORY_SCOPE = ' (in a reading with a time that is still ahead)';
 
 /**
  * What follows the category of a single forecast whose time has passed. It says nothing about now: the observed
@@ -2346,6 +2348,9 @@ function formatGaugeDetails(
   // like an absent observation instead of rendering the raw sentinel row.
   const observed = readUsableStatus(gauge.status.observed);
   const oldAge = observed ? readingAge(gauge.status.observed?.validTime, now) : null;
+  const isAhead = observed !== undefined && Date.parse(gauge.status.observed?.validTime ?? '') > now;
+  const readingName = (quantity: 'flow' | 'stage'): string =>
+    isAhead ? `The ${quantity} of this reading is` : oldAge === null ? `Current ${quantity} is` : `This old ${quantity} was`;
   if (gauge.status.observed && observed) {
     const obs = gauge.status.observed;
     output += `### Current Conditions\n`;
@@ -2370,9 +2375,11 @@ function formatGaugeDetails(
 
     const observedCategory = describeFloodCategory(obs.floodCategory);
     observedCategoryPublished = observedCategory.published;
-    // An old "no flooding" is no all-clear, so it loses its check. Every category word and every other marker stays.
-    const marker = oldAge !== null && observedCategory.marker === '✅' ? '⚪' : observedCategory.marker;
-    const scope = oldAge !== null && observedCategory.published ? OLD_CATEGORY_SCOPE : '';
+    // A "no flooding" that is old or stamped ahead is no all-clear, so it loses its check. Every category word and
+    // every other marker stays.
+    const isNow = oldAge === null && !isAhead;
+    const marker = !isNow && observedCategory.marker === '✅' ? '⚪' : observedCategory.marker;
+    const scope = isNow || !observedCategory.published ? '' : isAhead ? AHEAD_CATEGORY_SCOPE : OLD_CATEGORY_SCOPE;
     output += `**Flood Category:** ${marker} ${observedCategory.text}${scope}\n\n`;
   } else if (hasUnreadableTime(gauge.status.observed)) {
     const observedCategory = describeFloodCategory(gauge.status.observed.floodCategory);
@@ -2391,7 +2398,9 @@ function formatGaugeDetails(
       output += `**Trend:** ${trend.text}\n`;
     }
     output += formatObservedSeriesNote(stageflow?.observed);
-    output += `\n`;
+    const category = readBareCategory(gauge.status.observed, 'observed', now);
+    observedCategoryPublished = category?.isReadable === true;
+    output += `${formatBareCategory(category, 'Flood Category')}\n`;
   }
 
   // Flood stages. The section is gated on having a per-gauge detail response at all
@@ -2442,14 +2451,14 @@ function formatGaugeDetails(
         const actionFlow = flowThresholdCfs(gauge.flood, 'action');
         if (observed.flowKcfs !== undefined && actionFlow !== undefined) {
           const pctToAction = (((observed.flowKcfs * 1000) / actionFlow) * 100).toFixed(0);
-          output += `**${oldAge === null ? 'Current flow is' : 'This old flow was'} ${pctToAction}% of action flow**\n\n`;
+          output += `**${readingName('flow')} ${pctToAction}% of action flow**\n\n`;
         }
       } else if (observed?.first === 'stage') {
         const actionStage = publishedThreshold(cat, 'action', 'stage');
         const unitKnown = !isFlowFirst || stageThresholdsInFeet(gauge.flood);
         if (observed.stageFt !== undefined && actionStage !== undefined && actionStage > 0 && unitKnown) {
           const pctToAction = ((observed.stageFt / actionStage) * 100).toFixed(0);
-          output += `**${oldAge === null ? 'Current stage is' : 'This old stage was'} ${pctToAction}% of action stage**\n\n`;
+          output += `**${readingName('stage')} ${pctToAction}% of action stage**\n\n`;
         }
       }
     } else {
@@ -2496,6 +2505,14 @@ function formatGaugeDetails(
     output += `### Forecast\n`;
     output += `*NOAA sent a forecast with a time that this server cannot read, so its values are not shown.*\n`;
     output += `**Forecasted Category:** ${formatUndatedCategory(forecastCategory)}\n\n`;
+  } else {
+    const category = readBareCategory(gauge.status.forecast, 'forecast', now);
+    if (category !== undefined) {
+      forecastCategoryPublished = category.isReadable;
+      output += `### Forecast\n`;
+      output += `*NOAA sent no forecast value that can be shown.*\n`;
+      output += `${formatBareCategory(category, 'Forecasted Category')}\n`;
+    }
   }
 
   // Multi-point NWPS forecast series (detail="full" only — see D4). Most gauges have
@@ -2772,20 +2789,22 @@ const WORDS_WITHOUT_FLOOD: ReadonlySet<string> = new Set([
   '', 'not defined', 'no flooding', 'low threshold', 'out of service', 'obs not current', 'fcst not current'
 ]);
 
-/** What the category of one status says about a gauge that has no block of its own. */
-interface UnshownCategory {
+/** What the category of one status says when no numbers carry it. */
+interface BareCategory {
   /** The place of the word in `FLOOD_WORDS`, from 1 up; 0 for a word that this server cannot read or does not know. */
   rank: number;
+  /** False when NOAA sent no text for the category. */
+  isReadable: boolean;
   text: string;
 }
 
 /**
- * NOAA's row for "nothing here": no number, and a time in the year 0001. A row with a number or with any other time
- * is a finding, and so is its category, because the category alone can say that a river is in flood.
+ * NOAA's row for "nothing here": no number, and a time in exactly the year 0001. A row with a number or with any other
+ * time (1970, a damaged one) is a finding, and so is its category, because the category alone can say that a river is in flood.
  */
 function isStatusPlaceholder(status: GaugeStatus): boolean {
   const time: unknown = status.validTime;
-  const isYearOne = typeof time === 'string' && time.trim() !== '' && !hasPlausibleValidTime(time) && !isUnreadableValidTime(time);
+  const isYearOne = typeof time === 'string' && /^\s*0001-\d\d-\d\d(?:T|\s*$)/.test(time);
   return isYearOne && !isRealValue(status.primary) && !isRealValue(status.secondary);
 }
 
@@ -2802,20 +2821,20 @@ function categoryTimeText(status: GaugeStatus, kind: 'observed' | 'forecast', no
 }
 
 /**
- * Read one status of a gauge with no block. Only NOAA's own placeholder has no category; a missing number, a missing
+ * Read one status of a gauge with no block, or of one whose block cannot show the numbers of that status. Only NOAA's own placeholder has no category; a missing number, a missing
  * time, an old reading, a passed forecast and a time that does not fit are said. `undefined` when there is nothing to say.
  */
-function readUnshownCategory(
+function readBareCategory(
   status: GaugeStatus | undefined,
   kind: 'observed' | 'forecast',
   now: number
-): UnshownCategory | undefined {
+): BareCategory | undefined {
   if (typeof status !== 'object' || status === null) return undefined;
   if (isUnreadableCategory(status.floodCategory)) {
     // The block of a gauge says so for the observation even when the rest of it is a placeholder.
     return isStatusPlaceholder(status) && kind === 'forecast'
       ? undefined
-      : { rank: 0, text: `${kind === 'observed' ? 'a category' : 'a forecast category'} that cannot be read` };
+      : { rank: 0, isReadable: false, text: `${kind === 'observed' ? 'a category' : 'a forecast category'} that cannot be read` };
   }
   const word = normalizeFloodCategory(status.floodCategory);
   if (WORDS_WITHOUT_FLOOD.has(word) || isStatusPlaceholder(status)) return undefined;
@@ -2823,7 +2842,17 @@ function readUnshownCategory(
   const rank = FLOOD_WORDS.indexOf(word) + 1;
   const name = rank > 0 ? word.toUpperCase() : `"${shortLine(word)}"`;
   const hasNumber = isRealValue(status.primary) || isRealValue(status.secondary);
-  return { rank, text: `${name} ${categoryTimeText(status, kind, now)}${hasNumber ? '' : ' (NOAA sent no level or flow with it)'}` };
+  return { rank, isReadable: true, text: `${name} ${categoryTimeText(status, kind, now)}${hasNumber ? '' : ' (NOAA sent no level or flow with it)'}` };
+}
+
+/**
+ * The category line of a gauge's block for a status whose numbers it cannot show. The gauge would be named above the
+ * blocks if it had none, so its own block may not be silent. '' when there is nothing to say.
+ */
+function formatBareCategory(category: BareCategory | undefined, label: string): string {
+  if (category === undefined) return '';
+  const marker = category.rank > 0 ? describeFloodCategory(FLOOD_WORDS[category.rank - 1]).marker : '⚪';
+  return `**${label}:** ${marker} ${category.text}${category.rank > 0 ? '' : '. That is not an all-clear'}\n`;
 }
 
 /** Upstream text of one line, short enough for a list of names. */
@@ -2850,8 +2879,8 @@ function formatUnshownFloods(
   const unshown = gauges.slice(shownCount);
   const found = unshown.flatMap(({ gauge, distance }, index) => {
     const categories = [
-      readUnshownCategory(gauge.status.observed, 'observed', now),
-      readUnshownCategory(gauge.status.forecast, 'forecast', now)
+      readBareCategory(gauge.status.observed, 'observed', now),
+      readBareCategory(gauge.status.forecast, 'forecast', now)
     ].filter(category => category !== undefined);
     if (categories.length === 0) return [];
     const place = `${shortLine(gauge.name) || shortLine(gauge.lid)}, ${distance.toFixed(1)} km (${(distance * 0.621371).toFixed(1)} mi)`;

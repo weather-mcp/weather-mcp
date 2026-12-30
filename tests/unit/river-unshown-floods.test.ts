@@ -39,11 +39,11 @@ function gauges(statuses: ReadonlyArray<Record<string, unknown>>, name?: string)
 const beyondFive = (...rest: Array<Record<string, unknown>>): NWPSGauge[] =>
   gauges([quiet, quiet, quiet, quiet, quiet, ...rest]);
 
-async function render(list: NWPSGauge[], detail: Detail = 'standard'): Promise<string> {
+async function render(list: NWPSGauge[], detail: Detail = 'standard', own: unknown = {}, series: unknown = {}): Promise<string> {
   const noaa = {
     getNWPSGaugesInBoundingBox: vi.fn(async () => list),
-    getNWPSGauge: vi.fn(async () => ({})),
-    getNWPSStageFlow: vi.fn(async () => ({}))
+    getNWPSGauge: vi.fn(async () => own),
+    getNWPSStageFlow: vi.fn(async () => series)
   } as unknown as NOAAService;
   const result = await handleGetRiverConditions(
     { ...BOSTON, radius: 100, source: 'noaa', detail }, noaa, {} as unknown as LocationStore, {} as unknown as GeocodingService
@@ -195,6 +195,19 @@ describe('US gauges with a flood category and no block', () => {
     expect(above(await render(list))).toContain(`Gauge 26, 28.9 km (18.0 mi): MAJOR now.\n\n${NEAR_ADVICE}`);
   });
 
+  it('measures the distance to the east too', async () => {
+    const list = gauges([quiet, quiet, quiet, quiet, { observed: status('major') }, quiet]);
+    // North 0.06 degrees is 6.7 km; east 0.09 degrees is 7.4 km here, so the gauge in flood has the sixth place.
+    Object.assign(list[4], { latitude: BOSTON.latitude, longitude: BOSTON.longitude + 0.09 });
+    expect(above(await render(list))).toContain('for the 1 gauge further away.** Gauge 5, 7.4 km (4.6 mi): MAJOR now.');
+    // East 0.07 degrees is 5.8 km: now it has a block, and the quiet one is left out.
+    list[4].longitude = BOSTON.longitude - 0.07;
+    const text = await render(list);
+    expect(above(text)).toBe('');
+    expect(text).toContain('## Gauge 5\n\n**Distance:** 5.8 km (3.6 mi)\n');
+    expect(text).not.toContain('## Gauge 6\n');
+  });
+
   it('keeps an upstream name on one line and short', async () => {
     const list = gauges([quiet, quiet, quiet, quiet, quiet, { observed: status('major') }], `Creek\n\n# ${'x'.repeat(300)}`);
     const text = above(await render(list));
@@ -224,6 +237,10 @@ describe('what one status of a gauge with no block says', () => {
     ['no text', 5, UNDATED, `in a forecast ${UNDATED}`],
     ['not a time', 'soon', UNDATED, `in a forecast ${UNDATED}`],
     ['no zone', '2026-11-10T11:00:00', UNDATED, `in a forecast ${UNDATED}`],
+    ['1970', '1970-01-01T00:00:00Z', UNDATED, `in a forecast ${UNDATED}`],
+    ['damaged 1999', '1999-bad', UNDATED, `in a forecast ${UNDATED}`],
+    ['damaged year one', '0001-bad', UNDATED, `in a forecast ${UNDATED}`],
+    ['year two', '0002-01-01T00:00:00Z', UNDATED, `in a forecast ${UNDATED}`],
     ['year one', YEAR_ONE, UNDATED, `in a forecast ${UNDATED}`]
   ];
   const cells = times.flatMap(([time, validTime, observedWords, forecastWords]) =>
@@ -250,6 +267,58 @@ describe('what one status of a gauge with no block says', () => {
     expect(await only(cell, 'new_word')).toBe(cell.isPlaceholder ? '' : `"new word" ${cell.words}`);
     expect(await only(cell, 7)).toBe(
       cell.kind === 'observed' ? 'a category that cannot be read' : cell.isPlaceholder ? '' : 'a forecast category that cannot be read'
+    );
+  });
+
+  /** The category line of the block of the same gauge, with what is under its heading. */
+  const inBlock = async (cell: typeof cells[number], category: unknown, detail: Detail): Promise<{ line: string | undefined; section: string }> => {
+    const row = { ...status(category), validTime: cell.validTime, ...(cell.hasNumbers ? {} : { primary: null, secondary: -999 }) };
+    const text = await render(gauges([{ [cell.kind]: row }]), detail);
+    expect(above(text)).toBe('');
+    const section = text.slice(text.indexOf(cell.kind === 'observed' ? '### Current Conditions' : '### Forecast'));
+    return { line: /\*\*(?:Flood|Forecasted) Category:\*\* (.*)\n/.exec(section)?.[1], section };
+  };
+
+  it.each(cells)('its own block says it at every detail: $label', async cell => {
+    for (const detail of ['summary', 'standard', 'full'] as const) {
+      for (const [word, mark] of [['major', '🔴🔴 MAJOR'], ['action', '🟡 ACTION']]) {
+        const { line } = await inBlock(cell, word, detail);
+        if (cell.isPlaceholder) expect(line).toBeUndefined();
+        else expect(line?.startsWith(mark)).toBe(true);
+        if (!cell.isPlaceholder && !cell.hasNumbers) expect(line).toBe(`${mark} ${cell.words}`);
+      }
+      const unknown = (await inBlock(cell, 'new_word', detail)).line;
+      expect(/new word/i.test(unknown ?? '')).toBe(!cell.isPlaceholder);
+      if (unknown !== undefined) expect(unknown).toMatch(/^⚪ /);
+      const unreadable = (await inBlock(cell, 7, detail)).line;
+      expect(/cannot read|cannot be read/.test(unreadable ?? '')).toBe(cell.kind === 'observed' || !cell.isPlaceholder);
+      if (unreadable !== undefined) expect(unreadable).toMatch(/^⚪ .*That is not an all-clear/);
+      // A quiet word adds nothing where the numbers cannot be shown.
+      if (!cell.hasNumbers) expect((await inBlock(cell, 'no_flooding', detail)).line).toBeUndefined();
+    }
+  });
+
+  it('says the same of one gauge above the blocks and in its own block', async () => {
+    const list = beyondFive({ observed: status('major', FRESH, null as never), forecast: { ...status(7, AHEAD), primary: null, secondary: null } });
+    (list[5].status.observed as unknown as Record<string, unknown>).secondary = null;
+    expect(above(await render(list))).toContain('MAJOR now (NOAA sent no level or flow with it), a forecast category that cannot be read.');
+    expect(await render(list, 'full')).toContain(
+      '### Current Conditions\n*No current observations available*\n' +
+      '**Flood Category:** 🔴🔴 MAJOR now (NOAA sent no level or flow with it)\n\n' +
+      '### Forecast\n*NOAA sent no forecast value that can be shown.*\n' +
+      '**Forecasted Category:** ⚪ a forecast category that cannot be read. That is not an all-clear\n\n'
+    );
+  });
+
+  it.each([['major', true], [7, false]] as const)('lets the notes on missing flood levels point at that line only when it has a word (%s)', async (category, isWord) => {
+    const bare = (time: string): Record<string, unknown> => ({ ...status(category, time), primary: null, secondary: null });
+    const text = async (kind: string, time: string): Promise<string> => {
+      const list = gauges([{ [kind]: bare(time) }]);
+      return render(list, 'full', { ...list[0], flood: {} }, { forecast: 'damaged' });
+    };
+    expect((await text('observed', FRESH)).includes("the **Flood Category:** line above comes from NOAA's own status")).toBe(isWord);
+    expect(await text('forecast', AHEAD)).toContain(
+      `so none of it is listed and no flood level is marked. That is not an all-clear${isWord ? ": see NOAA's category above" : ''}.*`
     );
   });
 });
