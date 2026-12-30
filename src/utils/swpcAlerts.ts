@@ -606,16 +606,22 @@ function capped(items: string[], extraRows = 0): string[] {
   return [...items.slice(0, rows), `- and ${items.length - rows} more`];
 }
 
+/** The start of a headline that reports an event. `CANCEL ALERT:`, with a serial number or without, does not. */
+const EVENT = '^(?:CONTINUED )?(?:ALERT|SUMMARY): ';
+const K_INDEX = new RegExp(`${EVENT}Geomagnetic K-index of (\\d)`);
+const PROTON = new RegExp(`${EVENT}Proton Event (\\d+) ?MeV .*exceeded ([\\d,]+) ?pfu`);
+const FLARE = new RegExp(`${EVENT}X-[Rr]ay .*exceeded ([MX])(\\d+(?:\\.\\d+)?)`);
+
 /**
  * The scale and the strength of an alert or summary, by its headline: K-index, proton flux at one
  * energy, or X-ray flare (M5 is 5, X1 is 10). Undefined for every other message.
  */
-function eventStrength(e: SwpcEvent): { scale: string; strength: number } | undefined {
-  const kp = /K-index of (\d)/.exec(e.headline);
+function eventStrength({ headline }: SwpcEvent): { scale: string; strength: number } | undefined {
+  const kp = K_INDEX.exec(headline);
   if (kp) return { scale: 'K', strength: Number(kp[1]) };
-  const proton = /Proton Event (\d+) ?MeV .*exceeded ([\d,]+) ?pfu/.exec(e.headline);
+  const proton = PROTON.exec(headline);
   if (proton) return { scale: `proton ${proton[1]}`, strength: Number(proton[2].replaceAll(',', '')) };
-  const flare = /X-[Rr]ay .*exceeded ([MX])(\d+)/.exec(e.headline);
+  const flare = FLARE.exec(headline);
   return flare ? { scale: 'X-ray', strength: Number(flare[2]) * (flare[1] === 'X' ? 10 : 1) } : undefined;
 }
 

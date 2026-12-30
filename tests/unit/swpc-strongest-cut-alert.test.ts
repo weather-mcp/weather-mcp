@@ -99,6 +99,44 @@ describe('the strongest alert behind the ten newest', () => {
     );
   });
 
+  it.each([
+    ['no serial number', []],
+    ['an unreadable serial number', ['Cancel Serial Number: soon']]
+  ])('a CANCEL with %s is never ranked, listed or cut', (_name, lines) => {
+    const cancel = (hhmm: string) =>
+      message('ALTK08', 200, hhmm, 'CANCEL ALERT: Geomagnetic K-index of 8', ...lines);
+    const k7 = 'ALERT: Geomagnetic K-index of 7 (issued 2026-11-30 05:00Z)';
+    expect(last(...ten(), cancel('0900'), k('7', 2, '0500'))).toBe(`- and 2 more, among them: ${k7}`);
+    expect(last(cancel('2200'), ...ten(), k('7', 2, '0500'))).toBe(`- and 2 more, among them: ${k7}`);
+  });
+
+  it.each([
+    'CANCELLED ALERT: Geomagnetic K-index of 8',
+    'ALERT CANCELLED: Geomagnetic K-index of 8',
+    'ALERT: CANCEL Geomagnetic K-index of 8',
+    'TEST ALERT: Geomagnetic K-index of 8',
+    'WARNING: Geomagnetic K-index of 8 expected',
+    'CANCEL SUMMARY: Proton Event 10MeV Integral Flux exceeded 1000pfu',
+    'CANCEL SUMMARY: X-ray Event exceeded X10'
+  ])('a headline that reports no event is not ranked: %s', headline => {
+    expect(last(...ten(), message('ALTK08', 1, '0400', headline))).toBe('- and 1 more');
+  });
+
+  it('ranks a continued alert', () => {
+    const headline = 'CONTINUED ALERT: Proton Event 10MeV Integral Flux exceeded 100pfu';
+    expect(last(...ten(), message('ALTPX2', 1, '0400', headline))).toContain(`- and 1 more: ${headline}`);
+  });
+
+  it.each([
+    ['X1.1', 'X1.9'],
+    ['M5', 'M5.5'],
+    ['M9.9', 'X1']
+  ])('compares the whole number of a flare: %s and %s', (small, large) => {
+    const all = (size: string): unknown[] => ten((s, t) => flare(size, s, t));
+    expect(last(...all(small), flare(large, 1, '0400'))).toContain(`exceeded ${large} (issued`);
+    expect(last(...all(large), flare(small, 1, '0400'))).toBe('- and 1 more');
+  });
+
   it('does not name other messages', () => {
     expect(last(...ten(), message('ALTTP2', 1, '0400', 'ALERT: Type II Radio Emission'))).toBe('- and 1 more');
   });
