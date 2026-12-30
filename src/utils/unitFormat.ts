@@ -164,10 +164,14 @@ export function formatPressureFromPa(pa: number, prefs: UnitPreferences): string
  * reads as a dry one.
  */
 export function formatAmount(value: number, label: string, decimals: number): string {
-  if (value > 0 && displayValue(value, decimals) === 0) {
-    return `under ${withLabel(10 ** -decimals, label, decimals)}`;
-  }
-  return withLabel(value, label, decimals);
+  return `${amountNumber(value, decimals)} ${label}`;
+}
+
+/** The number of `formatAmount`, for a table or a list that has the unit elsewhere. */
+export function amountNumber(value: number, decimals: number): string {
+  return value > 0 && displayValue(value, decimals) === 0
+    ? `under ${(10 ** -decimals).toFixed(decimals)}`
+    : value.toFixed(decimals);
 }
 
 /** `formatPrecipFromMm`, with `formatAmount`'s rule for an amount that would print as 0. */

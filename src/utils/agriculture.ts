@@ -26,6 +26,7 @@ import {
 import { pastMidnightLine } from './pastDays.js';
 import { formatDayLabel } from './spaceWeather.js';
 import {
+  amountNumber,
   convertPrecipFromMm,
   convertTemperatureFromC,
   formatTemperatureFromC,
@@ -559,8 +560,8 @@ function dailySection(input: AgriculturalReportInput): string {
     const e = et0[i];
     const p = precip[i];
     const gCell = g === null ? DASH : displayValue(g * factor, 1).toFixed(1);
-    const eCell = e === null ? DASH : displayValue(convertPrecipFromMm(e, prefs), decimals).toFixed(decimals);
-    const pCell = p === null ? DASH : displayValue(convertPrecipFromMm(p, prefs), decimals).toFixed(decimals);
+    const eCell = e === null ? DASH : amountNumber(convertPrecipFromMm(e, prefs), decimals);
+    const pCell = p === null ? DASH : amountNumber(convertPrecipFromMm(p, prefs), decimals);
     return `| ${formatDayLabel(date)} | ${gCell} | ${eCell} | ${pCell} |`;
   });
 
@@ -571,8 +572,8 @@ function dailySection(input: AgriculturalReportInput): string {
   const e = sumUsable(et0);
   const p = sumUsable(precip);
   const totalRow = `| **${days}-day total** | ${cell(g.total, g.used, v => displayValue(v * factor, 0).toFixed(0))} | ${cell(
-    e.total, e.used, v => displayValue(convertPrecipFromMm(v, prefs), decimals).toFixed(decimals)
-  )} | ${cell(p.total, p.used, v => displayValue(convertPrecipFromMm(v, prefs), decimals).toFixed(decimals))} |`;
+    e.total, e.used, v => amountNumber(convertPrecipFromMm(v, prefs), decimals)
+  )} | ${cell(p.total, p.used, v => amountNumber(convertPrecipFromMm(v, prefs), decimals))} |`;
 
   return [
     '## Daily',

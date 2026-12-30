@@ -4,6 +4,9 @@ import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { formatAmount } from '../../src/utils/unitFormat.js';
+import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
+import { formatAgriculturalReport, resolveGddRule } from '../../src/utils/agriculture.js';
+import { formatClimateTrendReport } from '../../src/utils/climateTrend.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const NONE = {} as never;
@@ -62,5 +65,41 @@ describe('the answers', () => {
     const byDay = await past({ daily: { time: ['2025-11-01', '2025-11-02'], precipitation_sum: [0.004, 0], snowfall_sum: [0.04, 0] } }, '2025-12-20');
     expect(lines(byDay, 'Precipitation')).toEqual(['under 0.01 in', '0.00 in']);
     expect(lines(byDay, 'Snowfall')).toEqual(['under 0.1 in']);
+  });
+
+  it('agricultural table: the days and the total', () => {
+    const forecast = {
+      timezone: 'Europe/Paris', dates: ['2026-12-30', '2026-12-31'], tMaxC: [null, null], tMinC: [null, null], et0Mm: [0.1, 0], precipMm: [0.1, 0],
+      soilTemperatureC: { '0cm': [null, null], '6cm': [null, null], '18cm': [null, null], '54cm': [null, null] },
+      soilMoisture: { '0_to_1cm': [null, null], '1_to_3cm': [null, null], '3_to_9cm': [null, null], '9_to_27cm': [null, null], '27_to_81cm': [null, null] }
+    };
+    const rows = (prefs: UnitPreferences) => formatAgriculturalReport(
+      { forecast, rule: resolveGddRule(undefined, undefined), prefs, season: { kind: 'none' } } as never
+    ).split('\n').filter(l => /^\| (Wed|Thu|\*\*2-day)/.test(l)).map(l => l.split('|').slice(3, 5).map(c => c.trim()));
+    expect(rows(IMPERIAL_PREFERENCES)).toEqual([['under 0.01', 'under 0.01'], ['0.00', '0.00'], ['under 0.01', 'under 0.01']]);
+    expect(rows(METRIC_PREFERENCES)).toEqual([['0.1', '0.1'], ['0.0', '0.0'], ['0.1', '0.1']]);
+  });
+
+  it('model comparison: the list of the models', async () => {
+    const day = (sum: number) => ({ daily: { time: ['2026-01-10'], temperature_2m_max: [60], temperature_2m_min: [40], precipitation_sum: [sum] } });
+    const models: Record<string, number> = { gfs_seamless: 0.004, ecmwf_ifs025: 0, icon_seamless: 0.03 };
+    const daily: Record<string, unknown> = { time: ['2026-01-10'] };
+    for (const [model, sum] of [...Object.entries(models), ['best_match', 0.004] as const]) {
+      for (const [name, values] of Object.entries(day(sum).daily)) if (name !== 'time') daily[`${name}_${model}`] = values;
+    }
+    const text = textOf(await handleGetForecast(
+      { ...PLACE, compare_models: true, detail: 'full', days: 1, units: 'imperial' }, NONE,
+      { getModelComparison: vi.fn().mockResolvedValue({ timezone: 'Europe/Paris', daily }), ...WORDS } as never, NONE, NONE
+    ));
+    expect(text).toMatch(/\*\*Per-model precipitation:\*\* .*under 0\.01, .* 0\.00, .* 0\.03 in/);
+  });
+
+  it('climate trend: the mean of a place with almost no rain', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => ({ year: 1990 + i, tempMeanC: 18, precipTotalMm: 0.4 }));
+    const text = (prefs: UnitPreferences) => formatClimateTrendReport({
+      rows, startYear: 1990, lastYear: 2019, prefs, incompleteYears: { temperature: [], precipitation: [] }
+    });
+    expect(text(IMPERIAL_PREFERENCES)).toContain('under 0.1 in');
+    expect(text(METRIC_PREFERENCES)).toContain('under 1 mm');
   });
 });

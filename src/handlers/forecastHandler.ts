@@ -74,6 +74,7 @@ import {
   formatLuxonTime,
   formatTemperatureFromC,
   formatWindFromMps,
+  amountNumber,
   formatAmount,
   formatPrecipFromMm,
   formatWetPrecipFromMm,
@@ -3128,7 +3129,7 @@ function standardDayBlock(
       output += `**Per-model lows:** ${lows} ${tempU}\n`;
     }
     if (day.precipitation.perModelSum.length > 0) {
-      const sums = day.precipitation.perModelSum.map(v => `${modelShortName(v.model)} ${v.value.toFixed(2)}`).join(', ');
+      const sums = day.precipitation.perModelSum.map(v => `${modelShortName(v.model)} ${amountNumber(v.value, 2)}`).join(', ');
       output += `**Per-model precipitation:** ${sums} ${precipU}\n`;
     }
     if (day.wind.perModel.length > 0) {
