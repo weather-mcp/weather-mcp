@@ -479,6 +479,7 @@ const WARNING_FEEDS: readonly SourceProduct[] = [
 export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'acis.ts', state: 'none' },
   { file: 'archiveTableStore.ts', state: 'no-upstream' },
+  { file: 'arsoDaily.ts', state: 'none' },
   { file: 'arsoObservations.ts', state: 'none' },
   { file: 'aviationWeather.ts', state: 'none' },
   { file: 'basemap.ts', state: 'none' },
@@ -490,6 +491,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'cpc.ts', state: 'none' },
   { file: 'cpcDroughtOutlook.ts', state: 'none' },
   { file: 'cpcOutlook.ts', state: 'none' },
+  { file: 'dmiDaily.ts', state: 'none' },
   { file: 'dmiObservations.ts', state: 'none' },
   { file: 'dwdDaily.ts', state: 'none' },
   { file: 'dwdObservations.ts', state: 'none' },

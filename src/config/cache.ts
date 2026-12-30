@@ -530,6 +530,7 @@ export const CacheConfig = {
     // index), GeoSphere Austria, RMI and CHMI (its places and two folder pages) share it too, and a list that lacks many
     // entries is held as long as a reading, and so is CHMI's page of the month files, which move during a day. FMI's list
     // is one day of the whole country under a key with its date, and a recent one that lacks many values is held as long as a reading.
+    // DMI's and ARSO's daily lists have the dates of the range in the key.
     measuredStations: 12 * HOUR,
     // NWS smoke forecast: the parsed hours of one 2 dp point and sector, all zeros included. One run a day was
     // seen. Age, days and the display limit are applied at read time; a failure is never written.
@@ -563,10 +564,10 @@ export const CacheConfig = {
     // MeteoSwiss daily files, earlier years: rewritten once a year. A failure is never written.
     meteoSwissHistorical: 24 * HOUR,
     // Daily station values that still change: one DWD `recent` file (rewritten once a day), a GeoSphere Austria
-    // answer whose range ends in the last 183 days (its check takes up to 6 months), an RMI or FMI answer whose range ends in
+    // answer whose range ends in the last 183 days (its check takes up to 6 months), an RMI, FMI, DMI or ARSO answer whose range ends in
     // the last 60 days, and a CHMI month file of the running or the last month. RMI's parser drops the days that are not over at receipt. A failure is never written.
     stationHistoryRecent: 1 * HOUR,
-    // Daily station values that are settled: one DWD `historical` file, a GeoSphere Austria, RMI or FMI answer for an
+    // Daily station values that are settled: one DWD `historical` file, a GeoSphere Austria, RMI, FMI, DMI or ARSO answer for an
     // older range, and a CHMI CSV file or month file of an older month. A day and not longer, so that a yearly rewrite is seen within a day. A failure is never written.
     stationHistoryClosed: 24 * HOUR,
   },

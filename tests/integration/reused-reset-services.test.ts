@@ -9,6 +9,8 @@ import type { AxiosInstance } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { DmiObservationsService } from '../../src/services/dmiObservations.js';
+import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { DmiDailyService } from '../../src/services/dmiDaily.js';
 import { FmiDailyService } from '../../src/services/fmiDaily.js';
 import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { GeosphereDailyService } from '../../src/services/geosphereDaily.js';
@@ -148,6 +150,7 @@ describe.each([
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
 const BLINDERN = { stationId: '0-20000-0-01492', name: 'OSLO - BLINDERN', latitude: 59.9423, longitude: 10.72 };
+const DANISH_HIGHS = { stationId: '06186', country: 'DNK', element: 'high', startDate: '2026-12-20', endDate: '2026-12-29' } as const;
 const LJUBLJANA = { stationId: 'LJUBL-ANA_BEZIGRAD_', name: 'Ljubljana', latitude: 46.0655, longitude: 14.5124 };
 /** The Latvian list keeps stations by their dates, and its fixture was recorded at this instant (G408). */
 const LVGMC_RECORDED = Date.UTC(2026, 11, 28, 0, 38);
@@ -197,6 +200,16 @@ const STATION_READS: Array<[string, string, () => Buffer, (baseUrl: string) => P
     async baseUrl => (await new FmiDailyService({ baseUrl }).getStations('2026-12-26')).stations],
   ['Finnish daily values', 'the Finnish station history service', () => fixture('fmi-daily/june-1995.xml'),
     async baseUrl => [...await new FmiDailyService({ baseUrl }).getDays(['100968', '100971', '100976', '101004'], '1995-06-01', '1995-06-10')]],
+  ['Danish daily stations', 'the Danish station history service', () => fixture('dmi-daily/stations-2026-12.json'),
+    baseUrl => new DmiDailyService({ baseUrl }).getStations('2026-12-20', '2026-12-29')],
+  ['Danish hourly values', 'the Danish station history service', () => fixture('dmi-daily/hourly-high.json'),
+    async baseUrl => [...await new DmiDailyService({ baseUrl }).getHours(DANISH_HIGHS)]],
+  ['Danish daily values', 'the Danish station history service', () => fixture('dmi-daily/daily-high.json'),
+    async baseUrl => [...await new DmiDailyService({ baseUrl }).getDays(DANISH_HIGHS)]],
+  ['Slovenian daily stations', 'the Slovenian station history service', () => fixture('arso-daily/stations-2026-12.xml'),
+    baseUrl => new ArsoDailyService({ baseUrl }).getStations('2026-12-28', '2026-12-29')],
+  ['Slovenian daily values', 'the Slovenian station history service', () => fixture('arso-daily/new-year-2026.xml'),
+    async baseUrl => [...await new ArsoDailyService({ baseUrl }).getDays(['1895'], '2025-12-30', '2026-01-03')]],
   ['Belgian daily stations', 'the Belgian station history service', () => fixture('rmi-observations/stations.json'),
     baseUrl => atClock(RMI_RECORDED, () => new RmiDailyService({ baseUrl }).getStations())],
   ['Belgian daily values', 'the Belgian station history service', () => fixture('rmi-daily/week.json'),

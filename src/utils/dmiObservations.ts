@@ -52,7 +52,7 @@ export const DMI_UNUSABLE_MESSAGE = 'Danish station readings returned an unusabl
 export const DMI_STATIONS_UNUSABLE_MESSAGE = 'Danish station list returned an unusable response';
 
 /** The height that DMI writes for "not known". It is also a height that could exist. */
-const HEIGHT_FILLER = 999;
+export const DMI_HEIGHT_FILLER = 999;
 
 /** A full ISO 8601 stamp that names its offset. A stamp with no offset is a wall clock, not an instant (G162). */
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -71,15 +71,15 @@ export function dmiStationParams(): Record<string, string | number> {
 // Parse
 // ---------------------------------------------------------------------------
 
-type Fields = Record<string, unknown>;
+export type DmiFields = Record<string, unknown>;
 
-function isFields(value: unknown): value is Fields {
+export function isDmiFields(value: unknown): value is DmiFields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** The features of a complete page, or a throw. The rows are counted before any is read or left out. */
-function featuresOf(body: unknown, limit: number, message: string): unknown[] {
-  if (!isFields(body) || body.type !== 'FeatureCollection' || !Array.isArray(body.features)) {
+export function dmiFeaturesOf(body: unknown, limit: number, message: string): unknown[] {
+  if (!isDmiFields(body) || body.type !== 'FeatureCollection' || !Array.isArray(body.features)) {
     throw new Error(message);
   }
   const features: unknown[] = body.features;
@@ -90,7 +90,7 @@ function featuresOf(body: unknown, limit: number, message: string): unknown[] {
   return features;
 }
 
-function instantMs(value: unknown): number | undefined {
+export function dmiInstantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value)) return undefined;
   // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date (G272).
   if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
@@ -98,12 +98,12 @@ function instantMs(value: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-function stationIdOf(value: unknown): string | undefined {
+export function dmiStationIdOf(value: unknown): string | undefined {
   return typeof value === 'string' && /^\d{1,9}$/.test(value) ? value : undefined;
 }
 
-function placeOf(geometry: unknown): { latitude: number; longitude: number } | undefined {
-  if (!isFields(geometry) || geometry.type !== 'Point' || !Array.isArray(geometry.coordinates)) return undefined;
+export function dmiPlaceOf(geometry: unknown): { latitude: number; longitude: number } | undefined {
+  if (!isDmiFields(geometry) || geometry.type !== 'Point' || !Array.isArray(geometry.coordinates)) return undefined;
   const [longitude, latitude] = geometry.coordinates as unknown[];
   if (!isPlausiblePosition(latitude, longitude)) return undefined;
   return { latitude: latitude as number, longitude: longitude as number };
@@ -167,15 +167,15 @@ function rowOf(stationId: string, station: Station): StationRow | undefined {
  * module comment. No age is judged here: the caller has the clock.
  */
 export function parseDmiRows(body: unknown): StationRow[] {
-  const features = featuresOf(body, DMI_MAX_ROWS, DMI_UNUSABLE_MESSAGE);
+  const features = dmiFeaturesOf(body, DMI_MAX_ROWS, DMI_UNUSABLE_MESSAGE);
   const stations = new Map<string, Station>();
   let readable = 0;
   for (const feature of features) {
-    if (!isFields(feature) || !isFields(feature.properties)) continue;
+    if (!isDmiFields(feature) || !isDmiFields(feature.properties)) continue;
     const { stationId: id, parameterId, value, observed } = feature.properties;
-    const stationId = stationIdOf(id);
-    const place = placeOf(feature.geometry);
-    const timeMs = instantMs(observed);
+    const stationId = dmiStationIdOf(id);
+    const place = dmiPlaceOf(feature.geometry);
+    const timeMs = dmiInstantMs(observed);
     if (stationId === undefined || place === undefined || timeMs === undefined) continue;
     if (typeof parameterId !== 'string') continue;
     readable += 1;
@@ -199,13 +199,13 @@ export function parseDmiRows(body: unknown): StationRow[] {
 
 /** A current entry of the list: neither its own validity nor the station's operation has an end. */
 function currentStation(feature: unknown): StationInfo | undefined {
-  if (!isFields(feature) || !isFields(feature.properties)) return undefined;
+  if (!isDmiFields(feature) || !isDmiFields(feature.properties)) return undefined;
   const { stationId: id, name: rawName, stationHeight, validFrom, validTo, operationTo } = feature.properties;
   if (validTo !== null || operationTo !== null) return undefined;
-  const stationId = stationIdOf(id);
+  const stationId = dmiStationIdOf(id);
   const name = singleLineText(rawName);
-  const place = placeOf(feature.geometry);
-  const validFromMs = instantMs(validFrom);
+  const place = dmiPlaceOf(feature.geometry);
+  const validFromMs = dmiInstantMs(validFrom);
   if (stationId === undefined || name === undefined || place === undefined || validFromMs === undefined) {
     return undefined;
   }
@@ -214,7 +214,7 @@ function currentStation(feature: unknown): StationInfo | undefined {
     stationId,
     name,
     ...place,
-    ...(elevationM === undefined || elevationM === HEIGHT_FILLER ? {} : { elevationM }),
+    ...(elevationM === undefined || elevationM === DMI_HEIGHT_FILLER ? {} : { elevationM }),
     validFromMs
   };
 }
@@ -222,7 +222,7 @@ function currentStation(feature: unknown): StationInfo | undefined {
 /** The current stations of the list. Throws a fixed error on every refusal named in the module comment. */
 export function parseDmiStations(body: unknown): StationInfo[] {
   const stations: StationInfo[] = [];
-  for (const feature of featuresOf(body, DMI_MAX_STATIONS, DMI_STATIONS_UNUSABLE_MESSAGE)) {
+  for (const feature of dmiFeaturesOf(body, DMI_MAX_STATIONS, DMI_STATIONS_UNUSABLE_MESSAGE)) {
     const station = currentStation(feature);
     if (station !== undefined) stations.push(station);
   }

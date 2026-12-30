@@ -1,0 +1,284 @@
+/** The pure half of DMI's daily station values: the queries, the three parsers, the test of a day and the choice. */
+
+import { describe, expect, it } from 'vitest';
+import {
+  DMI_DAILY_LIST_UNUSABLE_MESSAGE,
+  DMI_DAILY_UNUSABLE_MESSAGE,
+  DMI_HOURLY_UNUSABLE_MESSAGE,
+  confirmedDmiDays,
+  dmiDailyParams,
+  dmiDailyParser,
+  dmiDailyStationParams,
+  dmiDailyStationsParser,
+  dmiDayWindows,
+  dmiHourlyParams,
+  dmiHourlyParser,
+  isDmiDailyRequest,
+  limitDmiCandidates,
+  listDmiCandidates,
+  type DmiDailyRequest,
+  type DmiDayValue
+} from '../../src/utils/dmiDaily.js';
+import { collection, dmiDaily, dmiHourly, dmiStationList, madeDays, madeHours, type DmiBody, type DmiSeries } from '../helpers/dmiDailyFixture.js';
+
+const request = (over: Partial<DmiDailyRequest> = {}): DmiDailyRequest => ({
+  stationId: '06186', country: 'DNK', element: 'high', startDate: '2026-12-20', endDate: '2026-12-29', ...over
+});
+const RECORDED: Record<DmiSeries, DmiDailyRequest> = {
+  high: request(),
+  low: request({ element: 'low' }),
+  precip: request({ stationId: '05735', element: 'precip' }),
+  dst: request({ startDate: '2026-03-28', endDate: '2026-03-30' }),
+  ny: request({ startDate: '2024-12-30', endDate: '2025-01-02' }),
+  nuuk: request({ stationId: '04250', country: 'GRL', startDate: '2025-12-29', endDate: '2026-01-03' })
+};
+const confirmed = (name: DmiSeries): Map<string, DmiDayValue> =>
+  confirmedDmiDays(dmiDailyParser(RECORDED[name])(dmiDaily(name)), dmiHourlyParser(RECORDED[name])(dmiHourly(name)));
+const values = (days: ReadonlyMap<string, DmiDayValue>): Array<[string, number]> =>
+  [...days].map(([date, { value }]): [string, number] => [date, value]).sort(([a], [b]) => (a < b ? -1 : 1));
+const datesOf = (days: ReadonlyMap<string, DmiDayValue>): string[] => [...days.keys()].sort();
+
+describe('the hours of a day', () => {
+  const hours = (over: Partial<DmiDailyRequest>): number[] => dmiDayWindows(request(over)).map(({ startMs, endMs }) => (endMs - startMs) / 3_600_000);
+
+  it('is the local day in Denmark, with 23 and 25 hours when the clocks change', () => {
+    expect(hours({ startDate: '2026-03-28', endDate: '2026-03-30' })).toEqual([24, 23, 24]);
+    expect(hours({ startDate: '2026-10-24', endDate: '2026-10-26' })).toEqual([24, 25, 24]);
+    expect(new Date(dmiDayWindows(request({ startDate: '2026-07-01', endDate: '2026-07-01' }))[0]!.startMs).toISOString()).toBe('2026-06-30T22:00:00.000Z');
+  });
+
+  it('is 06:00 to 06:00 UTC in Greenland, on every day of the year', () => {
+    expect(hours({ country: 'GRL', startDate: '2026-03-28', endDate: '2026-03-30' })).toEqual([24, 24, 24]);
+    const [day] = dmiDayWindows(request({ country: 'GRL', startDate: '2024-02-29', endDate: '2024-02-29' }));
+    expect([day!.startMs, day!.endMs].map((ms) => new Date(ms).toISOString())).toEqual(['2024-02-29T06:00:00.000Z', '2024-03-01T06:00:00.000Z']);
+  });
+});
+
+describe('the queries', () => {
+  it('names a station, an element and instants, and no place', () => {
+    expect(dmiDailyStationParams('2026-12-20', '2026-12-29')).toEqual({
+      status: 'Active', datetime: '2026-12-20T00:00:00Z/2026-12-29T23:59:59Z', limit: 10_000
+    });
+    expect(dmiDailyParams(request())).toEqual({
+      stationId: '06186', parameterId: 'max_temp_w_date', timeResolution: 'day', datetime: '2026-12-19T23:00:00Z/2026-12-29T00:00:00Z', limit: 1_000
+    });
+    expect(dmiHourlyParams(request())).toEqual({
+      stationId: '06186', parameterId: 'temp_max_past1h', datetime: '2026-12-20T00:00:00Z/2026-12-29T23:00:00Z', limit: 10_000
+    });
+    expect(dmiHourlyParams(request({ country: 'GRL', element: 'low' }))).toMatchObject({
+      parameterId: 'temp_min_past1h', datetime: '2026-12-20T07:00:00Z/2026-12-30T06:00:00Z'
+    });
+    expect(dmiDailyParams(request({ element: 'precip' })).parameterId).toBe('acc_precip');
+  });
+
+  it('sends only digits and real dates in order', () => {
+    expect(isDmiDailyRequest(request())).toBe(true);
+    for (const over of [{ stationId: '06186&x=1' }, { stationId: '' }, { startDate: '2026-02-30' }, { endDate: '2026-12-19' }, { endDate: 'x' }]) {
+      expect(isDmiDailyRequest(request(over))).toBe(false);
+    }
+  });
+});
+
+describe('the recordings', () => {
+  it('gives the days whose hours agree: ten highs and lows', () => {
+    expect(values(confirmed('high'))).toEqual([
+      ['2026-12-20', 5.8], ['2026-12-21', 5.7], ['2026-12-22', 6.2], ['2026-12-23', 6.2], ['2026-12-24', 6.4],
+      ['2026-12-25', 8.3], ['2026-12-26', 9.2], ['2026-12-27', 7.7], ['2026-12-28', 8.3], ['2026-12-29', 7.2]
+    ]);
+    expect(confirmed('low').size).toBe(10);
+  });
+
+  it('leaves out 23 December, on which the gauge has no value for one hour although DMI gives a sum', () => {
+    expect(dmiDailyParser(RECORDED.precip)(dmiDaily('precip')).get('2026-12-23')).toEqual({ value: 2.4, trace: false });
+    expect(values(confirmed('precip'))).toEqual([
+      ['2026-12-20', 11.5], ['2026-12-21', 3.6], ['2026-12-22', 0.1], ['2026-12-24', 9.6], ['2026-12-25', 0.9],
+      ['2026-12-26', 0.2], ['2026-12-27', 1], ['2026-12-28', 2.4], ['2026-12-29', 0.2]
+    ]);
+  });
+
+  it('confirms the short day of March, both sides of New Year, and Greenland', () => {
+    expect(datesOf(confirmed('dst'))).toEqual(['2026-03-28', '2026-03-29', '2026-03-30']);
+    expect(datesOf(confirmed('ny'))).toEqual(['2024-12-30', '2024-12-31', '2025-01-01', '2025-01-02']);
+    // The hour that ends at 00:00 UTC on 1 January 2026 is missing in DMI's data.
+    expect(datesOf(confirmed('nuuk'))).toEqual(['2025-12-29', '2025-12-30', '2026-01-01', '2026-01-02', '2026-01-03']);
+  });
+
+  it('does not use the day that still ran', () => {
+    const running = request({ endDate: '2026-12-30' });
+    expect(dmiDaily('high').features).toHaveLength(11);
+    expect(dmiDailyParser(running)(dmiDaily('high')).has('2026-12-30')).toBe(false);
+  });
+});
+
+describe('the parser of the daily values', () => {
+  const R = request({ startDate: '2025-06-01', endDate: '2025-06-03' });
+  const parse = (body: unknown, of: DmiDailyRequest = R): Array<[string, number]> => values(dmiDailyParser(of)(body));
+  const change = (over: Record<string, unknown>): DmiBody => {
+    const body = madeDays(R, () => 20);
+    Object.assign(body.features[1]!.properties, over);
+    return body;
+  };
+
+  it('leaves out a day that was computed before its end, is not valid, or has other hours', () => {
+    expect(parse(madeDays(R, () => 20))).toHaveLength(3);
+    const end = '2025-06-02T22:00:00Z';
+    expect(parse(change({ calculatedAt: end }))).toHaveLength(3);
+    for (const over of [
+      { calculatedAt: '2025-06-02T21:59:59Z' }, { calculatedAt: undefined }, { validity: false }, { validity: undefined }, { value: null }, { value: '20' },
+      { to: '2025-06-03T06:00:00Z' }, { from: '2025-06-02T06:00:00.001000+00:00', to: '2025-06-03T06:00:00+00:00' }, { value: 51 }
+    ]) {
+      expect(parse(change(over)).map(([date]) => date)).toEqual(['2025-06-01', '2025-06-03']);
+    }
+  });
+
+  it('gives no value for a day with two different rows, whatever their order', () => {
+    const body = madeDays(R, () => 20);
+    const again = (value: number): DmiBody => collection([...body.features, { properties: { ...body.features[0]!.properties, value } }]);
+    expect(parse(again(20))).toHaveLength(3);
+    expect(parse(again(21))).toHaveLength(2);
+    expect(parse(collection(again(21).features.reverse()))).toHaveLength(2);
+  });
+
+  it('reads -0.1 as a trace and no other negative amount', () => {
+    const rain = request({ element: 'precip', startDate: '2025-06-01', endDate: '2025-06-03' });
+    const amounts: Record<string, number> = { '2025-06-01': -0.1, '2025-06-02': -0.2, '2025-06-03': 0 };
+    expect([...dmiDailyParser(rain)(madeDays(rain, (date) => amounts[date]))]).toEqual([
+      ['2025-06-01', { value: 0, trace: true }], ['2025-06-03', { value: 0, trace: false }]
+    ]);
+    // A high of -0.1 is a temperature.
+    expect(parse(madeDays(R, () => -0.1))[0]).toEqual(['2025-06-01', -0.1]);
+  });
+
+  it('refuses another station, another element, a cut page and rows with no day that is known', () => {
+    const refused = (body: unknown): void => expect(() => parse(body)).toThrow(DMI_DAILY_UNUSABLE_MESSAGE);
+    refused(change({ stationId: '06180' }));
+    refused(change({ parameterId: 'min_temp' }));
+    refused({ ...madeDays(R, () => 20), numberReturned: 4 });
+    refused(madeDays(request({ country: 'GRL', startDate: '2025-06-01', endDate: '2025-06-03' }), () => 20));
+    refused('<html>');
+    refused(collection([null as never]));
+    expect(parse(collection([]))).toEqual([]);
+  });
+});
+
+describe('the parser of the hourly values', () => {
+  const R = request({ startDate: '2025-06-01', endDate: '2025-06-02' });
+  const of = (element: DmiDailyRequest['element'], valueOf: (date: string, hour: number) => number | undefined): Array<[string, DmiDayValue]> => {
+    const asked = { ...R, element };
+    return [...dmiHourlyParser(asked)(madeHours(asked, valueOf))];
+  };
+
+  it('makes the highest, the lowest and the sum', () => {
+    expect(of('high', (_, hour) => hour)[0]).toEqual(['2025-06-01', { value: 23, trace: false }]);
+    expect(of('low', (_, hour) => 5 - hour)[0]).toEqual(['2025-06-01', { value: -18, trace: false }]);
+    expect(of('precip', () => 0.1)[0]).toEqual(['2025-06-01', { value: 2.4, trace: false }]);
+  });
+
+  it('has no day with an hour missing, at either end or in the middle', () => {
+    for (const gap of [0, 12, 23]) expect(of('high', (date, hour) => (date === '2025-06-01' && hour === gap ? undefined : 1)).map(([date]) => date)).toEqual(['2025-06-02']);
+    expect(of('precip', (date, hour) => (date === '2025-06-01' && hour === 3 ? -1 : 0)).map(([date]) => date)).toEqual(['2025-06-02']);
+  });
+
+  it('keeps a trace only when the sum is 0', () => {
+    expect(of('precip', (date, hour) => (hour === 3 ? -0.1 : date === '2025-06-02' && hour === 4 ? 0.3 : 0)).map(([, day]) => day)).toEqual([
+      { value: 0, trace: true }, { value: 0.3, trace: false }
+    ]);
+  });
+
+  it('gives no day with two values for one hour, and passes over a row at another minute', () => {
+    const body = madeHours(R, () => 1);
+    const plus = (over: Record<string, unknown>): Array<[string, number]> =>
+      values(dmiHourlyParser(R)(collection([...body.features, { properties: { ...body.features[0]!.properties, ...over } }])));
+    expect(plus({})).toHaveLength(2);
+    expect(plus({ value: 2 }).map(([date]) => date)).toEqual(['2025-06-02']);
+    expect(plus({ value: 30, observed: '2025-06-01T10:10:00Z' })).toEqual([['2025-06-01', 1], ['2025-06-02', 1]]);
+  });
+
+  it('refuses another station, another element and rows with no hour that is known', () => {
+    const body = madeHours(R, () => 1);
+    for (const over of [{ stationId: '1' }, { parameterId: 'temp_min_past1h' }]) {
+      expect(() => dmiHourlyParser({ ...R, ...(over.stationId ? over : { element: 'low' }) })(body)).toThrow(DMI_HOURLY_UNUSABLE_MESSAGE);
+    }
+    const shifted = collection(body.features.map(({ properties }) => ({ properties: { ...properties, observed: `${String(properties.observed).slice(0, -1)}.000Z` } })));
+    expect(() => dmiHourlyParser(R)(shifted)).toThrow(DMI_HOURLY_UNUSABLE_MESSAGE);
+    expect(dmiHourlyParser(R)(collection([])).size).toBe(0);
+  });
+});
+
+describe('the test of a day', () => {
+  const day = (value: number, trace = false): Map<string, DmiDayValue> => new Map([['2025-06-01', { value, trace }]]);
+  it('needs the same number, and a trace in the hours for a trace', () => {
+    expect(confirmedDmiDays(day(2.4), day(2.4)).size).toBe(1);
+    expect(confirmedDmiDays(day(2.4), day(2.5)).size).toBe(0);
+    expect(confirmedDmiDays(day(2.4), day(2.3)).size).toBe(0);
+    expect(confirmedDmiDays(day(2.4), new Map()).size).toBe(0);
+    expect(confirmedDmiDays(day(0, true), day(0)).size).toBe(0);
+    expect(confirmedDmiDays(day(0), day(0, true)).get('2025-06-01')).toEqual({ value: 0, trace: true });
+  });
+});
+
+describe('the station list', () => {
+  const parse = (body: unknown, from = '2024-05-01', to = '2025-05-01') => dmiDailyStationsParser(from, to)(body);
+  const nuuk = (stations: ReturnType<typeof parse>) => stations.find(({ stationId }) => stationId === '04250');
+
+  it('has Denmark and Greenland, with no manual gauge and nothing of the Faroe Islands', () => {
+    const stations = parse(dmiStationList());
+    expect(new Set(stations.map(({ country }) => country))).toEqual(new Set(['DNK', 'GRL']));
+    expect(dmiStationList().features.some(({ properties }) => properties.stationId === '34320')).toBe(true);
+    expect(stations.some(({ stationId }) => stationId === '34320' || stationId === '06011')).toBe(false);
+    expect(new Set(stations.map(({ stationId }) => stationId)).size).toBe(stations.length);
+    expect(stations.find(({ stationId }) => stationId === '06186')).toMatchObject({ name: 'Landbohøjskolen', country: 'DNK', hasTemperature: true });
+    expect(stations.find(({ stationId }) => stationId === '05735')).toMatchObject({ hasTemperature: false, hasAmount: true });
+  });
+
+  it('leaves out a station that worked only before or only after the range', () => {
+    // Its only entry ends on 14 July 2026.
+    const has = (from: string, to: string): boolean => parse(dmiStationList(), from, to).some(({ stationId }) => stationId === '05735');
+    expect(has('2024-05-01', '2025-05-01')).toBe(true);
+    expect(has('2026-07-13', '2026-07-20')).toBe(true);
+    expect(has('2026-07-14', '2026-07-20')).toBe(false);
+    expect(has('2019-10-01', '2019-10-06')).toBe(false);
+  });
+
+  it('takes the last place in the range and says when the station moved', () => {
+    const moved = parse(dmiStationList()).filter((station) => station.moved);
+    expect(moved.map(({ stationId }) => stationId)).toEqual(['06102']);
+    const entries = dmiStationList().features.filter(({ properties }) => properties.stationId === '06102');
+    const last = entries.sort((a, b) => (String(a.properties.validFrom) < String(b.properties.validFrom) ? -1 : 1)).at(-1)!;
+    expect([moved[0]!.longitude, moved[0]!.latitude]).toEqual((last.geometry as { coordinates: number[] }).coordinates);
+    // In a range after the move there is one place only.
+    expect(parse(dmiStationList('2026-12'), '2026-12-01', '2026-12-10').some((station) => station.moved)).toBe(false);
+  });
+
+  it('leaves out a station whose last entry has no place, no height, the height 999 or a second place', () => {
+    const december = (body: unknown): ReturnType<typeof parse> => parse(body, '2026-12-20', '2026-12-29');
+    const change = (over: Record<string, unknown>, geometry?: unknown): DmiBody => {
+      const body = dmiStationList('2026-12');
+      const entry = body.features.find(({ properties }) => properties.stationId === '04250' && properties.validTo === null)!;
+      Object.assign(entry.properties, over);
+      if (geometry !== undefined) entry.geometry = geometry;
+      return body;
+    };
+    expect(nuuk(december(change({})))).toMatchObject({ country: 'GRL', name: 'Nuuk' });
+    for (const body of [change({ stationHeight: null }), change({ stationHeight: 999 }), change({}, null)]) expect(nuuk(december(body))).toBeUndefined();
+    const twice = change({});
+    const entry = twice.features.find(({ properties }) => properties.stationId === '04250' && properties.validTo === null)!;
+    twice.features.push({ ...entry, geometry: { type: 'Point', coordinates: [-51.9, 64.2] } });
+    expect(nuuk(december(twice))).toBeUndefined();
+  });
+
+  it('is refused when it is cut, short or no list', () => {
+    for (const body of [null, {}, collection([]), { ...dmiStationList(), numberReturned: 9_999 }, collection(dmiStationList().features.slice(0, 40))]) {
+      expect(() => parse(body)).toThrow(DMI_DAILY_LIST_UNUSABLE_MESSAGE);
+    }
+  });
+
+  it('gives three stations of each product at most, near the height of the point', () => {
+    const candidates = listDmiCandidates(parse(dmiStationList('2026-12'), '2026-12-20', '2026-12-29'), 55.68, 12.57);
+    const ids = (product: 'temperature' | 'precip', elevationM: number): string[] => limitDmiCandidates(candidates, product, elevationM).map(({ station }) => station.stationId);
+    expect(ids('temperature', 10)[0]).toBe('06186');
+    expect(ids('precip', 10)[0]).toBe('05735');
+    expect(ids('precip', 10)).toHaveLength(3);
+    expect(ids('precip', 400)).toEqual([]);
+  });
+});

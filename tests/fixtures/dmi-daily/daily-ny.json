@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"properties":{"parameterId":"max_temp_w_date","qcStatus":"manual","noValuesInCalculation":24,"from":"2025-01-02T00:00:00.001000+01:00","to":"2025-01-03T00:00:00+01:00","validity":true,"value":4.6,"calculatedAt":"2025-01-03T07:23:10.973000+00:00","stationId":"06186"}},
+{"properties":{"parameterId":"max_temp_w_date","qcStatus":"manual","noValuesInCalculation":24,"from":"2025-01-01T00:00:00.001000+01:00","to":"2025-01-02T00:00:00+01:00","validity":true,"value":8.6,"calculatedAt":"2025-01-02T07:23:11.115000+00:00","stationId":"06186"}},
+{"properties":{"parameterId":"max_temp_w_date","qcStatus":"manual","noValuesInCalculation":24,"from":"2024-12-31T00:00:00.001000+01:00","to":"2025-01-01T00:00:00+01:00","validity":true,"value":9.1,"calculatedAt":"2025-01-01T07:23:11.650000+00:00","stationId":"06186"}},
+{"properties":{"parameterId":"max_temp_w_date","qcStatus":"manual","noValuesInCalculation":24,"from":"2024-12-30T00:00:00.001000+01:00","to":"2024-12-31T00:00:00+01:00","validity":true,"value":9.0,"calculatedAt":"2024-12-31T07:23:11.760000+00:00","stationId":"06186"}}
+],"numberReturned":4}
