@@ -1290,7 +1290,7 @@ type DocumentOutcome =
 export const NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES = 1000;
 
 /** An empty document cache. The one place that sets its size. */
-function newDocumentCache(): Cache<unknown> {
+function newDocumentCache<T = unknown>(): Cache<T> {
   return new Cache(Math.max(CacheConfig.maxSize, NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES));
 }
 
@@ -1307,6 +1307,11 @@ export class NationalCapService {
   private ownDocumentCaches = new Map<string, Cache<unknown>>();
   /** Drawings over the usual size limit, few and apart because each is large. Made on first use. */
   private largeOutlines: Cache<FetchedFrom<LargeOutline>> | undefined;
+  /**
+   * The linked files that were read again (`isReread`), by version and link, as many as documents. Apart from the drawings,
+   * so the mark stays when a large one leaves the cache, or when the file has no usable ring and is asked for again.
+   */
+  private rereadMarks: Cache<FetchedFrom<true>> | undefined;
   private feeds: Record<string, NationalCapFeed>;
   private limiters = new Map<string, FeedLimiter>();
   /**
@@ -2250,6 +2255,7 @@ export class NationalCapService {
     const progress: RefreshProgress = {
       indexRead: false,
       assembled: new Map(),
+      siblings: new Map(),
       settled: new Set(),
       failed: new Map(),
       entryCount: 0,
@@ -2367,6 +2373,8 @@ export class NationalCapService {
       // are carried here, keeping document and polygon on the same injective
       // (identifier, stamp) pair and the same lifetime.
       const versionByWarning = new Map<NationalCapWarning, EntryVersion>();
+      // The loaded copies of each message that link one area file (`sharedFileKey`).
+      const loadedByFile = new Map<string, NationalCapWarning[]>();
       // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
       const fanOut = fetchConcurrency(feed);
       let pausedCount = 0;
@@ -2407,6 +2415,7 @@ export class NationalCapService {
                 token: this.versionToken(entry),
                 ttl: this.documentTtl(entry, feed)
               });
+              this.applyRereadMark(outcome.warning, versionByWarning.get(outcome.warning), loadedByFile, countryCode, feed);
               progress.documentsLoaded += 1;
               break;
             case 'unusable':
@@ -2462,6 +2471,13 @@ export class NationalCapService {
         view,
         warning => versionByWarning.get(warning)?.ttl ?? 0
       );
+      progress.siblings = siblings;
+      const sharing = (warning: NationalCapWarning): NationalCapWarning[] => [warning, ...(siblings.get(warning) ?? [])];
+      const keepMark = (warning: NationalCapWarning): void => {
+        if (warning.isReread) {
+          sharing(warning).forEach(each => this.keepRereadMark(each, versionByWarning.get(each), countryCode, feed));
+        }
+      };
 
       if (needsPolygon.length > 0) {
         const tooLarge: NationalCapWarning[] = [];
@@ -2483,6 +2499,7 @@ export class NationalCapService {
               controller.signal,
               () => deadlinePassed
             );
+            keepMark(warning);
             if (outcome === 'too-large') {
               tooLarge.push(warning);
             }
@@ -2504,8 +2521,10 @@ export class NationalCapService {
           // must not use up that time, so such a refresh uses only the drawings that are kept already.
           const lacksDocument = progress.failed.size > 0 || progress.settled.size < progress.entryCount;
           const byPriority = (lacksDocument ? tooLarge.filter(warning => keptOf(warning) !== undefined) : tooLarge)
-            .map(warning => ({ warning, first: [warning, ...(siblings.get(warning) ?? [])].sort(compareBySeverityThenExpiry)[0] }))
-            .sort((a, b) => compareBySeverityThenExpiry(a.first, b.first))
+            .map(warning => ({ warning, first: sharing(warning).sort(compareBySeverityThenExpiry)[0] }))
+            // A marked one last: it is printed without its drawing too, so it takes no place from another one here either.
+            .sort((a, b) => Number(a.warning.isReread === true) - Number(b.warning.isReread === true) ||
+              compareBySeverityThenExpiry(a.first, b.first))
             .map(({ warning }) => warning);
           if (byPriority.length < tooLarge.length) {
             logger.info('National CAP large drawings not read while a document is missing', {
@@ -2525,6 +2544,10 @@ export class NationalCapService {
           // The others leave the cache first. A new one would else push out one that the list still holds.
           const chosenKeys = new Set(chosen.map(warning => polygonKey(countryCode, versionOf(warning)?.token ?? '')));
           this.largeOutlines?.deleteWhere(key => !chosenKeys.has(key));
+          // The list holds no other drawing either, also when an earlier answer of this refresh gave one to a sibling.
+          for (const warning of tooLarge.flatMap(sharing)) {
+            warning.largeOutline = undefined;
+          }
           for (const warning of chosen) {
             warning.largeOutline = keptOf(warning);
           }
@@ -2534,6 +2557,7 @@ export class NationalCapService {
               const version = versionOf(warning);
               if (version) {
                 await this.loadLargeOutline(warning, version, countryCode, feed, controller.signal, passEndsAt, passOver);
+                keepMark(warning);
               }
             },
             deadline,
@@ -2802,7 +2826,10 @@ export class NationalCapService {
         this.applyRings(warning, cached.body, countryCode);
         return;
       }
-      if (this.keptLargeOutline(warning, version, countryCode, feed)) {
+      const kept = this.keptLargeOutline(warning, version, countryCode, feed);
+      if (kept) {
+        // Now and not in the pass for large drawings, so that a caller which leaves before that pass has it too.
+        warning.largeOutline = kept;
         return 'too-large';
       }
     }
@@ -2857,6 +2884,59 @@ export class NationalCapService {
     this.largeOutlines?.deleteWhere(isOther);
   }
 
+  /**
+   * Give a kept mark to a warning as soon as its document is there, and to the loaded copies of it that link the same file:
+   * a caller can leave before the other documents are read, and its answer prints the marked ones too.
+   */
+  private applyRereadMark(
+    warning: NationalCapWarning,
+    version: EntryVersion | undefined,
+    loadedByFile: Map<string, NationalCapWarning[]>,
+    countryCode: string,
+    feed: NationalCapFeed
+  ): void {
+    const key = sharedFileKey(warning);
+    const copies = [...((key !== undefined && loadedByFile.get(key)) || []), warning];
+    if (key !== undefined) {
+      loadedByFile.set(key, copies);
+    }
+    if (this.hasRereadMark(warning, version, countryCode, feed) || copies.some(({ isReread }) => isReread)) {
+      copies.forEach(copy => { copy.isReread = true; });
+    }
+  }
+
+  /** Whether the area file of this version, under the same link, was read again. */
+  private hasRereadMark(
+    warning: NationalCapWarning,
+    version: EntryVersion | undefined,
+    countryCode: string,
+    feed: NationalCapFeed
+  ): boolean {
+    if (!CacheConfig.enabled || !version || warning.linkedPolygonUrl === undefined) {
+      return false;
+    }
+    const mark = this.rereadMarks?.get(polygonKey(countryCode, version.token));
+    return mark?.url === upgradeFeedLink(warning.linkedPolygonUrl, feed);
+  }
+
+  /**
+   * Keep that mark as long as the version is in the list, also after a failed read and after the file is repaired: an
+   * answer never prints less of a warning because its file was asked for again.
+   */
+  private keepRereadMark(
+    warning: NationalCapWarning,
+    version: EntryVersion | undefined,
+    countryCode: string,
+    feed: NationalCapFeed
+  ): void {
+    if (!CacheConfig.enabled || !version || warning.linkedPolygonUrl === undefined) {
+      return;
+    }
+    this.rereadMarks ??= newDocumentCache();
+    const mark: FetchedFrom<true> = { url: upgradeFeedLink(warning.linkedPolygonUrl, feed), body: true };
+    this.rereadMarks.set(polygonKey(countryCode, version.token), mark, version.ttl);
+  }
+
   /** The kept large drawing of this version, read under the same link. */
   private keptLargeOutline(
     warning: NationalCapWarning,
@@ -2906,8 +2986,13 @@ export class NationalCapService {
       };
       const xml = await this.fetchText(url, countryCode, feed, { timeout, signal, isDocument: true, maxBytes });
       refuseWhenOver();
-      ({ outline, isTrimmed } = parseLargeOutline(xml, maxBytes));
+      const parsed = parseLargeOutline(xml, maxBytes);
+      if (parsed.isReread) {
+        // Before the refusals below, which leave the warning at country level.
+        warning.isReread = true;
+      }
       refuseWhenOver();
+      ({ outline, isTrimmed } = parsed);
       if (!outline) {
         throw new Error('CAP document has no usable polygon');
       }
@@ -2941,6 +3026,9 @@ export class NationalCapService {
     parsed: PolygonCacheEntry,
     countryCode: string
   ): void {
+    if (parsed.isReread) {
+      warning.isReread = true;
+    }
     if (parsed.trimmed) {
       // A partial ring set must never be used for exclusion — a point covered
       // only by the ring beyond the cap must not read as "elsewhere".
@@ -2976,10 +3064,11 @@ export class NationalCapService {
     }
   }
 
-  /** The list cache, the shared document cache, the document cache of each feed that has its own, and the large drawings. */
+  /** The list cache, the shared document cache, the document cache of each feed that has its own, the large drawings and their marks. */
   private allCaches(): Array<Pick<Cache<unknown>, 'getStats' | 'clear'>> {
     const large = this.largeOutlines ? [this.largeOutlines] : [];
-    return [this.cache, this.documentCache, ...this.ownDocumentCaches.values(), ...large];
+    const marks = this.rereadMarks ? [this.rereadMarks] : [];
+    return [this.cache, this.documentCache, ...this.ownDocumentCaches.values(), ...large, ...marks];
   }
 
   /**
@@ -3315,6 +3404,8 @@ interface PolygonCacheEntry {
   rings: Array<Array<[number, number]>>;
   trimmed: boolean;
   failed: number;
+  /** As `isReread` of the warning. */
+  isReread?: true;
 }
 
 /**
@@ -3341,6 +3432,8 @@ interface RefreshProgress {
   indexRead: boolean;
   /** Loaded warnings by index position, in completion order. The polygon stage mutates these. */
   assembled: Map<number, NationalCapWarning>;
+  /** The records that share the area file of another one, by that one (`polygonFetchList`); set with the polygon stage. */
+  siblings: PolygonFetchPlan['siblings'];
   /** Index positions whose document has settled, loaded or not. */
   settled: Set<number>;
   /** How the document of a settled position failed. */
@@ -3382,6 +3475,10 @@ interface RefreshProgress {
  * so a late caller and the cache see one assembly rule.
  */
 function refreshView(progress: RefreshProgress, now: Date): CachedList {
+  // At once for a file that was read again, whose warnings are always printed, and for a large drawing, which leaves
+  // none out. The rings of any other file wait for the end of the polygon stage, as the answer before that end can print
+  // a sibling at country level.
+  applyRepresentativeGeometry(progress.siblings, ({ isReread, largeOutline }) => isReread === true || largeOutline !== undefined);
   const warnings = assembledWarnings(progress.assembled).map(freshCopy);
   const active = new Set(filterActiveCapWarnings(warnings, now));
   for (const warning of warnings) {
@@ -3497,6 +3594,14 @@ interface PolygonFetchPlan {
   siblings: Map<NationalCapWarning, NationalCapWarning[]>;
 }
 
+/** The name of the area file that the copies of one message share; undefined for a copy with no full identity or no link. */
+function sharedFileKey(warning: NationalCapWarning): string | undefined {
+  const identity = capIdentityKey(warning);
+  return identity === undefined || warning.linkedPolygonUrl === undefined
+    ? undefined
+    : JSON.stringify([identity, warning.linkedPolygonUrl]);
+}
+
 /**
  * The view's linked warnings still without geometry, one fetch per CAP identity and polygon URL: the
  * copy with the shortest document lifetime (`documentTtl`) is the representative, the first in index
@@ -3523,12 +3628,11 @@ function polygonFetchList(
     if (!candidates.has(warning)) {
       continue;
     }
-    const identity = capIdentityKey(warning);
-    if (identity === undefined) {
+    const key = sharedFileKey(warning);
+    if (key === undefined) {
       chosen.add(warning);
       continue;
     }
-    const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
     const copies = copiesByKey.get(key);
     if (copies === undefined) {
       copiesByKey.set(key, [warning]);
@@ -3548,12 +3652,18 @@ function polygonFetchList(
 /**
  * Give each sibling its representative's geometry outcome after the polygon stage: the rings (each
  * copied, so no two records share an array), or the missing-geometry state (`polygonUnavailable`,
- * `geometryTrimmed`, `ringsDropped`, and a large drawing, which is shared). Each copy then keeps its own record with the geometry the one
- * shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
+ * `geometryTrimmed`, `ringsDropped`, and a large drawing, which is shared), and `isReread`. Each copy then keeps its
+ * own record with the geometry the one shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
  * ORs the same flags, so the merged record is the same as with one copy.
  */
-function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalCapWarning[]>): void {
+function applyRepresentativeGeometry(
+  siblings: PolygonFetchPlan['siblings'],
+  isDue: (representative: NationalCapWarning) => boolean = () => true
+): void {
   for (const [representative, copies] of siblings) {
+    if (!isDue(representative)) {
+      continue;
+    }
     for (const copy of copies) {
       copy.polygons = representative.polygons.map(ring => [...ring]);
       if (representative.polygonUnavailable) {
@@ -3567,6 +3677,9 @@ function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalC
       }
       if (representative.ringsDropped !== undefined) {
         copy.ringsDropped = representative.ringsDropped;
+      }
+      if (representative.isReread) {
+        copy.isReread = true;
       }
     }
   }

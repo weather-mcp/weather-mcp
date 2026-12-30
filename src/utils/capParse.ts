@@ -1510,7 +1510,19 @@ function statusText(value: unknown): string | undefined {
  */
 function canHoldSplitValues(xml: string): boolean {
   const root = /<(?:[^\s<>/:]+:)?alert[\s/>]/.exec(xml);
-  const from = root?.index ?? 0;
+  return hasSplitMark(xml, root?.index ?? 0);
+}
+
+/**
+ * The same question for a linked area file, where a missed split can hide a warning. The search starts at the first `<`
+ * that can open an element. That is the root, whatever its prefix is, or a text before it in a comment, and never a
+ * place after it. A whole document keeps the search above: another start would change which warnings are shown.
+ */
+function canHoldSplitShapes(xml: string): boolean {
+  return hasSplitMark(xml, Math.max(0, xml.search(/<[^?!]/)));
+}
+
+function hasSplitMark(xml: string, from: number): boolean {
   return xml.indexOf('<![CDATA[', from) !== -1 || xml.indexOf('<?', from) !== -1;
 }
 
@@ -1561,14 +1573,11 @@ function writtenParameter(node: unknown, keptNode: unknown): unknown[] {
 }
 
 /**
- * One `area` with its polygons as they were published. A ring that only the second reading gives has an empty
- * polygon after it. Every reader counts that as a part that it cannot read, so the ring can prove that a place
+ * One `area`, or the `alert` of a linked file, with its polygons as they were published. A ring that only the
+ * second reading gives has an empty polygon after it. Every reader counts that as a part that it cannot read, so the ring can prove that a place
  * is inside and never that one is outside (G8, G378). `ringsDropped` counts it too, although no ring was dropped.
  */
-function writtenArea(node: unknown, keptNode: unknown): unknown {
-  if (!isPlainObject(node) || !isPlainObject(keptNode)) {
-    return node;
-  }
+function writtenArea(node: RawRecord, keptNode: RawRecord): RawRecord {
   const polygon = pairedReadings(node.polygon, keptNode.polygon).flatMap(([text, keptText]) => {
     const written = writtenText(text, keptText);
     // No point limit here: a feed can set a higher one than the default.
@@ -1596,10 +1605,7 @@ function writtenArea(node: unknown, keptNode: unknown): unknown {
  * Blocks, parameters, areas and polygons are paired by position before any reader drops an empty one. Every
  * other value stays as `trimmed` has it. Pure: neither input changes.
  */
-function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
-  if (!isPlainObject(kept)) {
-    throw new Error('CAP document has an unexpected shape');
-  }
+function withoutSplitValues(trimmed: RawRecord, kept: RawRecord): RawRecord {
   const isSplit = (a: RawRecord, b: RawRecord, field: string): boolean =>
     comparableText(a[field]) !== comparableText(b[field]);
 
@@ -1628,11 +1634,30 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
         .filter(([value, keptValue]) => comparableText(value) === comparableText(keptValue))
         .map(([value]) => value);
       block.parameter = pairedReadings(info.parameter, keptInfo.parameter).flatMap(pair => writtenParameter(...pair));
-      block.area = pairedReadings(info.area, keptInfo.area).map(pair => writtenArea(...pair));
+      block.area = pairedReadings(info.area, keptInfo.area).map(([area, keptArea]) =>
+        isPlainObject(area) && isPlainObject(keptArea) ? writtenArea(area, keptArea) : area
+      );
       return block;
     });
   }
   return alert;
+}
+
+/**
+ * The `alert` element of a document, and beside it the reading that keeps every space (`kept`) when a value in
+ * it can be in pieces. The second reading costs as much as the first, so most documents have none.
+ */
+function alertReadings(xml: string, canBeSplit: (xml: string) => boolean, maxBytes?: number): { alert: RawRecord; kept?: RawRecord } {
+  const read = (tree: unknown): RawRecord => {
+    if (!isPlainObject(tree) || !isPlainObject(tree.alert)) {
+      throw new Error('CAP document has an unexpected shape');
+    }
+    return tree.alert;
+  };
+  const alert = read(parseXml(xml, maxBytes));
+  return canBeSplit(xml)
+    ? { alert, kept: read(parseTree(spaceKeepingParser, withoutLeadingSpace(xml))) }
+    : { alert };
 }
 
 /**
@@ -1648,15 +1673,8 @@ function withoutSplitValues(trimmed: RawRecord, kept: unknown): RawRecord {
  * `polygonSource: 'inline'`, MeteoAlarm's documents of a country whose outlines are read, and NVE's.
  */
 export function parseCapDocument(xml: string, maxBytes?: number, keepUnusableAreas = false): CapAlertDocument {
-  const parsed = parseXml(xml, maxBytes);
-  if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
-    throw new Error('CAP document has an unexpected shape');
-  }
-  let alert = parsed.alert;
-  if (canHoldSplitValues(xml)) {
-    const kept = parseTree(spaceKeepingParser, withoutLeadingSpace(xml));
-    alert = withoutSplitValues(alert, isPlainObject(kept) ? kept.alert : undefined);
-  }
+  const { alert: trimmed, kept } = alertReadings(xml, canHoldSplitValues, maxBytes);
+  const alert = kept ? withoutSplitValues(trimmed, kept) : trimmed;
 
   return {
     identifier: asString(alert.identifier),
@@ -1707,8 +1725,8 @@ function buildRings(
  * Parse SACHET's separate linked-polygon document: `<alert><identifier/>
  * <polygon>…</polygon><polygon>…</polygon></alert>` siblings. Each ring
  * through `parseCapPolygon`. `failed` counts the parts that cannot be used: a
- * polygon that is no ring or has no plain text, and `circle`, which is not
- * matched, once for a file that has a polygon beside it. This may
+ * polygon that is no ring or has no plain text, and, once for a file that has
+ * a polygon, any other shape in it (`parsePolygonTexts`). This may
  * legitimately return `rings: []` (the *service* decides what that means:
  * geometry unavailable). More than `MAX_RINGS_PER_WARNING` valid rings
  * keeps none and reports `trimmed: true`.
@@ -1717,34 +1735,72 @@ export function parsePolygonDocument(
   xml: string,
   maxPointsPerRing?: number,
   maxBytes?: number
-): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number } {
-  const { texts, hasCircle } = parsePolygonTexts(xml, maxBytes);
+): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number; isReread?: true } {
+  const { texts, hasOtherShape, isReread } = parsePolygonTexts(xml, maxBytes);
   const outline = buildRings(texts, maxPointsPerRing);
-  return texts.length > 0 && hasCircle ? { ...outline, failed: outline.failed + 1 } : outline;
+  const failed = outline.failed + (texts.length > 0 && hasOtherShape ? 1 : 0);
+  return { ...outline, failed, ...(isReread && { isReread }) };
 }
 
-/** The text of each `<polygon>` of a linked file, `''` for one with no plain text, and whether a `<circle>` is there. */
-function parsePolygonTexts(xml: string, maxBytes?: number): { texts: string[]; hasCircle: boolean } {
-  const parsed = parseXml(xml, maxBytes);
-  if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
-    throw new Error('CAP document has an unexpected shape');
+/** The name of each start tag. As in the validator of the parser, only the four white space characters of XML end it. */
+const START_TAG_NAME = /<([^ \t\r\n<>/!?][^ \t\r\n<>/]*)/g;
+
+/**
+ * How many start tags name a shape, in any letter case. The parser takes a name off at its first colon, whatever stands
+ * before it: `<:polygon>` is a polygon, and `<a:b:circle>` is `b:circle`. So a part between any two colons counts. The
+ * validator lets characters through at which the parser then cuts the name (U+FEFF), or that no reader sees, so a name
+ * is compared cut there and uncut, and with its ASCII characters only.
+ */
+function countShapeTags(xml: string): number {
+  let count = 0;
+  for (const [, name] of xml.matchAll(START_TAG_NAME)) {
+    const parts = [...name.split(':'), ...name.split(/[\s:]/)];
+    if (parts.some(part => /^(?:polygon|circle)$/i.test(part.replace(/[^!-~]/g, '')))) {
+      count += 1;
+    }
   }
-  const { polygon, circle } = parsed.alert;
+  return count;
+}
+
+/**
+ * The text of each `<polygon>` directly under the `<alert>` of a linked file, `''` for one with no plain text. One
+ * that CDATA or a processing instruction splits is read as it was published (`writtenArea`): `1 <![CDATA[0,10]]>`
+ * closes no ring, and a ring that only this reading gives has an empty text after it.
+ * `hasOtherShape`: the file has more shapes than these polygons, so they are not the whole drawing. A `<circle>`, a
+ * polygon deeper in the file or in a comment, and a `<Polygon>` count.
+ * `isReread`: only that reading or that count may have changed what the file says (a `<circle>` directly under the
+ * `<alert>` was always seen).
+ */
+function parsePolygonTexts(
+  xml: string,
+  maxBytes?: number
+): { texts: string[]; hasOtherShape: boolean; isReread: boolean } {
+  const { alert, kept } = alertReadings(xml, canHoldSplitShapes, maxBytes);
   // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
-  const texts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
-  return { texts, hasCircle: circle !== undefined };
+  const textsOf = ({ polygon }: RawRecord): string[] =>
+    Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
+  const joined = textsOf(alert);
+  const texts = kept ? textsOf(writtenArea(alert, kept)) : joined;
+  const hasCircle = alert.circle !== undefined;
+  // Counted against the polygons of the file, before `writtenArea` adds an empty one.
+  const hasOtherShape = hasCircle || countShapeTags(xml) > joined.length;
+  const isReread = texts.some((text, index) => text !== joined[index]) || (hasOtherShape && !hasCircle);
+  return { texts, hasOtherShape, isReread };
 }
 
 /**
  * Read a linked drawing file of at most `maxBytes`. A ring that cannot be read, a ring or point over the
- * limits and a `<circle>` leave the drawing incomplete; the rings that were read still count. No `outline`
+ * limits and any other shape in the file leave the drawing incomplete; the rings that were read still count. No `outline`
  * when no ring can be used. `isTrimmed` when the limit of rings, or of points in all, left a ring out, for the
  * log of the service. Throws the fixed texts of `parseXml` on a body that is no such file.
  */
-export function parseLargeOutline(xml: string, maxBytes: number): { outline?: LargeOutline; isTrimmed: boolean } {
-  const { texts, hasCircle } = parsePolygonTexts(xml, maxBytes);
+export function parseLargeOutline(
+  xml: string,
+  maxBytes: number
+): { outline?: LargeOutline; isTrimmed: boolean; isReread: boolean } {
+  const { texts, hasOtherShape, isReread } = parsePolygonTexts(xml, maxBytes);
   const rings: PackedRing[] = [];
-  let isComplete = !hasCircle;
+  let isComplete = !hasOtherShape;
   let isTrimmed = false;
   let kept = 0;
   for (const text of new Set(texts)) {
@@ -1760,7 +1816,7 @@ export function parseLargeOutline(xml: string, maxBytes: number): { outline?: La
       rings.push(packRing(ring));
     }
   }
-  return { ...(rings.length > 0 && { outline: { rings, isComplete } }), isTrimmed };
+  return { ...(rings.length > 0 && { outline: { rings, isComplete } }), isTrimmed, isReread };
 }
 
 /**

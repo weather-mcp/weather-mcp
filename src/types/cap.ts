@@ -209,12 +209,19 @@ export interface NationalCapWarning {
   geometryTrimmed?: boolean;
   /**
    * Count of `<polygon>` elements that were published but could not be
-   * parsed. In a linked file (`parsePolygonDocument`) a `<circle>` beside
-   * them adds one. Any value above zero means the ring set is **incomplete**, so it
-   * may be used to include a point but never to exclude one — see
+   * parsed. In a linked file (`parsePolygonDocument`) any other shape in the
+   * file (a `<circle>`, a polygon deeper in it) adds one. Any value above zero
+   * means the ring set is **incomplete**, so it may be used to include a point but never to exclude one — see
    * `polygonUnavailable`, which is always set alongside it.
    */
   ringsDropped?: number;
+  /**
+   * The linked file holds a polygon that markup splits, or a shape that is not directly under its root, so the
+   * place of the warning in the answer can be another one than a plain reading gives. The render always prints
+   * it, and it takes no place from another warning. It stays set when the file is repaired, and then the warning is
+   * still never left out by its drawing.
+   */
+  isReread?: true;
   /** Language code of this variant. */
   language?: string;
   /** ISO 3166-1 alpha-2 country code of the issuing authority. */

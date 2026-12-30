@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`get_weather_summary` no longer loses a European warning without a word.** When a part of the alerts cannot be read, the summary asks again later in the same call and shows one of the answers. A MeteoAlarm warning that only another of those reads had was then missing: for example, its document failed at the later read, or MeteoAlarm's short list took the place of the full one. The answer now names each such warning in one block, with its level, area, time of issue and end (five at most, the highest level first; the rest are counted, with their highest severity when it is above that of the five). The block says that the warning may be over, changed or replaced, and that this is not an all-clear. So a warning that was cancelled between two reads is named too. Where the answer has a ✅, the block stands directly above it. Nothing else in the answer changes, no request is added, and `get_alerts` is the same as before.
 
+## [1.144.1] - 2026-12-30
+
+### Fixed
+
+- **A damaged area file can no longer hide an Indian warning.** India's SACHET publishes the area of each warning as a separate file. When a number in such a file was cut in two by certain XML marks, the server joined the parts, and the result could be a closed area in a wrong place. A person inside the real area could then read "no active warnings". The same could happen when a file had a second area in a place where the server did not look. Now such a file never leaves a warning out: the warning stays in the list at country level. It is always shown there and does not count against the limit of 10 or 25 warnings, so no other warning loses its place. None of the 15 files recorded on 30 December 2026 has this damage, and the answers from them are unchanged.
+
 ## [1.144.0] - 2026-12-29
 
 ### Added
@@ -5663,7 +5669,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.1...HEAD
+[1.144.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.144.0...v1.144.1
 [1.144.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.144.0
 [1.143.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...v1.143.7
 [1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6

@@ -12217,8 +12217,7 @@ the text of the second reading, without its outer space, where the two differ by
 proves a match and never a miss: an empty polygon stands beside it. A split `awareness_level` leaves an entry of the joined name with no value, or a later green level
 takes the place of an orange one.
 
-**Two gaps are open on purpose** (2026-12-27, no recorded case): an `onset` or `effective` that CDATA splits with a space is still read as a valid time, and India's
-linked polygon file does not get the second reading.
+**One gap is open on purpose** (2026-12-27, no recorded case): an `onset` or `effective` that CDATA splits with a space is still read as a valid time. India's linked polygon file gets the second reading since 2026-12-29 (`parsePolygonTexts`): a ring that only the join closed gave a false ✅.
 
 **Why:** `Can <![CDATA[cel]]>` reads `Cancel` although its text is `Can cel`. The text inside CDATA is not trimmed, so `Can<![CDATA[ cel]]>` keeps its space. A comment
 does not split a value; a processing instruction does.
@@ -12762,6 +12761,8 @@ Dominican Republic was not.
 **Why:** filtering out a bad polygon or area leaves a smaller outline that looks complete. A circle beside a polygon was ignored, so a warning whose circle held the point was listed as elsewhere.
 
 **The national feeds with `polygonSource: 'inline'` and India's linked file keep the evidence too** (2026-12-27). An area with no polygon, or a circle, beside a polygon makes the outline partial. A ring that encloses no area does **not** on the national feeds: 11 of 104 recorded Indonesian documents have such a sliver, and each would be listed for the whole country. Two blocks in one language that differ only in an unreadable part are no longer copies, so the second counts as not loaded. Check a feed's circles before you set `polygonSource: 'inline'`.
+
+**Count the shapes in the raw text, not only under the element that you read.** In India's linked file a polygon or circle inside another element, or a `<Polygon>`, was passed over beside a good polygon, and the drawing looked whole (2026-12-29). The parser takes a name off at its first colon and its validator accepts `<:polygon>`, `<a::circle>` and `<a:b:polygon>`, so the count must see a shape name between any two colons, and it is compared with the polygons of the file before a repair adds one.
 
 **A test for "has content" is not a test for "can be ignored":** a block with only a circle or an unreadable polygon says nothing to show, but it can be over the point (`holdsUnreadShape`).
 

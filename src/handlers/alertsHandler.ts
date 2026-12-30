@@ -2848,7 +2848,9 @@ async function handleNationalCapAlerts(
   //   3. outside a *complete* ring set, at most `NEAR_OUTLINE_KM` from an edge
   //                                     -> near: "beside, not over it" is proved only here;
   //   4. farther from a complete set    -> elsewhere; listed in one line when the feed sets
-  //                                        `listUndrawnWarnings`.
+  //                                        `listUndrawnWarnings`. One whose area file was damaged
+  //                                        (`isReread`) stays at country level instead, also when the
+  //                                        file was repaired: it never leaves the answer by its drawing.
   //
   // Only a ring set that parsed in full may answer "this does not cover you".
   // `polygonUnavailable` marks a set that lost rings (unparseable siblings, a
@@ -2879,6 +2881,8 @@ async function handleNationalCapAlerts(
       countryLevelMessages.push(warning);
     } else if (isDrawnNear(warning.polygons, resolved.latitude, resolved.longitude)) {
       nearMessages.push(warning);
+    } else if (warning.isReread) {
+      countryLevelMessages.push(warning);
     } else {
       undrawnMessages.push(warning);
     }
@@ -2890,7 +2894,10 @@ async function handleNationalCapAlerts(
   const undrawn = toOriginals(undrawnMessages);
 
   // Country-level warnings with a very large drawing that was read whole: it does not cover this point.
-  const drawnElsewhere = countryLevel.filter(warning => warning.largeOutline?.isComplete === true).length;
+  const isDrawnElsewhere = (warning: NationalCapWarning): boolean => warning.largeOutline?.isComplete === true;
+  const drawnElsewhere = countryLevel.filter(isDrawnElsewhere).length;
+  // Those with a usual drawing that was read whole and does not cover this point either: their file was damaged.
+  const wasDamaged = countryLevel.filter(warning => !warning.polygonUnavailable && warning.polygons.length > 0).length;
 
   matched.sort(compareBySeverityThenExpiry);
   countryLevel.sort(compareBySeverityThenExpiry);
@@ -2898,7 +2905,11 @@ async function handleNationalCapAlerts(
   // The near block has a display limit of its own, so it takes no place from the other blocks. What is over
   // it goes back to the list where the warning would stand without the margin (Mexico's list of lines here,
   // the naming block below), and only the rest is counted under the near block. "summary" counts all of `near`.
-  const { shown: shownNear, remainder: nearOverLimit } = splitAtLimits(near, detail, undefined, moreShown);
+  // One whose area file was damaged (`isReread`) is always printed and takes no place, as in the other blocks.
+  const { shown: nearInLimit, remainder: nearOverLimit } = splitAtLimits(
+    near.filter(warning => !warning.isReread), detail, undefined, moreShown
+  );
+  const shownNear = near.filter(warning => warning.isReread || nearInLimit.includes(warning));
   if (listUndrawn && detail !== 'summary') {
     undrawn.push(...nearOverLimit.splice(0));
   }
@@ -3172,9 +3183,11 @@ async function handleNationalCapAlerts(
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts(
-        drawnElsewhere > 0
-          ? 'Country-level (no usable geometry, or a very large area drawing that does not cover your point)'
-          : 'Country-level (no usable geometry)',
+        wasDamaged > 0
+          ? 'Country-level (no usable geometry, or a drawing that does not cover your point and is very large or was damaged)'
+          : drawnElsewhere > 0
+            ? 'Country-level (no usable geometry, or a very large area drawing that does not cover your point)'
+            : 'Country-level (no usable geometry)',
         countryLevel
       );
       if (naming.length > 0) {
@@ -3215,14 +3228,19 @@ async function handleNationalCapAlerts(
       // The naming block takes what the other two leave. The near block has a limit of its own.
       // A warning that only a large drawing puts over the point is always shown and takes no place. Else it would push
       // out one that stands before it at country level, and the answer would hide a warning because a drawing was read.
-      const takingPlace = new Set(matched.filter(warning => !matchedByLargeDrawing.has(warning)).slice(0, displayCap));
-      const shownMatched = matched.filter(warning => takingPlace.has(warning) || matchedByLargeDrawing.has(warning));
+      // The same holds for one whose damaged linked file was read again (`isReread`), in both blocks: that can move it
+      // here from the near block, or from the matched one.
+      const isExtra = (warning: NationalCapWarning): boolean =>
+        matchedByLargeDrawing.has(warning) || warning.isReread === true;
+      const takingPlace = new Set(matched.filter(warning => !isExtra(warning)).slice(0, displayCap));
+      const shownMatched = matched.filter(warning => takingPlace.has(warning) || isExtra(warning));
       const countryLevelBudget = displayCap - takingPlace.size;
-      const shownCountryLevel = countryLevel.slice(0, countryLevelBudget);
-      const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - shownCountryLevel.length));
+      const takingCountryPlace = new Set(countryLevel.filter(warning => !isExtra(warning)).slice(0, countryLevelBudget));
+      const shownCountryLevel = countryLevel.filter(warning => takingCountryPlace.has(warning) || isExtra(warning));
+      const shownNaming = naming.slice(0, Math.max(0, countryLevelBudget - takingCountryPlace.size));
       const remainder = [
         ...matched.filter(warning => !shownMatched.includes(warning)),
-        ...countryLevel.slice(shownCountryLevel.length),
+        ...countryLevel.filter(warning => !shownCountryLevel.includes(warning)),
         ...naming.slice(shownNaming.length)
       ];
 
@@ -3262,6 +3280,13 @@ async function handleNationalCapAlerts(
       // `shownCountryLevel` made the number change with `detail` and contradict
       // the remainder line beneath it.
       const lostGeometry = countryLevel.filter(warning => warning.polygonUnavailable).length - drawnElsewhere;
+      // The sentence on a large drawing says where the warning stands, so the printed and the counted ones are apart.
+      const listedElsewhere = shownCountryLevel.filter(isDrawnElsewhere).length;
+      const countedElsewhere = drawnElsewhere - listedElsewhere;
+      const countedElsewhereLine = countedElsewhere === 0
+        ? ''
+        : `*${countedElsewhere} further alert${countedElsewhere > 1 ? 's have' : ' has'} a very large area drawing that does not cover ` +
+          `your point and ${countedElsewhere > 1 ? 'are' : 'is'} counted in the remainder below.*\n\n`;
 
       if (shownCountryLevel.length > 0) {
         if (lostGeometry > 0) {
@@ -3272,14 +3297,23 @@ async function handleNationalCapAlerts(
           output += `*Area geometry for ${lostGeometry} alert${lostGeometry > 1 ? 's' : ''} could not be loaded or parsed, `;
           output += `so ${lostGeometry > 1 ? 'they are' : 'it is'} treated as country-level rather than matched to your point.*\n\n`;
         }
-        if (drawnElsewhere > 0) {
-          const many = drawnElsewhere > 1;
-          output += `*${drawnElsewhere} alert${many ? 's have' : ' has'} a very large area drawing that does not cover your point. `;
+        if (listedElsewhere > 0) {
+          const many = listedElsewhere > 1;
+          output += `*${listedElsewhere} alert${many ? 's have' : ' has'} a very large area drawing that does not cover your point. `;
           output += `${many ? 'They are' : 'It is'} still listed here, because this server uses such drawings only to find warnings over a point.*\n\n`;
         }
-        const noGeometry = drawnElsewhere > 0
-          ? 'no usable area geometry for these alerts, or a very large drawing that does not cover your point'
-          : 'no usable area geometry for these alerts';
+        output += countedElsewhereLine;
+        if (wasDamaged > 0) {
+          // All of them are printed, because each has the mark.
+          const many = wasDamaged > 1;
+          output += `*${wasDamaged} alert${many ? 's have' : ' has'} an area drawing that does not cover your point. `;
+          output += `${many ? 'They are' : 'It is'} still listed here, because ${many ? 'their area files were' : 'its area file was'} damaged when this server read ${many ? 'them' : 'it'}.*\n\n`;
+        }
+        const noGeometry = wasDamaged === shownCountryLevel.length
+          ? 'the area drawings do not cover your point'
+          : (listedElsewhere > 0
+              ? 'no usable area geometry for these alerts, or a very large drawing that does not cover your point'
+              : 'no usable area geometry for these alerts') + (wasDamaged > 0 ? ', or a drawing from a file that was damaged' : '');
         output += `**Country-level warnings** — *matched at country level (${noGeometry}) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
           output += renderNationalCapWarning(warning, detail, describes(warning), editionOf(warning));
@@ -3293,11 +3327,7 @@ async function handleNationalCapAlerts(
           output += `*${lostGeometry} further alert${lostGeometry > 1 ? 's' : ''} had no usable area geometry `;
           output += `and ${lostGeometry > 1 ? 'are' : 'is'} counted in the remainder below rather than matched to your point.*\n\n`;
         }
-        if (drawnElsewhere > 0) {
-          const many = drawnElsewhere > 1;
-          output += `*${drawnElsewhere} further alert${many ? 's have' : ' has'} a very large area drawing that does not cover your point `;
-          output += `and ${many ? 'are' : 'is'} counted in the remainder below.*\n\n`;
-        }
+        output += countedElsewhereLine;
       }
 
       if (shownNaming.length > 0) {
