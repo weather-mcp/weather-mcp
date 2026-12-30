@@ -164,6 +164,15 @@ describe('a test that passes the gate gives the notice, not the banner', () => {
     expect(await resolve([second, TSUNAMI_TEST])).toContain('ℹ️ **TEST, NOT A REAL ALERT: Tornado Warning**\n');
   });
 
+  it('a Flash Flood Emergency gives the banner when it is real and the notice when it is a test', async () => {
+    const emergency = withProps(THUNDERSTORM, {
+      event: 'Flash Flood Warning',
+      parameters: { flashFloodDamageThreat: ['CATASTROPHIC'] },
+    });
+    expect(await resolve([TSUNAMI_TEST, emergency])).toBe(TORNADO_BANNER.replace('Tornado Warning', 'Flash Flood Warning'));
+    expect(await resolve([withProps(emergency, { status: 'Test' })])).toContain('ℹ️ **TEST, NOT A REAL ALERT: Flash Flood Warning**\n');
+  });
+
   it('counts the real alerts below the gate, and no test', async () => {
     const withCount = (count: string): string => NOTICE.replace('for those.', `for those (${count} for this point).`);
     expect(await resolve([THUNDERSTORM, TSUNAMI_TEST])).toBe(withCount('1 active alert'));

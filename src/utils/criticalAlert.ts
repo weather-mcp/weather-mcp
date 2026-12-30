@@ -51,6 +51,8 @@ export interface CriticalAlertCandidate {
   expires?: string;
   /** When the hazard ends. NWS sends `null` when it is not known. */
   ends?: string | null;
+  /** NWS's extra values, each a list of texts. Only `flashFloodDamageThreat` is read, and never printed. */
+  parameters?: unknown;
 }
 
 /**
@@ -135,11 +137,33 @@ function sanitizeField(value: string | undefined): string | undefined {
 }
 
 /**
+ * Is this a Flash Flood Emergency, by the damage threat that NWS sends with the warning?
+ *
+ * **No real message with `CATASTROPHIC` was ever seen here.** The name of the parameter and its value
+ * come from the documents of NWS, whose table lists the emergency as `Severe`, like an ordinary flash
+ * flood warning. So the value is read as a list or as one text, in any case, and anything else is
+ * "no". That adds no banner and claims nothing.
+ */
+function isFlashFloodEmergency({ parameters }: CriticalAlertCandidate): boolean {
+  if (typeof parameters !== 'object' || parameters === null) {
+    return false;
+  }
+  const threat = (parameters as Record<string, unknown>).flashFloodDamageThreat;
+  const values: unknown[] = Array.isArray(threat) ? threat : [threat];
+  return values.some(
+    (value) =>
+      typeof value === 'string' &&
+      DisplayThresholds.criticalAlert.flashFloodDamageThreats.includes(value.trim().toUpperCase())
+  );
+}
+
+/**
  * Is this alert life-threatening enough to interrupt a weather question?
  *
  * ```
  * critical  ⟺  (severity ∈ severities && urgency ∈ urgencies && certainty ∈ certainties)
  *           ||  response ∈ responses
+ *           ||  (Flash Flood Emergency && urgency ∈ urgencies && certainty ∈ certainties)
  * ```
  *
  * The starting rule is deliberately tight: `Extreme` severity catches Tornado,
@@ -149,18 +173,32 @@ function sanitizeField(value: string | undefined): string | undefined {
  * evacuate is life-threatening whatever severity was attached to it.
  *
  * The three-axis leg is an **and**, so a single missing axis cannot fire it;
- * an all-undefined candidate is not critical.
+ * an all-undefined candidate is not critical. The flood leg keeps the urgency and
+ * the certainty, because NWS cancels a warning with `urgency: Past`.
  */
 export function isCriticalAlert(a: CriticalAlertCandidate): boolean {
+  return passesCapGate(a) || (isFlashFloodEmergency(a) && isImmediateAndCertain(a));
+}
+
+/** The urgency and the certainty of the gate, without the severity. */
+function isImmediateAndCertain(a: CriticalAlertCandidate): boolean {
+  const gate = DisplayThresholds.criticalAlert;
+  return (
+    typeof a.urgency === 'string' &&
+    typeof a.certainty === 'string' &&
+    gate.urgencies.includes(a.urgency) &&
+    gate.certainties.includes(a.certainty)
+  );
+}
+
+/** The two legs of the gate that read CAP's own fields only. */
+function passesCapGate(a: CriticalAlertCandidate): boolean {
   const gate = DisplayThresholds.criticalAlert;
 
   const bySeverity =
     typeof a.severity === 'string' &&
-    typeof a.urgency === 'string' &&
-    typeof a.certainty === 'string' &&
     gate.severities.includes(a.severity) &&
-    gate.urgencies.includes(a.urgency) &&
-    gate.certainties.includes(a.certainty);
+    isImmediateAndCertain(a);
 
   const byResponse = typeof a.response === 'string' && gate.responses.includes(a.response);
 
@@ -178,6 +216,10 @@ export function isCriticalAlert(a: CriticalAlertCandidate): boolean {
  * calls, so "first" means first among one kind, and a test never stands before
  * a real alert.
  *
+ * One exception to "first": an alert that passes by CAP's own fields goes before a
+ * Flash Flood Emergency that passes by its damage threat alone, so that the newer
+ * leg never takes the banner from a Tornado Warning lower in the list.
+ *
  * **No array cap.** G8 says a bounded array that trims must never be used for
  * an exclusion decision without disclosing the trim — and there is nothing
  * honest to disclose in a positive-assertion-only element, so the right answer
@@ -191,13 +233,8 @@ export function selectCriticalAlert(
     return undefined;
   }
 
-  for (const candidate of list) {
-    if (candidate && isCriticalAlert(candidate)) {
-      return candidate;
-    }
-  }
-
-  return undefined;
+  const critical = list.filter((candidate) => candidate && isCriticalAlert(candidate));
+  return critical.find(passesCapGate) ?? critical[0];
 }
 
 /**

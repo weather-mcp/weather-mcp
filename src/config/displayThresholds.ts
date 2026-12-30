@@ -156,6 +156,11 @@ export const DisplayThresholds = {
     certainties: ['Observed', 'Likely'] as readonly string[],
     /** CAP `response` values that fire the gate on their own, whatever the severity */
     responses: ['Evacuate'] as readonly string[],
+    /**
+     * NWS `flashFloodDamageThreat` values that take the place of the severity: a Flash Flood
+     * Emergency. The urgency and the certainty above still have to fit.
+     */
+    flashFloodDamageThreats: ['CATASTROPHIC'] as readonly string[],
   },
 } as const;
 

@@ -4763,7 +4763,11 @@ whole test codes (`/T.…/`) and hydrologic codes.
   banner; a point outside NWS jurisdiction is not, whatever the source.
 - **Deliberately narrow.** The gate is `severity Extreme` **and**
   `urgency Immediate` **and** `certainty` Observed or Likely, or an official
-  `response` of `Evacuate`. Measured against the live national feed on
+  `response` of `Evacuate`. A Flash Flood Emergency passes too: a flash flood warning
+  that NWS sends with the damage threat `CATASTROPHIC`, the same urgency and the same
+  certainty, also when its severity is only `Severe`. This follows the documents of NWS;
+  no such message has been seen here yet. When another alert passes the gate as well, the
+  banner names that one, and the emergency is in its count. Measured against the live national feed on
   2026-09-03: **136 of 159** Tornado Warnings in the retained archive window fire,
   and **none** of 500 Severe Thunderstorm Warnings, 500 Special Weather
   Statements or 500 Flash Flood Warnings do. The 23 Tornado Warnings that do not

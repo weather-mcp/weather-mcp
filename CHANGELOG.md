@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The reports come through the World Meteorological Organization's information system (WIS2), from a server of Environment and Climate Change Canada. It gets a box of about 26 km around your point, never the exact place.
   - **Many places have no such section, and that says nothing about the weather.** Some countries, Russia, India and China among them, publish only every three hours, so the section can be missing for part of that time. In Colombia most stations send no temperature.
   - Precipitation is not shown. Wind is shown only when the report says that it is a 10-minute average.
+- **A Flash Flood Emergency in the US sets off the life-threatening alert banner.** NWS marks its most deadly floods with the damage threat `CATASTROPHIC` in a flash flood warning, and lists the severity of all flash flood warnings as `Severe`, which gives no banner. Such a warning now stands above the forecast, the current conditions and the summary. This follows the documents of NWS: no real message of this kind has been seen here yet. An ordinary flash flood warning gives no banner, as before, and no other banner changes.
 
 ### Fixed
 

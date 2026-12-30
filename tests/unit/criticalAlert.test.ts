@@ -633,3 +633,44 @@ describe('sanitizeField — invisible and astral input (MAJOR-4)', () => {
     expect(Array.from(text).filter(ch => ch === '\u{1F300}').length).toBe(10);
   });
 });
+
+/** Made up from the documents of NWS: no real message with this value was ever seen here. */
+describe('a Flash Flood Emergency (flashFloodDamageThreat CATASTROPHIC)', () => {
+  const withThreat = (flashFloodDamageThreat: unknown): CriticalAlertCandidate => ({
+    ...flashFloodWarning,
+    parameters: { flashFloodDamageThreat },
+  });
+  const emergency = withThreat(['CATASTROPHIC']);
+
+  it('fires with the severity Severe, and the banner has the usual words', () => {
+    expect(isCriticalAlert(emergency)).toBe(true);
+    expect(formatCriticalAlertBanner(emergency, 1, 'America/New_York')).toBe(
+      formatCriticalAlertBanner(flashFloodWarning, 1, 'America/New_York')
+    );
+  });
+
+  it.each([['one text', 'CATASTROPHIC'], ['another case', [' Catastrophic ']], ['not the first value', [null, 'CATASTROPHIC']]])(
+    'reads %s',
+    (_label, value) => expect(isCriticalAlert(withThreat(value))).toBe(true)
+  );
+
+  it.each([['CONSIDERABLE'], [['CONSIDERABLE']], [[]], [null], [undefined], [7], [{ 0: 'CATASTROPHIC' }], [['NOT CATASTROPHIC']]])(
+    'does not fire on %j',
+    value => expect(isCriticalAlert(withThreat(value))).toBe(false)
+  );
+
+  it.each([[null], [undefined], ['CATASTROPHIC'], [[]]])('does not throw or fire on parameters %j', parameters => {
+    expect(isCriticalAlert({ ...flashFloodWarning, parameters })).toBe(false);
+  });
+
+  it('does not fire on a cancelled one, nor without urgency or certainty', () => {
+    expect(isCriticalAlert({ ...emergency, urgency: 'Past' })).toBe(false);
+    expect(isCriticalAlert({ ...emergency, urgency: undefined })).toBe(false);
+    expect(isCriticalAlert({ ...emergency, certainty: 'Possible' })).toBe(false);
+  });
+
+  it('never takes the banner from an alert that passed the gate before, wherever that one stands', () => {
+    expect(selectCriticalAlert([emergency, tornadoWarning])).toBe(tornadoWarning);
+    expect(selectCriticalAlert([flashFloodWarning, emergency])).toBe(emergency);
+  });
+});
