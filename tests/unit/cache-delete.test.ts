@@ -43,4 +43,13 @@ describe('Cache.delete', () => {
     expect(cache.delete('')).toBe(true);
     expect(cache.get('')).toBeUndefined();
   });
+
+  it('retain removes every entry with another key, and counts no eviction', () => {
+    cache = new Cache<string>(10, 2_147_483_647);
+    ['a', 'b', 'c'].forEach(key => cache.set(key, key, 60_000));
+    cache.retain(new Set(['b', 'x']));
+
+    expect(['a', 'b', 'c'].map(key => cache.get(key))).toEqual([undefined, 'b', undefined]);
+    expect(cache.getStats()).toMatchObject({ size: 1, evictions: 0 });
+  });
 });

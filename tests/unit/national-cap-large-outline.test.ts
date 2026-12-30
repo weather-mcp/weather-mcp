@@ -7,9 +7,11 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const { mockGet } = vi.hoisted(() => {
+const { mockGet, created } = vi.hoisted(() => {
   process.env.ANALYTICS_ENABLED = 'false';
-  return { mockGet: vi.fn() };
+  /** What the service sets for every request of its client. */
+  const defaults: { maxContentLength?: number } = {};
+  return { mockGet: vi.fn(), created: defaults };
 });
 
 /** Called when a large file has been read. */
@@ -27,7 +29,10 @@ vi.mock('../../src/utils/capParse.js', async importOriginal => {
 });
 vi.mock('axios', () => ({
   default: {
-    create: vi.fn(() => ({ get: mockGet, interceptors: { response: { use: () => undefined } } }))
+    create: vi.fn((defaults: typeof created) => {
+      Object.assign(created, { maxContentLength: undefined }, defaults);
+      return { get: mockGet, interceptors: { response: { use: () => undefined } } };
+    })
   }
 }));
 
@@ -39,6 +44,7 @@ import { parseLargeOutline as readLargeOutline } from '../../src/utils/capParse.
 import { joinLargeOutlines, largeOutlineCovers, type LargeOutline } from '../../src/utils/largeOutline.js';
 import { Cache } from '../../src/utils/cache.js';
 import { logger } from '../../src/utils/logger.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import type { NationalCapFeed, NationalCapWarning } from '../../src/types/cap.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -73,10 +79,14 @@ interface Item {
   file?: string;
   /** The index gives no date, so the document is kept for the short time only. */
   undated?: boolean;
+  /** Its identifier in the index, when that is not `id`. */
+  guid?: string;
   /** A drawing file alone, with no entry in the index. */
   isUnlisted?: boolean;
   /** Its document is refused at the first try. */
   failsOnce?: boolean;
+  /** Its document is refused at every try. */
+  isDown?: boolean;
 }
 
 const polygonFile = (rings: string[], extra = ''): string =>
@@ -96,6 +106,10 @@ const documentOf = ({ id, severity = 'Severe', message = id, file = id }: Item):
 
 /** The polygon requests in order: the id and the limit that the request carried. */
 let asked: Array<[string, number | undefined]>;
+/** The time limit of each request for a large file, in order. */
+let timeouts: Array<number | undefined>;
+/** Called at a request with the usual limit. */
+let onUsual: ((id: string) => void) | undefined;
 /** Called before a large file is answered. */
 let onLarge: ((id: string) => Promise<void> | void) | undefined;
 
@@ -105,10 +119,10 @@ function serve(items: Item[]): void {
     `<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>` +
     items
       .filter(({ isUnlisted }) => !isUnlisted)
-      .map(({ id, undated }) => `<item><guid isPermaLink="false">${id}</guid><link>${BASE}doc-${id}</link>${undated ? '' : '<pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>'}</item>`)
+      .map(({ id, guid = id, undated }) => `<item><guid isPermaLink="false">${guid}</guid><link>${BASE}doc-${id}</link>${undated ? '' : '<pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>'}</item>`)
       .join('') +
     `</channel></rss>`;
-  mockGet.mockImplementation(async (url: string, config: { maxContentLength?: number } = {}) => {
+  mockGet.mockImplementation(async (url: string, config: { maxContentLength?: number; timeout?: number } = {}) => {
     if (url === NATIONAL_CAP_FEEDS.in.indexUrl) {
       return { data: index, status: 200 };
     }
@@ -117,20 +131,28 @@ function serve(items: Item[]): void {
       throw new Error('unexpected URL');
     }
     if (url.includes('/doc-')) {
-      if (item.failsOnce && !refused.has(item.id)) {
+      if (item.isDown || (item.failsOnce && !refused.has(item.id))) {
         refused.add(item.id);
         throw Object.assign(new Error('not found'), { isAxiosError: true, response: { status: 404 } });
       }
       return { data: documentOf(item), status: 200 };
     }
     asked.push([item.id, config.maxContentLength]);
-    if ((item.bytes ?? 0) > (config.maxContentLength ?? USUAL_LIMIT)) {
-      throw Object.assign(new Error(`maxContentLength size of ${config.maxContentLength ?? USUAL_LIMIT} exceeded`), {
+    const limit = config.maxContentLength ?? created.maxContentLength ?? Infinity;
+    if (limit === LIMIT) {
+      timeouts.push(config.timeout);
+    } else {
+      onUsual?.(item.id);
+    }
+    if ((item.bytes ?? 0) > limit) {
+      throw Object.assign(new Error(`maxContentLength size of ${limit} exceeded`), {
         isAxiosError: true,
         code: 'ERR_BAD_RESPONSE'
       });
     }
     if ((item.bytes ?? 0) > USUAL_LIMIT) {
+      // Two that start together are both on their way before the first answer is there.
+      await new Promise(resolve => setImmediate(resolve));
       await onLarge?.(item.id);
     }
     return { data: polygonFile(item.rings), status: 200 };
@@ -162,11 +184,33 @@ async function alerts(
   return out.content[0].text;
 }
 
+/** The alerts in a summary. Every other source fails, a moment later, so that the alerts can be asked again. */
+async function summaryOf(from: NationalCapService, onLookup?: () => void): Promise<string> {
+  const down = new Proxy({}, {
+    get: (_, name) => name === 'then' ? undefined : async () => {
+      await new Promise(resolve => setTimeout(resolve, 40));
+      throw new Error('down');
+    }
+  });
+  const answer = await handleGetWeatherSummary(
+    { latitude: LUCKNOW[0], longitude: LUCKNOW[1], include: ['current', 'alerts'], detail: 'standard' },
+    down as never, down as never, down as never,
+    { get: vi.fn(() => undefined) } as unknown as LocationStore,
+    {} as GeocodingService, {} as MeteoAlarmService, {} as GeoMetService,
+    { reverseCountry: vi.fn(async () => { onLookup?.(); return 'in'; }) } as unknown as NominatimService,
+    { isKeyAvailable: vi.fn(() => false) } as unknown as GoogleWeatherService,
+    from
+  );
+  return answer.content[0].text;
+}
+
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   mockGet.mockReset();
   asked = [];
+  timeouts = [];
+  onUsual = undefined;
   onLarge = undefined;
   onRead.mockReset();
   clock = new Date('2026-12-30T01:00:00Z');
@@ -245,6 +289,7 @@ describe('get_alerts in India with a drawing over the 2 MB limit', () => {
     serve([{ id: 'a', rings: [AROUND_LUCKNOW], bytes: LIMIT }, { id: 'b', rings: [AROUND_LUCKNOW], bytes: USUAL_LIMIT }]);
     expect(await alerts(LUCKNOW)).toContain('2 active warnings matched to your location');
     expect(asked).toEqual([['a', undefined], ['b', undefined], ['a', LIMIT]]);
+    expect(created.maxContentLength).toBe(2_000_000);
   });
 
   it('treats a large file with no usable ring as before', async () => {
@@ -313,6 +358,8 @@ describe('the second look at large drawings', () => {
     const from = service();
     const text = await alerts(LUCKNOW, from);
     expect(asked.filter(([, limit]) => limit === LIMIT)).toHaveLength(started);
+    // Each request may last for what is left of the 12 seconds.
+    expect(timeouts).toEqual([10_000, 10_000, 9_000, 9_000, 1].slice(0, started));
     // A late answer is not even read.
     expect(onRead).toHaveBeenCalledTimes(matched);
     expect(text).toContain(`⚠️ **${matched} active warnings matched to your location**`);
@@ -321,6 +368,35 @@ describe('the second look at large drawings', () => {
     }
     // The list, the five documents and the drawings in time.
     expect(from.getCacheStats().size).toBe(6 + matched);
+  });
+
+  it('reads the clock just before the request, after the wait for the feed', async () => {
+    const at = stopClock();
+    const begin = at.ms;
+    onLarge = id => {
+      at.ms = Math.max(at.ms, begin + (id === 'a' ? 9_000 : 9_500));
+    };
+    serve(['a', 'b', 'c', 'd'].map(id => ({ id, rings: [AROUND_LUCKNOW], bytes: LARGE })));
+    const from = service();
+    const { limiters } = from as unknown as { limiters: Map<string, { acquire(): Promise<void> }> };
+    // The wait of the last one ends after the 12 seconds.
+    const waits = [0, 0, 0, 3_000];
+    let isLargePass = false;
+    onUsual = id => {
+      isLargePass = id === 'd';
+      if (isLargePass) {
+        const limiter = limiters.get('in');
+        if (limiter) {
+          vi.spyOn(limiter, 'acquire').mockImplementation(async () => {
+            at.ms += waits.shift() ?? 0;
+          });
+        }
+      }
+    };
+    const text = await alerts(LUCKNOW, from);
+    expect(timeouts).toEqual([10_000, 10_000, 3_000]);
+    expect(text).toContain('**Headline:** Fog d');
+    expect(text).toContain('Area geometry for');
   });
 
   it('uses no drawing that took too long to read', async () => {
@@ -408,6 +484,70 @@ describe('the second look at large drawings', () => {
     expect(texts[1]).toContain('1 active warning matched to your location');
     expect(texts[2]).toContain('1 active warning matched to your location');
     expect(asked[0]).toEqual(['x', undefined]);
+  });
+
+  it.each([
+    ['get_alerts', undefined], ['get_alerts', LARGE], ['get_weather_summary', undefined], ['get_weather_summary', LARGE]
+  ])('forgets a drawing when the link changes, also when the new one cannot be read (%s, first size %s)', async (tool, bytes) => {
+    const from = service();
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    const texts: string[] = [];
+    const steps: Array<[string, string, number | undefined]> = [
+      ['x', AROUND_PATNA, bytes], ['y', AROUND_PATNA, LIMIT + 1], ['x', AROUND_LUCKNOW, LARGE]
+    ];
+    for (const [step, [file, ring, size]] of steps.entries()) {
+      now.mockReturnValue(start + step * 6 * 60_000);
+      clock = new Date(Date.UTC(2026, 11, 30, 1, step * 6));
+      // The index names another document each time, so that it is read.
+      serve([{ id: `a${step}`, guid: 'a', file, rings: [] }, { id: file, rings: [ring], bytes: size, isUnlisted: true }]);
+      texts.push(tool === 'get_alerts' ? await alerts(LUCKNOW, from) : await summaryOf(from));
+    }
+    expect(texts[0].includes('✅')).toBe(bytes === undefined);
+    expect(texts[1]).toContain('**Headline:** Fog a1');
+    expect(texts[2]).toContain('1 active warning matched to your location');
+    expect(texts[2]).toContain('**Headline:** Fog a2');
+  });
+
+  it('starts no second read of a drawing while a listed document is missing, and uses the kept ones', async () => {
+    const from = service();
+    const kept = { id: 'a', rings: [AROUND_LUCKNOW], bytes: LARGE };
+    serve([kept]);
+    await alerts(LUCKNOW, from);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000);
+    clock = new Date('2026-12-30T01:06:00Z');
+    asked = [];
+    serve([kept, { ...kept, id: 'b', severity: 'Extreme' }, { id: 'c', rings: [], isDown: true }]);
+    const text = await alerts(LUCKNOW, from);
+    expect(asked).toEqual([['b', undefined]]);
+    expect(text).toContain('1 active warning matched to your location');
+    expect(text).toContain('Area geometry for 1 alert could not be loaded');
+    expect(text).toContain('**Headline:** Fog b');
+  });
+
+  it.each([[1], [12]])('holds no more than 24 drawings when %i new ones come in the same millisecond', async count => {
+    const from = service();
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    const listed = (severity: string, prefix: string, length: number): Item[] =>
+      Array.from({ length }, (_, index) => ({ id: `${prefix}${index}x`, severity, rings: [AROUND_LUCKNOW], bytes: LARGE }));
+    const old = listed('Severe', 'm', MOST_DRAWINGS);
+    now.mockReturnValue(start);
+    serve(old);
+    await from.getWarnings('in');
+    now.mockReturnValue(start + 6 * 60_000);
+    clock = new Date('2026-12-30T01:06:00Z');
+    serve([...old, ...listed('Extreme', 'n', count)]);
+    await from.getWarnings('in');
+    const { cache, largeOutlines } = from as unknown as {
+      cache: Cache<{ entries: Array<{ warning?: NationalCapWarning }> }>;
+      largeOutlines: { cache: Map<string, { value: { body: LargeOutline } }>; getStats(): { maxSize: number } };
+    };
+    const inList = (cache.get(Cache.generateKey('nationalcap', 'list', 'in'))?.entries ?? []).flatMap(({ warning }) => warning?.largeOutline ?? []);
+    const inCache = [...largeOutlines.cache.values()].map(({ value }) => value.body);
+    expect(new Set(inList).size).toBe(MOST_DRAWINGS);
+    expect(new Set([...inList, ...inCache]).size).toBe(MOST_DRAWINGS);
+    expect(largeOutlines.getStats().maxSize).toBe(MOST_DRAWINGS);
   });
 
   it('keeps a drawing as long as its document, and for copies as long as the shortest of them', async () => {
@@ -501,33 +641,57 @@ describe('no warning leaves an answer because a large drawing was read', () => {
       { id: 'old', severity: 'Extreme', rings: [AROUND_LUCKNOW], bytes: LIMIT + 1 },
       { id: 'new', severity: 'Minor', rings: [AROUND_LUCKNOW], bytes: LARGE }
     ];
-    /** Every other source fails, a moment later, so that the alerts are asked again. */
-    const down = new Proxy({}, {
-      get: (_, name) => name === 'then' ? undefined : async () => {
-        await new Promise(resolve => setTimeout(resolve, 40));
-        throw new Error('down');
-      }
-    });
     const summary = async (feed?: NationalCapFeed): Promise<string[]> => {
       serve(items);
-      const answer = await handleGetWeatherSummary(
-        { latitude: LUCKNOW[0], longitude: LUCKNOW[1], include: ['current', 'alerts'], detail: 'standard' },
-        down as never, down as never, down as never,
-        { get: vi.fn(() => undefined) } as unknown as LocationStore,
-        {} as GeocodingService, {} as MeteoAlarmService, {} as GeoMetService,
-        { reverseCountry: vi.fn(async () => 'in') } as unknown as NominatimService,
-        { isKeyAvailable: vi.fn(() => false) } as unknown as GoogleWeatherService,
-        service(feed)
-      );
+      const text = await summaryOf(service(feed));
       expect(mockGet.mock.calls.filter(([url]) => String(url).endsWith('doc-m0'))).toHaveLength(2);
       mockGet.mockClear();
-      return headlines(answer.content[0].text);
+      return headlines(text);
     };
     const old = await summary(before);
     expect(old).toHaveLength(10);
     const now = await summary();
     expect(now).toHaveLength(11);
     expect(now).toEqual(expect.arrayContaining([...old, 'Fog old', 'Fog new']));
+  });
+
+  it.each([[42_000, 2], [50_000, 2], [50_001, 1]])('leaves a summary its second try as before, with the first one over at %i ms', async (endsAt, tries) => {
+    const at = { ms: 0 };
+    vi.spyOn(performance, 'now').mockImplementation(() => at.ms);
+    const run = async (feed?: NationalCapFeed): Promise<{ shown: string[]; reads: number }> => {
+      at.ms = 0;
+      mockGet.mockClear();
+      serve([
+        { id: 'old', severity: 'Extreme', rings: [AROUND_LUCKNOW], failsOnce: true },
+        { id: 'new', rings: [AROUND_LUCKNOW], bytes: LARGE }
+      ]);
+      onUsual = () => {
+        at.ms = Math.max(at.ms, endsAt);
+      };
+      // A drawing would take the time that the second try needs.
+      onLarge = () => {
+        at.ms += 9_000;
+      };
+      const text = await runWithToolBudget(55_000, () => summaryOf(service(feed), () => { at.ms = 15_000; }), { now: () => at.ms });
+      return { shown: headlines(text), reads: mockGet.mock.calls.filter(([url]) => String(url).endsWith('doc-old')).length };
+    };
+    const old = await run(before);
+    expect(old.reads).toBe(tries);
+    expect(old.shown).toEqual(tries === 2 ? ['Fog old', 'Fog new'] : ['Fog new']);
+    const now = await run();
+    expect(now.reads).toBe(tries);
+    expect([...now.shown].sort()).toEqual([...old.shown].sort());
+  });
+
+  it.each([['standard', 11, 11], ['full', 26, 26]])('shows it also when the others alone are over the limit, at %s', async (detail, usual, blocks) => {
+    serve([
+      ...Array.from({ length: usual }, (_, index) => ({ id: `m${index}`, rings: [AROUND_LUCKNOW] })),
+      { id: 'new', severity: 'Minor', rings: [AROUND_LUCKNOW], bytes: LARGE }
+    ]);
+    const text = await alerts(LUCKNOW, service(), detail);
+    expect(headlines(text)).toHaveLength(blocks);
+    expect(headlines(text)).toContain('Fog new');
+    expect(text).toContain('…and 1 more warning, mostly Severe.');
   });
 
   it('prints every warning of before, over random lists', async () => {
@@ -549,8 +713,12 @@ describe('no warning leaves an answer because a large drawing was read', () => {
       const detail = next(2) === 0 ? 'standard' : 'full';
       serve(items);
       const old = await alerts(LUCKNOW, service(before), detail);
-      const now = await alerts(LUCKNOW, service(), detail);
+      const from = service();
+      const now = await alerts(LUCKNOW, from, detail);
       expect(headlines(now)).toEqual(expect.arrayContaining(headlines(old)));
+      // Each one that was read and holds the point is printed, whatever stands before it.
+      const read = (await from.getWarnings('in')).warnings.filter(({ largeOutline }) => largeOutline && largeOutlineCovers(largeOutline, ...LUCKNOW));
+      expect(headlines(now)).toEqual(expect.arrayContaining(read.map(({ headline }) => headline)));
       const remainder = Number(/…and (\d+) more warning/.exec(now)?.[1] ?? 0);
       expect(headlines(now).length + remainder).toBe(items.length - items.filter(item => item.bytes === undefined && item.rings[0] === AROUND_PATNA).length);
       promoted += headlines(now).length > headlines(old).length ? 1 : 0;
