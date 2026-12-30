@@ -328,7 +328,7 @@ export interface OpenMeteoForecastResponse {
  * Response from the Open-Meteo Forecast API for the 15-minute nowcast
  * (`get_forecast`, `granularity: "minutely"`): one named model
  * (`models=gfs_hrrr` or `models=icon_d2`), `minutely_15=precipitation,
- * precipitation_probability`, `forecast_minutely_15=8`, `timezone=auto`.
+ * precipitation_probability`, `forecast_minutely_15=9`, `timezone=auto`.
  *
  * With a single model named the keys are unsuffixed, and no `hourly` or
  * `daily` block is returned (verified live 2026-10-01). Every field is

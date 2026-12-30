@@ -119,7 +119,7 @@ describe('AviationWeatherService', () => {
 
       expect(stations).toHaveLength(2);
 
-      const [sea, boi] = stations;
+      const [sea, boi] = stations as MetarObservation[];
       expect(sea.visib).toBe('10+');
       expect(typeof sea.obsTime).toBe('number');
       expect(sea.obsTime).toBe(1755100380);

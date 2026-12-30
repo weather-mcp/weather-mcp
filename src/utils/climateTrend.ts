@@ -6,7 +6,7 @@
 
 import type { UnitPreferences } from '../config/units.js';
 import { displayValue } from './displayBanding.js';
-import { convertPrecipFromMm, convertTemperatureFromC, precipitationLabel, temperatureLabel } from './unitFormat.js';
+import { convertPrecipFromMm, formatAmount, convertTemperatureFromC, precipitationLabel, temperatureLabel } from './unitFormat.js';
 
 export const CLIMATE_TREND_FIRST_YEAR = 1950;
 /** WMO climate-period length. */
@@ -548,7 +548,7 @@ export function formatClimateTrendReport(input: ClimateTrendReportInput): string
       decimals: precipDecimals,
       unitLabel: precipitationLabel(prefs),
       meanText: (mean) =>
-        `${displayValue(convertPrecipFromMm(mean, prefs), precipMeanDecimals).toFixed(precipMeanDecimals)} ${precipitationLabel(prefs)}`,
+        formatAmount(convertPrecipFromMm(mean, prefs), precipitationLabel(prefs), precipMeanDecimals),
       up: 'wetter',
       down: 'drier',
       showShare: true,

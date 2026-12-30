@@ -96,11 +96,11 @@ describe('getMetarsInBoundingBox request box (G184)', () => {
     expect(sMaxLon).toBeGreaterThanOrEqual(clamped.maxLon);
   });
 
-  it('sends the computed Denver tier-0.5 box as exactly four-decimal edges', async () => {
+  it('sends the computed Denver tier-0.5 box rounded outward to two decimals', async () => {
     const service = new AviationWeatherService();
     await service.getMetarsInBoundingBox(boxAround(39.7392364, -104.9903219, 0.5));
 
-    expect(sentBbox()).toBe('39.2392,-105.4904,40.2393,-104.4903');
+    expect(sentBbox()).toBe('39.23,-105.5,40.24,-104.49');
   });
 
   it('leaves an integer box unchanged', async () => {
@@ -133,5 +133,32 @@ describe('getMetarsInBoundingBox request box (G184)', () => {
     );
 
     expect(sentBbox()).toBe('39.2392,-105.4904,40.2393,-104.4903');
+  });
+
+  // A stored answer is read by another place only when it holds the whole box of that place too.
+  it.each(['getMetarsInBoundingBox', 'getTafsInBoundingBox', 'getPirepsInBoundingBox'] as const)('%s: a stored answer holds the box of every reader', async name => {
+    const service = new AviationWeatherService();
+    const ask = (box: BoundingBox) => name === 'getPirepsInBoundingBox' ? service[name](box, 3) : service[name](box);
+    for (const shift of [0.0011, 0.0041, 0.0061]) {
+      const box = { minLat: -2 + shift, minLon: -2, maxLat: 2 + shift, maxLon: 2 };
+      await ask(box);
+      const sent = sentBbox(mockGet.mock.calls.length - 1).split(',').map(Number);
+      expect(sent[0]).toBeLessThanOrEqual(box.minLat);
+      expect(sent[2]).toBeGreaterThanOrEqual(box.maxLat);
+    }
+  });
+
+  it('an answer that is no list is an error, and one with a damaged row has a null for it and is not kept', async () => {
+    const service = new AviationWeatherService();
+    const box = { minLat: 40, minLon: -100, maxLat: 45, maxLon: -95 };
+    for (const data of [{ error: 'bad' }, 'oops']) {
+      mockGet.mockImplementationOnce(() => Promise.resolve({ data, status: 200 }));
+      await expect(service.getMetarsInBoundingBox(box)).rejects.toThrow('unexpected response');
+    }
+    mockGet.mockImplementation(() => Promise.resolve({ data: [{ icaoId: 'KAAA', lat: null, lon: 1, obsTime: 1 }], status: 200 }));
+    mockGet.mockClear();
+    expect(await service.getMetarsInBoundingBox(box)).toEqual([null]);
+    await service.getMetarsInBoundingBox(box);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 });

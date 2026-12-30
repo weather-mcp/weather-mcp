@@ -127,7 +127,9 @@ plainly:
   authority.
 - **MET Norway's horizon is shorter.** It publishes about nine days against
   Open-Meteo's sixteen, so a `days: 14` request answered by the fallback renders
-  nine days **and a line saying it served nine of the fourteen requested**. It
+  nine days **and a line saying it served nine of the fourteen requested**. The
+  forecast starts at the running hour, so the values of today are for the hours
+  left, and a line under that day says from which hour on. MET Norway
   publishes no hourly product through this path either: a `granularity: "hourly"`
   request renders the daily view with a sentence saying so, rather than a
   fabricated hourly series.
@@ -163,9 +165,15 @@ clock on the server's computer, all of them are shown.
 
 **15-minute nowcast (`granularity: "minutely"`).**
 Answers "will it rain in the next half hour?" — the question an hourly bucket
-cannot. It shows the next two hours in eight 15-minute steps, in local time.
+cannot. It shows the next two hours in eight 15-minute steps, in local time. Each
+row is named by the start of its 15 minutes, and the first row is the quarter of an hour that is running:
+`8:45 PM` is 8:45 to 9:00 PM.
 When the clocks change inside the two hours, the header names both zones, such
-as `local time (MST, then MDT)`.
+as `local time (MST, then MDT)`, and an hourly chance across the change names
+both, such as `1:00 AM MDT–1:00 AM MST: 60%`. Quarters that end while the answer
+is on its way are left out. A series that does not begin now, or whose times are not 15 minutes
+apart, gives an error, not a table. When the time zone in the answer does not fit its UTC offset, the
+times are in that offset and the header names it, such as `UTC+05:30`.
 
 - **Coverage.** Native 15-minute precipitation exists only behind two regional
   models: **HRRR** (NOAA; the contiguous US and nearby Canada and Mexico,
@@ -198,7 +206,9 @@ as `local time (MST, then MDT)`.
 
 - **Chance of precipitation is hourly.** Open-Meteo's 15-minute probability
   series is the hourly figure interpolated between hours, so the nowcast shows
-  it once per hour, labelled as an hourly figure (`include_precipitation_probability`
+  it once per hour, labelled as an hourly figure with its hour, such as
+  `7:00 PM–8:00 PM: 59%`. It names the hours that end inside the two hours
+  shown (`include_precipitation_probability`
   turns it off).
 - **Contract.** A failed fetch is an error. Unlike the hourly and daily
   forecasts, the nowcast has **no fallback to MET Norway's hourly forecast**,
@@ -536,9 +546,16 @@ point, observation time and age. It includes the station elevation when
 available.
 
 Caveats are surfaced, not buried:
-- **Far station** — the nearest reporting station is 100–250 km away.
+- **Far station** — the nearest reporting station is 100–250 km away. When a
+  nearer one has only an older report, the line says
+  `Nearest station with a report of the last 90 minutes`.
 - **Stale observation** — nothing nearby has reported in the last 90 minutes
-  (accepted up to 6 hours; beyond that the station is not used).
+  (accepted up to 6 hours; beyond that the station is not used). A fresh report
+  from a station within 100 km is taken in place of an older one from a nearer
+  station.
+- **Search not complete** — a wider request failed, or a report could not be
+  read. The station at hand is shown, and the line says that the search was not
+  complete. With no station at hand it is an error, never "no station".
 - **SPECI** — the report was issued off the hourly cycle.
 - **No station** — nothing within 250 km yields a friendly message, not an
   error, and never a silent fallback to model data.
@@ -1241,6 +1258,7 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
   - ✓ Hourly data for ranges up to 31 days, both dates included
   - ✓ Daily summaries from 32 days
   - When `limit` cuts an hourly answer, the header says which hours are shown: `**Rows cover:** Jan 5, 2025, 12:00 AM to Jan 5, 2025, 11:00 PM`
+  - In hourly rows, precipitation, snowfall, gusts and a word for precipitation or a thunderstorm are for the hour that ends at the time shown, and a line above the rows says so. So the row at 12:00 AM has the rain of the last hour of the day before, and the last hour of the range is in no row
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ There is a value for every hour up to now. The newest values are from a weather model and can still change
@@ -1248,10 +1266,9 @@ An `end_date` that has not begun there but has begun in UTC (tomorrow's date in 
 **Today.** When the range reaches a day that is not over at the location, an Open-Meteo answer stops at the
 present. The archive also has values for the hours still to come, but they are a forecast, so they are left out.
 
-- **Hourly.** The last row is the running hour at the location. In places ahead of UTC by a part hour, such as India,
-  Nepal and Adelaide, a row holds the value for 30 or 45 minutes after its time, so the running hour is shown only
-  when that moment has passed. (On the other side of a clock change, and in an answer that ends on a day that UTC has
-  not reached, the rows there have their true time, such as `12:30 AM`; see **Clock changes**.) The title is `# Historical Weather (Hourly)`, the
+- **Hourly.** The last row is the running hour at the location. In places with a part-hour offset, such as India,
+  Nepal, Adelaide and Newfoundland, the rows stand at the half hour or the quarter hour, such as `5:30 PM`, on past days too.
+  Behind UTC, as in Newfoundland, the header then has a `**Timezone:**` line. The title is `# Historical Weather (Hourly)`, the
   count reads `**Number of hours:** 37`, `**Rows cover:**` is always there, and the source line ends
   `(weather model, newest hours not final)`. A note under the header gives the time there. The newest rows are model
   values, not measurements, and can still change.
@@ -1270,7 +1287,8 @@ In Aysén (Chile) the archive still uses the clock of Santiago. So from April to
 off there, and in Cochrane every date since then. Such an answer has no `Timezone` line.
 
 - **Time zone.** Such an answer has the line `**Timezone:** America/Denver` after the data source. An archive answer
-  for a range that has today's offset from end to end does not have this line. The zone is the one that the archive
+  for a range that has today's offset from end to end does not have this line, but for hourly answers behind UTC by a
+  part hour, such as in Newfoundland. The zone is the one that the archive
   names for the place (one small request, kept for a day); if it names none, the times stay on the clock that it has today.
   An hourly answer that ends on a day that UTC has not reached has the line too, because the archive takes no date after
   the UTC date and the hours are asked for in UTC. The zone there is the server's own, unless the archive was asked for
@@ -1316,7 +1334,7 @@ under its header, for example
 
 **Wind gusts.** Every Open-Meteo historical response with a gust value names the strongest one under
 its header, for example (London, 16–20 February 2022)
-`**Strongest gust:** 70 mph, Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
+`**Strongest gust:** 70 mph, in the hour to Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
 equal values. Hours still to come are not counted, and in the daily form neither is a day that is not over. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is at least 1.2 times the
@@ -3488,12 +3506,12 @@ The crop bases and caps are project heuristics from common published conventions
 **The reply, in this order:**
 
 1. `# Agricultural Weather`, then `*Modelled by DWD ICON via Open-Meteo for the grid cell at this point, not measured in the field; next 7 days.*`
-2. **`## Daily`** — a table, one row per day of the point's next 7 local dates (`Mon Dec 7`): GDD (1 decimal), ET0 and precipitation. The last row, `**7-day total**`, is computed from the unrounded daily values and rounded once (GDD to a whole number), so it can differ from the sum of the displayed rows by a rounding step. A day the model gives no value for prints `—`, is left out of the total, and the total names the days it used, for example `12 (6 of 7 days)`.
+2. **`## Daily`** — a table, one row per day of the point's next 7 local dates (`Mon Dec 7`): GDD (1 decimal), ET0 and precipitation. The last row, `**7-day total**`, is computed from the unrounded daily values and rounded once (GDD to a whole number), so it can differ from the sum of the displayed rows by a rounding step. A day the model gives no value for prints `—`, is left out of the total, and the total names the days it used, for example `12 (6 of 7 days)`; with no usable day it is `— (0 of 7 days)`.
 3. **`## Growing Degree Days`**
    - `**Base:** 50 °F, upper cap 86 °F (corn; modified method: daily high and low held between base and cap). Crop bases and caps are project heuristics from common published conventions, not an official rating.` The method reads `wheat; simple average`, `default base; simple average` or `custom base; simple average` for the other rules. The cap is shown only when there is one.
    - `**Next 7 days:** 184 °F-days (7 of 7 days).` °F-days are °C-days × 1.8, with no +32.
    - With a `start_date` before the point's local today (the forecast's first date), the server reads the daily highs and lows from the Open-Meteo archive from `start_date` through the day before the forecast's first date, and adds two list lines:
-     `- **Since Sep 8 (through Dec 6, Open-Meteo archive):** <n> °F-days (<used> of <total> days).` and `- **Projected through Dec 13:** <n> °F-days.` The projection is the season total plus the 7-day total. An archive day with no value is counted as a missing day, never as 0.
+     `- **Since Sep 8 (through Dec 6, Open-Meteo archive):** <n> °F-days (<used> of <total> days).` and `- **Projected through Dec 13:** <n> °F-days.` The projection is the season total plus the 7-day total. An archive day with no value is counted as a missing day, never as 0. A total with no usable day reads `not available (0 of <total> days)`, and the projected line is left out when the season or the next 7 days have none.
    - With a `start_date` on or after the point's local today, there is no archive request: `- **Since Dec 8 (forecast days only):** 152 °F-days through Dec 13 (6 of 6 days).` sums the forecast days from `start_date` on, names how many of them had usable temperatures (`not available` when none did), and there is no projected line.
    - When the archive part fails: `- **Since Sep 8:** could not be retrieved from the Open-Meteo archive; the 7-day total above still stands.` and no projected line.
 4. **`## Soil Temperature (daily mean)`** — one row per day, the mean of the day's hourly values at `0 cm (surface)`, `6 cm`, `18 cm` and `54 cm`, as whole degrees (`36°F`). Under `inch` the headers add inches: `6 cm (2 in)`, `18 cm (7 in)`, `54 cm (21 in)`.
@@ -3843,6 +3861,8 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 
 *Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
 
+*For the hour that ends at the time shown: precipitation chance and wind gusts.*
+
 ## Dec 22, 2026, 7:00 AM
 - **Temperature:** 37°F (feels like 32°F)
 - **Precipitation Chance:** 0%
@@ -3852,6 +3872,12 @@ Only the start hour and the row limits hold for the NOAA hourly forecast too.
 - **Visibility:** 0.1 mi
 - **Conditions:** Foggy
 ```
+
+**Rain, its chance and gusts are for the hour before.** Open-Meteo gives precipitation, its chance, snowfall and
+gusts for the hour that **ends** at the time shown. The same is true of a word for precipitation or a thunderstorm under Conditions. So `2:00 PM`
+with rain means rain between 1 and 2 PM. Temperature, humidity, wind, visibility, cloud and fog are the values at that
+time. One line above the rows says this and names only the values that the rows print. The hourly rows of
+`get_historical_weather` have the same line. The NOAA hourly forecast has hours that **start** at the time shown.
 
 (Milan, 22 December 2026.)
 

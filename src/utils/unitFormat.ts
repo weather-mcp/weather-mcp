@@ -159,6 +159,26 @@ export function formatPressureFromPa(pa: number, prefs: UnitPreferences): string
   return withLabel(value, pressureLabel(prefs), pressureDecimals(prefs));
 }
 
+/**
+ * An amount in its display unit. One above 0 that would print as 0 reads `under 0.01 in`, so a wet hour or day never
+ * reads as a dry one.
+ */
+export function formatAmount(value: number, label: string, decimals: number): string {
+  return `${amountNumber(value, decimals)} ${label}`;
+}
+
+/** The number of `formatAmount`, for a table or a list that has the unit elsewhere. */
+export function amountNumber(value: number, decimals: number): string {
+  return value > 0 && displayValue(value, decimals) === 0
+    ? `under ${(10 ** -decimals).toFixed(decimals)}`
+    : value.toFixed(decimals);
+}
+
+/** `formatPrecipFromMm`, with `formatAmount`'s rule for an amount that would print as 0. */
+export function formatWetPrecipFromMm(mm: number, prefs: UnitPreferences): string {
+  return formatAmount(convertPrecipFromMm(mm, prefs), precipitationLabel(prefs), precipDecimals(prefs));
+}
+
 export function formatPrecipFromMm(mm: number, prefs: UnitPreferences): string {
   const value = convertPrecipFromMm(mm, prefs);
   return withLabel(value, precipitationLabel(prefs), precipDecimals(prefs));

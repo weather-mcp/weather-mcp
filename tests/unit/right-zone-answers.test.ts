@@ -300,7 +300,8 @@ describe('the forecast', () => {
   ])('%s, 15-minute table in that night: the quarters go up', async (_name, place, timezone, now, offset) => {
     withZoneData('2026a');
     vi.setSystemTime(at(now));
-    const time = ['02:15', '02:30', '02:45', '03:00'].map(t => `2027-03-14T${t}`);
+    // The stamps are the ends of the quarters.
+    const time = ['02:30', '02:45', '03:00', '03:15'].map(t => `2027-03-14T${t}`);
     const nowcast = {
       getNowcast: vi.fn().mockResolvedValue({
         status: 'covered',

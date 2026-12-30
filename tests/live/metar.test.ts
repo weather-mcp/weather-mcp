@@ -504,6 +504,7 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
     // change constantly; the golden-value/mixed-type tests live in
     // tests/unit/metar-service.test.ts and tests/unit/metar-parsing.test.ts.
     for (const station of stations) {
+      if (station === null) throw new Error('a METAR row that the reader refuses');
       expect(typeof station.icaoId).toBe('string');
       expect(station.icaoId.length).toBeGreaterThan(0);
       expect(typeof station.lat).toBe('number');

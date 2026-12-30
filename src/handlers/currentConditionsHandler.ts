@@ -48,12 +48,16 @@ import {
 } from '../utils/unitFormat.js';
 import { isInUS } from '../utils/geography.js';
 import {
+  FRESH_MAX_AGE_MINUTES,
   SEARCH_TIERS,
+  isSearchDone,
   pickNearestStation,
   parseVisibilityMiles,
   parseWindDirection,
   type StationPick
 } from '../utils/metarStation.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import type { MetarObservation } from '../types/aviationWeather.js';
 import {
   windDirectionFromDegrees,
   relativeHumidityFromDewpoint,
@@ -1395,9 +1399,9 @@ async function formatNOAACurrentConditions(
       ? props.windSpeed.value * 0.621371
       : props.windSpeed.value * 2.23694; // m/s to mph
     const windDir = props.windDirection?.value ?? null;
-    output += `**Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}`;
+    let wind = formatWindSpeedQV(props.windSpeed, prefs);
     if (windDir !== null) {
-      output += ` from ${Math.round(windDir)}°`;
+      wind += ` from ${Math.round(windDir)}°`;
     }
 
     // NWS often drops the gust of a report whose text has it. Used on this line only: nothing is computed from it.
@@ -1406,6 +1410,8 @@ async function formatNOAACurrentConditions(
       ? gustFromRawReport(picked.observation, stationId)
       : null;
     const gust = rawGust ?? props.windGust;
+    if (isCalmReport(windDir, props.windSpeed.value, gust?.value)) wind = 'calm';
+    output += `**Wind:** ${wind}`;
 
     // Add wind gust if available and significant
     if (gust && gust.value !== null) {
@@ -2202,6 +2208,14 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
   return layers.join(', ');
 }
 
+/**
+ * Direction 0 with speed 0 is the code of a report for calm (`00000KT`); north is 360. A light wind that rounds to 0
+ * keeps its direction, and a report with a gust is shown as it came.
+ */
+function isCalmReport(direction: unknown, speed: number, gust: number | null | undefined): boolean {
+  return direction === 0 && speed === 0 && !(gust != null && gust > 0);
+}
+
 /** Message shown when no station within any search tier can answer for this point. */
 function noStationMessage(prefs: UnitPreferences, droughtSuffix = ''): string {
   const far = withLabel(convertDistanceFromKm(250, prefs), distanceLabel(prefs), 0);
@@ -2232,6 +2246,58 @@ function joinFieldNames(names: string[]): string {
 }
 
 /**
+ * The station that answers for a point, searched only as widely as it has to be. `pickNearestStation` makes one
+ * choice from every usable report seen so far, and `isSearchDone` says when a wider circle cannot change it; this
+ * supplies the I/O (assumption A9). Each tier's boxes hold its whole circle (`sphericalCapBoxes`).
+ *
+ * A request that fails, and a row that cannot be read, leave the search incomplete. The report at hand is then still
+ * the answer, and the text claims nothing about other stations. With no report at hand it is an error, never "no
+ * station". Once there is a report at hand, a wider request has no retry. The clock is read after each wait.
+ */
+async function findMetarStation(
+  aviationWeatherService: AviationWeatherService,
+  latitude: number,
+  longitude: number
+): Promise<{ pick: StationPick | null; complete: boolean; now: Date }> {
+  const seen = new Map<string, MetarObservation>();
+  let pick: StationPick | null = null;
+  let complete = true;
+  let now = new Date();
+  for (const tier of SEARCH_TIERS) {
+    let failure: unknown;
+    try {
+      for (const box of sphericalCapBoxes(latitude, longitude, tier)) {
+        const rows = await (pick
+          ? aviationWeatherService.getMetarsInBoundingBox(box, false)
+          : aviationWeatherService.getMetarsInBoundingBox(box));
+        for (const row of rows) {
+          if (row === null) {
+            complete = false;
+          } else if (!(row.obsTime <= (seen.get(row.icaoId)?.obsTime ?? -Infinity))) {
+            seen.set(row.icaoId, row);
+          }
+        }
+      }
+    } catch (error) {
+      failure = error ?? new Error('METAR search failed');
+      complete = false;
+    }
+    now = new Date();
+    pick = pickNearestStation([...seen.values()], latitude, longitude, now, tier);
+    if (failure !== undefined) {
+      if (!pick) throw failure;
+      logger.info('METAR search not complete; the station at hand answers', { ...describeErrorForLogging(failure) });
+      break;
+    }
+    if (pick && isSearchDone(pick, tier * KM_PER_ARC_DEGREE)) break;
+  }
+  if (!pick && !complete) {
+    throw new ServiceUnavailableError('AviationWeather', 'AviationWeather API returned station reports that could not be read');
+  }
+  return { pick, complete, now };
+}
+
+/**
  * Format current conditions from a METAR station observation (worldwide).
  *
  * Station identity, distance, and observation age are not decoration on this
@@ -2254,23 +2320,7 @@ async function formatMetarCurrentConditions(
   droughtLine?: Promise<string>,
   countryCode?: string
 ): Promise<string> {
-  // Widen the search only as far as it has to go. Each tier is a superset of
-  // the last, so a wider box can only find a nearer or fresher station; the
-  // picker stays pure and this loop supplies the I/O (assumption A9).
-  const now = new Date();
-  let pick: StationPick | null = null;
-
-  for (const tier of SEARCH_TIERS) {
-    const stations = await aviationWeatherService.getMetarsInBoundingBox({
-      minLat: latitude - tier,
-      minLon: longitude - tier,
-      maxLat: latitude + tier,
-      maxLon: longitude + tier
-    });
-
-    pick = pickNearestStation(stations, latitude, longitude, now, tier);
-    if (pick) break;
-  }
+  const { pick, complete, now } = await findMetarStation(aviationWeatherService, latitude, longitude);
 
   if (!pick) {
     logger.info('No usable METAR station within any search tier', {
@@ -2313,13 +2363,25 @@ async function formatMetarCurrentConditions(
   // Caveats, each only when it applies. These are the difference between a
   // number a reader can trust and one they cannot.
   if (pick.far) {
-    output += `\n⚠️ **Nearest station is ${distance} away** — conditions at your `;
-    output += `exact location may differ substantially.\n`;
+    const differ = 'conditions at your exact location may differ substantially';
+    if (complete) {
+      const nearest = pick.nearerOlder
+        ? `Nearest station with a report of the last ${pick.stale ? '6 hours' : `${FRESH_MAX_AGE_MINUTES} minutes`}`
+        : 'Nearest station';
+      output += `\n⚠️ **${nearest} is ${distance} away** — ${differ}.\n`;
+    } else {
+      output += `\n⚠️ **This station is ${distance} away** — the search for a nearer one was not complete, and ${differ}.\n`;
+    }
   }
   if (aheadText !== null) {
     output += AHEAD_OF_CLOCK_WARNING;
   } else if (pick.stale) {
-    output += `\n⚠️ **Observation is ${age}** — no station nearby has reported more recently.\n`;
+    const others = !complete
+      ? 'the search for a more recent report nearby was not complete'
+      : pick.newerNearby
+        ? `no station nearby has reported in the last ${FRESH_MAX_AGE_MINUTES} minutes`
+        : 'no station nearby has reported more recently';
+    output += `\n⚠️ **Observation is ${age}** — ${others}.\n`;
   }
   if (obs.metarType === 'SPECI') {
     output += `\n**Special report (SPECI):** issued off the hourly cycle because `;
@@ -2395,7 +2457,9 @@ async function formatMetarCurrentConditions(
     );
 
     let wind: string;
-    if (windDirection === 'variable') {
+    if (isCalmReport(windDirection, obs.wspd, obs.wgst)) {
+      wind = 'calm';
+    } else if (windDirection === 'variable') {
       // No compass point for a wind that has no direction.
       wind = `Variable at ${speed}`;
     } else if (windDirection !== undefined) {

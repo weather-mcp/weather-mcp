@@ -145,8 +145,9 @@ function buildOpenMeteoForecastResponse(): OpenMeteoForecastResponse {
   };
 }
 
-function buildNowcast() {
-  // 09:00 CDT = 14:00Z, the frozen clock.
+/** `from` is the local hour of the first stamp: 09:00 CDT = 14:00Z, the frozen clock. */
+function buildNowcast(from = 9) {
+  const stamp = (i: number): string => new Date(Date.UTC(2026, 3, 28, from, i * 15)).toISOString().slice(0, 16);
   const response: OpenMeteoNowcastResponse = {
     latitude: 38.3,
     longitude: -90.0,
@@ -154,10 +155,7 @@ function buildNowcast() {
     timezone: 'America/Chicago',
     timezone_abbreviation: 'GMT-5',
     minutely_15: {
-      time: [
-        '2026-04-28T09:00', '2026-04-28T09:15', '2026-04-28T09:30', '2026-04-28T09:45',
-        '2026-04-28T10:00', '2026-04-28T10:15', '2026-04-28T10:30', '2026-04-28T10:45',
-      ],
+      time: Array.from({ length: 8 }, (_, i) => stamp(i)),
       precipitation: [0, 0, 0.1, 0.2, 0.2, 0.1, 0, 0],
       precipitation_probability: [10, 10, 20, 30, 30, 20, 10, 10],
     },
@@ -363,8 +361,10 @@ describe('handleGetForecast — the automatic SPC outlook line (T6)', () => {
       // 10:00Z: day 1 starts at 13:00Z, three hours out. The daily range would include it.
       vi.setSystemTime(Date.UTC(2026, 3, 28, 10, 0));
 
+      const fakes = buildFakes();
+      fakes.openMeteo.getNowcast.mockResolvedValue(buildNowcast(5));
       const minutely = textOf(
-        await callForecast({ ...MRGL_ONLY, granularity: 'minutely' }, buildFakes(), buildSpcFake())
+        await callForecast({ ...MRGL_ONLY, granularity: 'minutely' }, fakes, buildSpcFake())
       );
       const daily = textOf(await callForecast({ ...MRGL_ONLY, days: 1 }, buildFakes(), buildSpcFake()));
 

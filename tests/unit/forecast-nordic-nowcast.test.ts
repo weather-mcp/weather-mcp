@@ -94,7 +94,7 @@ const modelAnswer = (): NowcastResult => ({
     timezone: 'Europe/Copenhagen',
     timezone_abbreviation: 'GMT+1',
     minutely_15: {
-      time: ['2026-12-27T19:00', '2026-12-27T19:15', '2026-12-27T19:30', '2026-12-27T19:45', '2026-12-27T20:00'],
+      time: ['2026-12-27T19:15', '2026-12-27T19:30', '2026-12-27T19:45', '2026-12-27T20:00', '2026-12-27T20:15'],
       precipitation: [0, 0.2, 0, 0, 0],
       precipitation_probability: [10, 12, 14, 16, 18]
     }

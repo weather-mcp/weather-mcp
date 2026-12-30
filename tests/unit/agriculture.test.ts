@@ -623,6 +623,39 @@ describe('formatAgriculturalReport copy', () => {
     expect(none).toContain('- **Since Dec 12 (forecast days only):** not available through Dec 13 (0 of 2 days).\n');
   });
 
+  describe('no usable day', () => {
+    const noDay = forecast(b => {
+      for (const k of ['temperature_2m_max', 'temperature_2m_min', 'precipitation_sum']) section(b, 'daily')[k] = DATES.map(() => null);
+    });
+    const season = (usedDays: number): SeasonOutcome => ({
+      kind: 'ok', startDate: '2026-12-05', endDate: '2026-12-06', result: { heating: 0, cooling: usedDays * 10, usedDays, totalDays: 2 }
+    });
+
+    it('in the archive', () => {
+      const text = report({ crop: 'corn', season: season(0) });
+      expect(text).toContain('- **Since Dec 5 (through Dec 6, Open-Meteo archive):** not available (0 of 2 days).\n\n## Soil');
+      expect(text).toContain('- **Next 7 days:** 63 °F-days (7 of 7 days).');
+      expect(text).not.toContain('Projected');
+    });
+
+    it('in the forecast', () => {
+      const text = report({ forecast: noDay, crop: 'corn', season: season(2) });
+      expect(text).toContain('- **Next 7 days:** not available (0 of 7 days).\n- **Since Dec 5 (through Dec 6, Open-Meteo archive):** 36 °F-days (2 of 2 days).\n\n## Soil');
+      expect(text).toContain('| **7-day total** | — (0 of 7 days) | 0.28 | — (0 of 7 days) |');
+      expect(text).not.toContain('Projected');
+    });
+
+    it('a failed archive names no total that stands', () => {
+      const text = report({ forecast: noDay, crop: 'corn', season: { kind: 'failed', startDate: '2026-04-15' } });
+      expect(text).toContain('- **Since Apr 15:** could not be retrieved from the Open-Meteo archive.\n');
+    });
+
+    it('days of 0 degree days stay 0', () => {
+      const cold = forecast(b => { for (const k of ['temperature_2m_max', 'temperature_2m_min']) section(b, 'daily')[k] = DATES.map(() => 1); });
+      expect(report({ forecast: cold, crop: 'corn', season: season(1) })).toContain('- **Next 7 days:** 0 °F-days (7 of 7 days).\n- **Since Dec 5 (through Dec 6, Open-Meteo archive):** 18 °F-days (1 of 2 days).\n- **Projected through Dec 13:** 18 °F-days.');
+    });
+  });
+
   it('the season failure line', () => {
     const text = report({ crop: 'corn', season: { kind: 'failed', startDate: '2026-04-15' } });
     expect(text).toContain(

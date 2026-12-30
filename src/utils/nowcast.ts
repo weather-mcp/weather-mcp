@@ -6,6 +6,7 @@
  * Zero I/O. The service imports from here, never the reverse.
  */
 
+import type { OpenMeteoNowcastResponse } from '../types/openmeteo.js';
 import { displayValue } from './displayBanding.js';
 import { isReadable } from './unfinishedDay.js';
 
@@ -117,10 +118,20 @@ export function bandForQuarter(mm: number | null | undefined): NowcastBand | nul
   return 'heavy';
 }
 
-const QUARTER_MS = 15 * 60 * 1000;
+export const QUARTER_MS = 15 * 60 * 1000;
+
+/** Rows of the answer: two hours. */
+export const NOWCAST_QUARTERS = 8;
 
 /**
- * Epoch ms of a quarter start. `localIso` is Open-Meteo `timezone=auto` local time
+ * Quarters asked for. The answer starts at the stamp of the last full quarter of an hour, and an amount belongs to
+ * the 15 minutes that **end** at its stamp (Open-Meteo's documentation, read 2026-12-30), so the first one is over. One more is for a
+ * quarter that ends while the answer is on its way or waits for the other sections.
+ */
+export const NOWCAST_REQUEST_QUARTERS = NOWCAST_QUARTERS + 2;
+
+/**
+ * Epoch ms of a quarter's stamp, which is its end. `localIso` is Open-Meteo `timezone=auto` local time
  * with no offset ("2026-10-01T15:00"); `utcOffsetSeconds` is the response's
  * `utc_offset_seconds`. Returns NaN for a string of another form and for a time that does not exist (30 February).
  */
@@ -128,26 +139,27 @@ export function quarterEpochMs(localIso: string, utcOffsetSeconds: number): numb
   return isReadable(localIso, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${localIso}Z`) - utcOffsetSeconds * 1000 : NaN;
 }
 
-/** Indices of quarters whose end (start + 15 min) is after `nowMs`. */
-export function liveQuarterIndices(
-  times: readonly string[],
-  utcOffsetSeconds: number,
-  nowMs: number
-): number[] {
-  const out: number[] = [];
-  times.forEach((t, i) => {
-    const start = quarterEpochMs(t, utcOffsetSeconds);
-    if (Number.isFinite(start) && start + QUARTER_MS > nowMs) {
-      out.push(i);
-    }
-  });
-  return out;
+/**
+ * Indices of the quarters of the next two hours, from the one that is running at `nowMs`: the one test of an answer,
+ * before it is stored and before it is shown. The stamp is the end. Empty when the answer has no offset or zone, when
+ * its stamps are not on the quarter, each 15 minutes after the one before, when none of them is of the running
+ * quarter, and when no quarter from there on has an amount.
+ */
+export function liveQuarterIndices(body: OpenMeteoNowcastResponse, nowMs: number): number[] {
+  const { timezone, utc_offset_seconds: offset, minutely_15: series } = body;
+  if (typeof offset !== 'number' || typeof timezone !== 'string' || timezone === '' || !Array.isArray(series?.time)) return [];
+  const ends = series.time.map(time => quarterEpochMs(time, offset));
+  if (!ends.every((end, i) => (i === 0 ? end % QUARTER_MS === 0 : end === ends[i - 1] + QUARTER_MS))) return [];
+  const first = ends.findIndex(end => end > nowMs);
+  if (first === -1 || ends[first] > nowMs + QUARTER_MS) return [];
+  const live = [...ends.keys()].slice(first, first + NOWCAST_QUARTERS);
+  return live.some(i => bandForQuarter(series.precipitation?.[i]) !== null) ? live : [];
 }
 
 /**
  * One entry per on-the-hour (`:00`) quarter among `indices` with a finite probability.
  * Open-Meteo interpolates probability between hours, so only the on-the-hour value
- * is a model figure; interpolated quarters are never read.
+ * is a model figure; interpolated quarters are never read. It is for the hour that ends at its stamp.
  */
 export function hourlyProbabilities(
   times: readonly string[],

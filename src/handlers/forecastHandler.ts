@@ -41,6 +41,7 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { SNOW_LEVEL_NOTE, snowLevelLine, wetSnowLevelRangesM } from '../utils/snowLevel.js';
+import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import {
   NO_FORECAST_VALUES_LINE,
@@ -50,7 +51,7 @@ import {
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
 import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
-import { isReadable } from '../utils/unfinishedDay.js';
+import { isReadable, offsetLabel } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -73,7 +74,10 @@ import {
   formatLuxonTime,
   formatTemperatureFromC,
   formatWindFromMps,
+  amountNumber,
+  formatAmount,
   formatPrecipFromMm,
+  formatWetPrecipFromMm,
   precipitationDisplayValue,
 } from '../utils/unitFormat.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -138,13 +142,14 @@ import { alertsToolPointer } from '../utils/alertsToolPointer.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
 import { isSignificantGust } from '../utils/gustRule.js';
-import { describeMetnoSymbol } from '../utils/metnoParse.js';
+import { describeMetnoSymbol, type MetnoDailyForecast } from '../utils/metnoParse.js';
 import {
   NOWCAST_MODELS,
   bandForQuarter,
   hourlyProbabilities,
   liveQuarterIndices,
   quarterEpochMs,
+  QUARTER_MS,
 } from '../utils/nowcast.js';
 import {
   RADAR_FAILED_ERROR,
@@ -938,7 +943,9 @@ export async function handleGetForecast(
         prefs,
         // A forced source never changes authority, so `openmeteo` never asks the radar.
         requestedSource === 'auto' ? nordicNowcast : undefined,
-        resolved.country_code
+        resolved.country_code,
+        // Everything this answer waits for below. None of them rejects.
+        Promise.all([spcPromise, singaporeForecastPromise, discussionPromise, bannerPromise])
       );
     } else if (ensemble_spread) {
       // The spread short-circuits routing exactly as the comparison does (D2):
@@ -1275,7 +1282,8 @@ async function answerMinutely(
   include_precipitation_probability: boolean,
   prefs: UnitPreferences,
   nordicNowcast: NordicNowcastDeps | undefined,
-  countryCode: string | undefined
+  countryCode: string | undefined,
+  otherSections: Promise<unknown>
 ): Promise<ForecastAnswer> {
   const radar = nordicNowcast
     ? await resolveNordicNowcast(nordicNowcast, latitude, longitude, countryCode, prefs)
@@ -1284,7 +1292,7 @@ async function answerMinutely(
     return { content: [{ type: 'text', text: radar.text }] };
   }
   if (radar === undefined || radar.status === 'not-asked') {
-    return formatMinutelyNowcast(openMeteoService, latitude, longitude, include_precipitation_probability, prefs);
+    return formatMinutelyNowcast(openMeteoService, latitude, longitude, include_precipitation_probability, prefs, otherSections);
   }
 
   const { status } = radar;
@@ -1295,6 +1303,7 @@ async function answerMinutely(
     longitude,
     include_precipitation_probability,
     prefs,
+    otherSections,
     () => {
       modelCovers = false;
       if (status === 'failed') {
@@ -1321,6 +1330,8 @@ async function answerMinutely(
  * computed in mm and no number is shown, so the output is unit-invariant
  * apart from the time format.
  *
+ * The rows are chosen after the last wait of the whole answer (`otherSections`), so none is over.
+ *
  * `onNotCovered` replaces the not-covered text, where the radar step has already said something about the place.
  */
 async function formatMinutelyNowcast(
@@ -1329,62 +1340,64 @@ async function formatMinutelyNowcast(
   longitude: number,
   include_precipitation_probability: boolean,
   prefs: UnitPreferences,
+  otherSections: Promise<unknown>,
   onNotCovered?: () => ForecastAnswer
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  const nowMs = Date.now();
-  const nowcast = await openMeteoService.getNowcast(latitude, longitude, nowMs);
+  const nowcast = await openMeteoService.getNowcast(latitude, longitude, Date.now());
 
   if (nowcast.status === 'not-covered') {
     if (onNotCovered) return onNotCovered();
     return { content: [{ type: 'text', text: NOWCAST_NOT_COVERED_TEXT }] };
   }
 
+  await otherSections;
+  const nowMs = Date.now();
   const { model, response } = nowcast;
+  const live = liveQuarterIndices(response, nowMs);
+  if (live.length === 0) {
+    throw new DataNotFoundError('OpenMeteo', 'No 15-minute forecast data available for the specified location');
+  }
   const times = response.minutely_15?.time ?? [];
   const precipitation = response.minutely_15?.precipitation ?? [];
   const probability = response.minutely_15?.precipitation_probability ?? [];
-  const offset = response.utc_offset_seconds;
-  const timezone = response.timezone;
-
-  const live = typeof offset === 'number' && timezone ? liveQuarterIndices(times, offset, nowMs) : [];
-  const bands = live.map(i => bandForQuarter(precipitation[i]));
-  if (!timezone || live.length === 0 || bands.every(band => band === null)) {
-    throw new DataNotFoundError('OpenMeteo', 'No 15-minute forecast data available for the specified location');
-  }
+  const offset = response.utc_offset_seconds ?? 0;
 
   const { label, cadence } = NOWCAST_MODELS[model];
   const shortName = label.split(' ')[0];
-  const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
   // Quarters stand in the full offset of the answer, so each is an instant, printed on the clock of that instant.
-  const instantOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
-  const zoneAt = zoneOfAnswer(offset, timezone, instantOf(live[0]), instantOf(live[live.length - 1]), process.versions.tz);
-  const timeLabel = (index: number): string => formatLuxonTime(
-    zoneAt
-      ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
-      // The digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
-      : DateTime.fromISO(times[index], { zone: 'Etc/UTC' }),
-    prefs
-  );
-  const lastMs = instantOf(live[live.length - 1]);
-  const lastName = zoneAt ? DateTime.fromMillis(lastMs, { zone: zoneAt(lastMs) }).offsetNameShort ?? zoneName : zoneName;
+  // The stamp is the end of the quarter; a row is named by its start.
+  const endOf = (index: number): number => quarterEpochMs(times[index], offset);
+  const startOf = (index: number): number => endOf(index) - QUARTER_MS;
+  // An offset that the zone does not have: the clock is that offset, for the digits and for the name.
+  const zoneOf = zoneOfAnswer(offset, response.timezone, startOf(live[0]), endOf(live[live.length - 1]), process.versions.tz);
+  const placeTime = (ms: number): DateTime => DateTime.fromMillis(ms, { zone: zoneOf?.(ms) ?? offsetLabel(offset) });
+  const timeLabel = (ms: number): string => formatLuxonTime(placeTime(ms), prefs);
+  const zoneNameAt = (ms: number): string => (zoneOf && placeTime(ms).offsetNameShort) || offsetLabel(offset);
+  const zoneName = zoneNameAt(nowMs);
+  const chances = include_precipitation_probability
+    ? hourlyProbabilities(times, probability, live).map(({ index, percent }) => ({ from: endOf(index) - 4 * QUARTER_MS, to: endOf(index), percent }))
+    : [];
+  // The last time that is printed: the start of the last row, or the end of the last hour with a chance.
+  const lastName = zoneNameAt(Math.max(startOf(live[live.length - 1]), ...chances.map(({ to }) => to)));
   const zoneNames = lastName === zoneName ? zoneName : `${zoneName}, then ${lastName}`;
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
   output += `**Model:** ${label} via Open-Meteo — ${cadence}\n`;
-  output += `*Next 2 hours in 15-minute steps, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
+  output += `*Next 2 hours in 15-minute steps, each named by its start, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
   output += '| Time | Precipitation |\n';
   output += '|------|---------------|\n';
-  live.forEach((index, row) => {
-    output += `| ${timeLabel(index)} | ${bands[row] ?? 'no data'} |\n`;
-  });
+  for (const index of live) {
+    output += `| ${timeLabel(startOf(index))} | ${bandForQuarter(precipitation[index]) ?? 'no data'} |\n`;
+  }
   output += '\n';
 
-  if (include_precipitation_probability) {
-    const hourly = hourlyProbabilities(times, probability, live);
-    if (hourly.length > 0) {
-      const parts = hourly.map(({ index, percent }) => `${timeLabel(index)}: ${percent}%`);
-      output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
-    }
+  if (chances.length > 0) {
+    const parts = chances.map(({ from, to, percent }) => {
+      // Across a clock change the two ends have two clocks, and can read the same.
+      const [first, last] = zoneNameAt(from) === zoneNameAt(to) ? ['', ''] : [` ${zoneNameAt(from)}`, ` ${zoneNameAt(to)}`];
+      return `${timeLabel(from)}${first}–${timeLabel(to)}${last}: ${percent}%`;
+    });
+    output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
   }
 
   output += '*Bands are this server\'s heuristic for the 15-minute amount: none · trace · light · moderate · heavy (thresholds in docs/TOOLS.md).*\n\n';
@@ -2001,6 +2014,7 @@ async function formatMetnoForecast(
   for (const day of served) {
     const dt = DateTime.fromISO(day.date, { zone: aggregate.timezone });
     output += `## ${dt.toLocaleString({ weekday: 'long', month: 'long', day: 'numeric' })}\n`;
+    output += partOfDayLine(day, aggregate.timezone, prefs);
 
     // A day the model did not publish a half of drops only that half; the
     // survivor still renders, matching the Open-Meteo formatter's behaviour.
@@ -2021,7 +2035,7 @@ async function formatMetnoForecast(
     }
 
     if (day.precipitationMm != null && day.precipitationMm > 0) {
-      output += `**Precipitation:** ${formatPrecipFromMm(day.precipitationMm, prefs)}\n`;
+      output += `**Precipitation:** ${formatWetPrecipFromMm(day.precipitationMm, prefs)}\n`;
     }
 
     if (day.windSpeedMaxMps != null) {
@@ -2044,6 +2058,18 @@ async function formatMetnoForecast(
   output += `*Licence: CC BY 4.0 (${METNO_LICENCE_URL}). This server calculated the daily values from MET Norway's forecast and converted the units where needed.*\n`;
 
   return { content: [{ type: 'text', text: output }] };
+}
+
+/**
+ * The line for a MET Norway day that does not have all its hours, or `''`. The series starts at the running hour, so
+ * the values of today are those of the hours left. `complete` does not decide this: it means 24 hours.
+ */
+function partOfDayLine(day: MetnoDailyForecast, timezone: string, prefs: UnitPreferences): string {
+  if (day.missing === undefined) return '';
+  const start = DateTime.fromISO(day.startsAt, { zone: timezone });
+  return day.missing === 'start' && start.isValid
+    ? `*Only for the hours from ${formatLuxonTime(start, prefs)} on, not for the whole day.*\n`
+    : '*Some hours of this day are missing from these values.*\n';
 }
 
 /** Everything one Open-Meteo forecast call and its MET Norway fallback need. */
@@ -2546,6 +2572,10 @@ async function formatOpenMeteoForecast(
     );
     if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
 
+    // The note on the values of the hour before stands above the rows and names only what they print.
+    const head = output;
+    const shownForHour: HourEndingShown = {};
+    output = '';
     const hasFixedOffset = Info.normalizeZone(timezone).isUniversal;
     for (let i = start; i < start + numHours; i++) {
       // The label is the clock of the place already. Read again in the zone it could move: old zone data can have a
@@ -2573,11 +2603,13 @@ async function formatOpenMeteoForecast(
       const precipitationProbability = hourly.precipitation_probability?.[i];
       if (include_precipitation_probability && precipitationProbability != null) {
         output += `**Precipitation Chance:** ${precipitationProbability}%\n`;
+        shownForHour.chance = true;
       }
 
       const precipitation = hourly.precipitation?.[i];
       if (precipitation != null && precipitation > 0) {
-        output += `**Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+        output += `**Precipitation:** ${formatAmount(precipitation, precipU, 2)}\n`;
+        shownForHour.precipitation = true;
       }
 
       const windSpeed = hourly.wind_speed_10m?.[i];
@@ -2591,6 +2623,7 @@ async function formatOpenMeteoForecast(
         const windGusts = hourly.wind_gusts_10m?.[i];
         if (windGusts != null && isSignificantGust(windGusts, windSpeed)) {
           output += `**Wind Gusts:** ${Math.round(windGusts)} ${windU}\n`;
+          shownForHour.gusts = true;
         }
       }
 
@@ -2604,10 +2637,12 @@ async function formatOpenMeteoForecast(
       const weatherCode = hourly.weather_code?.[i];
       if (weatherCode != null) {
         output += `**Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
+        shownForHour.wetConditions ||= isPrecipitationCode(weatherCode);
       }
 
       output += `\n`;
     }
+    output = head + hourEndingNote(shownForHour) + output;
 
     if (remaining === 0) {
       output += NO_FORECAST_VALUES_LINE;
@@ -2712,7 +2747,7 @@ async function formatOpenMeteoForecast(
 
       const precipitationSum = daily.precipitation_sum?.[i];
       if (precipitationSum != null && precipitationSum > 0) {
-        output += `**Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+        output += `**Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
         const wetHours = finiteSampleAt(daily.precipitation_hours, i);
         if (wetHours !== undefined && Math.round(wetHours) >= 1) {
           output += `**Hours with Precipitation:** ${Math.round(wetHours)}\n`;
@@ -3086,7 +3121,7 @@ function standardDayBlock(
       output += `**Per-model lows:** ${lows} ${tempU}\n`;
     }
     if (day.precipitation.perModelSum.length > 0) {
-      const sums = day.precipitation.perModelSum.map(v => `${modelShortName(v.model)} ${v.value.toFixed(2)}`).join(', ');
+      const sums = day.precipitation.perModelSum.map(v => `${modelShortName(v.model)} ${amountNumber(v.value, 2)}`).join(', ');
       output += `**Per-model precipitation:** ${sums} ${precipU}\n`;
     }
     if (day.wind.perModel.length > 0) {

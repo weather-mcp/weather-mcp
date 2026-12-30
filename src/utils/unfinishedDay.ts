@@ -32,7 +32,7 @@ const MAX_OFFSET_SECONDS = 86_400;
 export const UNREADABLE_TIMES = 'The times in the answer of the weather archive could not be read, so none of it is shown.';
 
 /** `UTC-05:00` for -18000. */
-function offsetLabel(seconds: number): string {
+export function offsetLabel(seconds: number): string {
   const minutes = Math.floor(Math.abs(seconds) / 60);
   const two = (n: number): string => String(n).padStart(2, '0');
   return `UTC${seconds < 0 ? '-' : '+'}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;

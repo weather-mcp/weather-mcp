@@ -18,6 +18,7 @@ import {
   formatTemperatureQV,
   formatWindSpeedQV,
   formatPressureFromPa,
+  formatAmount,
   snowfallToPrecipUnit,
 } from '../utils/unitFormat.js';
 import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/displayThresholds.js';
@@ -82,6 +83,8 @@ import {
 } from '../utils/timezone.js';
 import { ApiError, CallerInputError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { hoursOnPlaceClock } from '../utils/answerClock.js';
+import { hourEndingNote, isPrecipitationCode, type HourEndingShown } from '../utils/hourEnding.js';
 import { isSignificantGust } from '../utils/gustRule.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import { hasText } from '../utils/noaaForecastPeriod.js';
@@ -436,9 +439,12 @@ export async function handleGetHistoricalWeather(
         const rangeClock = zoneClock(rangeZone, process.versions.tz);
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
         // At a place ahead of UTC the hours of today so far are hours of the UTC dates up to now.
+        // The archive's own labels lack the part hour of an offset such as UTC+5:30 or UTC-3:30 (G354). Ahead of UTC they are
+        // corrected below; behind it the first row is of the day before and the last hour is missing, so UTC is asked for too.
+        const partHour = offsetNow(rangeZone) % 60;
         const endsAheadOfUtc = lastDate > utcDate;
-        const hoursAhead = useHourly && endsAheadOfUtc ? utcHoursOf(firstDate, lastDate, rangeClock, routingNow.getTime()) : undefined;
-        const past = plan.form === 'today' ? hoursAhead : plan;
+        const hoursInUtc = useHourly && (endsAheadOfUtc || partHour < 0) ? utcHoursOf(firstDate, lastDate, rangeClock, routingNow.getTime()) : undefined;
+        const past = plan.form === 'today' ? hoursInUtc : plan;
         // The refusal above read our zone. Here the archive's zone can still be on the day before.
         if (past && firstDate > localDateOf(routingNow, rangeClock)) {
           throw notBegunError(localDateOf(routingNow, rangeClock), rangeZone);
@@ -472,7 +478,11 @@ export async function handleGetHistoricalWeather(
           ? dropOpenDays(received, past.periods, routingNow.getTime())
           : { body: received, open: [] };
         const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
-        const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, rangeClock) : untilNow;
+        const weatherData = past?.form === 'utc'
+          ? keepLocalDays(untilNow, firstDate, lastDate, rangeClock)
+          : !past && partHour > 0 && untilNow.hourly
+            ? { ...untilNow, hourly: hoursOnPlaceClock(untilNow.hourly, received.utc_offset_seconds, labelsAreOurs ? ourZone : place.zone, process.versions.tz).block }
+            : untilNow;
         // The start of a day at a place with a part-hour offset (ahead of UTC, or St John's when the clocks
         // change): the whole UTC hours fall at 12:30 or 12:45, so the day has begun and none of its rows has
         // passed. Nothing is wrong. An empty list later in the day is a fault, so the clock is read too.
@@ -536,7 +546,8 @@ export async function handleGetHistoricalWeather(
           output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
-            hourText,
+            // A gust is the highest of the hour before its time, so the one at midnight blew on the day before.
+            time => `in the hour to ${hourText(time)}`,
             windU
           ));
           // The whole series, not only the hours that `limit` shows.
@@ -552,6 +563,10 @@ export async function handleGetHistoricalWeather(
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
+          // As in the hourly forecast: the note names only what the rows print.
+          const head = output;
+          const shownForHour: HourEndingShown = {};
+          output = '';
           for (let i = 0; i < maxObservations; i++) {
             output += `## ${hourText(weatherData.hourly.time[i])}\n`;
 
@@ -568,16 +583,19 @@ export async function handleGetHistoricalWeather(
             const weatherCode = weatherData.hourly.weather_code?.[i];
             if (weatherCode != null) {
               output += `- **Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
+              shownForHour.wetConditions ||= isPrecipitationCode(weatherCode);
             }
 
             const precipitation = weatherData.hourly.precipitation?.[i];
             if (precipitation != null && precipitation > 0) {
-              output += `- **Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+              output += `- **Precipitation:** ${formatAmount(precipitation, precipU, 2)}\n`;
+              shownForHour.precipitation = true;
             }
 
             const snowfall = weatherData.hourly.snowfall?.[i];
             if (snowfall != null && snowfall > 0) {
-              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfall, prefs).toFixed(1)} ${precipU}\n`;
+              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfall, prefs), precipU, 1)}\n`;
+              shownForHour.snowfall = true;
             }
 
             const windSpeed = weatherData.hourly.wind_speed_10m?.[i];
@@ -591,6 +609,7 @@ export async function handleGetHistoricalWeather(
               const windGust = finiteSampleAt(weatherData.hourly.wind_gusts_10m, i);
               if (windGust !== undefined && isSignificantGust(windGust, windSpeed)) {
                 output += `- **Wind Gusts:** ${Math.round(windGust)} ${windU}\n`;
+                shownForHour.gusts = true;
               }
             }
 
@@ -612,6 +631,7 @@ export async function handleGetHistoricalWeather(
 
             output += `\n`;
           }
+          output = head + hourEndingNote(shownForHour) + output;
 
           return prependLocationLine({
             content: [
@@ -682,12 +702,12 @@ export async function handleGetHistoricalWeather(
 
             const precipitationSum = weatherData.daily.precipitation_sum?.[i];
             if (precipitationSum != null) {
-              output += `- **Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+              output += `- **Precipitation:** ${formatAmount(precipitationSum, precipU, 2)}\n`;
             }
 
             const snowfallSum = weatherData.daily.snowfall_sum?.[i];
             if (snowfallSum != null && snowfallSum > 0) {
-              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfallSum, prefs).toFixed(1)} ${precipU}\n`;
+              output += `- **Snowfall:** ${formatAmount(snowfallToPrecipUnit(snowfallSum, prefs), precipU, 1)}\n`;
             }
             output += pastSnowDepthRow(
               finiteSampleAt(weatherData.daily.snow_depth_max, i),
