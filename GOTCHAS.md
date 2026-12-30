@@ -13886,6 +13886,26 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G452 — A service name is not its averaging period
+
+**Trigger:** saying whether a value is a mean, a sum or the state at a moment.
+
+**Rule:** read the change notices and the metadata of the files behind the service, not the name of the layer. NWS's `ndgd_smoke_sfc_1hr_avg_time` has held instantaneous RAP values since June 2022; the name is from the model before it.
+
+**Evidence:** 2026-12-30, number-leftovers (NWS notice SCN 22-42; the GRIB files are coded as values at a point in time).
+
+**Status:** active. Not lintable.
+
+## G453 — NWS `wavePeriod` is the period of the main waves, beside a height of all waves
+
+**Trigger:** printing or comparing a wave period.
+
+**Rule:** name it as the primary period, and compare it with a buoy's dominant period (`DPD`), never with its average (`APD`).
+
+**Evidence:** 2026-12-30, number-leftovers: at 13 of 15 buoys on both coasts and Hawaii the grid was within 2 s of the dominant period, and 2 to 10 s above the average.
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
