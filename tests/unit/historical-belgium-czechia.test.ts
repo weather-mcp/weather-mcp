@@ -901,7 +901,18 @@ describe('Czechia: the requests', () => {
     expect(await filesAt('2026-12-03T15:00:00Z', [`${LIBUS}-202611`])).toEqual(['page', `${LIBUS} 202611`]);
     expect(await filesAt('2026-12-03T15:00:00Z', [])).toEqual(['page', `${LIBUS} 11/202611`]);
     expect(await filesAt('2026-12-03T15:00:00Z', [`${LIBUS}-202611`], { getMonthFiles: loggedFailure })).toEqual([`${LIBUS} 11/202611`]);
-    expect(await filesAt('2026-12-04T15:00:00Z', [`${LIBUS}-202611`])).toEqual([`${LIBUS} 11/202611`]);
+    // CHMI can move the file days later than the 3rd (the 5th of October 2026)
+    expect(await filesAt('2026-12-04T02:00:00Z', [`${LIBUS}-202611`])).toEqual(['page', `${LIBUS} 202611`]);
+    expect(await filesAt('2026-12-07T15:00:00Z', [`${LIBUS}-202611`])).toEqual(['page', `${LIBUS} 202611`]);
+    expect(await filesAt('2026-12-08T15:00:00Z', [`${LIBUS}-202611`])).toEqual([`${LIBUS} 11/202611`]);
+  });
+
+  it('over the new year, a December file that was not moved yet is found on 4 January', async () => {
+    vi.setSystemTime(new Date('2027-01-04T02:00:00Z'));
+    const fake = czechAnswering({ files: [`${LIBUS}-202612`] });
+    expect(await czechia(PRAGUE, { start_date: '2026-12-20', end_date: '2026-12-28' }, fake)).toContain('**Totals:**');
+    expect(fake.calls.slice(3)).toContain('page');
+    expect(fake.files().filter((file) => file.includes('202612'))).toEqual([`${LIBUS} 202612`]);
   });
 
   it('a month that CHMI does not have reads no value, and a failed one brings in the next station', async () => {

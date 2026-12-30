@@ -83,8 +83,12 @@ export const CHMI_DAILY_MAX_FILES = 8;
 export const CHMI_DAILY_OWN_PRECIP_MONTHS = 3;
 /** CHMI writes the month files at 12:30 to 12:41 UTC, with values up to the day before yesterday. */
 export const CHMI_DAILY_DUE_UTC_HOUR = 13;
-/** Until this day of a month the folder's page says where the file of the month before lies. */
-export const CHMI_DAILY_PAGE_UNTIL_DATE = 3;
+/**
+ * Until this day of a month the folder's page says where the file of the month before lies. CHMI moved it on the
+ * 3rd in three of four months seen in 2026, and on the 5th, a Monday, in the fourth. It states no rule. 7 leaves
+ * room for a 3rd before a weekend with holidays (Easter).
+ */
+export const CHMI_DAILY_PAGE_UNTIL_DATE = 7;
 const DAY_MS = 86_400_000;
 
 // ---------------------------------------------------------------------------
