@@ -3,7 +3,7 @@
  * `src/services/meteoalarm.ts`) and the national CAP feeds
  * (`filterActiveCapWarnings`, `src/utils/capParse.ts`). Pure, and it imports
  * only the pure readers of a status word (`capStatus.ts`) and of a time
- * (`capTime.ts`): it reads the alert-level fields both record types carry, by structural
+ * (`capTime.ts`), and the join of two large drawings (`largeOutline.ts`): it reads the alert-level fields both record types carry, by structural
  * typing, so neither caller is imported and no cycle forms.
  *
  * A CAP `references` entry names a **message** — `sender,identifier,sent` —
@@ -55,6 +55,7 @@
 
 import { readCapStatus } from './capStatus.js';
 import { capInstantMs } from './capTime.js';
+import { joinLargeOutlines, type LargeOutline } from './largeOutline.js';
 
 /**
  * One parsed CAP `references` entry. `identifier` is always present and
@@ -949,6 +950,7 @@ export interface CapMergeFields extends CapAreaFields {
   references: string[];
   referenceIdentities?: CapReference[];
   linkedPolygonUrl?: string;
+  largeOutline?: LargeOutline;
 }
 
 /** Both lists in order, `first` first, with exact duplicates (by `keyOf`) dropped. */
@@ -976,7 +978,7 @@ function joinDistinct<V>(first: V[], second: V[], keyOf: (value: V) => string): 
  * Two copies may link different polygon documents. If one is still waiting for
  * its rings, the merged set is partial, so it is flagged `polygonUnavailable`
  * and never excludes a point (G8). Copies with one URL wait for the same rings
- * and need no flag. Returns a new record and never mutates either input.
+ * and need no flag. Large drawings are joined (`joinLargeOutlines`). Returns a new record and never mutates either input.
  */
 export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T): T {
   const merged: T = {
@@ -987,6 +989,10 @@ export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T)
     merged.referenceIdentities = joinDistinct(referencesOf(first), referencesOf(duplicate), reference =>
       JSON.stringify([reference.sender, reference.identifier, reference.sent, reference.from])
     );
+  }
+  const largeOutline = joinLargeOutlines(first.largeOutline, duplicate.largeOutline);
+  if (largeOutline !== undefined) {
+    merged.largeOutline = largeOutline;
   }
   const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
   if (first.linkedPolygonUrl !== duplicate.linkedPolygonUrl && (isWaiting(first) || isWaiting(duplicate))) {

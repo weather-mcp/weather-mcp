@@ -128,6 +128,7 @@ import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { KeptDocument, KeptSelection, NationalCapResult, NationalCapWarning } from '../types/cap.js';
 import { filterActiveCapWarnings } from '../utils/capParse.js';
 import { groupCapTranslations } from '../utils/capTranslations.js';
+import { largeOutlineCovers } from '../utils/largeOutline.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -2827,14 +2828,19 @@ async function handleNationalCapAlerts(
   // failed linked fetch, or the ring cap), and such a warning falls to the
   // country-level block rather than being dropped — dropping it would be a
   // fabricated all-clear for a point the publisher may well have drawn inside.
+  //
+  // A drawing over the size limit (`largeOutline`) can only put a warning in the first group. Its record
+  // keeps `polygonUnavailable`, so a warning that it draws elsewhere stays listed in the second.
   const matchedMessages: NationalCapWarning[] = [];
   const countryLevelMessages: NationalCapWarning[] = [];
   const nearMessages: NationalCapWarning[] = [];
   const undrawnMessages: NationalCapWarning[] = [];
   for (const warning of warnings) {
     if (
-      warning.polygons.length > 0 &&
-      pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)
+      (warning.polygons.length > 0 &&
+        pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)) ||
+      (warning.largeOutline !== undefined &&
+        largeOutlineCovers(warning.largeOutline, resolved.latitude, resolved.longitude))
     ) {
       matchedMessages.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
@@ -2850,6 +2856,9 @@ async function handleNationalCapAlerts(
   const countryLevel = toOriginals(countryLevelMessages);
   const near = toOriginals(nearMessages);
   const undrawn = toOriginals(undrawnMessages);
+
+  // Country-level warnings with a very large drawing that was read whole: it does not cover this point.
+  const drawnElsewhere = countryLevel.filter(warning => warning.largeOutline?.isComplete === true).length;
 
   matched.sort(compareBySeverityThenExpiry);
   countryLevel.sort(compareBySeverityThenExpiry);
@@ -3129,7 +3138,12 @@ async function handleNationalCapAlerts(
 
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
-      output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
+      output += renderNationalCapCounts(
+        drawnElsewhere > 0
+          ? 'Country-level (no usable geometry, or a very large area drawing that does not cover your point)'
+          : 'Country-level (no usable geometry)',
+        countryLevel
+      );
       if (naming.length > 0) {
         // Paragraphs of their own: Markdown would run the lines together (G233).
         output += `\n${renderNationalCapCounts(`Naming ${namedAs}, not drawn over this point`, naming)}`;
@@ -3211,7 +3225,7 @@ async function handleNationalCapAlerts(
       // block this sentence describes, not separate from it. Computing over
       // `shownCountryLevel` made the number change with `detail` and contradict
       // the remainder line beneath it.
-      const lostGeometry = countryLevel.filter(warning => warning.polygonUnavailable).length;
+      const lostGeometry = countryLevel.filter(warning => warning.polygonUnavailable).length - drawnElsewhere;
 
       if (shownCountryLevel.length > 0) {
         if (lostGeometry > 0) {
@@ -3222,7 +3236,15 @@ async function handleNationalCapAlerts(
           output += `*Area geometry for ${lostGeometry} alert${lostGeometry > 1 ? 's' : ''} could not be loaded or parsed, `;
           output += `so ${lostGeometry > 1 ? 'they are' : 'it is'} treated as country-level rather than matched to your point.*\n\n`;
         }
-        output += `**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n`;
+        if (drawnElsewhere > 0) {
+          const many = drawnElsewhere > 1;
+          output += `*${drawnElsewhere} alert${many ? 's have' : ' has'} a very large area drawing that does not cover your point. `;
+          output += `${many ? 'They are' : 'It is'} still listed here, because this server uses such drawings only to find warnings over a point.*\n\n`;
+        }
+        const noGeometry = drawnElsewhere > 0
+          ? 'no usable area geometry for these alerts, or a very large drawing that does not cover your point'
+          : 'no usable area geometry for these alerts';
+        output += `**Country-level warnings** — *matched at country level (${noGeometry}) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
           output += renderNationalCapWarning(warning, detail, describes(warning), editionOf(warning));
         }
@@ -3234,6 +3256,11 @@ async function handleNationalCapAlerts(
         if (lostGeometry > 0) {
           output += `*${lostGeometry} further alert${lostGeometry > 1 ? 's' : ''} had no usable area geometry `;
           output += `and ${lostGeometry > 1 ? 'are' : 'is'} counted in the remainder below rather than matched to your point.*\n\n`;
+        }
+        if (drawnElsewhere > 0) {
+          const many = drawnElsewhere > 1;
+          output += `*${drawnElsewhere} further alert${many ? 's have' : ' has'} a very large area drawing that does not cover your point `;
+          output += `and ${many ? 'are' : 'is'} counted in the remainder below.*\n\n`;
         }
       }
 

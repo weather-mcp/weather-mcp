@@ -83,6 +83,13 @@ import {
 import type { CapLifecycleView, CapOtherBlock, CapReference } from './capActiveFilter.js';
 import { statusWithoutContent } from './capStatus.js';
 import { capInstantMs, isoDatePartRoundTrips } from './capTime.js';
+import {
+  LARGE_OUTLINE_MAX_POINTS,
+  LARGE_OUTLINE_MAX_POINTS_PER_RING,
+  packRing,
+  type LargeOutline,
+  type PackedRing
+} from './largeOutline.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1711,15 +1718,44 @@ export function parsePolygonDocument(
   maxPointsPerRing?: number,
   maxBytes?: number
 ): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number } {
+  const { texts, hasCircle } = parsePolygonTexts(xml, maxBytes);
+  const outline = buildRings(texts, maxPointsPerRing);
+  return texts.length > 0 && hasCircle ? { ...outline, failed: outline.failed + 1 } : outline;
+}
+
+/** The text of each `<polygon>` of a linked file, `''` for one with no plain text, and whether a `<circle>` is there. */
+function parsePolygonTexts(xml: string, maxBytes?: number): { texts: string[]; hasCircle: boolean } {
   const parsed = parseXml(xml, maxBytes);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
   const { polygon, circle } = parsed.alert;
   // An unusable part keeps its place, as in `parseAreaArray` with `keepUnusable` (G378).
-  const polygonTexts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
-  const outline = buildRings(polygonTexts, maxPointsPerRing);
-  return polygonTexts.length > 0 && circle !== undefined ? { ...outline, failed: outline.failed + 1 } : outline;
+  const texts = Array.isArray(polygon) ? polygon.map(text => asString(text) ?? '') : [];
+  return { texts, hasCircle: circle !== undefined };
+}
+
+/**
+ * Read a linked drawing file of at most `maxBytes`. A ring that cannot be read, a ring or point over the
+ * limits and a `<circle>` leave the drawing incomplete; the rings that were read still count. `undefined`
+ * when no ring can be used. Throws the fixed texts of `parseXml` on a body that is no such file.
+ */
+export function parseLargeOutline(xml: string, maxBytes: number): LargeOutline | undefined {
+  const { texts, hasCircle } = parsePolygonTexts(xml, maxBytes);
+  const rings: PackedRing[] = [];
+  let isComplete = !hasCircle;
+  let kept = 0;
+  for (const text of new Set(texts)) {
+    // Ring by ring, so the pairs of one ring at a time are in memory.
+    const ring = rings.length < MAX_RINGS_PER_WARNING ? parseCapPolygon(text, LARGE_OUTLINE_MAX_POINTS_PER_RING) : null;
+    if (!ring || kept + ring.length > LARGE_OUTLINE_MAX_POINTS) {
+      isComplete = false;
+      continue;
+    }
+    kept += ring.length;
+    rings.push(packRing(ring));
+  }
+  return rings.length > 0 ? { rings, isComplete } : undefined;
 }
 
 /**
