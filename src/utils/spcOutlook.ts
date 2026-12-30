@@ -265,7 +265,8 @@ function formatInstant(ms: number, zone: string, timeFormat: TimeFormat): { text
   if (!dt.isValid) {
     throw new SpcShapeError('SPC window could not be placed in the point time zone');
   }
-  const text = dt.toFormat(timeFormat === '24h' ? 'HH:mm ccc' : 'h a ccc');
+  // The 1630Z issue starts on a half hour.
+  const text = dt.toFormat(timeFormat === '24h' ? 'HH:mm ccc' : dt.minute === 0 ? 'h a ccc' : 'h:mm a ccc');
   const zoneLabel = dt.offsetNameShort || dt.toFormat("'UTC'Z");
   return { text: normaliseSpaces(text), zoneLabel: normaliseSpaces(zoneLabel) };
 }

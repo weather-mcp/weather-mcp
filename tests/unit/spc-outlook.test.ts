@@ -315,6 +315,11 @@ describe('formatSpcOutlookLine', () => {
     );
     expect(formatSpcOutlookLine(dst, 'America/Chicago', '24h')).toMatch(/, 07:00 Sat CST – 07:00 Sun CDT$/);
   });
+  it('keeps the minutes of the 1630Z issue', () => {
+    const hit = slight(Date.parse('2026-05-06T16:30:00Z'), Date.parse('2026-05-07T12:00:00Z'));
+    expect(formatSpcOutlookLine(hit, 'America/Chicago', '12h')).toMatch(/, 11:30 AM Wed – 7 AM Thu CDT$/);
+    expect(formatSpcOutlookLine(hit, 'America/Chicago', '24h')).toMatch(/, 11:30 Wed – 07:00 Thu CDT$/);
+  });
   it('renders the 2025 archive window in Chicago and New York (CDT/EDT)', () => {
     const hit = spcCategoryAt(day2025(), 36.0, -90.0)!;
     expect(formatSpcOutlookLine(hit, 'America/Chicago', '12h')).toBe(
