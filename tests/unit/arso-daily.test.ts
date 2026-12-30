@@ -128,7 +128,7 @@ describe('the station list', () => {
       return [list.isWhole, list.stations.length, list.stations.some(({ stationId }) => stationId === '1895')];
     };
     for (const damaged of [
-      '_1895:{ name:"bad", lat:null}', '_1895:null', entry.replace('alt:299', 'alt:"299"'), entry.replace(/type:\d/, 'type:""'),
+      '_1895:{ name:"bad", lat:null}', '_1895:null', entry.replace('alt:299', 'alt:"299"'), ...['""', '"1"', '0', '5', '99', '1.5', '-1', 'null'].map((type) => entry.replace(/type:\d/, `type:${type}`)),
       entry.replace(/name:"[^"]*"/, 'name:""'), entry.replace(/lon:[\d.]+/, 'lon:500'), entry.replace('_1895', '_01895')
     ]) {
       expect(changed(damaged)).toEqual([false, 291, false]);

@@ -76,12 +76,15 @@ function danish(hours: Body = recordedHours, days: Body = recordedDays, stations
   return { calls, service: service as unknown as DmiDailyService };
 }
 
-function slovenian(body: (ids: readonly string[]) => string = () => arsoFixture('december-2026')): Fake<ArsoDailyService> {
+function slovenian(
+  body: (ids: readonly string[]) => string = () => arsoFixture('december-2026'),
+  stations: () => string = () => arsoFixture('stations-2026-12')
+): Fake<ArsoDailyService> {
   const calls: string[] = [];
   const service = {
     getStations: async (from: string, to: string) => {
       calls.push(`stations ${from} ${to}`);
-      return parseArsoDailyStations(arsoFixture('stations-2026-12')).stations;
+      return parseArsoDailyStations(stations()).stations;
     },
     getDays: async (ids: readonly string[], startDate: string, endDate: string) => {
       calls.push(`days ${ids.join(',')} ${startDate} ${endDate}`);
@@ -351,6 +354,15 @@ describe('Slovenia', () => {
 
 *Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/). This server chose the stations and days and converted the units.*`);
     expect(arso.calls).toEqual(['stations 2026-12-20 2026-12-29', 'days 1895,1828 2026-12-20 2026-12-29']);
+  });
+
+  it('does not take an automatic station of an unknown kind for an observer', async () => {
+    // 1828 stands at the place of 1895 and has the lower number. Its gauge had 18.6 mm on 20 December.
+    for (const kind of ['4', '99', '1.5']) {
+      const arso = slovenian(undefined, () => arsoFixture('stations-2026-12').replace(/(_1828:\{[^}]*type:)4/, (_, start: string) => start + kind));
+      expect(rowsOf(await sectionOf(LJUBLJANA, DECEMBER, { arso, country: 'si' }))[0]).toBe('| 2026-12-20 | 14°C | 7°C | 19.7 mm |');
+      expect(arso.calls[1]!.split(' ')[1]!.split(',').includes('1828')).toBe(kind === '4');
+    }
   });
 
   it('New Year 2026', async () => {

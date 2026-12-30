@@ -133,7 +133,8 @@ describe('requests, keys and ages', () => {
       Object.assign(body.features.find(({ properties }) => properties.stationId === '06186')!.properties, over);
       return body;
     }]),
-    ['ARSO', () => new ArsoDailyService(), () => arsoFixture('stations-2026-12'), () => arsoFixture('stations-2026-12').replace(/_1895:\{[^}]*\}/, '_1895:{ name:"bad", lat:null}')]
+    ['ARSO, no place', () => new ArsoDailyService(), () => arsoFixture('stations-2026-12'), () => arsoFixture('stations-2026-12').replace(/_1895:\{[^}]*\}/, '_1895:{ name:"bad", lat:null}')],
+    ['ARSO, an unknown kind', () => new ArsoDailyService(), () => arsoFixture('stations-2026-12'), () => arsoFixture('stations-2026-12').replace(/(_1828:\{[^}]*type:)4/, '$199')]
   ])('%s: keeps a list with a damaged entry for 10 minutes and a whole one for 12 hours', async (_name, make, whole, damaged) => {
     const service = make();
     const ask = () => service.getStations('2026-12-20', '2026-12-29');

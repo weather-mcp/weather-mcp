@@ -72,6 +72,8 @@ const ARCHIVE_EPOCH_DAY = calendarDay(1800, 1, 1)!;
 const PRECIPITATION_ONLY = 1;
 /** Its kind of an automatic station. */
 const AUTOMATIC = 4;
+/** All kinds that are asked for. An entry of another kind is damaged: whether it is automatic decides the choice. */
+const STATION_KINDS: readonly unknown[] = [PRECIPITATION_ONLY, 2, 3, AUTOMATIC];
 
 export interface ArsoDailyStation {
   /** One to six digits; it goes into a URL and a cache key. */
@@ -112,7 +114,7 @@ export function isArsoDailyRange(startDate: string, endDate: string): boolean {
 
 /** The query for all stations that worked in the range. It names no place. */
 export function arsoDailyStationParams(startDate: string, endDate: string): Record<string, string> {
-  return { lang: 'si', d1: startDate, d2: endDate, type: '1,2,3,4' };
+  return { lang: 'si', d1: startDate, d2: endDate, type: STATION_KINDS.join(',') };
 }
 
 /** The query for the values, from the day before the range on. */
@@ -188,7 +190,7 @@ function stationOf(name: string, entry: unknown): ArsoDailyStation | 'left-out' 
   // A height of 0 is a buoy.
   if ((title !== undefined && /^TEST\d*$/i.test(title)) || alt === 0) return 'left-out';
   const elevationM = valueInRange(alt, MEASURED_ELEVATION_RANGE_M);
-  if (title === undefined || elevationM === undefined || !isPlausiblePosition(lat, lon) || typeof type !== 'number') return 'damaged';
+  if (title === undefined || elevationM === undefined || !isPlausiblePosition(lat, lon) || !STATION_KINDS.includes(type)) return 'damaged';
   return {
     stationId,
     name: title,
