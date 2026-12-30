@@ -20,18 +20,18 @@ const MINUTE = 60_000;
 const HERE = { latitude: 47.6062, longitude: -122.3321 };
 const KM_PER_DEGREE = (6371 * Math.PI) / 180;
 
-/** Strikes 20 km away at these minutes ago, in a place watched for `watched` minutes. */
-async function ask(ages: number[], watched: number | null, timeWindow = 60) {
+/** Strikes 20 km away (or at the distance in `km`) at these minutes ago, in a place watched for `watched` minutes. */
+async function ask(ages: number[], watched: number | null, timeWindow = 60, radius?: number, km: number[] = []) {
   const buffer = new StrikeBuffer({ maxSize: 10_000, retentionMs: 120 * MINUTE });
   ages.forEach((age, i) => buffer.add(String(i), {
-    latitude: HERE.latitude + 20 / KM_PER_DEGREE, longitude: HERE.longitude, timestamp: new Date(NOW - age * MINUTE)
+    latitude: HERE.latitude + (km[i] ?? 20) / KM_PER_DEGREE, longitude: HERE.longitude, timestamp: new Date(NOW - age * MINUTE)
   }));
   service.getLightningStrikes.mockImplementation(async (lat: number, lon: number, radiusKm: number, minutes: number) =>
     buffer.query(lat, lon, radiusKm, minutes, NOW));
   service.getCoverageStart.mockReturnValue(watched === null ? null : new Date(NOW - watched * MINUTE));
-  const response = await getLightningActivity({ ...HERE, timeWindow });
+  const response = await getLightningActivity({ ...HERE, timeWindow, ...(radius === undefined ? {} : { radius }) });
   const line = /\*\*Strike Rate:\*\* (.*)/.exec(formatLightningActivityResponse(response))?.[1];
-  return { line, level: response.safety.level, active: response.safety.isActiveThunderstorm };
+  return { line, level: response.safety.level, active: response.safety.isActiveThunderstorm, outside: response.safety.activeOutsideRequest };
 }
 const many = (count: number, age: number): number[] => Array.from({ length: count }, () => age);
 
@@ -81,6 +81,14 @@ describe('an active storm', () => {
     const wasActive = ages.length / 60 > 0.5 || ages.some(age => age <= 10);
     expect(wasActive).toBe(before);
     expect(await ask(ages, watched)).toMatchObject({ active: now, level: 'elevated' });
+  });
+
+  it('reads the watched minutes for the strikes outside the request too', async () => {
+    // One strike of six is inside the 10 km asked for. Over the whole hour neither rate passes 0.5; six in 11 minutes do.
+    expect(await ask(many(6, 10.5), 11, 60, 10, [5])).toEqual({
+      line: '0.09 strikes/minute in the 11.0 minutes watched', level: (await ask([10.5], 11, 60, 10, [5])).level, active: true, outside: true
+    });
+    expect((await ask([10.5], 11, 60, 10, [5])).active).toBe(false);
   });
 
   it('never ends by the cure, and one or two strikes never start it', async () => {
