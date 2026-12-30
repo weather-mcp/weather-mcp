@@ -41,6 +41,7 @@
  */
 
 import { pointInRing, type Ring } from './pointInPolygon.js';
+import { zonedInstantMs } from './noaaForecastPeriod.js';
 import { bearingDegrees, calculateDistance } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
 import type { AwcCoordinate, GAirmetAdvisory, SigmetAdvisory } from '../types/aviationWeather.js';
@@ -447,8 +448,6 @@ export function evaluateSigmets(
   return { status: 'ok', matches, currentCount, untestable };
 }
 
-const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
-
 /**
  * A failed pull. `Array.isArray` alone does not narrow a readonly array out
  * of the union, so the test is named once here.
@@ -457,11 +456,9 @@ function isPullFailure(pull: GAirmetPull): pull is GAirmetPullFailure {
   return !Array.isArray(pull);
 }
 
-/** A `validTime` string as epoch ms, only when it names an instant (G162). */
+/** A `validTime` string as epoch ms, only when it names an instant on a real day (G162, G355). */
 export function readValidTime(value: unknown): number | undefined {
-  if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value)) return undefined;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : undefined;
+  return zonedInstantMs(value);
 }
 
 /**
@@ -505,8 +502,8 @@ export function readValidTime(value: unknown): number | undefined {
  *    is absent and nothing is claimed.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
- * item whose `validTime` is unreadable (or carries no zone) cannot be placed
- * in a snapshot, so it is untestable for validity. An item in a tested
+ * item whose `validTime` is unreadable (carries no zone, or names a day that the
+ * calendar does not have) cannot be placed in a snapshot, so it is untestable for validity. An item in a tested
  * snapshot with a geometry type that is neither `AREA` nor `LINE`, or with an
  * unreadable ring, is untestable. An item in any other snapshot is ignored.
  * There is no filtering by `issueTime`.

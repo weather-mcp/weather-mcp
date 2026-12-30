@@ -54,6 +54,25 @@ export function isCalendarDate(value: unknown): value is string {
   return hasText(value) && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value) && DateTime.fromISO(value).isValid;
 }
 
+/**
+ * An ISO 8601 time with a zone (`Z` or an offset). An offset-free wall clock or a date-only string
+ * parses in the host's zone (G162), so it names no instant.
+ */
+const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * The instant that a text names, as epoch ms, or `undefined`: the form with a zone, on a day that the
+ * calendar has. The calendar is asked too, because `Date.parse` reads 31 November as 1 December
+ * (G355); the day is the one as written, in the text's own offset.
+ */
+export function zonedInstantMs(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value) || !isCalendarDate(value.slice(0, 10))) {
+    return undefined;
+  }
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
 /** True when the start time of the entry is a time. */
 export function hasPeriodStart(period: ForecastPeriod): boolean {
   return isCalendarDate(period.startTime);

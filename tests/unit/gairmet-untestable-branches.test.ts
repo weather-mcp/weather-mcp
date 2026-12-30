@@ -131,3 +131,31 @@ describe('G-AIRMET untestable advisories are named', () => {
     );
   });
 });
+
+describe('a valid time on a day that the calendar does not have', () => {
+  // `Date.parse` reads 29 February 2026 as 1 March, so the area at the point was shown as current.
+  const now = new Date('2026-03-01T04:00:00Z');
+  const here = rectStrings(44, 46, -121, -119);
+
+  it('beside a snapshot that can be read: the advisory is named as not tested, never "none"', () => {
+    const part = renderGAirmetPart([
+      ok([gairmet('2026-02-29T03:00:00Z', 0, here, { product: 'ZULU', hazard: 'ICE' }), gairmet('2026-03-01T03:00:00Z', 0, AREA)]),
+      ok([gairmet('2026-03-01T06:00:00Z', 3, AREA)]),
+      ok([gairmet('2026-03-01T09:00:00Z', 6, AREA)])
+    ], 45, -120, now);
+    for (const line of NAMED) expect(part).toContain(line);
+    expect(part).not.toContain('No G-AIRMET contains this point');
+    expect(part).not.toContain('**Snapshot valid:**');
+  });
+
+  it('on every item: the feed is not current, and the advisories are named', () => {
+    const part = renderGAirmetPart([
+      ok([gairmet('2026-02-29T03:00:00Z', 0, here, { product: 'ZULU', hazard: 'ICE' })]),
+      ok([gairmet('2026-02-29T06:00:00Z', 3, here, { product: 'ZULU', hazard: 'ICE' })]),
+      ok([])
+    ], 45, -120, now);
+    expect(part).toContain('no snapshot has a usable valid time. This is not an all-clear.');
+    for (const line of NAMED) expect(part).toContain(line);
+    expect(part).not.toContain('No G-AIRMET contains this point');
+  });
+});
