@@ -23,12 +23,12 @@ const outline = (containment: number | null, extra: object = {}): object => ({
     attr_FireDiscoveryDateTime: NOW - 14 * 86_400_000, attr_IrwinID: ID, ...extra
   }
 });
-const report = (km: number, containment: number | null, id = ID.slice(1, -1).toLowerCase()): object => ({
+const report = (km: number, containment: number | null, id = ID.slice(1, -1).toLowerCase(), place?: object): object => ({
   attributes: {
     IrwinID: id, IncidentName: 'Ridge', IncidentTypeCategory: 'WF', IncidentSize: 900, PercentContained: containment,
     FireDiscoveryDateTime: NOW - 14 * 86_400_000
   },
-  geometry: { x: HERE.longitude, y: north(km) }
+  geometry: place ?? { x: HERE.longitude, y: north(km) }
 });
 
 async function ask(outlines: object[], incidents: object[]): Promise<string> {
@@ -54,6 +54,46 @@ describe('an outline with no usable place', () => {
   it('takes the nearest of two points, in either order', async () => {
     for (const rows of [[report(4.1, 5), report(30, 5)], [report(30, 5), report(4.1, 5)]]) {
       expect(await ask([outline(5)], rows)).toContain('**Distance:** 4.1 km');
+    }
+  });
+
+  it('reads the longitude of the point, not only its latitude', async () => {
+    const east = report(0, 5, undefined, { x: -121.3944, y: HERE.latitude });
+    const text = await ask([outline(5)], [east]);
+    expect(text).toContain('**Distance:** 8.7 km (5.41 mi)');
+    expect(text).toContain('**HIGH ALERT**');
+    for (const rows of [[east, report(4.1, 5)], [report(4.1, 5), east]]) {
+      expect(await ask([outline(5)], rows)).toContain('**Distance:** 4.1 km');
+    }
+  });
+
+  it.each([[75, 12, 40, 12], [75, 40, 12, 12], [20, 40, 60, 20], [75, 0, 40, 0]])(
+    'shows the lowest containment: outline %s, nearest %s, farther %s', async (own, nearest, farther, shown) => {
+      for (const rows of [[report(4.1, nearest), report(30, farther)], [report(30, farther), report(4.1, nearest)]]) {
+        const text = await ask([outline(own)], rows);
+        expect(text).toContain('**Distance:** 4.1 km');
+        expect(text).toContain(`**Containment:** ${shown}% `);
+      }
+    });
+
+  it.each([[99], [99.49]])('takes the place when the lowest containment shows as 99%% (%s), in either order', async value => {
+    for (const [own, listed] of [[100, value], [value, 100]]) {
+      const text = await ask([outline(own)], [report(4.1, listed)]);
+      expect(text).toContain('**Distance:** 4.1 km');
+      expect(text).toContain('**Containment:** 99% ');
+      expect(text).toContain('**EXTREME DANGER** - Wildfire within 5 km');
+      expect(text).not.toContain(UNKNOWN_PLACE);
+    }
+  });
+
+  it.each([[99.5], [99.99], [100]])('stays without a place when the lowest containment shows as 100%% (%s), in either order', async value => {
+    for (const [own, listed] of [[100, value], [value, 100]]) {
+      const text = await ask([outline(own)], [report(4.1, listed)]);
+      expect(text).toContain('**Distance:** not reported');
+      expect(text).toContain('**Containment:** 100% ');
+      expect(text).toContain(UNKNOWN_PLACE);
+      expect(text).toContain('Do not read this section as an all-clear');
+      expect(text).not.toContain('EXTREME DANGER');
     }
   });
 

@@ -51,6 +51,7 @@ import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
 import { displayValue } from '../utils/displayBanding.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import {
+  isShownContained,
   parseContainment,
   parseOrigin,
   parseAcres,
@@ -553,10 +554,9 @@ function assessedFires(answer: NIFCAnswer): AssessedFire[] {
  * A null containment counts as uncontained: an unknown containment is not evidence of
  * containment. It can drive the tier unless the fire is also long unreported, which
  * formatSafetyAssessment tests apart, so such a fire is never called contained.
- * displayValue does not accept null, so the case is spelled out.
  */
 function isDisplayedUncontained(fire: AssessedFire): boolean {
-  return fire.containment === null || displayValue(fire.containment, 0) < 100;
+  return !isShownContained(fire.containment);
 }
 
 /** The tier text for the nearest wildfire that can set a level, at its displayed distance. */
@@ -935,12 +935,12 @@ async function formatNIFCWildfire(
         distanceBasis = 'origin';
       } else {
         // The incident list can have the place that this row lacks.
-        // The lowest containment of the two lists goes with it. A fire that both leave at 100% stays
+        // The lowest containment of the two lists goes with it. A fire that both show as 100% stays
         // without a place: with one, the line that its distance is unknown, and that the section is
         // no all-clear, would go.
         const listed = irwinIds.flatMap(id => incidentFacts.get(id) ?? []).map(facts => facts.containment);
         const lowest = containment === null ? null : Math.min(containment, ...listed.filter(value => value !== null));
-        const reported = lowest === 100 ? null : reportedPointOfOutline(irwinIds, incidentRows, latitude, longitude, radius);
+        const reported = isShownContained(lowest) ? null : reportedPointOfOutline(irwinIds, incidentRows, latitude, longitude, radius);
         origin = reported;
         if (reported !== null) containment = lowest;
         fireDistance = reported === null ? null : reported.distance;

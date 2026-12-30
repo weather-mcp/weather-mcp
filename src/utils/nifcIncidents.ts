@@ -58,6 +58,15 @@ export function parseContainment(raw: unknown): number | null {
 }
 
 /**
+ * True when the containment *displays* as 100% (99.5 and up): the figure is printed with no decimals.
+ * The one rule for "contained", for the danger level and for the place of an outline that has none.
+ * `null` is not contained: a missing figure is not evidence of containment.
+ */
+export function isShownContained(containment: number | null): boolean {
+  return containment !== null && displayValue(containment, 0) >= 100;
+}
+
+/**
  * Parse NIFC's reported point of origin, or `null` when either coordinate is
  * unusable.
  *
