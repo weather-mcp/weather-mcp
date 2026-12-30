@@ -13639,6 +13639,20 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G441 — A value in memory is not a value in the answer
+
+**Trigger:** leaving a line out because the answer "already has" a greater value, or choosing from a dated series that the text then reads again.
+
+**Rule:** compare only with what this answer prints at this detail. Split a dated series by the local date once, for the choice and the text together. "No day before today" is an empty history, never the whole series, and an absent mean is not 0.
+
+**Why:** a neighbour's surge was dropped because the shown cell had a greater peak in a series, or on a day, that no row prints; and yesterday's peak read "from today on" in a stored answer after midnight.
+
+**Verify:** `tests/unit/river-dry-bed-surge.test.ts`.
+
+**Evidence:** 2026-12-30, observed-review-1231, `splitCellDays` (`src/utils/riverDischarge.ts`).
+
+**Status:** active. Related: [G422], [G438].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
