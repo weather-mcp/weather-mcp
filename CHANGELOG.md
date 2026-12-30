@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.7] - 2026-12-29
+
 ### Fixed
 
 - **`get_alerts` and `get_weather_summary` now match large Indian warnings to your location.** India's SACHET publishes the area of each warning as a separate file, and the files for large states are over our 2 MB limit: 3 of 15 on 30 December 2026. These warnings were shown, but only as "country-level", with the note that they may not affect your location. So a person in Lucknow read that about a severe fog warning that names Lucknow. Files of up to 12 MB are now read, and a warning whose area covers your point is in the first group. No warning is left out because of such a file: when its area does not cover your point, the warning stays in the list, and the answer says so. A warning that is in the first group because of such a file is always shown and does not count against the limit of 10 or 25 warnings, so it pushes no other one out. At most 24 of these files are read for one list, those of the most severe warnings first. While a warning of the list itself cannot be loaded, no such file is read, so that there is time to ask for that warning again. The first call can take some seconds longer.
@@ -5648,7 +5650,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.7...HEAD
+[1.143.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...v1.143.7
 [1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6
 [1.143.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...v1.143.5
 [1.143.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...v1.143.4
