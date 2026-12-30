@@ -350,6 +350,8 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 *Norwegian station readings: Source: Norwegian Meteorological Institute (MET Norway), through EUMETNET MeteoGate, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chooses the station and converts the units.*
 
+*Station reports in 48 more countries: the national weather services named in each answer, through the WMO Information System (WIS2). This server chooses the station and converts the units.*
+
 *Rain in England: this uses Environment Agency rainfall data from the real-time data API (Beta), [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). This server chooses the gauge, adds up the readings and converts the units.*
 
 *Malaysian district forecasts: MET Malaysia via data.gov.my, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), translated from Malay by this project. District boundaries: Department of Statistics Malaysia (DOSM), used under the [DOSM Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md). This project simplified the boundaries and matched them to MET Malaysia's districts. They are not official, and DOSM does not endorse this use.*

@@ -66,6 +66,7 @@ Also in this document:
 - [Singapore readings section](#singapore-readings-section)
 - [Canadian station readings section](#canadian-station-readings-section)
 - [Measured station readings in Europe and Greenland](#measured-station-readings-in-europe-and-greenland)
+- [Station reports in 48 more countries](#station-reports-in-48-more-countries)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -646,6 +647,7 @@ What's the weather right now in Tokyo?
   (automatic)
 - The [Canadian station readings section](#canadian-station-readings-section) near
   an Environment and Climate Change Canada station in Canada (automatic)
+- The [station reports in 48 more countries](#station-reports-in-48-more-countries) are not included either.
 - The [measured station reading](#measured-station-readings-in-europe-and-greenland)
   near a national station in Finland, Denmark, Greenland, the Faroe Islands,
   Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the
@@ -4554,6 +4556,67 @@ section and no request. For example, for Heiligenblut in Austria with
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), and that of the other
   nine services under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), for KNMI and MET
   Norway through EUMETNET MeteoGate.
+
+## Station reports in 48 more countries
+
+In the countries below, `get_current_conditions` ends with the latest report of one station of
+the national weather service. The reports come through the WMO Information System (WIS2), in
+which the weather services of the world share their data. The section needs no parameter and no
+key. It follows the default Open-Meteo report only. With `source="metar"` or `source="noaa"`
+there is no section and no request.
+
+Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia,
+the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras,
+India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia,
+New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South
+Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
+
+For example, for a place near Upington in South Africa with `units="metric"`:
+
+```
+## Measured nearby (South African Weather Service)
+
+- **Station:** UPINGTON RSA, 2.3 km (1.4 mi) away, elevation 840 m (2,756 ft)
+- **Time of the report:** Dec 30, 2026, 7:00 AM GMT+2 (47 minutes ago)
+- **Temperature:** 27.0°C (80.6°F)
+- **Dew point:** 13.5°C (56.3°F)
+- **Wind:** 8 km/h from the SSW (10-minute average)
+
+*One station's report, separate from the main report above. The time is the one that the report states, in local time; the station can have measured some minutes earlier. This server did not check the values, and a nearer station can be missing here. It can differ from conditions at your point.*
+
+*Source: South African Weather Service, through the WMO Information System (WIS2). This server chose the station and converted the units.*
+```
+
+- **Which station.** The nearest one within 25 km whose elevation is within 200 m of that in the main
+  report, and whose temperature is within 25 °C of it. A larger difference is most likely a broken sensor. These
+  limits are this project's own. A station counts only when the weather service of the country in which the
+  place lies published its report.
+- **Age.** At most 120 minutes; the line shows the age. Many services send one report an hour, which arrives
+  20 to 60 minutes later. When this was measured (30 December 2026), Bangladesh, Belarus, Bulgaria, China,
+  India, Pakistan, the Philippines, Russia and Venezuela sent one every three hours, so there the section
+  is missing for part of the time.
+- **Humidity or dew point.** Humidity when the report gives it, else the dew point. Nothing is computed.
+- **Wind** only when the report says that it is an average of 10 minutes. Reports from Colombia, Ethiopia, Ghana,
+  Nigeria and Peru, for example, often do not. Gusts are not shown.
+- **Precipitation is not shown.** The reports give it for periods from 1 to 24 hours. A missing line does not
+  mean that it was dry.
+- **Names.** Station names are as published. The field holds 20 characters, so a long name is cut. Names from Chile
+  lose their letters with an accent on the way; a `?` marks the place (`Vi?a del Mar`). A station with no
+  usable name appears with its number. The name of the service is that in the WIS2 catalogue.
+- **What is sent.** One request to `wis2-grep.weather.gc.ca`, a server of Environment and Climate Change Canada (ECCC). It
+  holds a box of about 26 km around the coordinates, rounded to 2 decimal places. A place whose known country is
+  not in the list sends nothing. For raw coordinates the request is made first, and the country is looked up
+  with Nominatim only when a station has a report to show. So raw coordinates in a country that is not in the list cost at
+  most this one request, as a rule, and coordinates at open sea none. In a narrow strip along a border the country
+  lookup can come on top. Near the places of the section above, the country is looked up first.
+- **When it is absent.** The section is left out with no message when no station passes the rules above, when the
+  request or the country lookup fails, or when it is not ready 6 seconds after the main report. There is
+  no retry, and answers are kept for 10 minutes. A missing section says nothing about the weather.
+- **Checks.** Each report is compared with the check sum in its message, and its time and place with those of
+  the message. A report that does not fit is not used. The measured values themselves are not checked.
+- **Not in `get_weather_summary`.**
+- **Licence.** Only data that WMO's data policy calls "core" are read. Everybody may use them free of charge
+  and with no conditions.
 
 ## Life-threatening alert banner
 
