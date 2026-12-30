@@ -747,16 +747,31 @@ export function formatLightningActivityResponse(
     lines.push('');
     const maxStrikesToShow = detail === 'full' ? 25 : 10;
     const strikesToShow = response.strikes.slice(0, maxStrikesToShow);
+    // A strike may sit up to the parser's skew (STRIKE_FUTURE_SKEW_MS) ahead of the host clock.
+    // Only the displayed age is floored; the timestamp prints verbatim (G68).
+    const ageText = (strike: LightningStrike): string =>
+      Math.max(0, (response.generatedAt.getTime() - strike.timestamp.getTime()) / (1000 * 60)).toFixed(1);
+
+    // The list holds the nearest strikes. Old ones alone would read like a storm that has passed.
+    const newestOf = (strikes: LightningStrike[]): LightningStrike | undefined =>
+      strikes.reduce<LightningStrike | undefined>((a, b) => (a !== undefined && a.timestamp >= b.timestamp ? a : b), undefined);
+    const newest = newestOf(response.strikes);
+    const newestShown = newestOf(strikesToShow);
+    if (newest !== undefined && newestShown !== undefined && newest.timestamp > newestShown.timestamp) {
+      lines.push(
+        `*Nearest first. The newest of these ${response.strikes.length} strikes is not listed: ` +
+        `${ageText(newest)} minutes ago, ` +
+        `${newest.distance != null ? `${newest.distance.toFixed(1)} km away` : 'distance unavailable'}.*`
+      );
+      lines.push('');
+    }
 
     strikesToShow.forEach((strike, index) => {
-      // A strike may sit up to the parser's skew (STRIKE_FUTURE_SKEW_MS) ahead of the host clock.
-      // Only the displayed age is floored; the timestamp prints verbatim (G68).
-      const ageMinutes = (response.generatedAt.getTime() - strike.timestamp.getTime()) / (1000 * 60);
       lines.push(`### Strike ${index + 1}`);
       lines.push(strike.distance != null
         ? `- **Distance:** ${strike.distance.toFixed(1)} km`
         : '- **Distance:** unavailable');
-      lines.push(`- **Time:** ${strike.timestamp.toISOString()} (${Math.max(0, ageMinutes).toFixed(1)} minutes ago)`);
+      lines.push(`- **Time:** ${strike.timestamp.toISOString()} (${ageText(strike)} minutes ago)`);
       lines.push(`- **Location:** ${strike.latitude.toFixed(4)}, ${strike.longitude.toFixed(4)}`);
       // Only what the feed sent (`!= null`: a sent 0 is a reading, G56).
       if (strike.polarity != null) {

@@ -2636,6 +2636,9 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
     `0.0 km` means a strike directly overhead and nothing else
 - Strike details:
   - Distance, precise timestamp and location for every strike
+  - The list has the nearest strikes, at most 10 (25 with `detail="full"`). When it is cut and the newest strike
+    is not in it, a line above it says so: `Nearest first. The newest of these 40 strikes is not listed: 1.0 minutes
+    ago, 7.5 km away.`
   - The number of detecting stations, when the feed supplies a non-zero count
   - Polarity and peak current in kiloamperes (kA) print only on a strike where the feed sends them.
     The Blitzortung feed has not been seen to send either (a 10-minute read on 2026-12-17: 1,710
