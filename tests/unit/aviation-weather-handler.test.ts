@@ -984,6 +984,20 @@ describe('get_aviation_weather — SIGMETs', () => {
     expect(sigmets).toBe('The SIGMET feed returned no currently valid advisories. Treat this as unconfirmed, not as an all-clear.');
   });
 
+  it('reads the time after the last request, so a SIGMET that begins meanwhile is listed as valid', async () => {
+    const start = epoch('2026-11-28T19:00:00Z');
+    const rows = [sigmet({ validTimeFrom: start, validTimeTo: epoch('2026-11-28T23:00:00Z') })];
+    const times = [new Date((start - 5) * 1000), new Date((start + 5) * 1000)];
+    const result = await handleGetAviationWeather(
+      { station: 'KJFK' }, kjfk({ sigmets: rows }).service, countingStore().store,
+      fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder,
+      () => times.length > 1 ? times.shift()! : times[0]
+    );
+    const sigmets = part(result.content[0].text, '### SIGMETs');
+    expect(sigmets).toContain('**Valid:** 2026-11-28 19:00Z to 23:00Z');
+    expect(sigmets).not.toContain('ot valid yet');
+  });
+
   it('lists untestable SIGMETs nearest first, each with its distance and bearing (claude-MAJOR-2)', async () => {
     const fukuoka = sigmet({ icaoId: 'RJTD', firName: 'RJJJ FUKUOKA', hazard: 'TURB', seriesId: 'T01', coords: [{ lat: 41.783, lon: 156.383 }] });
     const fuego = oneVertexSigmet({ seriesId: '4' });
