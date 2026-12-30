@@ -44,6 +44,15 @@ import {
   COMPOSITE_CACHE_MAX_ENTRIES,
   RADAR_TILE_MAX_BYTES
 } from '../utils/composite.js';
+import {
+  RADAR_BLANK_SENTENCE,
+  RADAR_COVERAGE,
+  RADAR_GAPS_SENTENCE,
+  radarFrameAge,
+  radarFrameTimeText,
+  radarFrameWarning
+} from '../utils/radarFrame.js';
+import { WEB_MERCATOR_MAX_LATITUDE } from '../utils/webMercator.js';
 
 /**
  * What a composite's outline layer (coastlines and borders) contributed:
@@ -123,6 +132,13 @@ const COMPOSITE_UNAVAILABLE_NOTE =
 const SATELLITE_NO_COVERAGE_NOTE =
   '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n';
 
+/** Where the marker stands: beyond the map projection it is at the map's edge, not at the place. */
+function markerPlaceText(latitude: number): string {
+  return Math.abs(latitude) > WEB_MERCATOR_MAX_LATITUDE
+    ? 'a marker at the edge of the map (the map ends at 85.05° latitude, so the requested location is not on it)'
+    : 'a marker at the requested location';
+}
+
 /** The GIBS attribution every composite carries (radar and satellite). */
 const GIBS_ATTRIBUTION =
   "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*";
@@ -141,8 +157,10 @@ function latestObservedFrame(frames: ImageryFrame[]): ImageryFrame | undefined {
     return undefined;
   }
   const now = Date.now();
-  const observed = frames.filter((frame) => frame.timestamp.getTime() <= now);
-  return observed.length > 0 ? observed[observed.length - 1] : frames[frames.length - 1];
+  // A forecast frame of a stale list lies in the past too, so its kind decides, not its time.
+  const published = frames.filter((frame) => frame.forecast !== true);
+  const observed = published.filter((frame) => frame.timestamp.getTime() <= now);
+  return observed.length > 0 ? observed[observed.length - 1] : published[published.length - 1];
 }
 
 /** Edge length of a composited map, in pixels. */
@@ -346,7 +364,9 @@ function compositeAttachmentLines(
   frame: ImageryFrame,
   zoom: number,
   animated: boolean,
-  outlines: OutlineState
+  outlines: OutlineState,
+  latitude: number,
+  now: Date
 ): string {
   const outlineNote =
     outlines === 'drawn'
@@ -356,8 +376,15 @@ function compositeAttachmentLines(
         : ' Coastlines and borders are left out: the outline layer could not be retrieved.';
   const lines = [
     '',
-    `**Composited map attached:** radar frame ${frame.timestamp.toISOString()} at zoom ${zoom}, rendered over a NASA GIBS base map with a marker at the requested location.${outlineNote}`
+    `**Composited map attached:** radar frame ${radarFrameTimeText(frame.timestamp, now)} at zoom ${zoom}, rendered over a NASA GIBS base map with ${markerPlaceText(latitude)}.${outlineNote}`,
+    '',
+    `*${RADAR_BLANK_SENTENCE}*`
   ];
+
+  const warning = radarFrameWarning(frame.timestamp, now);
+  if (warning !== undefined) {
+    lines.push('', warning);
+  }
 
   if (animated) {
     lines.push(
@@ -508,15 +535,17 @@ type SatelliteCompositeOutcome =
 function satelliteAttachmentLines(
   satellite: GibsSatellite,
   outlineState: OutlineState,
-  scanTime: ScanTimeSummary
+  scanTime: ScanTimeSummary,
+  latitude: number
 ): string {
   const himawari = satellite === 'Himawari-9';
+  const marker = markerPlaceText(latitude);
   const outlines =
     outlineState === 'drawn'
-      ? 'with coastlines and borders and a marker at the requested location.'
+      ? `with coastlines and borders and ${marker}.`
       : outlineState === 'none-in-view'
-        ? `with a marker at the requested location. ${OUTLINES_NONE_IN_VIEW_SENTENCE}`
-        : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
+        ? `with ${marker}. ${OUTLINES_NONE_IN_VIEW_SENTENCE}`
+        : `with ${marker}. Coastlines and borders are left out: the outline layer could not be retrieved.`;
   return [
     '',
     himawari
@@ -589,7 +618,7 @@ export async function handleGetWeatherImagery(
         if (rendered.kind === 'no-coverage') {
           formatted += SATELLITE_NO_COVERAGE_NOTE;
         } else {
-          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime);
+          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime, resolved.latitude);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
         }
       } else {
@@ -611,7 +640,7 @@ export async function handleGetWeatherImagery(
             resolved.latitude,
             resolved.longitude
           );
-          formatted += compositeAttachmentLines(frame, zoom, result.animated, outlines);
+          formatted += compositeAttachmentLines(frame, zoom, result.animated, outlines, resolved.latitude, result.generatedAt);
           content.push({ type: 'image', data: base64, mimeType: 'image/png' });
         } catch (error) {
           logger.warn('Composite imagery unavailable, returning URL-based output', {
@@ -677,7 +706,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
     animated
   });
 
-  // Precipitation/radar via RainViewer (global); satellite via NASA GIBS (GOES or Himawari-9).
+  // Precipitation/radar via RainViewer (partial coverage); satellite via NASA GIBS (GOES or Himawari-9).
   switch (type) {
     case 'precipitation':
     case 'radar': {
@@ -686,13 +715,13 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
       return {
         type,
         location: { latitude, longitude },
-        coverage: 'Global',
+        coverage: RADAR_COVERAGE,
         resolution: animated ? `${frames.length} frames` : 'Latest snapshot',
         source: 'RainViewer',
         animated,
         frames,
         generatedAt: new Date(),
-        disclaimer: 'RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.'
+        disclaimer: `${RADAR_GAPS_SENTENCE} For official forecasts, consult local meteorological services.`
       };
     }
 
@@ -752,6 +781,11 @@ function formatFrameLine(
   return `**Image URL:** ${frame.url}`;
 }
 
+/** A frame time for a heading; an unreadable one is named, because `toISOString` throws on it. */
+function frameTimeOrUnknown(at: Date): string {
+  return Number.isFinite(at.getTime()) ? at.toISOString() : 'time not readable';
+}
+
 /**
  * Format weather imagery response for display
  * @param response - Imagery result to render
@@ -777,10 +811,23 @@ export function formatWeatherImageryResponse(
   lines.push(`**Animated:** ${response.animated ? 'Yes' : 'No'}`);
   lines.push('');
 
+  const radar = response.type !== 'satellite';
+  // The newest frame that is no forecast: RainViewer lists the frames oldest first.
+  const newest = radar ? response.frames.filter((frame) => frame.forecast !== true).pop() : undefined;
+  const newestWarning = newest && radarFrameWarning(newest.timestamp, response.generatedAt);
+
   // Display frames
   if (response.animated && response.frames.length > 1) {
     lines.push(`## 🎬 Animation Frames (${response.frames.length} frames)`);
     lines.push('');
+    if (newest !== undefined) {
+      lines.push(`**Newest frame:** ${radarFrameTimeText(newest.timestamp, response.generatedAt)}`);
+      lines.push('');
+      if (newestWarning !== undefined) {
+        lines.push(newestWarning);
+        lines.push('');
+      }
+    }
 
     // detail="full" lists every frame; summary/standard show first, middle,
     // and last for brevity (all frames when there are 5 or fewer either way).
@@ -792,7 +839,7 @@ export function formatWeatherImageryResponse(
     indicesToShow.forEach((index) => {
       const frame = response.frames[index];
       const frameNumber = index + 1;
-      lines.push(`### Frame ${frameNumber} - ${frame.timestamp.toISOString()}`);
+      lines.push(`### Frame ${frameNumber} - ${frameTimeOrUnknown(frame.timestamp)}`);
       lines.push(formatFrameLine(frame, detail));
       lines.push('');
     });
@@ -802,15 +849,20 @@ export function formatWeatherImageryResponse(
       lines.push('');
     }
   } else if (response.frames.length > 0) {
-    lines.push('## 📸 Current Imagery');
-    lines.push('');
     const frame = response.frames[0];
+    const recent = !radar || radarFrameAge(frame.timestamp, response.generatedAt).kind === 'recent';
+    lines.push(recent ? '## 📸 Current Imagery' : '## 📸 Latest Radar Frame Received');
+    lines.push('');
+    if (newestWarning !== undefined) {
+      lines.push(newestWarning);
+      lines.push('');
+    }
     // A satellite frame's timestamp is the request time, not the image's: print the scan time
     // the tile service reported for this answer instead (or say it was not reported).
     lines.push(
       response.type === 'satellite'
         ? singleFrameScanTimeLine(frame.scanTime, response.generatedAt)
-        : `**Timestamp:** ${frame.timestamp.toISOString()}`
+        : `**Timestamp:** ${radarFrameTimeText(frame.timestamp, response.generatedAt)}`
     );
     lines.push(formatFrameLine(frame, detail));
     lines.push('');
@@ -828,7 +880,7 @@ export function formatWeatherImageryResponse(
   const { latitude, longitude } = response.location;
   if (response.type === 'radar' || response.type === 'precipitation') {
     lines.push(`**Interactive map:** https://www.rainviewer.com/map.html?loc=${latitude.toFixed(4)},${longitude.toFixed(4)},7`);
-    lines.push('*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*');
+    lines.push(`*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles and expire within about two hours. ${RADAR_BLANK_SENTENCE}*`);
     lines.push('');
   } else if (response.type === 'satellite') {
     const south = Math.max(latitude - 5, -90).toFixed(2);

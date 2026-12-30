@@ -312,7 +312,7 @@ describe('get_weather_imagery composite branch', () => {
     // including the future nowcast ones, so this checks the composite note's
     // own line rather than the text as a whole).
     expect(text).toContain(
-      `**Composited map attached:** radar frame ${frames[2].timestamp.toISOString()} at zoom`
+      `**Composited map attached:** radar frame ${frames[2].timestamp.toISOString()} (about 10 min old) at zoom`
     );
 
     expect(text).toContain(

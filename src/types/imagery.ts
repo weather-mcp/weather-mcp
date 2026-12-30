@@ -58,6 +58,8 @@ export interface ImageryFrame {
   url: string;
   timestamp: Date;
   description?: string;
+  /** Set on RainViewer forecast (nowcast) frames only. */
+  forecast?: true;
   /**
    * Satellite frames only: the `layer-time-actual` instant from one HEAD made
    * for this answer on the frame's own URL, or `null` when the tile service did

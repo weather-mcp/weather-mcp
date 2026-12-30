@@ -1,5 +1,5 @@
 /**
- * RainViewer API client for global precipitation radar imagery
+ * RainViewer API client for precipitation radar imagery
  * Free API with no authentication required
  * @see https://www.rainviewer.com/api.html
  */
@@ -229,6 +229,7 @@ export class RainViewerService {
       return {
         url: this.buildCoordinateTileUrl(frame, latitude, longitude),
         timestamp: new Date(frame.time * 1000),
+        forecast: true,
         description: `${offsetLabel} min forecast (precipitation radar at ${new Date(frame.time * 1000).toISOString()})`
       };
     });
