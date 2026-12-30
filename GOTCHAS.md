@@ -13643,11 +13643,11 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** deciding from hourly UV values whether a day's peak is known.
 
-**Rule:** a last value of 0 ends the day's sun only from noon on. Before noon it is the night before sunrise, and the peak is not known.
+**Rule:** a last value of 0 ends the day's sun only from noon on. Before noon it is the night before sunrise, and the peak is not known. This holds only in a whole hour list (`isWholeHourlyAxis`): in a damaged one no low peak is known.
 
 **Why:** the last day of the air quality forecast often ends before sunrise. It read `UV 0 (Low)` in recorded answers for six cities.
 
-**Verify:** `tests/unit/air-quality-uv-incomplete-day.test.ts`.
+**Verify:** `tests/unit/air-quality-uv-incomplete-day.test.ts`, `tests/unit/air-quality-missing-rows.test.ts`.
 
 **Evidence:** 2026-12-30, safety-review-2 (N1).
 
