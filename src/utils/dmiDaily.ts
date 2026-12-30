@@ -214,6 +214,8 @@ export function dmiHourlyParams(request: DmiDailyRequest): Params {
 interface StationEntry {
   station: DmiDailyStation;
   fromMs: number;
+  /** Infinity for a period that still runs. */
+  toMs: number;
 }
 /** An entry of the range that cannot be read, with its station number when that can be. */
 interface DamagedEntry {
@@ -236,6 +238,8 @@ function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): St
   const stationId = dmiStationIdOf(id);
   const fromMs = dmiInstantMs(validFrom);
   const toMs = validTo === null ? Infinity : dmiInstantMs(validTo);
+  // Before the test of the range: which part of a turned period is right is not known, so it can be the present place.
+  if (fromMs !== undefined && toMs !== undefined && toMs <= fromMs) return { damagedId: stationId };
   if ((fromMs !== undefined && fromMs >= rangeEndMs) || (toMs !== undefined && toMs <= rangeStartMs)) return undefined;
   const title = singleLineText(name);
   const place = dmiPlaceOf(feature.geometry);
@@ -251,6 +255,7 @@ function entryOf(feature: unknown, rangeStartMs: number, rangeEndMs: number): St
   const has = (element: DmiElement): boolean => parameterId.includes(PARAMETERS[element].daily);
   return {
     fromMs,
+    toMs,
     station: {
       stationId,
       name: title,
@@ -272,7 +277,9 @@ const kmBetween = (a: DmiDailyStation, b: DmiDailyStation): number =>
 /**
  * The parser of the station list: one station for each number, as it stood in the last part of the range. Refused: a
  * body that is no whole list, and one with few usable stations. Left out: a number with two different last places, and
- * one with an entry that cannot be read, because that entry can be its last place. Such a list is not whole.
+ * one with an entry that cannot be read, because that entry can be its last place. When such an entry has no readable
+ * number, each station whose last known period ends in the range is left out: the entry can be the next period of any of
+ * them. Such a list is not whole.
  */
 export function dmiDailyStationsParser(startDate: string, endDate: string): (body: unknown) => DmiDailyStationList {
   const rangeStartMs = Date.parse(`${startDate}T00:00:00Z`);
@@ -296,6 +303,7 @@ export function dmiDailyStationsParser(startDate: string, endDate: string): (bod
       if (damagedIds.has(stationId)) continue;
       const lastFromMs = Math.max(...entries.map(({ fromMs }) => fromMs));
       const [last, ...others] = entries.filter(({ fromMs }) => fromMs === lastFromMs);
+      if (damagedIds.has(undefined) && last.toMs < rangeEndMs) continue;
       if (!isPlaced(last) || others.some(({ station }) => JSON.stringify(station) !== JSON.stringify(last.station))) continue;
       const moved = entries.some((entry) => isPlaced(entry) && kmBetween(entry.station, last.station) >= STATION_HISTORY_MOVED_KM);
       if (last.station.hasTemperature || last.station.hasAmount) stations.push({ ...last.station, ...(moved && { moved: true }) });

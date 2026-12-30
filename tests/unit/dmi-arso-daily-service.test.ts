@@ -121,12 +121,18 @@ describe('requests, keys and ages', () => {
     expect(mockGet).toHaveBeenCalledTimes(6);
   });
 
-  it.each<[string, () => { getStations(from: string, to: string): Promise<unknown[]> }, () => unknown, () => unknown]>([
-    ['DMI', () => new DmiDailyService(), () => dmiStationList('2026-12'), () => {
+  type ListCase = [string, () => { getStations(from: string, to: string): Promise<unknown[]> }, () => unknown, () => unknown];
+  const DAMAGES: Array<[string, Record<string, unknown>]> = [
+    ['no elements', { parameterId: null }],
+    ['a period that ends before it starts', { validTo: '1990-01-01T00:00:00Z' }],
+    ['no number', { stationId: null }]
+  ];
+  it.each<ListCase>([
+    ...DAMAGES.map(([damage, over]): ListCase => [`DMI, ${damage}`, () => new DmiDailyService(), () => dmiStationList('2026-12'), () => {
       const body = dmiStationList('2026-12');
-      body.features.find(({ properties }) => properties.stationId === '06186')!.properties.parameterId = null;
+      Object.assign(body.features.find(({ properties }) => properties.stationId === '06186')!.properties, over);
       return body;
-    }],
+    }]),
     ['ARSO', () => new ArsoDailyService(), () => arsoFixture('stations-2026-12'), () => arsoFixture('stations-2026-12').replace(/_1895:\{[^}]*\}/, '_1895:{ name:"bad", lat:null}')]
   ])('%s: keeps a list with a damaged entry for 10 minutes and a whole one for 12 hours', async (_name, make, whole, damaged) => {
     const service = make();

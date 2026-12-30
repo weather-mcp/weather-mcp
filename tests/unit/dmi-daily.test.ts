@@ -299,23 +299,50 @@ describe('the station list', () => {
       if (geometry !== undefined) last.geometry = geometry;
       if (isReversed) body.features.reverse();
       const { stations, isWhole } = dmiDailyStationsParser('2024-12-01', '2024-12-10')(body);
-      return [isWhole, stations.find(({ stationId }) => stationId === '06102')?.moved];
+      const station = stations.find(({ stationId }) => stationId === '06102');
+      // Absent, and not only without the mark: the older place would come back with no mark.
+      return [isWhole, station === undefined ? 'absent' : `${station.name}${station.moved ? ', moved' : ''}`];
     };
-    expect([read({}), read({}, true)]).toEqual([[true, true], [true, true]]);
+    const intact = [true, 'Bygholm Landbrugsskole, moved'];
+    expect([read({}), read({}, true)]).toEqual([intact, intact]);
     for (const over of [
       { parameterId: null }, { parameterId: 'acc_precip' }, { validFrom: 'soon' }, { validTo: 'x' }, { validTo: undefined }, { name: '' },
-      { type: null }, { country: null }, { stationHeight: '25' }, { stationHeight: undefined }
+      { type: null }, { country: null }, { stationHeight: '25' }, { stationHeight: undefined },
+      // A period that ends before it starts, or at once: in the range, before it and at its own start.
+      { validTo: '2024-11-30T00:00:00Z' }, { validTo: '2024-12-04T00:00:00Z' }, { validTo: '2024-12-05T00:00:00Z' },
+      { validFrom: '2030-01-01T00:00:00Z', validTo: '2024-12-08T00:00:00Z' },
+      { stationId: 6102 }, { stationId: null }, { stationId: undefined }, { stationId: 'x' }
     ]) {
-      expect([read(over), read(over, true)]).toEqual([[false, undefined], [false, undefined]]);
+      expect([read(over), read(over, true)]).toEqual([[false, 'absent'], [false, 'absent']]);
     }
-    expect(read({}, false, { type: 'Point' })).toEqual([false, undefined]);
+    for (const isReversed of [false, true]) expect(read({}, isReversed, { type: 'Point' })).toEqual([false, 'absent']);
     // A height that DMI does not know is no damage, but it is no older place either.
-    for (const stationHeight of [null, 999]) expect(read({ stationHeight })).toEqual([true, undefined]);
+    for (const stationHeight of [null, 999]) {
+      expect([read({ stationHeight }), read({ stationHeight }, true)]).toEqual([[true, 'absent'], [true, 'absent']]);
+    }
     // The entry of the time before the move: which one is the present one is then not certain.
     const body = dmiStationList();
     body.features.push({ properties: { stationId: '06186' } }, null as never);
     const { stations, isWhole } = dmiDailyStationsParser('2024-12-01', '2024-12-10')(body);
     expect([isWhole, stations.some(({ stationId }) => stationId === '06186')]).toEqual([false, false]);
+  });
+
+  it('leaves out only the stations whose last known period ends in the range when a damaged entry has no number', () => {
+    const of = (from: string, to: string, extra: unknown[]): string[] => {
+      const body = dmiStationList();
+      return dmiDailyStationsParser(from, to)({ ...body, features: [...body.features, ...extra] }).stations.map(({ stationId }) => stationId);
+    };
+    const lost = (from: string, to: string, extra: unknown[] = [null]): string[] => {
+      const left = of(from, to, extra);
+      return of(from, to, []).filter((stationId) => !left.includes(stationId));
+    };
+    // 05185 ends at the start of 29 October 2024. 06102 has a second entry, which still runs.
+    expect(lost('2024-10-20', '2024-10-29')).toEqual(['05185']);
+    expect(lost('2024-10-20', '2024-10-28')).toEqual([]);
+    expect(lost('2024-10-29', '2024-11-05')).toEqual([]);
+    expect(lost('2024-12-01', '2024-12-10')).toEqual([]);
+    // With a number, the entry concerns that station only.
+    expect(lost('2024-10-20', '2024-10-29', [{ properties: { stationId: '06186' } }])).toEqual(['06186']);
   });
 
   it('is whole in both recordings, although DMI puts a link to a next page on every answer', () => {
