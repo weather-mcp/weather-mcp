@@ -92,6 +92,8 @@ const DAY_MS = 86_400_000;
 const TRACE = -0.1;
 /** Two numbers with one decimal are the same when they differ by less than this. */
 const SAME = 0.051;
+/** How far a number of hundredths can be from a whole one. The rest is the noise of a decimal in binary. */
+const HUNDREDTH_NOISE = 1e-6;
 
 /** One station, as it stood in the last part of the range. */
 export interface DmiDailyStation {
@@ -375,6 +377,14 @@ export function dmiDailyParser(request: DmiDailyRequest): (body: unknown) => Dmi
   };
 }
 
+/** The value of one hour. An amount with a third decimal is none: the sum is made of whole hundredths. */
+function hourValue(element: DmiElement, value: unknown): DmiDayValue | null {
+  const read = dayValue(element, value);
+  if (read === null || element !== 'precip') return read;
+  const hundredths = read.value * 100;
+  return Math.abs(hundredths - Math.round(hundredths)) > HUNDREDTH_NOISE ? null : read;
+}
+
 /**
  * The sum of amounts with one decimal, half up. Some gauges give hundredths (05735), so the sum is made of whole
  * hundredths: a sum of fractions depends on their order, and at a half that decides the rounding.
@@ -402,7 +412,7 @@ export function dmiHourlyParser(request: DmiDailyRequest): (body: unknown) => Dm
       const endMs = dmiInstantMs(observed);
       if (endMs === undefined) throw new Error(DMI_HOURLY_UNUSABLE_MESSAGE);
       if (!dayOfHour.has(endMs)) continue;
-      const read = dayValue(element, value);
+      const read = hourValue(element, value);
       const held = hours.get(endMs);
       const isSame = held === undefined || (held?.value === read?.value && held?.trace === read?.trace);
       hours.set(endMs, isSame ? read : null);

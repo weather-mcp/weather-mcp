@@ -190,6 +190,25 @@ describe('the parser of the hourly values', () => {
     expect(sums([0.13, 0.05, 0.29, 0.29, 0.29])).toEqual(both(1.1));
   });
 
+  it('has no day with an amount that has a third decimal', () => {
+    const asked = { ...R, element: 'precip' as const };
+    const first = (valueOf: (hour: number) => number): Array<number | undefined> => {
+      const body = madeHours(asked, (date, hour) => (date === '2025-06-01' ? valueOf(hour) : 0));
+      return [body, collection([...body.features].reverse())].map((one) => dmiHourlyParser(asked)(one).get('2025-06-01')?.value);
+    };
+    // 24 times 0.006 is 0.144. Rounded hour by hour it would be 0.24 and confirm a daily 0.2.
+    expect(first(() => 0.006)).toEqual([undefined, undefined]);
+    for (const odd of [0.001, 0.204, 0.295]) expect(first((hour) => (hour === 5 ? odd : 0.1))).toEqual([undefined, undefined]);
+    // Every hundredth up to 100 mm is a value, although its product with 100 is not always whole.
+    for (let hundredths = 0; hundredths < 10_000; hundredths += 24) {
+      const amounts = Array.from({ length: 24 }, (_, hour) => hundredths + hour);
+      const sum = Math.round(amounts.reduce((total, one) => total + one, 0) / 10) / 10;
+      expect(first((hour) => amounts[hour]! / 100)).toEqual([sum, sum]);
+    }
+    // A temperature is not a sum.
+    expect(of('high', () => 5.125)[0]).toEqual(['2025-06-01', { value: 5.125, trace: false }]);
+  });
+
   it('has no day with an hour missing, at either end or in the middle', () => {
     for (const gap of [0, 12, 23]) expect(of('high', (date, hour) => (date === '2025-06-01' && hour === gap ? undefined : 1)).map(([date]) => date)).toEqual(['2025-06-02']);
     expect(of('precip', (date, hour) => (date === '2025-06-01' && hour === 3 ? -1 : 0)).map(([date]) => date)).toEqual(['2025-06-02']);
