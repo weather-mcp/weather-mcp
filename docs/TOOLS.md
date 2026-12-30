@@ -1969,7 +1969,8 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   the server also reads the station's hourly measurements. A daily value is shown only when they cover every
   hour of the day and give the same number. In the example, one hour is missing on 23 December.
 - **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
-  precipitation.
+  precipitation, with 15 requests at most. A day on which the high is below the low has neither value, and a
+  station with too few days left gives way to the next one.
 - **Hours.** In Denmark each value covers the calendar day in Danish time. In Greenland it covers 06:00 UTC on
   the date to 06:00 UTC on the next day. The section says which.
 - **How far back.** To about 2011 in Denmark. In Greenland about 15 stations go back to 2006, with little
@@ -1981,8 +1982,8 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   description. See [Coverage](COVERAGE.md#measured-values-in-denmark-and-greenland).
 - **What is sent.** DMI receives dates and station numbers, and no coordinate. For raw coordinates in that
   region, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours. Values of a range that ended in the last 60 days are kept
-  for 1 hour and older ones for 24 hours.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
 - **When it is absent.** As for Germany. See
   [Error handling](ERROR_HANDLING.md#danish-station-history-section-failures).
 - **Licence.** The data is from DMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
@@ -2034,8 +2035,8 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   yesterday never counts against the 80 %. Some stations send their values only once a month.
 - **What is sent.** ARSO receives dates and station numbers, and no coordinate. For raw coordinates in that
   region, the server looks the country up with Nominatim first.
-- **Caching.** The station list is kept for 12 hours. Values of a range that ended in the last 60 days are kept
-  for 1 hour and older ones for 24 hours. A long range can take ARSO several seconds, so a first call can have
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours. A long range can take ARSO several seconds, so a first call can have
   no section and the next one can have it.
 - **When it is absent.** As for Germany. See
   [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).

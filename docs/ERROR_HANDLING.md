@@ -2334,11 +2334,13 @@ the same content as the German ones.
 rules as the German one. The server asks for the station list, and then, one request after the other, for the
 hourly and the daily values of the high, the low and the precipitation. That is 7 requests as a rule and 15 at
 most, each with 6 seconds at most. When the list fails, the section is left out. When values of the high or the
-precipitation fail, the next station is tried, three for each at most. When values of the low fail, only that
+precipitation fail, the next station is tried, three for each at most and fewer when the 15 requests would not
+be enough. When values of the low fail, only that
 column is left out.
 
 A daily value that the hourly measurements do not confirm is not a failure: the day reads `no value`. An answer
-that is cut, or in which no row fits the request, is refused.
+that is cut, that has a time that cannot be read, or in which no row fits the request, is refused. A station with
+an entry in the list that cannot be read is left out, and the list is then kept for 10 minutes only.
 
 The log lines are `Danish daily station list request failed`, `Danish hourly station values request failed`,
 `Danish daily station values request failed`, `Danish station history section omitted` and
@@ -2354,8 +2356,10 @@ values fails, the next stations are tried, four for each product at most.
 ARSO's archive can take several seconds for a long range. The section waits 12 seconds in all. An answer that
 comes later is kept, so the next call can show it.
 
-The archive has no documented interface. An answer in another form, with another quantity or unit, or with a
-station or day that was not asked for, is refused, never read as "no value".
+The archive has no documented interface. An answer in another form, for another period than a day, with another
+quantity or unit, with a value or day that stands twice, or with a station or day that was not asked for, is
+refused, never read as "no value". A station whose entry in the list cannot be read is left out, and the list is
+then kept for 10 minutes only.
 
 The log lines are `Slovenian daily station list request failed`, `Slovenian daily station values request
 failed`, `Slovenian station history section omitted` and `Slovenian station history section omitted: wait
