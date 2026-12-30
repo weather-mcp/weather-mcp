@@ -17,7 +17,8 @@
  * A report day ends at 12:00 UTC on the next date, so the first hours of the first date asked for, in local
  * time, are in the file of the day before. That file is read too, by the same rules, and gives only the reports
  * whose local date is in the range. Its block stands first and only when it has something to say: a report, or
- * a reason why one may be missing. The empty line of the first date then speaks only for its own file.
+ * a reason why one may be missing. The empty line of the first date then speaks only for its own file. So does
+ * that of a later date, when the block above has a report of that date or its file was not read whole.
  */
 
 import { DateTime } from 'luxon';
@@ -174,6 +175,22 @@ function nightBlock(
   return heading + dayText(result, night, '', context);
 }
 
+/** True when the file of `day` has a report nearby whose local date is `next`, or was not read whole. */
+function mayHaveReportOf(
+  outcome: PromiseSettledResult<StormReportDayResult | null>,
+  day: string,
+  next: string,
+  context: SectionContext
+): boolean {
+  if (outcome.status === 'rejected') return true;
+  if (outcome.value === null) return false;
+  if (outcome.value.status === 'not-published') return true;
+  const { file } = outcome.value;
+  if (file.trimmed || file.skippedRows > 0) return true;
+  const ofNext = onLocalDates(file, day, next, next, context.zone);
+  return selectNearbyReports(ofNext, context.latitude, context.longitude, context.prefs).listed.length > 0;
+}
+
 /** The section text with a leading blank line, or `''` when the gate fails. Never rejects. */
 export async function resolveStormReportsSection(
   spcService: SpcService,
@@ -232,8 +249,10 @@ export async function resolveStormReportsSection(
       } else if (outcome.value === null) {
         out += `The SPC report day for ${day} has not started yet; it begins at 12:00 UTC on ${day}.\n`;
       } else {
-        // With a block for the night above, "none" must not read as said for the whole date.
-        const emptyScope = index === 0 && nightText !== '' ? ` from 12:00 UTC on; for the hours before it, see ${night} above` : '';
+        // With its first hours in the block above, "none" must not read as said for the whole date.
+        const above = index === 0 ? night : days[index - 1];
+        const isSplit = index === 0 ? nightText !== '' : mayHaveReportOf(outcomes[index - 1], above, day, context);
+        const emptyScope = isSplit ? ` from 12:00 UTC on; for the hours before it, see ${above} above` : '';
         out += dayText(outcome.value, day, emptyScope, context);
       }
     });

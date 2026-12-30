@@ -1439,6 +1439,8 @@ local storm reports (tornado, damaging wind, hail) near the point:
   `### 2026-12-12 (only reports from after midnight local time on 2026-12-13)`. The block is there only when it has
   such a report near the point, or when the file could not be read whole. Then a first date with nothing nearby says
   `No storm reports within 25 miles from 12:00 UTC on; for the hours before it, see 2026-12-12 above.`
+  A later date with nothing nearby says the same when the block above it has a report from after local midnight on
+  that date, or when the file of that block could not be read whole.
   For a range that starts on 2011-10-01 the block says that the night before is not covered. At the other end,
   reports up to 12:00 UTC of the day after your last date are listed, as the block of a day has them.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of

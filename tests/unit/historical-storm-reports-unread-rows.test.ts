@@ -197,7 +197,40 @@ describe('storm-report section: the night before the first SPC day', () => {
     expect(await sectionFor(quiet, 'imperial', night)).toBe(section('imperial', `${NIGHT_HEADING}${lines}`, REST));
   });
 
-  it('only the first date has the limited sentence', async () => {
+  const nextRest = (): string =>
+    `\n### ${NEXT_DAY}\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see ${DAY} above.\n`;
+
+  it('a later date does not say that it had none when the block above has a report of it', async () => {
+    const text = await sectionFor({ [DAY]: published(dayFile([at('0959')])), [NEXT_DAY]: published(dayFile([FAR_ROW])) });
+    const line = NEAR_LINE.imperial.replace('22:45 UTC (4:45 PM MDT)', '09:59 UTC (3:59 AM MDT on Aug 11)');
+    expect(text).toBe(section('imperial', `\n### ${DAY}\n${line}`, nextRest()));
+  });
+
+  it('counts a report of that date that is past the ten listed', async () => {
+    const nearer = Array.from({ length: 10 }, () => NEAR_ROW.replace('46.1', '46.01'));
+    const text = await sectionFor({ [DAY]: published(dayFile([...nearer, at('0959')])), [NEXT_DAY]: published(dayFile([])) });
+    expect(text).toContain('- …and 1 more within 25 miles.\n');
+    expect(text.endsWith(nextRest())).toBe(true);
+  });
+
+  it.each([
+    ['failed', new Error('SPC storm reports are not available')],
+    ['not published', { status: 'not-published' } as const],
+    ['over the row limit', published(dayFile(Array.from({ length: 5001 }, () => FAR_ROW)))],
+    ['with an unreadable row', published(dayFile([SHORT_ROW]))],
+  ])('a later date speaks for its own hours when the file above was %s', async (_name, above) => {
+    expect((await sectionFor({ [DAY]: above, [NEXT_DAY]: published(dayFile([])) })).endsWith(nextRest())).toBe(true);
+  });
+
+  it.each([
+    ['of the evening before its midnight', at('0559')],
+    ['of its night out of reach', FAR_ROW.replace('2200', '0900')],
+  ])('a report %s leaves the sentence of a later date as it was', async (_name, row) => {
+    const text = await sectionFor({ [DAY]: published(dayFile([row])), [NEXT_DAY]: published(dayFile([])) });
+    expect(text.endsWith(`\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`)).toBe(true);
+  });
+
+  it('a night block limits the sentence of the first date only', async () => {
     const text = await sectionFor({ ...quiet, [NEXT_DAY]: published(dayFile([])) }, 'imperial', published(dayFile([at('0959')])));
     expect(text.endsWith(`${REST}\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`)).toBe(true);
   });
@@ -303,7 +336,7 @@ describe('storm-report section: rows that could not be read', () => {
     );
   });
 
-  it('a day read in full keeps the plain sentence beside a day with an unreadable row', async () => {
+  it('a day read in full speaks for its own hours after a day with an unreadable row', async () => {
     const text = await sectionFor({
       [DAY]: published(dayFile([BUTTE_BAD_ROW])),
       [NEXT_DAY]: published(dayFile([FAR_ROW])),
@@ -312,7 +345,7 @@ describe('storm-report section: rows that could not be read', () => {
       section(
         'imperial',
         `\n### ${DAY}\nNo storm reports within 25 miles among the rows that could be read.\n${ONE_UNREAD}`,
-        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles.\n`
+        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles from 12:00 UTC on; for the hours before it, see ${DAY} above.\n`
       )
     );
   });
@@ -326,7 +359,7 @@ describe('storm-report section: rows that could not be read', () => {
       section(
         'imperial',
         `\n### ${DAY}\n${NEAR_LINE.imperial}${ONE_UNREAD}`,
-        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles among the rows that could be read.\n` +
+        `\n### ${NEXT_DAY}\nNo storm reports within 25 miles among the rows that could be read from 12:00 UTC on; for the hours before it, see ${DAY} above.\n` +
           `\n*2 rows of the SPC file for ${NEXT_DAY} could not be read, so a report near this point may be missing.*\n`
       )
     );
