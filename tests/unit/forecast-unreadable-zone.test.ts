@@ -166,7 +166,7 @@ describe('control: a readable zone and elevation', () => {
       **Sunrise:** 4:51 AM
       **Sunset:** 9:13 PM
       **Moon:** Full Moon (97% illuminated) · Rise 10:40 PM · Set 6:06 AM
-      **Twilight:** Civil 4:06 AM / 9:58 PM · Nautical 2:59 AM / 11:04 PM · Astronomical none (polar day)
+      **Twilight:** Civil 4:06 AM / 9:58 PM · Nautical 2:59 AM / 11:04 PM · Astronomical none (it does not get dark enough)
       **Daylight Duration:** 16h 22m
 
       ## Thursday, July 2
@@ -174,7 +174,7 @@ describe('control: a readable zone and elevation', () => {
       **Sunrise:** 4:51 AM
       **Sunset:** 9:13 PM
       **Moon:** Waning Gibbous (93% illuminated) · Rise 10:59 PM · Set 7:19 AM
-      **Twilight:** Civil 4:07 AM / 9:57 PM · Nautical 3:01 AM / 11:03 PM · Astronomical none (polar day)
+      **Twilight:** Civil 4:07 AM / 9:57 PM · Nautical 3:01 AM / 11:03 PM · Astronomical none (it does not get dark enough)
       **Daylight Duration:** 16h 21m
 
       **Next full moon:** Jul 29 · **Next new moon:** Jul 14
