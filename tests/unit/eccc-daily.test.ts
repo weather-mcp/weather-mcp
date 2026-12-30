@@ -249,16 +249,17 @@ describe('the notes on the hours', () => {
     expect(sectionAt({ STATION_TYPE: 'Climate-Staffed' }, '2026-11-01', '2026-11-05')).toContain(GENERAL);
   });
 
-  it('a record that has ended states no hours after its last date; one that still runs does, up to three days on', () => {
+  it('a record that has ended states no hours from its last date on; one that still runs does, up to three days on', () => {
     const closed = { HLY_LAST_DATE: '2026-11-01 00:00:00' };
-    expect(sectionAt(closed, '2026-10-28', '2026-11-01')).not.toContain(GENERAL);
-    for (const end of ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']) expect(sectionAt(closed, '2026-10-28', end)).toContain(GENERAL);
+    expect(sectionAt(closed, '2026-10-28', '2026-10-31')).not.toContain(GENERAL);
+    for (const end of ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']) expect(sectionAt(closed, '2026-10-28', end)).toContain(GENERAL);
     // The clock says 30 December. The range ends yesterday.
     const until = (last: string, end = '2026-12-29'): string => sectionAt({ HLY_LAST_DATE: `${last} 00:00:00` }, '2026-12-20', end);
     expect(until('2026-12-28')).not.toContain(GENERAL);
     expect(until('2026-12-27')).not.toContain(GENERAL);
     expect(until('2026-12-26')).toContain(GENERAL);
-    expect(until('2026-12-26', '2026-12-26')).not.toContain(GENERAL);
+    expect(until('2026-12-26', '2026-12-26')).toContain(GENERAL);
+    expect(until('2026-12-26', '2026-12-25')).not.toContain(GENERAL);
   });
 
   it('adds the older hours when a day is before July 1961', () => {

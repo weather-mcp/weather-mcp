@@ -406,13 +406,14 @@ const OLD_HOURS =
 
 /**
  * Whether ECCC states the hours of all these days: the station has an hourly record over them, in the present form of the day.
- * The lag of the list counts only for a record that still runs. One that has ended, ends on its last date.
+ * The lag of the list counts only for a record that still runs. One that has ended does not cover its last date, because that
+ * day ends at 06:00 UTC on the next one.
  */
 function hasStatedHours(hourly: EcccProduct['hourly'], dates: readonly string[], nowMs: number): boolean {
   const [first, last] = [dates[0], dates.at(-1)];
   if (hourly === undefined || first === undefined || last === undefined || first < PRESENT_DAY_FROM) return false;
   const isRunning = hourly.lastDay >= dayOfInstant(nowMs) - ECCC_DAILY_LIST_LAG_DAYS;
-  const lastDay = hourly.lastDay + (isRunning ? ECCC_DAILY_LIST_LAG_DAYS : 0);
+  const lastDay = hourly.lastDay + (isRunning ? ECCC_DAILY_LIST_LAG_DAYS : -1);
   return isoDayNumber(first)! >= hourly.firstDay && isoDayNumber(last)! <= lastDay;
 }
 

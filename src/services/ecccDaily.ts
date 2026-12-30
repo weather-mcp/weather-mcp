@@ -67,7 +67,9 @@ export class EcccDailyService {
       service: 'EcccDaily',
       contact: 'the Canadian station history service',
       baseUrl,
-      timeoutMs: Math.min(timeout, ECCC_DAILY_TIMEOUT_MS)
+      timeoutMs: Math.min(timeout, ECCC_DAILY_TIMEOUT_MS),
+      // A part of an answer (206) is no answer.
+      wholeOnly: true
     } as const;
     this.stations = createMeasuredReader<EcccDailyStationList>({
       ...common,
