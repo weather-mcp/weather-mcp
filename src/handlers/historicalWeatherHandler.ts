@@ -915,9 +915,10 @@ export async function handleGetHistoricalWeather(
         }
 
         // Sea-level pressure, as in the Open-Meteo rows; NOAA sends it in pascals. Never
-        // `barometricPressure`, which is another quantity.
+        // `barometricPressure`, which is the altimeter setting. The line names it, because the current
+        // conditions print that one.
         if (props.seaLevelPressure?.value != null && Number.isFinite(props.seaLevelPressure.value)) {
-          output += `- **Pressure:** ${formatPressureFromPa(props.seaLevelPressure.value, prefs)}\n`;
+          output += `- **Pressure:** ${formatPressureFromPa(props.seaLevelPressure.value, prefs)} (sea level)\n`;
         }
 
         // The report can hold other values, so the line names the five that this list prints

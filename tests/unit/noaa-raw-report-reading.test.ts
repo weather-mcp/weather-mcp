@@ -165,7 +165,7 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
       '**Dewpoint:** 58°F',
       '**Humidity:** 50%',
       '**Wind:** 14 mph from 30°, gusting to 30 mph',
-      '**Pressure:** 30.24 inHg',
+      '**Pressure:** 30.24 inHg (altimeter setting)',
       '**Visibility:** 10.0 miles (clear)',
     ]);
     expect(count(text, RAW_NOTE)).toBe(1);
@@ -175,7 +175,7 @@ describe('NOAA reading from the raw text of a report without decoded values', ()
   it('gives metric values, and the same reading in the summary', async () => {
     const metric = await render(buildNoaaFake([alpha(rawList('KAAA', MILD))]), { units: 'metric' });
     expect(metric.split('\n')).toEqual(expect.arrayContaining([
-      RAW_NOTE, '**Temperature:** 26°C', '**Dewpoint:** 14°C', '**Wind:** 22 km/h from 30°, gusting to 48 km/h', '**Pressure:** 1024 hPa',
+      RAW_NOTE, '**Temperature:** 26°C', '**Dewpoint:** 14°C', '**Wind:** 22 km/h from 30°, gusting to 48 km/h', '**Pressure:** 1024 hPa (altimeter setting)',
     ]));
 
     const summary = await render(buildNoaaFake([alpha(rawList('KAAA', MILD))]), { include: ['current'] }, handleGetWeatherSummary);

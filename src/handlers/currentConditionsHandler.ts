@@ -1442,8 +1442,9 @@ async function formatNOAACurrentConditions(
     output += `\n`;
   }
 
+  // NWS decodes the altimeter setting of the report (`A3012`) into this field, not its sea-level pressure.
   if (props.barometricPressure && props.barometricPressure.value !== null) {
-    output += `**Pressure:** ${formatPressureQV(props.barometricPressure, prefs)}\n`;
+    output += `**Pressure:** ${formatPressureQV(props.barometricPressure, prefs)} (altimeter setting)\n`;
   }
 
   // Enhanced visibility and cloud cover. Band the descriptor on the figure the

@@ -203,7 +203,7 @@ describe('a report behind the clock, or with no time, reads as before', () => {
     '**Dewpoint:** 48°F',
     '**Humidity:** 60%',
     '**Wind:** 6 mph from 270°',
-    '**Pressure:** 29.97 inHg',
+    '**Pressure:** 29.97 inHg (altimeter setting)',
     '**Visibility:** 10.0 miles (clear)',
   ];
   it.each<[string, string, string, string]>([

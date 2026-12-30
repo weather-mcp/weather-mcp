@@ -361,10 +361,10 @@ describe('D5: humidity and pressure', () => {
 
   it('both lines follow the wind, imperial and metric', async () => {
     expect((await row(FULL)).block).toEqual([
-      '- **Temperature:** 41°F', '- **Conditions:** Clear', '- **Wind:** 6 mph', '- **Humidity:** 24%', '- **Pressure:** 29.60 inHg',
+      '- **Temperature:** 41°F', '- **Conditions:** Clear', '- **Wind:** 6 mph', '- **Humidity:** 24%', '- **Pressure:** 29.60 inHg (sea level)',
     ]);
     expect((await row(FULL, { units: 'metric', time_format: '12h' })).block).toEqual([
-      '- **Temperature:** 5°C', '- **Conditions:** Clear', '- **Wind:** 10 km/h', '- **Humidity:** 24%', '- **Pressure:** 1002 hPa',
+      '- **Temperature:** 5°C', '- **Conditions:** Clear', '- **Wind:** 10 km/h', '- **Humidity:** 24%', '- **Pressure:** 1002 hPa (sea level)',
     ]);
   });
 
@@ -378,7 +378,7 @@ describe('D5: humidity and pressure', () => {
   it('only the sea-level pressure is read', async () => {
     const barometricPressure = { value: 101325, unitCode: 'wmoUnit:Pa' };
     expect((await row({ barometricPressure, seaLevelPressure: { value: null }, textDescription: 'Clear' })).block).toEqual(['- **Conditions:** Clear']);
-    expect((await row({ barometricPressure, seaLevelPressure: FULL.seaLevelPressure })).block).toEqual(['- **Pressure:** 29.60 inHg']);
+    expect((await row({ barometricPressure, seaLevelPressure: FULL.seaLevelPressure })).block).toEqual(['- **Pressure:** 29.60 inHg (sea level)']);
   });
 
   it('a number that overflows prints no line', async () => {

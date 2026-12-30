@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The US pressure says which one it is.** `get_current_conditions` prints the altimeter setting of the station's report and `get_historical_weather` the sea-level pressure, and both read only `Pressure`. They now read `29.79 inHg (altimeter setting)` and `29.77 inHg (sea level)`. The numbers are the same as before.
+
 ## [1.147.1] - 2026-12-30
 
 ### Fixed
