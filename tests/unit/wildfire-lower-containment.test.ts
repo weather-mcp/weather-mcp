@@ -107,4 +107,12 @@ describe('a mapped fire with a lower figure in the incident list', () => {
     expect(text).not.toMatch(/^1\. Ridge/m);
     expect(text).toContain('Another wildfire, 1. Ridge, 32.0 km away, is not reported as contained either. Its entry is not among those listed above. It has no recognized type in these results.\n');
   });
+
+  it.each([[0.3, 26.1, 'Far East'], [0.4, 34.7, 'Far North']])('measures the distance to the east too: %d degrees', async (degrees, km, name) => {
+    const done = [1, 2, 3, 4].map(i => outline({ name: `Done ${i}`, km: 5 + i, contained: 100 }));
+    const east = outline({ name: 'Far East', km: 0, contained: 10 }) as { geometry: { rings: number[][][] } };
+    east.geometry.rings = [[[BASE.longitude + degrees, BASE.latitude]]];
+    const text = await render([ridge(100), ...done, outline({ name: 'Far North', km: 30, contained: 10 }), east], []);
+    expect(text).toContain(`The fire that sets this level is ${name}, ${name === 'Far East' ? km.toFixed(1) : '30.0'} km away.`);
+  });
 });
