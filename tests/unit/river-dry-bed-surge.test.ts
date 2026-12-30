@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
-import { MINOR_DRAINAGE_LABEL, buildProbeGrid, pickChannelCell } from '../../src/utils/riverDischarge.js';
+import { MINOR_DRAINAGE_LABEL, buildProbeGrid, pickChannelCell, readRiverGrid } from '../../src/utils/riverDischarge.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -169,8 +169,8 @@ describe('the words around the choice', () => {
       cell.latitude = 24.525 + (Math.floor(i / 3) - 1) * 0.05;
       cell.longitude = 56.625 + ((i % 3) - 1) * 0.05;
     });
-    const fromPoint = pickChannelCell(grid, CENTER, NOW, { latitude: 24.525, longitude: 56.601 });
-    const fromCell = pickChannelCell(grid, CENTER, NOW);
+    const fromPoint = pickChannelCell(readRiverGrid(grid).cells, CENTER, NOW, { latitude: 24.525, longitude: 56.601 });
+    const fromCell = pickChannelCell(readRiverGrid(grid).cells, CENTER, NOW);
     expect(fromCell?.snapDistanceKm).toBeCloseTo(5.06, 1);
     expect(fromPoint?.snapDistanceKm).toBeCloseTo(7.49, 1);
     expect(fromPoint?.index).toBe(fromCell?.index);
@@ -219,6 +219,7 @@ describe('the peak comes from every series that is there', () => {
   it.each(SOLO)('%s alone', async (_name, bed) => {
     const text = await render(cells({ [CENTER]: bed }, NONE));
     expect(text).toContain('but its values from today on reach 450 m³/s on 2026-12-31.**');
+    expect(text.includes('p75 of the ensemble included')).toBe(!bed.without?.includes('river_discharge_p75'));
     expect(text).not.toContain(MINOR_DRAINAGE_LABEL);
   });
 
@@ -282,9 +283,9 @@ describe('the limits hold for values that arithmetic moves a little', () => {
     for (let days = 1; days <= 31; days++) {
       const grid = (mean: number): OpenMeteoFloodResponse[] =>
         cells({ [CENTER]: { past: past(mean, days), ahead: quiet(mean, mean) }, [EAST]: { past: 0, ahead: quiet(0, 450) } }, NONE);
-      expect(pickChannelCell(grid(0.1), CENTER, NOW)?.index).toBe(CENTER);
+      expect(pickChannelCell(readRiverGrid(grid(0.1)).cells, CENTER, NOW)?.index).toBe(CENTER);
       expect(await render(grid(0.1))).not.toContain(MINOR_DRAINAGE_LABEL);
-      expect(pickChannelCell(grid(0.09), CENTER, NOW)?.index).toBe(EAST);
+      expect(pickChannelCell(readRiverGrid(grid(0.09)).cells, CENTER, NOW)?.index).toBe(EAST);
     }
   });
 
@@ -341,7 +342,9 @@ describe('only a rise that this answer prints replaces the line on a neighbor', 
     expect(await render(median)).not.toContain(ANOTHER);
   });
 
-  it.each([[899, false], [900, true], [901, true]])('beside a printed 900 a neighbor of %s is named: %s', async (peak, isNamed) => {
+  it.each([
+    [891, false], [892, true], [899.99, true], [900, true], [901, true]
+  ])('beside a printed 900 a neighbor of %s is named: %s', async (peak, isNamed) => {
     const text = await render(cells({ [CENTER]: { past: 50, ahead: quiet(50, 900) }, [EAST]: { past: 0, ahead: quiet(0, peak) } }, NONE));
     expect(text.includes(ANOTHER)).toBe(isNamed);
   });
@@ -386,5 +389,88 @@ describe('days, dates and places', () => {
     const text = await render(grid);
     expect(text).toContain('in the model:** less than 1 km E of requested point, ');
     expect(text).not.toContain('at the requested point itself');
+  });
+});
+
+describe('the second review', () => {
+  const PARTLY = 'A part of the model data for this place could not be read';
+  const dry: Bed = { past: 0, ahead: quiet(0, 450) };
+  const damage = (grid: OpenMeteoFloodResponse[], index: number, cell: unknown): OpenMeteoFloodResponse[] =>
+    grid.map((good, i) => (i === index ? cell as OpenMeteoFloodResponse : good));
+
+  it('a day that ends while a gauge request runs is not "from today on"', async () => {
+    vi.setSystemTime(new Date('2026-12-30T23:59:59Z'));
+    const grid = cells({ [CENTER]: { past: 0, ahead: [450, 0, 0, 0, 0, 0, 0] } }, NONE).map(cell => ({ ...cell, timezone: 'UTC' }));
+    const getStationsNear = vi.fn(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20)); // the model has long answered
+      vi.setSystemTime(new Date('2026-12-31T00:00:01Z'));
+      return [];
+    });
+    const none = {} as never;
+    const text = textOf(await handleGetRiverConditions(
+      { latitude: 50.94, longitude: 6.96, units: 'metric' }, none, none, none,
+      { getRiverDischarge: vi.fn().mockResolvedValue(grid) } as never,
+      { reverseCountry: vi.fn().mockResolvedValue('de') } as never, undefined, undefined, { getStationsNear } as never
+    ));
+    expect(getStationsNear).toHaveBeenCalledTimes(1);
+    expect(text).toContain('**Discharge:** 0.00 m³/s');
+    expect(text).not.toContain('from today on');
+  });
+
+  it.each([null, 'busy', 7, {}])('one cell that is %j costs neither the answer nor the disclosure', async cell => {
+    const text = await render(damage(cells({ [CENTER]: dry }, flat(0)), 0, cell));
+    expect(text).toContain('450 m³/s on 2026-12-31');
+    expect(text.split(PARTLY)).toHaveLength(2);
+  });
+
+  it('a damaged grid never says that there is no river', async () => {
+    const small = cells({}, flat(0));
+    expect(await render(small)).toContain(MINOR_DRAINAGE_LABEL);
+    const text = await render(damage(small, EAST, { ...small[EAST], daily: { ...small[EAST].daily, river_discharge: 'bad' } }));
+    expect(text).toContain(PARTLY);
+    expect(text).not.toContain(MINOR_DRAINAGE_LABEL);
+
+    const sea = cells({}, NONE);
+    expect(await render(sea)).not.toContain(PARTLY);
+    for (const grid of [damage(sea, CENTER, null), sea.slice(0, 8), []]) {
+      const unread = await render(grid);
+      expect(unread).toContain(PARTLY);
+      expect(unread).not.toContain('No river data');
+      expect(unread).not.toContain('no river channel');
+    }
+  });
+
+  it('a peak with no history does not take the place of a neighbor\'s rise', async () => {
+    const text = await render(cells({ [CENTER]: { past: NO_PAST, ahead: quiet(0, 900) }, [EAST]: dry }, NONE));
+    expect(text).toContain('no values here for the past 31 days, but its values from today on reach 900');
+    expect(text).toContain(ANOTHER);
+  });
+
+  it.each([[1.04, true], [1.06, false]])('beside a neighbor of 1.00 a printed rise to %s names it: %s', async (peak, isNamed) => {
+    const grid = cells({ [CENTER]: { past: 0.1, ahead: quiet(0.1, peak) }, [EAST]: { past: 0, ahead: quiet(0, 1) } }, NONE);
+    expect((await render(grid)).includes(ANOTHER)).toBe(isNamed);
+  });
+
+  it('one cell of the model at two probe points is one channel', async () => {
+    const grid = cells({ [CENTER]: dry, [EAST]: dry }, NONE);
+    grid[EAST] = { ...grid[EAST], latitude: grid[CENTER].latitude, longitude: grid[CENTER].longitude };
+    expect(await render(grid)).not.toContain(ANOTHER);
+    grid[EAST].longitude += 0.001;
+    expect(await render(grid)).toContain('less than 1 km E of requested point');
+  });
+
+  it('a cell with no place is not named, and the answer says that a part is missing', async () => {
+    const text = await render(damage(cells({ [CENTER]: flat(50) }, NONE), EAST, { ...cells({ [EAST]: dry }, NONE)[EAST], latitude: undefined }));
+    expect(text).not.toMatch(/NaN|undefined/);
+    expect(text).toContain(PARTLY);
+  });
+
+  it('no trend stands beside the line on a peak, falling and rising included', async () => {
+    const past = (last: number): Values => [...(Array(30).fill(0.05) as Values), last];
+    for (const last of [0.09, 0.01]) {
+      const text = await render(cells({ [CENTER]: { past: past(last), ahead: quiet(last, 450) } }, NONE));
+      expect(text).toContain(`**Discharge:** ${last.toFixed(2)} m³/s\n`);
+      expect(text).not.toMatch(/falling|rising|steady/);
+    }
   });
 });

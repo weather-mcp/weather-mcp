@@ -40,7 +40,9 @@ function call(point: typeof TORONTO, { lookup, gauges = true, saved, args = {} }
     status: { observed: { primary: 3.1, secondary: 0, floodCategory: null, validTime: '2026-12-25T15:00:00Z' } }
   };
   const getStations = vi.fn().mockResolvedValue({ stations: [], truncated: false });
-  const getRiverDischarge = vi.fn().mockResolvedValue([]);
+  const getRiverDischarge = vi.fn().mockResolvedValue(Array.from({ length: 9 }, () => ({
+    ...point, utc_offset_seconds: 0, daily: { time: ['2026-12-25'], river_discharge: [null] }
+  })));
   const place = { name: 'Saved', ...point, country_code: saved };
   const result = handleGetRiverConditions(
     saved ? { location_name: 'saved', ...args } : { ...point, ...args },

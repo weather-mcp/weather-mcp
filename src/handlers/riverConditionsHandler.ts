@@ -52,7 +52,10 @@ import {
   describeMinorDrainage,
   formatMeanLabel,
   printedForecastRows,
+  readRiverGrid,
   type CellDays,
+  type ProbePoint,
+  type RiverGrid,
   PROBE_GRID_CENTER_INDEX,
   formatPeakAheadNote,
   formatSnapNote,
@@ -521,11 +524,11 @@ export async function handleGetRiverConditions(
         );
       }
     }
-    output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
-    const modelAnswer = output;
+    const modelAnswer = await fetchOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail, gaugesNotRead, canadaArmUnanswered);
+    let sections = '';
     const section = await germanGauges;
     if (section) {
-      output += `\n${section}\n`;
+      sections += `\n${section}\n`;
     }
     const frenchParts = await frenchGauges;
     if (frenchParts && sectionPrefs) {
@@ -534,7 +537,7 @@ export async function handleGetRiverConditions(
         frenchParts, latitude, longitude, sectionPrefs, detail, Date.now()
       );
       if (frenchSection) {
-        output += `\n${frenchSection}\n`;
+        sections += `\n${frenchSection}\n`;
       }
     }
     const swedishStations = await swedishFlow;
@@ -544,7 +547,7 @@ export async function handleGetRiverConditions(
         swedishStations, latitude, longitude, sectionPrefs, detail, Date.now()
       );
       if (swedishSection) {
-        output += `\n${swedishSection}\n`;
+        sections += `\n${swedishSection}\n`;
       }
     }
     const czechParts = await czechGauges;
@@ -554,20 +557,22 @@ export async function handleGetRiverConditions(
         czechParts, latitude, longitude, sectionPrefs, detail, Date.now()
       );
       if (czechSection) {
-        output += `\n${czechSection}\n`;
+        sections += `\n${czechSection}\n`;
       }
     }
     // Each section needs its own country, so one that is there already rules this one out.
-    const nationalParts = output === modelAnswer ? await nationalGauges : null;
+    const nationalParts = sections === '' ? await nationalGauges : null;
     if (nationalParts && sectionPrefs) {
       // After the last wait, as above (G385).
       const nationalSection = nationalGaugeSectionText(
         nationalParts, latitude, longitude, sectionPrefs, detail, Date.now()
       );
       if (nationalSection) {
-        output += `\n${nationalSection}\n`;
+        sections += `\n${nationalSection}\n`;
       }
     }
+    // The model's days are split after the last wait too, so that no day that ended meanwhile is "today".
+    output = modelAnswer(new Date()) + sections;
   }
 
   return prependLocationLine({
@@ -1899,9 +1904,10 @@ const OPENMETEO_MODEL_CAVEAT =
 
 /**
  * The global path: GloFAS modeled discharge, snapped to the river channel and
- * presented against its own recent history (design D3/D4/D6).
+ * presented against its own recent history (design D3/D4/D6). The request is made here; the text is made by the
+ * returned function, for the clock that it is given.
  */
-async function formatOpenMeteoRiverConditions(
+async function fetchOpenMeteoRiverConditions(
   openMeteoService: OpenMeteoService | undefined,
   latitude: number,
   longitude: number,
@@ -1909,7 +1915,7 @@ async function formatOpenMeteoRiverConditions(
   detail: DetailLevel,
   gaugesNotRead = false,
   canadianGaugesNotAsked = false
-): Promise<string> {
+): Promise<(now: Date) => string> {
   if (!openMeteoService) {
     throw new Error('Open-Meteo service is required for river conditions outside the US');
   }
@@ -1929,7 +1935,25 @@ async function formatOpenMeteoRiverConditions(
     grid.map(p => p.longitude),
     forecastDays
   );
+  const checked = readRiverGrid(cells, grid.length);
+  return now => formatOpenMeteoRiverConditions(
+    checked, now, { latitude, longitude }, detail === 'full', prefs, gaugesNotRead, canadianGaugesNotAsked
+  );
+}
 
+/** Said beside whatever else the answer has, and in place of every "no river": a cell not read may hold one. */
+const MODEL_PARTLY_UNREAD_NOTE =
+  '⚠️ **A part of the model data for this place could not be read.** A river or a rise nearby can be missing here.';
+
+function formatOpenMeteoRiverConditions(
+  { cells, isWhole }: RiverGrid,
+  now: Date,
+  { latitude, longitude }: ProbePoint,
+  isFull: boolean,
+  prefs: UnitPreferences,
+  gaugesNotRead: boolean,
+  canadianGaugesNotAsked: boolean
+): string {
   let output = `# River Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `${OPENMETEO_SOURCE_LINE}\n\n`;
@@ -1941,9 +1965,15 @@ async function formatOpenMeteoRiverConditions(
     output += `${ECCC_NOT_ASKED_MODEL_NOTE}\n\n`;
   }
 
-  const isFull = detail === 'full';
-  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX, new Date(), { latitude, longitude }, isFull);
+  if (!isWhole) {
+    output += `${MODEL_PARTLY_UNREAD_NOTE}\n\n`;
+  }
 
+  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX, now, { latitude, longitude }, isFull);
+
+  if (!pick && !isWhole) {
+    return output + formatOpenMeteoFooter();
+  }
   if (!pick) {
     // Ocean, desert, or anywhere else GloFAS models no channel. The API returns
     // HTTP 200 with null-filled arrays here, so this is a result, not an error.
@@ -1967,7 +1997,7 @@ async function formatOpenMeteoRiverConditions(
   const minorDrainage = describeMinorDrainage(pick.meanDischarge);
   if (pick.peakAhead) {
     output += `${formatPeakAheadNote(pick.peakAhead, days.history, prefs)}\n\n`;
-  } else if (minorDrainage) {
+  } else if (minorDrainage && isWhole) {
     output += `⚠️ **${minorDrainage}**\n\n`;
   }
   if (pick.surgingNeighbor) {
@@ -1979,10 +2009,9 @@ async function formatOpenMeteoRiverConditions(
   if (!days.current) {
     output += `*No current discharge value available for this cell.*\n\n`;
   } else {
-    const trend = classifyDischargeTrend(days.recent);
-    // The trend looks back only, so "steady" beside a surge ahead would describe the wrong days.
-    const isMisleading = pick.peakAhead !== undefined && trend?.direction === 'steady';
-    const trendClause = trend && !isMisleading ? `  ${formatDischargeTrend(trend)}` : '';
+    // The trend looks back only, so beside a peak ahead it would describe the wrong days.
+    const trend = pick.peakAhead ? undefined : classifyDischargeTrend(days.recent);
+    const trendClause = trend ? `  ${formatDischargeTrend(trend)}` : '';
     output += `**Discharge:** ${formatDischarge(days.current.value, prefs)}${trendClause}\n`;
 
     // A null value for today falls back to the latest real day — say which.
@@ -2046,9 +2075,6 @@ function formatDayLabel(iso: string): string {
  * would be unreadable. The headline Current Discharge line keeps both.
  */
 function formatEnsembleForecast(days: CellDays, isFull: boolean, prefs: UnitPreferences): string {
-  if (!days.forecast) {
-    return '';
-  }
   // `forecast_days=N` returns N days starting with the location's local today
   // (live-verified: forecast_days=1 returns today and nothing else), so day 1
   // of the ensemble is today. Today therefore appears both here and under

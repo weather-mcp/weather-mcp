@@ -38,6 +38,9 @@ export const MINOR_DRAINAGE_THRESHOLD_CMS = 0.1;
 const SURGE_MIN_CMS = 1;
 const SURGE_RATIO = 10;
 
+/** A printed rise replaces the line on a neighbor only when it is greater by more than this factor. */
+const GREATER_RISE_FACTOR = 1.01;
+
 /**
  * What a mean of up to 31 values can lose to binary arithmetic, with much room. The step of the data is 0.01 m³/s,
  * and that of a mean of 31 values 0.0003, so no real difference is this small.
@@ -79,6 +82,8 @@ export interface PeakAhead {
   value: number;
   /** Its day, always a real calendar date (`YYYY-MM-DD`); absent when the day's own label is none. */
   date?: string;
+  /** True when the cell has a p75 from today on, so that the text may name it. */
+  hasP75: boolean;
 }
 
 /** Another cell whose values from today on rise far above its own past. */
@@ -115,8 +120,8 @@ export interface CellDays {
   recent: Array<number | null>;
   /** The highest value from today on among the daily run, the ensemble median and the p75. */
   peak?: PeakAhead;
-  /** The forecast days from today on; undefined when the answer has no series for them. */
-  forecast?: { rows: ForecastRow[]; trimmedDays: number };
+  /** The forecast days from today on that have a value, and how many at the end have none. */
+  forecast: { rows: ForecastRow[]; trimmedDays: number };
 }
 
 /** The cell selected as the river channel, plus how far we had to move. */
@@ -213,20 +218,107 @@ function isCalendarDate(value: unknown): value is string {
   return typeof value === 'string' && value.length === 10 && addCalendarDays(value, 0) === value;
 }
 
-/** The local date at a cell: by its zone, or by the offset of the answer where Node cannot read the zone. */
-export function localDateAtCell(cell: OpenMeteoFloodResponse, now: Date): string {
-  const byZone = typeof cell.timezone === 'string' && IANAZone.isValidZone(cell.timezone)
-    ? localDateOf(now.getTime(), cell.timezone)
-    : undefined;
-  return byZone ?? new Date(now.getTime() + (realNumber(cell.utc_offset_seconds) ?? 0) * 1000).toISOString().slice(0, 10);
+const isWithin = (value: unknown, limit: number): value is number =>
+  realNumber(value) !== undefined && Math.abs(value as number) <= limit;
+
+const VALUE_NAMES = ['run', 'central', 'p25', 'p75', 'min', 'max'] as const;
+
+/** One day of a cell: the daily run, the median (the run where the answer has no median) and the spread. */
+type RiverDay = { date: string } & { [name in typeof VALUE_NAMES[number]]?: number };
+
+/** A cell that passed the check at the entry: a real place, a clock, and at least one day. */
+export interface RiverCell extends ProbePoint {
+  /** Only a zone that Node can read. */
+  timezone?: string;
+  offsetSeconds: number;
+  /** In order, one entry for a date. */
+  days: RiverDay[];
+  /** Days whose own label is no date, each with the date of the day before it. */
+  undated: RiverDay[];
 }
 
-/** True when every cell that has dates still has today or a later day, and one cell has. */
-export function hasDaysAhead(cells: OpenMeteoFloodResponse[], now: Date): boolean {
-  const dated = cells.filter(cell => Array.isArray(cell?.daily?.time) && cell.daily.time.length > 0);
-  return dated.length > 0 && dated.every(cell => {
+/** The answer after the one check. An empty slot is a cell that could not be read; `isWhole` is false for any damage. */
+export interface RiverGrid {
+  cells: Array<RiverCell | undefined>;
+  isWhole: boolean;
+}
+
+/** Check a raw answer once, for `count` requested points. Nothing after this reads the raw answer. */
+export function readRiverGrid(raw: readonly unknown[], count: number = raw.length): RiverGrid {
+  let isWhole = true;
+  const cells = Array.from({ length: count }, (_, i) => {
+    const read = readRiverCell(raw[i]);
+    isWhole &&= read.isWhole;
+    return read.cell;
+  });
+  return { cells, isWhole };
+}
+
+function readRiverCell(raw: unknown): { cell?: RiverCell; isWhole: boolean } {
+  const { latitude, longitude, timezone, utc_offset_seconds: offset, daily } = (raw ?? {}) as Partial<OpenMeteoFloodResponse>;
+  const zone = typeof timezone === 'string' && IANAZone.isValidZone(timezone) ? timezone : undefined;
+  const lists = [
+    daily?.river_discharge, daily?.river_discharge_median ?? daily?.river_discharge, daily?.river_discharge_p25,
+    daily?.river_discharge_p75, daily?.river_discharge_min, daily?.river_discharge_max
+  ];
+  const labels: unknown = daily?.time;
+  if (
+    !isWithin(latitude, 90) || !isWithin(longitude, 180) || (zone === undefined && !isWithin(offset, 86400)) ||
+    !Array.isArray(labels) || !lists.some(Array.isArray)
+  ) {
+    return { isWhole: false };
+  }
+
+  let isWhole = lists.every(list => list === undefined || list === null || Array.isArray(list));
+  const byDate = new Map<string, RiverDay>();
+  const undated: RiverDay[] = [];
+  const clashes: Array<() => void> = [];
+  let previous: string | undefined;
+  labels.forEach((label: unknown, i) => {
+    const isDated = isCalendarDate(label);
+    if (isDated) previous = label;
+    else isWhole = false;
+    if (previous === undefined) return;
+    const day: RiverDay = { date: previous };
+    VALUE_NAMES.forEach((name, n) => { day[name] = Array.isArray(lists[n]) ? realNumber(lists[n][i]) : undefined; });
+    const twin = byDate.get(previous);
+    if (!isDated) {
+      undated.push(day);
+    } else if (!twin) {
+      byDate.set(previous, day);
+    } else {
+      for (const name of VALUE_NAMES) {
+        twin[name] ??= day[name];
+        // Two different values for one date: nobody can say which is right.
+        if (day[name] !== undefined && day[name] !== twin[name]) clashes.push(() => { twin[name] = undefined; });
+      }
+    }
+  });
+  clashes.forEach(clear => clear());
+  if (byDate.size === 0) {
+    return { isWhole: false };
+  }
+  const days = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const cell = { latitude, longitude, timezone: zone, offsetSeconds: realNumber(offset) ?? 0, days, undated };
+  return { cell, isWhole: isWhole && clashes.length === 0 };
+}
+
+/** The local date at a cell: by its zone, or by the offset of the answer where Node cannot read the zone. */
+function localDateAtCell(cell: RiverCell, now: Date): string {
+  return localDateOf(now.getTime(), cell.timezone) ??
+    new Date(now.getTime() + cell.offsetSeconds * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * True when an answer may be stored, or a stored one be used: it is whole, no local midnight passed since `since`, and
+ * every cell still has today or a later day.
+ */
+export function isReusableGrid(raw: readonly unknown[], count: number, since: Date, now: Date): boolean {
+  const { cells, isWhole } = readRiverGrid(raw, count);
+  return isWhole && cells.every(cell => {
+    if (!cell) return false;
     const today = localDateAtCell(cell, now);
-    return cell.daily?.time.some(date => isCalendarDate(date) && date >= today);
+    return localDateAtCell(cell, since) === today && cell.days[cell.days.length - 1].date >= today;
   });
 }
 
@@ -234,69 +326,34 @@ export function hasDaysAhead(cells: OpenMeteoFloodResponse[], now: Date): boolea
  * Split one cell's series by the local date of the place. A day whose label is no calendar date is never history and
  * never printed as a day. After a day from today on it is ahead too, so its value can still be the peak, without a date.
  */
-export function splitCellDays(cell: OpenMeteoFloodResponse | undefined, now: Date): CellDays | undefined {
-  const daily = cell?.daily;
-  if (!cell || !daily || !Array.isArray(daily.time)) {
-    return undefined;
-  }
+export function splitCellDays(cell: RiverCell, now: Date): CellDays {
   const today = localDateAtCell(cell, now);
-  const firstPast = addCalendarDays(today, -PAST_DAYS) ?? today;
-  const listOf = (series: unknown): unknown[] | undefined => (Array.isArray(series) ? series : undefined);
-  const run = listOf(daily.river_discharge);
-  const median = listOf(daily.river_discharge_median);
-  const p75 = listOf(daily.river_discharge_p75);
+  const dayBefore = (count: number): string => addCalendarDays(today, -count) ?? today;
+  const past = cell.days.filter(({ date }) => date < today && date >= dayBefore(PAST_DAYS));
+  const ahead = cell.days.filter(({ date }) => date >= today);
+  const undated = cell.undated.filter(({ date }) => date >= today);
+  const runs = new Map(cell.days.map(({ date, run }) => [date, run]));
 
-  const past: Array<number | null> = [];
-  const untilToday: Array<number | null> = [];
-  const ahead: number[] = [];
-  let current: CellDays['current'];
-  let peak: PeakAhead | undefined;
-  let isAhead = false;
-  daily.time.forEach((label, i) => {
-    const date = isCalendarDate(label) ? label : undefined;
-    const value = realNumber(run?.[i]);
-    if (date !== undefined) {
-      isAhead = date >= today;
-      if (isAhead) ahead.push(i);
-      if (date < today && date >= firstPast) past.push(value ?? null);
-      if (date <= today && date >= firstPast) {
-        untilToday.push(value ?? null);
-        if (value !== undefined) current = { value, date };
-      }
-    }
-    if (isAhead) {
-      for (const candidate of [value, realNumber(median?.[i]), realNumber(p75?.[i])]) {
-        if (candidate !== undefined && candidate > (peak?.value ?? -Infinity)) peak = { value: candidate, date };
-      }
-    }
-  });
-
+  const pastRuns = past.map(({ run }) => run ?? null);
   const days: CellDays = {
     today,
-    history: { mean: meanOfReal(past), days: past.filter(value => value !== null).length },
-    recent: untilToday.slice(-7)
+    history: { mean: meanOfReal(pastRuns), days: pastRuns.filter(run => run !== null).length },
+    recent: [6, 5, 4, 3, 2, 1, 0].map(count => runs.get(dayBefore(count)) ?? null),
+    forecast: { rows: [], trimmedDays: 0 }
   };
-  if (current) days.current = current;
-  if (peak) days.peak = peak;
-  const central = median ?? run;
-  if (central) {
-    const covered = ahead.filter(i => i < central.length);
-    let trimmedDays = 0;
-    while (trimmedDays < covered.length && realNumber(central[covered[covered.length - 1 - trimmedDays]]) === undefined) {
-      trimmedDays++;
+  for (const { date, run } of [...past, ...ahead.filter(day => day.date === today)]) {
+    if (run !== undefined) days.current = { value: run, date };
+  }
+  const hasP75 = [...ahead, ...undated].some(({ p75 }) => p75 !== undefined);
+  for (const day of [...ahead, ...undated]) {
+    const value = Math.max(day.run ?? -Infinity, day.central ?? -Infinity, day.p75 ?? -Infinity);
+    if (value > (days.peak?.value ?? -Infinity)) {
+      days.peak = { value, date: undated.includes(day) ? undefined : day.date, hasP75 };
     }
-    const rows = covered.flatMap((i): ForecastRow[] => {
-      const value = realNumber(central[i]);
-      return value === undefined ? [] : [{
-        date: daily.time[i],
-        median: value,
-        p25: realNumber(daily.river_discharge_p25?.[i]),
-        p75: realNumber(p75?.[i]),
-        min: realNumber(daily.river_discharge_min?.[i]),
-        max: realNumber(daily.river_discharge_max?.[i])
-      }];
-    });
-    days.forecast = { rows, trimmedDays };
+  }
+  for (const { date, central: median, p25, p75, min, max } of ahead) {
+    days.forecast.trimmedDays = median === undefined ? days.forecast.trimmedDays + 1 : 0;
+    if (median !== undefined) days.forecast.rows.push({ date, median, p25, p75, min, max });
   }
   return days;
 }
@@ -309,7 +366,7 @@ export function printedForecastRows(rows: ForecastRow[], isFull: boolean): Forec
 /** The highest value from today on that the answer prints for a cell, the min/max range left out: it is no estimate. */
 function printedPeak(days: CellDays, isFull: boolean): number {
   const values = days.current?.date === days.today ? [days.current.value] : [];
-  for (const row of printedForecastRows(days.forecast?.rows ?? [], isFull)) {
+  for (const row of printedForecastRows(days.forecast.rows, isFull)) {
     values.push(row.median);
     if (row.p25 !== undefined && row.p75 !== undefined) values.push(row.p25, row.p75);
   }
@@ -369,7 +426,7 @@ function isSurge(peak: number, mean: number | undefined): boolean {
  *
  * Ties resolve to the center cell when it is among the tied, otherwise to the lowest index.
  *
- * @param cells - One Flood API response per probe point, in probe-grid order
+ * @param cells - The checked cells (`readRiverGrid`), in probe-grid order
  * @param centerIndex - Index of the requested point (`PROBE_GRID_CENTER_INDEX`)
  * @param now - The one clock of the answer
  * @param requested - The point that distances are measured from; the center cell's own coordinates without it,
@@ -378,13 +435,13 @@ function isSurge(peak: number, mean: number | undefined): boolean {
  * @returns The winning cell, or null when no cell has a past value and none has water from today on
  */
 export function pickChannelCell(
-  cells: OpenMeteoFloodResponse[],
+  cells: RiverGrid['cells'],
   centerIndex: number = PROBE_GRID_CENTER_INDEX,
   now: Date = new Date(),
   requested?: ProbePoint,
   isFull: boolean = false
 ): ChannelCellPick | null {
-  const split = cells.map(cell => splitCellDays(cell, now));
+  const split = cells.map(cell => cell && splitCellDays(cell, now));
 
   let index = indexOfHighest(split.map(days => days?.history.mean), centerIndex);
   let peakAhead: PeakAhead | undefined;
@@ -405,7 +462,7 @@ export function pickChannelCell(
   }
 
   const origin = requested ?? cells[centerIndex];
-  const offsetTo = (cell: OpenMeteoFloodResponse): { distanceKm: number; bearing: string } | undefined =>
+  const offsetTo = (cell: ProbePoint): { distanceKm: number; bearing: string } | undefined =>
     origin && {
       distanceKm: calculateDistance(origin.latitude, origin.longitude, cell.latitude, cell.longitude),
       bearing: compassPoint(bearingDegrees(origin.latitude, origin.longitude, cell.latitude, cell.longitude))
@@ -422,18 +479,23 @@ export function pickChannelCell(
     pick.snapBearing = snap.bearing;
   }
 
-  // The note on a peak prints it; else only a rise among the printed values counts as shown.
-  const printed = printedPeak(days, isFull);
-  const shownRise = peakAhead?.value ?? (isSurge(printed, days.history.mean) ? printed : 0);
+  // The note on a peak prints it; else only a printed value counts as shown, and only when it is a rise too.
+  const printed = peakAhead?.value ?? printedPeak(days, isFull);
+  const shownRise = isSurge(printed, days.history.mean) ? printed : 0;
+  const isGreater = (peak: number): boolean =>
+    shownRise > peak * GREATER_RISE_FACTOR && formatDischargeValue(shownRise) !== formatDischargeValue(peak);
   const surging = indexOfHighest(
     split.map((other, i) => {
-      const peak = i === index ? undefined : other?.peak?.value;
-      return peak !== undefined && peak >= shownRise && isSurge(peak, other?.history.mean) ? peak : undefined;
+      // Two probe points can fall in one cell of the model: that is no second channel.
+      const isSamePlace = cells[i]?.latitude === winner.latitude && cells[i]?.longitude === winner.longitude;
+      const peak = isSamePlace ? undefined : other?.peak?.value;
+      return peak !== undefined && !isGreater(peak) && isSurge(peak, other?.history.mean) ? peak : undefined;
     }),
     centerIndex
   );
+  const neighbor = cells[surging];
   const neighborPeak = split[surging]?.peak;
-  const place = neighborPeak && offsetTo(cells[surging]);
+  const place = neighbor && offsetTo(neighbor);
   if (neighborPeak && place) {
     pick.surgingNeighbor = { isCenter: surging === centerIndex, ...place, peak: neighborPeak };
   }
@@ -458,7 +520,8 @@ function formatPeak(peak: PeakAhead, prefs: UnitPreferences): string {
 }
 
 /** Said with every surge: the number is a model's, and GloFAS publishes no flood level to set it against. */
-const SURGE_CAVEAT = 'Modeled values, the p75 of the ensemble included; not a flood level and not a warning.';
+const surgeCaveat = ({ hasP75 }: PeakAhead): string =>
+  `Modeled values${hasP75 ? ', the p75 of the ensemble included' : ''}; not a flood level and not a warning.`;
 
 /**
  * The line above a cell that the values from today on chose, because no cell near by had a river in the past window.
@@ -468,7 +531,7 @@ export function formatPeakAheadNote(peak: PeakAhead, history: CellDays['history'
   const past = history.mean === undefined
     ? `The model has no values here for the past ${PAST_DAYS} days`
     : `The model's ${formatMeanLabel(history.days)} here is ${formatDischarge(history.mean, prefs)}`;
-  return `⚠️ **${past}, but its values from today on reach ${formatPeak(peak, prefs)}.** ${SURGE_CAVEAT}`;
+  return `⚠️ **${past}, but its values from today on reach ${formatPeak(peak, prefs)}.** ${surgeCaveat(peak)}`;
 }
 
 /** The one line that names a surge in another cell than the one shown. */
@@ -483,7 +546,7 @@ export function formatSurgingNeighborNote(
     : `${km < 1 ? 'less than 1' : `~${km}`} km ${neighbor.bearing} of requested point`;
   const shown = isChosenByMean ? 'the channel with the highest mean of the past 31 days' : 'another channel';
   return `⚠️ **Another channel nearby rises sharply in the model:** ${where}, the model's values from today on reach ` +
-    `${formatPeak(neighbor.peak, prefs)}. The figures below are for ${shown}. ${SURGE_CAVEAT}`;
+    `${formatPeak(neighbor.peak, prefs)}. The figures below are for ${shown}. ${surgeCaveat(neighbor.peak)}`;
 }
 
 /** "31-day mean", or how many days it really has. */

@@ -29,7 +29,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
-import { hasDaysAhead, localDateAtCell } from '../utils/riverDischarge.js';
+import { isReusableGrid } from '../utils/riverDischarge.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
 import { clockZoneOfAnswer, isValidTimezone, zoneNameFromCoords } from '../utils/timezone.js';
 import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, standardOffsetLabel, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
@@ -2549,21 +2549,19 @@ export class OpenMeteoService {
     // Check cache first
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-flood', roundedCoords, forecastDays);
-      // A stored answer keeps its own dates and the reader splits them by the clock, so one that lost days is still
-      // right. One with no day left has no forecast: that is a miss.
+      // The reader splits a stored answer by its own clock, so one that lost days is still right. One with no day left
+      // is a miss.
       const cached = this.cache.get(cacheKey) as OpenMeteoFloodResponse[] | undefined;
-      if (cached && hasDaysAhead(cached, new Date())) {
+      const sentAt = new Date();
+      if (cached && isReusableGrid(cached, latitudes.length, sentAt, sentAt)) {
         return cached;
       }
 
-      const sentAt = new Date();
       const response = await this.makeRequestToFlood<OpenMeteoFloodResponse | OpenMeteoFloodResponse[]>('/flood', params);
       const normalized = Array.isArray(response) ? response : [response];
 
-      // One that crossed a local midnight on its way starts with a day that is over: served once, never stored.
-      const arrivedAt = new Date();
-      const isSameDay = normalized.every(cell => localDateAtCell(cell, sentAt) === localDateAtCell(cell, arrivedAt));
-      if (isSameDay && hasDaysAhead(normalized, arrivedAt)) {
+      // A damaged answer, or one that crossed a local midnight on its way, is served once and never stored.
+      if (isReusableGrid(normalized, latitudes.length, sentAt, new Date())) {
         this.cache.set(cacheKey, normalized, CacheConfig.ttl.floodDischarge);
       }
 

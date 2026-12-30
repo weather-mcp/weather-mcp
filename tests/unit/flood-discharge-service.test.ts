@@ -284,6 +284,24 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
       expect(spy).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['is null', null],
+      ['is text', 'busy'],
+      ['has no readable clock', { ...buildFloodResponse(), timezone: null, utc_offset_seconds: 1e16 }],
+      ['has no place', { ...buildFloodResponse(), latitude: undefined }],
+      ['has a longitude out of range', { ...buildFloodResponse(), longitude: 200 }],
+      ['has a series that is no list', { ...buildFloodResponse(), daily: { ...buildFloodResponse().daily, river_discharge: 'bad' } }],
+      ['has a day with two values', { ...buildFloodResponse(), daily: { time: ['2026-07-14', '2026-07-14'], river_discharge: [1, 2] } }],
+      ['is not there', undefined],
+    ])('gives an answer in which a cell %s, and does not store it', async (_name, damaged) => {
+      const answer = [buildFloodResponse(), ...(damaged === undefined ? [] : [damaged])];
+      const spy = spyOnRequest().mockResolvedValue(answer);
+      const twice = (): Promise<OpenMeteoFloodResponse[]> => service.getRiverDischarge([35.125, 35.175], [-90.125, -90.125]);
+      expect(await twice()).toEqual(answer);
+      await twice();
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
     it('asks again when one of several cells has no day left', async () => {
       const ended = buildFloodResponse();
       ended.daily!.time = ['2026-07-10', '2026-07-11', '2026-07-12'];

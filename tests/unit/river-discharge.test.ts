@@ -5,8 +5,9 @@ import {
   MINOR_DRAINAGE_THRESHOLD_CMS,
   MINOR_DRAINAGE_LABEL,
   buildProbeGrid,
-  splitCellDays,
-  pickChannelCell,
+  readRiverGrid,
+  splitCellDays as splitCheckedCell,
+  pickChannelCell as pickFromGrid,
   describeMinorDrainage,
   classifyDischargeTrend,
   formatDischargeTrend,
@@ -23,6 +24,14 @@ import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
  * docs/plans/global-rivers-plan.md: 35.125,-90.075 sits off the Mississippi channel
  * and reads 0.63 m³/s, while the cell one step west reads ~11,600 m³/s.
  */
+
+/** Both steps read checked cells only. */
+function splitCellDays(cell: unknown, now: Date): ReturnType<typeof splitCheckedCell> | undefined {
+  const [checked] = readRiverGrid([cell]).cells;
+  return checked && splitCheckedCell(checked, now);
+}
+const pickChannelCell = (cells: OpenMeteoFloodResponse[], center: number, now: Date): ReturnType<typeof pickFromGrid> =>
+  pickFromGrid(readRiverGrid(cells).cells, center, now);
 
 /** Fixed clock so today's index is deterministic. */
 const NOW = new Date('2026-08-12T18:00:00Z');
@@ -132,7 +141,7 @@ describe('splitCellDays', () => {
     expect(days?.history).toEqual({ mean: 16, days: 31 });
     expect(days?.current).toEqual({ value: 32, date: '2026-08-12' });
     expect(days?.recent).toEqual([26, 27, 28, 29, 30, 31, 32]);
-    expect(days?.peak).toEqual({ value: 38, date: '2026-08-18' });
+    expect(days?.peak).toEqual({ value: 38, date: '2026-08-18', hasP75: false });
     expect(rowDates(numbered(31, 7))).toHaveLength(7);
   });
 
@@ -149,14 +158,14 @@ describe('splitCellDays', () => {
   it('has no history when the series starts today', () => {
     const days = splitCellDays(numbered(0, 3), NOW);
     expect(days?.history).toEqual({ mean: undefined, days: 0 });
-    expect(days?.recent).toEqual([1]);
+    expect(days?.recent).toEqual([null, null, null, null, null, null, 1]);
     expect(days?.peak?.value).toBe(3);
   });
 
   it('has no day ahead when the series has ended, and names the day of the newest value', () => {
     const days = splitCellDays(numbered(31, 0), NOW);
     expect(days?.peak).toBeUndefined();
-    expect(days?.forecast).toEqual({ rows: [], trimmedDays: 0 });
+    expect(days?.forecast).toEqual({ rows: [], trimmedDays: 1 });
     expect(days?.current).toEqual({ value: 31, date: '2026-08-11' });
   });
 
@@ -167,8 +176,33 @@ describe('splitCellDays', () => {
     const days = splitCellDays(cell, NOW);
     expect(days?.history.days).toBe(30);
     // Its value stays the peak, because the day before it is ahead.
-    expect(days?.peak).toEqual({ value: 38 });
+    expect(days?.peak).toEqual({ value: 38, hasP75: false });
     expect(rowDates(cell)).toHaveLength(6);
+  });
+
+  it('counts no day that does not exist in the history', () => {
+    // On 5 March the 30 February would stand inside the 31 days as text.
+    const cell = buildCell(0, 0, 2);
+    cell.daily = { time: ['2026-02-28', '2026-02-30', '2026-03-04', '2026-03-05'], river_discharge: [2, 900, 4, 5] };
+    expect(splitCellDays(cell, new Date('2026-03-05T12:00:00Z'))?.history).toEqual({ mean: 3, days: 2 });
+  });
+
+  it.each([
+    ['a day between has no readable date', ['2026-08-10', 'bad', '2026-08-12'], [2, 3, 4], { mean: 2, days: 1 }, 4, [null, null, null, null, 2, null, 4]],
+    ['a day is there twice', ['2026-08-11', '2026-08-11', '2026-08-12'], [2, 2, 4], { mean: 2, days: 1 }, 4, [null, null, null, null, null, 2, 4]],
+    ['a day has two values, then the first again', ['2026-08-10', '2026-08-11', '2026-08-11', '2026-08-11', '2026-08-12'], [1, 2, 3, 2, 4], { mean: 1, days: 1 }, 4, [null, null, null, null, 1, null, 4]],
+    ['one of two entries for a day is empty', ['2026-08-11', '2026-08-11', '2026-08-12'], [null, 2, 4], { mean: 2, days: 1 }, 4, [null, null, null, null, null, 2, 4]],
+    ['the days are in the wrong order', ['2026-08-12', '2026-08-11', '2026-08-10'], [450, 0, 50], { mean: 25, days: 2 }, 450, [null, null, null, null, 50, 0, 450]],
+  ])('puts each value on its own day: %s', (_name, time, river_discharge, history, today, recent) => {
+    const days = splitCellDays({ ...buildCell(0, 0, 0), daily: { time, river_discharge } }, NOW);
+    expect(days?.history).toEqual(history);
+    expect(days?.current).toEqual({ value: today, date: '2026-08-12' });
+    expect(days?.recent).toEqual(recent);
+  });
+
+  it('prints days that came in the wrong order in their own order', () => {
+    const cell = { ...buildCell(0, 0, 0), daily: { time: ['2026-08-13', '2026-08-12'], river_discharge: [2, 1] } };
+    expect(rowDates(cell)).toEqual(['2026-08-12', '2026-08-13']);
   });
 
   it('is undefined without a list of days', () => {
