@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.150.0] - 2026-12-30
 
+### Security
+
+- **`ws` is now 8.23.4 in the lock file, the bundle and the container image.** The default lightning feed does not use it: `mqtt` needs it only when `BLITZORTUNG_MQTT_URL` names a WebSocket broker. Versions before 8.23.2 let the other side of a connection stop the process or fill its memory (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234). An npm install made since 9 December 2026 can already have a corrected version
+
 ### Fixed
 
 - **`get_river_conditions` counts US forecast points that have a flow and no stage.** In a series that gives stages, NOAA can send a point with the flow alone. Such a point was left out without a word, also when its flow was at a flood level. A line now counts it and names the highest level, by the flow: `1 forecast point has no stage and is not listed. That is not an all-clear. Its level: Dec 27, 2026, 7:00 AM, 14000 cfs 🟠 MINOR.` When NOAA gives no level to compare a flow with, the line says that the server could not compare it. Points whose time has passed have a line of their own. This is at `detail="full"`, where the series is shown.
