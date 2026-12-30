@@ -195,28 +195,31 @@ export function formatWindSpeed(kmh: number | undefined): string {
   return `${knots.toFixed(1)} knots (${kmh.toFixed(1)} km/h)`;
 }
 
+/** m/s in one knot: 1,852 m in an hour. */
+const MPS_PER_KNOT = 1852 / 3600;
+
 /** m/s in one unit of a current speed, by the unit text that Open-Meteo sends (`mp/h` is its miles per hour). */
 const MPS_PER_CURRENT_UNIT: ReadonlyMap<string, number> = new Map([
   ['km/h', 1 / 3.6],
   ['m/s', 1],
   ['mp/h', 0.44704],
   ['mph', 0.44704],
-  ['kn', 1852 / 3600]
+  ['kn', MPS_PER_KNOT]
 ]);
 
 /**
  * Format an ocean current velocity by the unit that the answer itself names.
- * `undefined` with no usable number, or with a missing or unknown unit: a guess can be 3.6 times wrong.
+ * `undefined` with no usable number (a speed is never negative), or with a missing or unknown unit: a guess can be 3.6 times wrong.
  */
 export function formatCurrentVelocity(velocity: unknown, unit: unknown): string | undefined {
   const factor = typeof unit === 'string' ? MPS_PER_CURRENT_UNIT.get(unit) : undefined;
-  if (factor === undefined || typeof velocity !== 'number' || !Number.isFinite(velocity)) {
+  if (factor === undefined || typeof velocity !== 'number' || !(velocity >= 0)) {
     return undefined;
   }
 
   const metersPerSecond = velocity * factor;
-  // Convert m/s to knots (1 m/s = 1.94384 knots)
-  const knots = metersPerSecond * 1.94384;
+  const knots = metersPerSecond / MPS_PER_KNOT;
+  if (!Number.isFinite(knots)) return undefined;
   return `${metersPerSecond.toFixed(2)} m/s (${knots.toFixed(2)} knots)`;
 }
 
