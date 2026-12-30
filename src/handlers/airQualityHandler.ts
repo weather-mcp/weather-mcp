@@ -118,32 +118,48 @@ const STRONG_UV_SHOWN = 3;
 const UV_HOURS_FOOTNOTE =
   '*UV hours are hourly CAMS model values, rounded as in the day heading. The UV in get_forecast comes from another model and can differ. A day without a UV line has no hour at 3 or higher in the data shown.*';
 
+/** How much of a day's sun the data holds: the known hours from its start, and whether they are all of it. */
+interface UvDaylight {
+  count: number;
+  known: boolean;
+}
+
 /**
- * The `- **UV 3 or higher:**` line for one day, or '' when it has none.
- * `entries` are the day's hours (first shown index to the last of that date in
- * the whole array); `present(i)` says whether the hour has a UV value that the
- * AQI trim has not dropped. A range is given only when the hours are known:
- * no hole before the end, the end is the day's last hour or a night (0), and no
- * hour of the forecast was left out: a range could bridge that one.
- * Runs are by entry position, so a 23- or 25-hour day needs no hour arithmetic.
+ * `entries` are the day's hours (first shown index to the last of that date in the whole array);
+ * `present(i)` says whether the hour has a UV value that the AQI trim has not dropped. The sun is
+ * known when there is no hole before the end, the end is the day's last hour or a 0 from noon on
+ * (before noon a 0 is the night before sunrise), and no hour of the forecast was left out.
  */
-function uvStrongHoursLine(
+function uvDaylight(
   times: string[],
   entries: number[],
   uvOf: (i: number) => number | undefined,
   present: (i: number) => boolean,
-  dayPeakShown: number | undefined,
   hoursOmitted: boolean
-): string {
+): UvDaylight {
   let n = 0;
   while (n < entries.length && present(entries[n])) {
     n++;
   }
   const noneAfter = entries.slice(n).every((i) => !present(i));
   const lastValue = n > 0 ? uvOf(entries[n - 1]) : undefined;
-  const reachesEnd = n === entries.length && times[entries[n - 1]].slice(11, 13) === '23';
-  const known = !hoursOmitted && noneAfter && (reachesEnd || (lastValue === 0));
+  const lastHour = n > 0 ? times[entries[n - 1]].slice(11, 13) : '';
+  const reachesEnd = n === entries.length && lastHour === '23';
+  return { count: n, known: !hoursOmitted && noneAfter && (reachesEnd || (lastValue === 0 && lastHour >= '12')) };
+}
 
+/**
+ * The `- **UV 3 or higher:**` line for one day, or '' when it has none. A range is given only when
+ * the day's sun is known, because it could bridge a missing hour.
+ * Runs are by entry position, so a 23- or 25-hour day needs no hour arithmetic.
+ */
+function uvStrongHoursLine(
+  times: string[],
+  entries: number[],
+  uvOf: (i: number) => number | undefined,
+  { count: n, known }: UvDaylight,
+  dayPeakShown: number | undefined
+): string {
   if (!known) {
     return dayPeakShown !== undefined && dayPeakShown >= STRONG_UV_SHOWN
       ? '- **UV 3 or higher:** hours not known (the UV data for this day is incomplete)\n'
@@ -886,32 +902,30 @@ function formatHourlyForecast(
       continue;
     }
 
-    // A day with no real UV data omits the UV clause entirely — never "UV 0 (Low)".
-    let uvClause = '';
-    let dayPeakUvShown: number | undefined;
-    if (dayPeakUV !== -Infinity) {
-      const { shown: uvShown, category: uvCategory } = bandUv(dayPeakUV, 0);
-      uvClause = ` · UV ${uvShown} (${uvCategory.level})`;
-      dayPeakUvShown = uvShown;
-    }
-
-    const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
-    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${uvClause}\n\n`;
-
     // The day's own hours run to its last entry in the whole array, so hours
     // the AQI trim dropped count as missing, as the heading's peak sees them.
     const dayEntries: number[] = [];
     for (let i = indices[0]; i < times.length && times[i]?.slice(0, 10) === date; i++) {
       dayEntries.push(i);
     }
-    const uvLine = uvStrongHoursLine(
-      times,
-      dayEntries,
-      uvAt,
-      (i) => i <= lastIdx && uvAt(i) !== undefined,
-      dayPeakUvShown,
-      hoursOmitted > 0
-    );
+    const daylight = uvDaylight(times, dayEntries, uvAt, (i) => i <= lastIdx && uvAt(i) !== undefined, hoursOmitted > 0);
+
+    // A day with no real UV data omits the UV clause entirely — never "UV 0 (Low)".
+    // With hours missing the peak is a lower bound: a low one would mislead, a strong one stays.
+    let uvClause = '';
+    let dayPeakUvShown: number | undefined;
+    if (dayPeakUV !== -Infinity) {
+      const { shown: uvShown, category: uvCategory } = bandUv(dayPeakUV, 0);
+      const peak = ` · UV ${uvShown} (${uvCategory.level})`;
+      if (daylight.known) uvClause = peak;
+      else uvClause = uvShown < STRONG_UV_SHOWN ? ' · UV not known (data incomplete)' : `${peak} or higher (data incomplete)`;
+      dayPeakUvShown = uvShown;
+    }
+
+    const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
+    output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${uvClause}\n\n`;
+
+    const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown);
     if (uvLine) {
       output += uvLine;
       uvLinePrinted = true;

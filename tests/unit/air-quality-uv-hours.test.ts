@@ -207,14 +207,14 @@ describe('get_air_quality UV hours line', () => {
     getAirQualityMock.mockResolvedValue(response);
     const result = await handleGetAirQuality({ ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService);
     const block = dayBlock(result.content[0].text, 'Tuesday, Dec 22');
-    expect(block).toContain('· UV 2 (Low)');
+    expect(block).toContain('· UV not known (data incomplete)\n');
     expect(block).not.toContain('**UV 3 or higher:**');
   });
 
   it('prints no line for the same hole when the peak displays 2', async () => {
     const text = await render([{ date: '2026-12-22', uv: withHours(dayUv(9, 17, 2.4), { 13: null }) }]);
     const block = dayBlock(text, 'Tuesday, Dec 22');
-    expect(block).toContain('· UV 2 (Low)');
+    expect(block).toContain('· UV not known (data incomplete)\n');
     expect(block).not.toContain('**UV 3 or higher:**');
     expect(text).not.toContain(FOOTNOTE);
   });

@@ -196,7 +196,7 @@ describe('the hours of strong sun', () => {
     const days = async (hour: number): Promise<string[]> =>
       (await render(body(peakAt(hour), { 12: null }), '2027-01-10T08:10:00Z')).split('### ').slice(1);
     const [gone] = await days(12);
-    expect(gone).toContain('· UV 1 (Low)');
+    expect(gone).toContain('· UV not known (data incomplete)');
     expect(gone).not.toContain('UV 3 or higher');
     const [kept] = await days(13);
     expect(kept).toContain('· UV 11 (Extreme)');
