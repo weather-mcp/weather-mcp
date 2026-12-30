@@ -8,6 +8,7 @@ import {
   MEASURED_SITE_TOLERANCE_KM,
   MEASURED_SLOW_MAX_AGE_MS,
   MEASURED_TEMPERATURE_DIFFERENCE_C,
+  fitsMainTemperature,
   formatMeasuredSection,
   isCodeOfProvider,
   isCodeOutside,
@@ -531,6 +532,17 @@ describe('selectMeasuredReading', () => {
       expect(at([{ ...near, temperatureC: 15 }], -10)).toBe('NEAR');
       expect(at([{ ...near, temperatureC: 15.1 }], -10)).toBeUndefined();
       expect(at([{ ...near, temperatureC: -40 }], -19.6)).toBe('NEAR');
+    });
+
+    it('keeps an exact 25 whatever the rounding error of the difference, and 25.1 stays out', () => {
+      expect(-31.7 - -56.7).toBeGreaterThan(25);
+      const wrong: string[] = [];
+      for (let a = -600; a <= 600; a++) {
+        for (const step of [-251, -250, 250, 251]) {
+          if (fitsMainTemperature(a / 10, (a + step) / 10) !== (Math.abs(step) === 250)) wrong.push(`${a} ${step}`);
+        }
+      }
+      expect(wrong).toEqual([]);
     });
 
     it.each([undefined, null, Number.NaN, '-31', Number.POSITIVE_INFINITY])('a main temperature of %s switches the rule off', (main) => {

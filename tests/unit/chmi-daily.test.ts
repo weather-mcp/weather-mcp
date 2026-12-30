@@ -372,13 +372,14 @@ describe('which files', () => {
     expect(folder('2027-01-02T12:00:00Z', '202612', new Set([`${LIBUS}-202612`]))).toBe('');
   });
 
-  it('reads the page on days 1 to 3 only, for the month before', () => {
+  it('reads the page on days 1 to 7 only, for the month before', () => {
     const needs = (now: string, ...months: string[]): boolean => needsChmiMonthPage(months, Date.parse(now));
     expect(needs('2026-12-01T00:00:00Z', '202611')).toBe(true);
     expect(needs('2026-12-03T23:59:59Z', '202611', '202612')).toBe(true);
-    expect(needs('2026-12-04T00:00:00Z', '202611')).toBe(false);
+    expect(needs('2026-12-07T23:59:59Z', '202611')).toBe(true);
+    expect(needs('2026-12-08T00:00:00Z', '202611')).toBe(false);
     expect(needs('2026-12-02T00:00:00Z', '202610', '202612')).toBe(false);
-    expect(needs('2027-01-02T00:00:00Z', '202612')).toBe(true);
+    expect(needs('2027-01-04T02:00:00Z', '202612')).toBe(true);
   });
 
   it('knows which months are still written', () => {

@@ -25,7 +25,7 @@ import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance, kmToMiles } from './distance.js';
 import { formatStageLevel } from './eaGauges.js';
 import { OVERSEAS_PLACES } from './meteoAlarmArea.js';
-import { formatDischarge } from './riverDischarge.js';
+import { formatMeasuredDischarge } from './riverDischarge.js';
 import { formatObservationAge } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -540,7 +540,7 @@ function gaugeBlock(gauge: HubeauGauge, prefs: UnitPreferences): string {
     lines.push(`- **Water level:** ${readingText(gauge.level, (metres) => levelText(metres, prefs))}`);
   }
   if (gauge.discharge !== undefined) {
-    lines.push(`- **Discharge:** ${readingText(gauge.discharge, (cms) => formatDischarge(cms, prefs))}`);
+    lines.push(`- **Discharge:** ${readingText(gauge.discharge, (cms) => formatMeasuredDischarge(cms, prefs))}`);
   }
   return lines.join('\n');
 }

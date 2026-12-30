@@ -24,7 +24,7 @@ import { calculateDistance, kmToMiles } from './distance.js';
 import { formatStageLevel } from './eaGauges.js';
 import { LVGMC_BOX, type RequestBox } from './measuredNearby.js';
 import { METEOSWISS_BOX } from './meteoSwissObserved.js';
-import { formatDischarge } from './riverDischarge.js';
+import { formatMeasuredDischarge } from './riverDischarge.js';
 import { formatObservationAge } from './timezone.js';
 
 // ---------------------------------------------------------------------------
@@ -52,8 +52,6 @@ export const NATIONAL_GAUGE_DISCHARGE_RANGE_CMS = { min: 0, max: 50_000 } as con
 /** The one wait for the whole section, in milliseconds. */
 export const NATIONAL_GAUGE_SECTION_WAIT_MS = 6_000;
 
-/** Below this, and above 0, two decimals would print `0.00 m³/s`, which reads as a dry river. */
-const SMALL_FLOW_CMS = 0.005;
 const MINUTE_MS = 60_000;
 
 // ---------------------------------------------------------------------------
@@ -384,14 +382,6 @@ function levelText(metres: number, prefs: UnitPreferences): string {
   return shown.value < 0 ? `${formatStageLevel(-metres, prefs).formatted} below zero` : shown.formatted;
 }
 
-/** `formatDischarge`, with words for a flow too small for two decimals. A true 0 stays `0.00 m³/s`. */
-function flowText(cms: number, prefs: UnitPreferences): string {
-  if (cms > 0 && cms < SMALL_FLOW_CMS) {
-    return prefs.distance === 'mi' ? 'less than 0.01 m³/s (less than 0.2 ft³/s)' : 'less than 0.01 m³/s';
-  }
-  return formatDischarge(cms, prefs);
-}
-
 /** Whether two texts print the same number: `1.00` and `1.0` do, `less than 0.01` and `0.01` do not. */
 function printAlike(first: string, second: string): boolean {
   const [a, b] = [first, second].map((text) => parseFloat(text.replaceAll(',', '')));
@@ -406,7 +396,7 @@ function readingLines(
 ): string[] {
   const isLevel = quantity === 'Level';
   const text = (raw: number, units: UnitPreferences): string =>
-    isLevel ? levelText(raw / row.levelUnitsPerMetre, units) : flowText(raw, units);
+    isLevel ? levelText(raw / row.levelUnitsPerMetre, units) : formatMeasuredDischarge(raw, units);
   const staleText = stale ? ` — stale, older than ${NATIONAL_GAUGE_STALE_MS / 3_600_000} hours` : '';
   const when = `${row.period(formatObservationAge(ageMinutes))}${staleText}`;
   const lines = [

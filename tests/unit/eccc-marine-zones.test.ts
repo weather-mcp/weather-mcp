@@ -352,6 +352,12 @@ describe('the update time (I9)', () => {
     }
   });
 
+  it('a day that the calendar does not have is no time, and a real leap day is one', () => {
+    expect(updatedFor('2026-02-29T18:05:00Z')).toBeUndefined();
+    expect(updatedFor('2026-11-31T18:05:00-05:00')).toBeUndefined();
+    expect(updatedFor('2028-02-29T18:05:00Z')).toBe('2028-02-29 18:05 UTC');
+  });
+
   it('prints update time not published, in both the events and the none form', () => {
     const withEvents = matchMarineZones(50.5, -99.5, [
       square({ lastUpdated: null }, { locations: [part('P', [gale()])] })

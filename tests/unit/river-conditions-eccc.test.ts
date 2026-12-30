@@ -556,6 +556,17 @@ describe('formatECCCRiverConditions — the render', () => {
     expect(text).not.toContain('ft³/s');
   });
 
+  it.each([
+    [0.0007, 'less than 0.01 m³/s', 'less than 0.01 m³/s (less than 0.2 ft³/s)'],
+    [0.005, '0.01 m³/s', '0.01 m³/s (0.18 ft³/s)'],
+    [0, '0.00 m³/s', '0.00 m³/s (0.00 ft³/s)']
+  ])('a very small discharge is not printed as none: %d', async (discharge, metric, imperial) => {
+    for (const [units, words] of [['metric', metric], ['imperial', imperial]]) {
+      const text = textOf(await callRiverConditions({ ...WESTON, source: 'eccc', units }, humberFakes(reading({ discharge }))));
+      expect(text).toContain(`- **Discharge:** ${words}\n`);
+    }
+  });
+
   it('a null discharge or level reads "not reported", never 0', async () => {
     const noDischarge = textOf(
       await callRiverConditions({ ...WESTON, source: 'eccc', units: 'metric' }, humberFakes(reading({ discharge: null })))

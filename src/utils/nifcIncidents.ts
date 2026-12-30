@@ -58,6 +58,15 @@ export function parseContainment(raw: unknown): number | null {
 }
 
 /**
+ * True when the containment *displays* as 100% (99.5 and up): the figure is printed with no decimals.
+ * The one rule for "contained", for the danger level and for the place of an outline that has none.
+ * `null` is not contained: a missing figure is not evidence of containment.
+ */
+export function isShownContained(containment: number | null): boolean {
+  return containment !== null && displayValue(containment, 0) >= 100;
+}
+
+/**
  * Parse NIFC's reported point of origin, or `null` when either coordinate is
  * unusable.
  *
@@ -209,6 +218,40 @@ export function incidentCategoriesById(incidents: readonly IncidentLocationFeatu
   return byId;
 }
 
+/** The reported point of origin of an incident row, or `null` when it has no usable one. */
+function incidentPoint(incident: IncidentLocationFeature): ReturnType<typeof parseOrigin> {
+  const geometry: Record<string, unknown> = isPlainObject(incident?.geometry) ? incident.geometry : {};
+  const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+  return parseOrigin(geometry.y, geometry.x) ?? parseOrigin(attrs.InitialLatitude, attrs.InitialLongitude);
+}
+
+/**
+ * The place of a fire whose outline row has no usable place: the nearest reported point, inside the
+ * radius, of the incident rows with one of its ids. `selectReportedFires` leaves those rows out,
+ * because the fire is listed with its outline. `null` when there is none: a point beyond the radius
+ * must not take a fire out of the answer that is in it today.
+ */
+export function reportedPointOfOutline(
+  irwinIds: readonly string[],
+  incidents: readonly IncidentLocationFeature[],
+  latitude: number,
+  longitude: number,
+  radius: number
+): { latitude: number; longitude: number; distance: number } | null {
+  let nearest: { latitude: number; longitude: number; distance: number } | null = null;
+  for (const incident of incidents) {
+    const id = normalizeIrwinId(isPlainObject(incident?.attributes) ? incident.attributes.IrwinID : null);
+    if (id === null || !irwinIds.includes(id)) continue;
+    const point = incidentPoint(incident);
+    if (point === null) continue;
+    const distance = calculateDistance(latitude, longitude, point.latitude, point.longitude);
+    if (distance <= radius && (nearest === null || distance < nearest.distance)) {
+      nearest = { ...point, distance };
+    }
+  }
+  return nearest;
+}
+
 /** What a mapped fire is, and whether the incident list overrode a prescribed-burn label. */
 export interface OutlineFireType {
   type: 'Wildfire' | 'Prescribed Fire' | 'Unknown';
@@ -320,9 +363,7 @@ export function selectReportedFires(input: SelectReportedFiresInput): ReportedFi
     const id = normalizeIrwinId(attrs.IrwinID);
     if (id !== null && outlineIds.has(id)) continue;
 
-    const geometry: Record<string, unknown> = isPlainObject(incident?.geometry) ? incident.geometry : {};
-    const point =
-      parseOrigin(geometry.y, geometry.x) ?? parseOrigin(attrs.InitialLatitude, attrs.InitialLongitude);
+    const point = incidentPoint(incident);
     const distance = point ? calculateDistance(latitude, longitude, point.latitude, point.longitude) : null;
     if (distance !== null && distance > radius) continue;
 

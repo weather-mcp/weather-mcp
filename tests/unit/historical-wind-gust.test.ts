@@ -220,10 +220,10 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
 });
 
 describe('get_historical_weather hourly gust row line', () => {
-  it('prints only above 1.2 x wind, never beside a null wind, and the header still counts it', async () => {
+  it('prints only from 1.2 x wind on, never beside a null wind, and the header still counts it', async () => {
     const wind = filled(72, 10, { 3: null });
     const gust = filled(72, 10, {
-      0: 10 * 1.2, // exactly at the gate: no line
+      0: 10 * 1.2, // exactly at the gate: line
       1: 11, // below it: no line
       2: 12.5, // just above it: line
       3: 90, // null wind: no line, but the highest gust
@@ -231,7 +231,7 @@ describe('get_historical_weather hourly gust row line', () => {
     });
     const f = fakes(hourlyResponse(wind, gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(row(text, H(0))).not.toMatch(/Wind Gusts?:/);
+    expect(row(text, H(0))).toContain('- **Wind Gusts:** 12 mph\n');
     expect(row(text, H(1))).not.toMatch(/Wind Gusts?:/);
     expect(row(text, H(2))).toContain('- **Wind:** 10 mph\n- **Wind Gusts:** 13 mph\n');
     expect(row(text, H(3))).not.toMatch(/Wind Gusts?:/);
@@ -240,7 +240,7 @@ describe('get_historical_weather hourly gust row line', () => {
     expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 90 mph, ${H(3)} ${DISCLOSURE}`);
   });
 
-  it('the gate reads the published values, exactly: a tie prints nothing', async () => {
+  it('the gate reads the published values, exactly: a tie prints a line', async () => {
     // Literals, not `wind * 1.2`: 12 * 1.2 is 14.399999999999999 in floating point.
     const wind = filled(72, 10, { 0: 12, 1: 12, 2: 12, 3: 10, 4: 11.4 });
     const gust = filled(72, 10, { 0: 14.3, 1: 14.4, 2: 14.5, 3: 12.1, 4: 13.6 });
@@ -248,7 +248,7 @@ describe('get_historical_weather hourly gust row line', () => {
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
     const shown = [0, 1, 2, 3, 4].map(h => /Wind Gusts:/.test(row(text, H(h))));
     // Rounding before the gate would flip the last two.
-    expect(shown).toEqual([false, false, true, true, false]);
+    expect(shown).toEqual([false, true, true, true, false]);
   });
 
   it('the gust line follows the wind line, wind direction included', async () => {
