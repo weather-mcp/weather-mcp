@@ -83,8 +83,7 @@ import {
   otherInfoBlocks,
   parseCapReferences,
   SKIPPED_EMPTY_BLOCK,
-  type CapOtherBlock,
-  type CapReference
+  type CapOtherBlock
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, MAX_RINGS_PER_WARNING, parseCapDocument, parseCapPolygon } from '../utils/capParse.js';
 import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
@@ -1071,13 +1070,10 @@ export class MeteoAlarmService {
     if (list.askAgain !== undefined) {
       view.askAgain = { ...list.askAgain };
     }
-    // Not enumerable, both, so that the answer is the same as before for every other reader
-    const messages = { all: list, ended: list.listUpdated === undefined ? endedIn(list) : [] };
-    Object.defineProperty(view, 'messages', { value: messages });
-    const standing = new Set([...active, ...unread].map(({ identifier }) => identifier));
-    const ended = new Set(messages.ended.map(({ identifier }) => identifier).filter(id => !standing.has(id)));
-    if (ended.size > 0) {
-      Object.defineProperty(view, 'ended', { value: [...ended] });
+    const ended = list.listUpdated === undefined ? endedIn(list, [...active, ...unread]) : [];
+    if (ended.length > 0) {
+      // Not enumerable, so that the answer is the same as before for every other reader
+      Object.defineProperty(view, 'ended', { value: ended });
     }
     return view;
   }
@@ -1403,12 +1399,14 @@ function eventName(info: MeteoAlarmCapInfo, colour: string | undefined): string 
   return unnamed ? undefined : info.event;
 }
 
-/** What the unfiltered list says is over: what a real `Cancel` names, and each test message. */
-function endedIn(list: readonly MeteoAlarmWarning[]): CapReference[] {
-  return list.flatMap(({ identifier, sender, sent, status, msgType, referenceIdentities = [] }) => {
+/** `ended` of the answer (`MeteoAlarmWarningList`), from the unfiltered list. `standing`: what is, or may be, in force in it. */
+function endedIn(list: readonly MeteoAlarmWarning[], standing: readonly MeteoAlarmWarning[]): string[] {
+  const kept = new Set(standing.map(({ identifier }) => identifier));
+  const ended = list.flatMap(({ identifier, status, msgType, references }) => {
     const read = readCapStatus(status);
-    return read === 'not-actual' ? { identifier, sender, sent } : read === 'actual' && msgType === 'Cancel' ? referenceIdentities : [];
+    return read === 'not-actual' ? identifier : read === 'actual' && msgType === 'Cancel' ? references : [];
   });
+  return [...new Set(ended)].filter(identifier => !kept.has(identifier));
 }
 
 /**

@@ -173,11 +173,6 @@ export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
    * (`src/utils/unreadParts.ts`) alone: nothing is printed of it, and it takes no warning out of an answer.
    */
   ended?: readonly string[];
-  /**
-   * Of every list, for `withOtherReads` (`src/handlers/otherReads.ts`) alone, with the sender and the time of issue as far as
-   * they are stated: every entry, not shown ones too, and what the full feed says is over, also when it still lists it.
-   */
-  messages?: { readonly all: readonly CapReference[]; readonly ended: readonly CapReference[] };
 };
 
 /**

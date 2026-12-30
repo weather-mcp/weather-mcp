@@ -32,6 +32,11 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
 import type { MetAlertsService } from '../../src/services/metAlerts.js';
+import type { GeoMetService } from '../../src/services/geomet.js';
+import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import type { JmaService } from '../../src/services/jma.js';
+import type { NationalCapService } from '../../src/services/nationalCap.js';
+import type { NominatimService } from '../../src/services/nominatim.js';
 import type { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -198,7 +203,7 @@ describe('a warning that only another try had', () => {
     const until = (ms: number): Try => ({
       list: ['A', 'B'], replies: { A: capDocument('A', { expires: new Date(SAVED_AT.getTime() + ms).toISOString() }), B: DOWN }
     });
-    expect(named(await run([until(10_000), second]))).toEqual([]);
+    expect(named(await run([until(9_999), second]))).toEqual([]);
     expect(named(await run([until(60_000), second]))).toEqual(['A']);
   });
 
@@ -250,7 +255,7 @@ describe('a warning that only another try had', () => {
   });
 });
 
-describe('a message that another try has as over', () => {
+describe('a message that a later try has as over: no end is believed, because the text says that it may be over', () => {
   const cancel = (references: string): object => entry('X', { msgType: 'Cancel', references, info: [] });
   const after = (...warnings: object[]): Promise<string> => run([first, { list: [], full: full(warnings) }], GERMAN);
 
@@ -259,14 +264,8 @@ describe('a message that another try has as over', () => {
     ['a cancellation with the same moment in another zone', cancel('noreply@knmi.nl,NL.A,2026-12-24T09:16:10+01:00')],
     ['a test', entry('A', { status: 'Test' })],
     ['a green copy', entry('A', {}, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })],
-    ['a green message that names it', entry('G', { references: `noreply@knmi.nl,NL.A,${SENT}` }, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })]
-  ])('is not named after %s of the same message', async (_, end) => {
-    const text = await after(end);
-    expect(named(text)).toEqual([]);
-    expect(text).toContain('✅');
-  });
-
-  it.each([
+    ['a green message that names it', entry('G', { references: `noreply@knmi.nl,NL.A,${SENT}` }, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })],
+    ['a cancellation that names itself', entry('A', { msgType: 'Cancel', references: `noreply@knmi.nl,NL.A,${SENT}`, info: [] })],
     ['a cancellation of another sender', cancel(`other@knmi.nl,NL.A,${SENT}`)],
     ['a cancellation of another time of issue', cancel('noreply@knmi.nl,NL.A,2026-12-24T07:16:10+00:00')],
     ['a cancellation that states the identifier alone', cancel('NL.A')],
@@ -287,59 +286,44 @@ describe('a message that another try has as over', () => {
   });
 
   const over = { id: 'NL.A', title: 'Wind A', event: 'Wind', state: 'ended', colour: 'green', outlineComplete: false, rings: [] };
-  it.each([
-    ['is named when the end is in the try that still lists it', [[over], []], ['A']],
-    ['is named when a later read of MET Norway has the end, because that states an identifier alone', [[], [over]], ['A']]
-  ])('%s', async (_, reads, names) => {
+  it.each([[[over], []], [[], [over]]])('is named when MET Norway has the end: %#', async (...reads) => {
     const text = await run([first, { list: [], full: full([]) }], NORWAY, 'standard', { metNorway: metList(...reads) });
-    expect(named(text)).toEqual(names);
+    expect(named(text)).toEqual(['A']);
     expect(text).toContain('✅ **No active weather alerts for Norway.**');
   });
 });
 
-describe('an end that is not proven', () => {
-  const GREEN = { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] };
+describe('a read that says more of the same message', () => {
   const cancelOf = (sent: string): object => entry('X', { msgType: 'Cancel', references: `noreply@knmi.nl,NL.A,${sent}`, info: [] });
   const sentAt = (sent: string): Try => ({ ...first, replies: { A: capDocument('A').replace(`<sent>${SENT}<`, `<sent>${sent}<`), B: DOWN } });
   const after = (warnings: object[], tried = first): Promise<string> => run([tried, { list: [], full: full(warnings) }], GERMAN);
 
   it.each([
-    ['2026-12-24T08:16:10', '2026-12-24T08:16:10', ['A']],
-    ['bad', 'bad', ['A']],
-    ['2026-02-30T08:16:10Z', '2026-02-30T08:16:10Z', ['A']],
-    ['2026-12-24T08:16:10.1234Z', '2026-12-24T08:16:10.1235Z', ['A']],
-    ['2026-12-24T08:16:10.1234Z', '2026-12-24T08:16:10.1234Z', []],
-    ['2026-12-24T08:16:10.120Z', '2026-12-24T09:16:10.12+01:00', []]
-  ])('issued %s, the end states %s', async (sent, stated, names) => {
-    expect(named(await after([cancelOf(stated)], sentAt(sent)))).toEqual(names);
+    '2026-12-24T08:16:10', 'bad', '2026-02-30T08:16:10Z', '2026-12-24T08:16:10.1234Z', '2026-12-24T08:16:10.120Z'
+  ])('is named when it is cancelled with its own time of issue: %s', async sent => {
+    expect(named(await after([cancelOf(sent)], sentAt(sent)))).toEqual(['A']);
   });
 
-  it('an entry of the same list that cannot be read may be the warning', async () => {
-    const green = entry('G', { references: `noreply@knmi.nl,NL.A,${SENT}` }, GREEN);
-    expect(named(await after([green]))).toEqual([]);
-    expect(named(await after([green, entry('A', { status: 'oops' })]))).toEqual(['A']);
-    // An entry with no usable content has no identifier to compare
-    expect(named(await after([green, {}]))).toEqual(['A']);
+  it('is named when the read after the cancellation failed', async () => {
+    const floods = { getFloodWarnings: async () => { throw new Error('down'); } } as unknown as EnvironmentAgencyService;
+    const world = source([first, { list: [], full: full([cancelOf(SENT)]) }, { list: ['A'], replies: { A: DOWN } }], THREE, { slug: 'united-kingdom', code: 'UK' });
+    const text = await summary(world, THREE, 'gb', 'standard', { floods });
+    expect(named(text)).toEqual(['A']);
+    expect(text).toMatch(/\(\+00:00\)\n\n✅ /);
   });
 
-  it.each([
-    ['beside the first read of it', [entry('A'), entry('A', { sender: 'someone', status: 'Test' })], []],
-    ['that cannot be read', [entry('A')], [entry('A', { sender: 'someone', status: 'oops' })]],
-    ['that a cancellation names', [entry('A')], [entry('X', { msgType: 'Cancel', references: `someone,NL.A,${SENT}`, info: [] })]]
-  ])('another sender has the identifier, %s: neither an end nor a print of the identifier alone means it', async (_, before, later) => {
-    const MET = { id: 'NL.A', title: 'Wind A', event: 'Wind', outlineComplete: true, rings: OSLO };
-    const ended = { ...MET, state: 'ended', colour: 'green' };
-    const inForce = { ...MET, state: 'inForce', colour: 'red', severity: 'Extreme' };
-    for (const entries of [[ended], [inForce]]) {
+  it('is named when two senders use the identifier that MET Norway prints', async () => {
+    const MET = { id: 'NL.A', title: 'Wind A', event: 'Wind', state: 'inForce', colour: 'red', severity: 'Extreme', outlineComplete: true, rings: OSLO };
+    const read = async (...warnings: object[]): Promise<string> => {
       let reads = 0;
       const metNorway = { getWarnings: async () => {
         if (reads++ === 0) throw new Error('down');
-        return { updated: new Date().toISOString(), trimmed: false, entries };
+        return { updated: new Date().toISOString(), trimmed: false, entries: [MET] };
       } } as unknown as MetAlertsService;
-      const text = await run([{ list: [], full: full(before) }, { list: [], full: full(later) }], NORWAY, 'standard', { metNorway });
-      expect(shown(text)).toEqual([]);
-      expect(named(text)).toEqual(['A']);
-    }
+      return run([{ list: [], full: full(warnings) }, { list: [], full: full([]) }], NORWAY, 'standard', { metNorway });
+    };
+    expect(named(await read(entry('A')))).toEqual([]);
+    expect(named(await read(entry('A'), entry('A', { sender: 'someone' })))).toEqual(['A', 'A']);
   });
 });
 
@@ -434,7 +418,39 @@ it('the noted place of the ✅ counts the location line above the answer', async
   const answer = await handleGetAlerts({ location_name: 'home' }, {} as NOAAService, store, {} as GeocodingService, source([{ list: [], full: full([]) }], TWO, GERMAN).service);
   const { text } = answer.content[0];
   expect(text).toMatch(/^\*\*Location:\*\* .*home/);
-  expect(text.slice(alertNoteOf(answer)?.meteoAlarm?.allClearAt)).toMatch(/^✅ \*\*No active weather alerts for Germany/);
+  expect(text.slice(alertNoteOf(answer)?.allClearAt)).toMatch(/^✅ \*\*No active weather alerts for Germany/);
+});
+
+describe('the country lookup changes between two tries, and another source has a ✅', () => {
+  const quiet = {
+    noaa: { getAlerts: async () => ({ updated: SENT, features: [] }) },
+    geoMet: { getAlerts: async () => [], getMarineZones: async () => [] },
+    google: { isKeyAvailable: () => true, getPublicAlerts: async () => ({ alerts: [], covered: true }) },
+    national: { getWarnings: async () => ({ warnings: [], unavailableCount: 0, polygonUnavailableCount: 0, indexTrimmed: false }) },
+    jma: { getWarnings: async (officeCode: string) => ({ officeCode, indexStale: false, indexClockUnknown: false, indexTrimmed: false, indexUnparsedEntries: 0,
+      document: { publishingOffice: 'JMA', areas: [{ code: '130010', kinds: [] }] } }) }
+  };
+  it.each([
+    ['us', 47.6, -122.3], ['ca', 43.6532, -79.3832], ['by', 53.9, 27.57], ['nz', -41.29, 174.78], ['jp', 35.6895, 139.6917]
+  ])('%s: the block stands directly above the ✅', async (code, latitude, longitude) => {
+    Object.assign(sectionMs, TWO);
+    const codes = ['de', code];
+    const nominatim = { reverseCountry: async () => codes.shift() };
+    const { service } = source([first, first], TWO, GERMAN);
+    let isOver = false;
+    const running = runWithToolBudget(55_000, async () => (await handleGetWeatherSummary(
+      { latitude, longitude, include: ['current', 'forecast', 'alerts'] }, quiet.noaa as unknown as NOAAService, {} as OpenMeteoService, {} as NCEIService,
+      {} as LocationStore, {} as GeocodingService, service, quiet.geoMet as unknown as GeoMetService, nominatim as unknown as NominatimService,
+      quiet.google as unknown as GoogleWeatherService, quiet.national as unknown as NationalCapService, quiet.jma as unknown as JmaService
+    )).content[0].text).finally(() => { isOver = true; });
+    running.catch(() => undefined);
+    while (!isOver) await vi.advanceTimersByTimeAsync(500);
+    const text = await running;
+    expect(codes).toEqual([]);
+    expect(named(text)).toEqual(['A']);
+    expect(text.match(/✅/g)).toHaveLength(1);
+    expect(text).toMatch(/until 2026-12-25 08:00 \(\+00:00\)\n\n✅ /);
+  });
 });
 
 describe('the inputs of the review of the earlier attempt', () => {
@@ -534,7 +550,7 @@ describe('withOtherReads', () => {
     ({ identifier: id, sender: 's', references: [], event: `Wind ${id}`, colour: 'yellow', severity: 'Moderate', areaDesc: ['North'], ...more });
   type Note = NonNullable<Parameters<typeof withOtherReads>[1][number]>;
   const note = (warnings: MeteoAlarmWarning[], more: Partial<Note> = {}, beside: Partial<AlertPart> = {}): Note => ({
-    meteoAlarm: { warnings, ends: [], messages: warnings, hasUnread: false }, parts: [{ name: 'metalerts', missing: 0, whole: true, shown: [], ...beside }], ...more
+    meteoAlarm: warnings, parts: [{ name: 'metalerts', missing: 0, whole: true, shown: [], ...beside }], ...more
   });
   const block = (...notes: Array<Note | undefined>): string => withOtherReads('answer', notes, 0, at);
   const names = (...notes: Array<Note | undefined>): string[] => named(block(...notes));
@@ -570,32 +586,23 @@ describe('withOtherReads', () => {
     expect(names(undefined, note([warning('A', { areaDesc: [] })]), note([warning('A', { areaDesc: [] })]))).toEqual(['A']);
   });
 
-  /** A list of MeteoAlarm that has `end` as over. */
-  const ending = (end: object = {}, more: object = {}, warnings: MeteoAlarmWarning[] = [], beside: Partial<AlertPart> = {}): Note => {
-    const message = { identifier: 'A', sender: 's', sent: SENT, ...end };
-    return note(warnings, { meteoAlarm: { warnings, ends: [message], messages: [...warnings, message], hasUnread: false, ...more } }, beside);
-  };
-
-  it('believes an end only after the last try that lists the identifier, and with every entry read since', () => {
-    const lists = note([warning('A', { sent: SENT })]);
-    const unread = note([], { meteoAlarm: { warnings: [], ends: [], messages: [], hasUnread: true } });
-    expect(names(note([]), lists, ending())).toEqual([]);
-    expect(names(note([]), unread, lists, ending(), undefined)).toEqual([]);
-    expect(names(ending(), lists)).toEqual(['A']);
-    expect(names(note([]), ending({}, {}, [warning('A', { sent: SENT })]))).toEqual(['A']);
-    expect(names(note([]), lists, ending({}, {}, [], { shown: ['A'] }))).toEqual(['A']);
-    expect(names(note([]), lists, ending({}, {}, [], { printed: [{ id: 'A' }] }))).toEqual(['A']);
-    expect(names(note([]), lists, ending({}, { hasUnread: true }))).toEqual(['A']);
-    expect(names(note([]), lists, ending(), unread)).toEqual(['A']);
+  it('names a warning until its end is a full millisecond over', () => {
+    const until = (expires: string): string[] => names(note([]), note([warning('A', { expires })]));
+    const end = (ms: number): string => new Date(at + ms).toISOString();
+    expect(until(end(-1))).toEqual([]);
+    expect(until(end(0))).toEqual(['A']);
+    expect(until(end(0).replace('Z', '1Z'))).toEqual(['A']);
+    expect(until(end(-1).slice(0, -1))).toEqual(['A']);
   });
 
-  it('believes no end that states an identifier alone', () => {
+  it('believes no end that another source states', () => {
     expect(names(note([]), note([warning('A', { sent: SENT })]), note([], {}, { over: ['A'] }))).toEqual(['A']);
   });
 
-  it.each([{ identifier: ' ' }, { sender: ' ' }, { sender: undefined }, { sent: undefined }, { sent: '2026-12-24' }])('believes no end of a message with %j', part => {
-    const text = block(note([]), note([warning('A', { sent: SENT, ...part })]), ending(part));
-    expect(text).toContain('also listed 1 warning ');
+  it('stands at the place that the answer notes, whatever its source is', () => {
+    const chosen: Note = { parts: [], allClearAt: 5 };
+    expect(withOtherReads('Text ✅ none', [chosen, note([warning('A')])], 0, at)).toMatch(/^Text ⚠️ [^\n]*\n\n- [^\n]*\n\n✅ none$/);
+    expect(withOtherReads('Text ✅ none', [{ parts: [] }, note([warning('A')])], 0, at)).toMatch(/^Text ✅ none\n\n⚠️ /);
   });
 
   it('leaves out a warning that the answer prints by name, when one message has its identifier', () => {
@@ -603,8 +610,7 @@ describe('withOtherReads', () => {
     const lists = note([warning('A', { sent: SENT })]);
     expect(names(prints, lists)).toEqual([]);
     expect(names(prints, note([warning('A'), warning('A', { sender: 't' })]))).toEqual(['A', 'A']);
-    expect(names(prints, lists, ending({ sent: '2026-12-24T09:16:10+01:00' }, { hasUnread: true }))).toEqual([]);
-    expect(names(prints, lists, ending({ sender: 't' }))).toEqual(['A']);
+    expect(names(prints, lists, note([warning('A', { sent: '2026-12-24T09:16:10+01:00' })]))).toEqual([]);
     expect(names(note([]), lists, prints)).toEqual(['A']);
   });
 
@@ -615,6 +621,9 @@ describe('withOtherReads', () => {
       expect(names(until('2026-12-25T08:00:00Z'), until(other))).toEqual(['A']);
     }
     expect(names(until('2026-12-25T08:00:00Z'), until('2026-12-25T08:00:00Z', { sent: 'bad' }))).toEqual(['A']);
+    // An identifier that looks like a time is no time
+    const naming = (identifier: string): Note => until('2026-12-25T08:00:00Z', { referenceIdentities: [{ identifier, sender: 's', sent: SENT }] });
+    expect(names(naming('2026-12-24T08:16:10Z'), naming('2026-12-24T09:16:10+01:00'))).toEqual(['A']);
   });
 
   it('leaves the text as it is with nothing to name', () => {

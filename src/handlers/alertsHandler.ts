@@ -753,6 +753,7 @@ async function handleNoaaAlerts(
   // No country code arrives here. A point without one comes through `isInUS` or `isInNwsTerritory`, and
   // neither box holds a listed place, so `us` is right for every point that a row can match.
   const unserved = unservedAlertPlace('us', latitude, longitude);
+  const verdictAt = output.length;
   if (alerts.length === 0 && unreadable > 0) {
     // The count line above says why. With a marine section below, the line speaks only for NWS.
     output += marineShown
@@ -897,9 +898,7 @@ async function handleNoaaAlerts(
   }
 
   return withAlertNote(
-    prependLocationLine({
-      content: [{ type: 'text', text: output }]
-    }, resolved),
+    locatedAnswer(output, resolved, verdictAt),
     { parts: [readPart('nws', { shown: warningIds(alerts, ({ properties }) => properties.id), whole: unreadable === 0 })] }
   );
 }
@@ -995,6 +994,16 @@ const readPart = (name: string, { shown, contents, asStated, printed, over = [],
   name, missing, whole, shown, ...(contents && { contents }), ...(asStated && { asStated }), ...(printed && { printed }), ...(over.length > 0 && { over }),
   ...(firstDay !== undefined && { firstDay }), ...(refused > 0 && { refused })
 });
+
+/**
+ * The answer with its location line. When the verdict, which starts at `verdictAt` in `output`, is a ✅, its place is noted
+ * for the summary. That place holds a line of this server only, so the words of an agency are never searched.
+ */
+function locatedAnswer(output: string, resolved: ResolvedLocation, verdictAt: number): HandlerResult {
+  const answer = prependLocationLine({ content: [{ type: 'text' as const, text: output }] }, resolved);
+  const above = answer.content[0].text.length - output.length;
+  return output.startsWith('✅', verdictAt) ? withAlertNote(answer, { parts: [], allClearAt: above + verdictAt }) : answer;
+}
 
 /**
  * Note on `answer`, for `get_weather_summary` alone, what it shows of each source and what it lacks
@@ -2007,8 +2016,6 @@ async function handleMeteoAlarmAlerts(
   // heading, a note naming both sources' match rules, and a verdict that names MeteoAlarm.
   const place = singleLineText(resolved.location_name) ?? 'your exact location';
   let output = `# Weather Alerts — ${countryName}\n\n`;
-  // Where the ✅ starts, for the summary alone: a search in the text could find the words of an agency.
-  let allClearAt: number | undefined;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
   const allRead = unreadableCount === 0 && !shortList;
   // Only above a warning: an empty answer keeps the country-level note, because its verdict is for the country.
@@ -2044,13 +2051,13 @@ async function handleMeteoAlarmAlerts(
   output += landslideTopLine(landslide, hintsDetail);
   output += avalanche?.topLine ?? '';
 
+  const verdictAt = output.length;
   if (listed.length === 0) {
     const noneListed = `No active weather alert for ${countryName} in ${met ? 'the lists of MeteoAlarm and MET Norway' : "MeteoAlarm's list"}`;
     if (shortList && unreadableCount === 0) {
       output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n`;
       output += floods !== undefined ? FLOODS_BELOW : '\n';
     } else if (floods !== undefined) {
-      allClearAt = unreadableCount > 0 ? undefined : output.length;
       output += unreadableCount > 0
         ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
         : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
@@ -2077,7 +2084,6 @@ async function handleMeteoAlarmAlerts(
         ? `ℹ️ **${noneRead}, but MET Norway's own list has a warning. This is not an all-clear.**\n\n`
         : `ℹ️ **${noneRead}. This is not an all-clear.**\n\n`;
     } else {
-      allClearAt = unreadableCount > 0 ? undefined : output.length;
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
         : `✅ **No active weather alerts for ${countryName}.**\n\n`;
@@ -2173,21 +2179,8 @@ async function handleMeteoAlarmAlerts(
     output += `${EA_FLOOD_FOOTER}\n`;
   }
 
-  const answer = prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
-  const above = answer.content[0].text.length - output.length;
-  const ends = [
-    ...(warnings.messages?.ended ?? []),
-    ...warnings.filter(isMeteoAlarmNonWarning).flatMap(warning => [warning, ...(warning.referenceIdentities ?? [])])
-  ];
   return noteParts(
-    withAlertNote(answer, {
-      parts: [],
-      meteoAlarm: {
-        warnings: listed, ends, messages: [...(warnings.messages?.all ?? warnings), ...ends], hasUnread: unreadableCount > 0,
-        ...(allClearAt !== undefined && { allClearAt: above + allClearAt })
-      },
-      named: [...(met?.named ?? []), ...nveNamed]
-    }),
+    withAlertNote(locatedAnswer(output, resolved, verdictAt), { parts: [], meteoAlarm: listed, named: [...(met?.named ?? []), ...nveNamed] }),
     [
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),
@@ -3050,6 +3043,7 @@ async function handleNationalCapAlerts(
     }
   };
 
+  const verdictAt = output.length;
   if (warnings.length === 0 && earlierRead.length > 0) {
     // Nothing of the new read is in force. "No alert in force" would contradict the block at the end.
     const count = earlierRead.reduce((sum, entry) => sum + entry.warnings.length, 0);
@@ -3491,9 +3485,7 @@ async function handleNationalCapAlerts(
     return some && !printsMoreOfEnded(some) && !namesMoreOfEnded(some) ? some : undefined;
   });
   return withAlertNote(
-    prependLocationLine({
-      content: [{ type: 'text', text: output }]
-    }, resolved),
+    locatedAnswer(output, resolved, verdictAt),
     {
       parts: [
         ...editions.map((language, index) =>
@@ -3836,6 +3828,7 @@ async function handleJmaAlerts(
   // licence terms require its content to be reproduced unmodified.
   const issuedPhrase = issued ? ` at ${issued}` : '';
 
+  const verdictAt = output.length;
   if (activeKinds.length === 0 && areaUnconfirmed) {
     // State 5. The bulletin was fetched and names this area, and the area
     // carries nothing — but a caveat above says the feed may not be the
@@ -3892,7 +3885,7 @@ async function handleJmaAlerts(
   }
 
   output += jmaAttribution();
-  return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
+  return locatedAnswer(output, resolved, verdictAt);
 }
 
 /**
@@ -4194,6 +4187,7 @@ async function handleGeoMetAlerts(
     output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
   }
 
+  const verdictAt = output.length;
   if (alerts.length === 0) {
     // Reached for the code `ca` only, so the geometry alone never makes the claim (G53, G99).
     const noAllClearReason =
@@ -4319,9 +4313,7 @@ async function handleGeoMetAlerts(
   output += `*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*\n`;
 
   return noteParts(
-    prependLocationLine({
-      content: [{ type: 'text', text: output }]
-    }, resolved),
+    locatedAnswer(output, resolved, verdictAt),
     [
       readPart('geomet', {
         shown: warningIds(alerts, ({ id }) => id),
@@ -4658,15 +4650,14 @@ async function handleGoogleAlerts(
     output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
   }
 
+  const verdictAt = output.length;
   output += renderGoogleAlerts({ alerts, covered }, countryCode, detail, noAllClearNote, overseas, marineShown);
   if (marineResult) {
     output += appendedMarineSection(marineResult);
   }
 
   return withAlertNote(
-    prependLocationLine({
-      content: [{ type: 'text', text: output }]
-    }, resolved),
+    locatedAnswer(output, resolved, verdictAt),
     { parts: [googlePart({ alerts, covered })] }
   );
 }
