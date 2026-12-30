@@ -109,7 +109,7 @@ describe('a daily answer with a hole or with a wrong offset', () => {
 });
 
 describe('a time that does not exist', () => {
-  it('a quarter on 30 February is left out with its chance, and its neighbour stays', async () => {
+  it('a 15-minute series with a quarter on 30 February is no nowcast', async () => {
     vi.setSystemTime(Date.parse('2027-03-02T07:50Z'));
     const nowcast = (time: string[]) => ({
       getNowcast: async () => ({
@@ -119,10 +119,10 @@ describe('a time that does not exist', () => {
     });
     const ask = async (time: string[]): Promise<string> =>
       plain(textOf(await handleGetForecast({ ...POINT, granularity: 'minutely' }, NONE, nowcast(time) as never, NONE, NONE)));
-    const text = await ask(['2027-02-30T01:00', '2027-03-02T01:00']);
-    expect(text.match(/^\| \d.*$/gm)).toEqual(['| 12:45 AM | none |']);
-    expect(text).toContain(':** 12:00 AM–1:00 AM: 20%\n');
-    await expect(ask(['2027-02-30T01:00', '2027-02-30T01:15'])).rejects.toThrow('No 15-minute forecast data');
+    expect(await ask(['2027-03-02T00:45', '2027-03-02T01:00'])).toContain('| 12:45 AM | none |');
+    for (const times of [['2027-02-30T01:00', '2027-03-02T01:00'], ['2027-02-30T01:00', '2027-02-30T01:15']]) {
+      await expect(ask(times)).rejects.toThrow('No 15-minute forecast data');
+    }
   });
 
   it.each(['2027-02-30T20:00', '2027-03-02T25:00', 'soon'])('a reading at %s does not cut the hours: the clock of the server does', async reading => {

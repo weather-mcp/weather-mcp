@@ -11,6 +11,7 @@ import {
   hourlyProbabilities,
   msUntilNextQuarter,
 } from '../../src/utils/nowcast.js';
+import type { OpenMeteoNowcastResponse } from '../../src/types/openmeteo.js';
 
 describe('NOWCAST_MODELS', () => {
   it('names each model and its cadence', () => {
@@ -221,38 +222,56 @@ describe('quarterEpochMs', () => {
 
 describe('liveQuarterIndices', () => {
   const times = ['2026-10-01T15:00', '2026-10-01T15:15', '2026-10-01T15:30'];
-  const offset = -14400;
   const end0 = Date.UTC(2026, 9, 1, 19, 0);
   const min = 60 * 1000;
+  type Body = OpenMeteoNowcastResponse;
+  const body = (time: string[], more: Partial<Body> = {}, precipitation: unknown[] = time.map(() => 0)): Body =>
+    ({ timezone: 'America/Detroit', utc_offset_seconds: -14400, minutely_15: { time, precipitation }, ...more }) as Body;
+  const every = (minutes: number, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => new Date(Date.UTC(2026, 9, 1, 15, i * minutes)).toISOString().slice(0, 16));
 
-  it('keeps the first quarter while now is inside it', () => {
-    expect(liveQuarterIndices(times, offset, end0 - 5 * min)).toEqual([0, 1, 2]);
+  it('keeps the quarter that is running up to its last ms, and drops it at its end', () => {
+    expect(liveQuarterIndices(body(times), end0 - 5 * min)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(body(times), end0 - 1)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(body(times), end0)).toEqual([1, 2]);
+    expect(liveQuarterIndices(body(times), end0 + 30 * min)).toEqual([]);
   });
 
-  it('keeps a quarter one ms before its end', () => {
-    expect(liveQuarterIndices(times, offset, end0 - 1)).toEqual([0, 1, 2]);
+  it('keeps two hours: eight of the ten that are asked for', () => {
+    expect(liveQuarterIndices(body(every(15, 10)), end0 + 5 * min)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(liveQuarterIndices(body(every(15, 10)), end0 - 5 * min)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('drops a quarter at its exact end', () => {
-    expect(liveQuarterIndices(times, offset, end0)).toEqual([1, 2]);
+  it('is empty when the series has not begun', () => {
+    expect(liveQuarterIndices(body(times), end0 - 15 * min)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(body(times), end0 - 15 * min - 1)).toEqual([]);
   });
 
-  it('returns nothing when every quarter has ended', () => {
-    expect(liveQuarterIndices(times, offset, end0 + 30 * min)).toEqual([]);
+  it.each([
+    ['stamps five minutes apart', body(every(5, 10))],
+    ['stamps an hour apart', body(every(60, 10))],
+    ['stamps off the quarter', body(['2026-10-01T14:55', '2026-10-01T15:10', '2026-10-01T15:25'])],
+    ['a gap', body([times[0], times[2]])],
+    ['a stamp twice', body([times[0], times[0], times[1]])],
+    ['stamps out of order', body([times[0], times[2], times[1]])],
+    ['a stamp that cannot be read', body([times[0], times[1], 'soon'])],
+    ['no zone', body(times, { timezone: undefined })],
+    ['no offset', body(times, { utc_offset_seconds: undefined })],
+    ['no series', body(times, { minutely_15: undefined })],
+    ['no amount', body(times, {}, [null, null, null])],
+  ])('is empty for %s', (_name, answer) => {
+    expect(liveQuarterIndices(answer, end0 - 5 * min)).toEqual([]);
   });
 
-  it('keeps two hours: eight of the nine that are asked for', () => {
-    const nine = Array.from({ length: 9 }, (_, i) => new Date(Date.UTC(2026, 9, 1, 15, i * 15)).toISOString().slice(0, 16));
-    expect(liveQuarterIndices(nine, offset, end0 + 5 * min)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(liveQuarterIndices(nine, offset, end0 - 5 * min)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  it('an amount of a quarter that is over does not count', () => {
+    const answer = body(times, {}, [2, null, null]);
+    expect(liveQuarterIndices(answer, end0 - 1)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(answer, end0)).toEqual([]);
   });
 
-  it('is empty when the series has not begun, and never reaches past two hours or back in time', () => {
-    expect(liveQuarterIndices(times, offset, end0 - 15 * min)).toEqual([0, 1, 2]);
-    expect(liveQuarterIndices(times, offset, end0 - 15 * min - 1)).toEqual([]);
-    expect(liveQuarterIndices(times.map(t => t.replace('10-01', '10-02')), offset, end0 - 5 * min)).toEqual([]);
-    expect(liveQuarterIndices([...times, '2026-10-01T16:45', '2026-10-01T17:00'], offset, end0 - 5 * min)).toEqual([0, 1, 2, 3]);
-    expect(liveQuarterIndices([times[0], times[2], times[1]], offset, end0 - 5 * min)).toEqual([0, 1]);
+  it('a zone with three quarters of an hour', () => {
+    const answer = body(['2026-10-02T00:45', '2026-10-02T01:00'], { timezone: 'Asia/Kathmandu', utc_offset_seconds: 20700 });
+    expect(liveQuarterIndices(answer, end0 - 5 * min)).toEqual([0, 1]);
   });
 });
 

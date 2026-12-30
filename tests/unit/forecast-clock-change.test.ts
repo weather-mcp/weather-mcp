@@ -512,8 +512,11 @@ describe('the 15-minute table', () => {
     expect(table(await minutely(nowcast('Asia/Kolkata', 19800, '2027-01-14T07:00Z', 0)))[0]).toBe('12:30 PM heavy');
   });
 
-  it('an offset that the zone does not have keeps the labels of the source', async () => {
+  it('an offset that the zone does not have is the clock, and the answer names it', async () => {
     at('2027-01-14T07:00:00Z');
-    expect(table(await minutely(nowcast('America/Denver', 0, '2027-01-14T07:00Z', 0)))[0]).toBe('7:00 AM heavy');
+    const utc = await minutely(nowcast('America/Denver', 0, '2027-01-14T07:00Z', 0));
+    expect([zones(utc), table(utc)[0], chances(utc)]).toEqual(['UTC+00:00', '7:00 AM heavy', '7:00 AM–8:00 AM: 30% · 8:00 AM–9:00 AM: 70%']);
+    const delhi = await minutely(nowcast('America/Denver', 19800, '2027-01-14T07:00Z', 0));
+    expect([zones(delhi), table(delhi)[0]]).toEqual(['UTC+05:30', '12:30 PM heavy']);
   });
 });

@@ -6,6 +6,7 @@
  * Zero I/O. The service imports from here, never the reverse.
  */
 
+import type { OpenMeteoNowcastResponse } from '../types/openmeteo.js';
 import { displayValue } from './displayBanding.js';
 import { isReadable } from './unfinishedDay.js';
 
@@ -139,30 +140,20 @@ export function quarterEpochMs(localIso: string, utcOffsetSeconds: number): numb
 }
 
 /**
- * Indices of the quarters of the next two hours, from the one that is running at `nowMs`. The stamp is the end.
- * Empty when the first quarter that is not over has not begun: such a series is not about the next two hours.
- * A quarter out of order is left out.
+ * Indices of the quarters of the next two hours, from the one that is running at `nowMs`: the one test of an answer,
+ * before it is stored and before it is shown. The stamp is the end. Empty when the answer has no offset or zone, when
+ * its stamps are not on the quarter, each 15 minutes after the one before, when none of them is of the running
+ * quarter, and when no quarter from there on has an amount.
  */
-export function liveQuarterIndices(
-  times: readonly string[],
-  utcOffsetSeconds: number,
-  nowMs: number
-): number[] {
-  const out: number[] = [];
-  let lastEnd = nowMs;
-  let limit = nowMs + QUARTER_MS;
-  times.forEach((t, i) => {
-    const end = quarterEpochMs(t, utcOffsetSeconds);
-    if (!(end > lastEnd)) return;
-    if (out.length === 0) {
-      if (end > limit) limit = -Infinity;
-      else limit = end + (NOWCAST_QUARTERS - 1) * QUARTER_MS;
-    }
-    if (end > limit) return;
-    out.push(i);
-    lastEnd = end;
-  });
-  return out;
+export function liveQuarterIndices(body: OpenMeteoNowcastResponse, nowMs: number): number[] {
+  const { timezone, utc_offset_seconds: offset, minutely_15: series } = body;
+  if (typeof offset !== 'number' || typeof timezone !== 'string' || timezone === '' || !Array.isArray(series?.time)) return [];
+  const ends = series.time.map(time => quarterEpochMs(time, offset));
+  if (!ends.every((end, i) => (i === 0 ? end % QUARTER_MS === 0 : end === ends[i - 1] + QUARTER_MS))) return [];
+  const first = ends.findIndex(end => end > nowMs);
+  if (first === -1 || ends[first] > nowMs + QUARTER_MS) return [];
+  const live = [...ends.keys()].slice(first, first + NOWCAST_QUARTERS);
+  return live.some(i => bandForQuarter(series.precipitation?.[i]) !== null) ? live : [];
 }
 
 /**

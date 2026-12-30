@@ -51,7 +51,7 @@ import {
   rowsThroughLastValue
 } from '../utils/forecastRows.js';
 import { clockChangeLine, firstHourNotOver, hoursOnPlaceClock, sunOnPlaceClock, zoneOfAnswer } from '../utils/answerClock.js';
-import { isReadable } from '../utils/unfinishedDay.js';
+import { isReadable, offsetLabel } from '../utils/unfinishedDay.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -1353,35 +1353,27 @@ async function formatMinutelyNowcast(
   await otherSections;
   const nowMs = Date.now();
   const { model, response } = nowcast;
+  const live = liveQuarterIndices(response, nowMs);
+  if (live.length === 0) {
+    throw new DataNotFoundError('OpenMeteo', 'No 15-minute forecast data available for the specified location');
+  }
   const times = response.minutely_15?.time ?? [];
   const precipitation = response.minutely_15?.precipitation ?? [];
   const probability = response.minutely_15?.precipitation_probability ?? [];
-  const offset = response.utc_offset_seconds;
-  const timezone = response.timezone;
-
-  const live = typeof offset === 'number' && timezone ? liveQuarterIndices(times, offset, nowMs) : [];
-  const bands = live.map(i => bandForQuarter(precipitation[i]));
-  if (!timezone || live.length === 0 || bands.every(band => band === null)) {
-    throw new DataNotFoundError('OpenMeteo', 'No 15-minute forecast data available for the specified location');
-  }
+  const offset = response.utc_offset_seconds ?? 0;
 
   const { label, cadence } = NOWCAST_MODELS[model];
   const shortName = label.split(' ')[0];
-  const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
   // Quarters stand in the full offset of the answer, so each is an instant, printed on the clock of that instant.
   // The stamp is the end of the quarter; a row is named by its start.
-  const endOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
+  const endOf = (index: number): number => quarterEpochMs(times[index], offset);
   const startOf = (index: number): number => endOf(index) - QUARTER_MS;
-  const zoneAt = zoneOfAnswer(offset, timezone, startOf(live[0]), endOf(live[live.length - 1]), process.versions.tz);
-  const timeLabel = (ms: number): string => formatLuxonTime(
-    // Without a zone, the digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
-    zoneAt
-      ? DateTime.fromMillis(ms, { zone: zoneAt(ms) })
-      : DateTime.fromMillis(ms + (offset ?? 0) * 1000, { zone: 'Etc/UTC' }),
-    prefs
-  );
-  const zoneNameAt = (ms: number): string =>
-    zoneAt ? DateTime.fromMillis(ms, { zone: zoneAt(ms) }).offsetNameShort ?? zoneName : zoneName;
+  // An offset that the zone does not have: the clock is that offset, for the digits and for the name.
+  const zoneOf = zoneOfAnswer(offset, response.timezone, startOf(live[0]), endOf(live[live.length - 1]), process.versions.tz);
+  const placeTime = (ms: number): DateTime => DateTime.fromMillis(ms, { zone: zoneOf?.(ms) ?? offsetLabel(offset) });
+  const timeLabel = (ms: number): string => formatLuxonTime(placeTime(ms), prefs);
+  const zoneNameAt = (ms: number): string => (zoneOf && placeTime(ms).offsetNameShort) || offsetLabel(offset);
+  const zoneName = zoneNameAt(nowMs);
   const chances = include_precipitation_probability
     ? hourlyProbabilities(times, probability, live).map(({ index, percent }) => ({ from: endOf(index) - 4 * QUARTER_MS, to: endOf(index), percent }))
     : [];
@@ -1394,9 +1386,9 @@ async function formatMinutelyNowcast(
   output += `*Next 2 hours in 15-minute steps, each named by its start, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
   output += '| Time | Precipitation |\n';
   output += '|------|---------------|\n';
-  live.forEach((index, row) => {
-    output += `| ${timeLabel(startOf(index))} | ${bands[row] ?? 'no data'} |\n`;
-  });
+  for (const index of live) {
+    output += `| ${timeLabel(startOf(index))} | ${bandForQuarter(precipitation[index]) ?? 'no data'} |\n`;
+  }
   output += '\n';
 
   if (chances.length > 0) {

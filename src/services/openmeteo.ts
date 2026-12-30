@@ -1679,17 +1679,14 @@ export class OpenMeteoService {
       return { status: 'not-covered', model: null };
     }
 
-    const coverageKey = Cache.generateKey('openmeteo-nowcast-coverage', latitude, longitude, model);
-    // The name changes with the number of quarters, so a body with another number is not served.
-    const dataKey = Cache.generateKey('openmeteo-nowcast-quarters', latitude, longitude, model);
+    // One entry: a body, or a stored null where the model does not cover the point.
+    const cacheKey = Cache.generateKey('openmeteo-nowcast-quarters', latitude, longitude, model);
 
     if (CacheConfig.enabled) {
-      // `!== undefined`, never truthy: the not-covered sentinel is a stored null.
-      const coverage = this.cache.get(coverageKey);
-      if (coverage !== undefined) {
+      const cached = this.cache.get(cacheKey);
+      if (cached === null) {
         return { status: 'not-covered', model };
       }
-      const cached = this.cache.get(dataKey);
       if (cached !== undefined) {
         return { status: 'covered', model, response: cached as OpenMeteoNowcastResponse };
       }
@@ -1708,23 +1705,21 @@ export class OpenMeteoService {
     const response = await this.makeNowcastRequest(params);
     const receivedMs = nowMs + (Date.now() - sentAt);
     const outcome = classifyNowcastResponse(response.status, response.data);
+    // Kept only when it came in the quarter in which it was asked for.
+    const isKept = CacheConfig.enabled && Math.floor(receivedMs / QUARTER_MS) === Math.floor(nowMs / QUARTER_MS);
 
     if (outcome === 'covered') {
       const body = response.data as OpenMeteoNowcastResponse;
-      // Kept only for the quarter in which it was asked for, and only when it is about the next two hours.
-      const { minutely_15: series, utc_offset_seconds: offset } = body;
-      const isCurrent =
-        Math.floor(receivedMs / QUARTER_MS) === Math.floor(nowMs / QUARTER_MS) &&
-        liveQuarterIndices(series?.time ?? [], offset ?? 0, receivedMs).length > 0;
-      if (CacheConfig.enabled && isCurrent) {
-        this.cache.set(dataKey, body, msUntilNextQuarter(receivedMs));
+      if (isKept && liveQuarterIndices(body, receivedMs).length > 0) {
+        this.cache.set(cacheKey, body, msUntilNextQuarter(receivedMs));
       }
       return { status: 'covered', model, response: body };
     }
 
     if (outcome === 'not-covered') {
-      if (CacheConfig.enabled) {
-        this.cache.set(coverageKey, null, CacheConfig.ttl.nowcastCoverage);
+      // A body in the store is of this quarter, so the model does cover the point.
+      if (isKept && !this.cache.get(cacheKey)) {
+        this.cache.set(cacheKey, null, CacheConfig.ttl.nowcastCoverage);
       }
       logger.debug('Nowcast model does not cover point', {
         service: 'OpenMeteo',

@@ -203,6 +203,54 @@ describe('OpenMeteoService.getNowcast', () => {
       expect(other).toHaveLength(2);
     });
 
+    it('a "no data" that came in the next quarter is not kept', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      let calls = 0;
+      (service as unknown as { makeNowcastRequest: unknown }).makeNowcastRequest = async () => {
+        if (++calls === 1) vi.setSystemTime(NOW + 15 * 60 * 1000);
+        return { status: 400, data: NO_DATA_BODY };
+      };
+      for (let i = 0; i < 3; i++) await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, Date.now());
+      expect(calls).toBe(2); // The second one is kept.
+    });
+
+    it('an answer that cannot be shown is not kept, so the next call gets the repaired one', async () => {
+      const series = hrrrCovered().minutely_15!;
+      const later = NOW - 5 * 60 * 1000 + 1; // 19:30: the first quarter is over.
+      for (const bad of [
+        { ...hrrrCovered(), timezone: undefined },
+        { ...hrrrCovered(), minutely_15: { ...series, precipitation: [2, null, null, null, null, null, null, null] } },
+        { ...hrrrCovered(), minutely_15: { ...series, time: series.time!.map((_, i) => `2026-10-01T19:${35 + i}`) } }
+      ]) {
+        const own = new OpenMeteoService();
+        const broken = answerWith(own, 200, bad);
+        await own.getNowcast(MICHIGAN.lat, MICHIGAN.lon, later);
+        const repaired = answerWith(own, 200, hrrrCovered());
+        const result = await own.getNowcast(MICHIGAN.lat, MICHIGAN.lon, later);
+        expect([broken.length, repaired.length, result]).toMatchObject([1, 1, { response: hrrrCovered() }]);
+      }
+    });
+
+    // The first request is asked for at `askedAt` and answers last.
+    it.each([
+      ['the quarter before', NOW - 5 * 60 * 1000 - 100],
+      ['the same quarter', NOW - 1000]
+    ])('a late "no data" of %s does not hide a newer answer', async (_name, askedAt) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: askedAt });
+      let finish = (): void => undefined;
+      let calls = 0;
+      (service as unknown as { makeNowcastRequest: unknown }).makeNowcastRequest = () => ++calls === 1
+        ? new Promise(resolve => { finish = () => resolve({ status: 400, data: NO_DATA_BODY }); })
+        : Promise.resolve({ status: 200, data: hrrrCovered() });
+      const late = service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, askedAt);
+      vi.setSystemTime(NOW);
+      await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW);
+      finish();
+      expect((await late).status).toBe('not-covered');
+      expect((await service.getNowcast(MICHIGAN.lat, MICHIGAN.lon, NOW)).status).toBe('covered');
+      expect(calls).toBe(2);
+    });
+
     it('is kept for what is left of the quarter at its arrival', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(NOW);
