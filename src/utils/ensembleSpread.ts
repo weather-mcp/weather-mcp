@@ -17,11 +17,11 @@
  * responsible for the `securityEvent` warn (assumption A6).
  */
 
-import { classifyTempSpread, weatherCodeBucket, precipThreshold } from './modelComparison.js';
+import { classifyTempSpread, weatherCodeBucket, precipThreshold, enoughToCompare } from './modelComparison.js';
 import { displayValue } from './displayBanding.js';
 import { finiteOrNull } from './finiteSample.js';
 
-/** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the three named functions above. */
+/** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the four named functions above. */
 export type TempSpreadBand = 'tight' | 'moderate' | 'divergent';
 export type WeatherCodeBucket = 'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'thunderstorm' | 'other';
 
@@ -372,7 +372,12 @@ export interface EnsembleDay {
   precipitation: PrecipitationSpread;
   wind: WindSpread;
   conditions: ConditionsSpread;
+  /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
   confidence: EnsembleConfidence;
+  /** False when too few members gave an amount (`enoughToCompare`); the renders then name the basis. */
+  precipitationCompared: boolean;
+  /** False when too few members gave a daily high: the day then has no confidence word. */
+  temperatureCompared: boolean;
 }
 
 function buildDay(
@@ -407,7 +412,8 @@ function buildDay(
   const precipitation = computePrecipitationSpread(precipValues, precipUnit);
   const wind: WindSpread = { max: computeSpreadStats(windValues) };
   const conditions = computeConditionsSpread(codeValues);
-  const confidence = computeConfidence(band, precipitation.fraction);
+  const precipitationCompared = enoughToCompare(precipitation.participantCount, highSeries.length);
+  const confidence = computeConfidence(band, precipitationCompared ? precipitation.fraction : 0);
 
   const controlHighVal = controlHigh?.[index];
   const control: EnsembleControlDay | null =
@@ -423,7 +429,9 @@ function buildDay(
     precipitation,
     wind,
     conditions,
-    confidence
+    confidence,
+    precipitationCompared,
+    temperatureCompared: enoughToCompare(highStats.count, highSeries.length)
   };
 }
 

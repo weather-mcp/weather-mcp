@@ -22,12 +22,14 @@ function highs(count: number, withValues: number, offset: number): (number | nul
 }
 const comparison = (count: number, withValues = count): Block => ({
   time: dates(count),
-  ...Object.fromEntries(MODELS.map((m, i) => [`temperature_2m_max_${m}`, highs(count, withValues, i)]))
+  ...Object.fromEntries(MODELS.map((m, i) => [`temperature_2m_max_${m}`, highs(count, withValues, i)])),
+  ...Object.fromEntries(MODELS.map(m => [`precipitation_sum_${m}`, dates(count).map(() => 0)]))
 });
 const ensemble = (count: number, withValues = count): Block => ({
   time: dates(count),
   temperature_2m_max: highs(count, withValues, 2),
-  ...Object.fromEntries([1, 2, 3, 4, 5].map(n => [`temperature_2m_max_member0${n}`, highs(count, withValues, n)]))
+  ...Object.fromEntries([1, 2, 3, 4, 5].map(n => [`temperature_2m_max_member0${n}`, highs(count, withValues, n)])),
+  ...Object.fromEntries([1, 2, 3, 4, 5].map(n => [`precipitation_sum_member0${n}`, dates(count).map(() => 0)]))
 });
 
 const VIEWS: [string, (count: number, withValues?: number) => Block, Record<string, unknown>, string][] = [
@@ -100,13 +102,15 @@ describe('control: 7 days, as the code before this change wrote it', () => {
 
       **Model agreement:** Good through Fri, then diverging — 1 low-agreement day (temperature spread up to 16°F).
 
-      - **Thu:** mixed conditions, high 31–33°F — Good agreement
-      - **Fri:** mixed conditions, high 31–33°F — Good agreement
-      - **Sat:** mixed conditions, high 34–50°F — Low agreement
-      - **Sun:** mixed conditions, high 31–33°F — Good agreement
-      - **Mon:** mixed conditions, high 31–33°F — Good agreement
-      - **Tue:** mixed conditions, high 31–33°F — Good agreement
-      - **Wed:** mixed conditions, high 31–33°F — Good agreement
+      - **Thu:** conditions not given, high 31–33°F — Good agreement
+      - **Fri:** conditions not given, high 31–33°F — Good agreement
+      - **Sat:** conditions not given, high 34–50°F — Low agreement
+      - **Sun:** conditions not given, high 31–33°F — Good agreement
+      - **Mon:** conditions not given, high 31–33°F — Good agreement
+      - **Tue:** conditions not given, high 31–33°F — Good agreement
+      - **Wed:** conditions not given, high 31–33°F — Good agreement
+
+      *Not every model publishes a precipitation probability (UKMO does not), so probability counts can be lower than the model count.*
 
       ---
       *Data source: Open-Meteo (Global). Compared models: GFS, ECMWF, ICON, GEM, UKMO; reference line is Open-Meteo's best_match blend (not counted in spreads). Forecast spread across models is a proxy for uncertainty, not a guarantee — a tight spread can still be wrong. Model run times differ and are not shown.*
@@ -127,13 +131,13 @@ describe('control: 7 days, as the code before this change wrote it', () => {
 
       **Forecast confidence:** High through Fri, then decreasing — 1 low-confidence day (temperature spread up to 10°F).
 
-      - **Thu:** Clear (0% of members), high 31–32°F — High confidence
-      - **Fri:** Clear (0% of members), high 31–32°F — High confidence
-      - **Sat:** Clear (0% of members), high 40–50°F — Low confidence
-      - **Sun:** Clear (0% of members), high 31–32°F — High confidence
-      - **Mon:** Clear (0% of members), high 31–32°F — High confidence
-      - **Tue:** Clear (0% of members), high 31–32°F — High confidence
-      - **Wed:** Clear (0% of members), high 31–32°F — High confidence
+      - **Thu:** Conditions not given, high 31–32°F — High confidence
+      - **Fri:** Conditions not given, high 31–32°F — High confidence
+      - **Sat:** Conditions not given, high 40–50°F — Low confidence
+      - **Sun:** Conditions not given, high 31–32°F — High confidence
+      - **Mon:** Conditions not given, high 31–32°F — High confidence
+      - **Tue:** Conditions not given, high 31–32°F — High confidence
+      - **Wed:** Conditions not given, high 31–32°F — High confidence
 
       ---
       *Data source: Open-Meteo (Ensemble API). Single-model spread: ECMWF IFS 0.25° ensemble (ENS), 5 perturbed members; the control run is shown as reference and not counted in spreads. Member fractions are raw model output, not calibrated probabilities — a confident ensemble can still be wrong. Confidence labels and spread bands are project heuristics.*
