@@ -19,6 +19,7 @@ import { resolveDroughtOutlookLine } from './droughtOutlookLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
 import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
 import { buildSwobSection, type SwobReadingsSource } from './swobSection.js';
+import { startWis2Nearby, wis2NearbyText, type Wis2ReadingsSource } from './wis2NearbySection.js';
 import { measuredNearbyText, startMeasuredNearby, type MeasuredSources } from './measuredNearbySection.js';
 import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
@@ -265,7 +266,8 @@ export async function handleGetCurrentConditions(
   nominatimService?: NominatimService,
   swobService?: SwobReadingsSource,
   measuredSources?: MeasuredSources,
-  droughtOutlook?: DroughtOutlookSource
+  droughtOutlook?: DroughtOutlookSource,
+  wis2Service?: Wis2ReadingsSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -352,6 +354,10 @@ export async function handleGetCurrentConditions(
   // report has none, and `noaa` has no coverage there, so neither sends a request.
   const finishMeasured = measuredSources && requestedSource !== 'metar' && requestedSource !== 'noaa'
     ? startMeasuredNearby(measuredSources, nominatimService, latitude, longitude, resolved.country_code)
+    : undefined;
+  // The station reports of many other countries, through WIS2, on the same terms and with the same needs.
+  const finishWis2 = wis2Service && requestedSource !== 'metar' && requestedSource !== 'noaa'
+    ? startWis2Nearby(wis2Service, nominatimService, latitude, longitude, resolved.country_code)
     : undefined;
   let elevationM: unknown;
   let mainTemperatureC: number | undefined;
@@ -465,6 +471,7 @@ export async function handleGetCurrentConditions(
   } catch (error) {
     // No main answer, so no measured section either: a read of it that has not started yet never does.
     void finishMeasured?.(undefined);
+    void finishWis2?.(undefined);
     // The observation failed, but the banner may still have resolved. Carry it
     // on the error so the dispatch's single error-rendering site can show the
     // warning above the failure message, with the place that a name was matched
@@ -477,6 +484,7 @@ export async function handleGetCurrentConditions(
   // The wait for the measured reading starts with the main answer, and not after the
   // sections below, which have waits of their own. It never rejects.
   const measuredPromise = finishMeasured?.(elevationM, mainTemperatureC);
+  const wis2Promise = finishWis2?.(elevationM, mainTemperatureC);
 
   // The flag check gated the fetch at the start (before any await), so an
   // absent flag adds no latency to the no-op path. The banner is prepended
@@ -506,9 +514,15 @@ export async function handleGetCurrentConditions(
 
   // Last, so that the age is tested against the clock after every wait (G385).
   const measuredInHand = measuredPromise ? await measuredPromise : null;
+  const wis2InHand = wis2Promise ? await wis2Promise : null;
   const measured = measuredNearbyText(measuredInHand, prefs, Date.now());
   if (measured) {
     output += `\n${measured}\n`;
+  }
+  // Never beside the section above: no country has both.
+  const wis2 = wis2NearbyText(wis2InHand, prefs, Date.now());
+  if (wis2) {
+    output += `\n${wis2}\n`;
   }
 
   return prependCriticalAlertBanner(prependLocationLine({
