@@ -46,7 +46,7 @@ function lines(forecast: SmokeForecast, now: string, zone: string, timeFormat: '
 }
 
 const NOTE = (runTime: string): string =>
-  `*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of ${runTime}. This is a forecast, not a measurement, and not an air quality index. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*`;
+  `*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of ${runTime}. This is a forecast, not a measurement, and not an air quality index. Each amount is the state at the time given, not an average over the hour or the day. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*`;
 
 describe('the whole section, Sabine Pass at 00:50', () => {
   it('12-hour clock', () => {

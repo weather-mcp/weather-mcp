@@ -2368,12 +2368,12 @@ The section is garnish and a positive assertion only. **Its absence says nothing
 - **Sat, Dec 26:** highest about 12 μg/m³, around 3 PM
 - **Sun, Dec 27:** highest about 10 μg/m³, around 5 PM
 
-*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of Dec 25, 9 PM. This is a forecast, not a measurement, and not an air quality index. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*
+*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of Dec 25, 9 PM. This is a forecast, not a measurement, and not an air quality index. Each amount is the state at the time given, not an average over the hour or the day. Amounts can be wrong by a factor of two or more. A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*
 ```
 
 How to read it:
 
-- **It is a model forecast, not a measurement.** The source is one run of NOAA's RAP weather model, published by the National Weather Service: smoke from fires, wild or planned, about 8 m above the ground, one value an hour for about two days. The model can miss a fire, and a fire that started or grew after the run is not in it.
+- **It is a model forecast, not a measurement.** The source is one run of NOAA's RAP weather model, published by the National Weather Service: smoke from fires, wild or planned, about 8 m above the ground, one value an hour for about two days. Each value is the state at that hour, not an average: the name of the service still says `1hr_avg`, but NOAA's notice SCN 22-42 says that the RAP values are instantaneous. The model can miss a fire, and a fire that started or grew after the run is not in it.
 - **5 μg/m³ is this project's own limit.** The section appears when the running hour, or the highest hour of a listed day, reaches 5 as displayed. An amount below that reads `under 5 μg/m³`. There is no category, no air quality index and no advice.
 - **Now** is the running hour. `not known` means that the model run has no value for it.
 - **Days** are dates of the place, three at most. Each line gives the highest hour still to come. A date with fewer than 6 hours left in the data is listed only when it reaches 5. A date with a missing hour reads `not known (hours missing)`. When the data end before 11 PM, the last date says so: `(forecast ends at 6 PM)`.

@@ -5,7 +5,9 @@
  * request, reads the answer and writes the text, `src/handlers/smokeSection.ts` composes. The service imports
  * the constants from here, never the reverse.
  *
- * - The model is NOAA's RAP: smoke from fires, at about 8 m, one instantaneous value an hour.
+ * - The model is NOAA's RAP: smoke from fires, at about 8 m, one instantaneous value an hour. The service's name
+ *   says `1hr_avg`, which was true of the model before it (HYSPLIT, until June 2022). NWS notice SCN 22-42 says
+ *   "instantaneous values", and the GRIB files on the NWS server are coded as values at a point in time.
  * - A `0` can mean "no smoke", "outside the grid" or "the model does not know the fire", and the source does not
  *   tell them apart. So a zero is never printed, and nothing here says or suggests that the air is free of smoke.
  * - The parsed value holds no age, no day and no verdict (G7): those are worked out per call.
@@ -269,7 +271,9 @@ export function formatSmokeSection(
 function smokeNote(run: string): string {
   return (
     `*Smoke from fires only, about 8 m above the ground, from the run of NOAA's RAP weather model of ${run}. ` +
-    'This is a forecast, not a measurement, and not an air quality index. Amounts can be wrong by a factor of two or more. ' +
+    'This is a forecast, not a measurement, and not an air quality index. ' +
+    'Each amount is the state at the time given, not an average over the hour or the day. ' +
+    'Amounts can be wrong by a factor of two or more. ' +
     'A fire that started or grew after this run is not in it, and the model can miss a fire, so a low amount does not mean clean air. ' +
     'Any PM2.5 value below is from another model (CAMS), counts all fine particles, and can disagree. ' +
     'Measured smoke: fire.airnow.gov. Source: NOAA/National Weather Service.*'

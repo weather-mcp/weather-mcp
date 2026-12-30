@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The US pressure says which one it is.** `get_current_conditions` prints the altimeter setting of the station's report and `get_historical_weather` the sea-level pressure, and both read only `Pressure`. They now read `29.79 inHg (altimeter setting)` and `29.77 inHg (sea level)`. The numbers are the same as before.
 - **`get_marine_conditions` names the wave period of the National Weather Service as it does.** `Wave Period: 14.0s` beside the height of all waves together could be read as their average. It is the period of the main waves, mostly the swell, and now reads `Primary Wave Period: 14.0s`. A buoy off San Francisco had 14 seconds for its strongest waves and 8.9 on average. The number is the same, and so are answers from Open-Meteo.
+- **`get_air_quality` says what the US smoke amounts are.** The note below them now has: `Each amount is the state at the time given, not an average over the hour or the day.`
 
 ## [1.147.1] - 2026-12-30
 
