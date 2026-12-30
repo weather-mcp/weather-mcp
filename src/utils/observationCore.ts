@@ -1,5 +1,5 @@
 import type { ObservationResponse } from '../types/noaa.js';
-import { isCalendarDate } from './noaaForecastPeriod.js';
+import { zonedInstantMs } from './noaaForecastPeriod.js';
 
 /** A NWS quantitative value as third-party JSON may deliver it. */
 interface LooseQuantity {
@@ -62,20 +62,10 @@ export function pickUsableObservation(features: unknown): ObservationResponse | 
 }
 
 /**
- * An ISO 8601 instant with a zone (`Z` or an offset). An offset-free wall
- * clock or a date-only string parses in the host's zone (G162), so it is not
- * an instant. Same shape as `ZONED_ISO_INSTANT` in `aviationHazards.ts`,
- * duplicated so this module imports no aviation code.
- */
-const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
-
-/**
  * True when an observation is one the NOAA readers can read without a guard: a
  * non-null object whose `properties` is a non-null, non-array object with a
- * `timestamp` string that names a zoned instant `Date.parse` reads as finite,
- * on a day that the calendar has. The calendar is asked too, because
- * `Date.parse` reads 31 November as 1 December (G355); the day is the one as
- * written, in the report's own offset. This is the one test of "has a readable
+ * `timestamp` string that names a zoned instant on a day that the calendar has
+ * (`zonedInstantMs`). This is the one test of "has a readable
  * time" for every reader: current conditions (the newest report, the station's
  * list, the walk to other stations, office stations), the raw text and the
  * hourly amounts, and the historical rows with their newest-stamp scan. The
@@ -93,10 +83,7 @@ export function isUsableObservationMember(entry: unknown): entry is ObservationR
     return false;
   }
   const timestamp = (properties as { timestamp?: unknown }).timestamp;
-  return typeof timestamp === 'string'
-    && ZONED_ISO_INSTANT.test(timestamp)
-    && Number.isFinite(Date.parse(timestamp))
-    && isCalendarDate(timestamp.slice(0, 10));
+  return zonedInstantMs(timestamp) !== undefined;
 }
 
 /** Quantities whose reader also reads `unitCode`, so a number needs a string unit. */

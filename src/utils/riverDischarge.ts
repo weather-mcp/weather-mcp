@@ -455,3 +455,14 @@ export function formatDischarge(cms: number, prefs: UnitPreferences): string {
   const cfs = cubicMetersPerSecondToCubicFeetPerSecond(cms);
   return `${metric} (${formatDischargeValue(cfs)} ft³/s)`;
 }
+
+/** Below this a flow would print as 0.00 m³/s. */
+const SMALL_FLOW_CMS = 0.005;
+
+/** `formatDischarge` for a measured flow, with words for one too small for two decimals. A true 0 stays `0.00 m³/s`. */
+export function formatMeasuredDischarge(cms: number, prefs: UnitPreferences): string {
+  if (cms > 0 && cms < SMALL_FLOW_CMS) {
+    return prefs.distance === 'mi' ? 'less than 0.01 m³/s (less than 0.2 ft³/s)' : 'less than 0.01 m³/s';
+  }
+  return formatDischarge(cms, prefs);
+}

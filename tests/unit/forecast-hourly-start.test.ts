@@ -148,8 +148,8 @@ it('one stored body gives a new first row as the hour moves', async () => {
   }
 });
 
-describe('a gust of exactly 1.2 times the wind gets no line', () => {
-  const GUSTS: Array<[number, number, boolean]> = [[12, 14.4, false], [12, 14.5, true], [10, 12, false], [0, 0, false]];
+describe('a gust from 1.2 times the wind on gets a line, an exact tie included', () => {
+  const GUSTS: Array<[number, number, boolean]> = [[12, 14.3, false], [12, 14.4, true], [12, 14.5, true], [10, 11.9, false], [10, 12, true], [0, 0, false]];
   const daily = (wind: number, gust: number): Body => ({
     ...body('America/Regina', hours(1)),
     daily: { time: ['2026-01-10'], wind_speed_10m_max: [wind], wind_gusts_10m_max: [gust] }

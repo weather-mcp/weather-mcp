@@ -137,6 +137,7 @@ import {
 import { alertsToolPointer } from '../utils/alertsToolPointer.js';
 import { isNoaaEmptyForecast, isNoaaProductFailure, noaaEmptyForecastError } from '../utils/noaaProductFailure.js';
 import { noaaWindText } from '../utils/noaaWindText.js';
+import { isSignificantGust } from '../utils/gustRule.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
   NOWCAST_MODELS,
@@ -2588,8 +2589,7 @@ async function formatOpenMeteoForecast(
         output += `**Wind:** ${Math.round(windSpeed)} ${windU}${windDir}\n`;
 
         const windGusts = hourly.wind_gusts_10m?.[i];
-        // gust > 1.2 x wind, in whole numbers: 12 * 1.2 is 14.399..., so 14.4 would pass.
-        if (windGusts != null && windGusts * 5 > windSpeed * 6) {
+        if (windGusts != null && isSignificantGust(windGusts, windSpeed)) {
           output += `**Wind Gusts:** ${Math.round(windGusts)} ${windU}\n`;
         }
       }
@@ -2730,8 +2730,7 @@ async function formatOpenMeteoForecast(
         output += `**Wind:** ${Math.round(maxWindSpeed)} ${windU}${windDir}\n`;
 
         const maxWindGusts = daily.wind_gusts_10m_max?.[i];
-        // As in the hourly rows: more than 1.2 times the wind, in whole numbers.
-        if (maxWindGusts != null && maxWindGusts * 5 > maxWindSpeed * 6) {
+        if (maxWindGusts != null && isSignificantGust(maxWindGusts, maxWindSpeed)) {
           output += `**Wind Gusts:** ${Math.round(maxWindGusts)} ${windU}\n`;
         }
       }

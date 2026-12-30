@@ -12383,6 +12383,7 @@ the horizon all day" in Paris.
 - **One list of times has several readers.** An hour on 31 November was cured in its heading and still printed `Invalid DateTime` in the snow line and counted as
   1 December in the pressure line. Find every reader of the list, and plant the bad hour with a value in each.
 - **For NWS observation times the check is in `isUsableObservationMember` (`src/utils/observationCore.ts`, 2026-12-28).** A new reader of such a time asks that function and has no calendar check of its own.
+- **`zonedInstantMs` (`src/utils/noaaForecastPeriod.ts`) is the one reader of a time with a zone,** for NWS reports and G-AIRMET. Do not copy its pattern.
 
 **Status:** active. **Verify:** `npx vitest run tests/unit/forecast-polar-sun.test.ts tests/unit/saved-location-dates.test.ts`. Related: [G272].
 
@@ -13511,7 +13512,7 @@ area. NVE deletes old versions of its service without notice.
 whether a tie was printed.
 
 **Rule:** give the edge a margin far above the rounding error and far below the step of the published values, in one shared function: `isWithinElevationLimit`
-(`src/utils/elevationLimit.ts`) and `isSignificantGust` (`src/utils/gustRule.ts`). Decide the tie so that nothing shown today disappears, and prove it with every pair of the
+(`src/utils/elevationLimit.ts`) `fitsMainTemperature` (the 25 °C limit) and `isSignificantGust` (`src/utils/gustRule.ts`, every gust line). Decide the tie so that nothing shown today disappears, and prove it with every pair of the
 published steps.
 
 **Status:** active. Related: [G345]. Not lintable.
@@ -13567,6 +13568,18 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G427 — A folder listing and the file that it names can describe different moments
+
+**Trigger:** a publisher moves a file between folders, and a listing decides which address is asked.
+
+**Rule:** the listing is a hint. While the file can move, ask the other folder once when the first one has no file, inside the limit on files. Test with a listing that is older than the move, and with one that could not be read.
+
+**Why:** a listing is kept for 10 minutes. A move after it sends the only request to the old address, and a section that was there is gone.
+
+**Evidence:** 2026-12-30, small-faults-1231 (diff review B3), CHMI's month files on 4 January (`otherChmiMonthFolder`, `src/utils/chmiDaily.ts`).
+
+**Status:** active. Not lintable.
+
 ## G428 — A complete series of daily values can be estimates that nobody marked
 
 **Trigger:** a new source of daily station values, or a series with no gap at all.
@@ -13588,6 +13601,18 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 **Evidence:** 2026-12-30, station-history-dk-si (`src/utils/arsoDaily.ts`, `tests/fixtures/arso-daily/one-day-form.xml`).
 
 **Status:** active. Not lintable.
+
+## G430 — A time that cannot exist still says that the feed is in doubt
+
+**Trigger:** leaving out entries with an unreadable time before the code decides whether all entries are of one forecast cycle.
+
+**Rule:** keep the doubt apart from the usable times. An impossible time takes no part in the arithmetic, and its presence makes the answer incomplete, so that the next snapshot is tested too.
+
+**Why:** with the bad entry simply gone, a mixed pull looked like one confirmed cycle, and a valid turbulence area in the next snapshot was no longer shown.
+
+**Evidence:** 2026-12-30, small-faults-1231 (diff review B2), `evaluateGAirmets` rule 7 (`src/utils/aviationHazards.ts`).
+
+**Status:** active. Related: [G4]. Not lintable.
 
 ## Graveyard
 

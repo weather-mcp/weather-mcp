@@ -68,6 +68,7 @@ import {
   CHMI_DAILY_OWN_PRECIP_MONTHS,
   chmiFirstPlanSize,
   chmiMonthFolder,
+  otherChmiMonthFolder,
   chmiMonths,
   chmiProduct,
   formatChmiHistory,
@@ -569,7 +570,14 @@ export function czechStationHistory(source: CzechHistorySource): StationHistoryC
         const files: ChmiDailyFile[] = [];
         for (const month of months) {
           const folder = chmiMonthFolder(stationId, month, context.nowMs, page);
-          const file = await askStationFile(monthKey(month), () => source.getMonth(stationId, month, folder));
+          let file = await askStationFile(monthKey(month), () => source.getMonth(stationId, month, folder));
+          // CHMI can move the file after the page was read (or the page was not readable), so a file that is not where
+          // the page says is asked for once in the other folder, if that fits into the limit.
+          const otherFolder = otherChmiMonthFolder(month, context.nowMs, folder);
+          const otherKey = `${monthKey(month)}-other`;
+          if (file !== null && Object.keys(file.series).length === 0 && otherFolder !== undefined && fits([otherKey])) {
+            file = await askStationFile(otherKey, () => source.getMonth(stationId, month, otherFolder));
+          }
           if (file === null) return { candidate, months: months.length };
           files.push(file);
         }

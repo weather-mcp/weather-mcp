@@ -1374,7 +1374,7 @@ answer is not cached, and the weather summary can ask again. On the edge of two 
 service is shown first, and the next bulletin of this one follows it.
 
 On the edge of two states, provinces or regions the bulletins of all their services are read. When only one of them could be read and it has a level,
-that level is shown with the line `Another level for this place could not be read, so the danger may be higher.` The line
+that level is shown with the line `Another level for this region could not be read, so the danger may be higher.` The line
 is there too when one of several levels of a bulletin could not be read, when the file was cut, when a region number in another bulletin of the file cannot be read or is not known, and beside Vorarlberg, whose bulletin is not
 read. When one region has a level in force and another has a higher one that is over (for up to 48 hours) or has not
 begun, the level in force is shown first, and a line in the section and the line at the top name the higher one. When

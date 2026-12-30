@@ -95,6 +95,28 @@ describe('the region of a point', () => {
     }
   });
 
+  it.each<[string, (row: SlfRow) => void, boolean]>([
+    ['cannot be read', row => { delete row.properties.dangerRatings; }, true],
+    ['has a level word that is not known', row => { row.properties.dangerRatings = [{ mainValue: 'extreme' }]; }, true],
+    ['has a lower level and one that is not known', row => { row.properties.dangerRatings = [{ mainValue: 'low' }, { mainValue: 'extreme' }]; }, true],
+    ['has a lower level alone', row => { row.properties.dangerRatings = [{ mainValue: 'low' }]; }, false],
+    ['has neither a level nor a validity', row => { delete row.properties.validTime; }, false]
+  ])('on a shared edge, when the neighbour %s, says whether the danger may be higher', (_name, change, isDoubtful) => {
+    const body = recordedSlf();
+    const { properties } = rowOf(body, TOGGENBURG_ID);
+    const plateau = rowOf(body, PLATEAU_ID);
+    plateau.properties.validTime = properties.validTime;
+    properties.dangerRatings = [{ mainValue: 'moderate' }];
+    change(plateau);
+    for (let turn = 0; turn < 2; turn++) {
+      expect(at(body, SHARED_EDGE)).toMatchObject({ state: 'rated', region: 'Toggenburg', levels: [{ level: 2 }], mayBeHigher: false });
+      expect((at(body, SHARED_EDGE) as SlfRated).isBesideDoubt).toBe(isDoubtful ? true : undefined);
+      // A place inside the region has no neighbour
+      expect(rated(body).isBesideDoubt).toBeUndefined();
+      body.features.reverse();
+    }
+  });
+
   it('takes a MultiPolygon, any part of it', () => {
     const body = changed(DAVOS_ID, row => {
       row.geometry = { type: 'MultiPolygon', coordinates: [[[[1, 1], [1, 2], [2, 2], [1, 1]]], row.geometry.coordinates] };

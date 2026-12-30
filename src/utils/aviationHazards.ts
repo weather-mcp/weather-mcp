@@ -41,6 +41,7 @@
  */
 
 import { pointInRing, type Ring } from './pointInPolygon.js';
+import { isImpossibleInstant, zonedInstantMs } from './noaaForecastPeriod.js';
 import { bearingDegrees, calculateDistance } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
 import type { AwcCoordinate, GAirmetAdvisory, SigmetAdvisory } from '../types/aviationWeather.js';
@@ -169,10 +170,13 @@ export type GAirmetStatus =
  *   a snapshot may be missing;
  * - `forecast-hour` — a dated item carries no numeric `forecastHour`, so its
  *   cycle cannot be read and a cycle change cannot be ruled out;
+ * - `impossible-time` — an item's valid time is on a day or at an hour that
+ *   does not exist, so its snapshot is not known and a cycle change cannot be
+ *   ruled out;
  * - `failed-pull` — one or two pulls failed, so a snapshot is missing. It
- *   outranks `empty-pull` and `forecast-hour` as the reason shown.
+ *   outranks the others as the reason shown.
  */
-export type GAirmetIncompleteReason = 'failed-pull' | 'empty-pull' | 'forecast-hour';
+export type GAirmetIncompleteReason = 'failed-pull' | 'empty-pull' | 'impossible-time' | 'forecast-hour';
 
 /**
  * A G-AIRMET pull that failed. It carries no error: the reason text is the
@@ -208,6 +212,12 @@ export interface GAirmetEvaluation {
    * otherwise.
    */
   beforeFirstSnapshot?: 'answered' | 'unavailable';
+  /**
+   * `incomplete` only: the latest snapshot, when the result would have been
+   * `stale` (rule 4) before rule 7 made it `incomplete`, so the render still
+   * says that the feed is not current.
+   */
+  notCurrentLatestMs?: number;
   matches: GAirmetMatch[];
   /** `AREA` items in the tested snapshot(s), whatever their geometry — the positive control. */
   areaCount: number;
@@ -447,8 +457,6 @@ export function evaluateSigmets(
   return { status: 'ok', matches, currentCount, untestable };
 }
 
-const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
-
 /**
  * A failed pull. `Array.isArray` alone does not narrow a readonly array out
  * of the union, so the test is named once here.
@@ -457,11 +465,9 @@ function isPullFailure(pull: GAirmetPull): pull is GAirmetPullFailure {
   return !Array.isArray(pull);
 }
 
-/** A `validTime` string as epoch ms, only when it names an instant (G162). */
+/** A `validTime` string as epoch ms, only when it names an instant on a real day (G162, G355). */
 export function readValidTime(value: unknown): number | undefined {
-  if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value)) return undefined;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : undefined;
+  return zonedInstantMs(value);
 }
 
 /**
@@ -503,10 +509,16 @@ export function readValidTime(value: unknown): number | undefined {
  *    request may have been for the new one. The placement still decides the
  *    status. When no instant was placed, or the cycle is that old, the field
  *    is absent and nothing is claimed.
+ * 7. An item whose valid time has the right form but names a day or hour that
+ *    does not exist takes no part in the arithmetic, but its pull must not look
+ *    like one confirmed cycle: the current and the next snapshot are both
+ *    tested, as in rule 0, and the result is `incomplete`, never `ok`,
+ *    `next-snapshot` or `stale`. A `LINE` item counts here too. With no
+ *    readable snapshot at all it stays `stale`.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
- * item whose `validTime` is unreadable (or carries no zone) cannot be placed
- * in a snapshot, so it is untestable for validity. An item in a tested
+ * item whose `validTime` is unreadable (carries no zone, or names a day that the
+ * calendar does not have) cannot be placed in a snapshot, so it is untestable for validity. An item in a tested
  * snapshot with a geometry type that is neither `AREA` nor `LINE`, or with an
  * unreadable ring, is untestable. An item in any other snapshot is ignored.
  * There is no filtering by `issueTime`.
@@ -553,6 +565,7 @@ export function evaluateGAirmets(
   const cycles = new Set<number>();
   let pullHoldsTwoTimes = false;
   let missingForecastHour = false;
+  let impossibleTime = false;
   const emptyPull = answered.some((pull) => pull.length === 0);
   let latestMs: number | undefined;
   let currentMs: number | undefined;
@@ -567,6 +580,7 @@ export function evaluateGAirmets(
       }
       const validMs = readValidTime(item.validTime);
       if (validMs === undefined) {
+        if (isImpossibleInstant(item.validTime)) impossibleTime = true;
         if (item.geometryType !== 'LINE') untestable.push(gairmetName(item, 'validity'));
         continue;
       }
@@ -637,10 +651,16 @@ export function evaluateGAirmets(
   }
 
   let beganAsNextSnapshot = false;
-  if ((status === 'ok' || status === 'next-snapshot') && (failed || emptyPull || missingForecastHour)) {
+  let notCurrentLatestMs: number | undefined;
+  const isReadable = status === 'ok' || status === 'next-snapshot';
+  if (
+    (isReadable && (failed || emptyPull || missingForecastHour || impossibleTime)) ||
+    (status === 'stale' && impossibleTime && latestMs !== undefined)
+  ) {
     beganAsNextSnapshot = status === 'next-snapshot';
+    if (status === 'stale') notCurrentLatestMs = latestMs;
     status = 'incomplete';
-    incompleteReason = failed ? 'failed-pull' : emptyPull ? 'empty-pull' : 'forecast-hour';
+    incompleteReason = failed ? 'failed-pull' : emptyPull ? 'empty-pull' : impossibleTime ? 'impossible-time' : 'forecast-hour';
     testBoth();
   }
 
@@ -673,6 +693,7 @@ export function evaluateGAirmets(
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
+  if (notCurrentLatestMs !== undefined) result.notCurrentLatestMs = notCurrentLatestMs;
   // The placed instants decided the status above; they are named only while
   // the answered cycle cannot yet have been superseded.
   const placementTrusted =

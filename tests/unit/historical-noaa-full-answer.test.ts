@@ -112,11 +112,26 @@ describe('a NOAA answer that fills the row limit', () => {
     );
   });
 
-  it('with no row that can be read: the text for no data', async () => {
+  it('with no row that can be read: how many there were, and how to see older ones', async () => {
     const text = await ask(Array.from({ length: 168 }, () => ({ properties: { timestamp: 'not a time' } })));
-    expect(text).toContain('No historical observations found for the specified date range (2026-12-20 to 2026-12-22).');
+    expect(text).toContain(
+      'No observation can be shown for the specified date range (2026-12-20 to 2026-12-22). NOAA sent 168 observations, but none of them could be read.\n\n' +
+      'The limit of 168 observations was reached, so there may be older ones in the range. To see them, ask for fewer days at a time or raise `limit` (at most 500 for recent US dates).'
+    );
+    expect(text).not.toContain('This may occur because');
     expect(cover(text)).toBeUndefined();
     expect(note(text)).toBeUndefined();
+  });
+
+  it('with no row that can be read: a larger limit is named only where it can help', async () => {
+    const bad = (count: number): unknown[] => Array.from({ length: count }, () => null);
+    expect(await ask(bad(1), { limit: 1 })).toContain('NOAA sent 1 observation, but it could not be read.\n\nThe limit of 1 observation was reached, ');
+    const most = await ask(bad(500), { limit: 500 });
+    expect(most).toContain('To see them, ask for fewer days at a time.');
+    expect(most).not.toContain('raise `limit`');
+    const short = await ask(bad(167));
+    expect(short).toContain('NOAA sent 167 observations, but none of them could be read.');
+    expect(short).not.toContain('limit');
   });
 
   it('follows the 24-hour clock', async () => {

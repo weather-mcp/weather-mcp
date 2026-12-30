@@ -454,6 +454,18 @@ describe('formatHubeauSection', () => {
     expect(lines(over, IMPERIAL_PREFERENCES)).toBe(`- **Water level:** ${imperial} (observed 10 minutes ago)`);
   });
 
+  it.each([
+    [4, 'less than 0.01 m³/s', 'less than 0.01 m³/s (less than 0.2 ft³/s)'],
+    [5, '0.01 m³/s', '0.01 m³/s (0.18 ft³/s)'],
+    [0, '0.00 m³/s', '0.00 m³/s (0.00 ft³/s)']
+  ])('a flow of %d l/s', (litres, metric, imperial) => {
+    const readings = parseHubeauReadings(envelope([row({ grandeur_hydro: 'Q', resultat_obs: litres })]));
+    const stations = PARIS_STATIONS.filter(s => s.code === 'F700000103');
+    for (const [prefs, words] of [[METRIC_PREFERENCES, metric], [IMPERIAL_PREFERENCES, imperial]] as const) {
+      expect(formatHubeauSection(select(stations, readings, PARIS), prefs, 'standard')).toContain(`- **Discharge:** ${words} (observed`);
+    }
+  });
+
   it('withheld, no reading and stale each have their own words', () => {
     expect(lines({ code_qualification_obs: 12 })).toBe(
       "- **Water level:** not shown, because the publisher marks this reading as doubtful, estimated or out of the sensor's range"

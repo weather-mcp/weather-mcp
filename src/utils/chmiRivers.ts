@@ -25,7 +25,7 @@ import { METRIC_PREFERENCES, type UnitPreferences } from '../config/units.js';
 import { calculateDistance, kmToMiles } from './distance.js';
 import { formatStageLevel } from './eaGauges.js';
 import { CHMI_BOX } from './measuredNearby.js';
-import { formatDischarge } from './riverDischarge.js';
+import { formatMeasuredDischarge } from './riverDischarge.js';
 import { formatObservationAge } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -79,8 +79,6 @@ const COLUMNS = ['objID', 'STATION_NAME', 'STREAM_NAME', 'GEOGR1', 'GEOGR2'] as 
 const PLACE_MARGIN_DEG = 0.5;
 const STATION_ID = /^0-203-1-(?:CB)?\d{6}$/;
 const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-/** Below this, and above 0, two decimals would print `0.00 m³/s`, which reads as a dry river. */
-const SMALL_FLOW_CMS = 0.005;
 const CM_PER_M = 100;
 const MINUTE_MS = 60_000;
 
@@ -442,14 +440,6 @@ function levelText(cm: number, prefs: UnitPreferences): string {
   return shown.value < 0 ? `${formatStageLevel(-cm / CM_PER_M, prefs).formatted} below zero` : shown.formatted;
 }
 
-/** `formatDischarge`, with words for a flow too small for two decimals. A true 0 stays `0.00 m³/s`. */
-function flowText(cms: number, prefs: UnitPreferences): string {
-  if (cms > 0 && cms < SMALL_FLOW_CMS) {
-    return prefs.distance === 'mi' ? 'less than 0.01 m³/s (less than 0.2 ft³/s)' : 'less than 0.01 m³/s';
-  }
-  return formatDischarge(cms, prefs);
-}
-
 /** Whether two texts print the same number: `1.00` and `1.0` do, `less than 0.01` and `0.01` do not. */
 function printAlike(first: string, second: string): boolean {
   if (first === second) return true;
@@ -482,7 +472,7 @@ function gaugeBlock(gauge: ChmiRiverGauge, prefs: UnitPreferences): string {
     river === null ? `### Station ${name}` : `### ${river}, station ${name}`,
     `- **Distance:** ${distanceKm.toFixed(1)} km (${kmToMiles(distanceKm).toFixed(1)} mi)`,
     ...(level ? readingLines('Water level', level, levelText, " on the station's own scale", prefs) : []),
-    ...(discharge ? readingLines('Discharge', discharge, flowText, '', prefs) : [])
+    ...(discharge ? readingLines('Discharge', discharge, formatMeasuredDischarge, '', prefs) : [])
   ].join('\n');
 }
 

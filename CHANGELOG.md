@@ -14,6 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Slovenia: back to 1961 in the larger towns, and to 1955 in Ljubljana.** The high and low of the last two days are usually still missing.
   - The Faroe Islands have no such section, because the hours of DMI's daily values there do not fit its own description.
 
+## [1.143.6] - 2026-12-29
+
+### Fixed
+
+- **US rivers: one flood category that cannot be read no longer costs the whole answer.** When NOAA sent a category that is no text, `get_river_conditions` gave an error for all gauges. The gauge is now shown and says that its category could not be read and that this is not an all-clear.
+- **US fires: a fire whose map outline has no usable place now takes its reported point from the incident list.** Before, `get_wildfire_info` gave such a fire no distance and no danger level, although the list had its place. A fire that shows as 100% contained stays without a distance, with the line that this is no all-clear.
+- **Past weather for recent US dates says when NOAA's reports could not be read.** The answer gives their number in place of reasons that do not apply. If the row limit was reached, it says how to see older ones.
+- **Aviation: a G-AIRMET with a date that does not exist (29 February 2026) is named as not tested.** It was read as the next day. When no valid time in the feed can be read, the answer now names the advisories too. Beside such a date, the areas of the next snapshot are still listed, and the answer says that it cannot confirm the feed.
+- **Canadian marine warnings: an update time with a date that does not exist is no longer printed as the next day.**
+- **A gust of exactly 1.2 times the wind is now shown in the forecast and in the hourly rows of past weather,** as in the current conditions since v1.143.2.
+- **A measuring station whose temperature differs by exactly 25 °C from the main answer is no longer left out by a rounding error.**
+- **Lightning: the split at 20 kA uses the printed current,** so a strike shown as `20.0 kA` is always counted as in-cloud.
+- **Past weather in Czechia keeps its section of measured values in the first days of a month.** CHMI moves the file of the month before to another folder, usually on the 3rd, but later after a weekend (on 5 October 2026). From the 4th on, the server looked only in the new folder, so the section could be missing, for example on 4 January 2027. It now checks where the file is until the 7th. If the file is not where that page says, the other folder is asked once.
+- **US river forecasts name a flood level that lies beyond the listed points.** With `detail: "full"` the first 80 forecast points are listed. The line for the rest said only how many there are. It now also names the highest flood level among them and the time for which it is first forecast.
+- **A very small river flow in Canada and France no longer reads as no water.** A measured flow under 5 litres a second was printed as `0.00 m³/s`. It now reads `less than 0.01 m³/s`, as in the Swedish, Czech, Swiss and Latvian sections.
+- **Swiss avalanche danger on the edge of two warning regions says when one of them could not be read.** The answer showed the level of the other region with no word that the danger may be higher.
+- **Documentation:** `SECURITY.md` names the file that `get_forecast` reads for Singapore's two-hour forecast, and `docs/TOOLS.md` names all river sections in two lists where some were missing.
+
 ## [1.143.5] - 2026-12-29
 
 ### Fixed
@@ -5628,7 +5646,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...HEAD
+[1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6
 [1.143.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...v1.143.5
 [1.143.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...v1.143.4
 [1.143.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...v1.143.3

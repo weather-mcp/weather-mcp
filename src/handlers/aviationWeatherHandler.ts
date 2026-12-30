@@ -574,6 +574,10 @@ export const GAIRMET_EMPTY_PULL_SENTENCE =
 export const GAIRMET_NO_FORECAST_HOUR_SENTENCE =
   'Some G-AIRMET advisories carry no forecast hour, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
 
+/** Rule 7: an item whose valid time does not exist is in no snapshot, so its cycle is not known. */
+export const GAIRMET_IMPOSSIBLE_TIME_SENTENCE =
+  'Some G-AIRMET advisories have a valid time that does not exist, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
+
 /**
  * The opening of an incomplete G-AIRMET answer read before the first snapshot when the next snapshot
  * itself is unavailable (its pull failed): no time is named here, the failed-hour line names it.
@@ -785,6 +789,10 @@ function snapshotText(ms: number | undefined): string {
   return (ms !== undefined ? formatZulu(ms) : undefined) ?? 'at an unreadable time';
 }
 
+function gairmetNotCurrentSentence(latestMs: number): string {
+  return `The G-AIRMET feed is not current: its latest snapshot is valid ${snapshotText(latestMs)}. This is not an all-clear.`;
+}
+
 /**
  * One failed G-AIRMET forecast hour: never read as "none" (G4). With `snapshotMs` (the instant
  * `evaluateGAirmets` placed for it) the line names that snapshot time and keeps the offset, the
@@ -837,6 +845,9 @@ export function renderGAirmetPart(
     return [gairmetFailedHourLine(GAIRMET_FORECAST_HOURS[index], pull.error, snapshotMs)];
   });
 
+  logUntestable('G-AIRMET', evaluation.untestable);
+  const untestable = evaluation.untestable.map(untestableGAirmetName);
+
   switch (evaluation.status) {
     case 'empty-feed':
       return [GAIRMET_EMPTY_FEED_SENTENCE, coverage].join('\n\n');
@@ -850,8 +861,10 @@ export function renderGAirmetPart(
     case 'stale':
       return [
         evaluation.snapshotMs !== undefined
-          ? `The G-AIRMET feed is not current: its latest snapshot is valid ${snapshotText(evaluation.snapshotMs)}. This is not an all-clear.`
+          ? gairmetNotCurrentSentence(evaluation.snapshotMs)
           : 'The G-AIRMET feed is not current: no snapshot has a usable valid time. This is not an all-clear.',
+        // Items whose time cannot be read may be current, so they are named here too.
+        ...(untestable.length > 0 ? untestableLines(untestable) : []),
         ...failedHourLines,
         coverage
       ].join('\n\n');
@@ -859,10 +872,11 @@ export function renderGAirmetPart(
       break;
   }
 
-  logUntestable('G-AIRMET', evaluation.untestable);
   const blocks: string[] = [];
-  const untestable = evaluation.untestable.map(untestableGAirmetName);
 
+  if (evaluation.notCurrentLatestMs !== undefined) {
+    blocks.push(gairmetNotCurrentSentence(evaluation.notCurrentLatestMs));
+  }
   if (evaluation.status === 'next-snapshot' || evaluation.beforeFirstSnapshot === 'answered') {
     blocks.push(
       `No G-AIRMET snapshot is valid yet. The next one is valid ${snapshotText(evaluation.snapshotMs)}, and this part reads that one.`
@@ -883,7 +897,11 @@ export function renderGAirmetPart(
       blocks.push(...failedHourLines);
     } else {
       blocks.push(
-        evaluation.incompleteReason === 'empty-pull' ? GAIRMET_EMPTY_PULL_SENTENCE : GAIRMET_NO_FORECAST_HOUR_SENTENCE
+        evaluation.incompleteReason === 'empty-pull'
+          ? GAIRMET_EMPTY_PULL_SENTENCE
+          : evaluation.incompleteReason === 'impossible-time'
+            ? GAIRMET_IMPOSSIBLE_TIME_SENTENCE
+            : GAIRMET_NO_FORECAST_HOUR_SENTENCE
       );
     }
     if (evaluation.matches.length === 0) {

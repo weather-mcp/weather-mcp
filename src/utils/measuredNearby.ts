@@ -80,10 +80,15 @@ export const MEASURED_ELEVATION_DIFFERENCE_M = 200;
  * true reading can be some 20 °C below a model.
  */
 export const MEASURED_TEMPERATURE_DIFFERENCE_C = 25;
+/**
+ * The margin for the rounding error of a binary difference, in °C: -31.7 - -56.7 is 25.000000000000004. Far below the
+ * step of any published value, also of one converted from °F.
+ */
+const TEMPERATURE_ROUNDING_MARGIN_C = 1e-6;
 /** Whether a station's temperature is near enough to the main answer's, both unrounded in °C. No number there: true. */
 export function fitsMainTemperature(temperatureC: number, mainTemperatureC: unknown): boolean {
   if (typeof mainTemperatureC !== 'number' || !Number.isFinite(mainTemperatureC)) return true;
-  return Math.abs(temperatureC - mainTemperatureC) <= MEASURED_TEMPERATURE_DIFFERENCE_C;
+  return Math.abs(temperatureC - mainTemperatureC) <= MEASURED_TEMPERATURE_DIFFERENCE_C + TEMPERATURE_ROUNDING_MARGIN_C;
 }
 /** A station whose own position is farther than this from its listed one has moved: its height is not trusted. */
 export const MEASURED_SITE_TOLERANCE_KM = 1;

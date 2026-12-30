@@ -21,7 +21,7 @@
 
 import { METRIC_PREFERENCES, type UnitPreferences } from '../config/units.js';
 import { calculateDistance, kmToMiles } from './distance.js';
-import { formatDischarge } from './riverDischarge.js';
+import { formatMeasuredDischarge } from './riverDischarge.js';
 import { SMHI_LICENCE_URL, SMHI_OWNER } from './smhiObserved.js';
 import { formatObservationAge } from './timezone.js';
 import { singleLineText } from './upstreamText.js';
@@ -62,8 +62,6 @@ const PARAMETER_KEY = '2';
 const PARAMETER_UNIT = 'm³/s';
 /** The letters whose values are shown. Every other one, and no letter, withholds the value. */
 const SHOWN_LETTERS: ReadonlySet<string> = new Set(['G', 'O']);
-/** Below this, and above 0, two decimals would print `0.00 m³/s`, which reads as a dry river. */
-const SMALL_FLOW_CMS = 0.005;
 /** Square miles in one square kilometre. */
 const SQUARE_MILES_PER_KM2 = 0.386102;
 const MINUTE_MS = 60_000;
@@ -305,17 +303,9 @@ function titleCase(text: string): string {
     .join('');
 }
 
-/** `formatDischarge`, with words for a flow too small for two decimals. A true 0 stays `0.00 m³/s`. */
-function flowText(cms: number, prefs: UnitPreferences): string {
-  if (cms > 0 && cms < SMALL_FLOW_CMS) {
-    return prefs.distance === 'mi' ? 'less than 0.01 m³/s (less than 0.2 ft³/s)' : 'less than 0.01 m³/s';
-  }
-  return formatDischarge(cms, prefs);
-}
-
 /** Whether two flows print the same number: `1.00` and `1.0` do, `less than 0.01` and `0.01` do not. */
 function printAlike(a: number, b: number): boolean {
-  const [first, second] = [a, b].map((cms) => flowText(cms, METRIC_PREFERENCES).replaceAll(',', '')) as [string, string];
+  const [first, second] = [a, b].map((cms) => formatMeasuredDischarge(cms, METRIC_PREFERENCES).replaceAll(',', '')) as [string, string];
   return first === second || parseFloat(first) === parseFloat(second);
 }
 
@@ -347,12 +337,12 @@ function stationBlock(reading: SmhiFlowReading, prefs: UnitPreferences): string 
   ];
   const basin = basinLine(reading, prefs);
   if (basin !== null) lines.push(basin);
-  lines.push(`- **Discharge:** ${flowText(reading.value, prefs)} (observed ${formatObservationAge(ageMinutes)}${stale})`);
+  lines.push(`- **Discharge:** ${formatMeasuredDischarge(reading.value, prefs)} (observed ${formatObservationAge(ageMinutes)}${stale})`);
   // "Between", not "from … to": the span has no direction, and a falling flow must not read as a rise.
   // The printed m³/s number decides, so the line never says "between 1.8 m³/s (…) and 1.8 m³/s (…)".
   const { lowest, highest } = reading;
   if (!printAlike(lowest, highest)) {
-    lines.push(`- **In the hour up to that reading:** between ${flowText(lowest, prefs)} and ${flowText(highest, prefs)}`);
+    lines.push(`- **In the hour up to that reading:** between ${formatMeasuredDischarge(lowest, prefs)} and ${formatMeasuredDischarge(highest, prefs)}`);
   }
   return lines.join('\n');
 }

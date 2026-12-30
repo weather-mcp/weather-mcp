@@ -156,6 +156,16 @@ describe('Feed-shaped strikes (no polarity, no strength)', () => {
   });
 });
 
+describe('The split at 20 kA', () => {
+  it.each([[20.04, '20.0', 0], [-20.04, '-20.0', 0], [19.96, '20.0', 0], [20.06, '20.1', 1], [-20.06, '-20.1', 1]])(
+    '%f kA prints as %s kA and is counted by that number', async (amplitude, shown, cloudToGround) => {
+      const text = await render(strikes([{ amplitude }]));
+      expect(text).toContain(`- **Amplitude:** ${shown} kA`);
+      expect(statsBlock(text)).toContain(`**Cloud-to-Ground:** ${cloudToGround}`);
+      expect(statsBlock(text)).toContain(`**Intra-Cloud:** ${1 - cloudToGround}`);
+    });
+});
+
 describe('Every strike carries a strength', () => {
   // 20 is exactly on the seam (not above it: intra-cloud); -20.5 is above it in magnitude.
   const sent: Sent[] = [
