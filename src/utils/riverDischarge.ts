@@ -398,7 +398,7 @@ function formatPeak(peak: PeakAhead, prefs: UnitPreferences): string {
 }
 
 /** Said with every surge: the number is a model's, and GloFAS publishes no flood level to set it against. */
-const SURGE_CAVEAT = 'Modeled values, not a flood level and not a warning.';
+const SURGE_CAVEAT = 'Modeled values, the p75 of the ensemble included; not a flood level and not a warning.';
 
 /** The line above a cell that the values from today on chose, because no cell near by had a river in the past window. */
 export function formatPeakAheadNote(peak: PeakAhead, meanDischarge: number | undefined, prefs: UnitPreferences): string {

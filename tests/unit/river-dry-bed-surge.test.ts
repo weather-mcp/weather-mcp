@@ -78,7 +78,7 @@ describe('no river near by in the past 31 days', () => {
     const text = await render(cells({ [CENTER]: { past: 0.05, ahead: FLOOD } }, flat(0.01)));
     expect(text).toContain(
       '⚠️ **The model has less than 0.10 m³/s here on average over the past 31 days, but its values from today on reach ' +
-      '450 m³/s on 2026-12-31.** Modeled values, not a flood level and not a warning.'
+      '450 m³/s on 2026-12-31.** Modeled values, the p75 of the ensemble included; not a flood level and not a warning.'
     );
     expect(text).toContain('**Discharge:** 300 m³/s');
     expect(text).not.toContain(MINOR_DRAINAGE_LABEL);
@@ -134,7 +134,7 @@ describe('a real river near by', () => {
     expect(lines).toEqual([
       "⚠️ **Another channel nearby rises sharply in the model:** at the requested point itself, the model's values from " +
       'today on reach 450 m³/s on 2026-12-31. The figures below are for the channel with the highest mean of the past ' +
-      '31 days. Modeled values, not a flood level and not a warning.',
+      '31 days. Modeled values, the p75 of the ensemble included; not a flood level and not a warning.',
     ]);
   });
 
