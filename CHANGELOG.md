@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.148.0] - 2026-12-30
+
 ### Added
 
 - **Measured past weather from stations in Canada, with no key.** For a place in Canada, `get_historical_weather` now ends with the daily high, low and precipitation measured at climate stations, from Environment and Climate Change Canada (ECCC), below the model values. It works for dates from 1940 to yesterday, where a suitable station is near.
@@ -5784,7 +5786,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...HEAD
+[1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0
 [1.147.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.1
 [1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0
