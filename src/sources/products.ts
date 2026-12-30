@@ -555,6 +555,7 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'spc.ts', state: 'none' },
   { file: 'swpc.ts', state: 'none' },
   { file: 'usdm.ts', state: 'none' },
+  { file: 'wis2Observations.ts', state: 'none' },
 ];
 
 export const SOURCE_REGISTRY: SourceRegistry = {

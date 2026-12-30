@@ -49,6 +49,7 @@ import { LvgmcObservationsService } from '../../src/services/lvgmcObservations.j
 import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { Wis2ObservationsService } from '../../src/services/wis2Observations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdDailyService } from '../../src/services/dwdDaily.js';
@@ -632,6 +633,13 @@ const SITES: Site[] = [
     body: () => json('rmi-observations/stations.json'),
     // The list keeps stations by their dates.
     receivedAt: RMI_RECORDED
+  },
+  {
+    name: 'wis2 getReadingsNear',
+    message: 'WIS2 station reports request timed out',
+    make: () => new Wis2ObservationsService(),
+    call: s => (s as Wis2ObservationsService).getReadingsNear(-28.42, 21.26),
+    body: () => json('wis2/south-africa.json')
   },
   {
     name: 'meteogate getStations',

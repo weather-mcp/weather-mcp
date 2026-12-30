@@ -63,6 +63,7 @@ import { LvgmcObservationsService } from '../services/lvgmcObservations.js';
 import { MeteoGateObservationsService } from '../services/meteoGateObservations.js';
 import { RmiDailyService } from '../services/rmiDaily.js';
 import { RmiObservationsService } from '../services/rmiObservations.js';
+import { Wis2ObservationsService } from '../services/wis2Observations.js';
 import { DwdDailyService } from '../services/dwdDaily.js';
 import { DwdObservationsService } from '../services/dwdObservations.js';
 import { SmhiCurrentService } from '../services/smhiCurrent.js';
@@ -468,6 +469,10 @@ const measuredSources = {
   knmi: new MeteoGateObservationsService(HUB_NETHERLANDS),
   metno: new MeteoGateObservationsService(HUB_NORWAY)
 };
+// Station reports of 48 national services through WIS2, from ECCC's Global Replay (wis2-grep.weather.gc.ca, keyless;
+// WMO core data, free with no conditions): passed to get_current_conditions only, on the Open-Meteo path, never to the
+// summary. The request carries a box of 26 km around the 2 dp point.
+const wis2Service = new Wis2ObservationsService();
 // Environment Agency rain gauges in England (environment.data.gov.uk, keyless, OGL v3): passed to
 // get_historical_weather only (the Measured rain nearby section), never to the summary. No coordinate
 // is sent, only a gauge number.
@@ -1354,7 +1359,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources, cpcDroughtOutlookService)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService, measuredSources, cpcDroughtOutlookService, wis2Service)
             );
 
           case 'get_alerts':

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured temperature, humidity and wind from a nearby weather station in 48 more countries, with no key.** Below the model values, `get_current_conditions` now shows the latest report of one station of the national weather service, as it already does in 14 places in Europe and Greenland. The new countries are Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia.
+  - The station is at most 25 km away, within 200 m of the elevation of your point, and its report is at most 2 hours old. The answer shows the distance, the elevation and the age.
+  - The reports come through the World Meteorological Organization's information system (WIS2), from a server of Environment and Climate Change Canada. It gets a box of about 26 km around your point, never the exact place.
+  - **Many places have no such section, and that says nothing about the weather.** Some countries, Russia, India and China among them, publish only every three hours, so the section can be missing for part of that time. In Colombia most stations send no temperature.
+  - Precipitation is not shown. Wind is shown only when the report says that it is a 10-minute average.
+
 ### Fixed
 
 - **`get_marine_conditions` printed ocean currents 3.6 times too fast.** Open-Meteo sends the speed in km/h, and the server printed the number as m/s. A current of 5.8 km/h off Miami read `5.80 m/s (11.27 knots)`; it now reads `1.61 m/s (3.13 knots)`. The server now reads the unit from the answer. If the answer names no unit that the server knows, the speed is left out and the direction stays. A negative speed is left out too. Wave heights, wave periods and directions were always right. The example in `examples/boating-and-marine.md` had the same error and is corrected.

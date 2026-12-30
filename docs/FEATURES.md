@@ -45,6 +45,8 @@ In Canada, it ends with the latest hourly reading from a nearby Environment and 
 
 In Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, the default answer ends with the latest reading of one national weather station within 25 km and near the elevation of your point.
 
+In [48 more countries](./TOOLS.md#station-reports-in-48-more-countries), Brazil, Japan, South Africa, Thailand and Poland among them, it ends with the latest report of such a station, at most 2 hours old, where there is one.
+
 ## Aviation weather
 
 Ask *"what's the TAF for JFK, and is anyone reporting turbulence?"* and `get_aviation_weather` answers for an airport or any point: SIGMETs and G-AIRMETs whose area contains it, the TAF in raw and decoded form, the airport's METAR, and nearby pilot reports, in knots, statute miles, feet and UTC whatever your unit setting. A hazard feed that failed or could not be checked says so; it is never shown as "none". In the `full` preset. Not an official flight briefing.

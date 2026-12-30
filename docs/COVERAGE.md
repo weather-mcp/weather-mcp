@@ -82,6 +82,14 @@ The measured reading on current conditions in these fourteen places is **one sta
 
 It is left out silently when no station passes these rules, when the service is slow or cannot be reached, or when the server cannot confirm the country, so its absence says nothing about the weather. `get_weather_summary` does not include it.
 
+### Station reports in 48 more countries
+
+In Algeria, Argentina, Bangladesh, Belarus, Belize, Brazil, Bulgaria, Chad, Chile, China, Colombia, the Comoros, Costa Rica, Côte d'Ivoire, Djibouti, Eswatini, Ethiopia, France, Ghana, Honduras, India, Indonesia, Iran, Japan, Kazakhstan, Kenya, Kyrgyzstan, Mali, Mexico, Morocco, Namibia, New Zealand, Nigeria, Pakistan, Paraguay, Peru, the Philippines, Poland, Russia, Serbia, South Africa, South Korea, Tanzania, Thailand, Ukraine, Uruguay, Venezuela and Zambia, the default answer can end with **one station's latest report, not a value for the requested point**. The limits are 25 km, 200 m of elevation, 25 °C of difference from the model and an age of 120 minutes; they are this project's own. The reports come through the WMO Information System (WIS2).
+
+How often there is such a report differs much. In a count of 30 December 2026 (two hours of one night, UTC), 1,800 stations in 39 of these countries were current and had no airport report within 25 km. The other nine countries (Bangladesh, Belarus, Bulgaria, China, India, Pakistan, the Philippines, Russia and Venezuela) send a report every three hours, so the section comes and goes there. In Colombia two of three stations sent no temperature. In Kazakhstan many reports are three-hourly too. Romania and Mauritania are left out because their data have no entry in the WIS2 catalogue. Many other countries send no report that can be read this way.
+
+The values are not checked by this server. Precipitation is not shown, and wind only when it is a 10-minute average. The section is left out silently, so its absence says nothing about the weather. `get_weather_summary` does not include it.
+
 ### Measured readings in Singapore
 
 The measured Singapore readings on current conditions are **single stations, not the requested point**. Each line uses the nearest station within 10 km that has a value, so the lines can name different stations, and NEA may correct a reading later. Rain is one gauge's total for 5 minutes, so `0.0 mm` does not mean it is dry where you are. The level word is NEA's own, and the section is not heat advice.

@@ -49,6 +49,7 @@ import { LvgmcRiversService } from '../../src/services/lvgmcRivers.js';
 import { FoenRiversService } from '../../src/services/foenRivers.js';
 import { RmiDailyService } from '../../src/services/rmiDaily.js';
 import { RmiObservationsService } from '../../src/services/rmiObservations.js';
+import { Wis2ObservationsService } from '../../src/services/wis2Observations.js';
 import { MeteoGateObservationsService } from '../../src/services/meteoGateObservations.js';
 import { HUB_NETHERLANDS, HUB_NORWAY } from '../../src/utils/meteoGateObservations.js';
 import { DwdDailyService } from '../../src/services/dwdDaily.js';
@@ -625,6 +626,7 @@ describe('upstream response bounds on the real transport', () => {
     ['Swiss river readings', 1_048_576, baseUrl => new FoenRiversService({ baseUrl }).getReadings(['2135'])],
     ['Belgian station readings', 1_048_576, baseUrl => new RmiObservationsService({ baseUrl }).getRows()],
     ['Belgian station list', 131_072, baseUrl => new RmiObservationsService({ baseUrl }).getStations()],
+    ['WIS2 station reports', 4_194_304, baseUrl => new Wis2ObservationsService({ baseUrl }).getReadingsNear(-28.42, 21.26)],
     ['Dutch station list', 6_291_456, baseUrl => new MeteoGateObservationsService(HUB_NETHERLANDS, { baseUrl }).getStations()],
     ['Norwegian station heights', 16_384, elevationBaseUrl => new MeteoGateObservationsService(HUB_NORWAY, { elevationBaseUrl }).getHeights([BLINDERN])],
     ['Norwegian station readings', 524_288, baseUrl => new MeteoGateObservationsService(HUB_NORWAY, { baseUrl }).getValues(BLINDERN)]
