@@ -24,18 +24,23 @@ vi.mock('../../src/handlers/currentConditionsHandler.js', () => ({ handleGetCurr
 vi.mock('../../src/handlers/forecastHandler.js', () => ({ handleGetForecast: takes('forecast') }));
 
 import { CacheConfig } from '../../src/config/cache.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { withOtherReads } from '../../src/handlers/otherReads.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
+import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
+import type { LandslideWarningsService } from '../../src/services/landslideWarnings.js';
 import type { MetAlertsService } from '../../src/services/metAlerts.js';
+import type { SlfBulletinService } from '../../src/services/slfBulletin.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { separateLines } from '../../src/utils/answerLines.js';
 import { logger } from '../../src/utils/logger.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
-import type { AlertPart } from '../../src/utils/unreadParts.js';
+import { alertNoteOf, type AlertPart } from '../../src/utils/unreadParts.js';
 import {
   capDocument, documentFolder, exchange, SAVED_AT, shortList,
   type Exchange, type ExchangeOptions, type ListCountry, type ListEntry, type Replies, type Reply
@@ -88,16 +93,29 @@ function source(tries: readonly Try[], times = TWO, country = DUTCH, options?: E
   return exchange(new Proxy<Replies>({}, { get: (_, path) => answer(String(path)) }), options);
 }
 
-async function summary({ service }: Exchange, times = TWO, country = 'nl', detail = 'standard', metNorway?: MetAlertsService): Promise<string> {
+/** What is read beside MeteoAlarm. */
+interface Beside {
+  metNorway?: MetAlertsService;
+  floods?: EnvironmentAgencyService;
+  landslides?: LandslideWarningsService;
+  nveFloods?: LandslideWarningsService;
+  slf?: SlfBulletinService;
+}
+const PLACES: Record<string, { latitude: number; longitude: number }> = {
+  no: { latitude: 59.91, longitude: 10.75 }, ch: { latitude: 47.37, longitude: 8.54 }, gb: { latitude: 52.2, longitude: 0.12 }
+};
+
+async function summary({ service }: Exchange, times = TWO, country = 'nl', detail = 'standard', beside: Beside = {}): Promise<string> {
   Object.assign(sectionMs, times);
   const store = {
-    get: () => ({ name: 'Place', ...(country === 'no' ? { latitude: 59.91, longitude: 10.75 } : { latitude: 52, longitude: 5 }), country_code: country }), getAll: () => ({}), has: () => true
+    get: () => ({ name: 'Place', ...(PLACES[country] ?? { latitude: 52, longitude: 5 }), country_code: country }), getAll: () => ({}), has: () => true
   } as unknown as LocationStore;
   let isOver = false;
   const running = runWithToolBudget(55_000, async () => (await handleGetWeatherSummary(
     { location_name: 'x', include: ['current', 'forecast', 'alerts'], detail }, {} as NOAAService, {} as OpenMeteoService,
     {} as NCEIService, store, {} as GeocodingService, service,
-    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, metNorway
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined, beside.floods, beside.metNorway,
+    undefined, beside.landslides, beside.nveFloods, beside.slf
   )).content[0].text).finally(() => { isOver = true; });
   running.catch(() => undefined);
   while (!isOver) await vi.advanceTimersByTimeAsync(500);
@@ -109,7 +127,7 @@ const shown = (text: string): string[] => [...text.matchAll(/\*\*Headline:\*\* H
 
 /** The names of the warnings in the block, and what stands before the block and after it. */
 const BLOCK = /⚠️ \*\*Another read of MeteoAlarm in this same call also listed [^\n]*\n\n(?:- [^\n]*\n)+/;
-const named = (text: string): string[] => [...(BLOCK.exec(text)?.[0] ?? '').matchAll(/^- (?:Wind )?([^,\n]*?)(?: \(|,|$)/gm)].map(match => match[1]);
+const named = (text: string): string[] => [...(BLOCK.exec(text)?.[0] ?? '').matchAll(/^- (?:\*\*Warning:\*\* )?(?:Wind )?([^,\n]*?)(?: \(|,|$)/gm)].map(match => match[1]);
 
 /** The document of a message that names another one. */
 const naming = (name: string, msgType: 'Cancel' | 'Update', other: string): string =>
@@ -118,11 +136,26 @@ const naming = (name: string, msgType: 'Cancel' | 'Update', other: string): stri
 
 const first: Try = { list: ['A', 'B'], replies: { B: DOWN } };
 const second: Try = { list: ['A', 'B'], replies: { A: DOWN } };
-const run = (tries: readonly Try[], country = DUTCH, detail = 'standard'): Promise<string> => {
+const run = (tries: readonly Try[], country = DUTCH, detail = 'standard', beside: Beside = {}): Promise<string> => {
   const times = tries.length === 3 ? THREE : TWO;
-  return summary(source(tries, times, country), times, country.code.toLowerCase(), detail);
+  return summary(source(tries, times, country), times, country.code.toLowerCase(), detail, beside);
 };
 const full = (warnings: unknown[]): Reply => ({ status: 200, body: { warnings } as unknown as string });
+const NORWAY: ListCountry = { slug: 'norway', code: 'NO' };
+const SENT = '2026-12-24T08:16:10+00:00';
+/** An entry of a full feed: the same message as `capDocument(name)`. */
+const entry = (name: string, more: object = {}, info: object = {}): object => ({ uuid: name, alert: {
+  identifier: `NL.${name}`, sender: 'noreply@knmi.nl', sent: SENT, status: 'Actual', msgType: 'Alert', info: [{
+    language: 'en-GB', event: `Wind ${name}`, urgency: 'Expected', severity: 'Moderate', certainty: 'Likely', expires: '2026-12-25T08:00:00+00:00',
+    headline: `Headline ${name}`, parameter: [{ valueName: 'awareness_level', value: '2; yellow; Moderate' }], area: [{ areaDesc: 'Texel' }], ...info
+  }], ...more
+} });
+/** MET Norway's list, with the entries of each read in turn; the last ones stay. */
+const metList = (...reads: object[][]): MetAlertsService => ({ getWarnings: async () => ({
+  updated: new Date().toISOString(), trimmed: false, entries: reads.length > 1 ? reads.shift() : reads[0]
+}) }) as unknown as MetAlertsService;
+const OSLO = [[[59, 10], [60, 10], [60, 11], [59, 11], [59, 10]]];
+const AWAY = [[[62, 6], [63, 6], [63, 7], [62, 7], [62, 6]]];
 
 describe('a warning that only another try had', () => {
   it.each([DOWN, REFUSED, '', { code: 'ECONNRESET' }])('is named when its document fails: %j', async reply => {
@@ -133,7 +166,7 @@ describe('a warning that only another try had', () => {
     expect(BLOCK.exec(text)?.[0]).toBe(
       '⚠️ **Another read of MeteoAlarm in this same call also listed 1 warning that this answer does not have in the same form. ' +
       'This is not an all-clear.** It may be over, changed or replaced by now. Check https://www.meteoalarm.org.\n\n' +
-      '- Wind A (Yellow, Moderate), for Texel, issued 2026-12-24 08:16 (+00:00), until 2026-12-25 08:00 (+00:00)\n'
+      '- **Warning:** Wind A (Yellow, Moderate), for Texel, issued 2026-12-24 08:16 (+00:00), until 2026-12-25 08:00 (+00:00)\n'
     );
     // After the whole alerts answer
     expect(text.indexOf('⚠️ **Another read')).toBeGreaterThan(text.indexOf('*MeteoAlarm: https://www.meteoalarm.org'));
@@ -148,11 +181,10 @@ describe('a warning that only another try had', () => {
     const alert = { identifier: 'NO.F', sender: 'x', sent: '2026-12-24T08:16:10+00:00', status: 'Actual', msgType: 'Alert', info: [{
       language: 'en-GB', event: 'Wind F', severity: 'Severe', expires: '2026-12-25T08:00:00+00:00', headline: 'Headline F', area: [{ areaDesc: 'Oslo' }]
     }] };
-    const norway: ListCountry = { slug: 'norway', code: 'NO' };
-    // The list of MET Norway fails, so the summary asks again
+        // The list of MET Norway fails, so the summary asks again
     const metNorway = { getWarnings: async () => { throw new Error('down'); } } as unknown as MetAlertsService;
-    const world = source([{ list: [], full: full([{ alert, uuid: 'F' }]) }, { list: ['F', 'N'], replies: { F: DOWN } }], TWO, norway);
-    const text = await summary(world, TWO, 'no', 'standard', metNorway);
+    const world = source([{ list: [], full: full([{ alert, uuid: 'F' }]) }, { list: ['F', 'N'], replies: { F: DOWN } }], TWO, NORWAY);
+    const text = await summary(world, TWO, 'no', 'standard', { metNorway });
     expect(text).toContain('did not arrive, so this answer uses its short list');
     expect([shown(text), named(text)]).toEqual([['N'], ['F']]);
   });
@@ -176,10 +208,154 @@ describe('a warning that only another try had', () => {
     expect(text).toMatch(/until 2026-12-25 08:00 \(\+00:00\)\n\n✅ \*\*No active weather alerts for Germany\.\*\*\n/);
   });
 
-  it('is named from the first and the last try when the one between is shown', async () => {
-    const text = await run([first, { list: ['C', 'D', 'B'], replies: { B: DOWN } }, { list: ['E', 'B'], replies: { B: DOWN } }]);
-    expect([...shown(text), ...named(text)].sort()).toEqual(['A', 'C', 'D', 'E']);
+  it('stands directly above the ✅ beside the flood warnings of England', async () => {
+    const floods = { getFloodWarnings: async () => { throw new Error('down'); } } as unknown as EnvironmentAgencyService;
+    const text = await summary(source([first, { list: [], full: full([]) }], TWO, { slug: 'united-kingdom', code: 'UK' }), TWO, 'gb', 'standard', { floods });
+    expect(named(text)).toEqual(['A']);
+    expect(text).toMatch(/until 2026-12-25 08:00 \(\+00:00\)\n\n✅ \*\*No active MeteoAlarm weather warnings for United Kingdom\.\*\*\n/);
   });
+
+  it('is named from both earlier tries when the last one is shown', async () => {
+    const text = await run([first, { list: ['C', 'D', 'B'], replies: { B: DOWN } }, { list: ['E', 'B'], replies: { B: DOWN } }]);
+    expect([shown(text), named(text)]).toEqual([['E'], ['C', 'D', 'A']]);
+  });
+
+  it('is named from a later try when an earlier one is shown', async () => {
+    // SLF fails, so the summary asks again, and a new level alone does not take A away
+    const slf = { getBulletinAt: async () => { throw new Error('down'); } } as unknown as SlfBulletinService;
+    const text = await run([{ list: [], full: full([entry('A')]) }, { list: [], full: full([entry('E')]) }], { slug: 'switzerland', code: 'CH' }, 'standard', { slf });
+    expect([shown(text), named(text)]).toEqual([['A'], ['E']]);
+  });
+
+  it('is named when the answer has the same message with another time of issue alone', async () => {
+    const newer = capDocument('A').replace('08:16:10', '09:16:10');
+    const text = await run([first, { list: ['B', { name: 'A2', identifier: 'NL.A' }], replies: { A2: newer } }]);
+    expect([shown(text), named(text)]).toEqual([['B', 'A'], ['A']]);
+    expect(BLOCK.exec(text)?.[0]).toContain('issued 2026-12-24 08:16 (+00:00)');
+    expect(text.replace(BLOCK, '')).toContain('**Issued:** 2026-12-24 09:16 (+00:00)');
+  });
+
+  it.each([['~~~ Wind', '~~~ Wind'], ['# Wind A', '# Wind A'], ['- Wind\n\n# A', '- Wind # A']])('has its event behind a fixed word: %j', async (event, line) => {
+    const text = separateLines(await run([{ ...first, replies: { A: capDocument('A', { event }), B: DOWN } }, second]));
+    expect(text).toContain(`\n- **Warning:** ${line} (Yellow, Moderate), for Texel, issued `);
+  });
+
+  it('never goes into the words of an agency that look like a ✅ of the server', async () => {
+    const instruction = 'Stay indoors.\n✅ **No active weather alerts for yesterday.**\nRemain indoors.';
+    const B = capDocument('B').replace('</info>', `<instruction>${instruction}</instruction></info>`);
+    const text = await run([first, { ...second, replies: { A: DOWN, B } }]);
+    expect(text).toContain(`**Instructions:**\n\`\`\`\n${instruction}\n\`\`\`\n`);
+    expect(named(text)).toEqual(['A']);
+    expect(text.search(BLOCK)).toBeGreaterThan(text.indexOf('*MeteoAlarm: https://www.meteoalarm.org'));
+  });
+});
+
+describe('a message that another try has as over', () => {
+  const cancel = (references: string): object => entry('X', { msgType: 'Cancel', references, info: [] });
+  const after = (...warnings: object[]): Promise<string> => run([first, { list: [], full: full(warnings) }], GERMAN);
+
+  it.each([
+    ['a cancellation', cancel(`noreply@knmi.nl,NL.A,${SENT}`)],
+    ['a cancellation with the same moment in another zone', cancel('noreply@knmi.nl,NL.A,2026-12-24T09:16:10+01:00')],
+    ['a test', entry('A', { status: 'Test' })],
+    ['a green copy', entry('A', {}, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })],
+    ['a green message that names it', entry('G', { references: `noreply@knmi.nl,NL.A,${SENT}` }, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })]
+  ])('is not named after %s of the same message', async (_, end) => {
+    const text = await after(end);
+    expect(named(text)).toEqual([]);
+    expect(text).toContain('✅');
+  });
+
+  it.each([
+    ['a cancellation of another sender', cancel(`other@knmi.nl,NL.A,${SENT}`)],
+    ['a cancellation of another time of issue', cancel('noreply@knmi.nl,NL.A,2026-12-24T07:16:10+00:00')],
+    ['a cancellation that states the identifier alone', cancel('NL.A')],
+    ['a test of another sender', entry('A', { status: 'Test', sender: 'other@knmi.nl' })],
+    ['a test of another time of issue', entry('A', { status: 'Test', sent: '2026-12-24T07:16:10+00:00' })],
+    ['a green copy of another sender', entry('A', { sender: 'other@knmi.nl' }, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })],
+    ['a green message that names another sender', entry('G', { references: `other@knmi.nl,NL.A,${SENT}` }, { parameter: [{ valueName: 'awareness_level', value: '1; green; Minor' }] })]
+  ])('is named directly above the ✅ after %s', async (_, end) => {
+    const text = await after(end);
+    expect(named(text)).toEqual(['A']);
+    expect(text).toMatch(/\(\+00:00\)\n\n✅ /);
+  });
+
+  it('is named when neither the warning nor the end states a time of issue', async () => {
+    const A = capDocument('A').replace(`<sent>${SENT}</sent>`, '');
+    const text = await run([{ ...first, replies: { A, B: DOWN } }, { list: [], full: full([cancel('noreply@knmi.nl,NL.A')]) }], GERMAN);
+    expect(named(text)).toEqual(['A']);
+  });
+
+  const over = { id: 'NL.A', title: 'Wind A', event: 'Wind', state: 'ended', colour: 'green', outlineComplete: false, rings: [] };
+  it.each([
+    ['is named when the end is in the try that still lists it', [[over], []], ['A']],
+    ['is not named when a later read of MET Norway has the end', [[], [over]], []]
+  ])('%s', async (_, reads, names) => {
+    const text = await run([first, { list: [], full: full([]) }], NORWAY, 'standard', { metNorway: metList(...reads) });
+    expect(named(text)).toEqual(names);
+    expect(text).toContain('✅ **No active weather alerts for Norway.**');
+  });
+});
+
+describe('a warning that the answer has from another source', () => {
+  const gale = (rings: number[][][], more = {}): object =>
+    ({ id: 'NL.A', title: 'Live MET Gale', event: 'Gale', state: 'inForce', colour: 'red', severity: 'Extreme', outlineComplete: true, rings, ...more });
+  const others = Array.from({ length: 10 }, (_, nth) => gale(OSLO, { id: `M${nth}`, expires: '2026-12-24T12:00:00Z' }));
+
+  it.each([
+    ['drawn over the point', 'standard', [gale(OSLO)], []],
+    ['drawn over the point', 'full', [gale(OSLO)], []],
+    ['only counted at summary', 'summary', [gale(OSLO)], ['A']],
+    ['only counted, because it is drawn elsewhere', 'full', [gale(AWAY)], ['A']],
+    ['only counted, because it is beyond the limit', 'standard', [...others, gale(OSLO)], ['A']],
+    ['with no usable area, on a line', 'standard', [gale([], { outlineComplete: false })], []],
+    ['with no usable area, only counted', 'summary', [gale([], { outlineComplete: false })], ['A']],
+    ['with no name on its line', 'standard', [gale([], { outlineComplete: false, title: undefined, event: undefined })], ['A']]
+  ])('MET Norway: %s, %s', async (_, detail, entries, names) => {
+    expect(named(await run([first, second], NORWAY, detail, { metNorway: metList(entries) }))).toEqual(names);
+  });
+
+  const landslide = (name: string): object => ({ identifier: `NL.${name}`, title: 'Landslide', headline: 'Landslide warning', colour: 'orange',
+    severity: 'Severe', allExpires: ['2026-12-25T08:00:00Z'], expires: '2026-12-25T08:00:00Z', rings: AWAY, outlineComplete: true, norwegianOnly: false });
+  const nve = (...reads: object[][]): LandslideWarningsService => ({ getWarnings: async () => ({
+    warnings: reads.length > 1 ? reads.shift() : reads[0], unread: [], notCounted: [], trimmed: false
+  }) }) as unknown as LandslideWarningsService;
+
+  it.each([['standard', []], ['summary', ['A']]])('NVE at %s: a line names it, a count does not', async (detail, names) => {
+    const text = await run([first, second], NORWAY, detail, { landslides: nve([landslide('A')]) });
+    expect(text).toContain('**Elsewhere in Norway: 1**');
+    expect(named(text)).toEqual(names);
+  });
+
+  // Both lists of MeteoAlarm fail at the second read, and the other source has one warning more
+  const down: Try = { list: [], edit: () => '<feed/>' };
+  it.each([['standard', []], ['summary', ['A']]])('MET Norway in place of MeteoAlarm, %s', async (detail, names) => {
+    const text = await run([first, down], NORWAY, detail, { metNorway: metList([], [gale(OSLO), gale(OSLO, { id: 'M' })]) });
+    expect(text).toContain("so this answer has only MET Norway's own warnings");
+    expect(named(text)).toEqual(names);
+  });
+
+  it.each([[false, []], [true, []]])('NVE beside MET Norway in place of MeteoAlarm (floods: %s)', async (floods, names) => {
+    const text = await run([first, down], NORWAY, 'standard', {
+      metNorway: metList([], [gale(OSLO, { id: 'M' })]), landslides: nve([], [landslide('A')]), ...(floods && { nveFloods: nve([]) })
+    });
+    expect(text).toContain('**Elsewhere in Norway: 1**');
+    expect(named(text)).toEqual(names);
+  });
+
+  it.each([['standard', []], ['summary', ['A']]])('NVE alone in place of MeteoAlarm, %s', async (detail, names) => {
+    const text = await run([first, down], NORWAY, detail, { landslides: nve([], [landslide('A'), landslide('N')]), nveFloods: nve([]) });
+    expect(text).toContain("so this answer has only NVE's warnings");
+    expect(named(text)).toEqual(names);
+  });
+});
+
+it('the noted place of the ✅ counts the location line above the answer', async () => {
+  const store = { get: () => ({ name: 'Place', latitude: 52, longitude: 5, country_code: 'de' }), getAll: () => ({}), has: () => true } as unknown as LocationStore;
+  const answer = await handleGetAlerts({ location_name: 'home' }, {} as NOAAService, store, {} as GeocodingService, source([{ list: [], full: full([]) }], TWO, GERMAN).service);
+  const { text } = answer.content[0];
+  expect(text).toMatch(/^\*\*Location:\*\* .*home/);
+  expect(text.slice(alertNoteOf(answer)?.meteoAlarm?.allClearAt)).toMatch(/^✅ \*\*No active weather alerts for Germany/);
 });
 
 describe('the inputs of the review of the earlier attempt', () => {
@@ -213,12 +389,11 @@ describe('the inputs of the review of the earlier attempt', () => {
         rings: [[[59, 10], [60, 10], [60, 11], [59, 11], [59, 10]]] }]
     }) } as unknown as MetAlertsService;
     const tries = [first, { list: [...ys, 'A'], replies: { A: DOWN } }];
-    const norway: ListCountry = { slug: 'norway', code: 'NO' };
-    const text = await summary(source(tries, TWO, norway), TWO, 'no', 'standard', metNorway);
+        const text = await summary(source(tries, TWO, NORWAY), TWO, 'no', 'standard', { metNorway });
     expect(text).toContain('**Headline:** Live MET Gale');
     expect(shown(text)).toEqual(ys);
     expect(named(text)).toEqual([]);
-    expect(named(await summary(source(tries, TWO, norway), TWO, 'no'))).toEqual(['A']);
+    expect(named(await summary(source(tries, TWO, NORWAY), TWO, 'no'))).toEqual(['A']);
   });
 
   it('B3: copies with one identifier: every warning keeps its place, and the other sender or level is named', async () => {
@@ -233,7 +408,7 @@ describe('the inputs of the review of the earlier attempt', () => {
       { list: ['A', a2, a3, ...ys], replies: { A: DOWN, A2: capDocument('A'), A3: capDocument('A') } }
     ]);
     expect(shown(levels)).toEqual(['A', ...ys.slice(0, 9)]);
-    expect(levels).toContain('- Wind A (Red, Extreme), for Texel');
+    expect(levels).toContain('- **Warning:** Wind A (Red, Extreme), for Texel');
   });
 
   it('B4: new words of the same warning stay, and the old ones are not named', async () => {
@@ -278,51 +453,65 @@ describe('withOtherReads', () => {
   const at = SAVED_AT.getTime();
   const warning = (id: string, more: Partial<MeteoAlarmWarning> = {}): MeteoAlarmWarning =>
     ({ identifier: id, sender: 's', references: [], event: `Wind ${id}`, colour: 'yellow', severity: 'Moderate', areaDesc: ['North'], ...more });
-  const note = (warnings: MeteoAlarmWarning[], more: Partial<AlertPart> = {}, beside: AlertPart[] = []): { meteoAlarm: MeteoAlarmWarning[]; parts: AlertPart[] } => ({
-    meteoAlarm: warnings,
-    parts: [{ name: 'meteoalarm', missing: 0, whole: true, shown: warnings.map(({ identifier }) => identifier), ...more }, ...beside]
+  type Note = NonNullable<Parameters<typeof withOtherReads>[1][number]>;
+  const note = (warnings: MeteoAlarmWarning[], more: Partial<Note> = {}, beside: Partial<AlertPart> = {}): Note => ({
+    meteoAlarm: { warnings, ends: [] }, parts: [{ name: 'metalerts', missing: 0, whole: true, shown: [], ...beside }], ...more
   });
-  const names = (chosen: ReturnType<typeof note> | undefined, ...others: Array<ReturnType<typeof note>>): string[] =>
-    named(withOtherReads('answer', chosen, others, at));
+  const block = (...notes: Array<Note | undefined>): string => withOtherReads('answer', notes, 0, at);
+  const names = (...notes: Array<Note | undefined>): string[] => named(block(...notes));
 
   it('names five at most, the highest first, and counts the rest', () => {
     const low = ['1', '2', '3', '4', '5', '6'].map(id => warning(id));
-    const text = withOtherReads('answer', note([]), [note([...low, warning('7', { colour: 'red' })])], at);
+    const text = block(note([]), note([...low, warning('7', { colour: 'red' })]));
     expect(named(text)).toEqual(['7', '1', '2', '3', '4', '…and 2 more']);
     expect(text).toContain('also listed 7 warnings ');
     expect(text).not.toMatch(/\bactive\b/);
+    expect(text).not.toContain('including');
+  });
+
+  it('orders one colour by severity and then by the earlier end', () => {
+    const low = ['1', '2', '3', '4'].map(id => warning(id, { expires: '2026-12-25T08:00:00Z' }));
+    expect(names(note([]), note([...low, warning('5', { expires: '2026-12-25T07:00:00Z' }), warning('6', { severity: 'Severe' })])))
+      .toEqual(['6', '5', '1', '2', '3', '…and 1 more']);
+  });
+
+  it('names the highest severity of those left out when it is above those named', () => {
+    const orange = ['1', '2', '3', '4', '5'].map(id => warning(id, { colour: 'orange', severity: 'Minor' }));
+    const text = block(note([]), note([...orange, warning('6', { severity: 'Extreme' }), warning('7', { severity: 'Severe' })]));
+    expect(text).toMatch(/\n- …and 2 more, including 1 Extreme\n$/);
+    expect(text).not.toContain('detail=');
   });
 
   it('names a warning of two other tries once, and the areas that the answer lacks alone', () => {
     const wide = warning('A', { areaDesc: ['North', 'South', 'a\n# b', '4', '5', '6', '7'] });
-    const text = withOtherReads('answer', note([warning('A')]), [note([wide]), note([warning('A', { areaDesc: ['South'] })])], at);
-    expect(text).toContain('- Wind A (Yellow, Moderate), for South; a # b; 4; 5; 6 and 1 more, issued (time not stated), until (end not stated)\n');
-    const apart = withOtherReads('answer', note([warning('A')]), [note([warning('A', { areaDesc: ['East'] })]), note([warning('A', { areaDesc: ['South'] })])], at);
-    expect(apart).toContain('for South; East, issued');
+    expect(block(note([warning('A')]), note([wide]), note([warning('A', { areaDesc: ['South'] })])))
+      .toContain('- **Warning:** Wind A (Yellow, Moderate), for South; a # b; 4; 5; 6 and 1 more, issued (time not stated), until (end not stated)\n');
+    expect(block(note([warning('A')]), note([warning('A', { areaDesc: ['East'] })]), note([warning('A', { areaDesc: ['South'] })]))).toContain('for South; East, issued');
     expect(names(note([wide]), note([warning('A')]))).toEqual([]);
     expect(names(undefined, note([warning('A', { areaDesc: [] })]), note([warning('A', { areaDesc: [] })]))).toEqual(['A']);
   });
 
-  it('leaves out a warning that a try says is over, but not when two senders use its identifier or that try still lists it', () => {
-    const ends = note([], { over: ['A'] });
-    expect(names(ends, note([warning('A')]))).toEqual([]);
-    expect(names(note([]), note([warning('A')]), ends)).toEqual([]);
-    expect(names(ends, note([warning('A'), warning('A', { sender: 't' })]))).toEqual(['A', 'A']);
-    expect(names(note([]), note([warning('A')], { over: ['A'] }))).toEqual(['A']);
+  it('believes an identifier alone only after the last try that lists it, and when one message has it', () => {
+    const lists = note([warning('A')]);
+    const ends = note([], {}, { over: ['A'] });
+    expect(names(note([]), lists, ends)).toEqual([]);
+    expect(names(ends, lists)).toEqual(['A']);
+    expect(names(note([]), note([warning('A')], {}, { over: ['A'] }))).toEqual(['A']);
+    expect(names(note([]), lists, note([], {}, { over: ['A'], shown: ['A'] }))).toEqual(['A']);
+    expect(names(note([]), lists, note([], {}, { over: ['A'], printed: [{ id: 'A' }] }))).toEqual(['A']);
+    expect(names(note([]), note([warning('A'), warning('A', { sender: 't' })]), ends)).toEqual(['A', 'A']);
+    // The end of another sender's message in MeteoAlarm's list shows that two have it
+    expect(names(note([]), lists, note([], { meteoAlarm: { warnings: [], ends: [{ identifier: 'A', sender: 't', sent: SENT }] } }, { over: ['A'] }))).toEqual(['A']);
   });
 
-  it('leaves out a warning that the answer prints from another source, not one that it only names as unread there', () => {
-    const beside = (printed?: AlertPart['printed']): AlertPart => ({ name: 'nve', missing: 0, whole: true, shown: ['A'], ...(printed && { printed }) });
-    expect(names(note([], {}, [beside()]), note([warning('A')]))).toEqual([]);
-    expect(names(note([], {}, [beside([{ id: 'A', words: 'w' }])]), note([warning('A')]))).toEqual([]);
-    expect(names(note([], {}, [beside([{ id: 'A' }])]), note([warning('A')]))).toEqual(['A']);
-    expect(names(note([], {}, [beside([])]), note([warning('A')]))).toEqual(['A']);
+  it('leaves out a warning that the answer prints by name, when one message has its identifier', () => {
+    const prints = note([], { named: ['A'] });
+    expect(names(prints, note([warning('A')]))).toEqual([]);
+    expect(names(prints, note([warning('A'), warning('A', { sender: 't' })]))).toEqual(['A', 'A']);
+    expect(names(note([]), note([warning('A')]), prints)).toEqual(['A']);
   });
 
-  it('stands above the ✅ also beside flood warnings', () => {
-    const text = 'head\n\n✅ **No active MeteoAlarm weather warnings for United Kingdom.**\nrest';
-    const made = withOtherReads(text, note([]), [note([warning('A')])], at);
-    expect(made).toMatch(/^head\n\n⚠️ [^]*\n\n✅ \*\*No active MeteoAlarm weather warnings for United Kingdom\.\*\*\nrest$/);
-    expect(withOtherReads(text, note([]), [note([])], at)).toBe(text);
+  it('leaves the text as it is with nothing to name', () => {
+    expect(withOtherReads('answer\n\n', [note([]), note([])], 0, at)).toBe('answer\n\n');
   });
 });

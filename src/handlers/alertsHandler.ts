@@ -1491,7 +1491,13 @@ interface MetNorwayParts {
   elsewhere: string;
   /** The credit, for every answer that read the list. */
   footer: string;
+  /** The identifiers of the warnings that these texts print by name. */
+  named: readonly string[];
 }
+
+/** The identifiers of `entries`, all printed; one with neither title nor event is not named by its line. */
+const namedIds = (entries: readonly MetAlertsEntry[]): string[] =>
+  entries.flatMap(({ id, title, event }) => (id !== undefined && (singleLineText(title) ?? singleLineText(event)) !== undefined ? id : []));
 
 /**
  * What MET Norway's own list adds to MeteoAlarm's answer for mainland Norway: the warnings in force that are
@@ -1523,7 +1529,8 @@ function metNorwayParts(
       onlyHere: '',
       hasBlocks: false,
       elsewhere: '',
-      footer: ''
+      footer: '',
+      named: []
     };
   }
 
@@ -1550,11 +1557,13 @@ function metNorwayParts(
   const near = areaNotes.size;
 
   let onlyHere = '';
+  const named: MetAlertsEntry[] = detail === 'summary' ? [] : uncertain.slice(0, METALERTS_LINE_CAP);
   if (forPoint.length > 0) {
     onlyHere += `**Only in MET Norway's own list, ${near > 0 ? 'for' : 'drawn over'} your point: ${forPoint.length}** (${colourCounts(forPoint)})\n\n`;
     onlyHere += nearCountLine(near, nearKm);
     if (detail !== 'summary') {
       const { shown, remainder } = splitAtLimits(forPoint, detail, areaNotes);
+      named.push(...shown);
       onlyHere += shown.map(entry => metAlertsBlock(entry, detail, areaNotes.get(entry))).join('');
       onlyHere += remainder.length > 0
         ? remainderNote(remainder, 'warning', detail, capSeverityRank, leftOutColours(remainder))
@@ -1581,7 +1590,8 @@ function metNorwayParts(
     elsewhere: elsewhere.length > 0
       ? `*MET Norway's own list has ${elsewhere.length} more ${elsewhere.length === 1 ? 'warning' : 'warnings'} in force or announced that ${elsewhere.length === 1 ? 'is' : 'are'} not in MeteoAlarm's list, ${elsewhere.length === 1 ? 'not' : 'none'} drawn over your point (${colourCounts(elsewhere)}): ${YR_WARNINGS}*\n\n`
       : '',
-    footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`
+    footer: `*Also read: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).${updated ? ` List of ${updated}.` : ''}*\n`,
+    named: namedIds(named)
   };
 }
 
@@ -1842,13 +1852,15 @@ async function handleMeteoAlarmAlerts(
   const pendingLandslides = startLandslideRead(landslideService);
   const pendingSlf = startSlfRead(slfService, resolved);
   const pendingRegional = startRegionalReads(regionalAvalancheService, resolved, countryCode);
+  // The numbers of NVE's warnings that this answer prints by name, for the summary alone
+  const nveNamed: string[] = [];
   const landslideAnswer = (
     outcome: Settled<LandslideList> | undefined,
     alsoListed: ReadonlySet<string>,
     nowMs: number,
     hazard: NveHazard = 'landslide'
   ): LandslideParts | undefined =>
-    outcome && landslideParts(outcome, { latitude: resolved.latitude, longitude: resolved.longitude, detail, hazard, alsoListed, nowMs });
+    outcome && landslideParts(outcome, { latitude: resolved.latitude, longitude: resolved.longitude, detail, hazard, alsoListed, nowMs, named: nveNamed });
 
   let warnings: MeteoAlarmWarningList;
   try {
@@ -1883,7 +1895,7 @@ async function handleMeteoAlarmAlerts(
         const metNorwayView = (read: MetAlertsList): PartView => metAlertsPartView(read, resolved);
         if (!list || !box) {
           return noteParts(
-            renderNveOnly(resolved, countryName, active_only, nve, reason),
+            withAlertNote(renderNveOnly(resolved, countryName, active_only, nve, reason), { parts: [], named: nveNamed }),
             [unreadPart('meteoalarm')],
             [
               besidePart('metalerts', metNorway, metNorwayView), avalanchePart(pendingAvalanche),
@@ -1902,6 +1914,7 @@ async function handleMeteoAlarmAlerts(
             'For all warnings, see https://www.meteoalarm.org.\n\n',
           around: `elsewhere in ${countryName} or off its coast`,
           countsAway: true,
+          nveNamed,
           ...nve
         });
         return noteParts(
@@ -1932,6 +1945,7 @@ async function handleMeteoAlarmAlerts(
           `NVE's flood warnings are only in MeteoAlarm's list. Reason: ${errorTextForCaller(error)}. For all warnings, see https://www.meteoalarm.org.\n\n`,
         around: `elsewhere in ${countryName} or off its coast`,
         countsAway: true,
+        nveNamed,
         avalanche,
         landslide: landslideAnswer(landslides, new Set(), Date.now())
       });
@@ -1993,6 +2007,8 @@ async function handleMeteoAlarmAlerts(
   // heading, a note naming both sources' match rules, and a verdict that names MeteoAlarm.
   const place = singleLineText(resolved.location_name) ?? 'your exact location';
   let output = `# Weather Alerts — ${countryName}\n\n`;
+  // Where the ✅ starts, for the summary alone: a search in the text could find the words of an agency.
+  let allClearAt: number | undefined;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
   const allRead = unreadableCount === 0 && !shortList;
   // Only above a warning: an empty answer keeps the country-level note, because its verdict is for the country.
@@ -2034,6 +2050,7 @@ async function handleMeteoAlarmAlerts(
       output += `ℹ️ **MeteoAlarm's short list has no active weather warning for ${withArticle(countryName)}.** This is not an all-clear.\n`;
       output += floods !== undefined ? FLOODS_BELOW : '\n';
     } else if (floods !== undefined) {
+      allClearAt = unreadableCount > 0 ? undefined : output.length;
       output += unreadableCount > 0
         ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
         : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
@@ -2060,6 +2077,7 @@ async function handleMeteoAlarmAlerts(
         ? `ℹ️ **${noneRead}, but MET Norway's own list has a warning. This is not an all-clear.**\n\n`
         : `ℹ️ **${noneRead}. This is not an all-clear.**\n\n`;
     } else {
+      allClearAt = unreadableCount > 0 ? undefined : output.length;
       output += unreadableCount > 0
         ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
         : `✅ **No active weather alerts for ${countryName}.**\n\n`;
@@ -2155,10 +2173,19 @@ async function handleMeteoAlarmAlerts(
     output += `${EA_FLOOD_FOOTER}\n`;
   }
 
+  const answer = prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
+  const above = answer.content[0].text.length - output.length;
+  // Only an end that states the whole message: an identifier alone can be that of another sender (G239)
+  const ends = [
+    ...(warnings.endedMessages ?? []),
+    ...warnings.filter(isMeteoAlarmNonWarning).flatMap(warning => [warning, ...(warning.referenceIdentities ?? [])])
+  ].filter(({ sender, sent }) => sender !== undefined && sent !== undefined);
   return noteParts(
-    withAlertNote(prependLocationLine({
-      content: [{ type: 'text', text: output }]
-    }, resolved), { parts: [], meteoAlarm: listed }),
+    withAlertNote(answer, {
+      parts: [],
+      meteoAlarm: { warnings: listed, ends, ...(allClearAt !== undefined && { allClearAt: above + allClearAt }) },
+      named: [...(met?.named ?? []), ...nveNamed]
+    }),
     [
       readPart('meteoalarm', {
         shown: warningIds(listed, ({ identifier }) => identifier),
@@ -2408,7 +2435,7 @@ function renderNveOnly(
  * `lead` is printed first after the location, and `around` names where the warnings beside the point are.
  * `countsAway` is for a caller whose text says that these are all of MET Norway's warnings: those in force and
  * drawn away from the box of the place are then counted in one line. Svalbard's answer leaves them out, since
- * they are on the mainland.
+ * they are on the mainland. `nveNamed` has the numbers of NVE's warnings that its texts print by name.
  *
  * `avalanche` has NVE's texts (`avalancheSection.ts`), for Svalbard and the mainland. Without it, as on Jan Mayen,
  * nothing is said about that read. `landslide` and `flood` are the same for NVE's landslide and flood warnings, on the
@@ -2420,10 +2447,11 @@ function renderMetAlerts(
   place: MetAlertsBox & { name: string },
   active_only: boolean,
   detail: Detail,
-  { lead, around: aroundPhrase, countsAway = false, ...nve }: {
+  { lead, around: aroundPhrase, countsAway = false, nveNamed = [], ...nve }: {
     lead: string;
     around: string;
     countsAway?: boolean;
+    nveNamed?: readonly string[];
   } & NveParts
 ): HandlerResult {
   const { latitude, longitude } = resolved;
@@ -2454,6 +2482,7 @@ function renderMetAlerts(
   output += metAlertsListNotes(list, Date.now());
   const hintsDetail = detail === 'summary' && over.length + uncertain.length + around.length + ended.length > 0;
   output += nveTopLines(nve, hintsDetail);
+  const named = [...nveNamed];
 
   output += over.length > 0
     ? `⚠️ **${over.length} active warning${over.length > 1 ? 's' : ''} for this point${nve.flood ? " in MET Norway's list" : ''}**\n\n`
@@ -2489,6 +2518,9 @@ function renderMetAlerts(
 
     const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
     output += over.slice(0, cap).map(entry => metAlertsBlock(entry, detail)).join('');
+    named.push(...namedIds([
+      ...uncertain.slice(0, uncertainShown), ...over.slice(0, cap), ...around.slice(0, METALERTS_LINE_CAP - uncertainShown)
+    ]));
     const rest = over.slice(cap);
     if (rest.length > 0) {
       output += remainderNote(rest, 'warning', detail, capSeverityRank, leftOutColours(rest));
@@ -2524,9 +2556,9 @@ function renderMetAlerts(
   output += `*Data source: MET Norway, MetAlerts (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Warning texts as published, not all fields shown.${updated ? ` List of ${updated}.` : ''} Official page: ${YR_WARNINGS}*\n`;
   output += nveFooters(nve);
 
-  return prependLocationLine({
+  return withAlertNote(prependLocationLine({
     content: [{ type: 'text', text: output }]
-  }, resolved);
+  }, resolved), { parts: [], named });
 }
 
 /** "a", "a and b", "a, b and c". */

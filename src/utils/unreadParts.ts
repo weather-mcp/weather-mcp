@@ -11,6 +11,7 @@
  */
 
 import type { MeteoAlarmWarning } from '../types/meteoalarm.js';
+import type { CapReference } from './capActiveFilter.js';
 
 /**
  * What one warning says, for a source that can give one identifier to different warnings (G239). `text` is all of it
@@ -86,10 +87,24 @@ export interface ListedWarning extends Pick<WarningContent, 'text' | 'areas' | '
   byline?: string;
 }
 
+export interface MeteoAlarmRead {
+  /** The warnings that the answer prints or counts. */
+  warnings: readonly MeteoAlarmWarning[];
+  /** The messages that the list says are over: cancelled, green or a test. */
+  ends: readonly CapReference[];
+  /** Where the ✅ of the answer starts in its text; absent when it has none. */
+  allClearAt?: number;
+}
+
 export interface AlertNote {
   parts: readonly AlertPart[];
-  /** The MeteoAlarm warnings that the answer prints or counts. Read by `withOtherReads` alone, after the choice. */
-  meteoAlarm?: readonly MeteoAlarmWarning[];
+  /** What MeteoAlarm's list gave to this try. Read by `withOtherReads` alone, after the choice. */
+  meteoAlarm?: MeteoAlarmRead;
+  /**
+   * The identifiers of the warnings of MET Norway and NVE that the answer prints by name, not those that it only counts.
+   * Read by `withOtherReads` alone.
+   */
+  named?: readonly string[];
   /**
    * For a national feed: the warnings that the answer prints, not those that it only counts beyond its display limit. At
    * `summary` only the lines of Mexico's list can be in it, because the rest is counted there. Read by `printsAllOf` alone.

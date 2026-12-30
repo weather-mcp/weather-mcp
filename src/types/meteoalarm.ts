@@ -173,6 +173,8 @@ export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
    * (`src/utils/unreadParts.ts`) alone: nothing is printed of it, and it takes no warning out of an answer.
    */
   ended?: readonly string[];
+  /** The same messages with the sender and the time of issue, as far as they are stated. For `withOtherReads` (`src/handlers/otherReads.ts`) alone. */
+  endedMessages?: readonly CapReference[];
 };
 
 /**

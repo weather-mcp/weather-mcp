@@ -4,16 +4,17 @@
  * lost with no word: its document can fail at the later try, or a short list stands in for the full feed.
  *
  * It says nothing on whether a warning is in force, only that another read listed it, so it needs no proof that one is.
- * A warning is left out only when it is certainly over: its own end has passed, or a try has it in `over`. That names an
- * identifier alone, so it counts only for one that a single sender uses (G239). Everything else is named: a removed
- * warning, a replaced one, and one that a short list cancels, because `over` has no `Cancel` of a short list.
+ * **In any doubt the warning is named.** It is left out only when its own end has passed, when a try says that this very
+ * message is over (`isEnded`), or when the chosen answer prints it by name from MET Norway or NVE. So a removed or replaced
+ * warning is named, and so is one that a short list cancels, because no try notes a `Cancel` of a short list.
  *
  * Pure and I/O-free.
  */
 
 import type { MeteoAlarmWarning } from '../types/meteoalarm.js';
 import { meteoAlarmCopySignature } from '../services/meteoalarm.js';
-import { compareByColourThenSeverity } from '../utils/alertOrder.js';
+import { capSeverityRank, compareByColourThenSeverity } from '../utils/alertOrder.js';
+import type { CapReference } from '../utils/capActiveFilter.js';
 import { capInstantMs } from '../utils/capTime.js';
 import type { AlertNote } from '../utils/unreadParts.js';
 import { singleLineText } from '../utils/upstreamText.js';
@@ -24,64 +25,106 @@ const NAMED_LIMIT = 5;
 /** Most areas of one warning; the rest are counted. */
 const AREA_LIMIT = 5;
 
-/** The ✅ lines of a MeteoAlarm answer. The block then stands directly above, because it contradicts them. */
-const METEOALARM_ALL_CLEAR = /^✅ \*\*No active (?:MeteoAlarm weather warnings|weather alerts) for /m;
+type Notes = ReadonlyArray<AlertNote | undefined>;
 
-const warningsOf = (note?: AlertNote): readonly MeteoAlarmWarning[] => note?.meteoAlarm ?? [];
+const warningsOf = (note?: AlertNote): readonly MeteoAlarmWarning[] => note?.meteoAlarm?.warnings ?? [];
 
 /** The same warning in two reads: all but its words and its areas. A revised headline is no other warning. */
 const keyOf = (warning: MeteoAlarmWarning): string =>
   JSON.stringify([warning.identifier, warning.sender, warning.sent, meteoAlarmCopySignature(warning)]);
 
-/** The warnings of `others` (the newest last) that `chosen` lacks, each with the areas that it lacks, the highest first. */
-function onlyInOthers(chosen: AlertNote | undefined, others: ReadonlyArray<AlertNote | undefined>, nowMs: number): MeteoAlarmWarning[] {
-  const notes = [chosen, ...others];
-  const senders = new Map<string, Set<string | undefined>>();
-  for (const { identifier, sender } of notes.flatMap(warningsOf)) {
-    senders.set(identifier, (senders.get(identifier) ?? new Set()).add(sender));
+/** The message itself: identifier, sender and moment of issue. */
+const messageOf = ({ identifier, sender, sent }: CapReference): string => JSON.stringify([identifier, sender, capInstantMs(sent) ?? sent]);
+
+/** Every identifier that a source of this try lists as a warning, or names as one that it could not read. */
+const listedIds = (note?: AlertNote): Set<string> => new Set([
+  ...warningsOf(note).map(({ identifier }) => identifier),
+  ...(note?.parts ?? []).flatMap(({ shown, printed = [] }) => [...shown, ...printed.map(({ id }) => id)])
+]);
+
+/**
+ * Tests for a warning by what the tries say of its message. `isOnly`: no other message has its identifier, so an identifier
+ * alone means it (G239). `isEnded`: a try after the last one that lists the identifier has it as over. MeteoAlarm's list
+ * names the whole message, MET Norway and NVE an identifier alone.
+ */
+function messageTests(notes: Notes): { isOnly: (warning: MeteoAlarmWarning) => boolean; isEnded: (warning: MeteoAlarmWarning) => boolean } {
+  const messages = new Map<string, Set<string>>();
+  for (const message of notes.flatMap(note => [...warningsOf(note), ...(note?.meteoAlarm?.ends ?? [])])) {
+    messages.set(message.identifier, (messages.get(message.identifier) ?? new Set()).add(messageOf(message)));
   }
-  const over = new Set(notes.flatMap(note => note?.parts ?? []).flatMap(part => (part.over ?? []).filter(id => !part.shown.includes(id))));
-  // A warning of MET Norway or NVE has one identifier in both lists, and the chosen answer can show it from theirs
-  const elsewhere = new Set((chosen?.parts ?? []).filter(({ name }) => name !== 'meteoalarm').flatMap(({ shown, printed }) =>
-    printed ? printed.flatMap(({ id, words }) => (words === undefined ? [] : id)) : shown));
+  const isOnly = ({ identifier }: MeteoAlarmWarning): boolean => messages.get(identifier)?.size === 1;
+  const listed = notes.map(listedIds);
+  const tries = notes.map((note, index) => ({
+    isListedSince: (id: string) => listed.slice(index).some(ids => ids.has(id)),
+    ends: new Set((note?.meteoAlarm?.ends ?? []).map(messageOf)),
+    endedIds: new Set((note?.parts ?? []).flatMap(({ name, over = [] }) => (name === 'meteoalarm' ? [] : over)))
+  }));
+  return {
+    isOnly,
+    isEnded: warning => tries.some(({ isListedSince, ends, endedIds }) =>
+      (ends.has(messageOf(warning)) || (endedIds.has(warning.identifier) && isOnly(warning))) && !isListedSince(warning.identifier))
+  };
+}
+
+/** The warnings of the other tries that the chosen one lacks, each with the areas that it lacks, the highest first. */
+function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarmWarning[] {
+  const chosen = notes[chosenAt];
+  const { isOnly, isEnded } = messageTests(notes);
+  const named = new Set(chosen?.named);
   const held = new Map<string, Set<string>>();
   for (const warning of warningsOf(chosen)) {
     held.set(keyOf(warning), new Set([...(held.get(keyOf(warning)) ?? []), ...warning.areaDesc]));
   }
   const found = new Map<string, MeteoAlarmWarning>();
-  for (const warning of [...others].reverse().flatMap(warningsOf)) {
-    const { identifier, expires, areaDesc } = warning;
+  for (const warning of notes.filter((_, index) => index !== chosenAt).reverse().flatMap(warningsOf)) {
     const key = keyOf(warning);
-    const areas = areaDesc.filter(area => !held.get(key)?.has(area));
-    const isOver = (capInstantMs(expires) ?? Infinity) <= nowMs || (over.has(identifier) && senders.get(identifier)?.size === 1);
-    if (!isOver && !elsewhere.has(identifier) && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
+    const areas = warning.areaDesc.filter(area => !held.get(key)?.has(area));
+    const isOver = (capInstantMs(warning.expires) ?? Infinity) <= nowMs || isEnded(warning);
+    const isPrinted = named.has(warning.identifier) && isOnly(warning);
+    if (!isOver && !isPrinted && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
       found.set(key, { ...warning, areaDesc: [...new Set([...(found.get(key)?.areaDesc ?? []), ...areas])] });
     }
   }
   return [...found.values()].sort(compareByColourThenSeverity);
 }
 
+/** The event stands behind a fixed word: at the start of a list item it could open a heading or a fence (G203). */
 function warningLine({ event, colour, severity, areaDesc, sent, expires }: MeteoAlarmWarning): string {
   const level = [capitalize(singleLineText(colour) ?? ''), singleLineText(severity) ?? ''].filter(text => text !== '').join(', ');
   const areas = areaDesc.flatMap(area => singleLineText(area) ?? []);
   const more = areas.length > AREA_LIMIT ? ` and ${areas.length - AREA_LIMIT} more` : '';
-  return `- ${singleLineText(event) ?? 'Weather warning'}${level && ` (${level})`}` +
+  return `- **Warning:** ${singleLineText(event) ?? 'Weather warning'}${level && ` (${level})`}` +
     (areas.length > 0 ? `, for ${areas.slice(0, AREA_LIMIT).join('; ')}${more}` : '') +
     `, issued ${formatPublishedTime(sent) ?? '(time not stated)'}, until ${formatPublishedTime(expires) ?? '(end not stated)'}\n`;
 }
 
-/** `text`, the chosen alerts answer, with the block on what only `others` had; the same text when there is nothing to name. */
-export function withOtherReads(text: string, chosen: AlertNote | undefined, others: ReadonlyArray<AlertNote | undefined>, nowMs: number): string {
-  const lost = onlyInOthers(chosen, others, nowMs);
+/** The count of those left out, with their highest severity when it is above that of each one named (G372). */
+function restLine(named: readonly MeteoAlarmWarning[], rest: readonly MeteoAlarmWarning[]): string {
+  if (rest.length === 0) {
+    return '';
+  }
+  const rankOf = (warnings: readonly MeteoAlarmWarning[]): number => Math.min(...warnings.map(({ severity }) => capSeverityRank(severity)));
+  const top = rankOf(rest);
+  const highest = rest.filter(({ severity }) => capSeverityRank(severity) === top);
+  return `- …and ${rest.length} more${top < rankOf(named) ? `, including ${highest.length} ${highest[0].severity}` : ''}\n`;
+}
+
+/**
+ * `text`, the answer of the try `notes[chosenAt]`, with the block on what only the other tries had; the same text when there
+ * is nothing to name. `notes` has one entry for each try, in their order. The place is the one that the renderer noted for
+ * its ✅, because the block contradicts it, else the end of the answer; never one found in the text.
+ */
+export function withOtherReads(text: string, notes: Notes, chosenAt: number, nowMs: number): string {
+  const lost = onlyInOthers(notes, chosenAt, nowMs);
   if (lost.length === 0) {
     return text;
   }
   const [them, they] = lost.length === 1 ? ['1 warning', 'It'] : [`${lost.length} warnings`, 'Each'];
-  const rest = lost.length - NAMED_LIMIT;
+  const named = lost.slice(0, NAMED_LIMIT);
   const block =
     `⚠️ **Another read of MeteoAlarm in this same call also listed ${them} that this answer does not have in the same form. ` +
     `This is not an all-clear.** ${they} may be over, changed or replaced by now. Check https://www.meteoalarm.org.\n\n` +
-    lost.slice(0, NAMED_LIMIT).map(warningLine).join('') + (rest > 0 ? `- …and ${rest} more\n` : '');
-  const allClearAt = text.search(METEOALARM_ALL_CLEAR);
-  return allClearAt < 0 ? `${text.trimEnd()}\n\n${block}` : `${text.slice(0, allClearAt)}${block}\n${text.slice(allClearAt)}`;
+    named.map(warningLine).join('') + restLine(named, lost.slice(NAMED_LIMIT));
+  const at = notes[chosenAt]?.meteoAlarm?.allClearAt;
+  return at === undefined ? `${text.trimEnd()}\n\n${block}` : `${text.slice(0, at)}${block}\n${text.slice(at)}`;
 }

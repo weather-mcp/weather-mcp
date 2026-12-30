@@ -83,7 +83,8 @@ import {
   otherInfoBlocks,
   parseCapReferences,
   SKIPPED_EMPTY_BLOCK,
-  type CapOtherBlock
+  type CapOtherBlock,
+  type CapReference
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, MAX_RINGS_PER_WARNING, parseCapDocument, parseCapPolygon } from '../utils/capParse.js';
 import { readCapStatus, statusWithoutContent } from '../utils/capStatus.js';
@@ -1073,7 +1074,8 @@ export class MeteoAlarmService {
     const ended = list.listUpdated === undefined ? endedIn(list, [...active, ...unread]) : [];
     if (ended.length > 0) {
       // Not enumerable, so that the answer is the same as before for every other reader
-      Object.defineProperty(view, 'ended', { value: ended });
+      Object.defineProperty(view, 'ended', { value: [...new Set(ended.map(({ identifier }) => identifier))] });
+      Object.defineProperty(view, 'endedMessages', { value: ended });
     }
     return view;
   }
@@ -1399,14 +1401,13 @@ function eventName(info: MeteoAlarmCapInfo, colour: string | undefined): string 
   return unnamed ? undefined : info.event;
 }
 
-/** `ended` of the answer (`MeteoAlarmWarningList`), from the unfiltered list. `standing`: what is, or may be, in force in it. */
-function endedIn(list: readonly MeteoAlarmWarning[], standing: readonly MeteoAlarmWarning[]): string[] {
+/** `ended` and `endedMessages` of the answer (`MeteoAlarmWarningList`), from the unfiltered list. `standing`: what is, or may be, in force in it. */
+function endedIn(list: readonly MeteoAlarmWarning[], standing: readonly MeteoAlarmWarning[]): CapReference[] {
   const kept = new Set(standing.map(({ identifier }) => identifier));
-  const ended = list.flatMap(({ identifier, status, msgType, references }) => {
+  return list.flatMap(({ identifier, sender, sent, status, msgType, referenceIdentities = [] }) => {
     const read = readCapStatus(status);
-    return read === 'not-actual' ? identifier : read === 'actual' && msgType === 'Cancel' ? references : [];
-  });
-  return [...new Set(ended)].filter(identifier => !kept.has(identifier));
+    return read === 'not-actual' ? { identifier, sender, sent } : read === 'actual' && msgType === 'Cancel' ? referenceIdentities : [];
+  }).filter(({ identifier }) => !kept.has(identifier));
 }
 
 /**

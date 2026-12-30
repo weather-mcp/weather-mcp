@@ -407,9 +407,9 @@ async function askAlertsAgainAfter(
   if ('error' in shown) {
     throw shown.error;
   }
-  const others = tries.flatMap(tried => (tried !== shown && 'result' in tried ? tried.note ?? [] : []));
+  const notes = tries.map(tried => ('result' in tried ? tried.note : undefined));
   const [first, ...rest] = shown.result.content;
-  return { content: [{ ...first, text: withOtherReads(first.text, shown.note, others, Date.now()) }, ...rest] };
+  return { content: [{ ...first, text: withOtherReads(first.text, notes, tries.indexOf(shown), Date.now()) }, ...rest] };
 }
 
 export async function handleGetWeatherSummary(
