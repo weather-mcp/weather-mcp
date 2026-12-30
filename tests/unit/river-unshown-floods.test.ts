@@ -135,7 +135,29 @@ describe('US gauges with a flood category and no block', () => {
   it('puts a gauge with a level and an unreadable other category among the levels', async () => {
     const text = await render(beyondFive({ observed: status('minor'), forecast: status(7, AHEAD) }));
     expect(above(text)).toContain('Gauge 6, 6.7 km (4.1 mi): MINOR now, a forecast category that cannot be read.');
-    expect(above(text)).not.toContain('⚪');
+    expect(above(text)).toContain(
+      'for the 1 gauge further away NOAA sent a flood category that this server cannot read or does not know. That is not an all-clear.** ' +
+      'Gauge 6, 6.7 km (4.1 mi): a forecast category that cannot be read.'
+    );
+  });
+
+  it.each(['summary', 'standard', 'full'] as const)('says at %s that a category is unknown when the level line has no place for the gauge', async detail => {
+    const [quietCount, majorCount] = detail === 'full' ? [25, 10] : [5, 5];
+    const text = above(await render(gauges([
+      ...Array.from({ length: quietCount }, () => quiet),
+      ...Array.from({ length: majorCount }, () => ({ observed: status('major') })),
+      { observed: status('action'), forecast: status('new_word', AHEAD) }
+    ]), detail));
+    expect(text).toContain('; and 1 more (1 ACTION).');
+    expect(text).toMatch(/⚪ \*\*Not shown below: for 1 of the \d+ gauges .* mi\): "new word" in the forecast\.\n/);
+  });
+
+  it.each([1_000, 86_400_000])('never calls a reading that is stamped %d ms ahead current', async ms => {
+    const at = (offset: number): string => new Date(Date.parse(NOW) + offset).toISOString();
+    expect(above(await render(beyondFive({ observed: status('major', at(ms)) }))))
+      .toContain('MAJOR in a reading with a time that is still ahead.');
+    expect(above(await render(beyondFive({ observed: status('major', at(0)) })))).toContain('MAJOR now.');
+    expect(above(await render(beyondFive({ observed: status('major', at(-ms / 100)) })))).toContain('MAJOR now.');
   });
 
   it('ignores a placeholder, as the gauge block does', async () => {
@@ -177,5 +199,57 @@ describe('US gauges with a flood category and no block', () => {
     const list = gauges([quiet, quiet, quiet, quiet, quiet, { observed: status('major') }], `Creek\n\n# ${'x'.repeat(300)}`);
     const text = above(await render(list));
     expect(text).toContain(`Creek # ${'x'.repeat(91)}…, 6.7 km`);
+  });
+
+  it('never cuts a name inside a character', async () => {
+    const text = await render(gauges([quiet, quiet, quiet, quiet, quiet, { observed: status('major') }], `${'x'.repeat(98)}🌊 Lake`));
+    expect(text).not.toMatch(/\p{Surrogate}/u);
+    expect(text).toContain(`${'x'.repeat(98)}🌊…, 6.7 km`);
+  });
+});
+
+/** Every cell of status x category x time x numbers. What is not in the table says nothing. */
+describe('what one status of a gauge with no block says', () => {
+  const YEAR_ONE = '0001-01-01T00:00:00Z';
+  const UNDATED = '(it is not known for what time)';
+  const times: ReadonlyArray<[string, unknown, string, string]> = [
+    // [time, value, words of an observation, words of a forecast]
+    ['old', '2026-11-08T12:00:00Z', 'in a reading that is 2 days old', 'in a forecast whose time has passed'],
+    ['six hours ago', '2026-11-10T06:00:00Z', 'now', 'in a forecast whose time has passed'],
+    ['now', NOW, 'now', 'in the forecast'],
+    ['ahead', AHEAD, 'in a reading with a time that is still ahead', 'in the forecast'],
+    ['absent', undefined, UNDATED, `in a forecast ${UNDATED}`],
+    ['null', null, UNDATED, `in a forecast ${UNDATED}`],
+    ['blank', ' ', UNDATED, `in a forecast ${UNDATED}`],
+    ['no text', 5, UNDATED, `in a forecast ${UNDATED}`],
+    ['not a time', 'soon', UNDATED, `in a forecast ${UNDATED}`],
+    ['no zone', '2026-11-10T11:00:00', UNDATED, `in a forecast ${UNDATED}`],
+    ['year one', YEAR_ONE, UNDATED, `in a forecast ${UNDATED}`]
+  ];
+  const cells = times.flatMap(([time, validTime, observedWords, forecastWords]) =>
+    (['observed', 'forecast'] as const).flatMap(kind =>
+      [true, false].map(hasNumbers => ({
+        label: `${kind}, time ${time}, ${hasNumbers ? 'with a number' : 'no number'}`,
+        kind, validTime, hasNumbers,
+        words: `${kind === 'observed' ? observedWords : forecastWords}${hasNumbers ? '' : ' (NOAA sent no level or flow with it)'}`,
+        isPlaceholder: validTime === YEAR_ONE && !hasNumbers
+      }))
+    )
+  );
+  const only = async (cell: typeof cells[number], category: unknown): Promise<string> => {
+    const row = { ...status(category), validTime: cell.validTime, ...(cell.hasNumbers ? {} : { primary: null, secondary: -999 }) };
+    const text = above(await render(beyondFive({ [cell.kind]: row })));
+    return /mi\): (.*)\.\n/.exec(text)?.[1] ?? text;
+  };
+
+  it.each(cells)('$label', async cell => {
+    for (const word of ['no_flooding', 'not_defined', 'obs_not_current', '', null, undefined]) expect(await only(cell, word)).toBe('');
+    for (const word of ['action', 'minor', 'moderate', 'major']) {
+      expect(await only(cell, word)).toBe(cell.isPlaceholder ? '' : `${word.toUpperCase()} ${cell.words}`);
+    }
+    expect(await only(cell, 'new_word')).toBe(cell.isPlaceholder ? '' : `"new word" ${cell.words}`);
+    expect(await only(cell, 7)).toBe(
+      cell.kind === 'observed' ? 'a category that cannot be read' : cell.isPlaceholder ? '' : 'a forecast category that cannot be read'
+    );
   });
 });

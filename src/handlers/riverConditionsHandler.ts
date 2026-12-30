@@ -2780,48 +2780,66 @@ interface UnshownCategory {
 }
 
 /**
- * Read one status by the rules of the gauge block: a placeholder has no category, an old reading and a passed or
- * undated time are said, and a category that is no text is a finding. `undefined` when there is nothing to say.
+ * NOAA's row for "nothing here": no number, and a time in the year 0001. A row with a number or with any other time
+ * is a finding, and so is its category, because the category alone can say that a river is in flood.
+ */
+function isStatusPlaceholder(status: GaugeStatus): boolean {
+  const time: unknown = status.validTime;
+  const isYearOne = typeof time === 'string' && time.trim() !== '' && !hasPlausibleValidTime(time) && !isUnreadableValidTime(time);
+  return isYearOne && !isRealValue(status.primary) && !isRealValue(status.secondary);
+}
+
+/** When the category of a status holds. A reading is "now" only from its own time until it is old. */
+function categoryTimeText(status: GaugeStatus, kind: 'observed' | 'forecast', now: number): string {
+  if (!hasPlausibleValidTime(status.validTime)) {
+    return kind === 'observed' ? '(it is not known for what time)' : 'in a forecast (it is not known for what time)';
+  }
+  const time = Date.parse(status.validTime);
+  if (kind === 'forecast') return time < now ? 'in a forecast whose time has passed' : 'in the forecast';
+  if (time > now) return 'in a reading with a time that is still ahead';
+  const age = readingAge(status.validTime, now);
+  return age === null ? 'now' : `in a reading that is ${age} old`;
+}
+
+/**
+ * Read one status of a gauge with no block. Only NOAA's own placeholder has no category; a missing number, a missing
+ * time, an old reading, a passed forecast and a time that does not fit are said. `undefined` when there is nothing to say.
  */
 function readUnshownCategory(
   status: GaugeStatus | undefined,
   kind: 'observed' | 'forecast',
   now: number
 ): UnshownCategory | undefined {
-  if (status === undefined || status === null) return undefined;
-  const undated: boolean = hasUnreadableTime(status);
-  const isPlaceholder = !undated && !isUsableForecast(status);
-  const word = normalizeFloodCategory(status.floodCategory);
+  if (typeof status !== 'object' || status === null) return undefined;
   if (isUnreadableCategory(status.floodCategory)) {
     // The block of a gauge says so for the observation even when the rest of it is a placeholder.
-    return isPlaceholder && kind === 'forecast'
+    return isStatusPlaceholder(status) && kind === 'forecast'
       ? undefined
       : { rank: 0, text: `${kind === 'observed' ? 'a category' : 'a forecast category'} that cannot be read` };
   }
-  if (isPlaceholder || WORDS_WITHOUT_FLOOD.has(word)) return undefined;
+  const word = normalizeFloodCategory(status.floodCategory);
+  if (WORDS_WITHOUT_FLOOD.has(word) || isStatusPlaceholder(status)) return undefined;
 
   const rank = FLOOD_WORDS.indexOf(word) + 1;
   const name = rank > 0 ? word.toUpperCase() : `"${shortLine(word)}"`;
-  if (kind === 'forecast') {
-    if (undated) return { rank, text: `${name} in a forecast (it is not known for what time)` };
-    return { rank, text: `${name} in ${Date.parse(status.validTime) < now ? 'a forecast whose time has passed' : 'the forecast'}` };
-  }
-  if (undated) return { rank, text: `${name} (it is not known for what time)` };
-  const age = readingAge(status.validTime, now);
-  return { rank, text: age === null ? `${name} now` : `${name} in a reading that is ${age} old` };
+  const hasNumber = isRealValue(status.primary) || isRealValue(status.secondary);
+  return { rank, text: `${name} ${categoryTimeText(status, kind, now)}${hasNumber ? '' : ' (NOAA sent no level or flow with it)'}` };
 }
 
 /** Upstream text of one line, short enough for a list of names. */
 function shortLine(value: unknown): string {
   const text = singleLineText(value) ?? '';
-  return text.length > 100 ? `${text.slice(0, 99)}…` : text;
+  // By code point, so that the cut is never inside a character.
+  const points = Array.from(text);
+  return points.length > 100 ? `${points.slice(0, 99).join('')}…` : text;
 }
 
 /**
  * The lines above the gauge blocks that name the gauges in the radius with a flood category and no block. The list
  * of NOAA has the category of every gauge, so without them five blocks with a ✅ can stand above a cut that hides a
  * gauge in major flood. Empty when there is none. The worst category goes first and then the nearest; the names are
- * limited, and what the limit leaves out is counted by category.
+ * limited, and what the limit leaves out is counted by category. A gauge with a flood category and another category
+ * that is unknown stands in both lines: a known level never hides that something could not be read.
  */
 function formatUnshownFloods(
   gauges: ReadonlyArray<{ gauge: NWPSGauge; distance: number }>,
@@ -2840,7 +2858,9 @@ function formatUnshownFloods(
     return [{
       rank: Math.max(...categories.map(({ rank }) => rank)),
       atFull: shownCount + index < NWPS_FULL_GAUGES,
-      line: `${place}: ${categories.map(({ text }) => text).join(', ')}`
+      line: `${place}: ${categories.map(({ text }) => text).join(', ')}`,
+      unknownLine: `${place}: ${categories.filter(({ rank }) => rank === 0).map(({ text }) => text).join(', ')}`,
+      hasUnknown: categories.some(({ rank }) => rank === 0)
     }];
   });
   if (found.length === 0) return '';
@@ -2848,8 +2868,8 @@ function formatUnshownFloods(
   const limit = detail === 'full' ? 10 : 5;
   // A stable sort: the gauges are sorted by distance already.
   const floods = found.filter(({ rank }) => rank > 0).sort((a, b) => b.rank - a.rank);
-  const unknown = found.filter(({ rank }) => rank === 0);
-  const list = (entries: typeof found): string => entries.slice(0, limit).map(({ line }) => line).join('; ');
+  const unknown = found.filter(({ hasUnknown }) => hasUnknown);
+  const list = (lines: string[]): string => lines.slice(0, limit).join('; ');
   const total = `${unshown.length} gauge${unshown.length > 1 ? 's' : ''}`;
   const ofTotal = (count: number): string => count === unshown.length ? `the ${total}` : `${count} of the ${total}`;
 
@@ -2861,12 +2881,12 @@ function formatUnshownFloods(
       .filter(({ count }) => count > 0)
       .map(({ word, count }) => `${count} ${word}`);
     output += `${describeFloodCategory(FLOOD_WORDS[floods[0].rank - 1]).marker} **Not shown below: NOAA gives a flood category of ACTION or higher for ${ofTotal(floods.length)} further away.** `;
-    output += `${floods.length > 1 ? 'The worst first: ' : ''}${list(floods)}${cut.length > 0 ? `; and ${cut.length} more (${counts.join(', ')})` : ''}.\n\n`;
+    output += `${floods.length > 1 ? 'The worst first: ' : ''}${list(floods.map(({ line }) => line))}${cut.length > 0 ? `; and ${cut.length} more (${counts.join(', ')})` : ''}.\n\n`;
   }
   if (unknown.length > 0) {
     const more = unknown.length - limit;
     output += `⚪ **Not shown below: for ${ofTotal(unknown.length)} further away NOAA sent a flood category that this server cannot read or does not know. That is not an all-clear.** `;
-    output += `${list(unknown)}${more > 0 ? `; and ${more} more` : ''}.\n\n`;
+    output += `${list(unknown.map(({ unknownLine }) => unknownLine))}${more > 0 ? `; and ${more} more` : ''}.\n\n`;
   }
   const advice = detail !== 'full' && found.some(({ atFull }) => atFull)
     ? `Use \`detail="full"\` to show the nearest ${NWPS_FULL_GAUGES} gauges.`
