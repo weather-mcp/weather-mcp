@@ -2478,7 +2478,10 @@ function formatGaugeDetails(
     }
 
     if (forecastReading.flowKcfs !== undefined) {
-      output += `**Forecasted Flow:** ${forecastReading.flowKcfs.toFixed(2)} kcfs\n`;
+      // A small stream would read as no flow at all.
+      const cfs = flowCfs(forecastReading.flowKcfs);
+      const kcfsText = forecastReading.flowKcfs.toFixed(2);
+      output += `**Forecasted Flow:** ${kcfsText} kcfs${kcfsText === '0.00' && cfs > 0 ? ` (${cfs} cfs)` : ''}\n`;
     }
     output += formatUnnamedValues('Forecasted Reading', forecastReading);
 
