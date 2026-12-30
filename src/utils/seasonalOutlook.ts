@@ -33,6 +33,9 @@ export const SEASONAL_HEADING = '# Seasonal Outlook (Monthly)';
 export const SEASONAL_NOT_COVERED_TEXT =
   'Seasonal outlook data is not available for this location. This is not a forecast of normal conditions.';
 
+export const SEASONAL_ALL_ENDED_TEXT =
+  'The seasonal outlook received covers only months that have ended. This is not a forecast of normal conditions.';
+
 export const SEASONAL_DISCLOSURE =
   '*Seasonal outlooks show how a whole month may differ from normal, not daily weather. Their skill is modest, strongest in the tropics and during a strong El Niño or La Niña.*';
 
@@ -100,13 +103,21 @@ function precipitationPart(precipMm: number | undefined, prefs: UnitPreferences)
   return `precipitation ${signed(display, decimals)} ${inches ? 'in' : 'mm'} vs normal`;
 }
 
-/** `LLL yyyy` from a calendar date string; read as UTC so no process zone enters (G162). */
+/** A calendar date read as UTC, so no process zone enters (G162); `undefined` when it is not readable. */
+function readMonth(date: unknown): DateTime | undefined {
+  const parsed = typeof date === 'string' ? DateTime.fromISO(date, { zone: 'utc' }) : undefined;
+  return parsed?.isValid ? parsed : undefined;
+}
+
+/** True for a readable month before `currentMonth` (`YYYY-MM`). An unreadable one never ended. */
+function hasEnded(date: unknown, currentMonth: string | undefined): boolean {
+  const month = readMonth(date)?.toFormat('yyyy-MM');
+  return currentMonth !== undefined && month !== undefined && month < currentMonth;
+}
+
+/** `LLL yyyy`, or the text as sent when it is not a date. */
 function monthLabel(date: string): string {
-  if (typeof date !== 'string') {
-    return String(date);
-  }
-  const parsed = DateTime.fromISO(date, { zone: 'utc' });
-  return parsed.isValid ? parsed.setLocale('en-US').toFormat('LLL yyyy') : date;
+  return readMonth(date)?.setLocale('en-US').toFormat('LLL yyyy') ?? String(date);
 }
 
 /**
@@ -133,7 +144,8 @@ export function formatSeasonalAnomalyRow(
 export function formatSeasonalSection(
   response: OpenMeteoSeasonalResponse,
   prefs: UnitPreferences,
-  ensoLine?: string
+  ensoLine?: string,
+  currentMonth?: string
 ): { text: string; trimmed: boolean; length: number } {
   const time = response.monthly?.time;
   const length = Array.isArray(time) ? time.length : 0;
@@ -142,10 +154,11 @@ export function formatSeasonalSection(
     return { text: `${SEASONAL_HEADING}\n\n${SEASONAL_NOT_COVERED_TEXT}\n`, trimmed: false, length };
   }
 
-  const months = (time as string[]).slice(0, SEASONAL_MAX_MONTHS);
-  const trimmed = length > SEASONAL_MAX_MONTHS;
   const monthly = response.monthly;
-  const rows = months.map((date, i) =>
+  // The limit holds for the months that are left, so ended ones never push out the running one.
+  const open = (time as string[]).flatMap((date, i) => (hasEnded(date, currentMonth) ? [] : [{ date, i }]));
+  const trimmed = open.length > SEASONAL_MAX_MONTHS;
+  const rows = open.slice(0, SEASONAL_MAX_MONTHS).map(({ date, i }) =>
     formatSeasonalAnomalyRow(
       date,
       finiteSampleAt(monthly?.temperature_2m_anomaly, i),
@@ -153,6 +166,9 @@ export function formatSeasonalSection(
       prefs
     )
   );
+  if (rows.length === 0) {
+    return { text: `${SEASONAL_HEADING}\n\n${SEASONAL_ALL_ENDED_TEXT}\n`, trimmed, length };
+  }
 
   const blocks = [SEASONAL_HEADING, SEASONAL_MODEL_LINE, rows.join('\n')];
   if (ensoLine) {

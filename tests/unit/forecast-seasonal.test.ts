@@ -23,6 +23,7 @@ vi.mock('../../src/handlers/criticalAlertBanner.js', async (importOriginal) => {
   };
 });
 
+import { resolveCriticalAlertBanner } from '../../src/handlers/criticalAlertBanner.js';
 import { handleGetForecast, SEASONAL_CONFLICTS } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -191,12 +192,15 @@ function seasonalBlock(text: string): string {
 let warn: MockInstance<typeof logger.warn>;
 
 beforeEach(() => {
+  // A month of the fixture that has ended would be left out.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T12:00:00Z') });
   bannerMock.text = '';
   bannerMock.calls = 0;
   warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -236,6 +240,49 @@ describe('get_forecast granularity "seasonal": render', () => {
     expect(seasonalBlock(text)).toBe(METRIC_SECTION);
     expect(fakes.noaa.getPointData).not.toHaveBeenCalled();
     expect(fakes.noaa.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('a month that has ended at the place is not listed, by the place\'s own date', async () => {
+    // 1 December in Sydney, still 30 November in UTC and in Chicago
+    vi.setSystemTime(new Date('2026-11-30T20:00:00Z'));
+    const at = async (point: { latitude: number; longitude: number }): Promise<string> => {
+      const result = await handleGetForecast({ ...point, granularity: 'seasonal' },
+        noaaFake() as unknown as NOAAService, omFake() as unknown as OpenMeteoService,
+        {} as unknown as LocationStore, geocoderFake() as unknown as GeocodingService);
+      return result.content.map(c => (c.type === 'text' ? c.text : '')).join('');
+    };
+    expect(await at(SYDNEY)).not.toContain('Nov 2026');
+    expect(await at(SYDNEY)).toContain('Dec 2026');
+    expect(await at(CHICAGO)).toContain('Nov 2026');
+  });
+
+  it('a Finnish place near Sweden has the Finnish date', async () => {
+    // Midnight has passed in Finland and not in Sweden, whose clock the coordinates give
+    vi.setSystemTime(new Date('2026-11-30T22:30:00Z'));
+    let asked = 0;
+    const at = async (country_code: string, city_name: string): Promise<string> => {
+      const place = { name: 'X', display_name: 'X', latitude: 69.05, longitude: 20.79, country_code, confidence: 'high', source: 'nominatim' };
+      const result = await handleGetForecast({ city_name, granularity: 'seasonal' },
+        noaaFake() as unknown as NOAAService, omFake() as unknown as OpenMeteoService,
+        {} as unknown as LocationStore, { geocode: () => { asked++; return Promise.resolve([place]); } } as unknown as GeocodingService);
+      return result.content.map(c => (c.type === 'text' ? c.text : '')).join('');
+    };
+    expect(await at('fi', 'Kilpis one')).not.toContain('Nov 2026');
+    expect(await at('FI', 'Kilpis two')).not.toContain('Nov 2026');
+    expect(await at('se', 'Kilpis three')).toContain('Nov 2026');
+    expect(asked).toBe(3); // a place kept from an earlier name would hide its country code
+  });
+
+  it('the month is chosen after the last wait, the alert banner', async () => {
+    vi.setSystemTime(new Date('2026-12-01T05:59:59Z'));
+    vi.mocked(resolveCriticalAlertBanner).mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      vi.setSystemTime(new Date('2026-12-01T06:00:01Z'));
+      return '';
+    });
+    const text = await run({ ...CHICAGO, granularity: 'seasonal' }, { om: omFake(), noaa: noaaFake(), cpc: cpcFake() }, true);
+    expect(text).not.toContain('Nov 2026');
+    expect(text).toContain('Dec 2026');
   });
 
   it('source "openmeteo" is accepted', async () => {

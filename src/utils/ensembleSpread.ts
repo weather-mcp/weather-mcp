@@ -17,11 +17,11 @@
  * responsible for the `securityEvent` warn (assumption A6).
  */
 
-import { classifyTempSpread, weatherCodeBucket, precipThreshold } from './modelComparison.js';
+import { classifyTempSpread, weatherCodeBucket, precipThreshold, enoughToCompare } from './modelComparison.js';
 import { displayValue } from './displayBanding.js';
 import { finiteOrNull } from './finiteSample.js';
 
-/** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the three named functions above. */
+/** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the four named functions above. */
 export type TempSpreadBand = 'tight' | 'moderate' | 'divergent';
 export type WeatherCodeBucket = 'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'thunderstorm' | 'other';
 
@@ -36,7 +36,7 @@ export const ENSEMBLE_MODEL = 'ecmwf_ifs025' as const;
 export const ENSEMBLE_MODEL_LABEL = 'ECMWF IFS 0.25° ensemble (ENS)';
 
 /**
- * Header-display only. The parser (`extractMemberSeries`) always counts
+ * Header-display only. The parser (`ensembleMembers`) always counts
  * members from the actual response — it never trusts this constant, since a
  * live member count can differ from what's documented upstream.
  */
@@ -58,7 +58,7 @@ export interface RawEnsembleDaily {
 // Extraction
 // ---------------------------------------------------------------------------
 
-/** Defensive ceiling on parsed member series per variable (verified member count: 50; see D4). */
+/** Defensive ceiling on parsed members (verified member count: 50; see D4). */
 const MAX_MEMBER_SERIES = 64;
 
 /**
@@ -68,50 +68,46 @@ const MAX_MEMBER_SERIES = 64;
  */
 const MEMBER_SCAN_CEILING = 1000;
 
-export interface MemberSeriesExtraction {
-  /** One series per perturbed member, in member-number order, capped at MAX_MEMBER_SERIES entries. */
-  series: (number | null)[][];
-  /** True when more than MAX_MEMBER_SERIES member keys were present and had to be truncated. */
-  truncated: boolean;
+/** The daily variables a member is known by: one that gives any of them is a member of the ensemble. */
+const MEMBER_VARIABLES = [
+  'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'wind_speed_10m_max', 'weather_code'
+] as const;
+type MemberVariable = (typeof MEMBER_VARIABLES)[number];
+
+/** The key of one member's series, zero-padded to two digits at least (verified upstream shape b). */
+export function memberKey(variable: MemberVariable, member: number): string {
+  return `${variable}_member${String(member).padStart(2, '0')}`;
 }
 
 /**
- * Collect `${variable}_memberNN` series from the raw ensemble response,
- * zero-padded from `member01` (verified upstream shape b). Guarded with
- * `Array.isArray` against the index-signature type. Non-numeric entries
- * (including `NaN`/`Infinity`) are coerced to `null` rather than thrown out,
- * so every member's series stays the same length as `daily.time` — the same
- * strict-safe discipline as `extractModelSeries` in `modelComparison.ts`.
- *
- * Scans a numeric member index (1, 2, 3, …) rather than a hardcoded 2-digit
- * range, so member counts past 99 would still be found — `padStart(2, '0')`
- * only guarantees the *minimum* width the upstream shape uses. Stops at the
- * first missing key. Beyond `MAX_MEMBER_SERIES` present series, further
- * series are not parsed (bounded memory) and `truncated` is set — the module
- * itself never logs; the handler emits the `securityEvent` warn (A6).
+ * The perturbed members of an answer: every number up to `MEMBER_SCAN_CEILING` that has a series for any
+ * variable, the lowest `MAX_MEMBER_SERIES` of them. One set serves the headline and every count, so a
+ * series that is left out for one variable is a missing value and never a smaller ensemble. A hole in the
+ * numbers ends nothing. The module never logs; the handler warns about `truncated` (A6).
  */
-export function extractMemberSeries(daily: RawEnsembleDaily, variable: string): MemberSeriesExtraction {
-  const series: (number | null)[][] = [];
-  let index = 1;
-  while (index <= MEMBER_SCAN_CEILING) {
-    const key = `${variable}_member${String(index).padStart(2, '0')}`;
-    const raw = daily[key];
-    if (!Array.isArray(raw)) {
-      break;
+export function ensembleMembers(daily: RawEnsembleDaily): { members: number[]; truncated: boolean } {
+  const found: number[] = [];
+  for (let member = 1; member <= MEMBER_SCAN_CEILING; member++) {
+    if (MEMBER_VARIABLES.some(variable => Array.isArray(daily[memberKey(variable, member)]))) {
+      found.push(member);
     }
-    if (series.length < MAX_MEMBER_SERIES) {
-      series.push(raw.map(entry => (typeof entry === 'number' && Number.isFinite(entry) ? entry : null)));
-    }
-    index++;
   }
-  const presentCount = index - 1;
-  return { series, truncated: presentCount > MAX_MEMBER_SERIES };
+  return { members: found.slice(0, MAX_MEMBER_SERIES), truncated: found.length > MAX_MEMBER_SERIES };
+}
+
+/** The finite values of one variable on one day, over the members that gave one. */
+function valuesAtDay(daily: RawEnsembleDaily, variable: MemberVariable, members: number[], index: number): number[] {
+  return members.flatMap(member => {
+    const series = daily[memberKey(variable, member)];
+    const value = Array.isArray(series) ? series[index] : undefined;
+    return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
+  });
 }
 
 /**
  * Extract the control run's series for one variable — the unsuffixed key.
- * Same coercion discipline as `extractMemberSeries`. The control run is a
- * headline reference only (D6): it is never merged into a member series and
+ * Entries that are not finite numbers read as null. The control run is a
+ * headline reference only (D6): it is never merged into the member values and
  * so is structurally excluded from every statistic below without any
  * special-case filtering.
  */
@@ -121,17 +117,6 @@ function extractControlSeries(daily: RawEnsembleDaily, variable: string): (numbe
     return undefined;
   }
   return raw.map(entry => (typeof entry === 'number' && Number.isFinite(entry) ? entry : null));
-}
-
-function valuesAtDay(series: (number | null)[][], index: number): number[] {
-  const values: number[] = [];
-  for (const memberSeries of series) {
-    const value = memberSeries[index];
-    if (value !== null && value !== undefined) {
-      values.push(value);
-    }
-  }
-  return values;
 }
 
 // ---------------------------------------------------------------------------
@@ -368,46 +353,46 @@ export interface EnsembleDay {
   control: EnsembleControlDay | null;
   /** Members reporting a non-null `temperature_2m_max` this day — the trimming anchor (mirrors modelComparison's `participantCount`). */
   participantCount: number;
+  /** All members of the answer, those with no value for this day included. */
+  totalMembers: number;
   temperature: TemperatureSpread;
   precipitation: PrecipitationSpread;
   wind: WindSpread;
   conditions: ConditionsSpread;
+  /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
   confidence: EnsembleConfidence;
+  /** False when too few members gave an amount (`enoughToCompare`); the renders then name the basis. */
+  precipitationCompared: boolean;
+  /** False when too few members gave a daily high: the day then has no confidence word. */
+  temperatureCompared: boolean;
 }
 
 function buildDay(
+  daily: RawEnsembleDaily,
+  members: number[],
   index: number,
-  date: string,
   tempUnit: 'F' | 'C',
   precipUnit: 'inch' | 'mm',
-  highSeries: (number | null)[][],
-  lowSeries: (number | null)[][],
-  precipSeries: (number | null)[][],
-  windSeries: (number | null)[][],
-  codeSeries: (number | null)[][],
   controlHigh: (number | null)[] | undefined,
   controlLow: (number | null)[] | undefined,
   controlCode: (number | null)[] | undefined
 ): EnsembleDay {
-  const highValues = valuesAtDay(highSeries, index);
-  const lowValues = valuesAtDay(lowSeries, index);
-  const precipValues = valuesAtDay(precipSeries, index);
-  const windValues = valuesAtDay(windSeries, index);
-  const codeValues = valuesAtDay(codeSeries, index);
+  const values = (variable: MemberVariable): number[] => valuesAtDay(daily, variable, members, index);
 
-  const rawHighStats = computeSpreadStats(highValues);
+  const rawHighStats = computeSpreadStats(values('temperature_2m_max'));
   // A finite p25 and p75 can still overflow their difference: treat that day as having no spread.
   const highStats =
     finiteOrNull(rawHighStats.p75 - rawHighStats.p25) === null
       ? { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 }
       : rawHighStats;
-  const lowStats = computeSpreadStats(lowValues);
+  const lowStats = computeSpreadStats(values('temperature_2m_min'));
   const band = classifyTempSpread(displayValue(highStats.p75 - highStats.p25, 0), tempUnit);
 
-  const precipitation = computePrecipitationSpread(precipValues, precipUnit);
-  const wind: WindSpread = { max: computeSpreadStats(windValues) };
-  const conditions = computeConditionsSpread(codeValues);
-  const confidence = computeConfidence(band, precipitation.fraction);
+  const precipitation = computePrecipitationSpread(values('precipitation_sum'), precipUnit);
+  const wind: WindSpread = { max: computeSpreadStats(values('wind_speed_10m_max')) };
+  const conditions = computeConditionsSpread(values('weather_code'));
+  const precipitationCompared = enoughToCompare(precipitation.participantCount, members.length);
+  const confidence = computeConfidence(band, precipitationCompared ? precipitation.fraction : 0);
 
   const controlHighVal = controlHigh?.[index];
   const control: EnsembleControlDay | null =
@@ -416,14 +401,17 @@ function buildDay(
       : { high: controlHighVal, low: controlLow?.[index] ?? null, code: controlCode?.[index] ?? null };
 
   return {
-    date,
+    date: daily.time[index],
     control,
     participantCount: highStats.count,
+    totalMembers: members.length,
     temperature: { high: highStats, low: lowStats, band },
     precipitation,
     wind,
     conditions,
-    confidence
+    confidence,
+    precipitationCompared,
+    temperatureCompared: enoughToCompare(highStats.count, members.length)
   };
 }
 
@@ -433,11 +421,11 @@ function buildDay(
 
 export interface EnsembleSpreadResult {
   days: EnsembleDay[];
-  /** Actual perturbed-member count found for `temperature_2m_max` (post-truncation), never trusted from `ENSEMBLE_MEMBER_COUNT`. */
+  /** Perturbed members found for any variable (post-truncation), never trusted from `ENSEMBLE_MEMBER_COUNT`. */
   memberCount: number;
   /** Trailing days dropped because fewer than 2 members had a non-null `temperature_2m_max` (D4). */
   trimmedDays: number;
-  /** True when any variable's member series exceeded `MAX_MEMBER_SERIES` and had to be truncated (A6: the handler logs, this module does not). */
+  /** True when more than `MAX_MEMBER_SERIES` members were present and had to be truncated (A6: the handler logs, this module does not). */
   truncatedMembers: boolean;
 }
 
@@ -448,9 +436,9 @@ export interface EnsembleSpreadResult {
  * precipitation unit preferences.
  *
  * The control run (unsuffixed series) is extracted separately from the
- * perturbed-member series and carried through per day as a reference value
+ * perturbed members and carried through per day as a reference value
  * only (D6, mirror of `best_match` in `modelComparison.ts`) — it is never
- * merged into `highSeries`/`lowSeries`/etc., so it is structurally excluded
+ * one of the members, so it is structurally excluded
  * from every statistic, fraction, band, and trimming decision without any
  * special-case filtering.
  *
@@ -464,59 +452,28 @@ export interface EnsembleSpreadResult {
 export function buildEnsembleSpread(daily: RawEnsembleDaily, tempUnit: 'F' | 'C', precipUnit: 'inch' | 'mm'): EnsembleSpreadResult {
   const dayCount = daily.time.length;
 
-  const highExtraction = extractMemberSeries(daily, 'temperature_2m_max');
-  const lowExtraction = extractMemberSeries(daily, 'temperature_2m_min');
-  const precipExtraction = extractMemberSeries(daily, 'precipitation_sum');
-  const windExtraction = extractMemberSeries(daily, 'wind_speed_10m_max');
-  const codeExtraction = extractMemberSeries(daily, 'weather_code');
-
-  const truncatedMembers =
-    highExtraction.truncated ||
-    lowExtraction.truncated ||
-    precipExtraction.truncated ||
-    windExtraction.truncated ||
-    codeExtraction.truncated;
+  const { members, truncated: truncatedMembers } = ensembleMembers(daily);
 
   const controlHigh = extractControlSeries(daily, 'temperature_2m_max');
   const controlLow = extractControlSeries(daily, 'temperature_2m_min');
   const controlCode = extractControlSeries(daily, 'weather_code');
 
-  const participantCounts: number[] = [];
-  for (let i = 0; i < dayCount; i++) {
-    participantCounts.push(valuesAtDay(highExtraction.series, i).length);
-  }
-
   // Trim only from the end: interior gaps (fewer than 2 participants in the
   // middle of the range, with valid days after) are retained per D4.
   let lastValidIndex = dayCount - 1;
-  while (lastValidIndex >= 0 && participantCounts[lastValidIndex] < 2) {
+  while (lastValidIndex >= 0 && valuesAtDay(daily, 'temperature_2m_max', members, lastValidIndex).length < 2) {
     lastValidIndex--;
   }
   const trimmedDays = dayCount - 1 - lastValidIndex;
 
   const days: EnsembleDay[] = [];
   for (let i = 0; i <= lastValidIndex; i++) {
-    days.push(
-      buildDay(
-        i,
-        daily.time[i],
-        tempUnit,
-        precipUnit,
-        highExtraction.series,
-        lowExtraction.series,
-        precipExtraction.series,
-        windExtraction.series,
-        codeExtraction.series,
-        controlHigh,
-        controlLow,
-        controlCode
-      )
-    );
+    days.push(buildDay(daily, members, i, tempUnit, precipUnit, controlHigh, controlLow, controlCode));
   }
 
   return {
     days,
-    memberCount: highExtraction.series.length,
+    memberCount: members.length,
     trimmedDays,
     truncatedMembers
   };

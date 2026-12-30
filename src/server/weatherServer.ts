@@ -878,14 +878,14 @@ export const TOOL_DEFINITIONS = {
   get_weather_imagery: {
     name: 'get_weather_imagery' as const,
     ...TOOL_METADATA.get_weather_imagery,
-    description: 'Get weather imagery including radar, satellite and precipitation maps for a location. Use this when asked about "show radar", "satellite image", "precipitation map", "weather map", "animated radar", or "what does radar show". Precipitation/radar is global via RainViewer; satellite is GOES GeoColor (Americas, eastern Pacific) or Himawari-9 infrared (East Asia, Australia, western Pacific) via NASA GIBS. For numerical forecast data, use get_forecast instead.',
+    description: 'Get weather imagery including radar, satellite and precipitation maps for a location. Use this when asked about "show radar", "satellite image", "precipitation map", "weather map", "animated radar", or "what does radar show". Radar (RainViewer) has gaps: blank can mean no radar. Satellite is GOES GeoColor (Americas, eastern Pacific) or Himawari-9 infrared (East Asia, Australia, western Pacific) via NASA GIBS. For numerical forecast data, use get_forecast instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         ...LOCATION_SCHEMA_PROPERTIES,
         type: {
           type: 'string' as const,
-          description: 'Type of imagery: "radar" or "precipitation" (global, RainViewer) or "satellite" (GOES GeoColor in the Americas and eastern Pacific, Himawari-9 infrared in East Asia, Australia and the western Pacific; NASA GIBS). Default: "precipitation"',
+          description: 'Type of imagery: "radar" or "precipitation" (RainViewer) or "satellite" (GOES GeoColor in the Americas and eastern Pacific, Himawari-9 infrared in East Asia, Australia and the western Pacific; NASA GIBS). Default: "precipitation"',
           enum: ['radar', 'satellite', 'precipitation'],
           default: 'precipitation'
         },

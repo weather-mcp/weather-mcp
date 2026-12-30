@@ -186,7 +186,7 @@ describe('control: a readable zone and elevation', () => {
 
       **Normal High:** 75°F
       **Normal Low:** 50°F
-      **Normal Precipitation:** 0.1 in
+      **Normal Precipitation:** 0.1 in (for one day)
       **High Departure:** +5°F (warmer than normal)
       **Low Departure:** +5°F (warmer than normal)
 

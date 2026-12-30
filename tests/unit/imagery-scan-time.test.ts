@@ -274,7 +274,7 @@ describe('single-frame satellite answer: the **Scan time:** line', () => {
 
     const text = textOf(await imagery(goesAt(3), 'radar', false));
 
-    expect(linesStartingWith(text, '**Timestamp:**')).toEqual([`**Timestamp:** ${stamp.toISOString()}`]);
+    expect(linesStartingWith(text, '**Timestamp:**')).toEqual([`**Timestamp:** ${stamp.toISOString()} (about 5 min old)`]);
     expect(linesStartingWith(text, '**Scan time:**')).toEqual([]);
     expect(mockGetScanTime).not.toHaveBeenCalled();
   });

@@ -105,7 +105,7 @@ Not over central Tokyo yet. The current radar frame (02:30 UTC — late morning 
 
 ![Radar over Tokyo composited onto an OpenStreetMap base layer, saved at capture time](./images/tokyo-radar.png)
 
-*A snapshot committed at capture time: the radar tile the server returned, composited onto a map base layer so the echoes have geography under them. The raw tile itself is a transparent precipitation overlay — blank where dry — and RainViewer's frame URLs expire within about two hours, which is why the server's output also includes an **interactive map** link for the live, animated view. Radar © RainViewer · base map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.*
+*A snapshot committed at capture time: the radar tile the server returned, composited onto a map base layer so the echoes have geography under them. The raw tile itself is a transparent precipitation overlay, blank where there is no precipitation or no radar, and RainViewer's frame URLs expire within about two hours, which is why the server's output also includes an **interactive map** link for the live, animated view. Radar © RainViewer · base map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.*
 
 <!-- capture:tokyo-radar -->
 <details>
@@ -128,7 +128,7 @@ get_weather_imagery({
 
 - **Location:** 35.6769, 139.7639
 - **Type:** Radar
-- **Coverage:** Global
+- **Coverage:** Partial: only where RainViewer receives a weather radar
 - **Resolution:** Latest snapshot
 - **Source:** RainViewer
 - **Animated:** No
@@ -140,11 +140,11 @@ get_weather_imagery({
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.6769,139.7639,7
 
-*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
+*Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles and expire within about two hours. Blank means no precipitation or no radar there; it does not show that a place is dry.*
 
 ---
 
-⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
+⚠️ **DISCLAIMER:** RainViewer states: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." For official forecasts, consult local meteorological services.
 
 ---
 *Generated: 2026-12-18T04:44:09.133Z*

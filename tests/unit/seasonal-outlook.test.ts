@@ -321,3 +321,52 @@ describe('ENSO line placement', () => {
     );
   });
 });
+
+describe('months that have ended', () => {
+  const two = { monthly: {
+    time: ['2026-11-01', '2026-12-01', 'odd'], temperature_2m_anomaly: [1, 2, 3], precipitation_anomaly: [1, 2, 3]
+  } };
+
+  it('are not listed; the running month and an unreadable date are', () => {
+    const { text } = formatSeasonalSection(two, metric, undefined, '2026-12');
+    expect(text).not.toContain('Nov 2026');
+    expect(text).toContain('- **Dec 2026:** temperature +2.0°C');
+    expect(text).toContain('temperature +3.0°C');
+  });
+
+  it('with none left the answer says so', () => {
+    const ended = { monthly: { time: ['2026-11-01'], temperature_2m_anomaly: [1], precipitation_anomaly: [1] } };
+    expect(formatSeasonalSection(ended, metric, 'ENSO line', '2026-12').text).toBe(
+      HEAD + 'The seasonal outlook received covers only months that have ended. This is not a forecast of normal conditions.\n'
+    );
+  });
+
+  const from = (year: number, month: number, count: number): string[] =>
+    Array.from({ length: count }, (_, i) => new Date(Date.UTC(year, month - 1 + i)).toISOString().slice(0, 10));
+  const section = (time: string[]): ReturnType<typeof formatSeasonalSection> =>
+    formatSeasonalSection({ monthly: { time, temperature_2m_anomaly: time.map((_, i) => i + 1) } }, metric, undefined, '2026-12');
+
+  it('the limit of 12 counts the months that are left', () => {
+    const last = section(from(2025, 12, 13));
+    expect(last.text).toContain('- **Dec 2026:** temperature +13.0°C');
+    expect(last).toMatchObject({ trimmed: false, length: 13 });
+    const two = section(from(2026, 1, 13));
+    expect(two.text).toContain('- **Jan 2027:** temperature +13.0°C');
+    expect(two.text).not.toContain('showing the first 12');
+    const many = section(from(2026, 11, 14));
+    expect(many.trimmed).toBe(true);
+    expect(many.text).toContain('Nov 2027');
+    expect(many.text).not.toContain('Dec 2027');
+    expect(many.text).toContain('showing the first 12');
+  });
+
+  it.each([
+    ['2026-11', null], ['2026-11-01T00:00', null], ['2026-11-30', null],
+    ['2026-12', 'Dec 2026'], ['2026-11-31', '2026-11-31'], ['2026-13-01', '2026-13-01'], ['odd', 'odd']
+  ])('%s: the label and the end are read alike', (date, label) => {
+    const { text } = section([date, '2027-01-01']);
+    expect(text).toContain('Jan 2027');
+    expect(text.match(/^- /gm)).toHaveLength(label === null ? 1 : 2);
+    if (label !== null) expect(text).toContain(`- **${label}:** temperature +1.0°C`);
+  });
+});

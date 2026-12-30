@@ -38,7 +38,7 @@ const AGE_SENTENCE =
   'Imagery is not live: the scan time printed with each image shows its age when the tile service reports it.';
 
 const RAINVIEWER_DISCLAIMER =
-  'RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.';
+  'RainViewer states: "Open ocean and high-latitude polar regions usually lack ground radar entirely and are not covered." For official forecasts, consult local meteorological services.';
 
 describe('satellite disclaimer age wording', () => {
   it.each([
@@ -52,7 +52,7 @@ describe('satellite disclaimer age wording', () => {
     expect(response.disclaimer ?? '').not.toContain('minutes');
   });
 
-  it.each(['radar', 'precipitation'] as const)('a %s disclaimer is the RainViewer text, unchanged', async (type) => {
+  it.each(['radar', 'precipitation'] as const)('a %s disclaimer names the places without radar and no fixed delay', async (type) => {
     const response = await getWeatherImagery({ latitude: 40.7128, longitude: -74.006, type });
     expect(response.disclaimer).toBe(RAINVIEWER_DISCLAIMER);
     expect(response.disclaimer ?? '').not.toContain(AGE_SENTENCE);

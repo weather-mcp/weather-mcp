@@ -440,7 +440,7 @@ export function formatNormals(
     output += `**Normal Low:** ${normalLow}${tempU}\n`;
   }
   if (normalPrecip !== null) {
-    output += `**Normal Precipitation:** ${normalPrecip} ${precipitationLabel(prefs)}\n`;
+    output += `**Normal Precipitation:** ${normalPrecip} ${precipitationLabel(prefs)} (for one day)\n`;
   }
 
   if (currentTemp) {

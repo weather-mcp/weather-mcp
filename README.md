@@ -80,7 +80,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
 | `get_air_quality` | AQI, pollutants, UV and health guidance, with a forecast up to 7 days; pollen in Europe (worldwide with an optional key); Canada's official AQHI; Singapore's official PSI and measured PM2.5; in the US, NOAA's model forecast of smoke near the ground; in Europe, the wildfire smoke part of the modelled PM10 | 🌍 Global |
 | `get_marine_conditions` | Waves, swell, currents, tides and sea surface temperature, up to 16 days; measured tides, water levels and buoys on US coasts and the Great Lakes, and wave buoys in parts of Australia; the daily rip current risk where the National Weather Service publishes it. Not for navigation | 🌍 Global |
-| `get_weather_imagery` | Radar (static or a 2-hour loop) and GOES / Himawari-9 satellite imagery; `composite: true` returns a finished map image | 🌍 Global |
+| `get_weather_imagery` | Radar (static or a 2-hour loop) and GOES / Himawari-9 satellite imagery; `composite: true` returns a finished map image | 🌍 Where there is a radar or a satellite view |
 | `get_lightning_activity` | Real-time strikes near a point, with a 4-level safety assessment | 🌍 Global |
 | `get_river_conditions` | River levels and flow: gauges in the US (with flood stages and forecasts), Great Britain, Canada, Germany, France, Sweden, Czechia, Switzerland and Latvia; modelled discharge elsewhere | 🌍 Global |
 | `get_wildfire_info` | Named fires with size and containment in the US; NASA satellite heat detections elsewhere, with a fire danger forecast for Europe, North Africa and much of the Middle East | 🌍 Global |

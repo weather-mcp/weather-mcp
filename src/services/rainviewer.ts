@@ -1,5 +1,5 @@
 /**
- * RainViewer API client for global precipitation radar imagery
+ * RainViewer API client for precipitation radar imagery
  * Free API with no authentication required
  * @see https://www.rainviewer.com/api.html
  */
@@ -7,6 +7,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { newestRadarFrame } from '../utils/radarFrame.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { WEB_MERCATOR_MAX_LATITUDE, webMercatorTileIndex } from '../utils/webMercator.js';
 import { RainViewerResponse, RainViewerFrame, ImageryFrame } from '../types/imagery.js';
@@ -215,7 +216,7 @@ export class RainViewerService {
 
   /**
    * Convert RainViewer nowcast frames to ImageryFrame format, labeling each
-   * as a forecast frame with its offset in minutes from the latest past frame.
+   * as a forecast frame with its offset in minutes from the newest observed frame.
    */
   convertNowcastFrames(
     frames: RainViewerFrame[],
@@ -229,6 +230,7 @@ export class RainViewerService {
       return {
         url: this.buildCoordinateTileUrl(frame, latitude, longitude),
         timestamp: new Date(frame.time * 1000),
+        forecast: true,
         description: `${offsetLabel} min forecast (precipitation radar at ${new Date(frame.time * 1000).toISOString()})`
       };
     });
@@ -249,7 +251,9 @@ export class RainViewerService {
       return [];
     }
 
-    const latestFrame = data.radar.past[data.radar.past.length - 1];
+    const past = data.radar.past.map(frame => ({ ...frame, timestamp: new Date(frame.time * 1000) }));
+    const newest = newestRadarFrame(past, new Date());
+    if (newest === undefined) return [];
 
     // If animated, return all past frames plus any forecast (nowcast) frames.
     // Missing/empty nowcast is the normal case — yields exactly today's behavior.
@@ -262,7 +266,7 @@ export class RainViewerService {
 
       const forecastFrames = this.convertNowcastFrames(
         data.radar.nowcast,
-        latestFrame.time,
+        newest.time,
         latitude,
         longitude
       );
@@ -271,7 +275,7 @@ export class RainViewerService {
     }
 
     // Otherwise, return only the most recent PAST frame (never nowcast)
-    return this.convertFrames([latestFrame], latitude, longitude);
+    return this.convertFrames([newest], latitude, longitude);
   }
 }
 

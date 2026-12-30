@@ -483,8 +483,8 @@ export interface AgriculturalReportInput {
 const DASH = '—';
 
 /** `Dec 7`: the day label without its weekday. */
-function monthDay(date: string): string {
-  return formatDayLabel(date).slice(4);
+function monthDay(date: string, withYear = false): string {
+  return formatDayLabel(date).slice(4) + (withYear ? `, ${date.slice(0, 4)}` : '');
 }
 
 function temperatureNumber(valueInUnit: number, decimals: number): string {
@@ -607,6 +607,9 @@ function gddSection(input: AgriculturalReportInput): string {
     `**Next ${forecast.dates.length} days:** ${total(week)} (${week.usedDays} of ${week.totalDays} days).`
   ];
   const lastDate = forecast.dates[forecast.dates.length - 1];
+  // A season that crosses a year names the years: `Dec 30` could be either end of it.
+  const withYear = season.kind !== 'none' && season.startDate.slice(0, 4) !== lastDate.slice(0, 4);
+  const day = (date: string): string => monthDay(date, withYear);
   switch (season.kind) {
     case 'none':
       break;
@@ -616,23 +619,23 @@ function gddSection(input: AgriculturalReportInput): string {
       const result = gddDays(slice.map(i => ({ max: forecast.tMaxC[i], min: forecast.tMinC[i] })), rule);
       // The day count is part of the line: a null day is named, never read as 0 (G56).
       lines.push(
-        `**Since ${monthDay(season.startDate)} (forecast days only):** ${total(result)} through ${monthDay(lastDate)} (${result.usedDays} of ${result.totalDays} days).`
+        `**Since ${day(season.startDate)} (forecast days only):** ${total(result)} through ${day(lastDate)} (${result.usedDays} of ${result.totalDays} days).`
       );
       break;
     }
     case 'ok':
       lines.push(
-        `**Since ${monthDay(season.startDate)} (through ${monthDay(season.endDate)}, Open-Meteo archive):** ${total(season.result)} (${season.result.usedDays} of ${season.result.totalDays} days).`
+        `**Since ${day(season.startDate)} (through ${day(season.endDate)}, Open-Meteo archive):** ${total(season.result)} (${season.result.usedDays} of ${season.result.totalDays} days).`
       );
       // Without one of its two parts the sum would be the other part under a wrong name.
       if (season.result.usedDays > 0 && week.usedDays > 0) {
         const projected = { ...week, cooling: season.result.cooling + week.cooling };
-        lines.push(`**Projected through ${monthDay(lastDate)}:** ${total(projected)}.`);
+        lines.push(`**Projected through ${day(lastDate)}:** ${total(projected)}.`);
       }
       break;
     case 'failed':
       lines.push(
-        `**Since ${monthDay(season.startDate)}:** could not be retrieved from the Open-Meteo archive${week.usedDays === 0 ? '' : `; the ${forecast.dates.length}-day total above still stands`}.`
+        `**Since ${day(season.startDate)}:** could not be retrieved from the Open-Meteo archive${week.usedDays === 0 ? '' : `; the ${forecast.dates.length}-day total above still stands`}.`
       );
       break;
   }

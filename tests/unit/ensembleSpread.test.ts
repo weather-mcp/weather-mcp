@@ -10,7 +10,7 @@ import {
   ENSEMBLE_MODEL,
   ENSEMBLE_MODEL_LABEL,
   ENSEMBLE_MEMBER_COUNT,
-  extractMemberSeries,
+  ensembleMembers,
   computeSpreadStats,
   computePrecipitationSpread,
   computeConditionsSpread,
@@ -87,50 +87,51 @@ describe('ensemble model constants', () => {
 });
 
 // ---------------------------------------------------------------------------
-// extractMemberSeries
+// ensembleMembers
 // ---------------------------------------------------------------------------
 
-describe('extractMemberSeries', () => {
-  it('collects `${variable}_memberNN` keys zero-padded from member01', () => {
+describe('ensembleMembers', () => {
+  it('finds a member by any variable, across a hole, and never the control run', () => {
     const d = daily(['d1'], {
+      temperature_2m_max: [80],
       temperature_2m_max_member01: [80],
-      temperature_2m_max_member02: [81],
-      temperature_2m_max_member03: [82]
+      precipitation_sum_member02: [0],
+      weather_code_member05: [null],
+      wind_speed_10m_max_member100: [4]
     });
-    const result = extractMemberSeries(d, 'temperature_2m_max');
-    expect(result.series).toEqual([[80], [81], [82]]);
-    expect(result.truncated).toBe(false);
+    expect(ensembleMembers(d)).toEqual({ members: [1, 2, 5, 100], truncated: false });
   });
 
-  it('returns an empty series when no member keys are present', () => {
-    const d = daily(['d1'], {});
-    const result = extractMemberSeries(d, 'temperature_2m_max');
-    expect(result.series).toEqual([]);
-    expect(result.truncated).toBe(false);
+  it('is empty when no member keys are present', () => {
+    expect(ensembleMembers(daily(['d1'], {}))).toEqual({ members: [], truncated: false });
   });
 
-  it('coerces non-finite entries (NaN, Infinity) to null, keeping series length aligned with time', () => {
-    const d = daily(['d1', 'd2', 'd3'], { weather_code_member01: [1, NaN, Infinity] });
-    const result = extractMemberSeries(d, 'weather_code');
-    expect(result.series).toEqual([[1, null, null]]);
+  it('keeps 64 members, and says when there were more (no logging — module stays logger-free)', () => {
+    const many = (count: number): ReturnType<typeof ensembleMembers> => ensembleMembers(memberDaily(['d1'], count, { high: n => n }));
+    expect(many(64)).toEqual({ members: Array.from({ length: 64 }, (_, i) => i + 1), truncated: false });
+    expect(many(70)).toEqual({ members: Array.from({ length: 64 }, (_, i) => i + 1), truncated: true });
+  });
+});
+
+describe('members with no value', () => {
+  it('a series that is no list gives no value, for any variable', () => {
+    const variables = { high: 'temperature_2m_max', low: 'temperature_2m_min', wet: 'precipitation_sum', code: 'weather_code' };
+    const cells: Record<string, unknown> = {};
+    for (const name of Object.values(variables)) {
+      for (let n = 1; n <= 5; n++) cells[`${name}_member0${n}`] = n <= 3 ? { 0: 0 } : [0];
+    }
+    for (let n = 1; n <= 5; n++) cells[`wind_speed_10m_max_member0${n}`] = [4];
+    const [day] = buildEnsembleSpread(daily(['d1'], cells as Record<string, number[]>), 'F', 'inch').days;
+    expect([day.participantCount, day.temperature.low.count, day.precipitation.participantCount, day.conditions.participantCount]).toEqual([2, 2, 2, 2]);
+    expect([day.totalMembers, day.precipitationCompared]).toEqual([5, false]);
   });
 
-  it('parses exactly 64 members without truncation at the ceiling boundary', () => {
-    const d = memberDaily(['d1'], 64, { high: n => n });
-    const result = extractMemberSeries(d, 'temperature_2m_max');
-    expect(result.series).toHaveLength(64);
-    expect(result.truncated).toBe(false);
-    expect(result.series[0]).toEqual([1]);
-    expect(result.series[63]).toEqual([64]);
-  });
-
-  it('truncates beyond 64 members and sets the truncated meta flag (no logging — module stays logger-free)', () => {
-    const d = memberDaily(['d1'], 70, { high: n => n });
-    const result = extractMemberSeries(d, 'temperature_2m_max');
-    expect(result.series).toHaveLength(64);
-    expect(result.truncated).toBe(true);
-    // members 65-70 were present upstream but never parsed into series
-    expect(result.series[63]).toEqual([64]);
+  it('entries that are not finite numbers count for nothing', () => {
+    const d = daily(['d1'], {
+      temperature_2m_max_member01: [80], temperature_2m_max_member02: [NaN], temperature_2m_max_member03: [Infinity], temperature_2m_max_member04: [82]
+    });
+    const [day] = buildEnsembleSpread(d, 'F', 'inch').days;
+    expect([day.participantCount, day.totalMembers, day.temperature.high.min, day.temperature.high.max]).toEqual([2, 4, 80, 82]);
   });
 });
 

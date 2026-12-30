@@ -6,6 +6,7 @@
 
 import axios, { AxiosInstance } from 'axios';
 import { logger, isPiiLoggingEnabled, describeErrorForLogging } from '../utils/logger.js';
+import { placeKind } from '../utils/placeKind.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { NOMINATIM_MIN_INTERVAL_MS } from './nominatim.js';
@@ -88,7 +89,10 @@ export interface GeocodingResult {
   timezone?: string;
   elevation?: number | null;
   population?: number | null;
+  /** GeoNames feature code (Open-Meteo). */
   feature_code?: string;
+  /** The kind of place in the source's own word (Nominatim). */
+  place_kind?: string;
   confidence: 'high' | 'medium' | 'low';
   source: 'census' | 'nominatim' | 'openmeteo';
 }
@@ -228,32 +232,20 @@ class CensusGovProvider implements GeocodingProvider {
         return [];
       }
 
-      const results: GeocodingResult[] = [];
-
-      for (let i = 0; i < Math.min(matches.length, limit); i++) {
-        const match = matches[i];
-        const coords = match.coordinates;
-
-        if (!coords || coords.x === undefined || coords.y === undefined) {
-          continue;
-        }
-
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- no Census item type exists in src/types/; `usablePlaces` tests what the mapping reads
+      const results = usablePlaces(this.name, matches, (match: any) => ({
+        name: match.matchedAddress,
+        display_name: match.matchedAddress,
         // Census.gov uses longitude, latitude (x, y) order
-        const result: GeocodingResult = {
-          name: match.matchedAddress || query,
-          display_name: match.matchedAddress || query,
-          latitude: coords.y,
-          longitude: coords.x,
-          country: 'United States',
-          country_code: 'US',
-          admin1: match.addressComponents?.state,
-          admin2: match.addressComponents?.county,
-          confidence: 'high', // Census.gov is authoritative for US locations
-          source: 'census'
-        };
-
-        results.push(result);
-      }
+        latitude: match.coordinates?.y,
+        longitude: match.coordinates?.x,
+        country: 'United States',
+        country_code: 'US',
+        admin1: match.addressComponents?.state,
+        admin2: match.addressComponents?.county,
+        confidence: 'high', // Census.gov is authoritative for US locations
+        source: 'census'
+      })).slice(0, limit);
 
       logger.debug(`Census.gov: Found ${results.length} result(s)`);
       return results;
@@ -265,6 +257,40 @@ class CensusGovProvider implements GeocodingProvider {
       return []; // Declined (4xx other than 429): an answer, not a failure
     }
   }
+}
+
+/** A text that is not blank. */
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** A coordinate: a number, or a text that is a decimal number as a whole (Nominatim sends text). Else NaN. */
+function toDegrees(value: unknown): number {
+  if (typeof value === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(value)) return Number(value);
+  return typeof value === 'number' ? value : NaN;
+}
+
+/**
+ * The places of a provider's rows that have a name and a position. Other rows are left out. When no row is
+ * left, the provider has failed (it did not answer "no match"), so the next one is asked.
+ */
+function usablePlaces(
+  provider: string,
+  rows: unknown[],
+  read: (row: Record<string, unknown>) => GeocodingResult
+): GeocodingResult[] {
+  const places = rows
+    .filter(isRecord)
+    .map(read)
+    .map(place => ({ ...place, latitude: toDegrees(place.latitude), longitude: toDegrees(place.longitude) }))
+    .filter(place =>
+      hasText(place.name) && hasText(place.display_name) &&
+      Math.abs(place.latitude) <= 90 && Math.abs(place.longitude) <= 180
+    );
+  if (places.length === 0) {
+    throw new GeocodingProviderFailure(`${provider} is unavailable`);
+  }
+  return places;
 }
 
 /**
@@ -324,7 +350,7 @@ class NominatimProvider implements GeocodingProvider {
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- no Nominatim/Open-Meteo item type exists in src/types/, and the callback compares fields (item.importance > 0.6), so an all-optional type would change how undefined evaluates; revisit when a plan touches this callback
-      const results: GeocodingResult[] = response.data.map((item: any) => {
+      const results = usablePlaces(this.name, response.data, (item: any) => {
         const address = item.address || {};
 
         // Determine confidence based on importance and type
@@ -333,15 +359,15 @@ class NominatimProvider implements GeocodingProvider {
         else if (item.importance < 0.3) confidence = 'low';
 
         return {
-          name: item.name || item.display_name,
+          name: hasText(item.name) ? item.name : item.display_name,
           display_name: item.display_name,
-          latitude: parseFloat(item.lat),
-          longitude: parseFloat(item.lon),
+          latitude: item.lat,
+          longitude: item.lon,
           country: address.country,
-          country_code: address.country_code?.toUpperCase(),
+          country_code: typeof address.country_code === 'string' ? address.country_code.toUpperCase() : undefined,
           admin1: address.state || address.region,
           admin2: address.county,
-          feature_code: this.mapTypeToFeatureCode(item.type),
+          place_kind: placeKind(item),
           confidence,
           source: 'nominatim'
         };
@@ -356,27 +382,6 @@ class NominatimProvider implements GeocodingProvider {
       if (failure) throw failure;
       return []; // Declined (4xx other than 429): an answer, not a failure
     }
-  }
-
-  /**
-   * Map Nominatim type to GeoNames-style feature code
-   */
-  private mapTypeToFeatureCode(type: string): string {
-    const typeMap: { [key: string]: string } = {
-      'city': 'PPL',
-      'town': 'PPL',
-      'village': 'PPL',
-      'administrative': 'ADM1',
-      'country': 'PCLI',
-      'state': 'ADM1',
-      'county': 'ADM2',
-      'island': 'ISL',
-      'airport': 'AIRP',
-      'park': 'PRK',
-      'lake': 'LAKE'
-    };
-
-    return typeMap[type.toLowerCase()] || type.toUpperCase();
   }
 }
 
@@ -434,7 +439,7 @@ class OpenMeteoProvider implements GeocodingProvider {
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- no Nominatim/Open-Meteo item type exists in src/types/, and the callback compares fields (item.importance > 0.6), so an all-optional type would change how undefined evaluates; revisit when a plan touches this callback
-      const results: GeocodingResult[] = found.map((item: any) => ({
+      const results = usablePlaces(this.name, found, (item: any) => ({
         name: item.name,
         display_name: [item.name, item.admin1, item.admin2, item.country]
           .filter(Boolean)

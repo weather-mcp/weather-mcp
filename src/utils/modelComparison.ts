@@ -201,6 +201,14 @@ export function weatherCodeBucket(code: number): WeatherCodeBucket {
 export type AgreementLabel = 'Good' | 'Moderate' | 'Low';
 
 /**
+ * True when enough models or members gave a value to speak for the set: at least two, and more than
+ * half of `of`. Under that, missing values would be read as agreement (none wet reads as all dry).
+ */
+export function enoughToCompare(count: number, of: number): boolean {
+  return count >= 2 && count * 2 > of;
+}
+
+/**
  * Day-level agreement label (D4). **Project heuristic combination rule**:
  * `Low` when the temperature band is divergent OR precipitation is split at
  * least 2-vs-2 among participating models; `Good` when temperature is tight
@@ -289,7 +297,12 @@ export interface DayComparison {
   precipitation: PrecipitationComparison;
   wind: WindComparison;
   conditions: ConditionsComparison;
+  /** Based on the daily high and precipitation, or on the high alone when `precipitationCompared` is false. */
   agreement: AgreementLabel;
+  /** Models that gave a high and an amount: only these amounts count for the agreement. */
+  comparedAmounts: number;
+  /** False when `comparedAmounts` is too few (`enoughToCompare`); the renders then name the basis. */
+  precipitationCompared: boolean;
 }
 
 export interface ModelComparisonResult {
@@ -444,7 +457,11 @@ function buildDay(
   };
 
   const conditions = buildConditionsConsensus(codeValues, models);
-  const agreement = computeAgreement(band, precipitation.wetCount, precipitation.wetParticipantCount);
+  const compared = precipValues.filter(v => highValues.some(high => high.model === v.model));
+  const precipitationCompared = enoughToCompare(compared.length, participantCount);
+  const agreement = precipitationCompared
+    ? computeAgreement(band, compared.filter(v => v.value >= threshold).length, compared.length)
+    : computeAgreement(band, 0, 0);
 
   const bestMatchHighVal = bag.bestMatchHigh[index];
   const bestMatch: BestMatchDay | null =
@@ -469,7 +486,9 @@ function buildDay(
     precipitation,
     wind,
     conditions,
-    agreement
+    agreement,
+    comparedAmounts: compared.length,
+    precipitationCompared
   };
 }
 

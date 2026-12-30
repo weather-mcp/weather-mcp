@@ -159,7 +159,7 @@ describe('Weather Imagery Handler', () => {
       expect(result.type).toBe('precipitation');
       expect(result.location.latitude).toBe(40.7128);
       expect(result.location.longitude).toBe(-74.006);
-      expect(result.coverage).toBe('Global');
+      expect(result.coverage).toBe('Partial: only where RainViewer receives a weather radar');
       expect(result.source).toBe('RainViewer');
       expect(result.animated).toBe(false);
       expect(result.frames).toEqual(mockFrames);
@@ -239,7 +239,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: 'Latest snapshot',
         source: 'RainViewer',
         animated: false,
@@ -253,7 +253,7 @@ describe('Weather Imagery Handler', () => {
       expect(formatted).toContain('# Weather Imagery');
       expect(formatted).toContain('**Location:** 40.7128, -74.0060');
       expect(formatted).toContain('**Type:** Precipitation');
-      expect(formatted).toContain('**Coverage:** Global');
+      expect(formatted).toContain('**Coverage:** Partial');
       expect(formatted).toContain('**Source:** RainViewer');
       expect(formatted).toContain('**Animated:** No');
       expect(formatted).toContain('## ⚠️ No Imagery Available');
@@ -263,7 +263,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: 'Latest snapshot',
         source: 'RainViewer',
         animated: false,
@@ -294,7 +294,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'radar',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: 'Latest snapshot',
         source: 'RainViewer',
         animated: false,
@@ -352,7 +352,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '12 frames',
         source: 'RainViewer',
         animated: true,
@@ -379,7 +379,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '5 frames',
         source: 'RainViewer',
         animated: true,
@@ -407,7 +407,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '13 frames',
         source: 'RainViewer',
         animated: true,
@@ -434,7 +434,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '13 frames',
         source: 'RainViewer',
         animated: true,
@@ -462,7 +462,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '4 frames',
         source: 'RainViewer',
         animated: true,
@@ -481,7 +481,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         source: 'RainViewer',
         animated: false,
         frames: [],
@@ -498,7 +498,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         source: 'RainViewer',
         animated: false,
         frames: [],
@@ -514,7 +514,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'radar',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         source: 'RainViewer',
         animated: false,
         frames: [],
@@ -531,7 +531,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         source: 'RainViewer',
         animated: false,
         frames: [],
@@ -548,7 +548,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         resolution: '1024x768',
         source: 'RainViewer',
         animated: false,
@@ -565,7 +565,7 @@ describe('Weather Imagery Handler', () => {
       const response: WeatherImageryResponse = {
         type: 'precipitation',
         location: { latitude: 40.7128, longitude: -74.006 },
-        coverage: 'Global',
+        coverage: 'Partial',
         source: 'RainViewer',
         animated: false,
         frames: [],

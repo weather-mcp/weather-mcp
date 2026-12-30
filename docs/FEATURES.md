@@ -69,7 +69,7 @@ The data is ERA5 reanalysis (via Open-Meteo) for the grid cell of about 25-30 km
 
 ## Model agreement
 
-Ask *"how confident is this forecast?"* and `compare_models=true` compares five global models (GFS, ECMWF, ICON, GEM, UKMO) in one request, summarizing where they agree and where they split rather than dumping five forecasts. Spread across models is a proxy for uncertainty, not a guarantee — a tight spread can still be wrong, and the output says so.
+Ask *"how confident is this forecast?"* and `compare_models=true` compares five global models (GFS, ECMWF, ICON, GEM, UKMO) in one request, summarizing where they agree and where they split rather than dumping five forecasts. Spread across models is a proxy for uncertainty, not a guarantee — a tight spread can still be wrong, and the output says so. When too few models give a rain amount, the answer says that the agreement on precipitation is not known.
 
 ## Ensemble spread
 

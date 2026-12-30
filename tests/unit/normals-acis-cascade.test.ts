@@ -63,7 +63,7 @@ const OM_SECTION =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 44°F\n' +
   '**Normal Low:** 18°F\n' +
-  '**Normal Precipitation:** 0.05 in\n' +
+  '**Normal Precipitation:** 0.05 in (for one day)\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
   '\n*Source: Open-Meteo*\n';
 
@@ -71,7 +71,7 @@ const ACIS_SECTION_IMPERIAL =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 48°F\n' +
   '**Normal Low:** 22°F\n' +
-  '**Normal Precipitation:** 0.02 in\n' +
+  '**Normal Precipitation:** 0.02 in (for one day)\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
   '\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
   '\n**Normals station:** BOULDER — 1.5 mi away, elevation 5489ft\n';
@@ -80,7 +80,7 @@ const ACIS_SECTION_METRIC =
   '\n## 📊 Climate Context\n\n' +
   '**Normal High:** 9°C\n' +
   '**Normal Low:** -6°C\n' +
-  '**Normal Precipitation:** 0.5 mm\n' +
+  '**Normal Precipitation:** 0.5 mm (for one day)\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
   '\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
   '\n**Normals station:** BOULDER — 2.5 km away, elevation 1673m\n';
@@ -186,7 +186,7 @@ describe('ACIS answers (no token)', () => {
       slots: { ...TABLE.slots, '12-04': { tempHigh: 48, tempLow: 22, precipitation: null } }
     };
     const text = await render(omFake(), undefined, acisFake({ table: () => Promise.resolve(table) }));
-    expect(text).toBe(ACIS_SECTION_IMPERIAL.replace('**Normal Precipitation:** 0.02 in\n', ''));
+    expect(text).toBe(ACIS_SECTION_IMPERIAL.replace('**Normal Precipitation:** 0.02 in (for one day)\n', ''));
     expect(text).not.toContain('Normal Precipitation');
   });
 
