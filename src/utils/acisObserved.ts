@@ -62,8 +62,10 @@ export interface AcisObservedDay {
   pcpn: AcisObservedValue;
   snow: AcisObservedValue;
   snwd: AcisObservedValue;
-  /** Local hour (1-23) at which the thermometers were read; absent at midnight or when not known. */
-  tempHour?: number;
+  /** Local hour (1-23) at which the high was read; absent at midnight, when not known, or with no high. */
+  highHour?: number;
+  /** The same for the low. */
+  lowHour?: number;
   /** The same for the precipitation. */
   precipHour?: number;
 }
@@ -331,7 +333,6 @@ export function parseObservedDays(body: unknown, start: string, end: string): Ac
     const maxt = parseTimedCell(row[1], 'maxt');
     const mint = parseTimedCell(row[2], 'mint');
     const pcpn = parseTimedCell(row[3], 'pcpn');
-    const tempHour = maxt.hour ?? mint.hour;
     return {
       date: dates[index]!,
       maxt: maxt.value,
@@ -339,7 +340,8 @@ export function parseObservedDays(body: unknown, start: string, end: string): Ac
       pcpn: pcpn.value,
       snow: parseTimedCell(row[4], 'snow').value,
       snwd: parseTimedCell(row[5], 'snwd').value,
-      ...(tempHour === undefined ? {} : { tempHour }),
+      ...(maxt.hour === undefined ? {} : { highHour: maxt.hour }),
+      ...(mint.hour === undefined ? {} : { lowHour: mint.hour }),
       ...(pcpn.hour === undefined ? {} : { precipHour: pcpn.hour })
     };
   });
@@ -675,26 +677,53 @@ function readingHoursText(hours: readonly number[], prefs: UnitPreferences): str
  * Checked 2026-12-30 on 67 days around Minneapolis: the highs of four stations read between 5 and 8 AM agree with those of
  * the airport on the day before (correlation 0.99, against 0.80 to 0.84 on the same date).
  */
-function readingTimeNote(shown: readonly AcisObservedDay[], precipOnly: boolean, prefs: UnitPreferences): string | undefined {
-  const hoursOf = (key: 'tempHour' | 'precipHour'): number[] =>
-    shown.map(day => day[key]).filter((hour): hour is number => hour !== undefined && hour < LATE_READING_FROM);
-  const temps = precipOnly ? [] : hoursOf('tempHour');
-  const amounts = hoursOf('precipHour');
-  if (temps.length === 0 && amounts.length === 0) return undefined;
-  const isSame = temps.length > 0 && amounts.length > 0 && readingHoursText(temps, prefs) === readingHoursText(amounts, prefs);
-  const reads = isSame
-    ? `This station is read ${readingHoursText(temps, prefs)} local time`
-    : [
-        temps.length > 0 ? `The high and low are read ${readingHoursText(temps, prefs)} local time` : '',
-        amounts.length > 0 ? `${temps.length > 0 ? 'the' : 'The'} precipitation is read ${readingHoursText(amounts, prefs)} local time` : ''
-      ].filter(text => text !== '').join(' and ');
-  // A station can change its hour inside the range, so the days need not all be alike.
-  const reported = shown.filter(day => !isAllMissing(day)).length;
-  const isPart = Math.max(temps.length, amounts.length) < reported / 2;
-  const high = temps.some(hour => hour < MORNING_READING_BEFORE)
+function readingTimeNote({ shown, accumulation }: ObservedSummary, precipOnly: boolean, prefs: UnitPreferences): string | undefined {
+  /** One element: for each shown day `undefined` with no value, else its hour, or `null` when it was not read during the day. */
+  const hoursOf = (value: 'maxt' | 'mint' | 'pcpn', hour: 'highHour' | 'lowHour' | 'precipHour'): Array<number | null | undefined> =>
+    shown.map(day => {
+      // A day whose amount stands in a later total has no reading of its own.
+      if (day[value].kind === 'missing' || day[value].kind === 'subsequent') return undefined;
+      const at = day[hour];
+      return at !== undefined && at < LATE_READING_FROM ? at : null;
+    });
+  const isHour = (hour: number | null | undefined): hour is number => typeof hour === 'number';
+  const highs = precipOnly ? [] : hoursOf('maxt', 'highHour');
+  const lows = precipOnly ? [] : hoursOf('mint', 'lowHour');
+  const amounts = hoursOf('pcpn', 'precipHour');
+  const all = [...highs, ...lows, ...amounts].filter(isHour);
+  if (all.length === 0) return undefined;
+
+  const high = highs.some(hour => isHour(hour) && hour < MORNING_READING_BEFORE)
     ? ' A high from a morning reading is most often that of the day before the date.'
     : '';
-  return `*${reads}${isPart ? ' on some of these days' : ''}, for the 24 hours before the reading, not for a calendar day.${high}*`;
+  if (highs.some((hour, index) => hour !== undefined && lows[index] !== undefined && hour !== lows[index])) {
+    return `*Some of these values were read during the day (${readingHoursText(all, prefs)} local time). Such a value is for the time before its reading, not for a calendar day.${high}*`;
+  }
+
+  const temps = highs.map((hour, index) => hour ?? (hour === undefined ? lows[index] : null));
+  /** When a group was read, or `''` when none of its values was read during the day. */
+  const readingText = (hours: ReadonlyArray<number | null | undefined>): string => {
+    const known = hours.filter(isHour);
+    if (known.length === 0) return '';
+    return `read ${readingHoursText(known, prefs)} local time${hours.includes(null) ? ' on some of these days' : ''}`;
+  };
+  const tempsText = readingText(temps);
+  const amountsText = readingText(amounts);
+  // One sentence for the station needs the same days too, where only some of them have such an hour.
+  const isSame = tempsText === amountsText
+    && temps.every((hour, index) => hour === undefined || amounts[index] === undefined || (hour === null) === (amounts[index] === null));
+  const hasHigh = highs.some(hour => hour !== undefined);
+  const hasLow = lows.some(hour => hour !== undefined);
+  const tempName = hasHigh && hasLow ? 'high and low are' : hasHigh ? 'high is' : 'low is';
+  const reads = isSame
+    ? `This station is ${tempsText}`
+    : `The ${[
+        tempsText === '' ? '' : `${tempName} ${tempsText}`,
+        amountsText === '' ? '' : `precipitation is ${amountsText}`
+      ].filter(text => text !== '').join(' and the ')}`;
+  // An amount for several days covers more than the last of them.
+  const hasRun = [accumulation.pcpn, accumulation.snow].some(run => run.accumulated.size > 0 || run.trailingSubsequent > 0);
+  return `*${reads}, for the ${hasRun ? 'time' : '24 hours'} before the reading, not for a calendar day.${high}*`;
 }
 
 /**
@@ -733,7 +762,7 @@ export function formatObservedSection(
   if (precipOnly) {
     lines.push('*This station reports precipitation only.*');
   }
-  const readingTime = readingTimeNote(summary.shown, precipOnly, prefs);
+  const readingTime = readingTimeNote(summary, precipOnly, prefs);
   if (readingTime !== undefined) lines.push(readingTime);
   lines.push('');
   if (requestedDays <= ACIS_OBSERVED_MAX_ROWS_SHOWN) {

@@ -362,7 +362,7 @@ describe('the hour of the reading', () => {
 
   it('a station that is read at 7 AM says so, and what that means for the high', () => {
     const days = daysAt(same(7));
-    expect(days[0]).toMatchObject({ maxt: V(40), mint: V(20), pcpn: V(0.1), tempHour: 7, precipHour: 7 });
+    expect(days[0]).toMatchObject({ maxt: V(40), mint: V(20), pcpn: V(0.1), highHour: 7, lowHour: 7, precipHour: 7 });
     expect(noteOf(days)).toBe(
       `*This station is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.${HIGH_NOTE}*`
     );
@@ -392,8 +392,51 @@ describe('the hour of the reading', () => {
   });
 
   it('an hour beside a missing value counts for nothing', () => {
-    expect(daysAt(same(7), 'M')[0]).toMatchObject({ maxt: MISSING, tempHour: 7 });
+    expect(daysAt(same(7), 'M')[0]).toMatchObject({ maxt: MISSING, lowHour: 7 });
     const none = parseObservedDays({ meta: {}, data: [['2026-12-01', ['M', 7], ['M', 7], ['M', 7], ['M', 7], ['M', 7]]] }, '2026-12-01', '2026-12-01');
     expect(none[0]).toEqual(allMissing('2026-12-01'));
+  });
+
+  /** One day per row: the high, the low and the precipitation as `[value, hour]`. */
+  type Cell = [value: string, hour: number];
+  const daysOf = (...rows: Array<[Cell, Cell, Cell]>): AcisObservedDay[] => {
+    const date = (index: number): string => `2026-12-${String(index + 1).padStart(2, '0')}`;
+    const data = rows.map(([high, low, precip], index) => [date(index), high, low, precip, ['0.0', 24], ['0', 24]]);
+    return parseObservedDays({ meta: {}, data }, date(0), date(rows.length - 1));
+  };
+  const DRY: Cell = ['0.00', 24];
+
+  it('warns about the high only from the hour of a high that is shown', () => {
+    const highAtMidnight = '*Some of these values were read during the day (at about 7 AM local time). Such a value is for the time before its reading, not for a calendar day.*';
+    expect(noteOf(daysOf([['40', 24], ['20', 7], DRY]))).toBe(highAtMidnight);
+    expect(noteOf(daysOf([['M', 7], ['20', 7], DRY]))).toBe(
+      '*The low is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.*'
+    );
+  });
+
+  it('names the hours of the high and of the low when they differ', () => {
+    expect(noteOf(daysOf([['40', 7], ['20', 18], DRY]))).toBe(
+      `*Some of these values were read during the day (between about 7 AM and 6 PM local time). Such a value is for the time before its reading, not for a calendar day.${HIGH_NOTE}*`
+    );
+  });
+
+  it.each([
+    [[7, 24]],
+    [[7, 7, 7, 24]],
+    [[7, 0]]
+  ])('says "on some of these days" whenever a reported day has no such hour: %j', hours => {
+    expect(noteOf(daysAt(hours.map((hour): Hours => [hour, hour])))).toContain('This station is read at about 7 AM local time on some of these days, for');
+  });
+
+  it('a day without a value does not make the hour one of some days', () => {
+    expect(noteOf(daysOf([['40', 7], ['20', 7], ['0.10', 7]], [['M', -1], ['M', -1], ['M', -1]]))).toContain('is read at about 7 AM local time, for');
+  });
+
+  it('does not call an amount for several days one of 24 hours', () => {
+    const rows = daysOf([['40', 24], ['20', 24], ['S', 7]], [['40', 24], ['20', 24], ['M', 7]], [['40', 24], ['20', 24], ['1.65A', 7]]);
+    const text = render(rows, '2026-12-20', IMPERIAL_PREFERENCES);
+    expect(text).toContain('1.65');
+    expect(noteOf(rows)).toBe('*The precipitation is read at about 7 AM local time, for the time before the reading, not for a calendar day.*');
+    expect(noteOf(rows, IMPERIAL_PREFERENCES, true)).not.toContain('24 hours');
   });
 });
