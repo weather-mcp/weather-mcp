@@ -2250,6 +2250,7 @@ export class NationalCapService {
     const progress: RefreshProgress = {
       indexRead: false,
       assembled: new Map(),
+      siblings: new Map(),
       settled: new Set(),
       failed: new Map(),
       entryCount: 0,
@@ -2462,6 +2463,7 @@ export class NationalCapService {
         view,
         warning => versionByWarning.get(warning)?.ttl ?? 0
       );
+      progress.siblings = siblings;
 
       if (needsPolygon.length > 0) {
         const tooLarge: NationalCapWarning[] = [];
@@ -2525,6 +2527,10 @@ export class NationalCapService {
           // The others leave the cache first. A new one would else push out one that the list still holds.
           const chosenKeys = new Set(chosen.map(warning => polygonKey(countryCode, versionOf(warning)?.token ?? '')));
           this.largeOutlines?.deleteWhere(key => !chosenKeys.has(key));
+          // The list holds no other drawing either, also when an earlier answer of this refresh gave one to a sibling.
+          for (const warning of tooLarge.flatMap(each => [each, ...(siblings.get(each) ?? [])])) {
+            warning.largeOutline = undefined;
+          }
           for (const warning of chosen) {
             warning.largeOutline = keptOf(warning);
           }
@@ -2802,7 +2808,10 @@ export class NationalCapService {
         this.applyRings(warning, cached.body, countryCode);
         return;
       }
-      if (this.keptLargeOutline(warning, version, countryCode, feed)) {
+      const kept = this.keptLargeOutline(warning, version, countryCode, feed);
+      if (kept) {
+        // Now and not in the pass for large drawings, so that a caller which leaves before that pass has it too.
+        warning.largeOutline = kept;
         return 'too-large';
       }
     }
@@ -3346,6 +3355,8 @@ interface RefreshProgress {
   indexRead: boolean;
   /** Loaded warnings by index position, in completion order. The polygon stage mutates these. */
   assembled: Map<number, NationalCapWarning>;
+  /** The records that share the area file of another one, by that one (`polygonFetchList`); set with the polygon stage. */
+  siblings: PolygonFetchPlan['siblings'];
   /** Index positions whose document has settled, loaded or not. */
   settled: Set<number>;
   /** How the document of a settled position failed. */
@@ -3387,6 +3398,10 @@ interface RefreshProgress {
  * so a late caller and the cache see one assembly rule.
  */
 function refreshView(progress: RefreshProgress, now: Date): CachedList {
+  // At once for a file that was read again, whose warnings are always printed, and for a large drawing, which leaves
+  // none out. The rings of any other file wait for the end of the polygon stage, as the answer before that end can print
+  // a sibling at country level.
+  applyRepresentativeGeometry(progress.siblings, ({ isReread, largeOutline }) => isReread === true || largeOutline !== undefined);
   const warnings = assembledWarnings(progress.assembled).map(freshCopy);
   const active = new Set(filterActiveCapWarnings(warnings, now));
   for (const warning of warnings) {
@@ -3557,8 +3572,14 @@ function polygonFetchList(
  * own record with the geometry the one shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
  * ORs the same flags, so the merged record is the same as with one copy.
  */
-function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalCapWarning[]>): void {
+function applyRepresentativeGeometry(
+  siblings: PolygonFetchPlan['siblings'],
+  isDue: (representative: NationalCapWarning) => boolean = () => true
+): void {
   for (const [representative, copies] of siblings) {
+    if (!isDue(representative)) {
+      continue;
+    }
     for (const copy of copies) {
       copy.polygons = representative.polygons.map(ring => [...ring]);
       if (representative.polygonUnavailable) {

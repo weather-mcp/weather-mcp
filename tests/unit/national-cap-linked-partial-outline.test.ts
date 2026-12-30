@@ -44,8 +44,8 @@ const BODIES: Record<string, string> = {
     '<area><areaDesc>Test District</areaDesc></area></info></alert>'
 };
 
-function serve(linked: string): NationalCapService {
-  const bodies: Record<string, string> = { ...BODIES, [POLYGON_URL]: `<alert><identifier>p</identifier>${linked}</alert>` };
+function serve(linked: string, root = 'alert'): NationalCapService {
+  const bodies: Record<string, string> = { ...BODIES, [POLYGON_URL]: `<${root}><identifier>p</identifier>${linked}</${root}>` };
   mockGet.mockImplementation(async url => {
     if (bodies[url] === undefined) throw new Error('unexpected URL');
     return { data: bodies[url], status: 200 };
@@ -53,7 +53,7 @@ function serve(linked: string): NationalCapService {
   return new NationalCapService({ feeds: { in: NATIONAL_CAP_FEEDS.in }, now: () => NOW, backoffJitter: () => 0.5 });
 }
 
-async function newDelhi(linked: string): Promise<string> {
+async function newDelhi(linked: string, root?: string): Promise<string> {
   const result = await handleGetAlerts(
     { latitude: 28.61, longitude: 77.21 },
     {} as unknown as NOAAService,
@@ -63,7 +63,7 @@ async function newDelhi(linked: string): Promise<string> {
     undefined,
     { reverseCountry: async () => 'in' },
     undefined,
-    serve(linked)
+    serve(linked, root)
   );
   expect(result).not.toHaveProperty('isError');
   return result.content[0].text;
@@ -228,4 +228,19 @@ it.each([
 ])('a recovered ring and "%s": %i failed', (circles, failed) => {
   const xml = `<alert><polygon>10,70 <![CDATA[10,71]]> 11,71 10,70</polygon>${circles}</alert>`;
   expect(parsePolygonDocument(xml).failed).toBe(failed);
+});
+
+/** The parser reads each of these as a root. An `alert` tag after the split text is not the start of the file. */
+describe.each([':alert', 'cap:alert', 'alert'])('a split number under the root <%s>', root => {
+  it.each([
+    ['nothing', ''], ['a tag in a comment', '<!-- <alert> -->'], ['a tag of its own', '<alert/>']
+  ])('with %s after it: no ✅, and not whole in both readers', async (_, after) => {
+    const linked = `<polygon>1 <![CDATA[0,70 10,71 11,71 10,70]]></polygon>${after}`;
+    const text = await newDelhi(linked, root);
+    expect(text).not.toContain('✅');
+    expect(text).toContain('Test headline');
+    const xml = `<${root}>${linked}</${root}>`;
+    expect(parsePolygonDocument(xml).failed).toBe(1);
+    expect(parseLargeOutline(xml, 1000).outline?.isComplete).toBe(false);
+  });
 });

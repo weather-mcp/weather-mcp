@@ -29,6 +29,7 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { logger } from '../../src/utils/logger.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 
 const BASE = 'https://sachet.ndma.gov.in/cap_public_website/';
 const OVER = '<polygon>28,77 28,78 29,78 29,77 28,77</polygon>';
@@ -49,6 +50,8 @@ interface Item {
   copyOf?: number;
   /** The same identifier and area file as that message, with a headline of its own. */
   sharesFileOf?: number;
+  /** Its file is not answered before this settles. */
+  heldBy?: Promise<void>;
 }
 
 const DAMAGED = 0;
@@ -60,7 +63,7 @@ function serve(items: Item[]): NationalCapService {
       return { status: 200, data: `<rss version="2.0"><channel><title>Test</title>${entries.join('')}</channel></rss>` };
     }
     const index = Number(url.slice(url.lastIndexOf('-') + 1));
-    const { severity, body, isLarge, copyOf = index, sharesFileOf } = items[index];
+    const { severity, body, isLarge, copyOf = index, sharesFileOf, heldBy } = items[index];
     if (url.includes('/doc-')) {
       return {
         status: 200,
@@ -77,6 +80,7 @@ function serve(items: Item[]): NationalCapService {
         isAxiosError: true, code: 'ERR_BAD_RESPONSE', config: {}
       });
     }
+    await heldBy;
     return { status: 200, data: `<alert><identifier>p</identifier>${body}</alert>` };
   });
   return new NationalCapService({
@@ -176,4 +180,112 @@ it('marks each of two messages that share one area file', async () => {
   const others = Array.from({ length: 10 }, () => ({ severity: 'Severe', body: OVER }));
   const text = await answer('get_alerts', 'standard', serve([shared, { ...shared, sharesFileOf: DAMAGED }, ...others]));
   expect(printed(text)).toEqual(upTo(11));
+});
+
+describe.each(['get_alerts', 'get_weather_summary'])('%s, for a caller that leaves before the last area file is read', tool => {
+  const damaged: Item = { severity: 'Moderate', body: FAR + NESTED };
+  const match: Item = { severity: 'Extreme', body: OVER };
+
+  /** The answer 400 ms before the end of the caller's budget, while the file of `held` is on its way. */
+  async function early(service: NationalCapService): Promise<string> {
+    let time = 0;
+    return runWithToolBudget(55_000, async () => {
+      time = 54_600;
+      return answer(tool, 'standard', service);
+    }, { now: () => time });
+  }
+
+  /**
+   * Two messages with one area file, ten matches that fill the limit, and a file that `heldBy` keeps back. The large
+   * files are read after all usual ones, so beside a large file that is not in the cache the last one is large too.
+   */
+  function list(shared: Item, heldBy: Promise<void>, isLarge = shared.isLarge): Item[] {
+    return [...beside(shared, { ...shared, sharesFileOf: DAMAGED }, 1), ...Array.from({ length: 10 }, () => match),
+      { severity: 'Minor', body: FAR, heldBy, isLarge }];
+  }
+
+  it.each([
+    ['a usual file', damaged, false], ['a large file', { ...damaged, isLarge: true }, false],
+    ['a usual file from the cache', damaged, true], ['a large file from the cache', { ...damaged, isLarge: true }, true]
+  ])('prints both messages that share %s', async (_, shared, isCached) => {
+    let release = (): void => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let service = serve(list(shared, held));
+    if (isCached) {
+      // The last file fails here, and a failure is not kept, so the next refresh asks for it again.
+      const failing = Promise.reject(new Error('no answer'));
+      failing.catch(() => undefined);
+      service = serve(list(shared, failing, false));
+      await service.getWarnings('in');
+      (service as unknown as { cache: { clear(): void } }).cache.clear();
+      serve(list(shared, held, false));
+    }
+    const requests = mockGet.mock.calls.length;
+    const before = await early(service);
+    const asked = mockGet.mock.calls.slice(requests).map(([url]) => url);
+    expect(asked).toContain(`${BASE}polygon-12`);
+    expect(asked.includes(`${BASE}polygon-0`)).toBe(!isCached);
+    release();
+    const after = await answer(tool, 'standard', service);
+    expect(printed(before)).toEqual(upTo(11));
+    expect(printed(after)).toEqual(upTo(11));
+  });
+
+  it('leaves no drawing over the limit of 24 in the list, also for the second message of a file', async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const last: Item = { severity: 'Minor', body: FAR, isLarge: true };
+    const kept = [...beside(last, { ...last, severity: 'Severe' }, 23), { ...last, sharesFileOf: DAMAGED }];
+    const service = serve(kept);
+    await service.getWarnings('in');
+    (service as unknown as { cache: { clear(): void } }).cache.clear();
+    serve([...kept, { ...last, severity: 'Extreme' }, { severity: 'Minor', body: FAR, heldBy: held }]);
+    await early(service);
+    release();
+    const { warnings } = await service.getWarnings('in');
+    expect(new Set(warnings.flatMap(warning => warning.largeOutline ?? [])).size).toBe(24);
+    expect(warnings.filter(warning => warning.headline === 'Warning 0.' || warning.headline === 'Warning 24.')
+      .map(warning => warning.largeOutline)).toEqual([undefined, undefined]);
+  });
+
+  it('still lists the second message of a file that was read as before', async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const service = serve([{ severity: 'Severe', body: FAR }, { severity: 'Severe', body: FAR, sharesFileOf: 0 },
+      { severity: 'Minor', body: FAR, heldBy: held }]);
+    const before = await early(service);
+    release();
+    expect(printed(before)).toEqual([1, 2]);
+    expect(printed(await answer(tool, 'standard', service))).toEqual([]);
+  });
+});
+
+describe.each(['get_alerts', 'get_weather_summary'])('%s, on large drawings elsewhere', tool => {
+  const LARGE_FAR: Item = { severity: 'Severe', body: FAR, isLarge: true };
+  const LISTED = '*1 alert has a very large area drawing that does not cover your point. It is still listed here,';
+  const COUNTED = '*1 further alert has a very large area drawing that does not cover your point and is counted in the remainder below.*';
+
+  it.each([['standard', 10], ['full', 25]])('says at %s detail that one it does not print is only counted', async (detail, limit) => {
+    const matches = Array.from({ length: limit }, () => ({ severity: 'Extreme', body: OVER }));
+    const free: Item = { severity: 'Minor', body: FAR + NESTED };
+    const text = await answer(tool, detail, serve([...matches, LARGE_FAR, free]));
+    expect(printed(text)).toEqual([...upTo(limit - 1), limit + 1]);
+    expect(text).toContain(COUNTED);
+    expect(text).not.toContain('still listed here');
+    expect(text).toContain('*matched at country level (no usable area geometry for these alerts)');
+    expect(text).toContain('1 more warning, mostly Severe.');
+
+    const tied = await answer(tool, detail, serve([...matches, LARGE_FAR, { severity: 'Moderate', body: CIRCLE }, free]));
+    expect(printed(tied)).toEqual([...upTo(limit - 1), limit + 2]);
+    expect(tied).toContain('2 more warnings, mostly Severe.');
+  });
+
+  it.each([['standard', 10], ['full', 25]])('says each apart at %s detail when it prints only one of two', async (detail, limit) => {
+    const matches = Array.from({ length: limit - 1 }, () => ({ severity: 'Extreme', body: OVER }));
+    const text = await answer(tool, detail, serve([...matches, LARGE_FAR, { ...LARGE_FAR, severity: 'Minor' }]));
+    expect(printed(text)).toEqual(upTo(limit - 1));
+    expect(text).toContain(LISTED);
+    expect(text).toContain(COUNTED);
+    expect(text).toContain('1 more warning, mostly Minor.');
+  });
 });

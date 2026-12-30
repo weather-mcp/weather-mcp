@@ -1506,11 +1506,11 @@ function statusText(value: unknown): string | undefined {
 /**
  * Whether a value in the document can be in pieces: CDATA or a processing instruction anywhere from the
  * root element on. Most national documents have an `<?xml-stylesheet` line above the root, and it can
- * split nothing. When no root start tag is found, the whole text is searched, so the check is never skipped.
+ * split nothing. The search starts at the first `<` that can open an element. That is the root, whatever its prefix
+ * is, or a text before it in a comment, and never a place after it. With none, the whole text is searched.
  */
 function canHoldSplitValues(xml: string): boolean {
-  const root = /<(?:[^\s<>/:]+:)?alert[\s/>]/.exec(xml);
-  const from = root?.index ?? 0;
+  const from = Math.max(0, xml.search(/<[^?!]/));
   return xml.indexOf('<![CDATA[', from) !== -1 || xml.indexOf('<?', from) !== -1;
 }
 
