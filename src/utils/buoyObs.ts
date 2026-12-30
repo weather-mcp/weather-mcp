@@ -274,6 +274,8 @@ function wavesLine(row: BuoyRow): string | undefined {
 }
 
 function windLine(row: BuoyRow): string | undefined {
+  // Direction 0 with speed 0 is the code for calm; north is 360. A report with a gust is shown as it came.
+  if (row.wdir === 0 && row.wspd === 0 && !(row.gst !== undefined && row.gst > 0)) return '**Wind:** calm';
   const parts: string[] = [];
   if (row.wdir !== undefined) parts.push(`from ${formatDirection(row.wdir)}`);
   if (row.wspd !== undefined) parts.push(formatWindSpeed(row.wspd * MS_TO_KMH));

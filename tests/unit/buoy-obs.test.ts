@@ -360,6 +360,18 @@ describe('formatBuoyLines', () => {
     expect(text).toContain('0.0 knots (0.0 km/h)');
   });
 
+  it('prints a calm without a direction, and only a calm', () => {
+    const wind = (over: Partial<BuoyRow>): string | undefined =>
+      formatBuoyLines(nearOf(buoy(over)), NOW, 'UTC').split('\n').find(l => l.startsWith('**Wind:**'));
+    expect(wind({ wdir: 0, wspd: 0 })).toBe('**Wind:** calm');
+    expect(wind({ wdir: 0, wspd: 0, gst: 0 })).toBe('**Wind:** calm');
+    expect(wind({ wdir: 0, wspd: 0, gst: 2 })).toContain('from N (0°), 0.0 knots (0.0 km/h), gusting');
+    expect(wind({ wdir: 0, wspd: 0.02 })).toContain('from N (0°)');
+    expect(wind({ wdir: 0, wspd: 5 })).toContain('from N (0°), 9.7 knots');
+    expect(wind({ wdir: 200, wspd: 0 })).toContain('from SSW (200°)');
+    expect(wind({ wspd: 0 })).toBe('**Wind:** 0.0 knots (0.0 km/h)');
+  });
+
   it('prints a negative temperature and never a negative zero', () => {
     const cold = buoy({ wtmp: -1.5, atmp: -0.01 });
     const text = formatBuoyLines(nearOf(cold), NOW, 'UTC');
