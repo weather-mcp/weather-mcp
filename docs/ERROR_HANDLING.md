@@ -1867,11 +1867,15 @@ section, an oversize list or folder page leaves the section out, and an oversize
 server try the next station
 (see [Czech Station History Section Failures](#czech-station-history-section-failures)). For the Finnish
 section, an oversize answer leaves the section out
-(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish
-and Slovenian sections, an oversize station list leaves the section out, and oversize values only make the
+(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish,
+Slovenian, Estonian and Canadian sections, an oversize station list leaves the section out, and oversize values only make the
 server try the next station
-(see [Danish Station History Section Failures](#danish-station-history-section-failures) and
-[Slovenian Station History Section Failures](#slovenian-station-history-section-failures)). The Environment
+(see [Danish Station History Section Failures](#danish-station-history-section-failures),
+[Slovenian Station History Section Failures](#slovenian-station-history-section-failures),
+[Estonian Station History Section Failures](#estonian-station-history-section-failures) and
+[Canadian Station History Section Failures](#canadian-station-history-section-failures)). For the Japanese
+section, an oversize page only makes the server try the next station
+(see [Japanese Station History Section Failures](#japanese-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2388,6 +2392,58 @@ then kept for 10 minutes only.
 The log lines are `Slovenian daily station list request failed`, `Slovenian daily station values request
 failed`, `Slovenian station history section omitted` and `Slovenian station history section omitted: wait
 expired`, with the same content as the German ones.
+
+### Canadian Station History Section Failures
+
+`get_historical_weather`'s `## Measured at climate stations (Environment Canada)` section follows the same rules
+as the German one, with two reads as a rule and nine at most: the station list and the values of one station
+at a time (10 seconds at most for each; one is repeated once when the server had closed the reused connection).
+When the list fails, the section is left out. When a request for values
+fails, the next station is tried, four for each product at most.
+
+An answer that is not whole is refused, never read as "no value": the server compares the number of rows with the
+number that the source states, and a link to a next page counts as cut. So is an answer with a day or station that
+was not asked for, or with a day that stands twice. A station whose entry in the list cannot be read is left out,
+and the list is then kept for 10 minutes only. A list with fewer than 5,000 usable stations is refused.
+
+The log lines are `Canadian daily station list request failed`, `Canadian daily station values request failed`,
+`Canadian station history section omitted` and `Canadian station history section omitted: wait expired`, with the
+same content as the German ones.
+
+### Estonian Station History Section Failures
+
+`get_historical_weather`'s `## Measured by Estonian Environment Agency stations (Estonia)` section follows the
+same rules as the German one, with two or three reads as a rule and seven at most: the station list (6 seconds
+at most) and, one after the other, the values of one station and product (10 seconds at most). When the list
+fails, the section is left out. When a request for values fails, the next station is tried, three for each product
+at most. A range that starts before 1 May 2009 sends no request.
+
+An answer with a station, value or month that was not asked for, with a date that does not exist, or with a text in
+place of a number is refused, never read as "no value". So is an answer of 20,000 rows, because the source can have
+cut it there, and an answer with a status other than 200. When a day has several values, the one published last
+counts. Different values are `no value` when two of them share the latest time of publication, or when a time is not
+a certain one. The server asks for the latest publications first, so an answer that is cut without a sign lacks days
+and does not show an old value. A station with an entry in the list that cannot be read is left out, and the list is
+then kept for 10 minutes only.
+
+The log lines are `Estonian daily station list request failed`, `Estonian daily station values request failed`,
+`Estonian station history section omitted` and `Estonian station history section omitted: wait expired`, with the
+same content as the German ones.
+
+### Japanese Station History Section Failures
+
+`get_historical_weather`'s `## Measured by JMA stations (Japan)` section follows the same rules as the German
+one, with one to three requests as a rule and six at most: one page for each station and month (6 seconds at most
+for each). Two requests start at least one second apart, whichever call asks. There is no station list to ask for,
+because it is part of the server. When a page fails, the next station is tried, two for each product at most. A
+range that touches more than three calendar months up to yesterday, or starts before 1991, sends no request.
+
+A page is read by the names of its columns. It is refused, never read as "no value", when its breadcrumb or the link
+of one of its days names another station, month or day, when a value has markup in it, when a column is missing or stands twice, when a row has another number of cells, or when a day of
+the month is missing. If JMA changes the form of its pages, the section is therefore left out.
+
+The log lines are `Japanese daily station values request failed`, `Japanese station history section omitted` and
+`Japanese station history section omitted: wait expired`, with the same content as the German ones.
 
 ### English Rain Section Failures
 

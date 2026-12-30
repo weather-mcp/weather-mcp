@@ -58,8 +58,8 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
     ]
   ),
   entry('MeteoAlarm', ['meteoalarm.ts'], ['feeds.meteoalarm.org']),
-  entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts', 'ecccSwob.ts', 'ecccCityForecast.ts'], ['api.weather.gc.ca']),
-  entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),
+  entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts', 'ecccSwob.ts', 'ecccCityForecast.ts', 'ecccDaily.ts'], ['api.weather.gc.ca']),
+  entry('JMA', ['jma.ts', 'jmaDaily.ts'], ['www.data.jma.go.jp']),
   entry(
     'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands Meteorological Service, TCI Emergency Alerts, Botswana Department of Meteorological Services, National Meteorological Service of Belize, Météo Madagascar, NiMet, IMN, INAMHI, IMHPA, DMH-DINAC, Libyan National Meteorological Center, Qatar Civil Aviation Authority, Bahrain Meteorological Directorate, Tanzania Meteorological Authority, Cameroon National Meteorology Department, Egyptian Meteorological Authority, INDOMET and Office National de la Météorologie (Algeria)',
     ['nationalCap.ts'],
@@ -114,6 +114,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('GeoSphere Austria station history and readings', ['geosphereObservations.ts', 'geosphereDaily.ts'], ['dataset.api.hub.geosphere.at']),
   entry('DWD station history and readings', ['dwdObservations.ts', 'dwdDaily.ts'], ['opendata.dwd.de']),
   entry('ARSO station history and readings (Slovenia)', ['arsoObservations.ts', 'arsoDaily.ts'], ['meteo.arso.gov.si']),
+  entry('Estonian Environment Agency station history', ['estonianDaily.ts'], ['keskkonnaandmed.envir.ee']),
   entry('CHMI station history, readings and river gauges (Czechia)', ['chmiObservations.ts', 'chmiRivers.ts', 'chmiDaily.ts'], ['opendata.chmi.cz']),
   entry('LVĢMC station readings and river levels (Latvia, data.gov.lv)', ['lvgmcObservations.ts', 'lvgmcRivers.ts'], ['data.gov.lv']),
   entry('FOEN river and lake gauges (Switzerland)', ['foenRivers.ts'], ['data.bafu.admin.ch']),

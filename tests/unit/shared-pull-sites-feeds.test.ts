@@ -31,7 +31,10 @@ import { FmiObservationsService } from '../../src/services/fmiObservations.js';
 import { MetAlertsService } from '../../src/services/metAlerts.js';
 import { MetnoNowcastService } from '../../src/services/metnoNowcast.js';
 import { ArsoDailyService } from '../../src/services/arsoDaily.js';
+import { EstonianDailyService } from '../../src/services/estonianDaily.js';
+import { JmaDailyService } from '../../src/services/jmaDaily.js';
 import { DmiDailyService } from '../../src/services/dmiDaily.js';
+import { EcccDailyService } from '../../src/services/ecccDaily.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { MetMalaysiaWarningsService } from '../../src/services/metMalaysiaWarnings.js';
 import { NdbcService } from '../../src/services/ndbc.js';
@@ -76,6 +79,7 @@ import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { dwdIndexPage, dwdStationList, recordedZip } from '../helpers/dwdDailyFixture.js';
 import { helsinkiDecember, nationalDay } from '../helpers/fmiDailyFixture.js';
 import { recordedEntries, stationListOf } from '../helpers/geosphereDailyFixture.js';
+import { ecccDays, ecccStationList } from '../helpers/ecccDailyFixture.js';
 import { chmiPlaces, libusCsv, libusMonth, monthPage, precipitationPage, temperaturePage } from '../helpers/chmiDailyFixture.js';
 import { rmiDecember, rmiStationList } from '../helpers/rmiDailyFixture.js';
 
@@ -397,6 +401,41 @@ const SITES: Site[] = [
     make: () => new ArsoDailyService(),
     call: s => (s as ArsoDailyService).getDays(['1895'], '2025-12-30', '2026-01-03'),
     body: () => text('arso-daily/new-year-2026.xml')
+  },
+  {
+    name: 'eccc daily getStations',
+    message: 'Canadian daily station list request timed out',
+    make: () => new EcccDailyService(),
+    call: s => (s as EcccDailyService).getStations(),
+    body: () => ecccStationList()
+  },
+  {
+    name: 'eccc daily getDays',
+    message: 'Canadian daily station values request timed out',
+    make: () => new EcccDailyService(),
+    call: s => (s as EcccDailyService).getDays({ stationId: '8202200', startDate: '1960-01-01', endDate: '1960-01-31' }),
+    body: () => ecccDays('halifax-1960-01')
+  },
+  {
+    name: 'jma daily getMonth',
+    message: 'Japanese daily station values request timed out',
+    make: () => new JmaDailyService({ minIntervalMs: 0 }),
+    call: s => (s as JmaDailyService).getMonth({ stationId: '47772', area: '62', month: '2026-12' }),
+    body: () => text('jma-daily/osaka-2026-12.html')
+  },
+  {
+    name: 'estonian daily getStations',
+    message: 'Estonian daily station list request timed out',
+    make: () => new EstonianDailyService(),
+    call: s => (s as EstonianDailyService).getStations(),
+    body: () => json('estonian-daily/stations.json')
+  },
+  {
+    name: 'estonian daily getDays',
+    message: 'Estonian daily station values request timed out',
+    make: () => new EstonianDailyService(),
+    call: s => (s as EstonianDailyService).getDays({ stationId: 'AJVORU01', product: 'precip', startDate: '2026-11-01', endDate: '2026-12-29' }),
+    body: () => json('estonian-daily/voru-precip-2026-11-to-12.json')
   },
   {
     name: 'rmi daily getStations',
@@ -878,13 +917,13 @@ describe.each(SITES)('$name', site => {
     const reference = await captureFailure(() => site.call(site.make()));
 
     mockGet.mockReset();
-    mockGet.mockResolvedValue({ data: site.body() });
+    mockGet.mockResolvedValue({ status: 200, data: site.body() });
     if (site.receivedAt !== undefined) vi.spyOn(Date, 'now').mockReturnValue(site.receivedAt);
     const expected = await site.call(site.make());
     if (site.receivedAt !== undefined) vi.mocked(Date.now).mockRestore();
 
     mockGet.mockReset();
-    const upstream = deferred<{ data: unknown }>();
+    const upstream = deferred<{ status: number; data: unknown }>();
     mockGet.mockReturnValue(upstream.promise);
     const service = site.make(); // before fake timers (G133)
     vi.useFakeTimers(site.receivedAt === undefined ? {} : { now: site.receivedAt });
@@ -910,7 +949,7 @@ describe.each(SITES)('$name', site => {
     expect(vi.mocked(logger.error).mock.calls.map(c => [...c])).toEqual(reference.error);
     expect(secondSettled).not.toHaveBeenCalled();
 
-    upstream.resolve({ data: site.body() });
+    upstream.resolve({ status: 200, data: site.body() });
     await expect(second).resolves.toEqual(expected);
     expect(mockGet).toHaveBeenCalledTimes(1);
   });

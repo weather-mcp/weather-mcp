@@ -2115,6 +2115,149 @@ It works like the German section above, with the same limits of 25 km and 200 m,
   [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).
 - **Licence.** ARSO allows reuse with its credit, which is the last line of the section.
 
+**Measured station history (automatic, Canada):** For a place in Canada, the response ends with daily
+values measured at climate stations, from the archive of Environment and Climate Change Canada (ECCC). The
+section needs no parameter and no key. For Toronto it looks like this:
+
+```
+## Measured at climate stations (Environment Canada)
+
+*High, low and precipitation: TORONTO CITY, 1.6 km from the point, elevation 113m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-23 | 13°C | 7°C | 23.1 mm |
+| 2026-12-24 | 15°C | -1°C | 1.6 mm |
+| 2026-12-25 | 1°C | -2°C | 0.0 mm |
+
+**Totals:** precipitation 24.7 mm · warmest high 15°C (Dec 24) · coldest low -2°C (Dec 25)
+
+*High, low and precipitation cover 06:00 UTC on the date to 06:00 UTC on the next day, as ECCC states for stations that work around the clock. These are not local calendar days.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/. This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Where.** Close to the US border, as in Windsor, Sarnia, Niagara Falls and Sault Ste. Marie, plain coordinates
+  give no section. A city name or a saved place with the country code `CA` does. See [Coverage](COVERAGE.md#measured-values-in-canada).
+- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
+  precipitation. Automatic airport stations give no precipitation, because they can miss it.
+- **Hours.** For automatic and airport stations, a day runs from 06:00 UTC on the date to 06:00 UTC on the next
+  day. For other stations, the data does not give the hours, and the section says so. Days before 1 July 1961 had
+  other hours, which the section names.
+- **`trace`.** Less than 0.2 mm. It counts as zero in the total.
+- **`no value` on a wet day.** ECCC marks some amounts as uncertain, and some as one sum for several days. They
+  read `no value`, and a line counts them. The total leaves them out.
+- **`†`.** ECCC estimated the value.
+- **Recent days.** Yesterday (UTC) counts against the 80 % from 18:00 UTC on.
+- **What is sent.** ECCC receives a station number and dates, and no coordinate. For raw coordinates away from
+  the border, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#canadian-station-history-section-failures).
+- **Licence.** ECCC's Data Server End-use Licence. Its credit is the last line of the section.
+
+**Measured station history (automatic, Estonia):** For a place in Estonia, the response ends with daily values
+measured at stations of the Estonian Environment Agency (Keskkonnaagentuur). The section needs no parameter and no
+key. For example, Tallinn from 25 to 29 December 2026, in metric units:
+
+```
+## Measured by Estonian Environment Agency stations (Estonia)
+
+*High, low and precipitation: Tallinn-Harku, 9.6 km from the point, elevation 33m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-25 | 4°C | 3°C | 0.0 mm |
+| 2026-12-26 | 6°C | 3°C | 2.5 mm |
+| 2026-12-27 | 6°C | 2°C | 0.4 mm |
+| 2026-12-28 | 5°C | 3°C | 0.7 mm |
+| 2026-12-29 | 4°C | 2°C | 2.3 mm |
+
+**Totals:** precipitation 5.9 mm · warmest high 6°C (Dec 27) · coldest low 2°C (Dec 29)
+
+*Each value covers 18:00 UTC on the day before to 18:00 UTC on the date. These are not local calendar days.*
+
+*The agency can still correct values of the last weeks, above all precipitation.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Estonian Environment Agency (Keskkonnaagentuur, https://keskkonnaandmed.envir.ee/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
+  precipitation. A station that moved 0.5 km or more within the range is left out.
+- **How far back.** The range must start on 1 May 2009 or later. Precipitation covered other hours before that
+  date. See [Coverage](COVERAGE.md#measured-values-in-estonia).
+- **Corrected amounts.** When the agency has published two values for one day, the later one is shown. The line on
+  corrections stands below the hours when a day of the last 62 days is shown.
+- **`0.0 mm`.** The agency has no mark for a trace, so this can also be an amount too small to measure.
+- **What is sent.** The agency receives station codes, years and months, and no coordinate. For raw coordinates in
+  that region, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours, or for 10 minutes when an entry of it cannot be read.
+  Values of a range that ended in the last 60 days are kept for 1 hour, older ones for 24 hours, and an answer
+  with no values for 10 minutes.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#estonian-station-history-section-failures).
+- **Licence.** The data is from the Estonian Environment Agency under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the credit.
+
+**Measured station history (automatic, Japan):** For a place in Japan, the response ends with daily values measured
+at stations of the Japan Meteorological Agency (JMA). The section needs no parameter and no key. For example,
+Sapporo from 26 to 30 December 2026, in metric units:
+
+```
+## Measured by JMA stations (Japan)
+
+*High, low and precipitation: Sapporo (札幌), 2.2 km from the point, elevation 17m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-26 | -1°C | -10°C | 26.5 mm |
+| 2026-12-27 | -5°C | -11°C | trace |
+| 2026-12-28 | -2°C | -6°C | trace |
+| 2026-12-29 | -1°C | -8°C | trace |
+| 2026-12-30 | -4°C | -8°C | 4.0 mm |
+
+**Totals:** precipitation 30.5 mm · warmest high -1°C (Dec 26) · coldest low -11°C (Dec 27)
+
+*Each value covers 00:00 to 24:00 Japan time on the date.*
+
+*trace: less than 0.5 mm.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Japan Meteorological Agency website (https://www.data.jma.go.jp/stats/etrn/index.php), Public Data License (Version 1.0). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Which dates.** Three calendar months at most up to yesterday, from 1 January 1991 at main stations and from 1 January 2010 at
+  the others. A longer or older range has no section. See [Coverage](COVERAGE.md#measured-values-in-japan).
+- **Yesterday** is yesterday in Japan. Its values are usually there from about 01:00 Japan time.
+- **Stations.** The server tries the nearest two stations for the high and low, and the nearest two for
+  precipitation. A station that moved 0.5 km or more within the range is left out.
+- **`trace` and zero.** A main station has `trace` for less than 0.5 mm. The other stations write the same zero for
+  that and for a dry day, and a line below the table says so.
+- **`†`.** A small part of the day's readings is missing, and JMA uses the value as a normal one. When too many are
+  missing, or the value is doubtful, it reads `no value`, and a line counts such days for precipitation.
+- **What is sent.** JMA receives the numbers of a station and its area, a year and a month, and no coordinate. For
+  raw coordinates near a Japanese station, the server looks the country up with Nominatim first.
+- **Caching.** The page of a month that ended in the last 60 days, or still runs, is kept for 1 hour, an older one
+  for 24 hours. The page of the running month is asked for again after midnight in Japan.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#japanese-station-history-section-failures).
+- **Licence.** Public Data License (Version 1.0). The last line of the section is the credit.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

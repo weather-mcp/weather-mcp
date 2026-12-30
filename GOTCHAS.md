@@ -13818,6 +13818,74 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G446 — GeoMet links a next page whenever the rows equal the limit
+
+**Trigger:** reading an OGC API collection of ECCC GeoMet whole.
+
+**Rule:** ask for one row more than the most that can come, and accept the answer only when `numberMatched` equals the rows and there is no `next` link.
+
+**Why:** with `limit` equal to the number of rows the server links a next page that is empty, so a whole answer looks cut.
+
+**Evidence:** 2026-12-30, station-history-ca (`src/utils/ecccDaily.ts`).
+
+**Status:** active. Not lintable.
+
+## G447 — ECCC's daily precipitation is 0 with a flag that says it is not 0
+
+**Trigger:** reading `climate-daily`, or any source with a value and a flag beside it.
+
+**Rule:** read the flag before the value. `C` and `L` stand with a 0 although there was precipitation of an uncertain amount; `A` is an amount of several days, `F` an accumulated and estimated one, `T` a trace, `M` missing, `E` estimated.
+
+**Why:** the 0 alone reads as a dry day.
+
+**Evidence:** 2026-12-30, station-history-ca (Midhurst near Barrie, July 1985).
+
+**Status:** active. Not lintable.
+
+## G448 — tz-lookup cannot tell Canada from the US near the border
+
+**Trigger:** using a zone name as a sign of a country.
+
+**Rule:** do not. For a source that must send nothing for US places, use boxes that hold no land of the other country, measured against real polygons (`geo-tz`), and accept a strip without the feature.
+
+**Why:** its grid is coarse. The zone was that of the other country up to 43 km from the border.
+
+**Evidence:** 2026-12-30, station-history-ca (`ECCC_DAILY_AREA`).
+
+**Status:** active. Not lintable.
+
+## G449 — The hours of a daily value can change on one date, for a whole country, with no sign in the data
+
+**Trigger:** stating the hours of a daily value for an old range.
+
+**Rule:** compare the daily table with the hourly one in several years, not only in the present one, and give no value from before the change.
+
+**Why:** Estonia's daily precipitation covered 06:00 to 06:00 UTC until 30 April 2009 and 18:00 to 18:00 UTC from 1 May 2009 on. No field says so.
+
+**Evidence:** 2026-12-30, station-history-ee (`src/utils/estonianDaily.ts`).
+
+**Status:** active. Not lintable.
+
+## G450 — A table can keep the first value beside its correction
+
+**Trigger:** two rows for one station, day and quantity.
+
+**Rule:** take the one with the later time of publication. The order of the rows says nothing, and a rule that refuses both loses a good day.
+
+**Evidence:** 2026-12-30, station-history-ee (Keskkonnaagentuur's daily table).
+
+**Status:** active. Not lintable.
+
+## G451 — JMA's `0.0` has two meanings, by the kind of station
+
+**Trigger:** reading daily precipitation from the month pages of the Japan Meteorological Agency.
+
+**Rule:** at a main station (number of five digits) `0.0` is less than 0.5 mm and a dry day is `--`; an AMeDAS station (four digits) writes `0.0` for both, so say that it can be either. The two kinds of page have other columns too, so read by the headers, and take a page only when its breadcrumb and its day links name the station, the kind and the month. A page never says that the station moved.
+
+**Evidence:** 2026-12-30, station-history-jp (`src/utils/jmaDaily.ts`).
+
+**Status:** active. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

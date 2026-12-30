@@ -19,6 +19,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_marine_conditions` names the wave period of the National Weather Service as it does.** `Wave Period: 14.0s` beside the height of all waves together could be read as their average. It is the period of the main waves, mostly the swell, and now reads `Primary Wave Period: 14.0s`. A buoy off San Francisco had 14 seconds for its strongest waves and 8.9 on average. The number is the same, and so are answers from Open-Meteo.
 - **`get_air_quality` says what the US smoke amounts are.** The note below them now has: `Each amount is the state at the time given, not an average over the hour or the day.`
 
+## [1.149.0] - 2026-12-30
+
+### Added
+
+- **Measured past weather from stations in Japan, with no key.** For a place in Japan, `get_historical_weather` now ends with the daily high, low and precipitation measured at stations of the Japan Meteorological Agency (JMA), below the model values. High and low come from one station, and precipitation from its own nearest one, within 25 km and within 200 m of the elevation of your point.
+  - The days are calendar days in Japan, and values run through yesterday there.
+  - The dates up to yesterday must lie in three calendar months at most. JMA has these values as one web page for each station and month, and the server asks for six pages at most, one a second.
+  - Main stations go back to 1991 and the other automatic stations to 2010. JMA measured in other ways before.
+  - Less than 0.5 mm reads `trace` at a main station. The other stations do not tell it from a dry day, and the answer says so. A value that JMA does not trust reads `no value`.
+  - JMA receives the numbers of a station and its area, a year and a month, never your place.
+
+## [1.148.0] - 2026-12-30
+
+### Added
+
+- **Measured past weather from stations in Canada, with no key.** For a place in Canada, `get_historical_weather` now ends with the daily high, low and precipitation measured at climate stations, from Environment and Climate Change Canada (ECCC), below the model values. It works for dates from 1940 to yesterday, where a suitable station is near.
+  - The station is at most 25 km away and within 200 m of the elevation of your point. The answer shows its name, distance and elevation. Precipitation can come from another station than the high and low.
+  - The days are ECCC's climate days. At automatic and airport stations they run from 06:00 UTC to 06:00 UTC on the next day, and the answer says so. For other stations it says that the hours are not known.
+  - A trace of precipitation reads `trace`. A missing value reads `no value`, and so does an amount that ECCC marks as uncertain or gives as one sum for several days. The answer counts the days of that second kind, so that they are not taken for dry ones.
+  - **Close to the US border,** in Windsor, Sarnia, Niagara Falls or Sault Ste. Marie, the section needs a city name or a saved place that carries the country. With plain coordinates there, the answer is unchanged, and so are all answers for the US.
+  - ECCC receives a station number and dates, never your place.
+- **Measured past weather from stations in Estonia, with no key.** For a place in Estonia, `get_historical_weather` now ends with the measured daily high, low and precipitation from the Estonian Environment Agency, as it already does in nine other countries of Europe and in Greenland. High and low come from one station, and precipitation from its own nearest one, within 25 km and within 200 m of the elevation of the place.
+  - It works for ranges that start on 1 May 2009 or later. Before that date, the agency's precipitation covered other hours of the day, and its data does not say so.
+  - Values run through yesterday. A day covers 18:00 UTC on the day before to 18:00 UTC on the date.
+  - The agency corrects some amounts early in the next month and keeps the first one beside it. This server shows the later one. The agency's own web page can still show the first.
+  - No coordinate is sent, only station codes, years and months.
+
 ## [1.147.1] - 2026-12-30
 
 ### Fixed
@@ -5782,7 +5809,9 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.149.0...HEAD
+[1.149.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.148.0...v1.149.0
+[1.148.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.147.1...v1.148.0
 [1.147.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.1
 [1.147.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.146.0...v1.147.0
 [1.146.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.145.0...v1.146.0

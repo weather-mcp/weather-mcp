@@ -1,6 +1,6 @@
 /**
  * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
- * Belgium, Czechia, Finland, Denmark with Greenland, and Slovenia: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * Belgium, Czechia, Finland, Denmark with Greenland, Slovenia, Estonia, Canada and Japan: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -16,6 +16,10 @@
  * 1. The provider's box, a supplied country code of another country, and a range with a day before
  *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53). A part of the
  *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
+ *    Estonia, Canada and Japan have no such provider and hand in an area of their own. Canada's boxes lie inside the country, off the
+ *    border; a place that brings the code `ca` itself is tested against one wide box instead (`boxWithCode`).
+ *    Japan's station list is in the code, so its last gate before the lookup is a station in reach
+ *    (`isPossible`): a place with none, as Busan or Taipei, sends nothing. Near a Japanese station the lookup decides, as elsewhere.
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -49,8 +53,11 @@ import type { ArsoDailyService } from '../services/arsoDaily.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
 import type { DmiDailyService } from '../services/dmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
+import type { EcccDailyService } from '../services/ecccDaily.js';
+import type { EstonianDailyService } from '../services/estonianDaily.js';
 import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
+import type { JmaDailyService } from '../services/jmaDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
@@ -103,6 +110,24 @@ import {
   type DwdStationFiles
 } from '../utils/dwdDaily.js';
 import {
+  ECCC_DAILY_AREA,
+  ecccProduct,
+  formatEcccHistory,
+  limitEcccCandidates,
+  listEcccCandidates,
+  type EcccDailyCandidate,
+  type EcccProduct
+} from '../utils/ecccDaily.js';
+import {
+  ESTONIAN_AREA,
+  ESTONIAN_DAILY_FIRST_DATE,
+  estonianProduct,
+  formatEstonianHistory,
+  limitEstonianCandidates,
+  listEstonianCandidates,
+  type EstonianDailyCandidate
+} from '../utils/estonianDaily.js';
+import {
   fmiNationalDate,
   fmiPresentDate,
   formatFmiHistory,
@@ -117,13 +142,25 @@ import {
   listGeosphereCandidates,
   type GeosphereDailyCandidate
 } from '../utils/geosphereDaily.js';
+import {
+  JAPAN_AREA,
+  JAPAN_UTC_OFFSET_HOURS,
+  JMA_DAILY_MAX_PAGES,
+  formatJmaHistory,
+  jmaMonths,
+  jmaProduct,
+  limitJmaCandidates,
+  listJmaCandidates,
+  type JmaDailyCandidate,
+  type JmaDay,
+  type JmaProduct
+} from '../utils/jmaDaily.js';
 import type { CountryLookup } from '../utils/locationResolver.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
   FAROE_BOX,
   isCodeOfProvider,
-  isCodeOutside,
   isInRequestBox,
   measuredProvidersAt,
   type RequestBox
@@ -145,7 +182,7 @@ export interface StationHistoryContext {
   readonly latitude: number;
   readonly longitude: number;
   readonly startDate: string;
-  /** The earlier of the range's end and yesterday, UTC. Every read ends here, never at the raw end. */
+  /** The earlier of the range's end and yesterday, UTC (`utcOffsetHours` moves it). Every read ends here, never at the raw end. */
   readonly lastDate: string;
   readonly tableDates: readonly string[];
   readonly requestedDays: number;
@@ -157,12 +194,28 @@ export interface StationHistoryContext {
   once<T>(key: string, read: () => Promise<T>): Promise<T | null>;
 }
 
+/** Where a country is asked that has no provider in `measuredNearby.ts`. */
+export interface StationHistoryArea {
+  readonly boxes: readonly RequestBox[];
+  /** Lower case. */
+  readonly countryCodes: ReadonlySet<string>;
+  /** Used in place of the boxes when the place itself brings one of the codes. It can hold land of other countries. */
+  readonly boxWithCode?: RequestBox;
+}
+
 /** One country: where it is asked, and its two steps. */
 export interface StationHistoryCountry<P> {
   /** Gives the box and the country codes. */
-  readonly provider: MeasuredProvider;
+  readonly provider: MeasuredProvider | StationHistoryArea;
   /** A part of the provider's area that has no section: its country code, lower case, and its box. */
   readonly except?: { readonly code: string; readonly box: RequestBox };
+  /**
+   * Hours ahead of UTC, for a source whose days are those of its own clock. "Yesterday" is then a day there: in the
+   * morning in Japan it is still today in UTC. Default 0.
+   */
+  readonly utcOffsetHours?: number;
+  /** The country's own test that needs no request, before the country lookup. False means no section. */
+  isPossible?(context: StationHistoryContext): boolean;
   /** The `service` log field. */
   readonly service: string;
   /** The subject of the section's own log lines, e.g. `German station history section`. */
@@ -192,6 +245,23 @@ export interface StationHistoryHandle {
   finish(elevationM: unknown): Promise<string>;
   /** Stops the section: no further request, lookup or log line of its own. */
   abandon(): void;
+}
+
+function isInArea(area: MeasuredProvider | StationHistoryArea, { latitude, longitude, countryCode }: StationHistoryPlace): boolean {
+  if (typeof area === 'string') return measuredProvidersAt(latitude, longitude).includes(area);
+  const boxes = area.boxWithCode && isCodeOfArea(countryCode, area) ? [area.boxWithCode] : area.boxes;
+  return boxes.some((box) => isInRequestBox(box, latitude, longitude));
+}
+
+/** The positive test (G99). Never throws (G261). */
+function isCodeOfArea(code: unknown, area: MeasuredProvider | StationHistoryArea): boolean {
+  if (typeof area === 'string') return isCodeOfProvider(code, area);
+  return typeof code === 'string' && area.countryCodes.has(code.toLowerCase());
+}
+
+/** True only for a code that names another country: an empty one is no code. */
+function isCodeOutsideArea(code: unknown, area: MeasuredProvider | StationHistoryArea): boolean {
+  return typeof code === 'string' && code !== '' && !isCodeOfArea(code, area);
 }
 
 const NO_SECTION: StationHistoryHandle = { finish: () => Promise.resolve(''), abandon: () => undefined };
@@ -264,11 +334,12 @@ function contextOf(
   wait: SectionWait,
   place: StationHistoryPlace,
   range: { startDate: string; endDate: string },
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  utcOffsetHours: number
 ): StationHistoryContext | undefined {
   const { startDate, endDate } = range;
   const nowMs = Date.now();
-  const tableDates = stationHistoryTableDates(startDate, endDate, nowMs);
+  const tableDates = stationHistoryTableDates(startDate, endDate, nowMs + utcOffsetHours * 3_600_000);
   const lastDate = tableDates.at(-1);
   if (lastDate === undefined) return undefined;
 
@@ -317,14 +388,14 @@ export function startStationHistory<P>(
   const isExcepted = (code: unknown): boolean =>
     except !== undefined && typeof code === 'string' && code.toLowerCase() === except.code;
   // 1. The gates. None may throw: the code is tested by type (G261), and the dates have a catch.
-  if (!measuredProvidersAt(place.latitude, place.longitude).includes(provider)) return NO_SECTION;
-  if (isCodeOutside(place.countryCode, provider)) return NO_SECTION;
+  if (!isInArea(provider, place)) return NO_SECTION;
+  if (isCodeOutsideArea(place.countryCode, provider)) return NO_SECTION;
   if (except !== undefined && isInRequestBox(except.box, place.latitude, place.longitude)) return NO_SECTION;
   const wait = new SectionWait(country.service, country.label);
   let context: StationHistoryContext;
   try {
-    const made = contextOf(wait, place, range, prefs);
-    if (made === undefined) return NO_SECTION;
+    const made = contextOf(wait, place, range, prefs, country.utcOffsetHours ?? 0);
+    if (made === undefined || country.isPossible?.(made) === false) return NO_SECTION;
     context = made;
   } catch (error) {
     wait.warnOmitted(error);
@@ -334,7 +405,7 @@ export function startStationHistory<P>(
   // 2-3. The rejection handler is attached here, so a caller that never finishes leaves none unhandled.
   const prepare = async (): Promise<P | undefined> => {
     const { countryCode } = await lookupCountry();
-    if (wait.isStopped() || !isCodeOfProvider(countryCode, provider) || isExcepted(countryCode)) return undefined;
+    if (wait.isStopped() || !isCodeOfArea(countryCode, provider) || isExcepted(countryCode)) return undefined;
     return await country.prepare(context);
   };
   const preparation = prepare().catch((error: unknown) => {
@@ -758,6 +829,132 @@ export function slovenianStationHistory(source: SlovenianHistorySource): Station
       const temperature = await nearestWith('temperature');
       const precip = await nearestWith('precip');
       return formatArsoHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Canadian section needs of its service. */
+export type CanadianHistorySource = Pick<EcccDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Canada: the national list, then up to four stations for each product, one request for each station with all three
+ * values. A station that high and low have read is not asked for again. So a section reads 9 times
+ * at most (the seam can repeat a read once on a connection that the server had closed).
+ */
+export function canadianStationHistory(source: CanadianHistorySource): StationHistoryCountry<EcccDailyCandidate[]> {
+  return {
+    provider: ECCC_DAILY_AREA,
+    service: 'EcccDaily',
+    label: 'Canadian station history section',
+    async prepare(context) {
+      const stations = await context.once('stations', () => source.getStations());
+      if (stations === null) return undefined;
+      const candidates = listEcccCandidates(stations, context.latitude, context.longitude, context);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const { startDate, lastDate: endDate } = context;
+      const nearestWith = async (product: StationHistoryProductName): Promise<EcccProduct | undefined> => {
+        for (const candidate of limitEcccCandidates(candidates, product, elevationM)) {
+          const { stationId } = candidate.station;
+          const days = await context.once(`days-${stationId}`, () => source.getDays({ stationId, startDate, endDate }));
+          const found = days === null ? undefined : ecccProduct(product, candidate, days, context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatEcccHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Estonian section needs of its service. */
+export type EstonianHistorySource = Pick<EstonianDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Estonia: the station list, then one request for each product and station, up to three stations for each product. So a
+ * section reads 7 times at most (the seam can repeat a read once on a connection that the server had closed). A range that starts before May 2009 has none: precipitation covered other hours then.
+ */
+export function estonianStationHistory(source: EstonianHistorySource): StationHistoryCountry<EstonianDailyCandidate[]> {
+  return {
+    provider: ESTONIAN_AREA,
+    service: 'Keskkonnaagentuur',
+    label: 'Estonian station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      if (startDate < ESTONIAN_DAILY_FIRST_DATE) return undefined;
+      const stations = await once('stations', () => source.getStations());
+      if (stations === null) return undefined;
+      const candidates = listEstonianCandidates(stations, latitude, longitude, startDate, lastDate);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const near = limitEstonianCandidates(candidates, elevationM);
+      const nearestWith = async (product: StationHistoryProductName): Promise<StationHistoryProduct | undefined> => {
+        for (const candidate of near) {
+          const { stationId } = candidate.station;
+          const request = { stationId, product, startDate: context.startDate, endDate: context.lastDate };
+          const days = await context.once(`${product}-${stationId}`, () => source.getDays(request));
+          const found = days === null ? undefined : estonianProduct(product, candidate, days, context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatEstonianHistory(temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Japanese section needs of its service. */
+export type JapaneseHistorySource = Pick<JmaDailyService, 'getMonth'>;
+
+/**
+ * Japan: no list to ask for, it is in the code. Then the month pages of up to two stations for each product, one page
+ * after the other; a page has all three values, so a station that high and low have read is not asked for again. A
+ * section asks for 6 pages at most, and a station is begun only when all its months fit. A range over more than three
+ * calendar months up to yesterday has none.
+ */
+export function japaneseStationHistory(source: JapaneseHistorySource): StationHistoryCountry<JmaDailyCandidate[]> {
+  const candidatesOf = ({ latitude, longitude, startDate, lastDate }: StationHistoryContext): JmaDailyCandidate[] =>
+    listJmaCandidates(latitude, longitude, startDate, lastDate);
+  return {
+    provider: JAPAN_AREA,
+    utcOffsetHours: JAPAN_UTC_OFFSET_HOURS,
+    service: 'JmaDaily',
+    label: 'Japanese station history section',
+    isPossible: (context) => candidatesOf(context).length > 0,
+    prepare: (context) => Promise.resolve(candidatesOf(context)),
+    async read(context, candidates, elevationM) {
+      const months = jmaMonths(context.startDate, context.lastDate);
+      /** The days of each station that was begun, or null when one of its pages failed. */
+      const read = new Map<string, readonly JmaDay[] | null>();
+      const daysOf = async ({ station: { stationId, area } }: JmaDailyCandidate): Promise<readonly JmaDay[] | null> => {
+        const days: JmaDay[] = [];
+        for (const month of months) {
+          const page = await context.once(`${stationId}-${month}`, () => source.getMonth({ stationId, area, month }));
+          if (page === null) return null;
+          days.push(...page);
+        }
+        return days;
+      };
+      const nearestWith = async (product: StationHistoryProductName): Promise<JmaProduct | undefined> => {
+        for (const candidate of limitJmaCandidates(candidates, product, elevationM)) {
+          const { stationId } = candidate.station;
+          if (!read.has(stationId)) {
+            if ((read.size + 1) * months.length > JMA_DAILY_MAX_PAGES) continue;
+            read.set(stationId, await daysOf(candidate));
+          }
+          const found = jmaProduct(product, candidate, read.get(stationId) ?? [], context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatJmaHistory(temperature, precip, context, context.prefs);
     }
   };
 }
