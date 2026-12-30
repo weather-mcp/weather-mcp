@@ -11,7 +11,7 @@ Being honest about what free public data can and can't do.
 | Capability | Global | US-only |
 |-----------|--------|---------|
 | Forecasts (up to 16 days) | ✅ (in Malaysia, the official MET Malaysia district forecast below the model forecast, daily, up to 7 days; in Canada, Environment Canada's own worded forecast below the model forecast, daily, up to 7 days, where a listed place is within 10 km; in Singapore, NEA's own two-hour forecast below the forecast, on daily, hourly and minutely; in Norway, Sweden, Finland and Denmark, MET Norway's radar nowcast on minutely, where the radar reaches) | Richer detail via NOAA, but NOAA publishes only 7 days daily / ~6.5 days hourly — a longer request is disclosed, not silently truncated |
-| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia and Finland, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
+| Historical weather (1940+) | ✅ (>7 days old; in Sweden, Switzerland, Germany, Austria, Belgium, Czechia, Finland, Denmark, Greenland and Slovenia, measured daily values of the national weather service below the model data, where a suitable station is near; in England, measured rain in the last 24 hours, where a rain gauge is near) | Station-level detail for last 7 days |
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`; in Singapore, measured NEA readings below either one; in Canada, a measured ECCC station reading below either one, where a station is near; in Finland, Denmark, Greenland, the Faroe Islands, Austria, Sweden, Switzerland, Germany, Slovenia, Czechia, Latvia, Belgium, the Netherlands and Norway, a measured national station reading below the model data, where a station is near) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic, Malaysia, Algeria, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe, India, the Philippines, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, Cameroon, Egypt, the Dominican Republic and Algeria country-level; Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level; Malaysia one national list, never a ✅ |
@@ -220,7 +220,7 @@ A key failure surfaces loudly rather than degrading to a possibly-false all-clea
 
 ### Reanalysis data
 
-Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia and FMI in Finland, and the measured rain of the Environment Agency in England (see below).
+Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations. The newest values are from a weather model and can still change. The exceptions are the station sections at the end of an answer: the official daily station record in the US, the measured daily values of SMHI in Sweden, MeteoSwiss in Switzerland, DWD in Germany, GeoSphere Austria in Austria, RMI in Belgium, CHMI in Czechia, FMI in Finland, DMI in Denmark and Greenland and ARSO in Slovenia, and the measured rain of the Environment Agency in England (see below).
 
 ### Measured values in Sweden
 
@@ -297,6 +297,30 @@ The days are not local calendar days: the high and low cover the 24 hours to 18:
 `trace` means less than 0.1 mm. FMI explains this mark, and the one for a day with no precipitation, on its present data. They were compared with a second file for July 1958 to June 1959 and for ten days of June 1995. The section says so when it shows such a day from before 1 July 1958. The hours that the section names were compared for 2026 only.
 
 **A dry day needs a temperature beside it.** FMI's stations that measure only rain have the mark for "no precipitation" on some wet days too, so they are not used.
+
+### Measured values in Denmark and Greenland
+
+The measured Danish and Greenlandic values on historical weather come from **stations of the Danish Meteorological Institute (DMI), not the requested point**, with the same limits of 25 km and 200 m.
+
+**A value is shown only when the station's own hourly measurements confirm it.** DMI replaces missing and wrong daily values with estimates, mostly from other stations, and does not mark them. One station had a daily high for every day of 2025 and not one hourly measurement in that year. So the server reads the hourly measurements too. A daily value is shown when they cover every hour of the day and give the same number, and otherwise the day reads `no value`. In four samples of Danish months this kept 86 to 90 of 100 values. A station with less than 80 % of the days left gives way to the next one.
+
+**One known gap at New Year.** DMI's data lacks one hour of almost every station, the one that ends at 00:00 UTC on 1 January 2026. So 1 January 2026 in Denmark and 31 December 2025 in Greenland read `no value`, and a short range around them can have no section.
+
+In Denmark a day is the calendar day in Danish time. In Greenland it runs from 06:00 UTC to 06:00 UTC on the next day. Values go back to about 2011 in Denmark. In Greenland about 15 stations go back to 2006, and precipitation is rare before 2010.
+
+**The Faroe Islands have no section.** DMI says that a day there runs from 06:00 UTC too, but in 2025 the precipitation of Tórshavn was the sum from 00:00 to 24:00 UTC. The hours of a value would then be stated wrongly.
+
+### Measured values in Slovenia
+
+The measured Slovenian values on historical weather come from **stations of the Slovenian Environment Agency (ARSO), not the requested point**, with the same limits of 25 km and 200 m. Where an observer's station and an automatic one stand at the same place, the observer's station is used first. The two can differ: in Ljubljana the automatic gauge measured 5 % less precipitation in 2024.
+
+The days are not local calendar days: the high and low cover the 24 hours to about 20:00 UTC on the date, and precipitation covers the 24 hours to 06:00 UTC on the date. The high and low of the last two days are usually still missing, and some stations send their values only once a month.
+
+Values go back to 1961 in the larger towns, and to 1955 in Ljubljana and Maribor. ARSO's list names stations for older years too, but the two that we tried for 1940 had no values.
+
+**ARSO has no mark for a trace.** An amount too small to measure cannot be told from a dry day, so both read `0.0 mm`.
+
+The values are from the archive on ARSO's website. It has no documented interface for programs, so it can change without notice, and the section would then be absent.
 
 It is left out silently in the same cases as the German one.
 

@@ -1846,7 +1846,11 @@ section, an oversize list or folder page leaves the section out, and an oversize
 server try the next station
 (see [Czech Station History Section Failures](#czech-station-history-section-failures)). For the Finnish
 section, an oversize answer leaves the section out
-(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). The Environment
+(see [Finnish Station History Section Failures](#finnish-station-history-section-failures)). For the Danish
+and Slovenian sections, an oversize station list leaves the section out, and oversize values only make the
+server try the next station
+(see [Danish Station History Section Failures](#danish-station-history-section-failures) and
+[Slovenian Station History Section Failures](#slovenian-station-history-section-failures)). The Environment
 Agency's rain gauge list and each gauge's readings have limits too. An oversize list leaves the English
 rain section out, and oversize readings only make the server try the next gauge
 (see [English Rain Section Failures](#english-rain-section-failures)). The US smoke
@@ -2323,6 +2327,39 @@ stations (79 for days before 1959).
 The log lines are `Finnish daily station list request failed`, `Finnish daily station values request failed`,
 `Finnish station history section omitted` and `Finnish station history section omitted: wait expired`, with
 the same content as the German ones.
+
+### Danish Station History Section Failures
+
+`get_historical_weather`'s `## Measured by DMI stations (Denmark)` or `(Greenland)` section follows the same
+rules as the German one. The server asks for the station list, and then, one request after the other, for the
+hourly and the daily values of the high, the low and the precipitation. That is 7 requests as a rule and 15 at
+most, each with 6 seconds at most. When the list fails, the section is left out. When values of the high or the
+precipitation fail, the next station is tried, three for each at most. When values of the low fail, only that
+column is left out.
+
+A daily value that the hourly measurements do not confirm is not a failure: the day reads `no value`. An answer
+that is cut, or in which no row fits the request, is refused.
+
+The log lines are `Danish daily station list request failed`, `Danish hourly station values request failed`,
+`Danish daily station values request failed`, `Danish station history section omitted` and
+`Danish station history section omitted: wait expired`, with the same content as the German ones.
+
+### Slovenian Station History Section Failures
+
+`get_historical_weather`'s `## Measured by ARSO stations (Slovenia)` section follows the same rules as the
+German one, with two requests as a rule and five at most: the station list (5 seconds at most) and the values
+of two stations at a time (20 seconds at most). When the list fails, the section is left out. When a request for
+values fails, the next stations are tried, four for each product at most.
+
+ARSO's archive can take several seconds for a long range. The section waits 12 seconds in all. An answer that
+comes later is kept, so the next call can show it.
+
+The archive has no documented interface. An answer in another form, with another quantity or unit, or with a
+station or day that was not asked for, is refused, never read as "no value".
+
+The log lines are `Slovenian daily station list request failed`, `Slovenian daily station values request
+failed`, `Slovenian station history section omitted` and `Slovenian station history section omitted: wait
+expired`, with the same content as the German ones.
 
 ### English Rain Section Failures
 

@@ -1929,6 +1929,118 @@ It works like the German section above, with the same limits of 25 km and 200 m,
 - **Licence.** The data is from FMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
   line of the section is the credit.
 
+**Measured station history (automatic, Denmark and Greenland):** For a place in Denmark or Greenland, the
+response ends with daily values measured at stations of the Danish Meteorological Institute (DMI). The section
+needs no parameter and no key. For example, Copenhagen from 20 to 29 December 2026, in metric units:
+
+```
+## Measured by DMI stations (Denmark)
+
+*High and low: Landbohøjskolen, 1.8 km from the point, elevation 7m. Precipitation: Botanisk Have, 0.8 km from the point, elevation 14m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-20 | 6°C | 5°C | 11.5 mm |
+| 2026-12-21 | 6°C | 5°C | 3.6 mm |
+| 2026-12-22 | 6°C | 5°C | 0.1 mm |
+| 2026-12-23 | 6°C | 5°C | no value |
+| 2026-12-24 | 6°C | 5°C | 9.6 mm |
+| 2026-12-25 | 8°C | 5°C | 0.9 mm |
+| 2026-12-26 | 9°C | 7°C | 0.2 mm |
+| 2026-12-27 | 8°C | 5°C | 1.0 mm |
+| 2026-12-28 | 8°C | 5°C | 2.4 mm |
+| 2026-12-29 | 7°C | 5°C | 0.2 mm |
+
+**Totals:** precipitation 29.5 mm over 9 of 10 days · warmest high 9°C (Dec 26) · coldest low 5°C (Dec 21)
+
+*High, low and precipitation cover the calendar day in Danish time.*
+
+*DMI can replace a missing or wrong value with an estimate and does not mark it. So this section has only the days on which the station's own measurements for every hour give the same value. Another day has no value here.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: Danish Meteorological Institute (DMI), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days, left out the values that it could not confirm and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Only confirmed values.** DMI replaces missing and wrong values with estimates and does not mark them. So
+  the server also reads the station's hourly measurements. A daily value is shown only when they cover every
+  hour of the day and give the same number. In the example, one hour is missing on 23 December.
+- **Stations.** The server tries the nearest three stations for the high and low, and the nearest three for
+  precipitation.
+- **Hours.** In Denmark each value covers the calendar day in Danish time. In Greenland it covers 06:00 UTC on
+  the date to 06:00 UTC on the next day. The section says which.
+- **How far back.** To about 2011 in Denmark. In Greenland about 15 stations go back to 2006, with little
+  precipitation before 2010.
+- **`trace`.** Less than 0.1 mm.
+- **Recent days.** Until 12:00 UTC a missing value of yesterday does not count against the 80 %. Today's
+  values are never shown.
+- **The Faroe Islands** have no section, because the hours of DMI's daily values there do not fit its own
+  description. See [Coverage](COVERAGE.md#measured-values-in-denmark-and-greenland).
+- **What is sent.** DMI receives dates and station numbers, and no coordinate. For raw coordinates in that
+  region, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours. Values of a range that ended in the last 60 days are kept
+  for 1 hour and older ones for 24 hours.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#danish-station-history-section-failures).
+- **Licence.** The data is from DMI under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last
+  line of the section is the credit.
+
+**Measured station history (automatic, Slovenia):** For a place in Slovenia, the response ends with daily
+values measured at stations of the Slovenian Environment Agency (ARSO). The section needs no parameter and no
+key. For example, Ljubljana from 20 to 29 December 2026, in metric units:
+
+```
+## Measured by ARSO stations (Slovenia)
+
+*High, low and precipitation: Ljubljana Bežigrad, 1.7 km from the point, elevation 299m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-20 | 14°C | 7°C | 19.7 mm |
+| 2026-12-21 | 12°C | 7°C | 8.7 mm |
+| 2026-12-22 | 8°C | 6°C | 6.4 mm |
+| 2026-12-23 | 6°C | 3°C | 2.9 mm |
+| 2026-12-24 | 4°C | 2°C | 0.0 mm |
+| 2026-12-25 | 5°C | 2°C | 0.0 mm |
+| 2026-12-26 | 7°C | 3°C | 0.3 mm |
+| 2026-12-27 | 5°C | 3°C | 0.0 mm |
+| 2026-12-28 | 8°C | 1°C | 0.3 mm |
+| 2026-12-29 | no value | no value | no value |
+
+**Totals:** precipitation 38.3 mm over 9 of 10 days · warmest high 14°C (Dec 20) over 9 of 10 days · coldest low 1°C (Dec 28) over 9 of 10 days
+
+*High and low cover about 20:00 UTC on the day before to 20:00 UTC on the date. Precipitation covers 06:00 UTC on the day before to 06:00 UTC on the date. These are not local calendar days.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Vir: Agencija Republike Slovenije za okolje (Slovenian Environment Agency, https://meteo.arso.gov.si/). This server chose the stations and days and converted the units.*
+```
+
+It works like the German section above, with the same limits of 25 km and 200 m, rows, totals, units and
+`no value`. These points are different:
+
+- **Stations.** The server tries the nearest four stations for the high and low, and the nearest four for
+  precipitation. Where an observer's station and an automatic one stand at the same place, the observer's
+  station comes first.
+- **Hours.** The high and low cover the 24 hours to about 20:00 UTC on the date, and precipitation covers the
+  24 hours to 06:00 UTC on the date.
+- **How far back.** The eight larger towns that we tried, such as Celje, Kočevje and Murska Sobota, have values in
+  July 1961. Ljubljana and Maribor have some for January 1955, and two stations that we tried had none for 1940.
+- **`0.0 mm`.** ARSO has no mark for a trace, so this can also be an amount too small to measure.
+- **Recent days.** The high and low of the last two days are usually still missing. A missing value of
+  yesterday never counts against the 80 %. Some stations send their values only once a month.
+- **What is sent.** ARSO receives dates and station numbers, and no coordinate. For raw coordinates in that
+  region, the server looks the country up with Nominatim first.
+- **Caching.** The station list is kept for 12 hours. Values of a range that ended in the last 60 days are kept
+  for 1 hour and older ones for 24 hours. A long range can take ARSO several seconds, so a first call can have
+  no section and the next one can have it.
+- **When it is absent.** As for Germany. See
+  [Error handling](ERROR_HANDLING.md#slovenian-station-history-section-failures).
+- **Licence.** ARSO allows reuse with its credit, which is the last line of the section.
+
 **Measured rain in the last 24 hours (automatic, England):** When the range includes today or yesterday,
 the response for a place in England ends with the rain measured at one rain gauge of the Environment
 Agency. The figures above the section come from a model for a grid cell. The section needs no parameter

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Measured past weather for Denmark, Greenland and Slovenia, with no key.** `get_historical_weather` now ends with the daily high, low and precipitation measured at stations near the place, below the model values, as it already does for Germany, Austria, Belgium, Czechia and Finland. The values are from the Danish Meteorological Institute (DMI) and the Slovenian Environment Agency (ARSO).
+  - **Denmark and Greenland: only values that the station itself measured.** DMI replaces missing and wrong values with estimates and does not mark them. So the server also reads the station's hourly measurements and shows a daily value only when they are complete and give the same number. Other days read `no value`. Values go back to about 2011 in Denmark; in Greenland few stations go back to 2006.
+  - **Slovenia: back to 1961 in the larger towns, and to 1955 in Ljubljana.** The high and low of the last two days are usually still missing.
+  - The Faroe Islands have no such section, because the hours of DMI's daily values there do not fit its own description.
+
 ## [1.143.5] - 2026-12-29
 
 ### Fixed
