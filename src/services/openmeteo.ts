@@ -67,6 +67,7 @@ import { isInCamsEuropeBox } from '../utils/airQuality.js';
 import {
   classifyNowcastResponse,
   msUntilNextQuarter,
+  NOWCAST_REQUEST_QUARTERS,
   selectNowcastModel,
   type NowcastModel
 } from '../utils/nowcast.js';
@@ -1676,7 +1677,8 @@ export class OpenMeteoService {
     }
 
     const coverageKey = Cache.generateKey('openmeteo-nowcast-coverage', latitude, longitude, model);
-    const dataKey = Cache.generateKey('openmeteo-nowcast', latitude, longitude, model);
+    // The name changes with the number of quarters, so a body with another number is not served.
+    const dataKey = Cache.generateKey('openmeteo-nowcast-quarters', latitude, longitude, model);
 
     if (CacheConfig.enabled) {
       // `!== undefined`, never truthy: the not-covered sentinel is a stored null.
@@ -1694,7 +1696,7 @@ export class OpenMeteoService {
       latitude,
       longitude,
       minutely_15: 'precipitation,precipitation_probability',
-      forecast_minutely_15: 8,
+      forecast_minutely_15: NOWCAST_REQUEST_QUARTERS,
       models: model,
       timezone: 'auto'
     };

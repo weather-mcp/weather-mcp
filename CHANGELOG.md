@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Hourly answers from Open-Meteo now say which hour the rain belongs to.** Open-Meteo gives rain, its chance, snowfall and gusts for the hour that ends at the time shown, so `2:00 PM` means 1 to 2 PM. The hourly forecast and hourly past weather did not say so, and it read as rain from 2 PM on. A line above the rows now says it. No number has changed. In hourly past weather, the strongest gust reads `in the hour to Jul 1, 2025, 6:00 PM`.
+- **The 15-minute rain forecast (`granularity: "minutely"`) no longer shows rain up to 15 minutes late.** Open-Meteo gives the amount of the 15 minutes that end at a time, and the server showed it as the 15 minutes that start there. So a shower from 8:45 to 9:00 PM stood at `9:00 PM`, and the first row was already over. Each row is now named by its start, the first row is the quarter of an hour that is running, and the two hours are complete. The hourly chance names its hour: `7:00 PM–8:00 PM: 59%`. MET Norway's radar forecast in the Nordic countries was right and has not changed.
 
 ## [1.144.0] - 2026-12-29
 

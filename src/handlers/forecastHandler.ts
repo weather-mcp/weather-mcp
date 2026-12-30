@@ -146,6 +146,7 @@ import {
   hourlyProbabilities,
   liveQuarterIndices,
   quarterEpochMs,
+  QUARTER_MS,
 } from '../utils/nowcast.js';
 import {
   RADAR_FAILED_ERROR,
@@ -1357,33 +1358,35 @@ async function formatMinutelyNowcast(
   const shortName = label.split(' ')[0];
   const zoneName = DateTime.fromMillis(nowMs, { zone: presentZone(timezone, nowMs, process.versions.tz) }).offsetNameShort ?? timezone;
   // Quarters stand in the full offset of the answer, so each is an instant, printed on the clock of that instant.
-  const instantOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
-  const zoneAt = zoneOfAnswer(offset, timezone, instantOf(live[0]), instantOf(live[live.length - 1]), process.versions.tz);
-  const timeLabel = (index: number): string => formatLuxonTime(
+  // The stamp is the end of the quarter; a row is named by its start.
+  const endOf = (index: number): number => quarterEpochMs(times[index], offset ?? 0);
+  const startOf = (index: number): number => endOf(index) - QUARTER_MS;
+  const zoneAt = zoneOfAnswer(offset, timezone, startOf(live[0]), startOf(live[live.length - 1]), process.versions.tz);
+  const timeLabel = (ms: number): string => formatLuxonTime(
+    // Without a zone, the digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
     zoneAt
-      ? DateTime.fromMillis(instantOf(index), { zone: zoneAt(instantOf(index)) })
-      // The digits of the source: read in the zone, an hour that this Node thinks is skipped would move.
-      : DateTime.fromISO(times[index], { zone: 'Etc/UTC' }),
+      ? DateTime.fromMillis(ms, { zone: zoneAt(ms) })
+      : DateTime.fromMillis(ms + (offset ?? 0) * 1000, { zone: 'Etc/UTC' }),
     prefs
   );
-  const lastMs = instantOf(live[live.length - 1]);
+  const lastMs = startOf(live[live.length - 1]);
   const lastName = zoneAt ? DateTime.fromMillis(lastMs, { zone: zoneAt(lastMs) }).offsetNameShort ?? zoneName : zoneName;
   const zoneNames = lastName === zoneName ? zoneName : `${zoneName}, then ${lastName}`;
 
   let output = '# 15-Minute Precipitation Nowcast\n\n';
   output += `**Model:** ${label} via Open-Meteo — ${cadence}\n`;
-  output += `*Next 2 hours in 15-minute steps, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
+  output += `*Next 2 hours in 15-minute steps, each named by its start, local time (${zoneNames}). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n\n`;
   output += '| Time | Precipitation |\n';
   output += '|------|---------------|\n';
   live.forEach((index, row) => {
-    output += `| ${timeLabel(index)} | ${bands[row] ?? 'no data'} |\n`;
+    output += `| ${timeLabel(startOf(index))} | ${bands[row] ?? 'no data'} |\n`;
   });
   output += '\n';
 
   if (include_precipitation_probability) {
     const hourly = hourlyProbabilities(times, probability, live);
     if (hourly.length > 0) {
-      const parts = hourly.map(({ index, percent }) => `${timeLabel(index)}: ${percent}%`);
+      const parts = hourly.map(({ index, percent }) => `${timeLabel(endOf(index) - 4 * QUARTER_MS)}–${timeLabel(endOf(index))}: ${percent}%`);
       output += `**Chance of precipitation (hourly figure, not per quarter):** ${parts.join(' · ')}\n\n`;
     }
   }

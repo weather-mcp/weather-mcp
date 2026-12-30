@@ -40,10 +40,13 @@ const TOKYO = { latitude: 35.6762, longitude: 139.6503 };
 /** 2026-10-01T23:35:00Z = 19:35 EDT, inside the 19:30 local quarter. */
 const NOW = Date.UTC(2026, 9, 1, 23, 35);
 
+/** The starts of the eight quarters shown. */
 const DETROIT_TIMES = [
   '2026-10-01T19:30', '2026-10-01T19:45', '2026-10-01T20:00', '2026-10-01T20:15',
   '2026-10-01T20:30', '2026-10-01T20:45', '2026-10-01T21:00', '2026-10-01T21:15',
 ];
+/** As Open-Meteo sends them: the stamp is the end of the quarter. */
+const DETROIT_STAMPS = [...DETROIT_TIMES.slice(1), '2026-10-01T21:30'];
 
 const NOT_COVERED_BLOCK =
   '# 15-Minute Precipitation Nowcast\n\n' +
@@ -78,7 +81,7 @@ function hrrrResponse(
   precipitation: (number | null)[] | undefined,
   precipitation_probability: (number | null)[] | undefined
 ): OpenMeteoNowcastResponse {
-  const minutely: NonNullable<OpenMeteoNowcastResponse['minutely_15']> = { time: DETROIT_TIMES };
+  const minutely: NonNullable<OpenMeteoNowcastResponse['minutely_15']> = { time: DETROIT_STAMPS };
   if (precipitation !== undefined) minutely.precipitation = precipitation;
   if (precipitation_probability !== undefined) minutely.precipitation_probability = precipitation_probability;
   return {
@@ -192,7 +195,7 @@ describe('get_forecast granularity "minutely"', () => {
       expect(text).toContain('# 15-Minute Precipitation Nowcast\n');
       expect(text).toContain('**Model:** HRRR (NOAA) via Open-Meteo — updates hourly\n');
       expect(text).toContain(
-        '*Next 2 hours in 15-minute steps, local time (EDT). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n'
+        '*Next 2 hours in 15-minute steps, each named by its start, local time (EDT). Amounts are shown as bands, not figures: consecutive model runs can disagree about individual showers, so read a single quarter as indicative.*\n'
       );
       expect(text).toContain(
         '*Bands are this server\'s heuristic for the 15-minute amount: none · trace · light · moderate · heavy (thresholds in docs/TOOLS.md).*\n'
@@ -229,10 +232,21 @@ describe('get_forecast granularity "minutely"', () => {
       const text = textOf(await run({ ...US_POINT, granularity: 'minutely' }, fakes()));
       const lines = text.split('\n').filter(l => l.includes('Chance of precipitation'));
       expect(lines).toEqual([
-        `**Chance of precipitation (hourly figure, not per quarter):** ${label(DETROIT_TIMES[2])}: 59% · ${label(DETROIT_TIMES[6])}: 46%`,
+        `**Chance of precipitation (hourly figure, not per quarter):** ${label('2026-10-01T19:00')}–${label('2026-10-01T20:00')}: 60% · ${label('2026-10-01T20:00')}–${label('2026-10-01T21:00')}: 48%`,
       ]);
-      // Interpolated quarters (60, 56, 52, 48) never appear.
-      expect(text).not.toMatch(/\b(56|52|48)%/);
+      // Interpolated quarters never appear.
+      expect(text).not.toMatch(/\b(59|56|52|46)%/);
+    });
+
+    // Asked for at 19:35: nine stamps from 19:30, and the first one is of 19:15 to 19:30.
+    it('leaves out the quarter that is over and shows a shower at its start, with two whole hours', async () => {
+      const response = hrrrResponse([2.5, 0, 0, 0, 0, 0, 2.5, 0, 0], [90, 90, 30, 40, 50, 60, 80, 70, 60]);
+      if (response.minutely_15) response.minutely_15.time = [DETROIT_TIMES[0], ...DETROIT_STAMPS];
+      const text = textOf(await run({ ...US_POINT, granularity: 'minutely' }, fakes({
+        openMeteo: buildOpenMeteoFake(vi.fn().mockResolvedValue(covered(response)))
+      })));
+      expect(tableRows(text)).toEqual(DETROIT_TIMES.map(t => [label(t), t.endsWith('20:45') ? 'heavy' : 'none']));
+      expect(text).toContain(`${label('2026-10-01T20:00')}–${label('2026-10-01T21:00')}: 80%\n`);
     });
 
     it('drops quarters that have already ended', async () => {
@@ -339,7 +353,7 @@ describe('get_forecast granularity "minutely"', () => {
     });
 
     it('throws DataNotFoundError when no quarter is still live', async () => {
-      vi.setSystemTime(Date.UTC(2026, 9, 2, 2, 0)); // 22:00 EDT, after the 21:15 quarter ends
+      vi.setSystemTime(Date.UTC(2026, 9, 2, 2, 0)); // 22:00 EDT, after the last quarter ends
       await expect(run({ ...US_POINT, granularity: 'minutely' }, fakes())).rejects.toBeInstanceOf(DataNotFoundError);
     });
   });

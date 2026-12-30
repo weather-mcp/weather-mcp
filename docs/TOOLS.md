@@ -163,7 +163,9 @@ clock on the server's computer, all of them are shown.
 
 **15-minute nowcast (`granularity: "minutely"`).**
 Answers "will it rain in the next half hour?" — the question an hourly bucket
-cannot. It shows the next two hours in eight 15-minute steps, in local time.
+cannot. It shows the next two hours in eight 15-minute steps, in local time. Each
+row is named by the start of its 15 minutes, and the first row is the quarter of an hour that is running:
+`8:45 PM` is 8:45 to 9:00 PM.
 When the clocks change inside the two hours, the header names both zones, such
 as `local time (MST, then MDT)`.
 
@@ -198,7 +200,9 @@ as `local time (MST, then MDT)`.
 
 - **Chance of precipitation is hourly.** Open-Meteo's 15-minute probability
   series is the hourly figure interpolated between hours, so the nowcast shows
-  it once per hour, labelled as an hourly figure (`include_precipitation_probability`
+  it once per hour, labelled as an hourly figure with its hour, such as
+  `7:00 PM–8:00 PM: 59%`. It names the hours that end inside the two hours
+  shown (`include_precipitation_probability`
   turns it off).
 - **Contract.** A failed fetch is an error. Unlike the hourly and daily
   forecasts, the nowcast has **no fallback to MET Norway's hourly forecast**,

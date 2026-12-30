@@ -222,23 +222,29 @@ describe('quarterEpochMs', () => {
 describe('liveQuarterIndices', () => {
   const times = ['2026-10-01T15:00', '2026-10-01T15:15', '2026-10-01T15:30'];
   const offset = -14400;
-  const start0 = Date.UTC(2026, 9, 1, 19, 0);
+  const end0 = Date.UTC(2026, 9, 1, 19, 0);
   const min = 60 * 1000;
 
   it('keeps the first quarter while now is inside it', () => {
-    expect(liveQuarterIndices(times, offset, start0 + 5 * min)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(times, offset, end0 - 5 * min)).toEqual([0, 1, 2]);
   });
 
   it('keeps a quarter one ms before its end', () => {
-    expect(liveQuarterIndices(times, offset, start0 + 15 * min - 1)).toEqual([0, 1, 2]);
+    expect(liveQuarterIndices(times, offset, end0 - 1)).toEqual([0, 1, 2]);
   });
 
   it('drops a quarter at its exact end', () => {
-    expect(liveQuarterIndices(times, offset, start0 + 15 * min)).toEqual([1, 2]);
+    expect(liveQuarterIndices(times, offset, end0)).toEqual([1, 2]);
   });
 
   it('returns nothing when every quarter has ended', () => {
-    expect(liveQuarterIndices(times, offset, start0 + 45 * min)).toEqual([]);
+    expect(liveQuarterIndices(times, offset, end0 + 30 * min)).toEqual([]);
+  });
+
+  it('keeps two hours: eight of the nine that are asked for', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => new Date(Date.UTC(2026, 9, 1, 15, i * 15)).toISOString().slice(0, 16));
+    expect(liveQuarterIndices(nine, offset, end0 + 5 * min)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(liveQuarterIndices(nine, offset, end0 - 5 * min)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 });
 

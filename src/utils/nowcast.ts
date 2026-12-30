@@ -117,10 +117,19 @@ export function bandForQuarter(mm: number | null | undefined): NowcastBand | nul
   return 'heavy';
 }
 
-const QUARTER_MS = 15 * 60 * 1000;
+export const QUARTER_MS = 15 * 60 * 1000;
+
+/** Rows of the answer: two hours. */
+export const NOWCAST_QUARTERS = 8;
 
 /**
- * Epoch ms of a quarter start. `localIso` is Open-Meteo `timezone=auto` local time
+ * Quarters asked for. The answer starts at the stamp of the last full quarter of an hour, and an amount belongs to
+ * the 15 minutes that **end** at its stamp (Open-Meteo's documentation, read 2026-12-30), so the first one is over.
+ */
+export const NOWCAST_REQUEST_QUARTERS = NOWCAST_QUARTERS + 1;
+
+/**
+ * Epoch ms of a quarter's stamp, which is its end. `localIso` is Open-Meteo `timezone=auto` local time
  * with no offset ("2026-10-01T15:00"); `utcOffsetSeconds` is the response's
  * `utc_offset_seconds`. Returns NaN for a string of another form and for a time that does not exist (30 February).
  */
@@ -128,7 +137,7 @@ export function quarterEpochMs(localIso: string, utcOffsetSeconds: number): numb
   return isReadable(localIso, 'YYYY-MM-DDTHH:MM') ? Date.parse(`${localIso}Z`) - utcOffsetSeconds * 1000 : NaN;
 }
 
-/** Indices of quarters whose end (start + 15 min) is after `nowMs`. */
+/** Indices of the quarters that are not over at `nowMs`, at most `NOWCAST_QUARTERS`. The stamp is the end. */
 export function liveQuarterIndices(
   times: readonly string[],
   utcOffsetSeconds: number,
@@ -136,8 +145,8 @@ export function liveQuarterIndices(
 ): number[] {
   const out: number[] = [];
   times.forEach((t, i) => {
-    const start = quarterEpochMs(t, utcOffsetSeconds);
-    if (Number.isFinite(start) && start + QUARTER_MS > nowMs) {
+    const end = quarterEpochMs(t, utcOffsetSeconds);
+    if (out.length < NOWCAST_QUARTERS && Number.isFinite(end) && end > nowMs) {
       out.push(i);
     }
   });
@@ -147,7 +156,7 @@ export function liveQuarterIndices(
 /**
  * One entry per on-the-hour (`:00`) quarter among `indices` with a finite probability.
  * Open-Meteo interpolates probability between hours, so only the on-the-hour value
- * is a model figure; interpolated quarters are never read.
+ * is a model figure; interpolated quarters are never read. It is for the hour that ends at its stamp.
  */
 export function hourlyProbabilities(
   times: readonly string[],

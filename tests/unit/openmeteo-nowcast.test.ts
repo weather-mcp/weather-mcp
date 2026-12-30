@@ -147,7 +147,7 @@ describe('OpenMeteoService.getNowcast', () => {
         latitude: MICHIGAN.lat,
         longitude: MICHIGAN.lon,
         minutely_15: 'precipitation,precipitation_probability',
-        forecast_minutely_15: 8,
+        forecast_minutely_15: 9,
         models: 'gfs_hrrr',
         timezone: 'auto'
       });

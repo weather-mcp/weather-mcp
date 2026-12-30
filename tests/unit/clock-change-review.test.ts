@@ -120,8 +120,8 @@ describe('a time that does not exist', () => {
     const ask = async (time: string[]): Promise<string> =>
       plain(textOf(await handleGetForecast({ ...POINT, granularity: 'minutely' }, NONE, nowcast(time) as never, NONE, NONE)));
     const text = await ask(['2027-02-30T01:00', '2027-03-02T01:00']);
-    expect(text.match(/^\| \d.*$/gm)).toEqual(['| 1:00 AM | none |']);
-    expect(text).toContain(':** 1:00 AM: 20%\n');
+    expect(text.match(/^\| \d.*$/gm)).toEqual(['| 12:45 AM | none |']);
+    expect(text).toContain(':** 12:00 AM–1:00 AM: 20%\n');
     await expect(ask(['2027-02-30T01:00', '2027-02-30T01:15'])).rejects.toThrow('No 15-minute forecast data');
   });
 
