@@ -616,18 +616,14 @@ describe('the small form of a large drawing', () => {
   });
 
   it('keeps exactly 750,000 points and 256 rings, and says when it cut', () => {
-    const big = circle(100_000);
-    const variant = (index: number, points = big): string => {
-      const [, ...rest] = points.split(' ').slice(0, -1);
-      const first = `${index},70`;
-      return [first, ...rest, first].join(' ');
-    };
-    const full = [...Array.from({ length: 7 }, (_, index) => variant(index)), circle(50_000)];
+    // Short points, so that the text of 750,000 of them is quick to read. The first one makes each ring another text.
+    const ringOf = (index: number, count: number): string => `${index},70 ${'1,71 '.repeat(count - 2)}${index},70`;
+    const full = [...Array.from({ length: 7 }, (_, index) => ringOf(index, 100_000)), ringOf(8, 50_000)];
     const points = (outline?: LargeOutline): number => outline?.rings.reduce((sum, ring) => sum + ring.points.length / 2, 0) ?? 0;
     const exact = readLargeOutline(polygonFile(full), 100_000_000);
     expect([points(exact.outline), exact.outline?.isComplete, exact.isTrimmed]).toEqual([750_000, true, false]);
     // One point more than there is room for.
-    const oneOver = readLargeOutline(polygonFile([...full.slice(0, 7), circle(50_001)]), 100_000_000);
+    const oneOver = readLargeOutline(polygonFile([...full.slice(0, 7), ringOf(8, 50_001)]), 100_000_000);
     expect([points(oneOver.outline), oneOver.isTrimmed]).toEqual([700_000, true]);
     const over = readLargeOutline(polygonFile([...full, AROUND_LUCKNOW]), 100_000_000);
     expect([points(over.outline), over.outline?.isComplete, over.isTrimmed]).toEqual([750_000, false, true]);
