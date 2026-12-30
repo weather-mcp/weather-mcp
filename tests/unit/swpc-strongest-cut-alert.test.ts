@@ -1,0 +1,105 @@
+/**
+ * The list of the last 24 hours shows the ten newest messages. A stronger alert behind them is named
+ * in the line that counts the rest: a Kp 8 alert was cut, and the highest level to read was Kp 5.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { formatWatchesSection, parseSwpcAlerts, swpcInEffect } from '../../src/utils/swpcAlerts.js';
+
+const NOW = Date.UTC(2026, 10, 30, 23, 0);
+
+/** One message of 30 November; `hhmm` is the issue time. `lines` follow the headline. */
+function message(code: string, serial: number, hhmm: string, headline: string, ...lines: string[]) {
+  return {
+    product_id: 'TEST',
+    issue_datetime: '2026-11-30 00:00:00.000',
+    message:
+      `Space Weather Message Code: ${code}\r\nSerial Number: ${serial}\r\nIssue Time: 2026 Nov 30 ${hhmm} UTC\r\n\r\n` +
+      [headline, ...lines].join('\n')
+  };
+}
+
+const k = (level: string, serial: number, hhmm: string, ...lines: string[]) =>
+  message(`ALTK0${level[0]}`, serial, hhmm, `ALERT: Geomagnetic K-index of ${level}`, ...lines);
+const proton = (energy: string, pfu: string, serial: number, hhmm: string) =>
+  message('ALTPX1', serial, hhmm, `ALERT: Proton Event ${energy} Integral Flux exceeded ${pfu}pfu`);
+const flare = (size: string, serial: number, hhmm: string) =>
+  message('SUMX01', serial, hhmm, `SUMMARY: X-ray Event exceeded ${size}`);
+
+/** Ten newer messages, from 10:00Z on. */
+const ten = (make: (serial: number, hhmm: string) => unknown = (s, t) => k('5', s, t)): unknown[] =>
+  Array.from({ length: 10 }, (_, i) => make(100 + i, `${10 + i}00`));
+
+function rows(...entries: unknown[]): string[] {
+  const text = formatWatchesSection({ ok: true, value: swpcInEffect(parseSwpcAlerts(entries), NOW) });
+  return text.split('last 24 hours\n\n')[1].split('\n');
+}
+
+const last = (...entries: unknown[]): string | undefined => {
+  const list = rows(...entries);
+  expect(list).toHaveLength(11);
+  return list[10];
+};
+
+describe('the strongest alert behind the ten newest', () => {
+  it('is named with its time', () => {
+    const list = [
+      ...ten(),
+      k('5', 3, '0540'),
+      proton('10MeV', '1000', 2, '0430'),
+      k('8, 9-', 1, '0410', 'Threshold Reached: 2026 Nov 30 0410 UTC')
+    ];
+    expect(last(...list)).toBe(
+      '- and 3 more, among them: ALERT: Geomagnetic K-index of 8, 9- (threshold reached 2026-11-30 04:10Z); ' +
+        'ALERT: Proton Event 10MeV Integral Flux exceeded 1000pfu (issued 2026-11-30 04:30Z)'
+    );
+  });
+
+  it('names the highest of several, and the newest of equals', () => {
+    expect(last(...ten(), k('6', 3, '0600'), k('7', 2, '0500'), k('7', 1, '0400'))).toBe(
+      '- and 3 more, among them: ALERT: Geomagnetic K-index of 7 (issued 2026-11-30 05:00Z)'
+    );
+  });
+
+  it.each([
+    ['equal', '5'],
+    ['weaker', '4']
+  ])('is not named when it is %s to a listed one', (_name, level) => {
+    expect(last(...ten(), k(level, 1, '0400'))).toBe('- and 1 more');
+  });
+
+  it('compares proton events of one energy, with a comma in the number', () => {
+    const newer = ten((s, t) => proton('10MeV', '100', s, t));
+    expect(last(...newer, proton('10MeV', '10,000', 1, '0400'))).toBe(
+      '- and 1 more: ALERT: Proton Event 10MeV Integral Flux exceeded 10,000pfu (issued 2026-11-30 04:00Z)'
+    );
+    expect(last(...newer, proton('10MeV', '10', 1, '0400'))).toBe('- and 1 more');
+    expect(last(...ten((s, t) => proton('10MeV', '1,000', s, t)), proton('10MeV', '100', 1, '0400'))).toBe('- and 1 more');
+    expect(last(...newer, proton('100MeV', '1', 1, '0400'))).toContain('100MeV Integral Flux exceeded 1pfu');
+  });
+
+  it('compares flares by class and size', () => {
+    const newer = ten((s, t) => flare('M5', s, t));
+    expect(last(...newer, flare('X1', 1, '0400'))).toBe(
+      '- and 1 more: SUMMARY: X-ray Event exceeded X1 (issued 2026-11-30 04:00Z)'
+    );
+    expect(last(...ten((s, t) => flare('X1', s, t)), flare('M5', 1, '0400'))).toBe('- and 1 more');
+    expect(last(...ten(), message('ALTXMF', 1, '0400', 'ALERT: X-Ray Flux exceeded M5'))).toContain('more: ALERT: X-Ray Flux');
+  });
+
+  it('does not name a cancelled alert, nor its cancellation', () => {
+    const cancel = message('ALTK08', 2, '0500', 'CANCEL ALERT: Geomagnetic K-index of 8', 'Cancel Serial Number: 1');
+    expect(last(...ten(), cancel, k('8', 1, '0400'))).toBe('- and 1 more');
+  });
+
+  it('a listed cancellation of a stronger alert does not hide the one that stands', () => {
+    const cancel = message('ALTK08', 200, '2200', 'CANCEL ALERT: Geomagnetic K-index of 8', 'Cancel Serial Number: 1');
+    expect(last(cancel, ...ten().slice(1), k('7', 2, '0500'), k('8', 1, '0400'))).toBe(
+      '- and 1 more: ALERT: Geomagnetic K-index of 7 (issued 2026-11-30 05:00Z)'
+    );
+  });
+
+  it('does not name other messages', () => {
+    expect(last(...ten(), message('ALTTP2', 1, '0400', 'ALERT: Type II Radio Emission'))).toBe('- and 1 more');
+  });
+});

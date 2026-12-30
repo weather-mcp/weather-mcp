@@ -606,6 +606,36 @@ function capped(items: string[], extraRows = 0): string[] {
   return [...items.slice(0, rows), `- and ${items.length - rows} more`];
 }
 
+/**
+ * The scale and the strength of an alert or summary, by its headline: K-index, proton flux at one
+ * energy, or X-ray flare (M5 is 5, X1 is 10). Undefined for every other message.
+ */
+function eventStrength(e: SwpcEvent): { scale: string; strength: number } | undefined {
+  const kp = /K-index of (\d)/.exec(e.headline);
+  if (kp) return { scale: 'K', strength: Number(kp[1]) };
+  const proton = /Proton Event (\d+) ?MeV .*exceeded ([\d,]+) ?pfu/.exec(e.headline);
+  if (proton) return { scale: `proton ${proton[1]}`, strength: Number(proton[2].replaceAll(',', '')) };
+  const flare = /X-[Rr]ay .*exceeded ([MX])(\d+)/.exec(e.headline);
+  return flare ? { scale: 'X-ray', strength: Number(flare[2]) * (flare[1] === 'X' ? 10 : 1) } : undefined;
+}
+
+/** Of the messages the list leaves out, the strongest of each scale when no listed one is as strong. */
+function strongestCut(recent: Array<SwpcEvent | SwpcCancel>): SwpcEvent[] {
+  const best = new Map<string, { strength: number; cut?: SwpcEvent }>();
+  recent.forEach((e, i) => {
+    if (e.kind === 'cancel') return;
+    const s = eventStrength(e);
+    if (s === undefined || s.strength <= (best.get(s.scale)?.strength ?? -1)) return;
+    best.set(s.scale, { strength: s.strength, ...(i < SWPC_ALERTS_MAX_LIST_ROWS ? {} : { cut: e }) });
+  });
+  return [...best.values()].flatMap(({ cut }) => cut ?? []);
+}
+
+function eventText(e: SwpcEvent, withIssueTime = false): string {
+  if (e.detail !== undefined) return `${e.headline} (${e.detail.label} ${zulu(e.detail.ms)})`;
+  return withIssueTime ? `${e.headline} (issued ${zulu(e.issueMs)})` : e.headline;
+}
+
 function watchDayText(day: SwpcWatchDay): string {
   const words = day.level === 0 ? 'below G1 (none)' : (G_WORDS[String(day.level)] ?? `G${day.level}`);
   return `${formatDayLabel(day.date)}: ${words}`;
@@ -689,10 +719,14 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
         // Parse always sets `text` on an alert/summary cancel; the fallback is server-owned text only.
         return `- ${zulu(e.issueMs)}: Cancelled: ${e.text ?? `SWPC message ${e.code} serial ${e.cancelSerial}`}`;
       }
-      const detail = e.detail === undefined ? '' : ` (${e.detail.label} ${zulu(e.detail.ms)})`;
-      return `- ${zulu(e.issueMs)}: ${e.headline}${detail}`;
+      return `- ${zulu(e.issueMs)}: ${eventText(e)}`;
     });
     text += `\n\n### ${RECENT_HEADING}\n\n${capped(items).join('\n')}`;
+    const strongest = strongestCut(v.recent);
+    if (strongest.length > 0) {
+      const all = strongest.length === items.length - SWPC_ALERTS_MAX_LIST_ROWS;
+      text += `${all ? '' : ', among them'}: ${strongest.map((e) => eventText(e, true)).join('; ')}`;
+    }
   }
   return text;
 }
