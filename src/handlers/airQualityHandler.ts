@@ -158,7 +158,8 @@ function uvStrongHoursLine(
   entries: number[],
   uvOf: (i: number) => number | undefined,
   { count: n, known }: UvDaylight,
-  dayPeakShown: number | undefined
+  dayPeakShown: number | undefined,
+  timeFormat: '12h' | '24h'
 ): string {
   if (!known) {
     return dayPeakShown !== undefined && dayPeakShown >= STRONG_UV_SHOWN
@@ -177,8 +178,8 @@ function uvStrongHoursLine(
     while (end + 1 < n && bandUv(uvOf(entries[end + 1])!, 0).shown >= STRONG_UV_SHOWN) {
       end++;
     }
-    const first = formatHour(parseInt(times[entries[k]].slice(11, 13), 10));
-    const last = formatHour(parseInt(times[entries[end]].slice(11, 13), 10));
+    const first = formatHour(parseInt(times[entries[k]].slice(11, 13), 10), timeFormat);
+    const last = formatHour(parseInt(times[entries[end]].slice(11, 13), 10), timeFormat);
     runs.push(end === k ? first : `${first} through ${last}`);
     k = end + 1;
   }
@@ -649,6 +650,7 @@ function formatAirQuality(
       data.timezone,
       primaryIsUs,
       isWhole,
+      timeFormat,
       data.pastDaysDropped
     );
   }
@@ -785,6 +787,7 @@ function formatHourlyForecast(
   timezone: unknown,
   primaryIsUs: boolean,
   isWhole: boolean,
+  timeFormat: '12h' | '24h',
   pastDaysDropped?: number
 ): string {
   const hourly = placeHours.block;
@@ -916,13 +919,13 @@ function formatHourlyForecast(
     const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
     output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${isWhole ? '' : ' or higher (data incomplete)'}${uvClause}\n\n`;
 
-    const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown);
+    const uvLine = uvStrongHoursLine(times, dayEntries, uvAt, daylight, dayPeakUvShown, timeFormat);
     if (uvLine) {
       output += uvLine;
       uvLinePrinted = true;
     }
 
-    // 6-hour periods aligned to the local clock (12 AM / 6 AM / 12 PM / 6 PM)
+    // 6-hour periods aligned to the local clock (from 00:00, 06:00, 12:00 and 18:00)
     const periods = new Map<number, number[]>();
     for (const i of indices) {
       const hour = parseInt(times[i].slice(11, 13), 10);
@@ -952,7 +955,7 @@ function formatHourlyForecast(
 
       const startHour = parseInt(times[periodIndices[0]].slice(11, 13), 10);
       const endHour = parseInt(times[periodIndices[periodIndices.length - 1]].slice(11, 13), 10);
-      const label = `- **${formatHour(startHour)} – ${formatHour(endHour)}:**`;
+      const label = `- **${formatHour(startHour, timeFormat)} – ${formatHour(endHour, timeFormat)}:**`;
       if (maxAQI === -Infinity) {
         output += `${label} not known (hours missing)\n`;
         continue;
@@ -1009,9 +1012,10 @@ function resolveForecastScaleIsUs(
 }
 
 /**
- * Format a local hour (0-23) as a 12-hour clock label
+ * Format a local hour (0-23) as a label of the chosen clock: `6 PM` or `18:00`
  */
-function formatHour(hour: number): string {
+function formatHour(hour: number, timeFormat: '12h' | '24h'): string {
+  if (timeFormat === '24h') return `${String(hour).padStart(2, '0')}:00`;
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${h12} ${hour < 12 ? 'AM' : 'PM'}`;
 }

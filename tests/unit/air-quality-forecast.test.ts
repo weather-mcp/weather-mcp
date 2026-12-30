@@ -146,6 +146,17 @@ describe('get_air_quality forecast', () => {
       expect(text).toContain('**6 PM – 11 PM:**');
     });
 
+    it('names the periods by the 24-hour clock when that is set', async () => {
+      const N = undefined;
+      const text = (await handleGetAirQuality(
+        { ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService, N, N, N, N, N, '24h'
+      )).content[0].text;
+
+      expect(text).toContain('**11:00 – 11:00:**');
+      for (const label of ['00:00 – 05:00', '06:00 – 11:00', '12:00 – 17:00', '18:00 – 23:00']) expect(text).toContain(`**${label}:**`);
+      expect(text).not.toMatch(/\d [AP]M/);
+    });
+
     it('reports the total hours shown, excluding skipped past hours', async () => {
       // 5 days * 24 hours = 120, minus the 11 past hours on day one
       const result = await callHandler({ ...COORDS, forecast: true });

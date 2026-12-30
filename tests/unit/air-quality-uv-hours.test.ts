@@ -106,6 +106,15 @@ describe('get_air_quality UV hours line', () => {
     expect(lines[3]).toMatch(/^- \*\*12 AM – 5 AM:\*\*/);
   });
 
+  it('follows the 24-hour clock', async () => {
+    getAirQualityMock.mockResolvedValue(build([{ date: '2026-12-22', uv: withHours(dayUv(9, 14, 8), { 17: 4.2 }) }], '2026-12-22T00:00'));
+    const N = undefined;
+    const result = await handleGetAirQuality(
+      { ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService, N, N, N, N, N, '24h'
+    );
+    expect(dayBlock(result.content[0].text, 'Tuesday, Dec 22')).toContain('\n- **UV 3 or higher:** 09:00 through 14:00, and 17:00\n');
+  });
+
   it('prints a one-hour run as the hour alone', async () => {
     const text = await render([{ date: '2026-12-22', uv: dayUv(17, 17, 4.2) }]);
     expect(dayBlock(text, 'Tuesday, Dec 22')).toContain('\n- **UV 3 or higher:** 5 PM\n');
