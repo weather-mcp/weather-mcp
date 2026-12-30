@@ -2484,8 +2484,10 @@ function formatGaugeDetails(
 
     const forecastCategory = describeFloodCategory(forecast.floodCategory);
     forecastCategoryPublished = forecastCategory.published;
-    // A passed "no flooding" is no all-clear, so it loses its check. Every category word and every other marker stays.
-    const marker = hasPassed && forecastCategory.marker === '✅' ? '⚪' : forecastCategory.marker;
+    // A passed "no flooding" is no all-clear, and neither is one beside a flood level that cannot be placed in time, so
+    // it loses its check. Every category word and every other marker stays.
+    const losesCheck = hasPassed || hasUndatedFloodLevel(stageflow?.forecast, gauge.flood);
+    const marker = losesCheck && forecastCategory.marker === '✅' ? '⚪' : forecastCategory.marker;
     const scope = hasPassed && forecastCategory.published ? PASSED_CATEGORY_SCOPE : '';
     output += `**Forecasted Category:** ${marker} ${forecastCategory.text}${scope}\n\n`;
   } else if (hasUnreadableTime(gauge.status.forecast)) {
@@ -2621,6 +2623,14 @@ function formatNoMarksNote(first: NwpsQuantity | null, points: SeriesPoint[], fl
 const FLOOD_LEVEL_RANK: Readonly<Record<FloodLevel, number>> = { action: 1, minor: 2, moderate: 3, major: 4 };
 
 const levelRank = (point: SeriesPoint): number => (point.level === null ? 0 : FLOOD_LEVEL_RANK[point.level]);
+
+/** True when a forecast point that cannot be placed in time has a flood level: it can lie ahead. At every `detail`. */
+function hasUndatedFloodLevel(series: StageFlowSeries | undefined, flood: NWPSGauge['flood']): boolean {
+  return series !== undefined && seriesPoints(series).points.some(sent => {
+    const point = readForecastPoint(sent, series, flood);
+    return point !== undefined && point.time === null && point.level !== null;
+  });
+}
 
 /** A series point that can be placed in time. */
 type DatedPoint = SeriesPoint & { time: number };

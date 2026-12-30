@@ -31,10 +31,10 @@ const series = (first: 'ft' | 'kcfs', points: Point[]): StageFlowSeries => ({
   data: points.map(([validTime, primary, secondary]) => ({ validTime, generatedTime: NOW, primary, secondary }))
 });
 
-interface Case { forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
+interface Case { detail?: 'standard' | 'full'; forecast?: GaugeStatus; series?: StageFlowSeries; categories?: FloodCategories; onSeriesCall?: () => void }
 
 /** One `### …` section of the gauge's block, without its heading; `undefined` when there is none. */
-async function sectionOf(heading: string, { forecast, series: data, categories = LEVELS, onSeriesCall }: Case): Promise<string | undefined> {
+async function sectionOf(heading: string, { detail = 'full', forecast, series: data, categories = LEVELS, onSeriesCall }: Case): Promise<string | undefined> {
   const observed: GaugeStatus = {
     primary: 4.5, primaryUnit: 'ft', secondary: 2, secondaryUnit: 'kcfs', floodCategory: 'no_flooding', validTime: '2026-12-27T01:30:00Z'
   };
@@ -51,7 +51,7 @@ async function sectionOf(heading: string, { forecast, series: data, categories =
     }
   };
   const result = await handleGetRiverConditions(
-    { latitude: gauge.latitude, longitude: gauge.longitude, radius: 1, source: 'noaa', detail: 'full' },
+    { latitude: gauge.latitude, longitude: gauge.longitude, radius: 1, source: 'noaa', detail },
     noaa as never, {} as never, {} as never
   );
   const parts = norm(result.content[0].text).split(`### ${heading}\n`);
@@ -190,6 +190,32 @@ describe('points with a time that cannot be used', () => {
     expect(await sectionOf('Forecast Series', { series: { primaryUnits: 'ft', secondaryUnits: '', data: [{ ...at1970, primary: '26' as unknown as number }] } })).toContain(
       '*NOAA sent 1 forecast point that this server cannot read.'
     );
+  });
+});
+
+describe('the category of a forecast with a flood level that cannot be placed in time', () => {
+  const forecast = (floodCategory: string): GaugeStatus => ({
+    primary: 5, primaryUnit: 'ft', secondary: 2, secondaryUnit: 'kcfs', floodCategory, validTime: '2026-12-27T06:00:00Z'
+  });
+  const category = async (points: Point[], detail: 'standard' | 'full' = 'full', word = 'no_flooding') =>
+    (await sectionOf('Forecast', { detail, forecast: forecast(word), series: series('ft', points) }))!.split('**Forecasted Category:** ')[1];
+
+  it.each(['standard', 'full'] as const)('has no check at detail %s', async detail => {
+    // ACTION is the lowest level; 1970 and a time that names no moment are treated alike.
+    for (const time of ['1970-01-01T00:00:00Z', 'soon', '2026-02-30T00:00:00Z']) {
+      expect(await category([['2026-12-27T06:00:00Z', 5, 2], [time, 9, 2]], detail)).toBe('⚪ NO FLOODING');
+    }
+  });
+
+  it('keeps the mark of a flood word', async () => {
+    expect(await category([['soon', 26, 2]], 'full', 'minor')).toBe('🟠 MINOR');
+  });
+
+  it.each<[string, Point]>([
+    ['below ACTION', ['soon', 8.9, 2]], ['a placeholder', ['0001-01-01T00:00:00Z', 26, 2]],
+    ['a flood level with a time ahead', ['2026-12-28T00:00:00Z', 26, 2]], ['a flood level that has passed', ['2026-12-26T18:00:00Z', 26, 2]]
+  ])('keeps its check beside a point that is %s', async (_label, point) => {
+    expect(await category([point])).toBe('✅ NO FLOODING');
   });
 });
 
