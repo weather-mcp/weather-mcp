@@ -92,6 +92,10 @@ export interface MeteoAlarmRead {
   warnings: readonly MeteoAlarmWarning[];
   /** The messages that the list says are over: cancelled, green or a test. */
   ends: readonly CapReference[];
+  /** Every message that the list has or says is over, those that are not shown too. */
+  messages: readonly CapReference[];
+  /** Whether an entry could not be read. */
+  hasUnread: boolean;
   /** Where the ✅ of the answer starts in its text; absent when it has none. */
   allClearAt?: number;
 }

@@ -2175,15 +2175,17 @@ async function handleMeteoAlarmAlerts(
 
   const answer = prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   const above = answer.content[0].text.length - output.length;
-  // Only an end that states the whole message: an identifier alone can be that of another sender (G239)
   const ends = [
-    ...(warnings.endedMessages ?? []),
+    ...(warnings.messages?.ended ?? []),
     ...warnings.filter(isMeteoAlarmNonWarning).flatMap(warning => [warning, ...(warning.referenceIdentities ?? [])])
-  ].filter(({ sender, sent }) => sender !== undefined && sent !== undefined);
+  ];
   return noteParts(
     withAlertNote(answer, {
       parts: [],
-      meteoAlarm: { warnings: listed, ends, ...(allClearAt !== undefined && { allClearAt: above + allClearAt }) },
+      meteoAlarm: {
+        warnings: listed, ends, messages: [...(warnings.messages?.all ?? warnings), ...ends], hasUnread: unreadableCount > 0,
+        ...(allClearAt !== undefined && { allClearAt: above + allClearAt })
+      },
       named: [...(met?.named ?? []), ...nveNamed]
     }),
     [

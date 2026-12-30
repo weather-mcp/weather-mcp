@@ -78,7 +78,7 @@ export interface LandslideView {
   alsoListed: ReadonlySet<string>;
   /** Read after the caller's last wait. */
   nowMs: number;
-  /** Gets the numbers of the warnings that the section prints by name, not of those that it only counts. */
+  /** Gets the numbers of the warnings that the section prints by name, not of those that it only counts or gives a number. */
   named?: string[];
 }
 
@@ -261,7 +261,12 @@ export function landslideParts(
     const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
     // Each kind has the whole display limit for itself, so none takes the place of a warning drawn over the point.
     const shown = new Set([over, uncertain, near].flatMap(group => group.slice(0, cap)));
-    named?.push(...[...shown, ...elsewhere.slice(0, LINE_CAP)].map(({ identifier }) => identifier));
+    const hasName = (...texts: Array<string | undefined>): boolean => texts.some(text => singleLineText(text) !== undefined);
+    named?.push(...[
+      ...[...shown].filter(({ event, headline, title }) => hasName(event, headline, title)),
+      ...elsewhere.slice(0, LINE_CAP).filter(({ headline, title }) => hasName(headline, title)),
+      ...unread.slice(0, LANDSLIDE_MAX_ITEMS).filter(({ title }) => hasName(title))
+    ].flatMap(({ identifier }) => identifier ?? []));
     const areaNote = (warning: LandslideWarning): string | undefined =>
       uncertain.includes(warning) ? UNCERTAIN_AREA_NOTE : near.includes(warning) ? nearAreaNote(NEAR_OUTLINE_KM) : undefined;
     section += forPoint

@@ -4,8 +4,8 @@
  * lost with no word: its document can fail at the later try, or a short list stands in for the full feed.
  *
  * It says nothing on whether a warning is in force, only that another read listed it, so it needs no proof that one is.
- * **In any doubt the warning is named.** It is left out only when its own end has passed, when a try says that this very
- * message is over (`isEnded`), or when the chosen answer prints it by name from MET Norway or NVE. So a removed or replaced
+ * **In any doubt the warning is named.** It is left out only when its own end has passed, when a try proves that this very
+ * message is over (`provenEnds`), or when the chosen answer prints it by name from MET Norway or NVE. So a removed or replaced
  * warning is named, and so is one that a short list cancels, because no try notes a `Cancel` of a short list.
  *
  * Pure and I/O-free.
@@ -29,48 +29,61 @@ type Notes = ReadonlyArray<AlertNote | undefined>;
 
 const warningsOf = (note?: AlertNote): readonly MeteoAlarmWarning[] => note?.meteoAlarm?.warnings ?? [];
 
-/** The same warning in two reads: all but its words and its areas. A revised headline is no other warning. */
-const keyOf = (warning: MeteoAlarmWarning): string =>
-  JSON.stringify([warning.identifier, warning.sender, warning.sent, meteoAlarmCopySignature(warning)]);
+/**
+ * A time in one notation, when it names one certain moment. One with parts below a millisecond stays as it is, because the
+ * clock here would cut them off.
+ */
+function momentOf(time: string | undefined): string | undefined {
+  const ms = capInstantMs(time);
+  if (time === undefined || ms === undefined) {
+    return undefined;
+  }
+  return /\.\d{4}/.test(time) ? time : new Date(ms).toISOString();
+}
 
-/** The message itself: identifier, sender and moment of issue. */
-const messageOf = ({ identifier, sender, sent }: CapReference): string => JSON.stringify([identifier, sender, capInstantMs(sent) ?? sent]);
+/** Every full time in `text` in one notation, so that `Z` and `+01:00` make no second warning. */
+const withMoments = (text: string): string =>
+  text.replace(/(?<![\w.:+-])\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})(?![\w.:+-])/g, time => momentOf(time) ?? time);
+
+/** The message as far as it is stated: another text is another message. */
+const messageOf = ({ identifier, sender, sent }: CapReference): string => JSON.stringify([identifier, sender, momentOf(sent) ?? sent]);
+
+/** The same warning in two reads: all but its words and its areas. A revised headline is no other warning. */
+const keyOf = (warning: MeteoAlarmWarning): string => messageOf(warning) + withMoments(meteoAlarmCopySignature(warning));
+
+/** Whether an end can be proven for it: it has an identifier, a sender and a time of issue that names one certain moment. */
+const isCertain = ({ identifier, sender, sent }: CapReference): boolean =>
+  identifier.trim() !== '' && (sender ?? '').trim() !== '' && momentOf(sent) !== undefined;
 
 /** Every identifier that a source of this try lists as a warning, or names as one that it could not read. */
-const listedIds = (note?: AlertNote): Set<string> => new Set([
+const listedIds = (note?: AlertNote): string[] => [
   ...warningsOf(note).map(({ identifier }) => identifier),
   ...(note?.parts ?? []).flatMap(({ shown, printed = [] }) => [...shown, ...printed.map(({ id }) => id)])
-]);
+];
 
 /**
- * Tests for a warning by what the tries say of its message. `isOnly`: no other message has its identifier, so an identifier
- * alone means it (G239). `isEnded`: a try after the last one that lists the identifier has it as over. MeteoAlarm's list
- * names the whole message, MET Norway and NVE an identifier alone.
+ * The messages that MeteoAlarm's own list has as over, with nothing against it: no source of the same try or of a later one
+ * lists the identifier, and none of these MeteoAlarm lists has an entry that could not be read. MET Norway and NVE state an
+ * identifier alone, which can be that of another sender (G239), so an end of theirs counts for nothing here.
  */
-function messageTests(notes: Notes): { isOnly: (warning: MeteoAlarmWarning) => boolean; isEnded: (warning: MeteoAlarmWarning) => boolean } {
-  const messages = new Map<string, Set<string>>();
-  for (const message of notes.flatMap(note => [...warningsOf(note), ...(note?.meteoAlarm?.ends ?? [])])) {
-    messages.set(message.identifier, (messages.get(message.identifier) ?? new Set()).add(messageOf(message)));
-  }
-  const isOnly = ({ identifier }: MeteoAlarmWarning): boolean => messages.get(identifier)?.size === 1;
-  const listed = notes.map(listedIds);
-  const tries = notes.map((note, index) => ({
-    isListedSince: (id: string) => listed.slice(index).some(ids => ids.has(id)),
-    ends: new Set((note?.meteoAlarm?.ends ?? []).map(messageOf)),
-    endedIds: new Set((note?.parts ?? []).flatMap(({ name, over = [] }) => (name === 'meteoalarm' ? [] : over)))
+function provenEnds(notes: Notes): Set<string> {
+  return new Set(notes.flatMap((note, index) => {
+    const since = notes.slice(index);
+    const listed = new Set(since.flatMap(listedIds));
+    return since.some(later => later?.meteoAlarm?.hasUnread)
+      ? []
+      : (note?.meteoAlarm?.ends ?? []).filter(end => isCertain(end) && !listed.has(end.identifier)).map(messageOf);
   }));
-  return {
-    isOnly,
-    isEnded: warning => tries.some(({ isListedSince, ends, endedIds }) =>
-      (ends.has(messageOf(warning)) || (endedIds.has(warning.identifier) && isOnly(warning))) && !isListedSince(warning.identifier))
-  };
 }
 
 /** The warnings of the other tries that the chosen one lacks, each with the areas that it lacks, the highest first. */
 function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarmWarning[] {
   const chosen = notes[chosenAt];
-  const { isOnly, isEnded } = messageTests(notes);
+  const ends = provenEnds(notes);
   const named = new Set(chosen?.named);
+  // MET Norway and NVE print an identifier alone: it means this warning when no entry of any try gives it to another message
+  const isPrinted = ({ identifier }: MeteoAlarmWarning): boolean => named.has(identifier) &&
+    new Set(notes.flatMap(note => note?.meteoAlarm?.messages ?? []).filter(message => message.identifier === identifier).map(messageOf)).size === 1;
   const held = new Map<string, Set<string>>();
   for (const warning of warningsOf(chosen)) {
     held.set(keyOf(warning), new Set([...(held.get(keyOf(warning)) ?? []), ...warning.areaDesc]));
@@ -79,9 +92,8 @@ function onlyInOthers(notes: Notes, chosenAt: number, nowMs: number): MeteoAlarm
   for (const warning of notes.filter((_, index) => index !== chosenAt).reverse().flatMap(warningsOf)) {
     const key = keyOf(warning);
     const areas = warning.areaDesc.filter(area => !held.get(key)?.has(area));
-    const isOver = (capInstantMs(warning.expires) ?? Infinity) <= nowMs || isEnded(warning);
-    const isPrinted = named.has(warning.identifier) && isOnly(warning);
-    if (!isOver && !isPrinted && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
+    const isOver = (capInstantMs(warning.expires) ?? Infinity) <= nowMs || ends.has(messageOf(warning));
+    if (!isOver && !isPrinted(warning) && (areas.length > 0 || !(held.has(key) || found.has(key)))) {
       found.set(key, { ...warning, areaDesc: [...new Set([...(found.get(key)?.areaDesc ?? []), ...areas])] });
     }
   }
