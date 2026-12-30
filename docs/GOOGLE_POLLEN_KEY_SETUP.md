@@ -31,8 +31,8 @@ Cloud billing account with a credit card on file**, even to use the free tier.
 - **Free tier:** the first 5,000 lookups per month cost nothing.
 - **Beyond that:** roughly $10 per 1,000 lookups (tiered — check Google's
   current pricing).
-- This server caches pollen responses in memory for 6 hours per location, so
-  normal personal use stays far inside the free tier.
+- This server caches pollen responses in memory for 6 hours per location at most, and
+  never past midnight there, so normal personal use stays far inside the free tier.
 
 If you'd rather not put a card on file, simply don't set the key. Nothing
 breaks.
@@ -167,6 +167,6 @@ raw HTTP error, every error message is a fixed pre-written string, and logs
 carry only a status code. Unit tests assert that a configured key appears in no
 thrown message and no log argument.
 
-Responses are cached **in memory only**, for 6 hours per location, and nothing
+Responses are cached **in memory only**, for 6 hours per location at most, and nothing
 is written to disk — Google Maps Platform terms generally prohibit persisting
 API content.

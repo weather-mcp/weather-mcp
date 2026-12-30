@@ -15,7 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
-import { GooglePollenKeyRejectedError } from '../../src/services/googlePollen.js';
+import { GooglePollenKeyRejectedError, type PollenDay } from '../../src/services/googlePollen.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
 import type { GooglePollenDailyInfo } from '../../src/types/googlePollen.js';
 import { textOf } from '../helpers/toolResult.js';
@@ -69,8 +69,9 @@ function buildResponse(
   } as OpenMeteoAirQualityResponse;
 }
 
-function buildGoogleDay(overrides: Partial<GooglePollenDailyInfo> = {}): GooglePollenDailyInfo {
-  return {
+/** The day as the service returns it, just asked for. */
+function buildGoogleDay(overrides: Partial<GooglePollenDailyInfo> = {}): PollenDay {
+  const daily: GooglePollenDailyInfo = {
     date: { year: 2026, month: 8, day: 18 },
     pollenTypeInfo: [
       {
@@ -103,6 +104,7 @@ function buildGoogleDay(overrides: Partial<GooglePollenDailyInfo> = {}): GoogleP
     ],
     ...overrides
   };
+  return { daily, askedAt: Date.now() };
 }
 
 /** Calls the handler WITH the optional 5th service argument. */
@@ -139,7 +141,7 @@ describe('get_air_quality — Google Pollen global fallback', () => {
 
       const text = textOf(await callWithService());
 
-      expect(getCurrentPollenMock).toHaveBeenCalledWith(39.1, -94.58);
+      expect(getCurrentPollenMock).toHaveBeenCalledWith(39.1, -94.58, 'America/Chicago');
       expect(text).toContain('## 🌾 Pollen');
       expect(text).toContain('**Grass:** 2 (Low) — in season');
       expect(text).toContain('**Tree:** 3 (Moderate) — in season');
@@ -259,7 +261,7 @@ describe('get_air_quality — Google Pollen global fallback', () => {
 
     it('renders no section when the day carries no pollenTypeInfo at all', async () => {
       getAirQualityMock.mockResolvedValue(buildResponse(ALL_NULL_CAMS));
-      getCurrentPollenMock.mockResolvedValue({ date: { year: 2026, month: 8, day: 18 } });
+      getCurrentPollenMock.mockResolvedValue({ daily: { date: { year: 2026, month: 8, day: 18 } }, askedAt: Date.now() });
 
       const text = textOf(await callWithService());
 

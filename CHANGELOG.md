@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A difference of 0 from the climate normal reads `near normal`,** not `+0°F (warmer than normal)`.
 - **A calm at a weather buoy reads `calm`,** not a wind from the north at 0.0 knots.
 - **Hourly past weather says when precipitation is not known.** An hour with no value looked like a dry hour. The header now counts such hours.
+- **`get_air_quality` no longer shows yesterday's pollen as today's.** With a Google pollen key, an answer is kept for up to six hours. When you asked in the evening and again after midnight, the second answer still had the value of the day before, with the words "for today". The server now asks Google again after midnight in the time zone of the report, so that evening and the next morning use two lookups of your free allowance instead of one. A report that is still being made at midnight has no pollen section; ask again for the new day.
+- **`get_forecast` no longer speaks of a polar day in London, Paris, Berlin or Vancouver.** With `include_astronomy`, summer days on which it never gets fully dark said "none (polar day)" for that twilight, although the sun sets there. They now say "none (it does not get dark enough)". The words "polar day" stay for days on which the sun does not set. In the far north and south, a few winter days on which a twilight does not come because the sun stays too low also said "polar day"; they now say "none (polar night)".
+- **Usage analytics, which are off unless you switch them on:**
+  - The hour in an event is now a full hour in UTC. On a computer in a zone such as India or Nepal it ended in 30 or 15 minutes, which showed the time zone.
+  - An answer that is an error because every source failed now counts as a failed call. No text of the answer is sent.
+  - The log no longer warns about too many sends in an hour when there were not too many.
 
 ## [1.144.2] - 2026-12-30
 

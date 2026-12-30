@@ -38,12 +38,15 @@ export interface DayAstronomy {
   astroDawn: DateTime | null;
   astroDusk: DateTime | null;
   /**
-   * Sun altitude (degrees) at local solar noon (approximated as clock noon).
-   * Used by the formatter to distinguish "polar day" (sun never descends to
-   * a twilight threshold) from "polar night" (sun never ascends to it) when
-   * a twilight event is missing.
+   * Geometric sun altitude (degrees) at local solar noon (approximated as
+   * clock noon). No refraction, as in the search for the twilight events: near
+   * a threshold it would put the sun on the other side of it.
+   * Used by the formatter when a twilight event is missing: the sun never
+   * descends to the threshold, or never ascends to it ("polar night").
    */
   sunNoonAltitude: number;
+  /** The sun is above the horizon for the whole local day: a polar day. */
+  sunStaysUp: boolean;
 }
 
 /** The next full and new moon instants after a given time. */
@@ -153,9 +156,10 @@ export function computeDayAstronomy(
   const nautical = twilight(TWILIGHT_ALTITUDES.nautical);
   const astro = twilight(TWILIGHT_ALTITUDES.astro);
 
-  // Sun altitude at local noon — lets the formatter tell polar day from polar night
-  const sunEquator = Astronomy.Equator(Astronomy.Body.Sun, noonTime, observer, true, true);
-  const sunHorizon = Astronomy.Horizon(noonTime, observer, sunEquator.ra, sunEquator.dec, 'normal');
+  // Up at noon with no rise and no set: the sun stays up all day
+  const sunRiseOrSet = [+1, -1].some(
+    direction => Astronomy.SearchRiseSet(Astronomy.Body.Sun, observer, direction, startTime, dayLength) !== null
+  );
 
   return {
     phaseName: moonPhaseName(phaseAngle),
@@ -168,7 +172,8 @@ export function computeDayAstronomy(
     nauticalDusk: toZoned(nautical.dusk, zone),
     astroDawn: toZoned(astro.dawn, zone),
     astroDusk: toZoned(astro.dusk, zone),
-    sunNoonAltitude: sunHorizon.altitude,
+    sunNoonAltitude: sunAltitudeDegrees(latitude, longitude, noon.toJSDate()),
+    sunStaysUp: !sunRiseOrSet && isSunUp(latitude, longitude, noon.toJSDate()),
   };
 }
 
@@ -238,21 +243,22 @@ function renderTime(time: DateTime | null, prefs: UnitPreferences, noneLabel: st
 
 /**
  * Render one twilight dawn/dusk pair. When both events are missing the pair
- * collapses to a single explicit polar label — "none (polar day)" when the
- * sun never descends to the threshold, "none (polar night)" when it never
- * ascends to it — never a silent omission. One missing event is a plain
- * "none": the other one shows that the sun did cross the threshold that day.
+ * collapses to a single explicit label, never a silent omission. When the sun
+ * never descends to the threshold: "none (polar day)" if it stays up all day,
+ * else that it does not get dark enough, as in London in June. When it never
+ * ascends to it: "none (polar night)". One missing event is a plain "none":
+ * the other one shows that the sun did cross the threshold that day.
  */
 function renderTwilightPair(
   dawn: DateTime | null,
   dusk: DateTime | null,
   thresholdAltitude: number,
-  sunNoonAltitude: number,
+  { sunNoonAltitude, sunStaysUp }: Pick<DayAstronomy, 'sunNoonAltitude' | 'sunStaysUp'>,
   prefs: UnitPreferences
 ): string {
-  const polarLabel = sunNoonAltitude > thresholdAltitude ? 'none (polar day)' : 'none (polar night)';
   if (!dawn && !dusk) {
-    return polarLabel;
+    if (sunNoonAltitude <= thresholdAltitude) return 'none (polar night)';
+    return sunStaysUp ? 'none (polar day)' : 'none (it does not get dark enough)';
   }
   return `${renderTime(dawn, prefs, 'none')} / ${renderTime(dusk, prefs, 'none')}`;
 }
@@ -275,9 +281,9 @@ export function formatAstronomyBlock(astro: DayAstronomy, prefs: UnitPreferences
     ` · Set ${renderTime(astro.moonset, prefs, 'none')}`;
 
   const twilightLine =
-    `**Twilight:** Civil ${renderTwilightPair(astro.civilDawn, astro.civilDusk, TWILIGHT_ALTITUDES.civil, astro.sunNoonAltitude, prefs)}` +
-    ` · Nautical ${renderTwilightPair(astro.nauticalDawn, astro.nauticalDusk, TWILIGHT_ALTITUDES.nautical, astro.sunNoonAltitude, prefs)}` +
-    ` · Astronomical ${renderTwilightPair(astro.astroDawn, astro.astroDusk, TWILIGHT_ALTITUDES.astro, astro.sunNoonAltitude, prefs)}`;
+    `**Twilight:** Civil ${renderTwilightPair(astro.civilDawn, astro.civilDusk, TWILIGHT_ALTITUDES.civil, astro, prefs)}` +
+    ` · Nautical ${renderTwilightPair(astro.nauticalDawn, astro.nauticalDusk, TWILIGHT_ALTITUDES.nautical, astro, prefs)}` +
+    ` · Astronomical ${renderTwilightPair(astro.astroDawn, astro.astroDusk, TWILIGHT_ALTITUDES.astro, astro, prefs)}`;
 
   return `${moonLine}\n${twilightLine}\n`;
 }

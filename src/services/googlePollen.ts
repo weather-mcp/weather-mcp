@@ -27,6 +27,8 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { localMidnightsBetween } from '../utils/pastDays.js';
+import { readableTimezone } from '../utils/timezone.js';
 import type { GooglePollenDailyInfo, GooglePollenResponse } from '../types/googlePollen.js';
 
 /**
@@ -84,12 +86,32 @@ const KEY_REJECTION_MARKERS = ['API_KEY_INVALID', 'API key not valid', 'PERMISSI
 // takes over, which still ends at a silent no-section — safe degradation.
 const LOCATION_UNAVAILABLE_MARKER = 'Information is unavailable for this location';
 
+/** The answer for one day, and when it was asked for (epoch ms). */
+export interface PollenDay {
+  daily: GooglePollenDailyInfo;
+  askedAt: number;
+}
+
+/**
+ * Has the local day in which an answer was asked for ended? In the zone that the report names, so that it agrees with
+ * the times in the report, else in that of the coordinates: near a border the two can differ by an hour.
+ */
+export function isPollenDayOver(
+  askedAt: number,
+  nowMs: number,
+  latitude: number,
+  longitude: number,
+  timezone?: unknown
+): boolean {
+  return localMidnightsBetween(askedAt, nowMs, readableTimezone(timezone, latitude, longitude)) > 0;
+}
+
 export class GooglePollenService {
   private client: AxiosInstance;
   // Cached value distinguishes "not yet cached" (Cache.get -> undefined) from
   // a cached "no data for this location" result (Cache.get -> null) so an
   // uncovered region isn't re-probed for the TTL — see getCurrentPollen.
-  private cache: Cache<GooglePollenDailyInfo | null>;
+  private cache: Cache<PollenDay | null>;
   private readonly apiKey: string | undefined;
 
   constructor(config: GooglePollenServiceConfig = {}) {
@@ -141,13 +163,23 @@ export class GooglePollenService {
    * empty/absent `dailyInfo`) — that outcome is cached as a null sentinel so
    * the same location isn't re-probed for the TTL. **No retries.**
    *
+   * The answer is one day and is shown as today's, so a stored one ends at the
+   * first local midnight after it was asked for. The day is counted from that
+   * instant and not read from the answer's own `date`: whether that is the
+   * local day of the place has not been measured. An answer that crossed that
+   * midnight on its way, an empty one too, is returned once and never stored:
+   * it could replace the answer of the new day. The caller tests `askedAt`
+   * again (`isPollenDayOver`) when it prints the day after a later wait.
+   *
+   * @param timezone the zone of the report; without a readable one, that of the coordinates
    * @throws {GooglePollenKeyRejectedError} the configured key was rejected
    * @throws {Error} no key configured, invalid coordinates, or any other failure
    */
   async getCurrentPollen(
     latitude: number,
-    longitude: number
-  ): Promise<GooglePollenDailyInfo | undefined> {
+    longitude: number,
+    timezone?: unknown
+  ): Promise<PollenDay | undefined> {
     validateLatitude(latitude);
     validateLongitude(longitude);
 
@@ -161,20 +193,24 @@ export class GooglePollenService {
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
-      if (cached !== undefined) {
+      const isStale = cached != null && isPollenDayOver(cached.askedAt, Date.now(), latitude, longitude, timezone);
+      if (cached !== undefined && !isStale) {
         const redacted = redactCoordinatesForLogging(latitude, longitude);
         logger.info('Google Pollen cache hit', { lat: redacted.lat, lon: redacted.lon });
-        return cached === null ? undefined : cached;
+        return cached ?? undefined;
       }
     }
 
+    const askedAt = Date.now();
     const dailyInfo = await this.fetchCurrentPollen(latitude, longitude);
 
-    if (CacheConfig.enabled) {
-      this.cache.set(cacheKey, dailyInfo ?? null, CacheConfig.ttl.googlePollen);
+    const pollenDay = dailyInfo && { daily: dailyInfo, askedAt };
+
+    if (CacheConfig.enabled && !isPollenDayOver(askedAt, Date.now(), latitude, longitude, timezone)) {
+      this.cache.set(cacheKey, pollenDay ?? null, CacheConfig.ttl.googlePollen);
     }
 
-    return dailyInfo;
+    return pollenDay;
   }
 
   private async fetchCurrentPollen(
