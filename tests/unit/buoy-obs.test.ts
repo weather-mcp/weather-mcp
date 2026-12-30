@@ -331,7 +331,7 @@ describe('formatBuoyLines', () => {
       '**Wind:** from WSW (250°), 15.6 knots (28.8 km/h), gusting 19.4 knots (36.0 km/h)',
       '**Water temperature:** 51.3°F (10.7°C)',
       '**Air temperature:** 49.3°F (9.6°C)',
-      '**Pressure:** 1004.6 hPa (29.67 inHg)',
+      '**Sea-Level Pressure:** 1004.6 hPa (29.67 inHg)',
     ]);
   });
 

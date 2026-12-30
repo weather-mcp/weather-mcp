@@ -185,6 +185,9 @@ describe('points of a stage-first series with a flow and no stage', () => {
     const why = (flows: string): string => ` This server could not compare ${flows} with NOAA's thresholds for this gauge.*`;
     expect(await rows('ft', [['2026-12-27T12:00:00Z', -999, 30]], over)).toBe(`${noStage(1)}${why('its flow')}`);
     expect(await rows('ft', [['2026-12-27T12:00:00Z', -999, 30], ['2026-12-27T18:00:00Z', null, 2]], over)).toBe(`${noStage(2)}${why('their flows')}`);
+    expect(await rows('ft', [['2026-12-27T00:00:00Z', -999, 30]], over)).toBe(
+      `*1 forecast point whose time has passed has no stage and is not listed. That is not an all-clear.${why('its flow')}`
+    );
   });
 
   it('change the sentence on the stages only when a flow has a level', async () => {
@@ -195,9 +198,14 @@ describe('points of a stage-first series with a flow and no stage', () => {
     const low = await rows('ft', [stage, ['2026-12-27T12:00:00Z', -999, 2]], flowsOnly);
     expect(low).toContain(old);
     expect(low).toContain(`${noStage(1)}*`);
-    const high = await rows('ft', [stage, ['2026-12-27T12:00:00Z', -999, 23]], flowsOnly);
-    expect(high).toContain("*The points with a stage have no flood level marked here, because NOAA's thresholds for this gauge are flows. That is not an all-clear");
-    expect(high).not.toContain(old);
+    expect(await rows('ft', [stage, ['2026-02-30T12:00:00Z', null, 2]], flowsOnly)).toContain(old);
+    // Ahead, passed, and with a date that does not exist.
+    for (const time of ['2026-12-27T12:00:00Z', '2026-12-27T00:00:00Z', '2026-02-30T12:00:00Z']) {
+      const high = await rows('ft', [stage, [time, null, 23]], flowsOnly);
+      expect(high).toContain("*The points with a stage have no flood level marked here, because NOAA's thresholds for this gauge are flows. That is not an all-clear");
+      expect(high).not.toContain(old);
+      expect(high).toMatch(/Its level: .*🔴🔴 MAJOR\.\*$/);
+    }
   });
 
   it('that have passed stand in a line of their own and hide no level ahead', async () => {

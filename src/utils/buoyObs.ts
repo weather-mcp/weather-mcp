@@ -299,7 +299,7 @@ export function formatBuoyLines(near: NearestBuoy, nowMs: number, timezone: stri
     windLine(row),
     row.wtmp !== undefined ? `**Water temperature:** ${formatTemperature(row.wtmp)}` : undefined,
     row.atmp !== undefined ? `**Air temperature:** ${formatTemperature(row.atmp)}` : undefined,
-    row.pres !== undefined ? `**Pressure:** ${formatPressure(row.pres)}` : undefined,
+    row.pres !== undefined ? `**Sea-Level Pressure:** ${formatPressure(row.pres)}` : undefined,
   ];
   for (const line of optional) if (line !== undefined) lines.push(line);
   return formatPartBlock('buoy', lines);

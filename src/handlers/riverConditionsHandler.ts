@@ -2823,7 +2823,8 @@ function formatForecastSeries(
   if (points.length === 0 && unlisted.length === 0 && undated.count === 0 && damaged === '') return '';
 
   let output = `### Forecast Series\n`;
-  const noMarksNote = formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted, unlisted.some(point => point.level !== null));
+  const isLevelBelow = undated.level !== null || unlisted.some(point => point.level !== null);
+  const noMarksNote = formatNoMarksNote(firstQuantity(series?.primaryUnits), points, flood, categoryPrinted, isLevelBelow);
   output += noMarksNote;
   const isMixed = noMarksNote !== '' && points.some(point => point.comparedAs !== null);
   const dated = points.filter((point): point is DatedPoint => point.time !== null);
