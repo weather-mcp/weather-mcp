@@ -21,6 +21,9 @@
  *   (DWD's dataset description, v24.03), also beside an amount of 0.00. 0 is none. 2 and 3 have a meaning only at
  *   quality level 1, which these files did not have on 2026-12-27, so they say nothing here, like `-999` and a
  *   missing column. An indicator never makes a file unusable.
+ * - The stamp ends the 10 minutes, for the wind mean and for the amount: DWD's descriptions say "previous 10 minutes"
+ *   for both. Its hourly wind is the mean of the six stamps up to `:50`, and its metadata gives that hour as
+ *   `:51` to `:50`, which fits the end only (checked on three stations and a year and a half, 2026-12-30).
  * - By the same description, the stamp of a Pluvio gauge runs about 5 minutes late: its 10 minutes with the stamp
  *   11:50 end at 11:45. The files do not name the gauge, so the section prints the stamp as it is.
  */
