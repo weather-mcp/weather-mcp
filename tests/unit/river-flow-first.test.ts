@@ -300,12 +300,29 @@ describe('a value whose unit cannot be read has no name', () => {
   it.each([
     [0.004, '0.00 kcfs (4 cfs)'],
     [0.0049, '0.00 kcfs (5 cfs)'],
+    [0.0004, '0.00 kcfs (0.4 cfs)'],
+    [0.00004, '0.00 kcfs (under 0.1 cfs)'],
     [0, '0.00 kcfs'],
     [0.005, '0.01 kcfs'],
     [2.3, '2.30 kcfs']
   ])('does not print a small forecast flow as no flow: %f kcfs', async (flow, shown) => {
     const block = await gaugeBlock(made(status(2350, 'cfs', 9.1, 'ft'), status(9.1, 'ft', flow, 'kcfs', later), undefined));
     expect(section(block, 'Forecast')).toContain(`**Forecasted Flow:** ${shown}\n`);
+  });
+
+  it.each([
+    [0.4, 'cfs', '0.00 kcfs (0.4 cfs)', '0.4 cfs'],
+    [0.0004, 'kcfs', '0.00 kcfs (0.4 cfs)', '0.4 cfs'],
+    [0.02, 'cfs', '0.00 kcfs (under 0.1 cfs)', 'under 0.1 cfs'],
+    [0.6, 'cfs', '0.00 kcfs (1 cfs)', '1 cfs'],
+    [0, 'cfs', '0.00 kcfs (0 cfs)', '0 cfs']
+  ])('does not print a small observed flow as no flow, in the reading and in the series: %f %s', async (flow, unit, shown, point) => {
+    const block = await gaugeBlock(made(status(flow, unit, 9.1, 'ft'), undefined, undefined, {
+      forecast: series(unit, 'ft', ['2026-12-27T06:00:00Z', flow, 9.1])
+    }));
+    expect(section(block, 'Current Conditions')).toContain(`**Flow Rate:** ${shown}\n`);
+    expect(section(block, 'Forecast Series')).toMatch(new RegExp(`\\b${point.replace('.', '\\.')}`));
+    expect(section(block, 'Forecast Series')).toContain(`:** ${point}`);
   });
 
   it('keeps the second of two values in feet apart', async () => {

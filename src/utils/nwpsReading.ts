@@ -198,6 +198,14 @@ export function flowCfs(kcfs: number): number {
   return displayValue(kcfs * 1000, 0);
 }
 
+/** The same flow as text. A flow above 0 that rounds to 0 has one decimal, or a bound, so that it never reads as none. */
+export function flowCfsText(kcfs: number): string {
+  const whole = flowCfs(kcfs);
+  if (whole !== 0 || kcfs <= 0) return `${whole} cfs`;
+  const tenths = displayValue(kcfs * 1000, 1);
+  return tenths > 0 ? `${tenths.toFixed(1)} cfs` : 'under 0.1 cfs';
+}
+
 /** kcfs as cfs with no rounding but that of float noise (1.1 * 1000 is 1100.0000000000002). */
 function unroundedCfs(kcfs: number): number {
   return Number((kcfs * 1000).toFixed(3));
