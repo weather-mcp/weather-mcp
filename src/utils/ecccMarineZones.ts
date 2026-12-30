@@ -17,6 +17,7 @@
  * reaches this module as a "none".
  */
 import { distanceToRingKm, pointInRing, type Ring } from './pointInPolygon.js';
+import { isCalendarDate } from './noaaForecastPeriod.js';
 import { singleLineText } from './upstreamText.js';
 import type { GeoMetMarineFeature } from '../types/geomet.js';
 
@@ -184,6 +185,8 @@ const OFFSET_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|
  */
 function readUpdated(value: unknown): string | undefined {
   if (typeof value !== 'string' || !OFFSET_INSTANT.test(value)) return undefined;
+  // `Date.parse` reads 29 February 2026 as 1 March (G355).
+  if (!isCalendarDate(value.slice(0, 10))) return undefined;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return undefined;
   return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
