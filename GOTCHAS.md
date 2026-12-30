@@ -13572,7 +13572,7 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** raising a size limit for a file of area outlines, or adding a feed whose warnings cover a whole state.
 
-**Rule:** measure the points per ring and the repeated rings too, not only the bytes. SACHET's files for large states are 2 to 6 MB, write every ring twice, and have rings of more than 10,000 points, which the usual limit cuts. `parseLargeOutline` (`src/utils/capParse.ts`) reads them with limits of their own. Such a drawing may put a warning over a point and never leave one out. A warning matched by one brings its own place in the display limit, or it pushes a more severe one out of the list.
+**Rule:** measure the points per ring and the repeated rings too, not only the bytes. SACHET's files for large states are 2 to 6 MB, write every ring twice, and have rings of more than 10,000 points, which the usual limit cuts. `parseLargeOutline` (`src/utils/capParse.ts`) reads them with limits of their own. Such a drawing may put a warning over a point and never leave one out. A warning matched by one brings its own place in the display limit, or it pushes a more severe one out of the list. Do not read such a file while a listed document is missing: the summary needs that time for its second try.
 
 **Why:** a drawing read in part looks whole to the next reader. Used to leave a warning out, it would take a real warning from the answer.
 
