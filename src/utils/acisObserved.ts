@@ -693,28 +693,28 @@ function readingTimeNote({ shown, accumulation }: ObservedSummary, precipOnly: b
   const all = [...highs, ...lows, ...amounts].filter(isHour);
   if (all.length === 0) return undefined;
 
-  const high = highs.some(hour => isHour(hour) && hour < MORNING_READING_BEFORE)
-    ? ' A high from a morning reading is most often that of the day before the date.'
-    : '';
-  if (highs.some((hour, index) => hour !== undefined && lows[index] !== undefined && hour !== lows[index])) {
-    return `*Some of these values were read during the day (${readingHoursText(all, prefs)} local time). Such a value is for the time before its reading, not for a calendar day.${high}*`;
-  }
-
-  const temps = highs.map((hour, index) => hour ?? (hour === undefined ? lows[index] : null));
-  /** When a group was read, or `''` when none of its values was read during the day. */
+  /** When an element was read, or `''` when none of its values was read during the day. */
   const readingText = (hours: ReadonlyArray<number | null | undefined>): string => {
     const known = hours.filter(isHour);
     if (known.length === 0) return '';
     return `read ${readingHoursText(known, prefs)} local time${hours.includes(null) ? ' on some of these days' : ''}`;
   };
-  const tempsText = readingText(temps);
+  const highText = readingText(highs);
+  const lowText = readingText(lows);
   const amountsText = readingText(amounts);
-  // One sentence for the station needs the same days too, where only some of them have such an hour.
-  const isSame = tempsText === amountsText
-    && temps.every((hour, index) => hour === undefined || amounts[index] === undefined || (hour === null) === (amounts[index] === null));
-  const hasHigh = highs.some(hour => hour !== undefined);
-  const hasLow = lows.some(hour => hour !== undefined);
-  const tempName = hasHigh && hasLow ? 'high and low are' : hasHigh ? 'high is' : 'low is';
+  const highNote = highs.some(hour => isHour(hour) && hour < MORNING_READING_BEFORE)
+    ? ' A high from a morning reading is most often that of the day before the date.'
+    : '';
+  if (highText !== '' && lowText !== '' && highText !== lowText) {
+    return `*Some of these values were read during the day (${readingHoursText(all, prefs)} local time). Such a value is for the time before its reading, not for a calendar day.${highNote}*`;
+  }
+
+  const tempsText = highText || lowText;
+  // One sentence for the station needs the same hours for each element that has values, and on the same days.
+  const isSame = tempsText === amountsText && [highs, lows].every(hours =>
+    hours.every(hour => hour === undefined) || (readingText(hours) === amountsText
+      && hours.every((hour, index) => hour === undefined || amounts[index] === undefined || (hour === null) === (amounts[index] === null))));
+  const tempName = highText !== '' && lowText !== '' ? 'high and low are' : highText !== '' ? 'high is' : 'low is';
   const reads = isSame
     ? `This station is ${tempsText}`
     : `The ${[
@@ -723,7 +723,7 @@ function readingTimeNote({ shown, accumulation }: ObservedSummary, precipOnly: b
       ].filter(text => text !== '').join(' and the ')}`;
   // An amount for several days covers more than the last of them.
   const hasRun = [accumulation.pcpn, accumulation.snow].some(run => run.accumulated.size > 0 || run.trailingSubsequent > 0);
-  return `*${reads}, for the ${hasRun ? 'time' : '24 hours'} before the reading, not for a calendar day.${high}*`;
+  return `*${reads}, for the ${hasRun ? 'time' : '24 hours'} before the reading, not for a calendar day.${highNote}*`;
 }
 
 /**

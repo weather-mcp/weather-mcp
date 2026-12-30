@@ -407,11 +407,18 @@ describe('the hour of the reading', () => {
   const DRY: Cell = ['0.00', 24];
 
   it('warns about the high only from the hour of a high that is shown', () => {
-    const highAtMidnight = '*Some of these values were read during the day (at about 7 AM local time). Such a value is for the time before its reading, not for a calendar day.*';
-    expect(noteOf(daysOf([['40', 24], ['20', 7], DRY]))).toBe(highAtMidnight);
-    expect(noteOf(daysOf([['M', 7], ['20', 7], DRY]))).toBe(
-      '*The low is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.*'
-    );
+    const lowOnly = '*The low is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.*';
+    expect(noteOf(daysOf([['40', 24], ['20', 7], DRY]))).toBe(lowOnly);
+    expect(noteOf(daysOf([['M', 7], ['20', 7], DRY]))).toBe(lowOnly);
+  });
+
+  it('names only the element that was read at the hour, also when the other has no value on that day', () => {
+    const night: [Cell, Cell, Cell] = [['40', 24], ['20', 24], DRY];
+    const rest = 'read at about 7 AM local time on some of these days, for the 24 hours before the reading, not for a calendar day.';
+    expect(noteOf(daysOf(night, [['M', -1], ['20', 7], DRY], night))).toBe(`*The low is ${rest}*`);
+    expect(noteOf(daysOf(night, [['40', 7], ['M', -1], DRY], night))).toBe(`*The high is ${rest}${HIGH_NOTE}*`);
+    // Not "this station": the high beside it is of midnight.
+    expect(noteOf(daysOf([['40', 24], ['20', 7], ['M', -1]], [['M', -1], ['M', -1], ['0.10', 7]]))).toMatch(/^\*The low is read .* and the precipitation is read /);
   });
 
   it('names the hours of the high and of the low when they differ', () => {
