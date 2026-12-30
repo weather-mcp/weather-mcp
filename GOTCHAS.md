@@ -13629,7 +13629,7 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** showing the first N of a list of warnings, gauges or fires.
 
-**Rule:** sort by severity before the cut, or say above the list what the cut left out, with its severity. A bare count is not enough.
+**Rule:** sort by severity before the cut, or say above the list what the cut left out, with its severity. A bare count is not enough. A new order must not take away the text or the name of an entry that was shown before: print both groups, or give the new kind a list of its own.
 
 **Why:** US river gauges are sorted by distance, so five gauges with a ✅ stood above "2 additional gauges found" while one of the two was in major flood. Canadian warnings were sorted by time, so a Red one for the point's own zone stood behind ten newer Yellow ones.
 
