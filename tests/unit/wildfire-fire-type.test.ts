@@ -317,7 +317,8 @@ describe('a prescribed burn', () => {
     ['a burn overridden by a WF row', 'RX', ['WF']]
   ])('scopes the sentences about a contained outline that is %s', async (_label, category, rows) => {
     const done = outline({ name: 'Done', km: 12.2, category, containment: 100 }, { attr_IrwinID: 'abc-1' });
-    const incidents = rowsFor('abc-1', ...rows);
+    // Both lists say 100%: with a lower figure in the incident list the fire is not contained.
+    const incidents = rows.map(type => row({ name: 'Twin', km: 4.2, category: type, containment: 100 }, 'abc-1'));
     expect(safety(await render([burn, done], incidents))).toBe(contained(ALL_CONTAINED_SCOPED));
 
     const far = outline({ name: 'Far', km: 30.2, category: 'WF', containment: 0 });
