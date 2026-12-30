@@ -795,6 +795,21 @@ export interface AuroraSectionInput {
   sunAltitudeDeg: number | undefined;
 }
 
+/**
+ * The low-latitude limit of the aurora sentence, in degrees. The lowest overhead aurora reported in the three
+ * strongest storms (1859, 1872, 1921) was at a magnetic latitude of about 20° (Shanghai and Jacobabad, 1872), and the
+ * magnetic equator is nowhere more than about 13° from the geographic one. So 5° has a margin.
+ */
+export const NO_OVERHEAD_AURORA_LATITUDE_DEG = 5;
+
+/**
+ * NOAA's grid has a few percent in its rows at 0°, 1°S and 2°S and zeros on both sides of them (up to 8 on
+ * 2026-12-24, up to 4 on 2026-12-30). The number stays as sent; this says what it is worth.
+ */
+const LOW_LATITUDE_LINE =
+  `*NOAA's grid can give a few percent at the equator. No aurora overhead is known from within ${NO_OVERHEAD_AURORA_LATITUDE_DEG}° of it, ` +
+  'not even in the strongest storms on record, so this number is no sign of aurora here.*';
+
 export function formatAuroraSection(input: AuroraSectionInput): string {
   const heading = `Aurora at ${input.placeLabel}`;
   if (!input.grid.ok) {
@@ -810,6 +825,7 @@ export function formatAuroraSection(input: AuroraSectionInput): string {
     lines.push(
       `**${cell.probability}%** probability of aurora overhead per NOAA's OVATION model, valid for ${valid} (nearest 1° grid cell, ${cellLatText(cell.cellLat)}, ${cellLonText(cell.cellLon)}).`
     );
+    if (cell.probability > 0 && Math.abs(input.latitude) <= NO_OVERHEAD_AURORA_LATITUDE_DEG) lines.push(LOW_LATITUDE_LINE);
   }
   if (typeof input.sunAltitudeDeg === 'number' && Number.isFinite(input.sunAltitudeDeg)) {
     lines.push(darknessLine(input.sunAltitudeDeg));
