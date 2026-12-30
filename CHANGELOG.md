@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.143.6] - 2026-12-29
+
 ### Fixed
 
 - **US rivers: one flood category that cannot be read no longer costs the whole answer.** When NOAA sent a category that is no text, `get_river_conditions` gave an error for all gauges. The gauge is now shown and says that its category could not be read and that this is not an all-clear.
@@ -5637,7 +5639,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.6...HEAD
+[1.143.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.5...v1.143.6
 [1.143.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.4...v1.143.5
 [1.143.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.3...v1.143.4
 [1.143.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.143.2...v1.143.3
