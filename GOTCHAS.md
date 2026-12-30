@@ -13580,6 +13580,18 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Status:** active. Not lintable.
 
+## G430 — A time that cannot exist still says that the feed is in doubt
+
+**Trigger:** leaving out entries with an unreadable time before the code decides whether all entries are of one forecast cycle.
+
+**Rule:** keep the doubt apart from the usable times. An impossible time takes no part in the arithmetic, and its presence makes the answer incomplete, so that the next snapshot is tested too.
+
+**Why:** with the bad entry simply gone, a mixed pull looked like one confirmed cycle, and a valid turbulence area in the next snapshot was no longer shown.
+
+**Evidence:** 2026-12-30, small-faults-1231 (diff review B2), `evaluateGAirmets` rule 7 (`src/utils/aviationHazards.ts`).
+
+**Status:** active. Related: [G4]. Not lintable.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
