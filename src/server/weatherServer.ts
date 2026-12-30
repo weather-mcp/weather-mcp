@@ -82,6 +82,8 @@ import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { NeaTwoHourForecastService } from '../services/neaTwoHourForecast.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
 import { FmiDailyService } from '../services/fmiDaily.js';
+import { DmiDailyService } from '../services/dmiDaily.js';
+import { ArsoDailyService } from '../services/arsoDaily.js';
 import { FmiObservationsService } from '../services/fmiObservations.js';
 import { DmiObservationsService } from '../services/dmiObservations.js';
 import { GeosphereDailyService } from '../services/geosphereDaily.js';
@@ -439,6 +441,14 @@ const chmiDailyService = new ChmiDailyService();
 // get_historical_weather only (the Measured by FMI stations section), never to the summary.
 // No coordinate of a place is sent, only station numbers, dates and one fixed box around the country.
 const fmiDailyService = new FmiDailyService();
+// DMI daily station values for Denmark and Greenland (opendataapi.dmi.dk, keyless, CC BY 4.0): passed to
+// get_historical_weather only (the Measured by DMI stations section), never to the summary.
+// No coordinate is sent, only station numbers and dates.
+const dmiDailyService = new DmiDailyService();
+// ARSO daily station values for Slovenia (meteo.arso.gov.si, keyless, ARSO's own terms: free reuse with ARSO named):
+// passed to get_historical_weather only (the Measured by ARSO stations section), never to the summary.
+// No coordinate is sent, only station numbers and dates.
+const arsoDailyService = new ArsoDailyService();
 // Measured station readings of twelve national services (keyless; CC BY 4.0, but ARSO and RMI under their own terms
 // and LVĢMC under CC0 1.0): passed to get_current_conditions only (the Measured nearby section, on the Open-Meteo
 // path), one provider for each place. SMHI, MeteoSwiss, DWD, ARSO, CHMI, LVĢMC, RMI and
@@ -1354,7 +1364,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService, fmiDailyService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService, meteoSwissService, eaRainfallService, geosphereDailyService, dwdDailyService, rmiDailyService, chmiDailyService, fmiDailyService, dmiDailyService, arsoDailyService)
             );
 
           case 'get_weather_summary':

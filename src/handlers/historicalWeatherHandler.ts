@@ -35,14 +35,18 @@ import { startMeteoSwissSection } from './meteoSwissSection.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
+import type { ArsoDailyService } from '../services/arsoDaily.js';
+import type { DmiDailyService } from '../services/dmiDaily.js';
 import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import {
   austrianStationHistory,
   belgianStationHistory,
   czechStationHistory,
+  danishStationHistory,
   finnishStationHistory,
   germanStationHistory,
+  slovenianStationHistory,
   startStationHistory,
   type StationHistoryCountry,
   type StationHistoryHandle
@@ -188,9 +192,9 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth to sixteenth, trailing: only the get_historical_weather dispatch passes
+  // Sixth to eighteenth, trailing: only the get_historical_weather dispatch passes
   // them, so every other caller gets no storm-report, observed-days, Swedish, Swiss,
-  // Austrian, German, Belgian, Czech or Finnish station section and no English rain section by construction (G93). The
+  // Austrian, German, Belgian, Czech, Finnish, Danish or Slovenian station section and no English rain section by construction (G93). The
   // Nominatim service only answers the country for the sections outside the US.
   spcService?: SpcService,
   acisService?: AcisService,
@@ -202,7 +206,9 @@ export async function handleGetHistoricalWeather(
   dwdDailyService?: DwdDailyService,
   rmiDailyService?: RmiDailyService,
   chmiDailyService?: ChmiDailyService,
-  fmiDailyService?: FmiDailyService
+  fmiDailyService?: FmiDailyService,
+  dmiDailyService?: DmiDailyService,
+  arsoDailyService?: ArsoDailyService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A date that no place can have costs no lookup and a geocoder failure cannot hide it:
   // these refusals (format, calendar, floor, order, future, span) run on the raw
@@ -333,7 +339,8 @@ export async function handleGetHistoricalWeather(
         prefs
       )
     : undefined;
-  // The station sections of Austria (GeoSphere Austria), Germany (DWD), Belgium (RMI), Czechia (CHMI) and Finland (FMI)
+  // The station sections of Austria (GeoSphere Austria), Germany (DWD), Belgium (RMI), Czechia (CHMI), Finland (FMI), Denmark with
+  // Greenland (DMI) and Slovenia (ARSO)
   // start beside them on the terms of the Swiss one: they never throw, they wait for the elevation, and they end in finish()
   // or abandon(). They ask for the country before the station list, by the shared lookup above. A service that is not passed has no section.
   const startHistory = <P>(historyCountry: StationHistoryCountry<P>): StationHistoryHandle =>
@@ -349,7 +356,9 @@ export async function handleGetHistoricalWeather(
     ...(dwdDailyService ? [startHistory(germanStationHistory(dwdDailyService))] : []),
     ...(rmiDailyService ? [startHistory(belgianStationHistory(rmiDailyService))] : []),
     ...(chmiDailyService ? [startHistory(czechStationHistory(chmiDailyService))] : []),
-    ...(fmiDailyService ? [startHistory(finnishStationHistory(fmiDailyService))] : [])
+    ...(fmiDailyService ? [startHistory(finnishStationHistory(fmiDailyService))] : []),
+    ...(dmiDailyService ? [startHistory(danishStationHistory(dmiDailyService))] : []),
+    ...(arsoDailyService ? [startHistory(slovenianStationHistory(arsoDailyService))] : [])
   ];
   // The English rain section (Environment Agency) starts beside them: never rejects, appended to
   // a successful result only, and only for a range that includes today or yesterday. No

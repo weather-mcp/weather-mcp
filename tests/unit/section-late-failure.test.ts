@@ -25,7 +25,7 @@ import { fetchSnowpackSection } from '../../src/handlers/snowpackSection.js';
 import { buildCzechGaugeSection } from '../../src/handlers/czechGaugeSection.js';
 import { buildSwedishFlowSection } from '../../src/handlers/swedishFlowSection.js';
 import { buildSwobSection } from '../../src/handlers/swobSection.js';
-import { austrianStationHistory, belgianStationHistory, czechStationHistory, finnishStationHistory, germanStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
+import { austrianStationHistory, belgianStationHistory, czechStationHistory, danishStationHistory, finnishStationHistory, germanStationHistory, slovenianStationHistory, startStationHistory } from '../../src/handlers/stationHistorySection.js';
 import { startMeasuredNearby } from '../../src/handlers/measuredNearbySection.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { parseUsdmCountyRows } from '../../src/utils/droughtMonitor.js';
@@ -158,6 +158,20 @@ const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<s
       finnishStationHistory(source), { latitude: 60.17, longitude: 24.94, countryCode: 'fi' },
       { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'fi', lookupFailed: false }), prefs
     ).finish(15);
+  }],
+  ['danish station history', 'Danish station history section', 'DMI', 1, read => {
+    const source = { getStations: () => Promise.resolve().then(read), getDays: read, getHours: read };
+    return startStationHistory(
+      danishStationHistory(source), { latitude: 55.68, longitude: 12.57, countryCode: 'dk' },
+      { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'dk', lookupFailed: false }), prefs
+    ).finish(10);
+  }],
+  ['slovenian station history', 'Slovenian station history section', 'ARSO', 1, read => {
+    const source = { getStations: () => Promise.resolve().then(read), getDays: read };
+    return startStationHistory(
+      slovenianStationHistory(source), { latitude: 46.05, longitude: 14.51, countryCode: 'si' },
+      { startDate: '2026-12-01', endDate: '2026-12-10' }, async () => ({ countryCode: 'si', lookupFailed: false }), prefs
+    ).finish(300);
   }],
   // The maps fail, not the county: the county line owns that warning.
   ['drought outlook', 'Drought outlook line', 'CpcDroughtOutlook', 2, read =>

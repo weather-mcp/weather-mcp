@@ -1,6 +1,6 @@
 /**
  * The runner of the measured station history sections of `get_historical_weather` for Germany, Austria,
- * Belgium, Czechia and Finland: routing, the order of the requests and the bounded wait. Each country hands in two steps.
+ * Belgium, Czechia, Finland, Denmark with Greenland, and Slovenia: routing, the order of the requests and the bounded wait. Each country hands in two steps.
  * The Swiss section (`meteoSwissSection.ts`) has the same form and stays on its own code.
  *
  * **Garnish, and its failure posture lives here and nowhere else.** `startStationHistory` never throws,
@@ -14,7 +14,8 @@
  *
  * **Routing, in this order** (each step ends with `''` when it fails):
  * 1. The provider's box, a supplied country code of another country, and a range with a day before
- *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53).
+ *    today. No request, no lookup, no log. The box is a request filter, never a claim (G53). A part of the
+ *    provider's area with no section (`except`, the Faroe Islands) ends here too, by its box; by its code in step 2.
  * 2. The country is the provider's own: a positive test (G99). The lookup is handed in, so that two
  *    sections of one answer share one (G401); it logs its own failure (G244). It comes before the station
  *    list, unlike in Switzerland, because these boxes hold large parts of other countries.
@@ -44,13 +45,23 @@
 
 import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
+import type { ArsoDailyService } from '../services/arsoDaily.js';
 import type { ChmiDailyService } from '../services/chmiDaily.js';
+import type { DmiDailyService } from '../services/dmiDaily.js';
 import type { DwdDailyService } from '../services/dwdDaily.js';
 import type { FmiDailyService } from '../services/fmiDaily.js';
 import type { GeosphereDailyService } from '../services/geosphereDaily.js';
 import type { RmiDailyService } from '../services/rmiDaily.js';
 import type { MeasuredProvider } from '../types/measuredStation.js';
 import { expectedDates } from '../utils/acisObserved.js';
+import {
+  ARSO_DAILY_STATIONS_ASKED,
+  arsoProduct,
+  formatArsoHistory,
+  limitArsoCandidates,
+  listArsoCandidates,
+  type ArsoDailyCandidate
+} from '../utils/arsoDaily.js';
 import {
   CHMI_DAILY_MAX_FILES,
   CHMI_DAILY_MAX_TRIES,
@@ -67,6 +78,17 @@ import {
   type ChmiDailyCandidate,
   type ChmiDailyFile
 } from '../utils/chmiDaily.js';
+import {
+  confirmedDmiDays,
+  dmiProduct,
+  formatDmiHistory,
+  hasDmiCoverage,
+  limitDmiCandidates,
+  listDmiCandidates,
+  type DmiDailyCandidate,
+  type DmiDayValue,
+  type DmiElement
+} from '../utils/dmiDaily.js';
 import {
   dwdProduct,
   formatDwdHistory,
@@ -96,7 +118,14 @@ import {
 import type { CountryLookup } from '../utils/locationResolver.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
-import { isCodeOfProvider, isCodeOutside, measuredProvidersAt } from '../utils/measuredNearby.js';
+import {
+  FAROE_BOX,
+  isCodeOfProvider,
+  isCodeOutside,
+  isInRequestBox,
+  measuredProvidersAt,
+  type RequestBox
+} from '../utils/measuredNearby.js';
 import {
   RMI_DAILY_FIRST_DATE,
   formatRmiHistory,
@@ -104,7 +133,7 @@ import {
   listRmiCandidates,
   type RmiDailyCandidate
 } from '../utils/rmiDaily.js';
-import { stationHistoryTableDates, type StationHistoryProduct, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
+import { stationHistoryTableDates, type StationHistoryDay, type StationHistoryProduct, type StationHistoryProductName } from '../utils/stationHistoryTable.js';
 
 /** The whole section waits at most this long once the main answer is ready. */
 export const STATION_HISTORY_WAIT_MS = 12_000;
@@ -130,6 +159,8 @@ export interface StationHistoryContext {
 export interface StationHistoryCountry<P> {
   /** Gives the box and the country codes. */
   readonly provider: MeasuredProvider;
+  /** A part of the provider's area that has no section: its country code, lower case, and its box. */
+  readonly except?: { readonly code: string; readonly box: RequestBox };
   /** The `service` log field. */
   readonly service: string;
   /** The subject of the section's own log lines, e.g. `German station history section`. */
@@ -280,10 +311,13 @@ export function startStationHistory<P>(
   lookupCountry: CountryLookup,
   prefs: UnitPreferences
 ): StationHistoryHandle {
-  const { provider } = country;
+  const { provider, except } = country;
+  const isExcepted = (code: unknown): boolean =>
+    except !== undefined && typeof code === 'string' && code.toLowerCase() === except.code;
   // 1. The gates. None may throw: the code is tested by type (G261), and the dates have a catch.
   if (!measuredProvidersAt(place.latitude, place.longitude).includes(provider)) return NO_SECTION;
   if (isCodeOutside(place.countryCode, provider)) return NO_SECTION;
+  if (except !== undefined && isInRequestBox(except.box, place.latitude, place.longitude)) return NO_SECTION;
   const wait = new SectionWait(country.service, country.label);
   let context: StationHistoryContext;
   try {
@@ -298,7 +332,7 @@ export function startStationHistory<P>(
   // 2-3. The rejection handler is attached here, so a caller that never finishes leaves none unhandled.
   const prepare = async (): Promise<P | undefined> => {
     const { countryCode } = await lookupCountry();
-    if (wait.isStopped() || !isCodeOfProvider(countryCode, provider)) return undefined;
+    if (wait.isStopped() || !isCodeOfProvider(countryCode, provider) || isExcepted(countryCode)) return undefined;
     return await country.prepare(context);
   };
   const preparation = prepare().catch((error: unknown) => {
@@ -595,6 +629,110 @@ export function finnishStationHistory(source: FinnishHistorySource): StationHist
       if (ids.length === 0) return '';
       const days = await context.once('days', () => source.getDays(ids, context.startDate, context.lastDate));
       return days === null || context.isStopped() ? '' : formatFmiHistory(tries, days, context, elevationM, context.prefs);
+    }
+  };
+}
+
+/** What the Danish and Greenlandic section needs of its service. */
+export type DanishHistorySource = Pick<DmiDailyService, 'getStations' | 'getDays' | 'getHours'>;
+
+/**
+ * Denmark and Greenland: the stations of the range, then up to three stations for each product, one request at a time. DMI
+ * does not mark its estimates, so each element takes two requests: the station's hourly values, then the daily ones that
+ * they must confirm. The hours come first, because a station without them needs no second request. A failed request uses
+ * up the station's try. Usually 7 requests in all. The Faroe Islands have no section: see `src/utils/dmiDaily.ts`.
+ */
+export function danishStationHistory(source: DanishHistorySource): StationHistoryCountry<DmiDailyCandidate[]> {
+  return {
+    provider: 'dmi',
+    except: { code: 'fo', box: FAROE_BOX },
+    service: 'DMI',
+    label: 'Danish station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      const stations = await once('stations', () => source.getStations(startDate, lastDate));
+      if (stations === null) return undefined;
+      const candidates = listDmiCandidates(stations, latitude, longitude);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      const { startDate, lastDate, once } = context;
+      /** The confirmed values of one element, or undefined when a request failed or, for a product, too few days are left. */
+      const confirmed = async (
+        { station: { stationId, country } }: DmiDailyCandidate,
+        element: DmiElement,
+        product?: StationHistoryProductName
+      ): Promise<Map<string, DmiDayValue> | undefined> => {
+        const request = { stationId, country, element, startDate, endDate: lastDate };
+        const hours = await once(`hours-${stationId}-${element}`, () => source.getHours(request));
+        if (hours === null || (product && !hasDmiCoverage(product, hours, context))) return undefined;
+        const days = await once(`days-${stationId}-${element}`, () => source.getDays(request));
+        if (days === null) return undefined;
+        const values = confirmedDmiDays(days, hours);
+        return product && !hasDmiCoverage(product, values, context) ? undefined : values;
+      };
+      let temperature: StationHistoryProduct | undefined;
+      for (const candidate of limitDmiCandidates(candidates, 'temperature', elevationM)) {
+        const high = await confirmed(candidate, 'high', 'temperature');
+        if (high === undefined) continue;
+        const low = await confirmed(candidate, 'low');
+        temperature = dmiProduct(candidate, { high, ...(low && { low }) }, context);
+        break;
+      }
+      let precip: StationHistoryProduct | undefined;
+      for (const candidate of limitDmiCandidates(candidates, 'precip', elevationM)) {
+        const amounts = await confirmed(candidate, 'precip', 'precip');
+        if (amounts === undefined) continue;
+        precip = dmiProduct(candidate, { precip: amounts }, context);
+        break;
+      }
+      // All candidates are within 25 km of one point, so they are of one country.
+      return formatDmiHistory(candidates[0]!.station.country, temperature, precip, context, context.prefs);
+    }
+  };
+}
+
+/** What the Slovenian section needs of its service. */
+export type SlovenianHistorySource = Pick<ArsoDailyService, 'getStations' | 'getDays'>;
+
+/**
+ * Slovenia: the stations of the range, then up to four stations for each product. The archive answers for two stations at
+ * most, with all three values, so the next untried station of the product goes along. A section sends 5 requests at most.
+ */
+export function slovenianStationHistory(source: SlovenianHistorySource): StationHistoryCountry<ArsoDailyCandidate[]> {
+  return {
+    provider: 'arso',
+    service: 'ARSO',
+    label: 'Slovenian station history section',
+    async prepare({ latitude, longitude, startDate, lastDate, once }) {
+      const stations = await once('stations', () => source.getStations(startDate, lastDate));
+      if (stations === null) return undefined;
+      const candidates = listArsoCandidates(stations, latitude, longitude);
+      return candidates.length > 0 ? candidates : undefined;
+    },
+    async read(context, candidates, elevationM) {
+      /** The days of each station that was asked for. No days when its request failed or the answer lacks it. */
+      const read = new Map<string, readonly StationHistoryDay[]>();
+      const nearestWith = async (product: StationHistoryProductName): Promise<StationHistoryProduct | undefined> => {
+        const tries = limitArsoCandidates(candidates, product, elevationM);
+        for (const [index, candidate] of tries.entries()) {
+          const { stationId } = candidate.station;
+          if (!read.has(stationId)) {
+            const ids = tries
+              .slice(index)
+              .map(({ station }) => station.stationId)
+              .filter((id) => !read.has(id))
+              .slice(0, ARSO_DAILY_STATIONS_ASKED);
+            const answer = await context.once(`days-${ids.join('-')}`, () => source.getDays(ids, context.startDate, context.lastDate));
+            for (const id of ids) read.set(id, answer?.get(id) ?? []);
+          }
+          const found = arsoProduct(product, candidate, read.get(stationId) ?? [], context);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      };
+      const temperature = await nearestWith('temperature');
+      const precip = await nearestWith('precip');
+      return formatArsoHistory(temperature, precip, context, context.prefs);
     }
   };
 }

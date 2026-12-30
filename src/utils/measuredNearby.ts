@@ -110,6 +110,8 @@ export interface RequestBox {
 export const CHMI_BOX: RequestBox = { minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 };
 /** Latvia. The river section uses it too. */
 export const LVGMC_BOX: RequestBox = { minLat: 55.6, maxLat: 58.1, minLon: 20.9, maxLon: 28.3 };
+/** The Faroe Islands, a part of DMI's area. The daily station history has no section there. */
+export const FAROE_BOX: RequestBox = { minLat: 61.3, maxLat: 62.5, minLon: -7.8, maxLon: -6.2 };
 
 interface ProviderFacts {
   /** Where the provider is asked at all. Routing only (G53). Boxes of two providers can overlap. */
@@ -145,7 +147,7 @@ const PROVIDERS: Readonly<Record<MeasuredProvider, ProviderFacts>> = {
     boxes: [
       { minLat: 54.5, maxLat: 57.9, minLon: 7.9, maxLon: 15.3 }, // Denmark
       { minLat: 59.7, maxLat: 83.8, minLon: -73.3, maxLon: -11.2 }, // Greenland
-      { minLat: 61.3, maxLat: 62.5, minLon: -7.8, maxLon: -6.2 } // Faroe Islands
+      FAROE_BOX
     ],
     countryCodes: new Set(['dk', 'gl', 'fo']),
     name: 'Danish Meteorological Institute',
@@ -263,12 +265,12 @@ export const MEASURED_PROVIDERS = Object.keys(PROVIDERS) as readonly MeasuredPro
  * between several, and at most one of them is ever asked.
  */
 export function measuredProvidersAt(latitude: number, longitude: number): MeasuredProvider[] {
-  return MEASURED_PROVIDERS.filter((id) =>
-    PROVIDERS[id].boxes.some(
-      (box) =>
-        latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon
-    )
-  );
+  return MEASURED_PROVIDERS.filter((id) => PROVIDERS[id].boxes.some((box) => isInRequestBox(box, latitude, longitude)));
+}
+
+/** Whether the point is in the box, edges included. A NaN is in none. */
+export function isInRequestBox(box: RequestBox, latitude: number, longitude: number): boolean {
+  return latitude >= box.minLat && latitude <= box.maxLat && longitude >= box.minLon && longitude <= box.maxLon;
 }
 
 /** True when `code` is one of the provider's own country codes, in any casing. The positive test. */
