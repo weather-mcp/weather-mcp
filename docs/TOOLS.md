@@ -2674,7 +2674,10 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   leave it out. So a strike 3 km away and 6 minutes ago reads EXTREME also when you ask for 5 minutes or for 2 km
 - Comprehensive statistics:
   - Total strikes and strike density (per sq km)
-  - Strikes per minute rate
+  - Strikes per minute rate. When only a part of the window was watched, the rate is that of the watched minutes and
+    says so: `0.33 strikes/minute in the 6.0 minutes watched`. Under one watched minute, or after a gap with more
+    strikes before it, it is a lower limit over the whole window: `at least 0.02 strikes/minute (over all 120 minutes,
+    of which 90.0 were watched)`
   - Distance to nearest strike. It ends with `(of those you asked for)` when the line under the level names a
     nearer one
   - `Active Thunderstorm`: Yes with a strike in the last 10 minutes or a high strike rate, over everything that the
