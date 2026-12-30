@@ -13629,13 +13629,27 @@ two bulletins for it; a region number can be missing, or be an object; "not read
 
 **Trigger:** printing, adding up or choosing hourly or 15-minute values of Open-Meteo by their time.
 
-**Rule:** precipitation, its chance, snowfall and gusts at a stamp are for the hour (or 15 minutes) before it, and so is a weather code of rain or snow. Temperature, humidity, wind speed and cloud are the values at the stamp. An NWS period starts at its time. Name a row by the start of its interval, or say which values are for the time before.
+**Rule:** precipitation, its chance, snowfall and gusts at a stamp are for the hour (or 15 minutes) before it, and so is a weather code of precipitation or a thunderstorm. Temperature, humidity, wind speed and cloud are the values at the stamp. An NWS period starts at its time. Name a row by the start of its interval, or say which values are for the time before. Choose the rows by the clock after the last wait. The end of a printed interval can lie past a clock change that no row label reaches.
 
 **Why:** the 15-minute rain table named each row by the end of its quarter, so a shower stood 15 minutes too late and the first row was over already.
 
 **Evidence:** 2026-12-30, forecast-review-1231 (Open-Meteo's documentation, read that day), `src/utils/hourEnding.ts`, `liveQuarterIndices` (`src/utils/nowcast.ts`).
 
 **Status:** active. Not lintable.
+
+## G440 — A wider station search can bring a different set of reports, not only more of them
+
+**Trigger:** asking a second, wider box or list for stations after a first one.
+
+**Rule:** merge the reports by station, keep the newest of each, and choose once at the end from all of them. After a failed request or a row that cannot be read the search is not complete: keep the station at hand and claim nothing about others ("nearest", "no station nearby has reported more recently"). Drop what is out of reach before the choice by age.
+
+**Why:** the second answer can hold an older copy of a report, or lack one that the first had. Choosing for each circle apart had five faults in review.
+
+**Verify:** `tests/unit/metar-search-radius.test.ts`.
+
+**Evidence:** 2026-12-30, forecast-review-1231.
+
+**Status:** active. Related: [G283], [G284].
 
 ## Graveyard
 
