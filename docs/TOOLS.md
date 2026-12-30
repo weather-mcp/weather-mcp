@@ -4601,7 +4601,7 @@ For example, for a place near Upington in South Africa with `units="metric"`:
 - **Precipitation is not shown.** The reports give it for periods from 1 to 24 hours. A missing line does not
   mean that it was dry.
 - **Names.** Station names are as published. The field holds 20 characters, so a long name is cut. Names from Chile
-  lose their letters with an accent on the way; a `?` marks the place (`Vi?a del Mar`). A station with no
+  lose their letters with an accent on the way; a `?` marks the place (`Jard?n Bot?nic`). A station with no
   usable name appears with its number. The name of the service is that in the WIS2 catalogue.
 - **What is sent.** One request to `wis2-grep.weather.gc.ca`, a server of Environment and Climate Change Canada (ECCC). It
   holds a box of about 26 km around the coordinates, rounded to 2 decimal places. A place whose known country is
