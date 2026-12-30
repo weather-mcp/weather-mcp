@@ -1427,7 +1427,8 @@ local storm reports (tornado, damaging wind, hail) near the point:
 
 - One block per SPC report day. A report day runs 12:00 UTC on its date to 12:00 UTC the next
   day, so a late-evening local event can belong to the previous date's block. Each row shows the
-  time in UTC and in the point's local zone.
+  time in UTC and in the point's local zone. When the local date is not the date of the block, the row
+  names it: `09:59 UTC (3:59 AM CST on Dec 13)`.
 - Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
   the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
   or "no rating in the rating field" / "speed not measured" / "size not reported"), the place and distance, and

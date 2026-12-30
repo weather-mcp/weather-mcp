@@ -78,7 +78,9 @@ function timeText(reportDay: string, hhmm: string, zone: string, prefs: UnitPref
   const local = DateTime.fromJSDate(reportInstantUtc(reportDay, hhmm)).setZone(zone);
   // Luxon's ICU output can carry U+202F / U+00A0 before AM/PM (G75, G188).
   const clock = formatLuxonTime(local, prefs).replace(/[\u202f\u00a0]/g, ' ');
-  return `${utc} (${clock} ${local.toFormat('ZZZZ')})`;
+  // A report day ends at 12:00 UTC on the next date, so a night report stands under the date before its own.
+  const date = local.toISODate() === reportDay ? '' : ` on ${local.toFormat('MMM d')}`;
+  return `${utc} (${clock} ${local.toFormat('ZZZZ')}${date})`;
 }
 
 function reportLine(report: NearbyStormReport, reportDay: string, zone: string, prefs: UnitPreferences): string {

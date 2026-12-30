@@ -106,6 +106,27 @@ const OVER_LIMIT_BLOCK =
   `\n### ${DAY}\n*The SPC file for ${DAY} held more than 5,000 reports, so none of them is listed. ` +
   'This does not mean that there were no reports.*\n';
 
+describe('storm-report section: the local date of a night report', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // 05:59 UTC is 23:59 MDT on the date of the block; 06:00 UTC is midnight on the next one.
+  it.each([
+    ['0559', 'imperial', '05:59 UTC (11:59 PM MDT)'],
+    ['0600', 'imperial', '06:00 UTC (12:00 AM MDT on Aug 11)'],
+    ['0959', 'imperial', '09:59 UTC (3:59 AM MDT on Aug 11)'],
+    ['0959', 'metric', '09:59 UTC (03:59 MDT on Aug 11)'],
+  ] as const)('a report at %s UTC reads right (%s)', async (hhmm, units, expected) => {
+    const text = await sectionFor({ [DAY]: published(dayFile([NEAR_ROW.replace('2245', hhmm)])) }, units);
+    expect(text).toContain(`\n### ${DAY}\n`);
+    expect(text).toContain(` — ${expected}, Elk Park`);
+  });
+});
+
 describe('storm-report section: rows that could not be read', () => {
   beforeEach(() => {
     // In summer time, as the dates asked for.

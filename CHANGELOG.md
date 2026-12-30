@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`get_historical_weather` says when a US station is read in the morning.** Many volunteer stations are read once a day, often at 7 or 8 AM, so the high at a date is most often that of the day before. The official daily record showed such values with no word about it. A line now gives the hour of the reading: `This station is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning reading is most often that of the day before the date.` The values are unchanged, and a station that is read at midnight has no such line.
+- **`get_historical_weather` names the local date of a US storm report from the night.** The day of these reports ends at 12:00 UTC on the next date, so a report from 3:59 AM on December 13 stood under `2026-12-12` with the clock time alone. It now reads `09:59 UTC (3:59 AM CST on Dec 13)`.
 
 ## [1.146.0] - 2026-12-30
 
