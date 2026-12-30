@@ -316,6 +316,7 @@ describe('NWPS gauge list — an unusable HTTP-200 body is not an empty list', (
     scriptAdapter(service, [{ status: 200, data: { gauges: [{}, LIST_BODY.gauges[0], null] } }]);
     const result = (await list(service)) as Array<{ lid: string }>;
     expect(result.map(g => g.lid)).toEqual(['MEMT1']);
+    expect((result as { unusable?: unknown }).unusable).toEqual([null, null]);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       'NWPS gauge list has unusable members',
@@ -332,6 +333,52 @@ describe('get_river_conditions — an unusable gauge-list body is an error resul
       {} as unknown as LocationStore,
       {} as unknown as GeocodingService
     );
+
+  /** A copy of the entry above with one field damaged, so many degrees north of the point asked for. */
+  const damaged = (degrees: number, change: Record<string, unknown> = { name: null }): Record<string, unknown> => ({
+    ...LIST_BODY.gauges[0], latitude: 35.1495 + degrees, longitude: -90.049, ...change
+  });
+  const answer = async (...gauges: unknown[]): Promise<string> => {
+    const service = new NOAAService();
+    scriptAdapter(service, [{ status: 200, data: { gauges } }]);
+    vi.spyOn(service, 'getNWPSGauge').mockRejectedValue(new Error('not needed'));
+    vi.spyOn(service, 'getNWPSStageFlow').mockRejectedValue(new Error('not needed'));
+    const result = await handle(service);
+    expect(result.isError).toBeUndefined();
+    return result.content[0].text;
+  };
+  const good = LIST_BODY.gauges[0];
+  const far = { ...good, latitude: 35.1495 + 0.5 };
+
+  it('counts the gauges in the radius that cannot be read, and then has no ✅', async () => {
+    const clean = await answer(good);
+    expect(clean).toContain('✅');
+    const line = (text: string): string => `⚪ **Not shown: ${text}. That is not an all-clear.**\n\n`;
+    const expected = (text: string): string =>
+      clean.replaceAll('✅', '⚪').replace('**Found 1 river gauge**\n\n', `**Found 1 river gauge**\n\n${line(text)}`);
+    expect(await answer(good, damaged(0.1))).toBe(expected("1 gauge within 50 km that this server cannot read in NOAA's list"));
+    expect(await answer(good, damaged(0.1), damaged(0, { status: 'x' }))).toBe(
+      expected("2 gauges within 50 km that this server cannot read in NOAA's list")
+    );
+    expect(await answer(good, damaged(0, { latitude: '35.1' }))).toBe(
+      expected("1 gauge that this server cannot read in NOAA's list, with no usable place, so perhaps farther away than 50 km")
+    );
+    expect(await answer(good, damaged(0.1), null, damaged(0, { longitude: 999, lid: 4 }))).toBe(
+      expected("3 gauges that this server cannot read in NOAA's list, 2 of them with no usable place, so perhaps farther away than 50 km")
+    );
+  });
+
+  it('says nothing about one outside the radius, and keeps the ✅', async () => {
+    expect(await answer(good, damaged(0.5))).toBe(await answer(good));
+  });
+
+  it('counts them when no other gauge is in the radius', async () => {
+    const text = await answer(far, damaged(0.1));
+    expect(text).toContain("⚪ **Not shown: 1 gauge within 50 km that this server cannot read in NOAA's list. That is not an all-clear.**\n\n");
+    expect(text).toContain('No other river gauges found within 50 km');
+    expect(await answer(far, damaged(0.5))).toBe(await answer(far));
+    expect(await answer(far)).toContain('ℹ️ **No river gauges found within 50 km**');
+  });
 
   it('a string body → error block and isError true, never "No river gauges found"', async () => {
     const service = new NOAAService();

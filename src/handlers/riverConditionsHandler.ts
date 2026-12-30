@@ -654,6 +654,16 @@ function withinCanadaArmDeadline(
   });
 }
 
+/** The line that counts the gauges of NOAA's list that cannot be used; '' when there is none. No value of theirs is given. */
+function formatUnusableGauges(count: number, withoutPlace: number, radius: number): string {
+  if (count === 0) return '';
+  const gauges = `${count} gauge${count > 1 ? 's' : ''}`;
+  const which = withoutPlace === 0
+    ? `${gauges} within ${radius} km that this server cannot read in NOAA's list`
+    : `${gauges} that this server cannot read in NOAA's list, ${withoutPlace === count ? '' : `${withoutPlace} of them `}with no usable place, so perhaps farther away than ${radius} km`;
+  return `⚪ **Not shown: ${which}. That is not an all-clear.**\n\n`;
+}
+
 /** How many US gauges `detail="full"` shows. */
 const NWPS_FULL_GAUGES = 25;
 
@@ -728,7 +738,15 @@ async function formatNOAARiverConditions(
       .filter(item => item.distance <= radius)
       .sort((a, b) => a.distance - b.distance); // Sort by nearest first
 
+    // The gauges of the list that cannot be used and are, or may be, in the radius.
+    const unusable = (gaugesInBox.unusable ?? []).filter(place =>
+      place === null || calculateDistance(latitude, longitude, place.latitude, place.longitude) <= radius
+    );
+    const unusableLine = formatUnusableGauges(unusable.length, unusable.filter(place => place === null).length, radius);
+
     if (gaugesWithDistance.length === 0) {
+      output += unusableLine;
+      const noGauges = unusable.length > 0 ? 'No gauges that can be shown were' : 'No gauges were';
       // Coverage needs both signals: the country set cannot tell a US territory from the
       // mainland (see NWPS_COVERED_COUNTRIES above), and the boxes cannot tell Toronto
       // from Detroit. Outside the boxes the answer is already decided whatever the country
@@ -767,7 +785,7 @@ async function formatNOAARiverConditions(
         output += `**NOAA's National Water Prediction Service gauges rivers in the United `;
         output += `States and Puerto Rico only, and this location appears to be outside that `;
         output += `coverage.**\n\n`;
-        output += `No gauges were returned — but that is an absence of coverage, not an `;
+        output += `${noGauges} returned — but that is an absence of coverage, not an `;
         output += `all-clear. Rivers here may be in flood; NWPS simply does not gauge them.\n\n`;
         output += `Use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
         output += `modeled river discharge, which is global.\n`;
@@ -776,19 +794,19 @@ async function formatNOAARiverConditions(
         // NWPS's empty list cannot be read as in-coverage advice (G53). Keep the US reading
         // conditional and name the global source — never "omit source", which on auto
         // re-runs the same failed routing. A disclosure on an answer, not an error (G45).
-        output += `**No gauges were returned within ${radius} km, but this location could not `;
+        output += `**${noGauges} returned within ${radius} km, but this location could not `;
         output += `be confirmed as inside NWPS coverage.**\n\n`;
         output += `The country lookup failed, so the server could not confirm that this point `;
         output += `is in the United States or Puerto Rico, where NOAA's National Water Prediction `;
         output += `Service gauges rivers. An empty answer here is not an all-clear.\n\n`;
-        output += `If this location is in the United States, no NWPS gauge is within ${radius} km, `;
+        output += `If this location is in the United States, no ${unusable.length > 0 ? 'other ' : ''}NWPS gauge is within ${radius} km, `;
         output += `and a larger \`radius\` may find one.\n\n`;
         output += `Use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
         output += `modeled river discharge, which is global.\n`;
       } else {
         // Inside coverage, widening a 50 km radius genuinely can find a gauge, so the
         // advice is actionable here and this output stays byte-identical.
-        output += `ℹ️ **No river gauges found within ${radius} km**\n\n`;
+        output += `ℹ️ **No ${unusable.length > 0 ? 'other ' : ''}river gauges found within ${radius} km**\n\n`;
         output += `Try expanding the search radius or choosing a location closer to rivers or streams.\n\n`;
         output += `**Tip:** River gauges are typically located along major rivers and waterways.\n`;
       }
@@ -797,6 +815,7 @@ async function formatNOAARiverConditions(
         output += `${ECCC_NOT_ASKED_NOAA_LIST_NOTE}\n\n`;
       }
       output += `📊 **Found ${gaugesWithDistance.length} river gauge${gaugesWithDistance.length > 1 ? 's' : ''}**\n\n`;
+      output += unusableLine;
 
       // Show details for nearest gauges. detail="full" lifts the cap to 25 (still
       // capped, not unbounded — see D2 in docs/output-completeness-plan.md); the
@@ -872,7 +891,9 @@ async function formatNOAARiverConditions(
         // the detail response carries the same keys but is cached 24h for its
         // thresholds. Importing its status would freeze a reading for a day.
         const enriched: NWPSGauge = { ...gauge, flood: floodByLid.get(gauge.lid) };
-        output += formatGaugeDetails(enriched, distance, timezone, crestCap, stageflow, detail === 'full', now);
+        const block = formatGaugeDetails(enriched, distance, timezone, crestCap, stageflow, detail === 'full', now);
+        // No ✅ beside a gauge that is missing from the answer: it could be the one in flood.
+        output += unusable.length > 0 ? block.replaceAll('✅', '⚪') : block;
       }
 
       if (gaugesWithDistance.length > maxGaugesToShow) {

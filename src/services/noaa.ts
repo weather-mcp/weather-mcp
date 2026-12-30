@@ -14,6 +14,7 @@ import type {
   AlertCollectionResponse,
   NOAAErrorResponse,
   NWPSGauge,
+  NWPSGaugeList,
   NWPSGaugesResponse,
   NWPSStageFlowResponse,
   NwsProductListResponse,
@@ -89,15 +90,26 @@ function isUsableNWPSGauge(value: unknown): value is NWPSGauge {
   );
 }
 
+/** Where a gauge that cannot be used stands, or null when its place cannot be read either. */
+function placeOfUnusableGauge(member: unknown): { latitude: number; longitude: number } | null {
+  if (!isPlainObject(member)) return null;
+  const { latitude, longitude } = member;
+  return typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Math.abs(longitude) <= 180
+    ? { latitude, longitude }
+    : null;
+}
+
 /**
  * The gauges of an NWPS bounding-box answer, or a throw when the body is not that
  * answer (G4). `{ gauges: [] }` is the honest empty list. A body with no array
  * `gauges` (an HTML page, `''`, a gateway's `{ error }`, `gauges: null`) is an
  * upstream failure, and so is a non-empty list with no usable member. An unusable
  * member beside usable ones is dropped with a warning, so that one bad gauge
- * cannot blank the rest.
+ * cannot blank the rest; `unusable` on the list keeps its place, so that the
+ * answer can count it.
  */
-function usableNWPSGauges(data: unknown): NWPSGauge[] {
+function usableNWPSGauges(data: unknown): NWPSGaugeList {
   if (!isPlainObject(data) || !Array.isArray(data.gauges)) {
     logger.warn('NWPS gauge list has no usable envelope', {
       service: 'NOAA',
@@ -107,7 +119,7 @@ function usableNWPSGauges(data: unknown): NWPSGauge[] {
     throw new ServiceUnavailableError('NOAA');
   }
   const members: unknown[] = data.gauges;
-  const usable = members.filter(isUsableNWPSGauge);
+  const usable: NWPSGaugeList = members.filter(isUsableNWPSGauge);
   if (usable.length < members.length) {
     logger.warn('NWPS gauge list has unusable members', {
       service: 'NOAA',
@@ -118,6 +130,7 @@ function usableNWPSGauges(data: unknown): NWPSGauge[] {
     if (usable.length === 0) {
       throw new ServiceUnavailableError('NOAA');
     }
+    usable.unusable = members.filter(member => !isUsableNWPSGauge(member)).map(placeOfUnusableGauge);
   }
   return usable;
 }
@@ -1219,14 +1232,14 @@ export class NOAAService {
    * @param south Southern latitude boundary
    * @param east Eastern longitude boundary
    * @param north Northern latitude boundary
-   * @returns Array of gauges within the rounded bounding box
+   * @returns The usable gauges within the rounded bounding box, with the places of the others in `unusable`
    */
   async getNWPSGaugesInBoundingBox(
     west: number,
     south: number,
     east: number,
     north: number
-  ): Promise<NWPSGauge[]> {
+  ): Promise<NWPSGaugeList> {
     // Validate bounding box
     validateLongitude(west);
     validateLongitude(east);
@@ -1250,7 +1263,7 @@ export class NOAAService {
       const cacheKey = Cache.generateKey('nwps-gauges-bbox', bboxKey);
       const cached = this.cache.get(cacheKey);
       if (cached) {
-        return cached as NWPSGauge[];
+        return cached as NWPSGaugeList;
       }
     }
 

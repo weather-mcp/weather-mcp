@@ -506,6 +506,14 @@ export interface NWPSGauge {
 }
 
 /**
+ * The gauges of one NWPS list that can be used. `unusable` is there only when the list also held
+ * entries that cannot be: one item for each, with its place when that can be read, else null.
+ */
+export interface NWPSGaugeList extends Array<NWPSGauge> {
+  unusable?: ReadonlyArray<{ latitude: number; longitude: number } | null>;
+}
+
+/**
  * Response wrapper for the NWPS /gauges endpoint.
  */
 export interface NWPSGaugesResponse {
