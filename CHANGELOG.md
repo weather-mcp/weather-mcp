@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **US rivers: one flood category that cannot be read no longer costs the whole answer.** When NOAA sent a category that is no text, `get_river_conditions` gave an error for all gauges. The gauge is now shown and says that its category could not be read and that this is not an all-clear.
+- **US fires: a fire whose map outline has no usable place now takes its reported point from the incident list.** Before, `get_wildfire_info` gave such a fire no distance and no danger level, although the list had its place.
+- **Past weather for recent US dates says when NOAA's reports could not be read.** The answer gives their number in place of reasons that do not apply. If the row limit was reached, it says how to see older ones.
+- **Aviation: a G-AIRMET with a date that does not exist (29 February 2026) is named as not tested.** It was read as the next day. When no valid time in the feed can be read, the answer now names the advisories too.
+- **Canadian marine warnings: an update time with a date that does not exist is no longer printed as the next day.**
+- **A gust of exactly 1.2 times the wind is now shown in the forecast and in the hourly rows of past weather,** as in the current conditions since v1.143.2.
+- **A measuring station whose temperature differs by exactly 25 °C from the main answer is no longer left out by a rounding error.**
+- **Lightning: the split at 20 kA uses the printed current,** so a strike shown as `20.0 kA` is always counted as in-cloud.
+
 ## [1.143.5] - 2026-12-29
 
 ### Fixed
