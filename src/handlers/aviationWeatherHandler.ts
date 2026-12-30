@@ -630,25 +630,34 @@ function hazardLabel(code: unknown): string {
 }
 
 /** Named untestable advisories: at most `MAX_UNTESTABLE_LINES`, then `and <n> more`. */
-function untestableLines(names: string[], laterNames: string[] = []): string[] {
+function untestableLines(names: string[], laterNames: string[] = [], laterLimit = MAX_LATER_UNTESTABLE_LINES): string[] {
   const listed = (all: string[], limit: number, rest: string): string[] => [
     ...all.slice(0, limit).map(name => `- ${name}`),
     ...(all.length > limit ? [`- and ${all.length - limit} more${rest}`] : [])
   ];
   return [
-    [...listed(names, MAX_UNTESTABLE_LINES, ''), ...listed(laterNames, MAX_LATER_UNTESTABLE_LINES, ' that start later')].join('\n'),
+    [...listed(names, MAX_UNTESTABLE_LINES, ''), ...listed(laterNames, laterLimit, ' that start later')].join('\n'),
     UNTESTABLE_CLOSING_SENTENCE
   ];
 }
 
+/** What is wrong with the end of one that starts later; '' when its area is what could not be tested. */
+function laterEndText(item: UntestableSigmet): string {
+  if (item.reason !== 'validity') return '';
+  return item.hasUnreadableEnd === true ? ' and has no readable end' : ' and has no end after that';
+}
+
 function untestableSigmetName(item: UntestableSigmet): string {
   const series = singleLineText(item.seriesId);
+  const fir = singleLineText(item.firName);
+  // Upstream text never starts the line of one that starts later (G203).
+  const region = fir !== undefined && item.startsMs !== undefined ? `Region ${fir}` : fir;
   const name = [
-    singleLineText(item.firName) ?? 'FIR not stated',
+    region ?? 'FIR not stated',
     singleLineText(item.hazard) ?? 'hazard not stated',
     series !== undefined ? `series ${series}` : 'series not stated',
     ...(item.startsMs === undefined ? [] : [
-      `not valid yet, starts ${formatZulu(item.startsMs) ?? 'at an unreadable time'}${item.reason === 'validity' ? ' and has no end after that' : ''}`
+      `not valid yet, starts ${formatZulu(item.startsMs, true) ?? 'at an unreadable time'}${laterEndText(item)}`
     ])
   ].join(', ');
   if (item.nearest === undefined) {
@@ -708,7 +717,7 @@ function sigmetMatchBlock(advisory: SigmetAdvisory, isUpcoming: boolean): string
 
   const lines = [`${title} — ${where.join(', ')}`];
   if (isUpcoming && isFiniteNumber(advisory.validTimeFrom)) {
-    lines.push(`**Not valid yet:** starts ${formatZulu(advisory.validTimeFrom * 1000) ?? 'at an unreadable time'}`);
+    lines.push(`**Not valid yet:** starts ${formatZulu(advisory.validTimeFrom * 1000, true) ?? 'at an unreadable time'}`);
   }
   const altitude = formatSigmetAltitude(advisory);
   if (altitude !== undefined) {
@@ -716,7 +725,7 @@ function sigmetMatchBlock(advisory: SigmetAdvisory, isUpcoming: boolean): string
   }
   const valid =
     isFiniteNumber(advisory.validTimeFrom) && isFiniteNumber(advisory.validTimeTo)
-      ? formatZuluRange(advisory.validTimeFrom * 1000, advisory.validTimeTo * 1000)
+      ? formatZuluRange(advisory.validTimeFrom * 1000, advisory.validTimeTo * 1000, isUpcoming)
       : undefined;
   if (valid !== undefined) {
     lines.push(`**Valid:** ${valid}`);
@@ -729,12 +738,12 @@ function sigmetMatchBlock(advisory: SigmetAdvisory, isUpcoming: boolean): string
 }
 
 /** The SIGMET part's body (contract): never a categorical "none" from a failed or untestable feed. */
-export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude: number, longitude: number, now: Date): string {
+export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude: number, longitude: number, now: Date, calledAt: Date = now): string {
   if (outcome.kind === 'failed') {
     return `SIGMETs could not be retrieved (${errorTextForCaller(outcome.error)}). This is not an all-clear.`;
   }
 
-  const evaluation = evaluateSigmets(outcome.rows, latitude, longitude, now);
+  const evaluation = evaluateSigmets(outcome.rows, latitude, longitude, now, calledAt);
   if (evaluation.status === 'empty-feed') {
     return SIGMET_EMPTY_FEED_SENTENCE;
   }
@@ -750,7 +759,13 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
   logUntestable('SIGMET', evaluation.untestable);
   const blocks: string[] = evaluation.matches.map(advisory => sigmetMatchBlock(advisory, false));
   const current = evaluation.untestable.filter(item => item.startsMs === undefined);
-  const later = evaluation.untestable.filter(item => item.startsMs !== undefined);
+  // Those with an unreadable end go first, and up to the limit of the current ones: v1.144.0 named them among those.
+  const badEnds = evaluation.untestable.filter(item => item.hasUnreadableEnd === true);
+  const later = [
+    ...badEnds,
+    ...evaluation.untestable.filter(item => item.startsMs !== undefined && item.hasUnreadableEnd !== true)
+  ];
+  const laterLimit = Math.max(MAX_LATER_UNTESTABLE_LINES, Math.min(badEnds.length, MAX_UNTESTABLE_LINES));
 
   const upcoming = evaluation.upcoming ?? [];
   // With an issued SIGMET that starts later, "no SIGMET" is true only of now, so the sentence says so.
@@ -779,7 +794,7 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
     );
   }
   if (evaluation.untestable.length > 0) {
-    blocks.push(...untestableLines(current.map(untestableSigmetName), later.map(untestableSigmetName)));
+    blocks.push(...untestableLines(current.map(untestableSigmetName), later.map(untestableSigmetName), laterLimit));
   }
   return blocks.join('\n\n');
 }
@@ -967,12 +982,13 @@ export function renderHazardsSection(
   sigmets: FeedOutcome<SigmetAdvisory>,
   gairmets: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
   reference: AviationReference,
-  now: Date
+  now: Date,
+  calledAt: Date = now
 ): string {
   return [
     '## Hazards at this point',
     '### SIGMETs',
-    renderSigmetPart(sigmets, reference.latitude, reference.longitude, now),
+    renderSigmetPart(sigmets, reference.latitude, reference.longitude, now, calledAt),
     '### G-AIRMETs',
     renderGAirmetPart(gairmets, reference.latitude, reference.longitude, now)
   ].join('\n\n');
@@ -1137,7 +1153,7 @@ export async function handleGetAviationWeather(
   const sections = [
     renderAviationHeader(reference),
     // The clock is read again after the last wait: an advisory can start or end while the requests run (G385).
-    renderHazardsSection(sigmets, gairmets, reference, now()),
+    renderHazardsSection(sigmets, gairmets, reference, now(), at),
     renderTafSection(tafOutcome, reference)
   ];
   if (metarOutcome !== undefined) {

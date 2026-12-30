@@ -1007,6 +1007,29 @@ describe('get_aviation_weather — SIGMETs', () => {
     expect(sigmets).not.toContain('ot valid yet');
   });
 
+  it('puts a SIGMET that begins while a request is open after the ten that were named before', async () => {
+    const change = Date.parse('2026-11-28T18:00:05Z');
+    const old = Array.from({ length: 10 }, (_, i) => oneVertexSigmet({ seriesId: `OLD${i}`, coords: [{ lat: 45 + i, lon: -73 }] }));
+    const fresh = oneVertexSigmet({ seriesId: 'NEW', validTimeFrom: change / 1000, coords: [{ lat: 40.9, lon: -73.6 }] });
+    const names = async (rows: SigmetAdvisory[]): Promise<string[] | null> => {
+      const { service, fns } = kjfk({ sigmets: rows });
+      let time = change - 1;
+      fns.getPirepsInBoundingBox.mockImplementation(async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        time = change + 3000;
+        return [];
+      });
+      const answer = await handleGetAviationWeather(
+        { station: 'KJFK' }, service, countingStore().store,
+        fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder, () => new Date(time)
+      );
+      return part(answer.content[0].text, '### SIGMETs').match(/series \w+|and \d+ more/g);
+    };
+    const oldNames = old.map(({ seriesId }) => `series ${seriesId}`);
+    expect(await names([fresh, ...old])).toEqual([...oldNames, 'and 1 more']);
+    expect(await names([fresh, ...old.slice(0, 9)])).toEqual([...oldNames.slice(0, 9), 'series NEW']);
+  });
+
   it('lists untestable SIGMETs nearest first, each with its distance and bearing (claude-MAJOR-2)', async () => {
     const fukuoka = sigmet({ icaoId: 'RJTD', firName: 'RJJJ FUKUOKA', hazard: 'TURB', seriesId: 'T01', coords: [{ lat: 41.783, lon: 156.383 }] });
     const fuego = oneVertexSigmet({ seriesId: '4' });

@@ -59,7 +59,7 @@ describe('SIGMETs that are issued and not valid yet', () => {
   it('names one whose area cannot be read, with its start, and does not count it as current', () => {
     const text = render([sigmet('VA1', 600, 7200, [{ lat: 14, lon: -91 }]), FAR]);
     expect(text).toContain(`No SIGMET that is valid now contains this point. 1 SIGMET is current in the feed. ${SOURCE}\n\n`);
-    expect(text).toContain('- KZDV DENVER, TURB, series VA1, not valid yet, starts 2026-12-29 12:10Z (nearest stated point ');
+    expect(text).toContain('- Region KZDV DENVER, TURB, series VA1, not valid yet, starts 2026-12-29 12:10Z (nearest stated point ');
     expect(text).toContain('These could not be tested against this point. This is not an all-clear for them.');
   });
 
@@ -90,12 +90,12 @@ describe('SIGMETs that are issued and not valid yet', () => {
       .toEqual(['C0', 'NOTIME', 'F0', 'F1', 'F2', 'F3', 'F4'].map(id => `series ${id}`));
     expect(render([current[0], ...later(10)])).toContain('\n- and 5 more that start later\n\nThese could not be tested against this point.');
     const both = render([...later(1), ...current]);
-    expect(both).toContain('- and 1 more\n- KZDV DENVER, TURB, series F0, not valid yet');
+    expect(both).toContain('- and 1 more\n- Region KZDV DENVER, TURB, series F0, not valid yet');
     expect(named(current)).toEqual(named([...later(5), ...current]).slice(0, 10));
   });
 
   it('names one with no end after its start as such', () => {
-    expect(render([sigmet('X', 600, 0)])).toContain('- KZDV DENVER, TURB, series X, not valid yet, starts 2026-12-29 12:10Z and has no end after that\n');
+    expect(render([sigmet('X', 600, 0)])).toContain('- Region KZDV DENVER, TURB, series X, not valid yet, starts 2026-12-29 12:10Z and has no end after that\n');
   });
 
   it('does not subtract one with no readable time from the current ones that were tested', () => {
@@ -103,5 +103,49 @@ describe('SIGMETs that are issued and not valid yet', () => {
     const elsewhere = sigmet('AWAY', -60, 7200, [[9, -16], [11, -16], [11, -14], [9, -14]].map(([lat, lon]) => ({ lat, lon })));
     expect(render([elsewhere, noTime])).toContain('(1 of 1 current SIGMET tested)');
     expect(render([elsewhere, sigmet('C', -60, 7200, [{ lat: 40, lon: -105 }])])).toContain('(1 of 2 current SIGMETs tested)');
+  });
+
+  describe('with a readable start after now and an end that is no number', () => {
+    const BAD_ENDS = [null, undefined, '2026-12-29T16:00:00Z', Number.NaN];
+    const badEnd = (id: string, to: unknown = null): SigmetAdvisory => ({ ...sigmet(id, 600, 0), validTimeTo: to }) as unknown as SigmetAdvisory;
+    const near = [{ lat: 40, lon: -105 }];
+    const series = (rows: SigmetAdvisory[]): string[] => (render(rows).match(/series \w+/g) ?? []).map(name => name.slice(7));
+
+    it.each(BAD_ENDS)('says the start and that the end cannot be read (%s)', to => {
+      expect(render([badEnd('X', to), FAR])).toBe([
+        `No SIGMET that is valid now contains this point. 1 SIGMET is current in the feed. ${SOURCE}`,
+        '- Region KZDV DENVER, TURB, series X, not valid yet, starts 2026-12-29 12:10Z and has no readable end',
+        'These could not be tested against this point. This is not an all-clear for them.'
+      ].join('\n\n'));
+    });
+
+    it('keeps one with a start before now among the current names', () => {
+      const text = render([{ ...sigmet('X', -600, 0), validTimeTo: null } as unknown as SigmetAdvisory]);
+      expect(text).toContain('\n- KZDV DENVER, TURB, series X\n');
+    });
+
+    it('goes before the other later ones and has as many names as the current ones', () => {
+      const bad = Array.from({ length: 12 }, (_, i) => badEnd(`B${i}`));
+      const others = Array.from({ length: 6 }, (_, i) => sigmet(`F${i}`, 600, 7200, near));
+      const prior = sigmet('PRIOR', -60, 3600, []);
+      expect(series([...others, ...bad, prior])).toEqual(['PRIOR', ...bad.slice(0, 10).map(({ seriesId }) => seriesId)]);
+      expect(render([...others, ...bad, prior])).toContain('\n- and 8 more that start later\n');
+      expect(series([...others, ...bad.slice(0, 2)])).toEqual(['B0', 'B1', 'F0', 'F1', 'F2']);
+      expect(series([...others, ...bad.slice(0, 7)])).toEqual(bad.slice(0, 7).map(({ seriesId }) => seriesId));
+    });
+  });
+
+  it('never starts a list line of a later one with the text of the feed', () => {
+    const row = { ...sigmet('X', 600, 7200, []), firName: '1. North' } as SigmetAdvisory;
+    expect(render([row])).toContain('\n- Region 1. North, TURB, series X, not valid yet');
+    expect(render([{ ...row, firName: undefined } as unknown as SigmetAdvisory])).toContain('\n- FIR not stated, TURB, series X');
+  });
+
+  it('says the seconds of a start that is still ahead when they are not 0', () => {
+    const text = render([sigmet('X', 5, 3665), sigmet('Y', 9, 0)]);
+    expect(text).toContain('**Not valid yet:** starts 2026-12-29 12:00:05Z\n');
+    expect(text).toContain('**Valid:** 2026-12-29 12:00:05Z to 13:01:05Z\n');
+    expect(text).toContain('series Y, not valid yet, starts 2026-12-29 12:00:09Z and has no end after that');
+    expect(render([sigmet('X', -5, 3665)])).toContain('**Valid:** 2026-12-29 11:59Z to 13:01Z\n');
   });
 });
