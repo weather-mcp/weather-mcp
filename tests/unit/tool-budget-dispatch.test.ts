@@ -49,7 +49,8 @@ import { setTimeout as realDelay } from 'node:timers/promises';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const US = { latitude: 42.9634, longitude: -85.6681 };
-const TOKYO = { latitude: 35.6762, longitude: 139.6503 };
+// At open sea no section asks for station readings, so current conditions are one request.
+const ATLANTIC = { latitude: 10.5, longitude: -35.5 };
 // Two Indonesian points: the Nominatim singleton's reverse-country cache outlives a test.
 const JAKARTA = { latitude: -6.2088, longitude: 106.8456 };
 const SURABAYA = { latitude: -7.2575, longitude: 112.7521 };
@@ -293,7 +294,7 @@ describe('the tool budget through the dispatch', () => {
   });
 
   it('(c) control: a single-request tool keeps its own 30 000 ms timeout', async () => {
-    const state = track(client.callTool({ name: 'get_current_conditions', arguments: { ...TOKYO } }));
+    const state = track(client.callTool({ name: 'get_current_conditions', arguments: { ...ATLANTIC } }));
 
     await tick(29_999);
     expect(state.settled).toBe(false);
