@@ -53,7 +53,10 @@ import {
   formatDischargeTrend,
   classifyAgainstRecentMean,
   describeMinorDrainage,
+  formatMeanLabel,
+  formatPeakAheadNote,
   formatSnapNote,
+  formatSurgingNeighborNote,
   formatDischarge,
   formatMeasuredDischarge,
   formatDischargeValue,
@@ -1960,7 +1963,7 @@ async function formatOpenMeteoRiverConditions(
     output += `${ECCC_NOT_ASKED_MODEL_NOTE}\n\n`;
   }
 
-  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX);
+  const pick = pickChannelCell(cells, PROBE_GRID_CENTER_INDEX, new Date(), { latitude, longitude });
 
   if (!pick) {
     // Ocean, desert, or anywhere else GloFAS models no channel. The API returns
@@ -1983,9 +1986,15 @@ async function formatOpenMeteoRiverConditions(
     output += `${snapNote}\n\n`;
   }
 
+  // A bed that was dry in the past window and has water from today on is never called minor drainage.
   const minorDrainage = describeMinorDrainage(pick.meanDischarge);
-  if (minorDrainage) {
+  if (pick.peakAhead) {
+    output += `${formatPeakAheadNote(pick.peakAhead, pick.meanDischarge, prefs)}\n\n`;
+  } else if (minorDrainage) {
     output += `⚠️ **${minorDrainage}**\n\n`;
+  }
+  if (pick.surgingNeighbor) {
+    output += `${formatSurgingNeighborNote(pick.surgingNeighbor, prefs)}\n\n`;
   }
 
   output += `## Current Discharge\n\n`;
@@ -1995,7 +2004,9 @@ async function formatOpenMeteoRiverConditions(
     output += `*No current discharge value available for this cell.*\n\n`;
   } else {
     const trend = classifyDischargeTrend(recentWindowValues(series, todayIndex, 7));
-    const trendClause = trend ? `  ${formatDischargeTrend(trend)}` : '';
+    // The trend looks back only, so "steady" beside a surge ahead would describe the wrong days.
+    const isMisleading = pick.peakAhead !== undefined && trend?.direction === 'steady';
+    const trendClause = trend && !isMisleading ? `  ${formatDischargeTrend(trend)}` : '';
     output += `**Discharge:** ${formatDischarge(latest.value, prefs)}${trendClause}\n`;
 
     // A null value for today falls back to the latest real day — say which.
@@ -2004,13 +2015,15 @@ async function formatOpenMeteoRiverConditions(
       output += `**As of:** ${latestDate} (most recent modeled day)\n`;
     }
 
-    const mean31 = meanOfSeries(pastWindowValues(series, todayIndex));
+    // With no day before today there is no history, and the forecast is not one.
+    const pastValues = todayIndex > 0 ? pastWindowValues(series, todayIndex) : [];
+    const mean31 = meanOfSeries(pastValues);
     const context = classifyAgainstRecentMean(latest.value, mean31);
     if (context && mean31 !== undefined) {
       // Em-dash rather than parentheses: the discharge value already carries its
       // own imperial parenthetical, and nesting them reads badly.
       output += `**vs. recent history:** ${context.label} `;
-      output += `— 31-day mean ${formatDischarge(mean31, prefs)}\n`;
+      output += `— ${formatMeanLabel(pastValues.filter(isRealNumber).length)} ${formatDischarge(mean31, prefs)}\n`;
     }
     output += `\n`;
   }

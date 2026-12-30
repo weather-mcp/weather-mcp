@@ -29,6 +29,13 @@ export const PROBE_GRID_CENTER_INDEX = 4;
 /** Below this mean discharge the winning cell is not a real river. */
 export const MINOR_DRAINAGE_THRESHOLD_CMS = 0.1;
 
+/**
+ * A neighbouring cell is named beside the chosen one only when its values from today on reach this discharge
+ * (m³/s) and this multiple of its own past mean. Project limits, not flood levels.
+ */
+const SURGE_MIN_CMS = 1;
+const SURGE_RATIO = 10;
+
 /** Label for a winner below the minor-drainage threshold. */
 export const MINOR_DRAINAGE_LABEL =
   'minor local drainage — no significant river within ~8 km';
@@ -55,18 +62,42 @@ export interface ProbePoint {
   longitude: number;
 }
 
+/** The highest value of a cell from today on. */
+export interface PeakAhead {
+  /** Discharge in m³/s. */
+  value: number;
+  /** Its day (`YYYY-MM-DD`), when the series names it. */
+  date?: string;
+}
+
+/** Another cell whose values from today on rise far above its own past. */
+export interface SurgingNeighbor {
+  /** True for the requested point's own cell. */
+  isCenter: boolean;
+  distanceKm: number;
+  bearing: string;
+  peak: PeakAhead;
+}
+
 /** The cell selected as the river channel, plus how far we had to move. */
 export interface ChannelCellPick {
   /** Index into the cells array (and into the probe grid that produced it). */
   index: number;
-  /** Mean discharge (m³/s) over the past-31-day window, nulls ignored. */
-  meanDischarge: number;
+  /** Mean discharge (m³/s) over the past-31-day window, nulls ignored. Undefined when no past day has a value. */
+  meanDischarge?: number;
   /** True when the requested point's own cell won. */
   isCenter: boolean;
-  /** Distance from the center cell to the winning cell, in km (0 if center). */
+  /** Distance from the requested point to the winning cell, in km (0 if center). */
   snapDistanceKm: number;
-  /** 8-point compass direction from center to winner (undefined if center). */
+  /** 8-point compass direction from the requested point to the winner (undefined if center). */
   snapBearing?: string;
+  /**
+   * Set only when no cell had a river over the past window and the values from today on chose this one: then it is
+   * not minor drainage, whatever its mean.
+   */
+  peakAhead?: PeakAhead;
+  /** A cell beside this one with a surge that this one does not have. */
+  surgingNeighbor?: SurgingNeighbor;
 }
 
 /** Direction of travel in the recent discharge series. */
@@ -225,12 +256,64 @@ function meanOfReal(values: Array<number | null>): number | undefined {
   return count === 0 ? undefined : sum / count;
 }
 
+/** The past-window mean of a cell and its highest value from today on; undefined where there is no value. */
+interface CellSummary {
+  mean: number | undefined;
+  peak: PeakAhead | undefined;
+}
+
+/** The highest of the values that the answer prints for a day: the daily run, the ensemble median and the p75. */
+function peakFrom(cell: OpenMeteoFloodResponse, todayIndex: number): PeakAhead | undefined {
+  const daily = cell.daily;
+  let peak: PeakAhead | undefined;
+  for (const series of [daily?.river_discharge, daily?.river_discharge_median, daily?.river_discharge_p75]) {
+    for (let i = todayIndex; i < (series?.length ?? 0); i++) {
+      const value = series?.[i];
+      if (typeof value === 'number' && Number.isFinite(value) && (peak === undefined || value > peak.value)) {
+        peak = { value, date: daily?.time?.[i] };
+      }
+    }
+  }
+  return peak;
+}
+
+function summarizeCell(cell: OpenMeteoFloodResponse | undefined, now: Date): CellSummary {
+  const series = cell?.daily?.river_discharge;
+  if (!cell || !series) {
+    return { mean: undefined, peak: undefined };
+  }
+  const todayIndex = findTodayIndex(cell.daily?.time, cell.utc_offset_seconds, now);
+  return { mean: meanOfReal(pastWindowValues(series, todayIndex)), peak: peakFrom(cell, todayIndex) };
+}
+
+/** Index of the highest defined score, the center first on an exact tie, else the lowest index; -1 with none. */
+function indexOfHighest(scores: Array<number | undefined>, centerIndex: number): number {
+  let best = -1;
+  let bestScore = -Infinity;
+  scores.forEach((score, i) => {
+    if (score !== undefined && (score > bestScore || (score === bestScore && i === centerIndex))) {
+      best = i;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+/** True when a cell's values from today on rise far above its own past (project limits). */
+function isSurging({ mean, peak }: CellSummary): boolean {
+  return peak !== undefined && peak.value >= SURGE_MIN_CMS && peak.value >= SURGE_RATIO * (mean ?? 0);
+}
+
 /**
  * Pick the cell that actually carries the river.
  *
  * Each cell is scored by its mean discharge over the past-31-day window,
  * ignoring null days; cells whose series is entirely null are excluded outright
  * (ocean, desert). The highest mean wins.
+ *
+ * When even the highest mean is below `MINOR_DRAINAGE_THRESHOLD_CMS`, the past says nothing about a dry bed that
+ * floods today or in the forecast, so the highest value from today on decides, if it reaches that same limit.
+ * A real river keeps its choice; a neighbor with a surge of its own is only named beside it.
  *
  * Ties resolve to the center cell when it is among the tied, otherwise to the
  * lowest index — deterministic either way, so identical input always produces
@@ -239,64 +322,64 @@ function meanOfReal(values: Array<number | null>): number | undefined {
  * @param cells - One Flood API response per probe point, in probe-grid order
  * @param centerIndex - Index of the requested point (`PROBE_GRID_CENTER_INDEX`)
  * @param now - Injectable clock, for deterministic tests
- * @returns The winning cell, or null when every cell is all-null
+ * @param requested - The requested point, from which the snap is measured; the center cell's own coordinates
+ *   without it, which can lie some km from the point
+ * @returns The winning cell, or null when no cell has a past value and none has water from today on
  */
 export function pickChannelCell(
   cells: OpenMeteoFloodResponse[],
   centerIndex: number = PROBE_GRID_CENTER_INDEX,
-  now: Date = new Date()
+  now: Date = new Date(),
+  requested?: ProbePoint
 ): ChannelCellPick | null {
-  let bestIndex = -1;
-  let bestMean = -Infinity;
+  const summaries = cells.map(cell => summarizeCell(cell, now));
 
-  for (let i = 0; i < cells.length; i++) {
-    const cell = cells[i];
-    const series = cell?.daily?.river_discharge;
-    if (!series) {
-      continue;
-    }
-
-    const todayIndex = findTodayIndex(cell.daily?.time, cell.utc_offset_seconds, now);
-    const mean = meanOfReal(pastWindowValues(series, todayIndex));
-    if (mean === undefined) {
-      continue;
-    }
-
-    if (mean > bestMean) {
-      bestIndex = i;
-      bestMean = mean;
-    } else if (mean === bestMean && i === centerIndex) {
-      // The center is preferred on an exact tie: if the requested point's own
-      // cell has as much water as any neighbor, there is nothing to snap to.
-      bestIndex = i;
+  let index = indexOfHighest(summaries.map(summary => summary.mean), centerIndex);
+  let peakAhead: PeakAhead | undefined;
+  if ((summaries[index]?.mean ?? 0) < MINOR_DRAINAGE_THRESHOLD_CMS) {
+    const wettest = indexOfHighest(summaries.map(summary => summary.peak?.value), centerIndex);
+    const peak = summaries[wettest]?.peak;
+    if (peak && peak.value >= MINOR_DRAINAGE_THRESHOLD_CMS) {
+      index = wettest;
+      peakAhead = peak;
     }
   }
 
-  if (bestIndex === -1) {
+  const winner = cells[index];
+  if (!winner) {
     return null;
   }
 
-  const isCenter = bestIndex === centerIndex;
-  const center = cells[centerIndex];
-  const winner = cells[bestIndex];
+  const origin = requested ?? cells[centerIndex];
+  const offsetTo = (cell: OpenMeteoFloodResponse): { distanceKm: number; bearing: string } | undefined =>
+    origin && {
+      distanceKm: calculateDistance(origin.latitude, origin.longitude, cell.latitude, cell.longitude),
+      bearing: compassPoint(bearingDegrees(origin.latitude, origin.longitude, cell.latitude, cell.longitude))
+    };
 
-  if (isCenter || !center || !winner) {
-    return { index: bestIndex, meanDischarge: bestMean, isCenter, snapDistanceKm: 0 };
+  const isCenter = index === centerIndex;
+  const pick: ChannelCellPick = { index, meanDischarge: summaries[index].mean, isCenter, snapDistanceKm: 0 };
+  if (peakAhead) {
+    pick.peakAhead = peakAhead;
+  }
+  const snap = isCenter ? undefined : offsetTo(winner);
+  if (snap) {
+    pick.snapDistanceKm = snap.distanceKm;
+    pick.snapBearing = snap.bearing;
   }
 
-  // Distances are measured between the model's own reported cell coordinates,
-  // so "one cell west" reads as the real spacing of the grid.
-  const snapDistanceKm = calculateDistance(
-    center.latitude,
-    center.longitude,
-    winner.latitude,
-    winner.longitude
+  const surging = indexOfHighest(
+    summaries.map((summary, i) => (i !== index && isSurging(summary) ? summary.peak?.value : undefined)),
+    centerIndex
   );
-  const snapBearing = compassPoint(
-    bearingDegrees(center.latitude, center.longitude, winner.latitude, winner.longitude)
-  );
-
-  return { index: bestIndex, meanDischarge: bestMean, isCenter, snapDistanceKm, snapBearing };
+  const neighborPeak = summaries[surging]?.peak;
+  const chosen = summaries[index];
+  const isShownAlready = isSurging(chosen) && (chosen.peak?.value ?? 0) >= (neighborPeak?.value ?? 0);
+  const place = surging === -1 ? undefined : offsetTo(cells[surging]);
+  if (neighborPeak && place && !isShownAlready) {
+    pick.surgingNeighbor = { isCenter: surging === centerIndex, ...place, peak: neighborPeak };
+  }
+  return pick;
 }
 
 /**
@@ -305,8 +388,40 @@ export function pickChannelCell(
  *
  * @returns The label, or undefined when the discharge is river-scale
  */
-export function describeMinorDrainage(meanDischarge: number): string | undefined {
-  return meanDischarge < MINOR_DRAINAGE_THRESHOLD_CMS ? MINOR_DRAINAGE_LABEL : undefined;
+export function describeMinorDrainage(meanDischarge: number | undefined): string | undefined {
+  return meanDischarge !== undefined && meanDischarge < MINOR_DRAINAGE_THRESHOLD_CMS ? MINOR_DRAINAGE_LABEL : undefined;
+}
+
+/** "450 m³/s on 2026-12-31", or without the day when the series does not name it. */
+function formatPeak(peak: PeakAhead, prefs: UnitPreferences): string {
+  return `${formatDischarge(peak.value, prefs)}${peak.date ? ` on ${peak.date}` : ''}`;
+}
+
+/** Said with every surge: the number is a model's, and GloFAS publishes no flood level to set it against. */
+const SURGE_CAVEAT = 'Modeled values, not a flood level and not a warning.';
+
+/** The line above a cell that the values from today on chose, because no cell near by had a river in the past window. */
+export function formatPeakAheadNote(peak: PeakAhead, meanDischarge: number | undefined, prefs: UnitPreferences): string {
+  const limit = formatDischarge(MINOR_DRAINAGE_THRESHOLD_CMS, prefs);
+  const past = meanDischarge === undefined
+    ? 'The model has no values here for the past 31 days'
+    : `The model has less than ${limit} here on average over the past 31 days`;
+  return `⚠️ **${past}, but its values from today on reach ${formatPeak(peak, prefs)}.** ${SURGE_CAVEAT}`;
+}
+
+/** The one line that names a surge in another cell than the one shown. */
+export function formatSurgingNeighborNote(neighbor: SurgingNeighbor, prefs: UnitPreferences): string {
+  const km = Math.round(neighbor.distanceKm);
+  const where = neighbor.isCenter || km < 1
+    ? 'at the requested point itself'
+    : `~${km} km ${neighbor.bearing} of requested point`;
+  return `⚠️ **Another channel nearby rises sharply in the model:** ${where}, the model's values from today on reach ` +
+    `${formatPeak(neighbor.peak, prefs)}. The figures below are for the channel with the highest mean of the past 31 days. ${SURGE_CAVEAT}`;
+}
+
+/** "31-day mean", or how many days it really has. */
+export function formatMeanLabel(daysWithValue: number): string {
+  return daysWithValue >= PAST_DAYS ? `${PAST_DAYS}-day mean` : `mean of ${daysWithValue} of the last ${PAST_DAYS} days`;
 }
 
 /**
