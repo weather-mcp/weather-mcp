@@ -231,9 +231,9 @@ function makeGeoMetAlerts(count: number): GeoMetAlertFeature[] {
   }));
 }
 
-async function renderGeoMet(detail: 'standard' | 'full'): Promise<string> {
+async function renderGeoMet(detail: 'standard' | 'full', count = ITEM_COUNT): Promise<string> {
   const geoMet = {
-    getAlerts: vi.fn(async () => makeGeoMetAlerts(ITEM_COUNT)),
+    getAlerts: vi.fn(async () => makeGeoMetAlerts(count)),
     getMarineZones: vi.fn(async () => [])
   } as unknown as GeoMetService;
 
@@ -339,13 +339,14 @@ describe('remainder note detail gating', () => {
   });
 
   describe('MSC GeoMet (Canada) — inline remainder copy', () => {
-    it('detail="standard" renders the pre-change remainder line unchanged', async () => {
+    // Free places up to twice the limit are filled (safety review of 2026-12-30).
+    it('detail="standard" counts what is over twice the limit and has the hint', async () => {
       const text = await renderGeoMet('standard');
-      expect(text).toContain('*…and 16 more alerts. Use detail="full" to see more.*');
+      expect(text).toContain('*…and 6 more alerts. Use detail="full" to see more.*');
     });
 
     it('detail="full" drops the hint but keeps the count (GeoMet has no severity mix)', async () => {
-      const text = await renderGeoMet('full');
+      const text = await renderGeoMet('full', 51);
       expect(text).not.toContain('Use detail=');
       expect(text).toContain('*…and 1 more alert.*');
     });

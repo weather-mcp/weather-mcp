@@ -23,6 +23,13 @@ const square = (west: number, size = 0.05): number[][] =>
 const HERE = { type: 'Polygon', coordinates: [square(-79.42)] };
 const AWAY = { type: 'Polygon', coordinates: [square(-79.2)] };
 
+const body = (id: string): string => `Text of ${id}.\n\nSecond part of ${id}:\n- take cover`;
+/** An alert as the answer must print it: its name first and its own text whole, in a fence. */
+const printed = (text: string, id: string): string | undefined => {
+  const start = text.indexOf(`**alert ${id}** (`);
+  return start < 0 ? undefined : /```\n([^]*?)\n```/.exec(text.slice(start))?.[1];
+};
+
 interface Spec { type?: unknown; colour?: unknown; minutesAgo?: number; published?: unknown; geometry?: unknown }
 
 function alert(id: string, { type = 'warning', colour, minutesAgo = 10, published, geometry = AWAY }: Spec = {}): GeoMetAlertFeature {
@@ -33,6 +40,7 @@ function alert(id: string, { type = 'warning', colour, minutesAgo = 10, publishe
     properties: {
       alert_type: type,
       alert_name_en: `alert ${id}`,
+      alert_text_en: body(id),
       status_en: 'issued',
       feature_name_en: `Zone ${id}`,
       feature_id: id,
@@ -117,10 +125,19 @@ describe('the order of the Canadian alerts that are more than the display limit'
           expect(colours.indexOf(String(above.properties.risk_colour_en))).toBeGreaterThanOrEqual(colours.indexOf(String(cut.properties.risk_colour_en)));
         }
       }
+      // A place is free only when nothing is left out, and what is left out is not more severe than what filled one.
+      if (leftOut.length > 0) expect(kept).toHaveLength(10);
       // The choice of v1.144.0: type, then the newest.
       const old = [...list].sort((a, b) => typeRank(a) - typeRank(b) ||
         Date.parse(String(b.properties.publication_datetime)) - Date.parse(String(a.properties.publication_datetime))).slice(0, 10);
       expect(names([...shown, ...kept])).toEqual(expect.arrayContaining(names(old)));
+      const filled = kept.filter(alert => !old.includes(alert));
+      for (const cut of leftOut) {
+        for (const other of filled.filter(a => typeRank(a) === typeRank(cut))) {
+          expect(colours.indexOf(String(other.properties.risk_colour_en))).toBeGreaterThanOrEqual(colours.indexOf(String(cut.properties.risk_colour_en)));
+        }
+        for (const other of filled) expect(typeRank(other)).toBeLessThanOrEqual(typeRank(cut));
+      }
     }
   });
 
@@ -133,39 +150,50 @@ describe('the order of the Canadian alerts that are more than the display limit'
 });
 
 describe('get_alerts in Canada', () => {
-  const storm = [...many(11, { colour: 'Yellow' }), alert('point', { colour: 'Red', minutesAgo: 60, geometry: HERE })];
+  const storm = [...many(20, { colour: 'Yellow' }), alert('point', { colour: 'Red', minutesAgo: 60, geometry: HERE })];
 
   it('shows the Red warning of the point first and names the colours of those not shown', async () => {
     const text = await render(storm, 'standard');
-    expect(text).toContain('⚠️ **12 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
+    expect(text).toContain('⚠️ **21 active alerts found**\n\n🔶 **alert point** (warning)\n\n---\n**Area:** Zone point\n**Risk:** Red\n');
     expect(text).toContain('**More alerts:**\n\n🔶 **alert m9** (warning)\n');
     expect(text).toContain('*…and 1 more alert (1 Yellow). Use detail="full" to see more.*\n\n');
   });
 
   it('names a colour and the zone of the point behind the limit', async () => {
-    const list = [...many(10, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
+    const list = [...many(20, { colour: 'Yellow' }), alert('w', { type: 'watch', colour: 'Red', geometry: HERE }), alert('s', { type: 'statement' })];
     expect(await render(list, 'standard')).toContain(
       '*…and 2 more alerts (1 Red, 1 no colour; 1 of them for the zone of this place). Use detail="full" to see more.*'
     );
   });
 
   it('keeps the old line when no alert left out has a colour or is for the zone', async () => {
-    expect(await render(many(11, {}), 'standard')).toContain('*…and 1 more alert. Use detail="full" to see more.*');
-    expect(await render(many(26, {}), 'full')).toContain('*…and 1 more alert.*');
+    expect(await render(many(21, {}), 'standard')).toContain('*…and 1 more alert. Use detail="full" to see more.*');
+    expect(await render(many(51, {}), 'full')).toContain('*…and 1 more alert.*');
   });
 
-  it.each([['standard', 10], ['full', 25]] as const)('keeps the text of a warning that a Red one moves down, at %s', async (detail, limit) => {
+  it.each([['standard', 10], ['full', 25]] as const)('keeps the whole text of a warning that a Red one moves down, at %s', async (detail, limit) => {
     const list = [
       ...many(limit - 1, { colour: 'Yellow' }), alert('ICE', { colour: 'Yellow', minutesAgo: 40 }),
-      alert('OLD', { colour: 'Yellow', minutesAgo: 50 }), alert('RED', { colour: 'Red', minutesAgo: 9999 })
+      ...Array.from({ length: limit }, (_, i) => alert(`R${i}`, { colour: 'Red', minutesAgo: 9000 + i })),
+      alert('REST', { colour: 'Red', minutesAgo: 9999 })
     ];
     const text = await render(list, detail);
-    expect(text.indexOf('alert RED')).toBeLessThan(text.indexOf('alert m0'));
-    expect(text).toMatch(/\*\*More alerts:\*\*\n\n🔶 \*\*alert ICE\*\* \(warning\)\n\n---\n\*\*Area:\*\* Zone ICE\n/);
-    expect(text).not.toContain('alert OLD');
-    expect(text).toContain('*…and 1 more alert (1 Yellow).');
-    // With nothing left over there is no line for the rest.
-    expect(await render(list.filter(({ id }) => id !== 'OLD'), detail)).not.toContain('…and');
+    const [first, more] = text.split('**More alerts:**\n\n');
+    for (let i = 0; i < limit; i++) expect(printed(first, `R${i}`)).toBe(body(`R${i}`));
+    expect(printed(more, 'ICE')).toBe(body('ICE'));
+    expect(printed(more, 'm0')).toBe(body('m0'));
+    // All places are taken by the old choice, so the count names the colour of the rest.
+    expect(text).not.toContain('alert REST');
+    expect(text).toContain('*…and 1 more alert (1 Red).');
+  });
+
+  it.each([['standard', 10], ['full', 25]] as const)('fills the free places with the most severe that are left, at %s', async (detail, limit) => {
+    const reds = Array.from({ length: limit + 1 }, (_, i) => alert(`R${i}`, { colour: 'Red', minutesAgo: 60 + i }));
+    const text = await render([alert('Y', { colour: 'Yellow', minutesAgo: 1 }), ...reds], detail);
+    for (const id of ['Y', ...reds.map(({ id }) => id ?? '')]) expect(printed(text, id)).toBe(body(id));
+    expect(text).not.toContain('…and');
+    const full = await render([...many(limit, { colour: 'Yellow' }), ...many(limit, { colour: 'Orange' }).map((_, i) => alert(`O${i}`, { colour: 'Orange', minutesAgo: 900 }))], detail);
+    expect(full.match(/\*\*alert /g)).toHaveLength(2 * limit);
   });
 
   it.each([['standard', 10], ['full', 25]] as const)('reads a type with spaces and capitals as that type, at %s', async (detail, limit) => {
@@ -184,7 +212,7 @@ describe('get_alerts in Canada', () => {
   });
 
   it('counts the colours at summary, the most severe first', async () => {
-    expect(await render(storm, 'summary')).toContain('**By type:** Warning: 12\n\n**By colour:** Red: 1 | Yellow: 11\n\n*Counts only');
+    expect(await render(storm, 'summary')).toContain('**By type:** Warning: 21\n\n**By colour:** Red: 1 | Yellow: 20\n\n*Counts only');
     expect(await render(many(2, {}), 'summary')).toContain('**By type:** Warning: 2\n\n*Counts only');
   });
 
@@ -203,7 +231,7 @@ describe('get_alerts in Canada', () => {
       { reverseCountry: async () => 'ca' } as unknown as NominatimService
     );
     const text = result.content[0].text ?? '';
-    for (const { id } of list) expect(text).toContain(`**alert ${id}** (warning)`);
+    for (const { id = '' } of list) expect(printed(text, id)).toBe(body(id));
     expect(text.indexOf('alert RED')).toBeLessThan(text.indexOf('alert m0'));
   });
 });

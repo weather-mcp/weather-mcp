@@ -5,7 +5,8 @@
  * GeoMet sends one row for each alert and forecast zone, for a box around the point, so a storm can give more rows
  * than the answer shows. Such a list is sorted by type, then by Environment Canada's colour, then the rows whose area
  * holds the point, then the newest, and its first rows are shown. The rows that stood first in the order of type and
- * time alone are shown after them: a Red alert moves up, and it never takes the text of another warning away. A list
+ * time alone are shown after them: a Red alert moves up, and it never takes the text of another warning away. Places
+ * that are then free, up to twice the limit, go to the most severe that are left. A list
  * that is shown whole keeps the order of type and time.
  */
 
@@ -88,7 +89,10 @@ function bySeverity(alerts: readonly GeoMetAlertFeature[], latitude: number, lon
 export interface GeoMetSelection {
   /** The first `limit` alerts. */
   shown: GeoMetAlertFeature[];
-  /** At most `limit` more: those that the order of type and time alone puts among the first `limit`. */
+  /**
+   * At most `limit` more: those that the order of type and time alone puts among the first `limit`, and in the free
+   * places the most severe of the rest.
+   */
   kept: GeoMetAlertFeature[];
   /** Those that are only counted. */
   leftOut: GeoMetAlertFeature[];
@@ -106,10 +110,13 @@ export function selectGeoMetAlerts(
   const sorted = bySeverity(alerts, latitude, longitude);
   const first = new Set(plain.slice(0, limit));
   const rest = sorted.slice(limit);
+  const old = rest.filter(alert => first.has(alert));
+  const others = rest.filter(alert => !first.has(alert));
+  const kept = new Set([...old, ...others.slice(0, limit - old.length)]);
   return {
     shown: sorted.slice(0, limit),
-    kept: rest.filter(alert => first.has(alert)),
-    leftOut: rest.filter(alert => !first.has(alert))
+    kept: rest.filter(alert => kept.has(alert)),
+    leftOut: rest.filter(alert => !kept.has(alert))
   };
 }
 
