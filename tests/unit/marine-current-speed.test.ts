@@ -109,6 +109,13 @@ describe('get_marine_conditions: ocean current speed', () => {
     expect(text.split('the way the water flows')).toHaveLength(2);
   });
 
+  // Recorded off Waimea, 2026-12-30: speed 0.0 km/h with direction 90.
+  it('gives no direction for a current that does not flow', async () => {
+    const text = await renderBody(body('km/h', { ocean_current_velocity: 0, ocean_current_direction: 90 }));
+    expect(text).toContain('## 🌀 Ocean Currents\n\n**Velocity:** 0.00 m/s (0.00 knots)\n\n');
+    expect(text).not.toContain('the way the water flows');
+  });
+
   it('leaves the section out when the speed has no unit and there is no direction', async () => {
     const text = await renderBody(body(undefined, { ocean_current_direction: null }));
     expect(text).not.toContain('Ocean Currents');
