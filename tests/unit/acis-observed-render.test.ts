@@ -346,3 +346,54 @@ describe('the year of an extreme', () => {
     expect(text).toContain('warmest high 95°F (Jul 2) · coldest low -4°F (Jan 1)');
   });
 });
+
+describe('the hour of the reading', () => {
+  type Hours = [temp: number, precip: number];
+  const HIGH_NOTE = ' A high from a morning reading is most often that of the day before the date.';
+  /** The upstream shape with `add: 't'`: every cell is `[value, hour]`. */
+  const daysAt = (hours: Hours[], high = '40'): AcisObservedDay[] => {
+    const date = (index: number): string => `2026-12-${String(index + 1).padStart(2, '0')}`;
+    const data = hours.map(([t, p], index) => [date(index), [high, t], ['20', t], ['0.10', p], ['0.0', p], ['0', p]]);
+    return parseObservedDays({ meta: {}, data }, date(0), date(hours.length - 1));
+  };
+  const noteOf = (days: AcisObservedDay[], prefs = IMPERIAL_PREFERENCES, precipOnly = false): string | undefined =>
+    render(days, '2026-12-20', prefs, { precipOnly }).split('\n').find(line => line.includes('local time'));
+  const same = (hour: number, count = 3): Hours[] => Array.from({ length: count }, (): Hours => [hour, hour]);
+
+  it('a station that is read at 7 AM says so, and what that means for the high', () => {
+    const days = daysAt(same(7));
+    expect(days[0]).toMatchObject({ maxt: V(40), mint: V(20), pcpn: V(0.1), tempHour: 7, precipHour: 7 });
+    expect(noteOf(days)).toBe(
+      `*This station is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.${HIGH_NOTE}*`
+    );
+    expect(noteOf(days, METRIC_PREFERENCES)).toContain('at about 07:00 local time');
+  });
+
+  it.each([0, 24, -1, 22, 23])('hour %i gives no line, and the text is that of cells with no hour', hour => {
+    const plain = daysAt(same(0)).map(({ date, maxt, mint, pcpn, snow, snwd }) => day(date, maxt, mint, pcpn, snow, snwd));
+    expect(render(daysAt(same(hour)), '2026-12-20', IMPERIAL_PREFERENCES)).toBe(render(plain, '2026-12-20', IMPERIAL_PREFERENCES));
+  });
+
+  it('names two hours when the thermometers and the rain gauge are read apart', () => {
+    expect(noteOf(daysAt([[18, 7], [18, 7]]))).toBe(
+      '*The high and low are read at about 6 PM local time and the precipitation is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.*'
+    );
+  });
+
+  it('says nothing about the high when only the rain gauge is read in the morning', () => {
+    const note = '*The precipitation is read at about 7 AM local time, for the 24 hours before the reading, not for a calendar day.*';
+    expect(noteOf(daysAt([[24, 7], [24, 7]]))).toBe(note);
+    expect(noteOf(daysAt(same(7)), IMPERIAL_PREFERENCES, true)).toBe(note);
+  });
+
+  it('an hour that moves with the clocks is a range, and a change inside the range is named as a part', () => {
+    expect(noteOf(daysAt([[7, 7], [8, 8]]))).toContain('read between about 7 AM and 8 AM local time, for');
+    expect(noteOf(daysAt([[7, 7], [24, 24], [24, 24]]))).toContain('at about 7 AM local time on some of these days, for');
+  });
+
+  it('an hour beside a missing value counts for nothing', () => {
+    expect(daysAt(same(7), 'M')[0]).toMatchObject({ maxt: MISSING, tempHour: 7 });
+    const none = parseObservedDays({ meta: {}, data: [['2026-12-01', ['M', 7], ['M', 7], ['M', 7], ['M', 7], ['M', 7]]] }, '2026-12-01', '2026-12-01');
+    expect(none[0]).toEqual(allMissing('2026-12-01'));
+  });
+});

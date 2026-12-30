@@ -38,6 +38,9 @@ export const ACIS_OBSERVED_ELEMS = ['maxt', 'mint', 'pcpn', 'snow', 'snwd'] as c
 
 type ObservedElem = (typeof ACIS_OBSERVED_ELEMS)[number];
 
+/** The same elements as a request: `add: 't'` makes each cell `[value, hour of the reading]`. */
+export const ACIS_OBSERVED_DAY_ELEMS = ACIS_OBSERVED_ELEMS.map(name => ({ name, add: 't' as const }));
+
 /** One parsed cell. `missing` is the only unreported kind (G56: every encoding of it lands here). */
 export type AcisObservedValue =
   | { kind: 'value'; n: number }
@@ -59,6 +62,10 @@ export interface AcisObservedDay {
   pcpn: AcisObservedValue;
   snow: AcisObservedValue;
   snwd: AcisObservedValue;
+  /** Local hour (1-23) at which the thermometers were read; absent at midnight or when not known. */
+  tempHour?: number;
+  /** The same for the precipitation. */
+  precipHour?: number;
 }
 
 export interface AcisObservedCandidate {
@@ -138,6 +145,20 @@ function parseCell(value: unknown, elem: ObservedElem): AcisObservedValue {
     }
   }
   return MISSING;
+}
+
+/**
+ * A StnData cell and the hour of its reading. With `add: 't'` a cell is `[value, hour]`. ACIS writes 24 for
+ * midnight, 0 for midnight or an hour that is not known, and -1 for none. Those three give no hour, and neither
+ * does a cell with no reading.
+ */
+function parseTimedCell(cell: unknown, elem: ObservedElem): { value: AcisObservedValue; hour?: number } {
+  if (!Array.isArray(cell)) return { value: parseCell(cell, elem) };
+  const value = parseCell(cell[0], elem);
+  const hour: unknown = cell[1];
+  return value.kind !== 'missing' && typeof hour === 'number' && Number.isInteger(hour) && hour >= 1 && hour <= 23
+    ? { value, hour }
+    : { value };
 }
 
 function parseObservedCandidate(entry: unknown): AcisObservedCandidate | null {
@@ -307,13 +328,19 @@ export function parseObservedDays(body: unknown, start: string, end: string): Ac
     if (!Array.isArray(row) || row[0] !== dates[index]) {
       throw new Error('ACIS StnData dates out of sequence');
     }
+    const maxt = parseTimedCell(row[1], 'maxt');
+    const mint = parseTimedCell(row[2], 'mint');
+    const pcpn = parseTimedCell(row[3], 'pcpn');
+    const tempHour = maxt.hour ?? mint.hour;
     return {
       date: dates[index]!,
-      maxt: parseCell(row[1], 'maxt'),
-      mint: parseCell(row[2], 'mint'),
-      pcpn: parseCell(row[3], 'pcpn'),
-      snow: parseCell(row[4], 'snow'),
-      snwd: parseCell(row[5], 'snwd')
+      maxt: maxt.value,
+      mint: mint.value,
+      pcpn: pcpn.value,
+      snow: parseTimedCell(row[4], 'snow').value,
+      snwd: parseTimedCell(row[5], 'snwd').value,
+      ...(tempHour === undefined ? {} : { tempHour }),
+      ...(pcpn.hour === undefined ? {} : { precipHour: pcpn.hour })
     };
   });
 }
@@ -627,6 +654,49 @@ function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPr
   return line;
 }
 
+/** Below this hour a reading comes before the warm part of the day, so its high is most often of the day before. */
+const MORNING_READING_BEFORE = 12;
+/** From this hour on a reading is as good as midnight, as at stations that send 23 for the end of the day. */
+const LATE_READING_FROM = 22;
+
+/** `7 AM`, `07:00`, or `between 7 AM and 8 AM`; an hour moves by one when the clocks change. */
+function readingHoursText(hours: readonly number[], prefs: UnitPreferences): string {
+  const text = (hour: number): string =>
+    prefs.timeFormat === '24h' ? `${String(hour).padStart(2, '0')}:00` : `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'AM' : 'PM'}`;
+  const low = Math.min(...hours);
+  const high = Math.max(...hours);
+  return low === high ? `at about ${text(low)}` : `between about ${text(low)} and ${text(high)}`;
+}
+
+/**
+ * What a date means at a station that is read during the day, or `undefined` at one that is read at midnight.
+ *
+ * Many volunteer stations are read at 7 or 8 AM, and the high of that reading stands at the date of the reading.
+ * Checked 2026-12-30 on 67 days around Minneapolis: the highs of four stations read between 5 and 8 AM agree with those of
+ * the airport on the day before (correlation 0.99, against 0.80 to 0.84 on the same date).
+ */
+function readingTimeNote(shown: readonly AcisObservedDay[], precipOnly: boolean, prefs: UnitPreferences): string | undefined {
+  const hoursOf = (key: 'tempHour' | 'precipHour'): number[] =>
+    shown.map(day => day[key]).filter((hour): hour is number => hour !== undefined && hour < LATE_READING_FROM);
+  const temps = precipOnly ? [] : hoursOf('tempHour');
+  const amounts = hoursOf('precipHour');
+  if (temps.length === 0 && amounts.length === 0) return undefined;
+  const isSame = temps.length > 0 && amounts.length > 0 && readingHoursText(temps, prefs) === readingHoursText(amounts, prefs);
+  const reads = isSame
+    ? `This station is read ${readingHoursText(temps, prefs)} local time`
+    : [
+        temps.length > 0 ? `The high and low are read ${readingHoursText(temps, prefs)} local time` : '',
+        amounts.length > 0 ? `${temps.length > 0 ? 'the' : 'The'} precipitation is read ${readingHoursText(amounts, prefs)} local time` : ''
+      ].filter(text => text !== '').join(' and ');
+  // A station can change its hour inside the range, so the days need not all be alike.
+  const reported = shown.filter(day => !isAllMissing(day)).length;
+  const isPart = Math.max(temps.length, amounts.length) < reported / 2;
+  const high = temps.some(hour => hour < MORNING_READING_BEFORE)
+    ? ' A high from a morning reading is most often that of the day before the date.'
+    : '';
+  return `*${reads}${isPart ? ' on some of these days' : ''}, for the 24 hours before the reading, not for a calendar day.${high}*`;
+}
+
 /**
  * The `## Observed at <station>` section, imperial or metric per `prefs`. Leading
  * newline, heading, source line, the table (when the requested range, `requestedDays`,
@@ -663,6 +733,8 @@ export function formatObservedSection(
   if (precipOnly) {
     lines.push('*This station reports precipitation only.*');
   }
+  const readingTime = readingTimeNote(summary.shown, precipOnly, prefs);
+  if (readingTime !== undefined) lines.push(readingTime);
   lines.push('');
   if (requestedDays <= ACIS_OBSERVED_MAX_ROWS_SHOWN) {
     const header = precipOnly

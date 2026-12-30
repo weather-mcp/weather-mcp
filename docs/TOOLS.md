@@ -1459,6 +1459,12 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   name the station, its distance and its elevation in your units, for example
   `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and
   `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*`
+- **Hour of the reading.** Many volunteer stations are read once a day, often at 7 or 8 AM, and the
+  values stand at the date of the reading. For such a station a line says so: `*This station is read at
+  about 7 AM local time, for the 24 hours before the reading, not for a calendar day. A high from a morning
+  reading is most often that of the day before the date.*` The values and their dates are as the station
+  reported them. A station that is read at midnight has no such line, and neither has one whose record
+  gives no hour, as in many old records.
 - **Rows.** One table row per day when the requested range is up to 31 days. A longer range shows
   `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
   precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation

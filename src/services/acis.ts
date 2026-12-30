@@ -55,6 +55,7 @@ import {
   type AcisNormalsTable
 } from '../utils/acisNormals.js';
 import {
+  ACIS_OBSERVED_DAY_ELEMS,
   parseObservedDays,
   parseObservedStationList,
   type AcisObservedCandidate,
@@ -558,8 +559,8 @@ export class AcisService {
   }
 
   /**
-   * One station's daily rows for the range (`maxt, mint, pcpn, snow, snwd`). `sid` is upstream
-   * text, so the key carries it inside one JSON token (G5).
+   * One station's daily rows for the range (`maxt, mint, pcpn, snow, snwd`), each cell with the hour of its
+   * reading. `sid` is upstream text, so the key carries it inside one JSON token (G5).
    *
    * @throws {Error} Fixed text on any failure; never cached, never retried.
    */
@@ -578,7 +579,7 @@ export class AcisService {
       async () => {
         const response = await this.client.post<unknown>(
           '/StnData',
-          { sid, sdate: start, edate: end, elems: 'maxt,mint,pcpn,snow,snwd', meta: 'sids' },
+          { sid, sdate: start, edate: end, elems: ACIS_OBSERVED_DAY_ELEMS, meta: 'sids' },
           { timeout: this.normalsTimeoutMs }
         );
         assertReplyStation(response.data, sid);
