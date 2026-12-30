@@ -22,14 +22,15 @@ import { windDirectionFromDegrees } from './units.js';
 import type { MetarObservation } from '../types/aviationWeather.js';
 
 /**
- * Bounding-box half-widths, in degrees, tried in order until one yields a
+ * Search radii, in degrees of great-circle arc, tried in order until one yields a
  * usable station. Widening exists because global coverage is thin — 0.5°
  * boxes over Nairobi, Mumbai, Amazonia, and Patagonia each returned only one
  * or two stations, while the same box over the US returned hundreds.
  *
- * Longitude degrees shrink with latitude, so high-latitude boxes over-search
- * in longitude. That is harmless: distance sorting decides the winner, and an
- * over-wide box only costs a slightly larger response.
+ * A degree of longitude shrinks with latitude, so a box of the same number of
+ * degrees on both axes is too narrow away from the equator: at 79° N, 5° is
+ * 106 km. The boxes come from `sphericalCapBoxes` (`tafForecast.ts`), which
+ * hold the whole circle at any latitude and over the date line.
  *
  * The ladder is exported so the handler iterates it rather than hardcoding
  * degrees; the picker itself is pure and simply scores whatever it is given.
@@ -68,7 +69,9 @@ export interface StationPick {
   stale: boolean;
   /** True when the station is 100-250 km away and warrants a distance caveat. */
   far: boolean;
-  /** Half-width in degrees of the search tier that produced this station, when the caller supplied it. */
+  /** True when this stale report is not the newest one within `NEAR_MAX_KM`. */
+  newerNearby?: true;
+  /** Radius in degrees of the search tier that produced this station, when the caller supplied it. */
   tierDegrees?: number;
 }
 
@@ -108,7 +111,7 @@ function ageInMinutes(observation: MetarObservation, now: Date): number {
  * @param latitude - Requested point latitude
  * @param longitude - Requested point longitude
  * @param now - Injectable clock, for deterministic tests
- * @param tierDegrees - Half-width of the search tier these stations came from, recorded on the result
+ * @param tierDegrees - Radius of the search tier these stations came from, recorded on the result
  * @returns The chosen station, or null when none qualifies
  */
 export function pickNearestStation(
@@ -151,6 +154,9 @@ export function pickNearestStation(
   if (best.distanceKm > FAR_MAX_KM) {
     return null;
   }
+  const newerNearby = stale && pool.some(
+    candidate => candidate.distanceKm <= NEAR_MAX_KM && candidate.ageMinutes < best.ageMinutes
+  );
 
   return {
     observation: best.observation,
@@ -161,8 +167,21 @@ export function pickNearestStation(
     ageMinutes: Math.max(0, Math.round(best.ageMinutes)),
     stale,
     far: best.distanceKm > NEAR_MAX_KM,
+    ...(newerNearby ? { newerNearby } : {}),
     ...(tierDegrees === undefined ? {} : { tierDegrees })
   };
+}
+
+/** `pickNearestStation` among the stations at most `NEAR_MAX_KM` away. */
+export function pickNearbyStation(
+  stations: MetarObservation[],
+  latitude: number,
+  longitude: number,
+  now: Date,
+  tierDegrees?: number
+): StationPick | null {
+  const nearby = stations.filter(s => calculateDistance(latitude, longitude, s.lat, s.lon) <= NEAR_MAX_KM);
+  return pickNearestStation(nearby, latitude, longitude, now, tierDegrees);
 }
 
 /** Visibility in statute miles, with the `"10+"` qualifier preserved rather than flattened to a bare 10. */

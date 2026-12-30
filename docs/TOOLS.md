@@ -542,7 +542,9 @@ available.
 Caveats are surfaced, not buried:
 - **Far station** — the nearest reporting station is 100–250 km away.
 - **Stale observation** — nothing nearby has reported in the last 90 minutes
-  (accepted up to 6 hours; beyond that the station is not used).
+  (accepted up to 6 hours; beyond that the station is not used). A fresh report
+  from a station within 100 km is taken in place of an older one from a nearer
+  station. If that second look fails, the older report is shown and the line says so.
 - **SPECI** — the report was issued off the hourly cycle.
 - **No station** — nothing within 250 km yields a friendly message, not an
   error, and never a silent fallback to model data.

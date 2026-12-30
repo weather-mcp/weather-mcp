@@ -98,8 +98,7 @@ function clamp(value: number, min: number, max: number): number {
  * bogus and is corrected by swapping. Longitude can wrap at the
  * antimeridian; if independent clamping of `minLon`/`maxLon` would invert
  * the box, this narrows to the western edge rather than emit an inverted
- * bbox — the caller's tier-widening search (a later task) supplies
- * recovery, so no two-request antimeridian split is needed here.
+ * bbox. A search over the antimeridian comes as two boxes (`sphericalCapBoxes`).
  */
 export function clampBoundingBox(bbox: BoundingBox): BoundingBox {
   let minLat = clamp(bbox.minLat, -90, 90);
@@ -317,9 +316,9 @@ export class AviationWeatherService {
    * decimals (`roundBoxOutward`, G184) for the request: the AWC answers
    * HTTP 400 to an edge with more than 6. The clamped box, rounded to 2
    * decimals, is the cache key. Returns `[]` for an empty bbox result
-   * (HTTP 204) rather than throwing.
+   * (HTTP 204) rather than throwing. `retry` is false where an answer is at hand already.
    */
-  async getMetarsInBoundingBox(bbox: BoundingBox): Promise<MetarObservation[]> {
+  async getMetarsInBoundingBox(bbox: BoundingBox, retry = true): Promise<MetarObservation[]> {
     const clamped = clampBoundingBox(bbox);
     const requestBox = roundBoxOutward(clamped);
 
@@ -345,7 +344,7 @@ export class AviationWeatherService {
         bbox: bboxParam(requestBox),
         format: 'json'
       },
-      true
+      retry
     );
     const observations = parseMetarResponseBody(data);
 
